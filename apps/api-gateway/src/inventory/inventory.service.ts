@@ -9,7 +9,7 @@ import {
   Inject,
   forwardRef,
 } from "@nestjs/common";
-import { bucketActivity, houseZoneOrRefuse, readLedgerPages, type LedgerRow } from "./item-activity-days";
+import { bucketActivity, houseZoneOrRefuse, pouredBy, readLedgerPages, splitBySource, type LedgerRow, type PourDraw, type PouredBy, type SourceSplit } from "./item-activity-days";
 import { readHouseThresholdMin } from "./house-par";
 import { readHouseMoneyCode } from "./house-stated-cost";
 import { DatabaseService } from "../database/database.service";
@@ -47,7 +47,7 @@ import {
   type SettledRow,
 } from "./settled-price-moves";
 
-import { POUR_MAX_ML, POUR_MIN_ML } from "../pricing/target-margin.service";
+import { confirmedWinePourFrom, POUR_MAX_ML, POUR_MIN_ML } from "../pricing/target-margin.service";
 import {
   CreateInventoryItemDto,
   UpdateInventoryItemDto,
@@ -329,7 +329,6 @@ export class InventoryService {
   static readonly LIST_DEAD_KEYS = [
     "glasses_per_bottle_override",
     "expected_delivery_date",
-    "storage_location_id",
     "max_price",
   ] as const;
 
@@ -347,6 +346,8 @@ export class InventoryService {
     "provider_id",
     "identity_id",
     "sku",
+    // The first count walks one shelf at a time and reads this key (r113 #3031).
+    "storage_location_id",
   ] as const;
 
   private withoutEmptyListKeys(item: Record<string, any>): Record<string, any> {
@@ -552,8 +553,11 @@ export class InventoryService {
         { rollup: rollup.ok, locations: locations.ok },
         settled.map.get(row.id),
       );
+      // `pourSizeMl` ends at the 150 default; this one somebody confirmed.
+      const statedPourMl = confirmedWinePourFrom(row);
       return {
         ...(opts.lean ? this.withoutEmptyListKeys(mapped) : mapped),
+        ...(statedPourMl === null ? {} : { statedPourMl }),
         // Additive: every existing reader that does not know this field simply
         // ignores it. `false` means the analytics join itself could not be
         // read for this batch — not that this row has no analytics row.
@@ -1138,7 +1142,7 @@ export class InventoryService {
       async (from, to) => {
         const { data, error } = await client
           .from("inventory_transactions")
-          .select("quantity_change, transaction_type, transaction_date, created_at")
+          .select("quantity_change, transaction_type, transaction_date, created_at, metadata, idempotency_key")
           .eq("restaurant_id", restaurantId)
           .eq("inventory_id", itemId)
           .gte("transaction_date", since.toISOString())
@@ -1161,12 +1165,21 @@ export class InventoryService {
     }
 
     const b = bucketActivity(read.rows, timeZone, now);
+    const bySource = splitBySource(read.rows, timeZone, now, read.truncated);
+    // A bottle opened by pours has no single drink; which drinks drew its ml is
+    // read from recipe_draws, only when the split has such a line.
+    const drew = bySource.groups.some((g) => g.kind === "poured")
+      ? await this.readPourDraws(restaurantId, itemId, since)
+      : { by: [] as PouredBy[], readable: true };
+    const split = await this.nameDrinks(restaurantId, bySource, drew);
     return {
       daily: b.daily,
       heat: b.heat,
       totalOut28d: b.totalOut28d,
       totalIn28d: b.totalIn28d,
       days30: b.days30,
+      // Where it went (r113 g1): the same 30 days by what took the stock.
+      split,
       timeZone,
       // True only past 50,000 movements in 31 days: the oldest ones are then
       // missing from the totals, and the door says so rather than staying quiet.
@@ -1182,6 +1195,61 @@ export class InventoryService {
         other: b.otherTypes,
       },
     };
+  }
+
+  /**
+   * Names the drinks of a split, read in THIS house only. A drink that is gone
+   * (deleted, or not this house's) reads null and the door says so in words;
+   * a failed read leaves every name unread (readable:false), never the raw id.
+   */
+  private async nameDrinks(restaurantId: string, split: SourceSplit, drew: { by: PouredBy[]; readable: boolean }) {
+    const ids = [...new Set([...split.groups, ...drew.by].map((g) => g.cocktailId).filter((id): id is string => !!id))];
+    let names = new Map<string, string>();
+    let namesReadable = true;
+    if (ids.length > 0) {
+      const { data, error } = await this.dbService
+        .getClient()
+        .from("cocktails")
+        .select("id, name, display_name")
+        .eq("restaurant_id", restaurantId)
+        .is("deleted_at", null)
+        .in("id", ids);
+      if (error) namesReadable = false;
+      else
+        names = new Map(
+          ((data as Array<{ id: string; name?: string | null; display_name?: string | null }>) ?? []).map((c) => [
+            c.id,
+            (c.display_name || c.name || "").trim(),
+          ]),
+        );
+    }
+    return {
+      ...split,
+      namesReadable,
+      groups: split.groups.map((g) => (g.cocktailId ? { ...g, name: names.get(g.cocktailId) || null } : g)),
+      // The drinks that drew a poured good's ml (net of voids); null when unread.
+      pouredBy: drew.readable ? drew.by.map((g) => (g.cocktailId ? { ...g, name: names.get(g.cocktailId) || null } : g)) : null,
+    };
+  }
+
+  /** The ml each drink drew from a good through pours in the 31 days read; readable:false on a failed read or a cut-short one. */
+  private async readPourDraws(restaurantId: string, itemId: string, since: Date) {
+    const read = await readLedgerPages<PourDraw>(async (from, to) => {
+      const { data, error } = await this.dbService
+        .getClient()
+        .from("recipe_draws")
+        .select("cocktail_id, units, units_returned")
+        .eq("restaurant_id", restaurantId)
+        .eq("inventory_id", itemId)
+        .eq("via", "pour")
+        .gte("occurred_at", since.toISOString())
+        .order("occurred_at", { ascending: false })
+        .order("draw_key", { ascending: false })
+        .range(from, to);
+      return { data: (data as PourDraw[]) ?? null, error };
+    });
+    if (read.error) this.logger.error(`getItemActivity recipe_draws query failed: ${read.error.message}`);
+    return { by: pouredBy(read.rows), readable: !read.error && !read.truncated };
   }
 
   /**
@@ -1811,6 +1879,14 @@ export class InventoryService {
       if (keepsCost) {
         insertData.stated_cost = line.statedCost;
         insertData.stated_cost_currency = houseMoney;
+      }
+      // onboarding-r113-1: a par the house's own sheet states is the house's
+      // (par_stated_at), so the first count drafts orders from it even at 3
+      // or 6. A sheet sends a par it did not read as 0 (goodsSheet.ts
+      // toBulkLines), and the door's fallback par is the system's: neither is
+      // stamped, so an unstated par stays NULL.
+      if (createOnly && line.thresholdMin != null && line.thresholdMin > 0) {
+        insertData.par_stated_at = new Date().toISOString();
       }
 
       // The venue's own label wins (ADR 0130). This used to read the library

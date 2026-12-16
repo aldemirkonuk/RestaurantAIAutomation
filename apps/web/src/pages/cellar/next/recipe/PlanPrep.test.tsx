@@ -63,7 +63,7 @@ describe('Plan prep', () => {
     mount('staff');
     fireEvent.click(screen.getByTestId('prep-open'));
     fireEvent.change(await screen.findByLabelText('Negroni'), { target: { value: '20' } });
-    expect(screen.getByTestId('prep-pull')).toHaveTextContent('2 each Orange, for 20 pieces');
+    expect(screen.getByTestId('prep-pull')).toHaveTextContent('2 each Orange, for 20 serves at 1 of 12');
   });
 
   it('an owner or manager gets a link into the drink to link the line', async () => {
@@ -162,7 +162,8 @@ describe('Plan prep', () => {
       await act(async () => {});
       fireEvent.click(screen.getByTestId('prep-open'));
       expect(((await screen.findByLabelText('Negroni')) as HTMLInputElement).value).toBe('6');
-      expect(window.localStorage.getItem(`mudavym.prepPlan.v1:${RID}:2026-11-28`)).toContain('6');
+      // The move is written after the value paints, so it is waited for (failed once in CI on #3317).
+      await waitFor(() => expect(window.localStorage.getItem(`mudavym.prepPlan.v1:${RID}:2026-11-28`) ?? '').toContain('6'));
       if (!old.endsWith('2026-11-28')) expect(window.localStorage.getItem(old)).toBeNull();
     });
   });

@@ -859,7 +859,7 @@ describe('ReportsNext — the sheet codec', () => {
 describe('ReportsNext — the palette never fabricates', () => {
   it('lists engine sentences and says plainly that free-text answers do not exist', () => {
     paint();
-    fireEvent.click(screen.getByText('Ask the book ⌘K'));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
     const dialog = screen.getByRole('dialog', { name: 'Ask the book' });
     expect(within(dialog).getByText(READING[1].sentence)).toBeInTheDocument();
     expect(within(dialog).getByText(/does not answer\s+free-text questions/)).toBeInTheDocument();
@@ -867,7 +867,7 @@ describe('ReportsNext — the palette never fabricates', () => {
 
   it('answers a question it cannot match with a count, not with a sentence of its own', () => {
     paint();
-    fireEvent.click(screen.getByText('Ask the book ⌘K'));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
     const dialog = screen.getByRole('dialog', { name: 'Ask the book' });
     fireEvent.change(within(dialog).getByPlaceholderText(/Search what the engine/), {
       target: { value: 'why did prosecco margin jump' },
@@ -881,7 +881,7 @@ describe('ReportsNext — the palette never fabricates', () => {
     // its own Esc listener and its own animate(settle). The primitive owns all
     // of it now; the copy in the footer is unchanged.
     paint();
-    fireEvent.click(screen.getByText('Ask the book ⌘K'));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
     const root = document.querySelector('.mdv-ovl') as HTMLElement;
     expect(root).not.toBeNull();
     expect(root.parentElement).toBe(document.body);
@@ -898,7 +898,7 @@ describe('ReportsNext — the palette never fabricates', () => {
   it('says the insight register is unreadable rather than showing an empty palette', () => {
     hook.current = { ...base(), reading: broke(500, 'gateway down') };
     paint();
-    fireEvent.click(screen.getByText('Ask the book ⌘K'));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
     expect(
       within(screen.getByRole('dialog', { name: 'Ask the book' })).getByText(
         /insight register could not be read \(gateway down\)/,
@@ -917,7 +917,7 @@ describe('ReportsNext — the palette never fabricates', () => {
     expect(screen.queryByText('The engine has nothing to say about this restaurant yet.')).toBeNull();
     // Not day 1 either: the house has sentences, just none for this role.
     expect(screen.queryByTestId('rp-opening-step')).toBeNull();
-    fireEvent.click(screen.getByText('Ask the book ⌘K'));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
     const dialog = screen.getByRole('dialog', { name: 'Ask the book' });
     expect(within(dialog).getByText(said)).toBeInTheDocument();
     expect(within(dialog).queryByText(/no sentence for this restaurant yet/)).toBeNull();
@@ -983,18 +983,18 @@ describe('ReportsNext — a cutting laid flat keeps the page behind it', () => {
     expect(seen).toEqual(order.slice(order.indexOf('Through the till')));
   };
 
-  it('⌘K works again once the flat view is closed', () => {
+  it('Ask the book opens from its button once the flat view is closed', () => {
     paint();
     const flat = layFlat();
     fireEvent.click(within(flat).getByRole('button', { name: 'Back to the sheet' }));
     expect(screen.queryByRole('dialog', { name: 'Through the till' })).toBeNull();
-    fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
     expect(screen.getByRole('dialog', { name: 'Ask the book' })).toBeInTheDocument();
   });
 
   it('one Escape closes only the topmost overlay', () => {
     paint();
-    fireEvent.click(screen.getByText('Ask the book ⌘K'));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
     layFlat();
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Through the till' })).toBeNull();

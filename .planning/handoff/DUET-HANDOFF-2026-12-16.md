@@ -1,0 +1,93 @@
+# Handoff to Duet, 2026-12-16
+
+Replaces the earlier versions of this note. Counts are from 2026-12-16, 07:00Z.
+
+## Where things stand
+
+- `main` is what runs in production. Vercel and Railway deploy on every push to it.
+- Live today: batch #3316 (56 pull requests), then the batch that carries this
+  note: #3311, #3317, #3279, a credit note fix and a test fix.
+- 984 pull requests are open, 899 of them drafts; 274 are based on `main`, the
+  rest are stacked. About 726 of the older ones were not compared for duplicates.
+- Round r115 is paused, not finished. No further round was started.
+
+## Waiting, and in which order
+
+None of these is live. CI runs only on pull requests based on `main`, so most
+of the stacked ones have never had a CI run. Retarget and run CI first.
+
+| Work | Order | What to know |
+|---|---|---|
+| Taking back an onboarding sheet | database: #3241, #3303, #3312. App: #3241, #3244, #3253, #3304, #3313, #3314 | Merge the whole app chain together. Before #3253's three follow-ups, take-back removes nothing after about two minutes and can delete a good a menu line uses |
+| Gmail push | #3242, #3248, #3250, #3254 | Review faults fixed and pushed. Never run against a live Gmail account. Give the migration a new number when merging |
+| Serves from a pitcher | #3265, #3268, #3270, #3273, then #3218 with #3310, and #3239 | Faults fixed, tests pass locally. No browser check |
+| Reports cards trading places | #3065, #3290, #3318 | #3318 fixes the size mismatch and an endless redraw. Not checked in a real browser. Its browser test is unfinished |
+| Average-check goals | #3246, then #3280. #3256, then #3309 | Rounding fixed |
+| Menu paste box | #3308 | Base `main` |
+| Outlook mailbox decision | #3267 | Edits `decisions/README.md`, which the audit gate owns, so the founder must approve it |
+| Fails the database parity check | #3177 | Not looked into further |
+
+Overlap to expect: #3228 (on #3122) and `main` both make purchases by category
+take a negative credit note off. `main` also covers a note where only the total is
+negative. When the #3122 chain lands, keep `asCredited` from `main` and drop
+`paperDirection`.
+
+## Duplicates
+
+Closed after comparing their diffs, branches kept: #3061, #3174, #3182, #3191,
+#3196, #3199, #3201, #3202, #3203, #3204, #3214, #3215, #3216, #3219. Each has a
+comment naming the pull request that covers it. #3106 is covered by #3015, live.
+
+#1306 is replaced by #3317. #3156 sends a glass with no size, which the gateway
+turns into 150 ml; compare it with #3317 before merging.
+
+## Known faults left in live code
+
+- A link between a till button and a good with no size still assumes 750 ml or
+  150 ml in three places: the glass-pour SQL, the consumption log, and a glass link
+  with no volume. Sizes the old panel invented and saved cannot be told from real ones.
+- After a glass size is saved, the till panel says "Glass: size not set" until the
+  waiting sales are processed. The size itself is saved.
+- `/settings` (vendor terms table) and `/calendar` scroll sideways a little at 375 px.
+- The dependency alerts on `main` have not been assessed. Start with the critical ones.
+
+## Built but not connected. Fix before connecting
+
+- `bills-export.ts` ignores a line's deposit kind, so a deposit can be filed as goods.
+- `split_from_document_id`: whoever writes the route must check both papers are the same house's.
+- `drinks_poured_vs_counted`: no CI job runs its SQL test in `supabase/tests`.
+
+## Saved from the founder's Mac
+
+| Branches | What they are |
+|---|---|
+| `wip/mac-2026-12-16b/*` (22) | r115 pieces stopped halfway, plus one safety copy of #3318 |
+| `wip/mac-2026-12-16/*` (25) | older uncommitted work |
+| 112 others, original names | commits that had never been pushed; many are old |
+
+None was built, tested or reviewed as a whole. `wip/mac-2026-12-16/dg-kpi` has
+conflict markers. `wip/mac-2026-12-16/main-checkout` sits on an old `main`: take
+files from it, do not merge it.
+
+## Never checked
+
+- The migration in #3103 has not been run anywhere.
+- Reports at 375 px, days of cover with a real number, a drink card with a till
+  button, desktop notices with permission granted.
+- gzip on the live site. The nightly production check with its new gateway job.
+- Follow-ups listed in #2988.
+
+## Common failures
+
+- "Code queries only schema that exists", with "file(s) appeared outside
+  supabase/migrations": the branch lacks a line for its SQL test. 28 older pull
+  requests based on `main` have this.
+- Two migrations with the same number: number them at merge, past everything on `main`.
+
+## Setting up
+
+- Copy `env.example` to `.env`. The real values are not in the repo; ask the founder.
+- `CLAUDE.md` has the working rules, `.planning/decisions/README.md` the decisions,
+  `.planning/v3.0-TECH-DEBT.md` the known defects.
+- Merging needs green CI and the audit in `.claude/skills/pr-audit-gate/`. Changes
+  to that gate or to `.github/workflows/` need the founder's own approval.

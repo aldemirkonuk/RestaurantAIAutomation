@@ -42,6 +42,17 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
     ],
   },
   {
+    title: "Reports",
+    items: [
+      ["V", "Open the focused cutting full screen, and close it again"],
+      ["D", "In full screen, show just the drawing"],
+      ["← / →", "In full screen, the previous / next cutting"],
+      ["⇧ ← / ⇧ →", "On a till drawing, read a stretch of days"],
+      ["Space", "While arranging, pick up a cutting and set it down"],
+      ["Esc", "Close full screen"],
+    ],
+  },
+  {
     title: "Calendar",
     items: [
       ["t", "Jump to today"],

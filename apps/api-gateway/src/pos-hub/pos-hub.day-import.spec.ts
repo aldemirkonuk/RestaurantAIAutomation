@@ -158,6 +158,8 @@ function makeDb(t: {
   moved?: string[];
   /** Keys held only by pour_events, as a by-the-glass draw leaves them. */
   poured?: string[];
+  /** Keys held only by recipe_draws, as a drink's recipe draw leaves them. */
+  mixed?: string[];
 }) {
   const calls: string[] = [];
   /** How many keys each draw read asked for. */
@@ -186,6 +188,8 @@ function makeDb(t: {
             // A read with no house filter would see another house's draws.
             const held = table === "pour_events" ? t.poured : t.moved;
             data = f.restaurant_id !== "r1" ? [] : (held ?? []).filter((k) => (f.idempotency_key as string[]).includes(k)).map((k) => ({ idempotency_key: k }));
+          } else if (table === "recipe_draws") {
+            data = f.restaurant_id !== "r1" ? [] : (t.mixed ?? []).filter((k) => (f.sale_key as string[]).includes(k)).map((k) => ({ sale_key: k }));
           }
           return Promise.resolve({ data, error: null }).then(resolve, reject);
         },
@@ -302,6 +306,20 @@ describe("PosDayImportService.importDay", () => {
     expect(r).toMatchObject({ ok: false, status: 409 });
     if (!r.ok) expect(r.refused).toContain(`${day} Meze: drew 2 before, this file says 3`);
     expect(glass.hub.ingestChecks).not.toHaveBeenCalled();
+  });
+
+  it("(e) a drink whose key only recipe_draws holds, that changed its count on re-import, is refused", async () => {
+    const sales = readHistoryCsv(csv, { todayDay: day, moneySet: true, currency: "TRY" }).sales;
+    const mezeAt = sales.findIndex((s) => s.itemName === "Meze");
+    const prior = (meze: number) => [{ external_check_id: `day:${day}`, items: sales.map((s) => ({ external_item_id: s.itemKey, line_id: s.itemKey, name: s.itemName, qty: s.itemName === "Meze" ? meze : s.qty })) }];
+    const mixed = [`pos:csv_import:day:r1:${day}:L:${sales[mezeAt].itemKey}`];
+    const drink = make({ prior: prior(2), mixed });
+    const r = await drink.svc.importDay("r1", csv);
+    expect(r).toMatchObject({ ok: false, status: 409 });
+    if (!r.ok) expect(r.refused).toContain(`${day} Meze: drew 2 before, this file says 3`);
+    expect(drink.hub.ingestChecks).not.toHaveBeenCalled();
+    // The same count again is a replay, not a change.
+    expect((await make({ prior: prior(3), mixed }).svc.importDay("r1", csv)).ok).toBe(true);
   });
 
   it("(e) reads the earlier lines' keys in chunks of at most 100, so a long day neither overruns a URL nor hits the row cap", async () => {

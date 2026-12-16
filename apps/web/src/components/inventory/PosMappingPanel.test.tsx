@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { PosMappingPanel } from "./PosMappingPanel";
 
 const getMatchProposals = vi.hoisted(() => vi.fn());
@@ -10,6 +11,8 @@ const approveProposals = vi.hoisted(() => vi.fn());
 const rejectProposal = vi.hoisted(() => vi.fn());
 const runCatalogMatch = vi.hoisted(() => vi.fn());
 const setSaleUnits = vi.hoisted(() => vi.fn());
+const updateInventoryItem = vi.hoisted(() => vi.fn());
+const getTargetMargin = vi.hoisted(() => vi.fn());
 
 vi.mock("../../services/api/posHub", () => ({
   getMatchProposals,
@@ -20,6 +23,8 @@ vi.mock("../../services/api/posHub", () => ({
   runCatalogMatch,
   setSaleUnits,
 }));
+vi.mock("../../services/api/inventory", () => ({ updateInventoryItem }));
+vi.mock("../../services/api/pricing", () => ({ getTargetMargin }));
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
@@ -28,8 +33,8 @@ const inventory = [
   {
     id: "inv-1",
     wineName: "Alvear Solera 1927",
-    bottleSizeMl: 750,
-    pourSizeMl: 60,
+    bottle_size_ml: 750,
+    statedPourMl: 60,
   },
 ];
 
@@ -67,6 +72,8 @@ beforeEach(() => {
   getMatchProposals.mockResolvedValue([proposal()]);
   getUnresolvedLines.mockResolvedValue(queue());
   getItemMappings.mockResolvedValue([]);
+  setSaleUnits.mockResolvedValue({ results: [] });
+  getTargetMargin.mockRejectedValue(new Error("403"));
   approveProposals.mockResolvedValue({
     requested: 1,
     approved: 1,
@@ -142,5 +149,87 @@ describe("PosMappingPanel", () => {
     expect(
       screen.getByText(/not a claim that the\s+queue is empty/i),
     ).toBeInTheDocument();
+  });
+});
+
+describe("PosMappingPanel: only stated sizes", () => {
+  // As the gateway sends it: the camelCase sizes are never empty.
+  const open = (over: object = {}, restaurantId = "r1") =>
+    render(
+      <PosMappingPanel isOpen onClose={() => {}} restaurantId={restaurantId} inventory={[
+        { id: "inv-1", wineName: "Solera", bottle_size_ml: null, uom: "bottle", kind: "wine", ...{ bottleSizeMl: 750, pourSizeMl: 150 }, ...over },
+      ]} />,
+    );
+  const press = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
+  const type = (label: RegExp, text: string) => userEvent.type(screen.getByLabelText(label), text);
+  const confirmed = async () => {
+    await userEvent.click(screen.getByLabelText("Confirm Alvear Solera 1927"));
+    await press("Confirm 1");
+    const { sale_unit, sale_volume_ml } = approveProposals.mock.calls.at(-1)![0][0];
+    return [sale_unit, sale_volume_ml];
+  };
+
+  it.each([null, 750])("saves a bottle of %s ml as one unit with no volume", async (ml) => {
+    open({ bottle_size_ml: ml });
+    await press(ml ? "Bottle 750ml" : "One bottle");
+    expect(await confirmed()).toEqual(["bottle", null]);
+    expect(toast.success).toHaveBeenCalled();
+  });
+
+  it("asks for both missing sizes, prefills neither, keeps the bottle's on the good", async () => {
+    open();
+    await press("Glass: size not set");
+    expect(screen.getByRole("dialog").textContent).not.toMatch(/750|150/);
+    screen.getAllByRole("textbox").forEach((box) => expect(box).toHaveValue(""));
+    await type(/One bottle holds/, "700");
+    await type(/One glass is/, "1800");
+    await press("Use this size");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(updateInventoryItem).not.toHaveBeenCalled();
+    await type(/One glass is/, "{Backspace}");
+    updateInventoryItem.mockRejectedValueOnce(new Error("down"));
+    await press("Use this size");
+    expect(screen.queryByRole("button", { name: "Glass 180ml" })).toBeNull();
+    await press("Use this size");
+    expect(updateInventoryItem).toHaveBeenLastCalledWith("inv-1", { bottleSizeMl: 700 }, "r1");
+    await screen.findByRole("button", { name: "Bottle 700ml" });
+    expect(await confirmed()).toEqual(["glass", 180]);
+  });
+
+  it.each([
+    ["a wine", {}, "r1", "Glass 125ml"],
+    ["a spirit", { libraryKind: "spirit" }, "r1", "Glass: size not set"],
+    ["another house", {}, "r2", "Glass: size not set"],
+  ])("offers the house's confirmed pour only to its own wine: %s", async (_, over, house, name) => {
+    getTargetMargin.mockResolvedValue({ restaurantId: "r1", pour: { confirmed: true, ml: 125 } });
+    open({ bottle_size_ml: 700, ...over }, house);
+    expect(await screen.findByRole("button", { name })).toBeInTheDocument();
+  });
+
+  it("offers no glass of a piece, and nothing in kg", async () => {
+    const { unmount } = open({ uom: "each" });
+    await press("One piece");
+    expect(screen.queryByRole("button", { name: /glass/i })).toBeNull();
+    unmount();
+    open({ uom: "kg" });
+    await screen.findByText(/Counted in kg/);
+    expect(screen.queryByRole("button", { name: /piece|bottle|glass/i })).toBeNull();
+  });
+
+  it("answers a queued button with the volume too, so an old one cannot outrank it", async () => {
+    const of = { external_item_id: "e9", item_name: "Solera" };
+    getMatchProposals.mockResolvedValue([]);
+    getUnresolvedLines.mockResolvedValue(queue({ items: [{ ...of, reason: "no_sale_volume" }] }));
+    getItemMappings.mockResolvedValue([{ ...of, id: "m1", inventory_id: "inv-1", sale_volume_ml: 750 }]);
+    open({ bottle_size_ml: 700 });
+    await press("Bottle 700ml");
+    await press("Glass: size not set");
+    expect(setSaleUnits).toHaveBeenCalledTimes(1);
+    await type(/One glass is/, "120");
+    await press("Use this size");
+    expect(setSaleUnits.mock.calls.map((c) => c[0][0])).toEqual([
+      { mapping_id: "m1", sale_unit: "bottle", sale_volume_ml: null },
+      { mapping_id: "m1", sale_unit: "glass", sale_volume_ml: 120 },
+    ]);
   });
 });

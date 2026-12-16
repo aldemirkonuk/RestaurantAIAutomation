@@ -17,6 +17,8 @@
  *    `isScannable` / `isTabular` below, which fall back to the extension.
  */
 
+import { base64Bytes, fitPhotoForReading } from './fitPhoto'
+
 /** Raster formats every vision path in the app can decode. */
 export const IMAGE_ACCEPT = 'image/*,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif'
 
@@ -173,4 +175,65 @@ export function resetFileInput(
   input: HTMLInputElement | null | undefined,
 ): void {
   if (input) input.value = ''
+}
+
+/**
+ * A paper as it goes up (r113 invoices g2): a phone photo is fitted to the
+ * reader's limits first (fitPhotoForReading: 2048 px long edge, 3,000,000
+ * bytes, JPEG 0.85 then 0.70, HEIC redrawn where the browser can open it).
+ * A PDF, an XML or a zip is never touched: its base64 is its bytes, as they
+ * came. Never throws on a photo the browser cannot open; those go as they are.
+ */
+export interface FittedPaper {
+  base64: string
+  /** 'image/jpeg' when the photo was redrawn here; null when the file went as it came. */
+  mimeType: string | null
+  /** The file's name, with .jpg when the photo was redrawn as a JPEG. */
+  filename: string
+  fitted: boolean
+  fromBytes: number
+  toBytes: number
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const r = String(reader.result)
+      resolve(r.slice(r.indexOf(',') + 1))
+    }
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+
+export async function fitPaperPhoto(file: File): Promise<FittedPaper> {
+  const base64 = await fileToBase64(file)
+  const asIs: FittedPaper = {
+    base64,
+    mimeType: null,
+    filename: file.name,
+    fitted: false,
+    fromBytes: file.size,
+    toBytes: file.size,
+  }
+  const mime = resolveMimeType(file)
+  if (!mime.startsWith('image/')) return asIs
+  const out = await fitPhotoForReading(`data:${mime};base64,${base64}`)
+  if (!out.fitted) return asIs
+  return {
+    base64: out.base64,
+    mimeType: out.mime,
+    filename: file.name.replace(/\.[A-Za-z0-9]+$/, '') + '.jpg',
+    fitted: true,
+    fromBytes: file.size,
+    toBytes: base64Bytes(out.base64),
+  }
+}
+
+/** The outcome row's words for a photo that was fitted before it was sent. */
+export function fittedWords(paper: Pick<FittedPaper, 'fitted' | 'fromBytes' | 'toBytes'>): string | null {
+  return paper.fitted
+    ? `sent as a smaller photo (${formatBytes(paper.fromBytes)} \u2192 ${formatBytes(paper.toBytes)})`
+    : null
 }

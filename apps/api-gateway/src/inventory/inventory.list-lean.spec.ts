@@ -120,6 +120,17 @@ describe("InventoryService.getRestaurantInventory lean list", () => {
     expect(full[0]).toHaveProperty("identity_provenance");
   });
 
+  it("sends a pour as stated only when somebody confirmed it", async () => {
+    const svc: any = make();
+    const said = { pour_size_confirmed_by: "u1", pour_size_confirmed_at: "2026-09-21" };
+    svc.dbService.getRestaurantInventory.mockResolvedValue([
+      base({ id: "a", pour_size_ml: 120, ...said }),
+      base({ id: "b", pour_size_ml: 150 }),
+    ]);
+    const out: any[] = await svc.getRestaurantInventory("r1", undefined, { lean: true });
+    expect(out.map((r) => [r.pourSizeMl, r.statedPourMl])).toEqual([[120, 120], [150, undefined]]);
+  });
+
   it("keeps the whole row when the caller is not the web list", async () => {
     const out: any[] = await make().getRestaurantInventory("r1");
     expect(out[0]).toHaveProperty("alert_count");
@@ -196,6 +207,7 @@ describe("InventoryService.getRestaurantInventory lean list", () => {
         markupRatio: 2.5,
         glassesPerBottle: 8,
         glassesPerBottleOverride: 8,
+        storage_location_id: "loc",
       });
       const r1 = out[1]; // everything null
       for (const c of [
@@ -204,6 +216,7 @@ describe("InventoryService.getRestaurantInventory lean list", () => {
         "markup_ratio",
         "negotiated_price",
         "menu_section",
+        "storage_location_id",
       ]) {
         expect(r1).not.toHaveProperty(c);
       }

@@ -49,6 +49,10 @@ const SHELF = [
   good('g-f', 'Foxtrot', { thresholdMin: 2 }), // counted 5: at par, qty 0
 ]
 const WALK: Array<string | null> = ['2', '1', null, '0', '1', '5']
+// What the server holds once the walk is written (r113-g1: the end reads it again).
+const AFTER = SHELF.map((g, i) =>
+  WALK[i] === null ? g : { ...g, lastCountedAt: new Date().toISOString(), stock_live: Number(WALK[i]) },
+)
 
 const page = (role: 'owner' | 'manager' | 'staff') =>
   render(
@@ -82,7 +86,7 @@ const posted = () => apiPost.mock.calls.map((c) => c[1] as Record<string, unknow
 
 beforeEach(() => {
   vi.clearAllMocks()
-  getInventory.mockResolvedValue(SHELF)
+  getInventory.mockResolvedValueOnce(SHELF).mockResolvedValue(AFTER)
   apiGet.mockResolvedValue({ data: [] })
   apiPost.mockResolvedValue({ data: {} })
   submitSpotCount.mockResolvedValue(undefined)
@@ -94,7 +98,7 @@ describe('the first count end screen drafts the first orders', () => {
   it('says how many goods are under par and that nothing is sent, as the end screen paints', async () => {
     page('owner')
     await walk()
-    expect(screen.getByText('2 goods are under par.')).toBeTruthy()
+    expect(screen.getByText("2 goods are under par from today's counts.")).toBeTruthy()
     expect(screen.getByText('Nothing is sent. They wait on Orders for you.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Draft the orders' })).toBeTruthy()
   })
@@ -160,13 +164,36 @@ describe('the first count end screen drafts the first orders', () => {
   })
 })
 
+describe('a count the outbox is still holding', () => {
+  it('is drafted from the number typed, and the page says it has not reached Mudavym', async () => {
+    // Alpha was counted offline: the server lacks it at the end.
+    getInventory.mockReset()
+    getInventory.mockResolvedValueOnce(SHELF).mockResolvedValue([SHELF[0], ...AFTER.slice(1)])
+    submitSpotCount.mockImplementation(async (e: { itemId: string }) => ({ synced: e.itemId !== 'g-a' }))
+    page('owner')
+    await walk()
+    expect(screen.getByTestId('house-count-queued').textContent).toContain('1 count is saved on this phone and has not reached Mudavym yet.')
+    expect(screen.getByText("2 goods are under par from today's counts.")).toBeTruthy()
+    await press('Draft the orders')
+    await waitFor(() => expect(screen.getByText('2 drafted.')).toBeTruthy())
+    expect(posted().map((b) => [b.inventoryId, b.quantity])).toEqual([['g-a', 4], ['g-b', 3]])
+  })
+
+  it('says nothing about the phone when every count arrived', async () => {
+    submitSpotCount.mockResolvedValue({ synced: true })
+    page('owner')
+    await walk()
+    expect(screen.queryByTestId('house-count-queued')).toBeNull()
+  })
+})
+
 describe('pars the house never chose draft nothing', () => {
   it('threshold_configured false: par 6 goods are left out, a par of 4 still drafts, and the page says so', async () => {
     getOnboardingProgress.mockResolvedValue({ threshold_configured: false })
     page('owner')
     await walk()
     // Alpha (par 6) is a system par; Bravo (par 4) is not one of the defaults.
-    expect(await screen.findByText('1 good is under par.')).toBeTruthy()
+    expect(await screen.findByText("1 good is under par from today's counts.")).toBeTruthy()
     expect(screen.getByTestId('first-orders-unchosen').textContent).toContain('1 good has a par set by Mudavym, not by you')
     await press('Draft the orders')
     await waitFor(() => expect(screen.getByText('1 drafted.')).toBeTruthy())
@@ -175,7 +202,10 @@ describe('pars the house never chose draft nothing', () => {
 
   it('threshold_configured false and every par a default: no button, no post, only the words', async () => {
     getOnboardingProgress.mockResolvedValue({ threshold_configured: false })
-    getInventory.mockResolvedValue(SHELF.map((g) => ({ ...g, thresholdMin: 3 })))
+    getInventory.mockReset()
+    getInventory
+      .mockResolvedValueOnce(SHELF.map((g) => ({ ...g, thresholdMin: 3 })))
+      .mockResolvedValue(AFTER.map((g) => ({ ...g, thresholdMin: 3 })))
     page('owner')
     await walk()
     expect(await screen.findByTestId('first-orders-unchosen')).toBeTruthy()

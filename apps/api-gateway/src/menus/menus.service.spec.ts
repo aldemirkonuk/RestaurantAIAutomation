@@ -1382,6 +1382,51 @@ describe("MenusService — every menu read is kept as its own version", () => {
     expect(alt("Baklava")).toBeNull();
   });
 
+  it("r113 g2b: a read's printed options are kept on the row through resolveAndPersistItems, in the house's money only", async () => {
+    const read = async (currency: string | null, lines: Row[]) => {
+      const tables: Record<string, Row[]> = base();
+      tables.restaurants[0].currency = currency;
+      const service = makeService(tables, {
+        wineSubmissions,
+        csvParser: new CsvParserService(),
+        scanParser: { parseWithWarnings: async () => ({ items: lines, warnings: [] }) },
+      });
+      const r = await service.importMenu(
+        { method: "scan", data: { imageBase64: Buffer.from("%PDF").toString("base64") }, restaurantId: "rest-1" } as any,
+        "user-1",
+      );
+      await service.whenRead(r.menuId);
+      return { tables, service, menuId: r.menuId };
+    };
+    const burger = (over: Row = {}) => ({
+      name: "Burger",
+      category: "dessert",
+      bottle_price: 300,
+      raw_text: "Burger 300 - add cheddar +40, choice of fries or salad",
+      options: [{ label: "add cheddar", price: "+40" }, { label: "choice of fries or salad" }],
+      ...over,
+    });
+
+    const { tables, service, menuId } = await read("TRY", [burger()]);
+    expect(tables.menu_items[0].printed_options).toEqual([
+      { label: "add cheddar", delta_minor: 4000, price_kind: "add" },
+      { label: "choice of fries or salad", delta_minor: null, price_kind: null },
+    ]);
+    // The review reply carries the options as kept, so the review row can show them.
+    const status = await service.readStatus("rest-1", menuId);
+    expect((status.reply?.items as Array<{ printedOptions?: unknown }>)[0].printedOptions).toEqual(tables.menu_items[0].printed_options);
+
+    // A line printed in another money, or a house whose money is unknown, keeps labels only:
+    // a stored delta is always the house money's minor units.
+    for (const [house, line] of [["TRY", burger({ currency: "USD" })], [null, burger({ currency: "USD" })], [null, burger()]] as const) {
+      const kept = (await read(house, [line])).tables.menu_items[0].printed_options as Array<{ delta_minor: unknown }>;
+      expect(kept.map((o) => o.delta_minor)).toEqual([null, null]);
+    }
+    // The line's own money named and equal to the house's keeps its delta.
+    const same = (await read("TRY", [burger({ currency: "₺" })])).tables.menu_items[0].printed_options as Array<{ delta_minor: unknown }>;
+    expect(same[0].delta_minor).toBe(4000);
+  });
+
   it("a kitchen line is never sent to the library: no library row, no submission, kept on the menu unlinked (menu walk 2026-11-11)", async () => {
     const tables: Record<string, Row[]> = base();
     const sent: string[] = [];
@@ -1885,6 +1930,39 @@ describe("MenusService — every menu read is kept as its own version", () => {
       x.tables.menu_items[0].printed_sizes = null;
       expect((await x.service.planFor("rest-1", x.read.menuId)).fingerprint).toBe(before.fingerprint);
       await expect(x.service.makeCurrent("rest-1", x.read.menuId, "user-2", before.fingerprint)).resolves.toMatchObject({ outcome: "made_current" });
+    });
+
+    it("r113 menu-r113-7: a line's printed options never reach the plan, its fingerprint or the carry", async () => {
+      const x = await readThenChoose([{ name: "Opus One", bottle_price: 64, by_glass_price: 15 }]);
+      const planOf = async () => {
+        const p = await x.service.planFor("rest-1", x.read.menuId);
+        return { fingerprint: p.fingerprint, lines: p.lines, counts: p.counts };
+      };
+      x.tables.menu_items[0].printed_options = null;
+      const without = await planOf();
+      x.tables.menu_items[0].printed_options = [
+        { label: "add cheddar", delta_minor: 98700, price_kind: "add" },
+        { label: "large", delta_minor: 55500, price_kind: "replace" },
+      ];
+      const withOptions = await planOf();
+      expect(withOptions).toEqual(without);
+      await choose(x.service, x.read.menuId);
+      const price = x.calls.filter(([fn]) => fn === "set_house_menu_price");
+      expect(price).toHaveLength(1);
+      expect(price[0][1]).toMatchObject({ p_bottle_price: 64, p_glass_price: 15 });
+      expect(JSON.stringify(x.calls)).not.toMatch(/987|555|cheddar|large/);
+    });
+
+    it("r115 menu-g1: a misread price is said on the plan, never fingerprinted, and never refuses the choice", async () => {
+      // The house has 60; the menu reads 0.60: a decimal point two places off.
+      const x = await readThenChoose([{ name: "Opus One", bottle_price: 0.6 }]);
+      const plan = await x.service.planFor("rest-1", x.read.menuId);
+      expect(plan.misread).toEqual([
+        expect.objectContaining({ name: "Opus One", line: "wine", kind: "bottle", menuMinor: 60, baseMinor: 6000, how: "decimal", factor: 100, lower: true }),
+      ]);
+      // makeCurrent recomputes the plan WITHOUT the misread list and compares fingerprints:
+      // the choice going through proves the list is not in the fingerprint.
+      await expect(x.service.makeCurrent("rest-1", x.read.menuId, "user-2", plan.fingerprint)).resolves.toMatchObject({ outcome: "made_current" });
     });
 
     it("a kitchen line stays on the menu and is carried nowhere: not in the plan's prices, no house row, no price", async () => {
@@ -5071,5 +5149,108 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
     const r = await service.importMenu({ method: "scan", data: { imageBase64: pdf }, restaurantId: "rest-1" } as any, "user-1");
     await service.whenRead(r.menuId);
     expect(tables.restaurant_menus.find((m) => m.id === r.menuId)).not.toHaveProperty("source_url");
+  });
+
+  // r114 menu-g1: "Check the page again" from the link a kept menu remembers.
+  describe("readLinkAgain -- check a kept menu's page again (r114 menu-g1)", () => {
+    function rewire(pages: string[]) {
+      const w = wire({ bytes: Buffer.from(pages[0]), kind: "html", finalUrl: "https://menu.example/wines" });
+      const asked: string[] = [];
+      let n = 0;
+      w.service.linkFetcher = async (url: string) => {
+        asked.push(url);
+        const page = pages[Math.min(n++, pages.length - 1)];
+        return { contentType: "text/html", host: "menu.example", finalUrl: url, bytes: Buffer.from(page), kind: "html" };
+      };
+      return { ...w, asked };
+    }
+
+    it("the same page reopens the earlier read: no draft is made, no read is billed, the day it was read is said", async () => {
+      const { tables, reads, service, asked } = rewire([PAGE, PAGE]);
+      const first = await service.importMenuFromUrl("rest-1", "user-1", "https://menu.example/wines");
+      await service.whenRead(first.menuId);
+      const rows = tables.restaurant_menus.length;
+      const again = await service.readLinkAgain("rest-1", "user-1", first.menuId);
+      expect(asked).toEqual(["https://menu.example/wines", "https://menu.example/wines"]);
+      expect(again.menuId).toBe(first.menuId);
+      expect(again.reopened).toEqual({ readAt: expect.any(String) });
+      expect(again.reading).toBeUndefined();
+      expect(tables.restaurant_menus).toHaveLength(rows);
+      expect(reads.text).toHaveLength(1);
+    });
+
+    it("a changed page is a new draft, read in the background, that remembers the same link", async () => {
+      const changed = PAGE.replace("Chianti Classico 2020 48", "Barolo 2018 95");
+      const { tables, reads, service } = rewire([PAGE, changed]);
+      const first = await service.importMenuFromUrl("rest-1", "user-1", "https://menu.example/wines");
+      await service.whenRead(first.menuId);
+      const again = await service.readLinkAgain("rest-1", "user-1", first.menuId);
+      expect(again.reading).toBe(true);
+      expect(again.reopened).toBeUndefined();
+      expect(again.menuId).not.toBe(first.menuId);
+      const draft = tables.restaurant_menus.find((m) => m.id === again.menuId)!;
+      expect(draft).toMatchObject({ status: "draft", source_url: "https://menu.example/wines", name: "Menu from menu.example" });
+      await service.whenRead(again.menuId);
+      expect(reads.text).toHaveLength(2);
+      expect(reads.text[1]).toContain("Barolo 2018");
+    });
+
+    it("a menu not read from a link is a 409 in words, and nothing is fetched", async () => {
+      const { tables, service, asked } = rewire([PAGE]);
+      tables.restaurant_menus.push({ id: "m-csv", restaurant_id: "rest-1", status: "active", source_method: "csv", source_url: null });
+      await expect(service.readLinkAgain("rest-1", "user-1", "m-csv")).rejects.toMatchObject({
+        status: 409,
+        message: "This menu was not read from a link.",
+      });
+      expect(asked).toEqual([]);
+    });
+
+    it("a link that now points into a private network is refused 422 in the fence's words, nothing kept", async () => {
+      const { MenuLinkRefused } = jest.requireActual("./menu-url-fetch");
+      const { tables, service } = rewire([PAGE]);
+      const first = await service.importMenuFromUrl("rest-1", "user-1", "https://menu.example/wines");
+      await service.whenRead(first.menuId);
+      const rows = tables.restaurant_menus.length;
+      service.linkFetcher = async () => {
+        throw new MenuLinkRefused("That link points into a private network, so it was not read.");
+      };
+      await expect(service.readLinkAgain("rest-1", "user-1", first.menuId)).rejects.toMatchObject({
+        status: 422,
+        message: "That link points into a private network, so it was not read.",
+      });
+      expect(tables.restaurant_menus).toHaveLength(rows);
+    });
+
+    it("another house's menu is a 404, its link never fetched", async () => {
+      const { tables, service, asked } = rewire([PAGE]);
+      tables.restaurant_menus.push({ id: "m-other", restaurant_id: "rest-2", status: "active", source_url: "https://other.example/" });
+      await expect(service.readLinkAgain("rest-1", "user-1", "m-other")).rejects.toMatchObject({ status: 404 });
+      expect(asked).toEqual([]);
+    });
+
+    it("the kept list sends the link's host only, never the link", async () => {
+      const { service } = rewire([PAGE]);
+      const first = await service.importMenuFromUrl("rest-1", "user-1", "https://menu.example/wines?k=secret");
+      await service.whenRead(first.menuId);
+      const list = await service.listVersions("rest-1");
+      const v = list.versions.find((x) => x.menuId === first.menuId)!;
+      expect(v.sourceHost).toBe("menu.example");
+      expect(JSON.stringify(list)).not.toContain("secret");
+      expect((await service.getVersion("rest-1", first.menuId)).version.sourceHost).toBe("menu.example");
+    });
+
+    it("a database with no source_url column still lists the menus, and no row offers a check", async () => {
+      const { tables, service } = rewire([PAGE]);
+      const first = await service.importMenuFromUrl("rest-1", "user-1", "https://menu.example/wines");
+      await service.whenRead(first.menuId);
+      (tables as any).__noColumn = [{ restaurant_menus: "source_url" }];
+      for (const m of tables.restaurant_menus) delete m.source_url; // the fake returns whole rows; a database without the column has none
+      const warn = jest.spyOn((service as any).logger, "warn");
+      const list = await service.listVersions("rest-1");
+      // The full list names source_url (so the missing column is met), and the second read leaves it out.
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/column restaurant_menus\.source_url does not exist/));
+      expect(list.versions.map((v) => v.menuId)).toContain(first.menuId);
+      expect(list.versions.every((v) => v.sourceHost === null)).toBe(true);
+    });
   });
 });

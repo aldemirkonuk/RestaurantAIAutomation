@@ -40,6 +40,19 @@ const item = (over: Record<string, unknown>) => ({
 })
 
 describe('MenuReviewScreen — Also printed as (r111 menu-g3)', () => {
+  it('prints a saved second name at 12 px muted, the first name at its own size (r113 menu-r113-4d)', async () => {
+    const result = { menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, items: [item({ nameAlt: 'Lentil soup' })] }
+    render(<MenuReviewScreen result={result} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+    const names = await screen.findByTestId('menu-review-names')
+    const alt = within(names).getByText('Lentil soup')
+    expect(alt).toHaveClass('text-xs')
+    expect(alt).toHaveClass('text-inkm-3')
+    expect(alt).not.toHaveClass('text-inkm-1')
+    const first = within(names).getByText('Mercimek çorbası')
+    expect(first).toHaveClass('text-inkm-1')
+    expect(first).not.toHaveClass('text-xs')
+  })
+
   it('shows the second printed name under the name, and a correction saves printed_name_alt', async () => {
     vi.mocked(reviewMenuItem).mockResolvedValue({} as never)
     const result = { menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, items: [item({ nameAlt: 'Lentil soup' })] }

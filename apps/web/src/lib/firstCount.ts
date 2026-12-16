@@ -16,6 +16,8 @@ export interface CountGood {
   providerId: string | null
   /** The house itself stated this par (restaurant_inventory.par_stated_at), e.g. kept from its till. */
   parStated?: boolean
+  /** What the server holds on hand now (stock_live), in the good's own unit; null when unread. */
+  onHand?: number | null
 }
 
 type Raw = Record<string, unknown>
@@ -38,12 +40,18 @@ export function toCountGood(row: unknown): CountGood | null {
     par: wholePar(r.thresholdMin ?? r.threshold_min),
     providerId: text(r.providerId) ?? text(r.provider_id),
     parStated: text(r.parStatedAt) !== null || text(r.par_stated_at) !== null,
+    onHand: wholeOnHand(r.stockLive ?? r.stock_live),
   }
 }
 
 /** A par is a whole number above zero; anything else is "no par". */
 function wholePar(v: unknown): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null
+}
+
+/** On hand is a whole number at or above zero; anything else is unread. */
+function wholeOnHand(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null
 }
 
 /** One good the first count can draft an order for (onboarding-r111-g1). */
@@ -163,4 +171,66 @@ const UNIT_WORDS: Record<string, string> = {
 /** The unit, as the card says it after the number. */
 export function unitWord(uom: string | null): string {
   return uom === null ? 'bottles' : (UNIT_WORDS[uom] ?? uom)
+}
+
+/**
+ * onboarding-r113-g1: the count split by shelf. A share link names one shelf
+ * (`?shelf=<storage location id>`); goods with no shelf get their own link.
+ */
+export const NO_SHELF = 'none'
+
+export interface Shelf {
+  id: string
+  name: string
+  total: number
+  counted: number
+}
+
+/** The link that walks one shelf. */
+export function shelfHref(id: string): string {
+  return `/house/count?shelf=${encodeURIComponent(id)}`
+}
+
+/** The goods one shelf holds. */
+export function onShelf(goods: CountGood[], shelf: string): CountGood[] {
+  return goods.filter((g) => (shelf === NO_SHELF ? g.locationId === null : g.locationId === shelf))
+}
+
+/** Every shelf that holds a good, in walk order, with how many of its goods any count has reached. */
+export function shelvesOf(goods: CountGood[], locationNames: Map<string, string>, locale?: string): Shelf[] {
+  const out = new Map<string, Shelf>()
+  for (const g of shelfOrder(goods, locationNames, locale)) {
+    const id = g.locationId ?? NO_SHELF
+    const shelf =
+      out.get(id) ??
+      { id, name: g.locationId === null ? 'Not on a shelf' : (locationNames.get(id) ?? 'A shelf with no name'), total: 0, counted: 0 }
+    shelf.total += 1
+    if (g.lastCountedAt !== null) shelf.counted += 1
+    out.set(id, shelf)
+  }
+  return [...out.values()]
+}
+
+/** True when the house holds this shelf: a named location, a location one of its goods sits on, or "no shelf". */
+export function shelfInHouse(shelf: string, goods: CountGood[], locationNames: Map<string, string>): boolean {
+  return shelf === NO_SHELF || locationNames.has(shelf) || goods.some((g) => g.locationId === shelf)
+}
+
+const sameLocalDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+
+/**
+ * The whole-house end's counts: the server's on-hand of every good counted
+ * today, whoever counted it. A spot count is absolute, so the last write on a
+ * shelf is the one the server holds; this walk's own numbers are not read.
+ */
+export function todaysOnHand(goods: CountGood[], now: Date = new Date()): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const g of goods) {
+    if (g.lastCountedAt === null || typeof g.onHand !== 'number') continue
+    const at = new Date(g.lastCountedAt)
+    if (Number.isNaN(at.getTime()) || !sameLocalDay(at, now)) continue
+    out[g.id] = g.onHand
+  }
+  return out
 }

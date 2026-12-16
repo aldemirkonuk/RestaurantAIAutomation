@@ -21,7 +21,8 @@
  *     Nothing is stored, so a corrected link moves the figure.
  *  4. VAT is summed per printed rate (vat_rate_percent, #1501). A line with
  *     no rate goes to 'rate not printed'; a rate is never assumed.
- *  5. A credit memo's figures are negative within their class.
+ *  5. A credit memo's figures are negative within their class, however its
+ *     minus was stored (`asCredited`).
  *  6. Only invoices and credit memos are purchases. A statement, packing slip,
  *     delivery receipt, PO or price list that was checked repeats money an
  *     invoice already holds, so it is left out and counted by type
@@ -30,8 +31,13 @@
  *     of a paper has no total, the paper's unexplained residual goes to 'Not
  *     classed' and the lines are counted (`linesWithoutTotal`), so the split
  *     is reported as partial, never filed under a class it may not belong to.
+ *  8. A line that IS a deposit (lineKind 'deposit', from the intake snapshot
+ *     keyed on line_no, with a person's kind correction laid over it) is
+ *     deposits, never a goods class (r113 g5). `depositsOfPaper` is the one
+ *     rule, shared with the deposits-held reader.
  */
 import { allocateSigned, paperSign, toCents } from "./documents-export";
+import { snapshotLineKinds } from "../canonical/from-document-rows";
 
 export { allocateSigned };
 
@@ -82,6 +88,7 @@ export interface PaperIn {
   doc_type: string | null;
   currency: string | null;
   total: number | string | null;
+  subtotal?: number | string | null;
   freight?: number | string | null;
   fuel_surcharge?: number | string | null;
   split_case_fee?: number | string | null;
@@ -101,6 +108,8 @@ export interface LineIn {
   vat_rate_percent?: number | string | null;
   /** The class of the good the line is linked to; null = not linked. */
   cls: PurchaseClass | null;
+  /** lineKind ('goods' | 'deposit' | 'fee'); absent or null = goods. */
+  kind?: string | null;
 }
 
 export interface CurrencyPurchases {
@@ -131,13 +140,154 @@ export interface PurchasesByCategory {
 export const PURCHASE_DOC_TYPES = ["invoice", "credit_memo"] as const;
 
 const c0 = (v: unknown) => toCents(v as number | string | null) ?? 0;
+
+/** California's CRV and its kin: paid at the till, back only if redeemed. */
+export const CRV_WORDS = /\bcrv\b|container redemption|redemption value/i;
+
+/**
+ * One paper's deposits in cents, unsigned (the caller applies the paper's
+ * sign). The rule, one place:
+ *  - per-line deposit columns when any goods line carries one, PLUS every
+ *    deposit-kind line's total (the extractor nulls `deposit` on such a line,
+ *    so no cent is counted twice);
+ *  - else, when deposit-kind lines exist: the header deposit_total when the
+ *    paper prints one (the paper states the deposit as a line AND as a
+ *    subtotal row, and the mapper takes the subtotal: canonical-invariants
+ *    `deposits_coded_and_excluded`), else the lines' sum;
+ *  - else the header deposit_total.
+ * `crv` is the part of it named CRV on a deposit-kind line; it is not held by
+ * the vendor.
+ */
+export function depositsOfPaper(
+  paper: Pick<PaperIn, "deposit_total">,
+  lines: Array<Pick<LineIn, "line_total" | "deposit" | "kind" | "description">>,
+): { deposits: number; crv: number } {
+  let cols = 0;
+  let anyCol = false;
+  let kindSum = 0;
+  let crv = 0;
+  let anyKind = false;
+  for (const l of lines) {
+    if (l.kind === "deposit") {
+      anyKind = true;
+      const v = c0(l.line_total);
+      kindSum += v;
+      if (CRV_WORDS.test(l.description ?? "")) crv += v;
+    } else if (l.deposit != null && l.deposit !== "") {
+      anyCol = true;
+      cols += c0(l.deposit);
+    }
+  }
+  const head = toCents(paper.deposit_total as number | string | null);
+  const deposits = anyCol
+    ? cols + kindSum
+    : anyKind
+      ? (head ?? kindSum)
+      : (head ?? 0);
+  return { deposits, crv };
+}
+
+/**
+ * line_no -> lineKind per paper: the intake snapshot (`extracted.lines`,
+ * keyed on lineNo), with each `lines[n].lineKind` correction laid over it,
+ * newest revision last. `lines[n]` is the n-th line by line_no, as the
+ * canonical read numbers them (correction-overlay.ts).
+ */
+export function lineKindsOf(
+  extracted: unknown,
+  lineNos: number[],
+  corrections: Array<{ revision: number | string; kind?: string | null; field_path: string; after: unknown }>,
+): Map<number, string> {
+  const kinds: Map<number, string> = new Map(snapshotLineKinds(extracted));
+  const ordered = [...lineNos].sort((a, b) => a - b);
+  const laid = corrections
+    .filter((c) => c.kind == null || c.kind === "correction")
+    .sort((a, b) => Number(a.revision) - Number(b.revision));
+  for (const c of laid) {
+    const m = /^lines\[(\d+)\]\.lineKind$/.exec(c.field_path);
+    if (!m) continue;
+    const at = ordered[Number(m[1])];
+    const v = String((c.after as { value?: unknown } | null)?.value ?? "").toLowerCase();
+    if (at !== undefined && (v === "goods" || v === "deposit" || v === "fee")) kinds.set(at, v);
+  }
+  return kinds;
+}
+const HEADER_MONEY = [
+  "subtotal",
+  "freight",
+  "fuel_surcharge",
+  "split_case_fee",
+  "delivery_fee",
+  "other_charges",
+  "discount_total",
+  "deposit_total",
+  "tax",
+] as const;
+
+/** Cents of the printed total that the lines, deposits, charges and tax do not explain. */
+const unexplained = (p: PaperIn, lines: LineIn[]) =>
+  c0(p.total) -
+  lines.reduce((a, l) => a + (l.kind === "deposit" ? 0 : c0(l.line_total)), 0) -
+  depositsOfPaper(p, lines).deposits -
+  chargesOf(p);
+
+/** The header's charges and tax, less its discount. */
+const chargesOf = (p: PaperIn) =>
+  c0(p.freight) +
+  c0(p.fuel_surcharge) +
+  c0(p.split_case_fee) +
+  c0(p.delivery_fee) +
+  c0(p.other_charges) +
+  c0(p.tax) -
+  c0(p.discount_total);
+
+/**
+ * A credit memo's figures as amounts credited (positive), so paperSign turns
+ * them once; any other paper is returned as it is. The stored sign is not one
+ * convention (see `creditedCents` in documents-export.ts), so the total, the
+ * header's other figures and the lines each say their own way: the lines and
+ * the total by their own sign, the header by its subtotal, else its tax. A
+ * header that prints neither is read the way that explains more of the total,
+ * so a deposit credited (+4 beside +50 under a total of -54) is told from one
+ * withheld (+4 beside +50 under -46).
+ */
+export function asCredited(paper: PaperIn, lines: LineIn[]): { paper: PaperIn; lines: LineIn[] } {
+  if (paperSign(paper.doc_type) === 1) return { paper, lines };
+  type Money = number | string | null | undefined;
+  const turned = (v: Money, minus: boolean): Money => {
+    const c = minus ? toCents(v as number | string | null) : null;
+    return c === null ? v : (0 - c) / 100;
+  };
+  const says = (...cents: number[]) => (cents.find((c) => c) ?? 0) < 0;
+  const total = c0(paper.total);
+  const nets = lines.reduce((a, l) => a + c0(l.line_total), 0);
+  const deps = lines.reduce((a, l) => a + c0(l.deposit), 0);
+  const onLines = says(nets, deps, total);
+  const outLines = lines.map((l) => ({
+    ...l,
+    line_total: turned(l.line_total, onLines) ?? null,
+    deposit: turned(l.deposit, onLines) ?? null,
+  }));
+  const header = (minus: boolean): PaperIn => {
+    const out: PaperIn = { ...paper, total: turned(paper.total, says(total)) ?? null };
+    for (const k of HEADER_MONEY) if (paper[k] != null) out[k] = turned(paper[k], minus) as number | string;
+    return out;
+  };
+  const [asIs, flipped] = [header(false), header(true)];
+  const own = c0(paper.subtotal) || c0(paper.tax);
+  if (own) return { paper: own < 0 ? flipped : asIs, lines: outLines };
+  const [keep, flip] = [asIs, flipped].map((p) => Math.abs(unexplained(p, outLines)));
+  const minus = total && keep !== flip ? flip < keep : says(total, nets, ...HEADER_MONEY.map((k) => c0(paper[k])));
+  return { paper: minus ? flipped : asIs, lines: outLines };
+}
+
 const emptyClasses = () =>
   Object.fromEntries(CLASSES.map((k) => [k, 0])) as Record<PurchaseClass, number>;
 
 /** One paper's cents by class, deposits apart. Σ classes + deposits = its total. */
 export function foldPaper(
-  paper: PaperIn,
-  lines: LineIn[],
+  asStored: PaperIn,
+  storedLines: LineIn[],
 ): {
   classes: Record<PurchaseClass, number>;
   deposits: number;
@@ -145,22 +295,19 @@ export function foldPaper(
   vat: Map<string, number>;
   linesWithoutTotal: number;
 } {
+  const { paper, lines } = asCredited(asStored, storedLines);
   const sign = paperSign(paper.doc_type);
   const classes = emptyClasses();
   const vat = new Map<string, number>();
   let lineNet = 0;
-  let lineDeposits = 0;
-  let anyLineDeposit = false;
   let linesWithoutTotal = 0;
   for (const l of lines) {
     if (toCents(l.line_total as number | string | null) === null) linesWithoutTotal++;
     const net = c0(l.line_total);
-    const cls = l.cls ?? "Not classed";
-    classes[cls] += net;
-    lineNet += net;
-    if (l.deposit != null && l.deposit !== "") {
-      anyLineDeposit = true;
-      lineDeposits += c0(l.deposit);
+    // a deposit-kind line is deposits (invariant 8), never a goods class
+    if (l.kind !== "deposit") {
+      classes[l.cls ?? "Not classed"] += net;
+      lineNet += net;
     }
     const r = l.vat_rate_percent;
     const rate =
@@ -169,18 +316,12 @@ export function foldPaper(
         : String(Number(r));
     vat.set(rate, (vat.get(rate) ?? 0) + net);
   }
-  const deposits = anyLineDeposit ? lineDeposits : c0(paper.deposit_total);
+  const { deposits } = depositsOfPaper(paper, lines);
   const printedTotal = toCents(paper.total as number | string | null);
   const residual =
     printedTotal !== null
       ? printedTotal - lineNet - deposits
-      : c0(paper.freight) +
-        c0(paper.fuel_surcharge) +
-        c0(paper.split_case_fee) +
-        c0(paper.delivery_fee) +
-        c0(paper.other_charges) +
-        c0(paper.tax) -
-        c0(paper.discount_total);
+      : chargesOf(paper);
   const keys = CLASSES.filter((k) => classes[k] > 0);
   if (residual !== 0) {
     // an unread line total hides money of unknown class: never spread it
@@ -234,7 +375,7 @@ export function purchasesByCategory(
     acc.deposits += f.deposits;
     acc.linesWithoutTotal += f.linesWithoutTotal;
     acc.total += f.total;
-    acc.taxPrinted += c0(p.tax) * paperSign(p.doc_type);
+    acc.taxPrinted += c0(asCredited(p, linesByPaper.get(p.id) ?? []).paper.tax) * paperSign(p.doc_type);
     for (const [k, v] of f.vat) acc.vatMap.set(k, (acc.vatMap.get(k) ?? 0) + v);
     by.set(cur, acc);
   }
@@ -316,6 +457,7 @@ export async function readPurchasesByCategory(
     restaurantId,
     papers.map((p) => p.id),
   );
+  await laySnapshotKinds(db, papers as unknown as Array<{ id: string; extracted?: unknown }>, linesByPaper);
   return {
     ...purchasesByCategory(papers, linesByPaper),
     papersLeftOut: [...leftOut.entries()]
@@ -325,6 +467,47 @@ export async function readPurchasesByCategory(
     to,
     papersWithoutDate,
   };
+}
+
+/**
+ * Gives each line its lineKind (invariant 8): the papers' intake snapshots
+ * with their kind corrections laid over. Corrections are read by paper id
+ * (the ids are this house's papers already); `lineKindsOf` keeps only the
+ * `lines[n].lineKind` paths.
+ */
+export async function laySnapshotKinds(
+  db: Client,
+  papers: Array<{ id: string; extracted?: unknown }>,
+  linesByPaper: Map<string, LineIn[]>,
+): Promise<void> {
+  const ids = papers.filter((p) => (linesByPaper.get(p.id) ?? []).length).map((p) => p.id);
+  const corr = new Map<string, Array<{ revision: number; kind: string | null; field_path: string; after: unknown }>>();
+  for (const part of chunks(ids)) {
+    const rows = await pagedAll(
+      () =>
+        db
+          .from("document_corrections")
+          .select("id, document_id, revision, kind, field_path, after")
+          .in("document_id", part)
+          .order("id", { ascending: true }),
+      "The papers' line-kind corrections",
+    );
+    for (const c of rows) {
+      const list = corr.get(c.document_id as string) ?? [];
+      list.push(c as unknown as { revision: number; kind: string | null; field_path: string; after: unknown });
+      corr.set(c.document_id as string, list);
+    }
+  }
+  for (const p of papers) {
+    const lines = linesByPaper.get(p.id);
+    if (!lines?.length) continue;
+    const kinds = lineKindsOf(
+      p.extracted,
+      lines.map((l) => Number(l.line_no ?? 0)),
+      corr.get(p.id) ?? [],
+    );
+    for (const l of lines) l.kind = kinds.get(Number(l.line_no ?? 0)) ?? null;
+  }
 }
 
 /**

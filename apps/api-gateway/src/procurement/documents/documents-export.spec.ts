@@ -271,3 +271,68 @@ describe("a credit memo whose line total was not read (r112 #2690 under #2709)",
     expect(c.linesWithoutTotal).toBe(1);
   });
 });
+
+describe("a credit memo comes off however its minus was printed", () => {
+  // The EDI 812 reader stores a memo's money as positive magnitudes
+  // (x12-credit.ts); the photo and PDF reader transcribes what is printed, and
+  // many vendors print a credit with a minus. Both reach the same columns.
+  type Paper = Parameters<typeof verifiedLinesCsv>[0][number];
+  const invoice: Paper = {
+    doc_number: "I-1", doc_date: "2026-11-02", doc_type: "invoice", vendor: "Acme", currency: "USD",
+    subtotal: "500.00", freight: null, tax: "0.00", total: "500.00",
+    lines: [{ line_no: 1, description: "Rioja", line_total: "500.00", cls: "Wine" }],
+  };
+  const memo: Paper = {
+    doc_number: "CM-1", doc_date: "2026-11-03", doc_type: "credit_memo", vendor: "Acme", currency: "USD",
+    subtotal: "110.00", freight: "-5.00", tax: "11.00", total: "118.00",
+    lines: [
+      { line_no: 1, description: "Rioja back", line_total: "80.00", deposit: "2.00", cls: "Wine" },
+      { line_no: 2, description: "Pils back", line_total: "30.00", cls: "Beer" },
+    ],
+  };
+  const neg = (v: number | string | null | undefined) =>
+    v === null || v === undefined ? v ?? null : formatCents(0 - (toCents(v) as number));
+  const lines = (p: Paper) => p.lines.map((l) => ({ ...l, line_total: neg(l.line_total), deposit: neg(l.deposit) }));
+  const header = (p: Paper) => ({ subtotal: neg(p.subtotal), freight: neg(p.freight), tax: neg(p.tax) });
+  const printed: Array<[string, Paper]> = [
+    ["every figure with a minus", { ...memo, ...header(memo), total: neg(memo.total), lines: lines(memo) }],
+    ["only the total with a minus", { ...memo, total: neg(memo.total) }],
+    ["the total and header with a minus, the lines without", { ...memo, ...header(memo), total: neg(memo.total) }],
+    ["the lines with a minus, the header without", { ...memo, lines: lines(memo) }],
+  ];
+  const totalOf = (csv: string) => csv.trim().split("\r\n").map((l) => l.split(",")).filter((r) => r[0] === "Total")[0];
+
+  it.each(printed)("%s: both files are the ones the positive memo makes", (_how, p) => {
+    expect(verifiedCsv([invoice, p])).toBe(verifiedCsv([invoice, memo]));
+    expect(verifiedLinesCsv([invoice, p])).toBe(verifiedLinesCsv([invoice, memo]));
+  });
+
+  it("500.00 bought less 118.00 credited is 382.00 in both files, and its tax comes off", () => {
+    for (const [, p] of printed) {
+      const papers = totalOf(verifiedCsv([invoice, p]));
+      expect(papers.slice(5, 9)).toEqual(["390.00", "5.00", "-11.00", "382.00"]);
+      const [net, tax, dep] = totalOf(verifiedLinesCsv([invoice, p])).slice(9).map((v) => toCents(v) ?? 0);
+      expect([tax, dep, net + tax + dep]).toEqual([-1100, -200, 38200]);
+    }
+  });
+
+  it("a memo whose total was not read still takes its own minus from its other figures", () => {
+    const p = { ...memo, total: null };
+    const n = { ...p, ...header(p), lines: lines(p) };
+    expect(verifiedCsv([n])).toBe(verifiedCsv([p]));
+    expect(verifiedLinesCsv([n])).toBe(verifiedLinesCsv([p]));
+    expect(verifiedCsv([n])).toContain(",-110.00,5.00,-11.00,,");
+  });
+
+  it("a header-only memo printed -40.00 is -40.00, never +40.00", () => {
+    const p: Paper = { ...memo, subtotal: null, freight: null, tax: null, total: "-40.00", lines: [] };
+    expect(totalOf(verifiedCsv([p]))[8]).toBe("-40.00");
+    expect(totalOf(verifiedLinesCsv([p]))[9]).toBe("-40.00");
+  });
+
+  it("an invoice's own negative figure keeps its minus: only a credit memo is turned", () => {
+    const p: Paper = { ...invoice, subtotal: "-20.00", tax: "-1.00", total: "-21.00", lines: [{ line_no: 1, line_total: "-20.00", cls: "Wine" }] };
+    expect(totalOf(verifiedCsv([p])).slice(5, 9)).toEqual(["-20.00", "", "-1.00", "-21.00"]);
+    expect(totalOf(verifiedLinesCsv([p]))[9]).toBe("-21.00");
+  });
+});

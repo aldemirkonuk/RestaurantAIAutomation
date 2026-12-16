@@ -9,7 +9,6 @@ const h = vi.hoisted(() => ({
   keepHistoryPars: vi.fn(),
   matchHistoryItems: vi.fn(),
   getInventory: vi.fn(),
-  panel: vi.fn(),
 }))
 vi.mock('../../services/api/posHub', () => ({
   importTillHistory: h.importTillHistory,
@@ -18,12 +17,6 @@ vi.mock('../../services/api/posHub', () => ({
   matchHistoryItems: h.matchHistoryItems,
 }))
 vi.mock('../../services/api/inventory', () => ({ getInventory: h.getInventory }))
-vi.mock('../inventory/PosMappingPanel', () => ({
-  PosMappingPanel: (props: { restaurantId?: string; inventory: unknown[] }) => {
-    h.panel(props)
-    return <div data-testid="mapping-panel" />
-  },
-}))
 
 import { TillHistory } from './TillHistory'
 
@@ -58,6 +51,8 @@ const importNow = async () => {
   fireEvent.change(screen.getByLabelText("Your till's item sales export"), {
     target: { files: [new File(['Date,Item,Qty\n'], 'x.csv', { type: 'text/csv' })] },
   })
+  // the mount read, then the read that follows the import
+  await waitFor(() => expect(h.getHistoryParProposals).toHaveBeenCalledTimes(2))
   await screen.findByTestId('house-till-pars')
 }
 
@@ -108,13 +103,29 @@ describe("/house: the till's 90 days propose pars", () => {
     expect(screen.queryByRole('checkbox')).toBeNull()
   })
 
-  it('unlinked till items open the mapping panel after queueing them, for this house', async () => {
-    h.getHistoryParProposals.mockResolvedValue(proposals({ unmapped: [{ itemName: 'Mystery', externalItemId: 'hist-item:x' }] }))
-    await importNow()
-    fireEvent.click(screen.getByRole('button', { name: 'Link them' }))
-    expect(await screen.findByTestId('mapping-panel')).toBeInTheDocument()
-    expect(h.matchHistoryItems).toHaveBeenCalledWith('h1')
-    expect(h.panel).toHaveBeenCalledWith(expect.objectContaining({ restaurantId: 'h1', inventory: [{ id: 'g1', wineName: 'Rioja' }] }))
+})
+
+describe('/house after a reload: the till already read is not forgotten', () => {
+  it('reads the days from the server on mount and offers the pars without a new upload', async () => {
+    render(<TillHistory houseId="h1" />)
+    expect(await screen.findByTestId('house-till-pars')).toBeInTheDocument()
+    expect(h.getHistoryParProposals).toHaveBeenCalledWith('h1')
+    expect(h.importTillHistory).not.toHaveBeenCalled()
+    expect(screen.getByText('30 days read; stock was not moved.')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Keep a par of 14 for Rioja' })).toBeInTheDocument()
+  })
+
+  it('a till with no days read draws nothing extra', async () => {
+    h.getHistoryParProposals.mockResolvedValue(proposals({ days: 0, said: 'No days read.', proposals: [] }))
+    render(<TillHistory houseId="h1" />)
+    await waitFor(() => expect(h.getHistoryParProposals).toHaveBeenCalled())
+    expect(screen.queryByTestId('house-till-pars')).toBeNull()
+  })
+
+  it('a failed read says it could not be read, not that nothing is held', async () => {
+    h.getHistoryParProposals.mockRejectedValue(new Error('down'))
+    render(<TillHistory houseId="h1" />)
+    expect(await screen.findByTestId('house-till-held-failed')).toHaveTextContent('could not be read just now')
   })
 })
 

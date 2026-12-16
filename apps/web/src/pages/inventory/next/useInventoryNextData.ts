@@ -135,11 +135,21 @@ export interface InvRow {
   settledCostsReadable?: boolean;
   /** How many current recipes use this good. Null: the read failed (never 0). Absent: not read yet. */
   usedIn?: number | null;
+  /** Set on a listed row the search found only through a recipe: "In Negroni", "In Negroni +2" (r114 g4). */
+  recipeNote?: string;
   /** True when the gateway read only the newest settled deliveries; the chip then says its count is partial. */
   settledCostsCapped?: boolean;
   velocity: number | null;
   /** Days of cover. Null at zero velocity: a title nobody buys has no runway. */
   runway: number | null;
+  /**
+   * True when the card shows stock on hand (stock_live) but no live lot holds
+   * any (r114 inventory-6): days of cover is the LOTS' on hand over the pace
+   * (inventory_analytics.on_hand = inventory_lot_rollup.live_qty,
+   * 20270802100000:64), so it read 0 days beside "5 on hand". Runway is then
+   * null and the cover card says the good is not counted yet.
+   */
+  coverUncounted?: boolean;
   daysSinceSale: number | null;
   deadStock: boolean;
   /**
@@ -281,12 +291,26 @@ export function toRow(item: ApiItem, wine?: ApiWine | null): InvRow {
   const analyticsReadable = r.analyticsReadable !== false;
   const settledCostsReadable = r.settledCostsReadable !== false;
   const velocity = analyticsReadable ? num(r.velocityPerDay) : null;
-  const cover = analyticsReadable ? num(r.daysOfCover) : null;
-  const runway =
-    cover !== null ? cover : velocity !== null && velocity > 0 && stock !== null ? stock / velocity : null;
   // G15: the lot rollup carries the cost too (inventory.service.ts:174-179), so
   // when it failed the cost is unread, never "no cost yet".
   const rollupReadable = r.rollupReadable !== false;
+  const lotQty = num(r.lotLiveQty);
+  // Only on a rollup the gateway SAYS it read (every mapper call passes it): an
+  // absent flag is not evidence that no lot holds the good.
+  const coverUncounted = r.rollupReadable === true && stock !== null && stock > 0 && !(lotQty !== null && lotQty > 0);
+  const cover = analyticsReadable ? num(r.daysOfCover) : null;
+  // A good whose stock no lot holds has no counted cover, but it still runs out
+  // at its pace: the urgency signals (status word, dry tomorrow, sort, notes) read
+  // the stock_live basis. Only the cover CARD says "Not counted yet" (coverUncounted).
+  const runway = coverUncounted
+    ? velocity !== null && velocity > 0 && stock !== null
+      ? stock / velocity
+      : null
+    : cover !== null
+      ? cover
+      : velocity !== null && velocity > 0 && stock !== null
+        ? stock / velocity
+        : null;
   const wac = rollupReadable ? num(r.wac) : null;
   // `wineName` is the house's alias when it set one; `libraryName` is the
   // library's own name, carried beside it (inventory.service.ts:95-103).
@@ -334,6 +358,7 @@ export function toRow(item: ApiItem, wine?: ApiWine | null): InvRow {
     settledCostsCapped: settledCostsReadable && r.settledCostsCapped === true,
     velocity,
     runway,
+    ...(coverUncounted ? { coverUncounted } : {}),
     daysSinceSale: num(r.daysSinceSale),
     deadStock: r.deadStock === true,
     usageSource: analyticsReadable && (r.usageSource === 'sales' || r.usageSource === 'counts') ? r.usageSource : null,
@@ -505,10 +530,53 @@ export function fold(s: string): string {
     .replace(/æ/g, 'ae');
 }
 
-export function matchesSearch(row: InvRow, query: string, zoneName: (id: string | null) => string | null): boolean {
+/** The recipes that use a good, by name (r114 g4). */
+export type RecipeNames = (inventoryId: string) => readonly string[];
+
+/**
+ * Whether the search finds a row, and through which recipes when only a recipe
+ * that uses it matches (r114 g4). `via` is empty for a row its own fields match.
+ * Every word must be found, in the row's own fields or a recipe's name, with
+ * the same fold, so "raki" finds "Rakı". Without `recipeNames` (unread or not
+ * read yet) only the row's own fields are searched.
+ */
+export function searchHit(
+  row: InvRow,
+  query: string,
+  zoneName: (id: string | null) => string | null,
+  recipeNames?: RecipeNames | null,
+): { via: string[] } | null {
   const q = fold(query.trim());
-  if (q === '') return true;
-  const hay = [
+  if (q === '') return { via: [] };
+  const words = q.split(/\s+/);
+  const own = ownHay(row, zoneName);
+  if (words.every((word) => own.includes(word))) return { via: [] };
+  const names = recipeNames ? recipeNames(row.id) : [];
+  if (names.length === 0) return null;
+  const folded = names.map(fold);
+  const all = `${own} ${folded.join(' ')}`;
+  if (!words.every((word) => all.includes(word))) return null;
+  const missing = words.filter((word) => !own.includes(word));
+  return { via: names.filter((_, i) => missing.some((word) => folded[i].includes(word))) };
+}
+
+/** "In Negroni", or "In Negroni +2" when more of its recipes match. */
+export function recipeNoteOf(via: readonly string[]): string | undefined {
+  if (via.length === 0) return undefined;
+  return `In ${via[0]}${via.length > 1 ? ` +${via.length - 1}` : ''}`;
+}
+
+export function matchesSearch(
+  row: InvRow,
+  query: string,
+  zoneName: (id: string | null) => string | null,
+  recipeNames?: RecipeNames | null,
+): boolean {
+  return searchHit(row, query, zoneName, recipeNames) !== null;
+}
+
+function ownHay(row: InvRow, zoneName: (id: string | null) => string | null): string {
+  return [
     row.name,
     row.libraryName,
     row.producer,
@@ -521,7 +589,6 @@ export function matchesSearch(row: InvRow, query: string, zoneName: (id: string 
     .filter((s): s is string => typeof s === 'string')
     .map(fold)
     .join(' ');
-  return q.split(/\s+/).every((word) => hay.includes(word));
 }
 
 /* ── chips ───────────────────────────────────────────────────────────────── */
@@ -957,6 +1024,14 @@ export function useInventoryNextData() {
           })),
     [baseRows, useCountsQ.isError, useCountsQ.data],
   );
+  // The recipes that use each good, by name, for the search (r114 g4). Null until the read answers
+  // with names: a failed read, or a gateway older than this web, searches goods by their own fields.
+  const recipeNamesOf = useMemo<RecipeNames | null>(() => {
+    const d = useCountsQ.data;
+    if (!d || !d.recipes || !d.usedBy) return null;
+    const { recipes, usedBy } = d;
+    return (id: string) => (usedBy[id] ?? []).map((k) => recipes[k]).filter((n): n is string => typeof n === 'string');
+  }, [useCountsQ.data]);
 
   const currencyQ = useQuery({
     queryKey: ['settings', 'currency'],
@@ -1115,6 +1190,13 @@ export function useInventoryNextData() {
     paceUnread,
     /** Whether the recipe use counts answered: the Unused chip and the Used in column read it. */
     useCountsRead: (useCountsQ.isError ? 'unread' : useCountsQ.data ? 'ready' : 'reading') as 'reading' | 'unread' | 'ready',
+    /** The names of the recipes that use a good, for the search; null while unread (r114 g4). */
+    recipeNamesOf,
+    /** Whether the search can read recipes: unread when the use-counts read failed or carried no names. */
+    recipesRead: (useCountsQ.isError || (useCountsQ.data && !recipeNamesOf) ? 'unread' : recipeNamesOf ? 'ready' : 'reading') as
+      | 'reading'
+      | 'unread'
+      | 'ready',
     currency,
     locations: {
       list: storage.locations as StorageLocation[],

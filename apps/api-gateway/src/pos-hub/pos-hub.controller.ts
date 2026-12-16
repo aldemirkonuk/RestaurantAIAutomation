@@ -268,6 +268,19 @@ export class PosHubController {
     return userId;
   }
 
+  // ==========================================================================
+  // Who links a till button to a good (r113 onboarding-r113-7).
+  //
+  // Every route below that WRITES pos_item_mappings or its proposals decides
+  // how much stock one sale draws, so each carries RolesGuard +
+  // @Roles("owner", "manager"): the house's role from the access row
+  // (jwt.strategy.ts, ADR 0162), exact, so staff, a role-less session and the
+  // platform admin get 403 (ADR 0164, ADR 0317). The house itself was already
+  // checked: JwtAuthGuard runs assertTenantMatch on :restaurantId. The reads
+  // (mappings, proposals, sale-unit review, unresolved) stay open to the house.
+  // Pinned by pos-mapping-writes-need-a-manager.spec.ts.
+  // ==========================================================================
+
   @Get("mappings/:restaurantId")
   @ApiOperation({ summary: "List POS item → wine mappings" })
   async listMappings(@Param("restaurantId") restaurantId: string) {
@@ -275,6 +288,8 @@ export class PosHubController {
   }
 
   @Post("mappings/:restaurantId")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Create/update a POS item mapping",
     description:
@@ -334,10 +349,12 @@ export class PosHubController {
   }
 
   @Post("mappings/:restaurantId/sale-unit")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Record sale units for many mappings in one pass",
     description:
-      "Body: { items: [{ mapping_id, sale_unit }] }. Each entry is applied independently — one bad id does not discard the rest — and the response reports per-entry ok/error. Only 'glass' and 'bottle' are accepted; the value written is the one sent, never derived.",
+      "Body: { items: [{ mapping_id, sale_unit, sale_volume_ml? }] }. sale_volume_ml is 10 to 30000 ml, null clears it, and leaving it out keeps what is stored. Each entry is applied independently — one bad id does not discard the rest — and the response reports per-entry ok/error. Only 'glass' and 'bottle' are accepted; the value written is the one sent, never derived.",
   })
   async setSaleUnitBatch(
     @Param("restaurantId") restaurantId: string,
@@ -357,6 +374,8 @@ export class PosHubController {
   }
 
   @Post("mappings/:restaurantId/:mappingId/sale-unit")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Record the sale unit for one mapping",
     description:
@@ -383,6 +402,8 @@ export class PosHubController {
   }
 
   @Post("catalog-match/:restaurantId")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary:
       "Pull the POS catalog and match it against inventory (decisions D32-39)",
@@ -418,6 +439,8 @@ export class PosHubController {
   }
 
   @Post("catalog-match/:restaurantId/proposals/approve")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Approve many proposals in one request, each with its sale unit",
     description:
@@ -441,6 +464,8 @@ export class PosHubController {
   }
 
   @Post("catalog-match/:restaurantId/proposals/:proposalId/approve")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Approve a proposal — writes the pos_item_mappings row",
     description:
@@ -471,6 +496,8 @@ export class PosHubController {
   }
 
   @Post("catalog-match/:restaurantId/proposals/:proposalId/reject")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({ summary: "Reject a proposal — leaves the item unmapped" })
   async rejectProposal(
     @Param("restaurantId") restaurantId: string,

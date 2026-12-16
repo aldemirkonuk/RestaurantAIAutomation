@@ -33,7 +33,10 @@ import { UpdateOnboardingProgressDto } from "./dto/update-onboarding-progress.dt
 import { MakeMenuCurrentDto } from "./dto/make-menu-current.dto";
 import { ReplaceSectionsDto } from "./dto/replace-sections.dto";
 import { RepriceMenuDto } from "./dto/reprice-menu.dto";
+import { TillPriceDraftDto } from "./dto/till-price-draft.dto";
 import { InboundAddressService } from "../common/orchestrator/inbound-address.service";
+import { RateLimit } from "../common/rate-limit/rate-limit.guard";
+import { AuthedRateLimit, AuthedRateLimitGuard } from "../common/rate-limit/authed-rate-limit.guard";
 
 /** The two fields of a menu line that are prices (ADR 0193). */
 const MENU_PRICE_FIELDS = new Set(["by_glass_price", "bottle_price"]);
@@ -466,6 +469,38 @@ export class MenuVersionsController {
     return this.menusService.removeFailedRead(house, menuId, userId);
   }
 
+  @Post(":menuId/read-link-again")
+  @HttpCode(HttpStatus.OK)
+  // Two bounds, both 6 in 10 minutes: the global limiter runs before the session is known, so it keys on
+  // the caller's address; the authed one runs after it and bounds the house, which is who a billed read costs.
+  @RateLimit({ limit: 6, windowSeconds: 600, keyPrefix: "menu-link-again" })
+  @UseGuards(AuthedRateLimitGuard)
+  @AuthedRateLimit({
+    limit: 6,
+    windowSeconds: 600,
+    scope: "restaurant",
+    bucket: "menu-link-again",
+    message: "This house has checked its menu pages six times in ten minutes. Wait a few minutes, then check again.",
+  })
+  @ApiOperation({
+    summary: "Check the page a kept menu was read from again (owner or manager)",
+    description:
+      "r114 menu-g1. Fetches the menu's remembered link (source_url) through the SSRF fence again and reads it as POST /menus/import-url does. The same text as a draft or the current menu reopens that read (reopened.readAt): no draft is made and no read is billed. A changed page is a new draft (reading: true). No body. 404 for another house's menu, 403 for staff, 409 for a menu not read from a link, 422 in the fence's words.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or manager of this restaurant." })
+  @ApiResponse({ status: 409, description: "This menu was not read from a link." })
+  async readLinkAgain(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @CurrentUser("role") role: string | null,
+    @Param("menuId", new ParseUUIDPipe()) menuId: string,
+  ) {
+    const house = this.house(restaurantId);
+    await this.organizations.assertCanManageRestaurant(userId, house, "read a menu's page again");
+    const read = await this.menusService.readLinkAgain(house, userId, menuId);
+    return withheldRawText(read, seesRawLine(role));
+  }
+
   @Post(":menuId/restore")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -546,6 +581,27 @@ export class MenuVersionsController {
     const house = this.house(restaurantId);
     await this.organizations.assertCanManageRestaurant(userId, house, "copy the menu into a new draft");
     return this.menusService.copyMenuIntoDraft(house, menuId, userId);
+  }
+
+  @Post(":restaurantId/till-prices/draft")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: "Put the till's prices for the ticked lines into a NEW draft -- owner or manager only",
+    description:
+      "r113 menu-g2. Body {menuId, lineIds}. The server reads the till's prices again (never from the client) and copies the current menu into a new draft named 'Till prices, <house day>' (sold-out marks are not copied). A ticked line takes the till's price only when it has exactly one price (bottle or glass, no printed sizes); every other ticked line is copied as it is and listed in skipped with the reason. Nothing else changes, and the house's prices move only when the draft is made current through its plan. 403 for staff or another house's path, 404 for another house's menu, 409 when menuId is not the current menu, when the house's money has no two minor digits, or when no ticked line can take a price.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or manager of this restaurant." })
+  @ApiResponse({ status: 409, description: "Not the current menu, a money the till cannot be compared in, or no line can take a price. Nothing was made." })
+  async tillPricesIntoDraft(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @Param("restaurantId", new ParseUUIDPipe()) pathHouse: string,
+    @Body() dto: TillPriceDraftDto,
+  ) {
+    const house = this.house(restaurantId);
+    if (pathHouse !== house) throw new ForbiddenException("That is not this session's restaurant.");
+    await this.organizations.assertCanManageRestaurant(userId, house, "put the till's prices into a draft");
+    return this.menusService.tillPricesIntoDraft(house, userId, { menuId: dto.menuId, lineIds: dto.lineIds });
   }
 
   @Post(":menuId/replace-sections")

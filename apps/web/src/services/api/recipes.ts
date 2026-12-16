@@ -501,6 +501,8 @@ export interface DishListRow {
   name: string;
   section: string | null;
   price: number | null;
+  /** What one batch makes, for a house-made component (a dish with a yield); null for a plate. A quantity, never money. */
+  madeBatch?: { qtyBase: number; baseUnit: string } | null;
 }
 
 /** A dish on the house's list with its figures (GET /recipes/:rid/dishes/figures). */
@@ -686,6 +688,8 @@ export type RecipeSold =
       to: string;
       days: Array<{ day: string; sold: number; given: number; unread: number }>;
       totals: { sold: number; given: number; unread: number };
+      /** This house's till buttons that name the drink (r114 drinks g5); 0 means the till cannot count it. */
+      buttons: number;
       source: string;
     }
   | { readable: false; reason: string };
@@ -735,6 +739,8 @@ export const dishesApi = {
     // A read answer without its days is unread, never thirty empty days.
     if (r.data?.readable === true && !Array.isArray(r.data.days)) throw new Error('The sales came back without their days.');
     if (typeof r.data?.readable !== 'boolean') throw new Error('The sales came back in a shape this page does not read.');
+    // Without its button count a read cannot tell 'none sold' from 'not counted'.
+    if (r.data.readable === true && typeof r.data.buttons !== 'number') throw new Error('The sales came back without the till buttons that name the drink.');
     return r.data;
   },
 

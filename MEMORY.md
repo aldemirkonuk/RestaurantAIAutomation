@@ -1,5 +1,7 @@
 # WineOps AI - Project Memory
 
+> **Superseded framing.** This file predates the Mudavym name and is historical. What Mudavym is: [ADR 0431](.planning/decisions/0431-what-is-mudavym.md), an AI-native restaurant backend platform with intelligent, deep analytics.
+
 > This file tracks project state, decisions, and context for AI assistants and developers.
 
 ## 📌 Current State

@@ -24,7 +24,7 @@ const PAR_MAX = 100000
 
 export type SheetRead =
   | { ok: true; header: string[]; rows: string[][] }
-  | { ok: false; reason: 'empty' | 'no-rows' }
+  | { ok: false; reason: 'empty' | 'no-rows' | 'one-column' }
   | { ok: false; reason: 'too-many'; rows: number }
 
 /** Delimiter of the header line: the one used most outside quotes (`;` from EU spreadsheets). */
@@ -42,9 +42,9 @@ function delimiterOf(text: string): string {
 }
 
 /** RFC 4180 records: quoted fields, "" inside quotes, CRLF or LF. */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, only?: string): string[][] {
   const src = text.replace(/^\uFEFF/, '')
-  const delim = delimiterOf(src)
+  const delim = only ?? delimiterOf(src)
   const records: string[][] = []
   let field = ''
   let record: string[] = []
@@ -78,7 +78,22 @@ export function parseCsv(text: string): string[][] {
 }
 
 export function readSheet(text: string): SheetRead {
-  const records = parseCsv(text)
+  return shape(parseCsv(text))
+}
+
+/**
+ * Cells copied from Excel, Numbers or Sheets: tab-separated, a cell with a line
+ * break or a quote wrapped in quotes, empty rows trailing. Only a tab splits, so
+ * "12,50 EUR" stays one cell. Cells are display text; the cost and size readers
+ * below read them as they read a CSV, and nothing more is inferred. No tab at all
+ * means no header row came along: refused, not guessed.
+ */
+export function readPastedSheet(text: string): SheetRead {
+  if (!text.includes('\t')) return text.trim() === '' ? { ok: false, reason: 'empty' } : { ok: false, reason: 'one-column' }
+  return shape(parseCsv(text, '\t'))
+}
+
+function shape(records: string[][]): SheetRead {
   if (records.length === 0) return { ok: false, reason: 'empty' }
   const [header, ...rows] = records
   if (rows.length === 0) return { ok: false, reason: 'no-rows' }

@@ -59,6 +59,7 @@ import { CountBar, PhoneFilter, activeFilterCount, nextToCount } from './PhoneBo
 import { useIsPhone } from '../../../hooks/useIsPhone';
 import CarryThis from './CarryThis';
 import { LooseFoodsChip, LooseFoodsSheet, useLooseFoods } from './LooseFoods';
+import MadeHere, { MADE_LIST_UNREAD, useMadeList } from './MadeHere';
 import CountMany from './CountMany';
 import CarryMany from './CarryMany';
 import { removeBlocked, removeTarget } from './RowDropdown';
@@ -388,6 +389,10 @@ export default function InventoryNext() {
   const words = useMemo(() => houseWordsFor((rows ?? []).map(goodOf)), [rows, goodOf]);
   // The exported files head the name column the way the page does.
   const nameHead = words.one === 'good' ? 'Good' : 'Title';
+  // r113 g4: the house's made components, apart from the goods: their own chip and table, never rows.
+  const made = useMadeList(data.rid);
+  const [madeOpen, setMadeOpen] = useState<string | null>(null);
+  const carriesMade = made.isError || (made.data?.length ?? 0) > 0;
   const carriesGoods = kind !== '' || (rows ?? []).some((r) => goodOf(r) !== 'drink');
   const visible = useMemo(() => {
     if (!rows) return [];
@@ -423,6 +428,25 @@ export default function InventoryNext() {
     setSelected(new Set());
   }, [data.rid, activeChip, zone, type, query, view]);
   const visibleIds = useMemo(() => visible.map((r) => r.id), [visible]);
+  // The drawer steps through the order it was opened in (r114 g1). A count from the drawer refetches
+  // the list and re-sorts it, and on a chip the counted good leaves it; stepping the live list skipped
+  // the rest of Out or lost the buttons. The snapshot is taken when the drawer opens (or while the open
+  // good is not in it, as a link opened before the rows came) and dropped when the drawer closes. Filters,
+  // sort and search cannot change under an open drawer, so they re-take it by closing.
+  const stepSnap = useRef<string[] | null>(null);
+  if (openId === null) stepSnap.current = null;
+  else if (stepSnap.current === null || !stepSnap.current.includes(openId)) stepSnap.current = visibleIds;
+  const liveIds = new Set((rows ?? []).map((r) => r.id));
+  const stepIds = (stepSnap.current ?? visibleIds).filter((id) => liveIds.has(id));
+  // Said under the steps when the open good no longer matches what the list was narrowed to.
+  const leftList = useMemo(() => {
+    const open = rows?.find((r) => r.id === openId);
+    if (!open || visibleIds.includes(open.id) || !stepSnap.current?.includes(open.id)) return null;
+    if (!chipMatch(open, activeChip, Date.now(), recorded, goodOf(open))) {
+      return `No longer in ${CHIPS.find((c) => c.id === activeChip)?.label ?? 'this list'} after the last change`;
+    }
+    return 'No longer in this list after the last change';
+  }, [rows, openId, visibleIds, activeChip, recorded, goodOf]);
   const selectedRows = useMemo(() => visible.filter((r) => selected.has(r.id)), [visible, selected]);
   const toggleSelect = useCallback((id: string) => {
     setSelected((prev) => {
@@ -658,7 +682,7 @@ export default function InventoryNext() {
   const exportCountSheet = () =>
     runExport<InvRow>(
       visible,
-      forHouse(words.one === 'good', [
+      forHouse(!words.bottles, [
         {
           header: 'Location',
           value: (r) => {
@@ -693,7 +717,7 @@ export default function InventoryNext() {
       'Inventory count sheet',
     );
 
-  const valuation = valuationColumns(data.currency.code ?? null, nameHead);
+  const valuation = valuationColumns(data.currency.code ?? null, nameHead, !words.bottles);
 
   const exportValuation = () =>
     runExport(visible, valuation, `inventory-valuation-${today()}`, 'Inventory valuation');
@@ -807,9 +831,9 @@ export default function InventoryNext() {
         </button>
       </p>
     ) : null;
-  const kindsEl = carriesGoods ? (
+  const kindsEl = carriesGoods || carriesMade ? (
     <div className="iv-chips" role="group" aria-label="Kind" data-testid="inventory-kinds">
-        {[{ id: '' as const, label: 'Every kind' }, ...KIND_CHIPS].map((k) => (
+        {[{ id: '' as const, label: 'Every kind' }, ...KIND_CHIPS.filter((k) => k.id !== 'made' || carriesMade || kind === 'made')].map((k) => (
           <button
             key={k.id || 'all'}
             type="button"
@@ -1110,7 +1134,32 @@ export default function InventoryNext() {
               </>
             )}
 
-            {view === 'map' ? (
+            {kind === 'made' ? (
+              made.isError ? (
+                <p className="iv-note" data-testid="made-unread">
+                  {MADE_LIST_UNREAD}{' '}
+                  <button type="button" className="iv-linkish iv-focus" onClick={() => void made.refetch()}>
+                    Read again
+                  </button>
+                </p>
+              ) : made.isPending ? (
+                <p className="iv-said">Reading what is made here…</p>
+              ) : made.data.length === 0 ? (
+                <p className="iv-said" data-testid="made-none">
+                  Nothing is made here yet: no dish has a yield.
+                </p>
+              ) : (
+                <MadeHere
+                  rid={data.rid}
+                  dishes={made.data}
+                  canManage={data.canManage}
+                  currency={data.currency}
+                  openId={madeOpen}
+                  onOpen={setMadeOpen}
+                  onClose={() => setMadeOpen(null)}
+                />
+              )
+            ) : view === 'map' ? (
               <div className="iv-map">
                 <MapSuspense>
                   <CellarMapView
@@ -1231,7 +1280,7 @@ export default function InventoryNext() {
               />
               </>
             )}
-            {countMode && view !== 'map' && visible.length > 0 ? (
+            {countMode && kind !== 'made' && view !== 'map' && visible.length > 0 ? (
               <CountBar
                 next={nextToCount(visible)}
                 onCount={(r) => {
@@ -1471,12 +1520,7 @@ export default function InventoryNext() {
             isOpen
             onClose={() => setPanel(null)}
             restaurantId={data.rid ?? undefined}
-            inventory={(rows ?? []).map((r) => ({
-              id: r.id,
-              wineName: r.name ?? undefined,
-              bottleSizeMl: r.bottleSizeMl,
-              pourSizeMl: r.pourMl,
-            }))}
+            inventory={data.rawItems}
             onChanged={refreshStock}
           />
         </PanelSuspense>
@@ -1495,7 +1539,7 @@ export default function InventoryNext() {
           providersError={data.providers.error}
           restaurantId={data.rid}
           onClose={closeItem}
-          steps={{ ids: visibleIds, onStep: stepGood }}
+          steps={{ ids: stepIds, onStep: stepGood, leftList }}
           startWith={countFirst ? 'count' : undefined}
           scrollToUsed={usedFirst}
           // One overlay at a time: the drawer closes, then the house's mapping panel opens.

@@ -34,6 +34,7 @@ Until now the only pages that read anything without a sign-in were the landing p
 - `planFor` reads every inventory row, open lock and open price version of the house, keyset-paged. Its result is kept 60 s per current menu in the gateway (`carryMemo`, menu-guest-link.service.ts), so a flood of scans costs one plan a minute; 60/min per IP bounds the rest. The link row itself is read on every request.
 - The token never expires on its own. The owner turns it off or replaces it.
 - `nameAlt` (r111 menu-g3) joined the allow-list in the g3 print/guest PR: `printed_name_alt` through `keepNameAlt`, so a second name equal to the name or over 200 chars is never sent.
+- `options` (r113 menu-g2b, 2026-12-07) joined the allow-list: `printed_options` through `guestOptions`, three keys per option (`label`, `delta_minor`, `price_kind`), absent when the line prints none. `delta_minor` is the house money's minor units and is sent only while the line's own prices are (never while the menu is updating, never on a sold-out line); the label alone otherwise. A stored delta is in the house's money by construction (a line printed in another money keeps labels only). Options never reach a house price, the carry, the plan fingerprint or menuDiff.
 
 ## Amendment 2026-12-04 (merge train B2 gate): the guest reply is `no-store`
 

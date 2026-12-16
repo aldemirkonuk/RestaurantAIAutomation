@@ -1,3 +1,4 @@
+import { MailNotices } from '../notifications/MailNotices'
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Menu } from 'lucide-react'
@@ -47,6 +48,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           both carry it; the sheet is portalled (Panel), so its position is
           only about mounting once per authenticated layout. */}
       <DataTermsSignInGate />
+      {/* r114 mail-gap g6: a notice on this computer when a letter arrives; silent until the person asked for it in Mail. */}
+      <MailNotices />
       {/* ADR 0169 amendment 2026-10-01 (batch 4) — the one-time theme
           question for a signed-in person whose account says they never
           chose. Here, beside the terms gate, because: this layout renders

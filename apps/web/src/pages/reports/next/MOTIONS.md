@@ -77,6 +77,13 @@ to those would put a moving cutting somewhere the announcement says it is not.
   the dialog it lands on appears at once, without the `rp-flat-in` arrival an
   opening plays (`data-stepped`), and the one it leaves is gone. No slide, no cross-fade, no count on the marker. It is a
   subject change, and the reader pressed the button that named the subject.
+- **A cutting laid beside appears at once** (r113 g5, `&beside=`). Picking one
+  in "Lay beside" adds its pane in the same frame, and "Nothing" removes it: no
+  slide, no split that opens, no fade. It is a subject change the reader named.
+  The pane draws through the card's own `rp-draw` key, so a cutting that has
+  already risen on its card paints settled, and one that has not yet risen does
+  so once, as on the card. Stepping the main cutting leaves the pane where it is.
+  Reduced motion: nothing to remove.
 - **The keyboard's tooltip moves no differently from the pointer's.** Left and Right
   walk the same `.rp-tip` that hovering moves, so it keeps `rp-tip-in`'s 120 ms
   opacity and, under reduced motion, none. Escape hides it at once; nothing fades
@@ -115,6 +122,13 @@ to those would put a moving cutting somewhere the announcement says it is not.
   would be a measurement in transit. The button and the chip live in a 44 px
   row reserved under every full-screen till drawing, so offering one moves
   nothing. Reduced motion: nothing to remove.
+- **A step along the window replaces the drawing; the band does not slide.**
+  Zoomed full screen offers "‹ Earlier N days" and "Later N days ›" (r113 g4;
+  Grafana's time-range pan), which move the span by its own length. Like a zoom,
+  the step swaps the drawing outright and paints it `settled`, with no `rp-grow`
+  replay, and the 6 px overview track's band jumps to its new place: a band that
+  slid would show days the reader never asked for. Reduced motion: nothing to
+  remove.
 - **A goal's schedule tick does not rise.** Goals drawn as bullet bars (r110
   g3) carry a 2 px tick where the schedule says each goal should be by now,
   and a dashed rule at 100 for the target. `rp-grow` lifts the bars only; the
