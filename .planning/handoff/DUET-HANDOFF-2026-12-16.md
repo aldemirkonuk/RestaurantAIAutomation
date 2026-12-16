@@ -50,12 +50,12 @@ turns into 150 ml; compare it with #3317 before merging.
 - After a glass size is saved, the till panel says "Glass: size not set" until the
   waiting sales are processed. The size itself is saved.
 - Purchases by category can count the deposit the wrong way on three rare credit
-  note shapes: a lone minus on the subtotal or tax, no printed total, and a
-  restocking fee stored as plus with no subtotal or tax. The grand total stays
-  right. Fix in `asCredited`: turn the header only when that explains the total
-  exactly, otherwise go by the sign of the lines.
-- Setting a glass size through the API drops the button's drink link
-  (`cocktail_id`).
+  note shapes: a lone minus on the subtotal or tax; a restocking fee stored as plus
+  with no subtotal or tax; and no printed total, with the lines and the deposit
+  stored with opposite signs. The grand total stays right only when the paper prints
+  one. The code is `asCredited` in `purchases-by-category.ts`. No fix has been tried.
+- Setting a glass size through the sale-unit review API drops the button's drink
+  link: `setSaleUnit` in `pos-mapping-review.service.ts` does not pass `cocktail_id`.
 - `/settings` (vendor terms table) and `/calendar` scroll sideways a little at 375 px.
 - The dependency alerts on `main` have not been assessed. Start with the critical ones.
 
@@ -83,13 +83,13 @@ files from it, do not merge it.
 - Reports at 375 px, days of cover with a real number, a drink card with a till
   button, desktop notices with permission granted.
 - gzip on the live site (the pages are served with br).
-- Signed-in production pages. The nightly check of 2026-12-16 ran its new gateway
-  job and failed. The saved test account's sign-in was refused (401), so nothing
+- Signed-in production pages. In the nightly check of 2026-12-16 the new gateway
+  job passed and the page tests failed. The saved test account's sign-in was refused (401), so nothing
   behind the sign-in was checked: set `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD`
-  again. It also failed `/get-started`, `/onboarding` and `/register`, where the
-  page no longer matches `apps/web/e2e/nightly/manifest.json` (`public_pages`).
-  For the first two the list looks out of date. `Register.tsx` still reads the
-  switch, so that one may be a real fault. Nobody has confirmed either.
+  again. Three public pages failed too. `/get-started` and `/onboarding` show the new
+  design while `apps/web/e2e/nightly/manifest.json` (`public_pages`) says they have
+  no switch, so that list looks out of date. `/register` shows the new design even
+  with its switch forced off, which may be a real fault. Nobody has confirmed either.
 - Follow-ups listed in #2988.
 
 ## Common failures
@@ -105,9 +105,14 @@ files from it, do not merge it.
 - Work with stub logins for outside services until the founder supplies real ones.
   In your `.env`, clear the values of `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and
   `GMAIL_REFRESH_TOKEN`: `env.example` fills them with placeholder text, and the
-  gateway would try Gmail with it. Empty, it never contacts Gmail, and a send is
-  refused, not faked. Keep `TOAST_MOCK_MODE=true`. Without a real `GOOGLE_API_KEY` (gateway) and
-  `GEMINI_API_KEY` (agents), expect AI reading to be unavailable.
+  gateway would try Gmail with it. With them empty, the gateway's own mailbox
+  never contacts Gmail, and a send is refused, not faked. Leave `GMAIL_USER` and
+  `GMAIL_APP_PASSWORD` unset: with both, it really sends. A mailbox a house connects
+  in the app has its own Google login, which these settings do not cover.
+- Keep `TOAST_MOCK_MODE=true`.
+- AI reading needs `ANTHROPIC_API_KEY` in the gateway (`env.example` does not list
+  it), and `CLAUDE_API_KEY` and `GEMINI_API_KEY` in the agents. Without them, expect
+  it to be unavailable.
 - Do not change the logins set on Railway. The live services depend on them.
 - `CLAUDE.md` has the working rules, `.planning/decisions/README.md` the decisions,
   `.planning/v3.0-TECH-DEBT.md` the known defects.
