@@ -733,8 +733,6 @@ export class BillingService {
  * the minor units are said with their code, which is exact if less readable.
  */
 export function chargedAmount(amountMinor: number, currency: string): string {
-  return (
-    moneyFromMinor(amountMinor, currency) ??
-    `${amountMinor} ${currency} minor units`
-  );
+  const said = moneyFromMinor(amountMinor, currency);
+  return said ?? `${amountMinor} ${currency} minor units`;
 }
