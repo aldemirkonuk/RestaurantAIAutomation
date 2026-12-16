@@ -159,7 +159,6 @@ export default function AtTheBar({ open, onClose, shownIds, openId }: AtTheBarPr
       exit.current = { commit };
       out.onfinish = commit;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [cards.length, reduced],
   );
 
