@@ -42,6 +42,14 @@ beforeEach(() => {
 });
 
 describe('what a paper says it moves', () => {
+  it('[REVERT-FAILS] a body without the lists draws nothing for them and keeps the page up', async () => {
+    api.impact.mockResolvedValue({ items: [] } as unknown as RecipeImpact);
+    mount();
+    await waitFor(() => expect(api.impact).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId('recipe-impact').querySelectorAll('li').length).toBe(0));
+    expect(screen.getByTestId('recipe-impact')).toBeInTheDocument();
+  });
+
   it('asks for this paper and shows a moved drink in the server words, after the server sentence', async () => {
     api.impact.mockResolvedValue(
       answer({ drinks: [drink({})], sentence: 'Sealing this paper moves the cost a serve of 1 of the 1 drink that use its goods.' }),

@@ -58,17 +58,21 @@ export function RecipeImpactNote({ docId }: { docId: string }) {
 }
 
 function Said({ d }: { d: RecipeImpact }) {
+  // A body missing either list says nothing about it, as PriceMovesNote reads
+  // `lines`; it never takes the page down.
+  const drinks = d.drinks ?? [];
+  const held = d.held ?? [];
   return (
     <>
       <p style={P}>{d.sentence}</p>
-      {d.drinks.length > 0 && (
+      {drinks.length > 0 && (
         <ul aria-label="Drinks this paper moves" style={{ ...P, margin: '4px 0 0', paddingLeft: 16 }}>
-          {d.drinks.map((x) => (
+          {drinks.map((x) => (
             <li key={x.cocktailId}>{x.sentence}</li>
           ))}
         </ul>
       )}
-      {d.held.map((h) => (
+      {held.map((h) => (
         <p key={h.inventoryId} style={MUTED}>
           {h.why}
         </p>
