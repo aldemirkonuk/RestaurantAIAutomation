@@ -28,6 +28,8 @@ import {
   ToastWebhookEventType,
 } from "./dto/toast-webhook.dto";
 import { ToastUpstream, TOAST_UPSTREAM_ROUTES } from "./toast-upstream";
+import { glassPour } from "../pos-hub/pos-hub.service";
+import { confirmedPourFrom, readHouseTargetMargin } from "../pricing/target-margin.service";
 
 /**
  * Toast API Service
@@ -595,7 +597,7 @@ export class ToastService {
       // say yes either, so it moves nothing and says why.
       const { data: ownedItem, error: ownedError } = await db
         .from("restaurant_inventory")
-        .select("id")
+        .select("id, pour_size_ml, pour_size_confirmed_by, pour_size_confirmed_at")
         .eq("restaurant_id", restaurantId)
         .eq("id", inventoryId)
         .maybeSingle();
@@ -665,10 +667,19 @@ export class ToastService {
             p_restaurant_id: restaurantId,
           }));
         } else if (unit === "glass") {
+          // The pour every other door and the pars read (glassPour, r115): the
+          // good's column DEFAULTs to 150, which the database would draw in a
+          // house that confirmed 125. An unread house pour leaves the call to
+          // the database's own chain: this door has no queue to wait in.
+          let pour = glassPour(ownedItem, null);
+          if (!pour.stated) {
+            const house = await readHouseTargetMargin(db, restaurantId);
+            pour = glassPour(ownedItem, confirmedPourFrom(house.row));
+          }
           ({ error: rpcError } = await db.rpc("record_glass_pour", {
             p_inventory_id: inventoryId,
             p_pours: qty,
-            p_pour_ml: null,
+            p_pour_ml: pour.stated ? pour.ml : null,
             p_location_id: null,
             p_source: "pos",
             p_reason: `POS sale: ${line.name}`,

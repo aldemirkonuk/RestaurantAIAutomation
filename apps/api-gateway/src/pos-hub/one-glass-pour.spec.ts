@@ -2,12 +2,14 @@ import { glassPour, PosHubService } from "./pos-hub.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { historyItemId } from "./history-pars";
+import { ToastService } from "../toast/toast.service";
+import { ToastWebhookEventType } from "../toast/dto/toast-webhook.dto";
 
 /**
  * r115 onboarding-r115-3 (c): one glass of a good is ONE number of ml. The
  * button said "A glass, 125 ml" and the par was worked out from 125 (the
  * house's confirmed pour) while each sale drew 150 (the column's DEFAULT, which
- * nobody had confirmed). Here the same rows go through all four readers.
+ * nobody had confirmed). Here the same rows go through every reader.
  */
 
 const HOUSE = "house-1";
@@ -35,7 +37,7 @@ function world(good: Row, house: Row, saleUnit: string | null, houseError: strin
       maybeSingle: async () =>
         table === "restaurants"
           ? { data: houseError ? null : house, error: houseError ? { message: houseError } : null }
-          : { data: null, error: null },
+          : { data: tables[table]?.[0] ?? null, error: null },
       single: async () => ({ data: { id: "x" }, error: null }),
       insert: async (row: Row) => (table === "pos_unresolved_lines" && queued.push(row), { error: null }),
       upsert: async () => ({ error: null }),
@@ -63,6 +65,19 @@ function world(good: Row, house: Row, saleUnit: string | null, houseError: strin
       ] as any);
       return rpc.find((c) => c.name === "record_glass_pour")?.args.p_pour_ml ?? null;
     },
+    /** The same glass sold at a Toast till; null = the database's own chain (which draws 150). */
+    toastDraws: async () => {
+      const svc = Object.create(ToastService.prototype) as any;
+      Object.assign(svc, { databaseService: { supabase: client }, logger: { warn() {}, error() {}, log() {}, debug() {} } });
+      tables.pos_item_mappings = [{ ...base, source: "toast", external_item_id: "btn-1" }];
+      await svc.applyOrderSaleEffects(HOUSE, {
+        eventType: ToastWebhookEventType.ORDER_CLOSED, restaurantGuid: "t",
+        order: { guid: "o1", items: [{ guid: "btn-1", name: "Rioja glass", quantity: 1, unitPrice: 12 }] },
+      });
+      const call = rpc.find((c) => c.name === "record_glass_pour");
+      expect(call).toBeDefined();
+      return call!.args.p_pour_ml;
+    },
     pars: () => new PosHistoryImportService(db, { assertCanManageRestaurant: async () => undefined } as any).parProposals("u1", HOUSE),
     review: async () => (await new PosMappingReviewService(db, hub).listNeedingSaleUnit(HOUSE, { includeAnswered: true } as any)).items,
   };
@@ -83,6 +98,8 @@ describe("one glass pour: the sale, the par, the button and the review read the 
     const glass = world(good, house, "glass");
     expect(await glass.draws()).toBe(ml);
     expect(glass.queued).toHaveLength(ml === null ? 1 : 0);
+
+    expect(await world(good, house, "glass").toastDraws()).toBe(stated ? ml : null);
 
     const { proposals, noFigure } = await glass.pars();
     // 500 glasses over 30 days, a week of them, in 750 ml bottles.
