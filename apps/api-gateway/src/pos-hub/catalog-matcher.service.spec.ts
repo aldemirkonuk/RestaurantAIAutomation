@@ -210,7 +210,7 @@ describe("CatalogMatcherService.pullAndMatch", () => {
   ])(
     "the till's own %s beats a good named exactly like the item (decision 33 tier order)",
     async (_label, ids, _tier) => {
-      const byId = inv({ id: "inv-a", wine_name: "Cellar Pick", master_wine_library: { producer: null, vintage: null }, ...ids });
+      const byId = inv({ id: "inv-a", wine_name: "Cellar Pick", master_wine_library: { producer: null, vintage: null }, uom: "each", ...ids });
       const byName = inv({ id: "inv-b", wine_name: "Walk Rioja", master_wine_library: { producer: null, vintage: null } });
       for (const rows of [[byId, byName], [byName, byId]]) {
         const { service, upsertItemMapping } = makeService(
