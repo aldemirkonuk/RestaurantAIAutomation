@@ -94,9 +94,9 @@ export const SERVER_WINDOWS = {
   UNVERIFIED: 500,
   /** receiving.service.ts:384 — credits linked to queue rows. No `.order()`. */
   LINKED_CREDITS: 200,
-  /** credits.controller.ts — every figure on the owner ledger: 50 pages of 1,000 claims in id order. */
+  /** credit-stats-read.ts:27 — every figure on the owner ledger: at most 50,000 claims, in id order. */
   RECOVERY_STATS: 50000,
-  /** credits.controller.ts:113 — `/credits` list, oldest-first. */
+  /** credits.controller.ts:159 — `/credits` list, oldest-first. */
   CREDITS_LIST: 200,
 } as const;
 

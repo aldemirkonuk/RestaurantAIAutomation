@@ -43,6 +43,7 @@ import {
   recoveryStatsByCurrency,
   transition,
 } from "./credit-ledger";
+import { readEveryClaim } from "./credit-stats-read";
 
 type AuthedUser = { userId: string; restaurantId: string };
 
@@ -124,13 +125,6 @@ async function draftLetter(
  * for a token that names a house is the role IN THAT HOUSE (ADR 0162, answer A),
  * so this is decided per house and a role held elsewhere does not carry over.
  */
-/** The chase list's window; one more row is asked for so a full one says so. */
-const CREDITS_LIST_WINDOW = 200;
-/** PostgREST answers at most max_rows = 1000 (supabase/config.toml) per read. */
-const STATS_PAGE = 1000;
-/** Pages read before the figures are called a floor (50,000 claims). */
-const STATS_MAX_PAGES = 50;
-
 @ApiTags("procurement-credits")
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -157,22 +151,22 @@ export class CreditsController {
     let q = this.db
       .getClient()
       .from("procurement_credits")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("restaurant_id", user.restaurantId)
       // Oldest first: an ageing claim is the one at risk of never being settled,
       // and after a while a distributor simply will not entertain it.
       .order("opened_at", { ascending: true })
-      .limit(CREDITS_LIST_WINDOW + 1);
+      .limit(200);
     if (state) q = q.eq("state", state);
     if (providerId) q = q.eq("provider_id", providerId);
 
-    const { data, error } = await q;
+    const { data, error, count } = await q;
     if (error)
       throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
-    const read = data ?? [];
-    // A 201st row says the oldest 200 are not all the claims there are.
-    const hasMore = read.length > CREDITS_LIST_WINDOW;
-    const items = hasMore ? read.slice(0, CREDITS_LIST_WINDOW) : read;
+    const items = data ?? [];
+    // The count is of every claim the filters match, not of this window. Null
+    // is "not said", so it is passed on as unknown, never as "that is all".
+    const hasMore = typeof count === "number" ? count > items.length : null;
 
     // Each claim's letters (ADR 0230): the draft it links to, and what became
     // of it. Read separately so a failure here is named rather than printed as
@@ -244,38 +238,12 @@ export class CreditsController {
       "`recovered` counts only claims settled by a credit memo, using the amount the vendor allowed. `outstanding` and `promised` are explicitly not recovery. `rejected` is reported alongside so the figure has a denominator — a recovery number with nothing to divide it by flatters.",
   })
   async stats(@CurrentUser() user: AuthedUser) {
-    // Every claim, page by page in id order (keyset, so a claim opened while
-    // this reads is neither counted twice nor skipped). One .limit(5000) read
-    // got at most max_rows = 1000 back, so `capped` (>= 5000) could never be
-    // true and a house past 1,000 claims read a figure that silently stopped.
-    const data: Array<Record<string, any>> = [];
-    let capped = false;
-    let after: string | null = null;
-    for (let page = 0; ; page++) {
-      if (page >= STATS_MAX_PAGES) {
-        capped = true;
-        break;
-      }
-      let q = this.db
-        .getClient()
-        .from("procurement_credits")
-        .select(
-          "id, state, claimed_amount, credited_amount, credit_document_id, opened_at, self_evidenced, currency",
-        )
-        .eq("restaurant_id", user.restaurantId);
-      if (after !== null) q = q.gt("id", after);
-      const { data: got, error } = await q
-        .order("id", { ascending: true })
-        .limit(STATS_PAGE);
-      if (error)
-        throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
-      const rows = got ?? [];
-      data.push(...rows);
-      if (rows.length < STATS_PAGE) break;
-      after = rows[rows.length - 1].id;
-    }
+    const { rows, capped } = await readEveryClaim(
+      this.db,
+      user.restaurantId,
+    );
 
-    const credits: Credit[] = data.map((r) => ({
+    const credits: Credit[] = rows.map((r) => ({
       state: r.state as CreditState,
       claimedAmount: Number(r.claimed_amount ?? 0),
       creditedAmount:
@@ -293,7 +261,7 @@ export class CreditsController {
       // converts, so a screen reads these and shows each currency on its own.
       byCurrency: recoveryStatsByCurrency(credits),
       // How many rows the figures were computed from, and whether the read
-      // stopped at its page budget with a full last page. Then every figure is
+      // stopped at its budget (credit-stats-read.ts). Then every figure is
       // a floor, and only the server can know it.
       rowsCounted: credits.length,
       capped,

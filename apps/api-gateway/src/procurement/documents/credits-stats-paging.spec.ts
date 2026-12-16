@@ -5,18 +5,23 @@
  * arbitrary 1,000 claims and its `capped` (>= 5000) could never be true.
  *
  * The fake below is PostgREST as far as this route uses it: eq, gt, order by
- * id, and a limit that never returns more than max_rows.
+ * id, the exact count when a read asks for it, and a limit that never returns
+ * more than max_rows.
  */
 import { CreditsController } from "./credits.controller";
 
 type Row = Record<string, unknown>;
 const MAX_ROWS = 1000;
 
-function postgrest(rows: Row[], log: { reads: number; asked: number[] }, failAt = -1) {
+function postgrest(rows: Row[], log: { reads: number; asked: number[] }, failAt = -1, says = true) {
   const make = () => {
     let gt: string | null = null;
+    let counted = false;
     const b: any = {
-      select: () => b,
+      select: (_cols: string, o?: { count?: string }) => {
+        counted = says && o?.count === "exact";
+        return b;
+      },
       eq: () => b,
       order: () => b,
       gt: (_c: string, v: string) => {
@@ -29,7 +34,11 @@ function postgrest(rows: Row[], log: { reads: number; asked: number[] }, failAt 
         if (read === failAt) return Promise.resolve({ data: null, error: { message: "page refused" } });
         const sorted = [...rows].sort((x, y) => String(x.id).localeCompare(String(y.id)));
         const after = gt === null ? sorted : sorted.filter((r) => String(r.id) > (gt as string));
-        return Promise.resolve({ data: after.slice(0, Math.min(n, MAX_ROWS)), error: null });
+        return Promise.resolve({
+          data: after.slice(0, Math.min(n, MAX_ROWS)),
+          error: null,
+          count: counted ? after.length : null,
+        });
       },
     };
     return b;
@@ -95,10 +104,10 @@ describe("credits stats read every claim, past max_rows", () => {
 describe("the chase list says when there is more", () => {
   const letters = { lettersForCredits: async () => ({ byCredit: {}, capped: false }) };
 
-  it("asks for 201, returns the oldest 200 and hasMore true", async () => {
+  it("returns the oldest 200 of 450 and hasMore true", async () => {
     const log = { reads: 0, asked: [] as number[] };
     const out: any = await controller(postgrest(Array.from({ length: 450 }, (_, i) => claim(i)), log), letters).list(user);
-    expect(log.asked).toEqual([201]);
+    expect(log.asked).toEqual([200]);
     expect(out.items).toHaveLength(200);
     expect(out.hasMore).toBe(true);
   });
@@ -108,5 +117,12 @@ describe("the chase list says when there is more", () => {
     const out: any = await controller(postgrest(Array.from({ length: 200 }, (_, i) => claim(i)), log), letters).list(user);
     expect(out.items).toHaveLength(200);
     expect(out.hasMore).toBe(false);
+  });
+
+  it("a read that does not say its count is unknown, never 'that is all'", async () => {
+    const log = { reads: 0, asked: [] as number[] };
+    const out: any = await controller(postgrest(Array.from({ length: 450 }, (_, i) => claim(i)), log, -1, false), letters).list(user);
+    expect(out.items).toHaveLength(200);
+    expect(out.hasMore).toBeNull();
   });
 });
