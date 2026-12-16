@@ -109,6 +109,14 @@ describe('a held reply stays on its thread', () => {
     expect(onAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ answers: 'v1' }), { threadKey: 'gm:t1', personKey: 'vendor:p1' });
   });
 
+  it('Resume never offers a copy from the hold: only who the thread offers now (r115 g4)', async () => {
+    writeReplyHold('u1', 'r1', 'gm:t1', { words: { ...WORDS, files: [{ id: 'f1', name: 'a.pdf', size: 1, uploadedAt: Date.now() }] }, answer: { ...ANSWER, alsoTo: ['gone@x.example'] }, personKey: 'vendor:p1', at: Date.now() });
+    const onAnswer = mount('/communications?thread=gm%3At1');
+    expect(await screen.findByText(/1 file attached/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(onAnswer.mock.calls[0][0].alsoTo).toBeUndefined();
+  });
+
   it('Discard lets the words go from the tab; Put it back keeps them again', async () => {
     held();
     mount('/communications?thread=gm%3At1');

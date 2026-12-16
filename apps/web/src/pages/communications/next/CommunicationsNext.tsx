@@ -47,7 +47,7 @@ import {
   type FailedRead,
 } from './cm-format';
 import { TemplateSheet, type HeldTemplate } from './TemplateSheet';
-import { changedLine, heldLine, ReplyHoldsContext, useHeldWords, useReplyHolds } from './held-words';
+import { changedLine, heldLetterLine, heldLine, ReplyHoldsContext, resumedAnswer, useHeldWords, useReplyHolds } from './held-words';
 import type { MailForward } from './Compose/ForwardBits';
 import { ComposeSheet, type HeldLetter } from './Compose/ComposeSheet';
 import { DraftedReplyPanel, type DraftedReply } from './DraftedReplyPanel';
@@ -256,7 +256,7 @@ export default function CommunicationsNext() {
     setForwardFrom(null);
     setReplyOn(at ?? null);
     // A held reply is asked about what is newer than the thread shown NOW (r110 g2).
-    setAnswerFrom(held ? { ...held.answer, seenThrough: a.seenThrough ?? held.answer.seenThrough } : a);
+    setAnswerFrom(held ? resumedAnswer(held.answer, a) : a);
     setComposeKey((k) => k + 1);
     setCompose(true);
   };
@@ -785,7 +785,7 @@ export default function CommunicationsNext() {
                   return h ? (
                     <Stub
                       key={h.n}
-                      words={changedLine(h.words, { subject: d.subject ?? '', body: d.body })}
+                      words={heldLetterLine(h.words, changedLine(h.words, { subject: d.subject ?? '', body: d.body }))}
                       onResume={() => {
                         focusRow();
                         openDraft(d);
@@ -874,7 +874,7 @@ export default function CommunicationsNext() {
                   return h ? (
                     <Stub
                       key={`new-${h.n}`}
-                      words={heldLine(h.words.subject, h.words.body)}
+                      words={heldLetterLine(h.words)}
                       onResume={() => {
                         writeRef.current?.focus();
                         openCompose();
@@ -969,7 +969,8 @@ export default function CommunicationsNext() {
         prefill={
           composeFrom
             ? {
-                providerId: composeFrom.to?.providerId ?? undefined,
+                // A reply held before its vendor's address was chosen is still that vendor's.
+                providerId: composeFrom.to?.providerId ?? (composeFrom.answers ? answerFrom?.providerId : null) ?? undefined,
                 to: composeFrom.to?.email ?? null,
                 subject: composeFrom.subject,
                 body: composeFrom.body,
@@ -979,6 +980,11 @@ export default function CommunicationsNext() {
                 person: composeFrom.person,
                 answerContext: composeFrom.answerContext,
                 ...(composeFrom.forward ? { forward: composeFrom.forward } : {}),
+                // r115 g4: held whole. Who may be copied is the thread's to say, never the hold's.
+                files: composeFrom.files,
+                copied: composeFrom.copied,
+                remind: composeFrom.remind,
+                alsoTo: composeFrom.answers ? answerFrom?.alsoTo : undefined,
                 ...(composeFrom.answers && answerFrom?.seenThrough ? { seenThrough: answerFrom.seenThrough } : {}),
               }
             : answerFrom
@@ -1013,6 +1019,8 @@ export default function CommunicationsNext() {
             body: draftFrom?.body ?? draft.body,
             insights: draftFrom?.insights,
             templateId: draftFrom?.templateId,
+            files: draftFrom?.files,
+            remind: draftFrom?.remind,
             baseline: { subject: draft.subject ?? '', body: draft.body, to: draft.to },
           }}
         />

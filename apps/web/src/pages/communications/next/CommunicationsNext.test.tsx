@@ -46,6 +46,8 @@ const HELD_LETTER = vi.hoisted(() => ({
 const composerMounts = vi.hoisted(() => ({ n: 0 }));
 // What the composer hands back when left; a test may swap it for its own words.
 const mockHeld = vi.hoisted(() => ({ current: null as null | Record<string, unknown> }));
+// r115 g4: who the thread offers as copies when its stub's "Write a reply" is pressed.
+const mockOffer = vi.hoisted(() => ({ current: undefined as string[] | undefined }));
 vi.mock('./Compose/ComposeSheet', async () => {
   const { useState } = await import('react');
   return { ComposeSheet: function ComposeSheet({
@@ -56,7 +58,7 @@ vi.mock('./Compose/ComposeSheet', async () => {
     onQueued,
   }: {
     open: boolean;
-    prefill?: { draftId?: string; subject?: string; body?: string; writeToVendor?: boolean; answers?: unknown } | null;
+    prefill?: { draftId?: string; subject?: string; body?: string; writeToVendor?: boolean; answers?: unknown; [k: string]: unknown } | null;
     onClose: () => void;
     onHold?: (w: typeof HELD_LETTER) => void;
     onQueued?: () => void;
@@ -64,7 +66,8 @@ vi.mock('./Compose/ComposeSheet', async () => {
     const [mount] = useState(() => ++composerMounts.n);
     return open ? (
       <div data-testid="composer" data-draft={prefill?.draftId ?? ''} data-body={prefill?.body ?? ''} data-mount={mount}
-        data-write-to={prefill?.writeToVendor ? 'true' : ''} data-answers={prefill?.answers ? 'true' : ''}>
+        data-write-to={prefill?.writeToVendor ? 'true' : ''} data-answers={prefill?.answers ? 'true' : ''}
+        data-whole={JSON.stringify({ providerId: prefill?.providerId, files: prefill?.files, copied: prefill?.copied, remind: prefill?.remind, alsoTo: prefill?.alsoTo })}>
         <button type="button" onClick={onClose}>
           Close empty
         </button>
@@ -187,7 +190,7 @@ vi.mock('./MailTab', () => ({
       </button>
       <button
         type="button"
-        onClick={() => onAnswer?.({ providerId: 'p1', answers: 'v1', subject: 'Re: Friday' }, { threadKey: 'gm:t1', personKey: 'vendor:p1' })}
+        onClick={() => onAnswer?.({ providerId: 'p1', answers: 'v1', subject: 'Re: Friday', alsoTo: mockOffer.current }, { threadKey: 'gm:t1', personKey: 'vendor:p1' })}
       >
         stub write a reply
       </button>
@@ -898,6 +901,18 @@ describe('words left in a sheet stay on the page (COMMS-W34)', () => {
     expect(screen.getByText('Credit request — invoice INV-77').closest('button')).toHaveFocus();
   });
 
+  it('a drafted letter hands back its held file and reminder, and its stub says the file (r115 g4)', () => {
+    mockDrafts.current = { ...mockDrafts.current, drafts: [DRAFT] };
+    const WHOLE = { files: [{ id: 'f1', name: 'invoice.pdf', size: 1, uploadedAt: 5 }], remind: 'monday_0900' };
+    mockHeld.current = { ...HELD_LETTER, ...WHOLE };
+    render(<CommunicationsNext />);
+    fireEvent.click(screen.getByText('Credit request — invoice INV-77'));
+    fireEvent.click(screen.getByText('Leave with words'));
+    expect(screen.getByRole('group', { name: 'Held here · unwritten' })).toHaveTextContent('1 file attached');
+    fireEvent.click(screen.getByText('Resume'));
+    expect(JSON.parse(screen.getByTestId('composer').getAttribute('data-whole') ?? '')).toMatchObject(WHOLE);
+  });
+
   it('discarded changes to a drafted letter reopen it as it was drafted', () => {
     mockDrafts.current = { ...mockDrafts.current, drafts: [DRAFT] };
     render(<CommunicationsNext />);
@@ -1351,6 +1366,20 @@ describe('a half-written reply stays on its own thread (r109 g2)', () => {
     fireEvent.click(screen.getByText('Write a letter'));
     expect(screen.getByTestId('composer').getAttribute('data-body')).toBe('');
     expect(screen.queryByText(/Six cases, and the Rioja/)).toBeNull();
+  });
+
+  it('a held reply hands back its files, copies and reminder; who may be copied is the thread’s now (r115 g4)', () => {
+    const WHOLE = { files: [{ id: 'f1', name: 'invoice.pdf', size: 1, uploadedAt: 5 }], copied: ['ali@x.example'], remind: 'monday_0900' };
+    mockHeld.current = { ...REPLY, ...WHOLE };
+    mockOffer.current = ['ali@x.example'];
+    render(<CommunicationsNext />, '/communications?tab=mail');
+    fireEvent.click(screen.getByText('stub write a reply'));
+    fireEvent.click(screen.getByText('Leave with words'));
+    mockOffer.current = ['deniz@x.example'];
+    fireEvent.click(screen.getByText('stub write a reply'));
+    // Held with no address chosen: still that vendor's reply.
+    expect(JSON.parse(screen.getByTestId('composer').getAttribute('data-whole') ?? '')).toEqual({ providerId: 'p1', ...WHOLE, alsoTo: ['deniz@x.example'] });
+    mockOffer.current = undefined;
   });
 
   it('a queued reply (202) lets the words go', () => {

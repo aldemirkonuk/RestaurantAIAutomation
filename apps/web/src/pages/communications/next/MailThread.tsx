@@ -67,7 +67,7 @@ import {
   threadHeading,
 } from './mail-format';
 import type { MailForward } from './Compose/ForwardBits';
-import { heldLine, ReplyHoldsContext } from './held-words';
+import { heldLetterLine, ReplyHoldsContext, resumedAnswer } from './held-words';
 import { LetterFiles } from './LetterFiles';
 import { LetterText } from './LetterText';
 import { FadeAway, MailMotionStyles, prefersReducedMotion, useArriveFocus, useEnteringKeys } from './mail-motion';
@@ -851,11 +851,11 @@ export function MailThread({
           {heldReply && (
             <Stub
               key={`reply-${heldReply.n}`}
-              words={heldLine(heldReply.words.subject, heldReply.words.body)}
+              words={heldLetterLine(heldReply.words)}
               onResume={() => {
                 writeReplyRef.current?.focus();
                 // The words held, over the thread as it is shown now (r110 g2).
-                onAnswer?.(answer ? { ...heldReply.answer, seenThrough: answer.seenThrough } : heldReply.answer, at);
+                onAnswer?.(resumedAnswer(heldReply.answer, answer), at);
               }}
               onDiscard={() => replies?.discard(threadKey)}
               onRestore={() => replies?.restore(threadKey)}
