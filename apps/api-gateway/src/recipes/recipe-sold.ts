@@ -25,8 +25,11 @@ export const SOLD_UNREAD = "This drink could not be read just now. Try again in 
 
 type Client = { from: (t: string) => any; rpc: (name: string, args: Record<string, unknown>) => any };
 
-/** [sold, given, unread lines] for one house day. */
-export type DayCell = [number, number, number];
+/**
+ * [sold, given, unread lines, lines from a button that is not 1 serve a sale] for one house day.
+ * The database sends the fourth only above 0 (r115 drinks-r115-2), so absent is 0.
+ */
+export type DayCell = [number, number, number, number?];
 /** cocktail_id -> yyyy-mm-dd -> cell, as the database returns it. */
 export type SalesByDay = Map<string, Map<string, DayCell>>;
 
@@ -91,7 +94,7 @@ export async function readSalesByDay(client: Client, restaurantId: string, zone:
     const m = new Map<string, DayCell>();
     for (const [day, cell] of Object.entries((days ?? {}) as Record<string, unknown>)) {
       const c = Array.isArray(cell) ? cell : [];
-      m.set(day, [num(c[0]), num(c[1]), num(c[2])]);
+      m.set(day, [num(c[0]), num(c[1]), num(c[2]), num(c[3] ?? 0)]);
     }
     out.set(drink, m);
   }
@@ -155,6 +158,8 @@ export interface ListDrinkSold {
   recent: Array<[string, number, number, number]>;
   /** This house's till buttons that name the drink (r114 drinks g5): 0 means the till cannot count it. */
   buttons: number;
+  /** Lines in the window, not comped, rung on a button that is not 1 serve a sale, by the stamp each sale kept (r115 drinks-r115-2). */
+  severalServeLines: number;
 }
 
 export type ListSold =
@@ -239,10 +244,13 @@ export async function readListSold(client: Client, restaurantId: string, now: Da
     let sold = 0;
     let given = 0;
     let unread = 0;
+    let several = 0;
     // Only the window's days: a day the database answered outside it is not this card's.
     for (let i = 0; i < SOLD_DAYS; i++) {
       const day = addDays(from, i);
       const cell = mine.get(day);
+      // Counted before the skip: a pitcher sold and refunded the same day nets to 0 serves and was still rung.
+      several += cell?.[3] ?? 0;
       if (!cell || (cell[0] === 0 && cell[1] === 0 && cell[2] === 0)) continue;
       recent.push([day, cell[0], cell[1], cell[2]]);
       sold += cell[0];
@@ -257,6 +265,7 @@ export async function readListSold(client: Client, restaurantId: string, now: Da
       added: created && Number.isFinite(created.getTime()) ? houseDate(created, z.zone) : null,
       recent,
       buttons: buttonsOf.get(row.id) ?? 0,
+      severalServeLines: several,
     };
     // A button naming a retired drink, or any id not on the list, counts nothing here.
     buttons += buttonsOf.get(row.id) ?? 0;

@@ -52,8 +52,8 @@ select pg_temp.chk(pg_temp.fx('other'), 'o1', '2026-06-10 18:00+00',
 do $$
 declare j jsonb := public.recipe_sales_by_day(pg_temp.fx('house'), 'UTC', '2026-06-10', '2026-06-10');
 begin
-  assert j -> pg_temp.fx('negroni')::text -> '2026-06-10' = '[10, 4, 0]'::jsonb,
-    format('S1 FAIL negroni on 06-10 is %s, expected [10, 4, 0] (pitchers x4, unstamped x1, comp scales)',
+  assert j -> pg_temp.fx('negroni')::text -> '2026-06-10' = '[10, 4, 0, 1]'::jsonb,
+    format('S1 FAIL negroni on 06-10 is %s, expected [10, 4, 0, 1] (pitchers x4, unstamped x1, comp scales; one sold line of several serves)',
            j -> pg_temp.fx('negroni')::text -> '2026-06-10');
   assert (j -> pg_temp.fx('spritz')::text -> '2026-06-10' ->> 0)::numeric = 1.5,
     format('S1 FAIL spritz half pours are %s, expected 1.5', j -> pg_temp.fx('spritz')::text -> '2026-06-10');
@@ -63,8 +63,8 @@ end $$;
 do $$
 declare j jsonb := public.recipe_sales_by_day(pg_temp.fx('house'), 'UTC', '2026-06-11', '2026-06-11');
 begin
-  assert j -> pg_temp.fx('negroni')::text -> '2026-06-11' = '[-4, 0, 1]'::jsonb,
-    format('S2 FAIL negroni on 06-11 is %s, expected [-4, 0, 1]', j -> pg_temp.fx('negroni')::text -> '2026-06-11');
+  assert j -> pg_temp.fx('negroni')::text -> '2026-06-11' = '[-4, 0, 1, 1]'::jsonb,
+    format('S2 FAIL negroni on 06-11 is %s, expected [-4, 0, 1, 1]', j -> pg_temp.fx('negroni')::text -> '2026-06-11');
 end $$;
 
 -- S3 another house's pitchers are never read.
@@ -74,7 +74,7 @@ begin
   assert (j -> pg_temp.fx('negroni')::text -> '2026-06-10' ->> 0)::numeric = 10,
     format('S3 FAIL the house reads the other house''s pitchers: %s', j -> pg_temp.fx('negroni')::text);
   assert public.recipe_sales_by_day(pg_temp.fx('other'), 'UTC', '2026-06-10', '2026-06-10')
-           -> pg_temp.fx('negroni')::text -> '2026-06-10' = '[20, 0, 0]'::jsonb,
+           -> pg_temp.fx('negroni')::text -> '2026-06-10' = '[20, 0, 0, 1]'::jsonb,
     'S3 FAIL the other house does not read its own 5 pitchers as 20 serves';
 end $$;
 
