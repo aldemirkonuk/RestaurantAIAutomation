@@ -130,9 +130,10 @@ export function ReceiptsPriceMovers({ today }: { today?: Date } = {}) {
         onClick={() => setSeeAll(true)}
         style={{
           minHeight: 44,
+          minWidth: 44,
           border: 'none',
           background: 'transparent',
-          padding: 0,
+          padding: '0 6px',
           fontSize: 12,
           fontWeight: 600,
           color: 'var(--seal-deep, #14515C)',
