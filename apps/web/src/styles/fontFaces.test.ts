@@ -25,7 +25,7 @@
  * real browser, because text takes Fraunces' optical-size axis from its size);
  * its scale is the one Chromium draws, see FRAUNCES_BROWSER below.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -135,10 +135,10 @@ describe('one sans', () => {
   it('the retired name is never added to: mentions in src only go down', () => {
     let n = 0
     const walk = (dir: string) => {
-      for (const e of readdirSync(dir)) {
-        const p = join(dir, e)
-        if (statSync(p).isDirectory()) walk(p)
-        else if (/\.(css|ts|tsx)$/.test(e) && !/fonts-sans\.css$|fontFaces\.test\.ts$/.test(e)) {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name)
+        if (e.isDirectory()) walk(p)
+        else if (e.isFile() && /\.(css|ts|tsx)$/.test(e.name) && !/fonts-sans\.css$|fontFaces\.test\.ts$/.test(e.name)) {
           n += (readFileSync(p, 'utf8').match(/DM Sans/g) ?? []).length
         }
       }
