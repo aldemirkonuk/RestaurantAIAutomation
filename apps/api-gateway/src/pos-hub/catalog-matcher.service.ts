@@ -6,8 +6,8 @@ import {
   normalizeDescription,
   trigramSimilarity,
 } from "../procurement/documents/line-matcher";
-import { PosHubService } from "./pos-hub.service";
-import { foldUsageItems, historyItemId, normItemName, type HistoryUsage } from "./history-pars";
+import { PosHubService, resolveSaleVolume } from "./pos-hub.service";
+import { countedInBottles, foldUsageItems, historyItemId, normItemName, type HistoryUsage } from "./history-pars";
 
 // Top of the trigram band: above any near-name sibling (0.88), below the SKU
 // (0.97) and external-id (0.99) tiers.
@@ -46,6 +46,8 @@ interface InventoryCandidate {
   sku: string | null;
   internalSku: string | null;
   skuAliases: string[];
+  /** What the good is counted in; null = unset, read as bottles. */
+  uom: string | null;
 }
 
 type MatchMethod = "external_id" | "sku" | "trigram";
@@ -100,7 +102,37 @@ export interface CatalogMatchSummary {
     itemName: string;
     confidence: number | null;
     method: MatchMethod;
+    /** Set when the match is certain and only its sale unit is missing. */
+    why?: string;
   }>;
+}
+
+/** The question a link to a bottle-counted good needs answered (r115). */
+const askUnit = (itemName: string | null) =>
+  `${itemName || "This till item"} is not linked yet: say whether it sells by the bottle or by the glass. A bottle draws about five times the stock of a glass, so its par would be wrong.`;
+
+/**
+ * Why this answer does not say how much one sale draws from a good counted in
+ * bottles; null when it does. The rule is the import's own (resolveSaleVolume,
+ * ADR 0011), so a link is never written that the next sale cannot read. The one
+ * gap left open: "glass" on a good with no pour, which the sale-unit review
+ * lists and the pour answers for every glass of it at once.
+ */
+function unitGap(
+  itemName: string | null,
+  saleUnit: string | null | undefined,
+  saleVolumeMl: number | null | undefined,
+  bottleMl: number | null,
+): string | null {
+  const unit = saleUnit?.trim() ?? "";
+  if (unit === "" && saleVolumeMl == null) return askUnit(itemName);
+  // Any pour stands in here: whether the good has one is not this question.
+  const read = resolveSaleVolume(saleVolumeMl, unit, { bottleMl, pourMl: 1, menuPrice: null });
+  if (read.mode !== "unresolved") return null;
+  const name = itemName || "This till item";
+  return saleVolumeMl == null
+    ? `${name} is not linked yet: "${unit}" does not say how much one sale pours. Give its size in ml.`
+    : `${name} is not linked yet: a sale of ${saleVolumeMl} ml cannot come out of ${bottleMl == null ? "its bottle" : `a ${bottleMl} ml bottle`}. Check its size.`;
 }
 
 @Injectable()
@@ -144,12 +176,20 @@ export class CatalogMatcherService {
 
       const best = this.matchOne(item, candidates);
 
+      // r115: an auto-map has nobody to ask, and a bottle-counted good linked
+      // with no sale unit moves no stock and has no par. It waits in the review
+      // queue, where the approval asks (the catalogue's size is the wine's, not
+      // the sale's, so it answers nothing: decision B36).
+      const parked =
+        best && best.method !== "trigram" && countedInBottles(best.candidate.uom);
+
       // Text alone never auto-maps, whatever it scores (an exact name is 1).
       if (
         best &&
         !best.ambiguous &&
         best.method !== "trigram" &&
-        best.confidence >= AUTO_MATCH_THRESHOLD
+        best.confidence >= AUTO_MATCH_THRESHOLD &&
+        !parked
       ) {
         await this.posHub.upsertItemMapping(restaurantId, {
           source: salesSourceFor(source),
@@ -188,6 +228,7 @@ export class CatalogMatcherService {
         itemName: item.itemName,
         confidence: best?.confidence ?? null,
         method: best?.method ?? "trigram",
+        ...(parked && !best.ambiguous ? { why: askUnit(item.itemName) } : {}),
       });
     }
 
@@ -276,6 +317,7 @@ export class CatalogMatcherService {
         sku: inv.sku ?? null,
         internalSku: inv.internal_sku ?? null,
         skuAliases: aliases,
+        uom: inv.uom ?? null,
       };
     });
   }
@@ -289,13 +331,16 @@ export class CatalogMatcherService {
     // slice 2) is mapped too: auto-map must never overwrite it with a shelf
     // item it happens to match by name. Two reads, one per link, so each keeps
     // its own server-side filter.
+    // Read under the source the mapping is WRITTEN with too: a simpos button is
+    // stored as generic_webhook, so reading `simpos` alone found none of them
+    // and every pull wrote the link again, erasing the house's sale unit (r115).
     const mapped = new Set<string>();
     for (const col of ["inventory_id", "cocktail_id"] as const) {
       const { data, error } = await db
         .from("pos_item_mappings")
         .select("external_item_id")
         .eq("restaurant_id", restaurantId)
-        .in("source", [source, "*"])
+        .in("source", [...new Set([source, salesSourceFor(source)]), "*"])
         .not(col, "is", null);
       if (error) throw new Error(error.message);
       for (const r of data || []) mapped.add((r as any).external_item_id);
@@ -480,6 +525,8 @@ export class CatalogMatcherService {
    * unset) is REFUSED when neither a sale unit nor a sale volume comes with
    * it. Until then such a link was written with nulls: it moved no stock and
    * gave the good no par, and a bottle and a glass differ about 5x in both.
+   * So is a label that says no amount ("carafe") with no volume, and a volume
+   * its bottle cannot hold: the import would queue every sale of either.
    * The refusal is said in the house's words, per row in a batch. Nothing
    * here infers a unit from a name or a price (decision B36), and a good
    * counted in another unit (kg, each) is linked as before: the bottle-or-
@@ -502,22 +549,16 @@ export class CatalogMatcherService {
     if (!proposal.candidate_inventory_id)
       throw new Error("Proposal has no candidate inventory item to approve");
 
-    const unitAnswered =
-      typeof opts.sale_unit === "string" && opts.sale_unit.trim() !== "";
-    if (!unitAnswered && opts.sale_volume_ml == null) {
-      const { data: good, error: goodError } = await db
-        .from("restaurant_inventory")
-        .select("id, uom")
-        .eq("id", proposal.candidate_inventory_id)
-        .eq("restaurant_id", restaurantId)
-        .maybeSingle();
-      if (goodError) throw new Error(goodError.message);
-      const uom = typeof good?.uom === "string" ? good.uom.trim() : "";
-      if (good && (uom === "" || uom === "bottle")) {
-        throw new Error(
-          `${proposal.item_name || "This till item"} is not linked yet: say whether it sells by the bottle or by the glass. A bottle draws about five times the stock of a glass, so its par would be wrong.`,
-        );
-      }
+    const { data: good, error: goodError } = await db
+      .from("restaurant_inventory")
+      .select("id, uom, bottle_size_ml")
+      .eq("id", proposal.candidate_inventory_id)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (goodError) throw new Error(goodError.message);
+    if (good && countedInBottles(good.uom)) {
+      const gap = unitGap(proposal.item_name, opts.sale_unit, opts.sale_volume_ml, good.bottle_size_ml ?? null);
+      if (gap) throw new Error(gap);
     }
 
     await this.posHub.upsertItemMapping(restaurantId, {

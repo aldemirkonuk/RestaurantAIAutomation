@@ -156,7 +156,7 @@ describe("CatalogMatcherService.pullAndMatch", () => {
 
   it("auto-maps an exact pos_sku match at high confidence", async () => {
     const { service, upsertItemMapping } = makeService(
-      [inv({ pos_sku: "ext-1" })],
+      [inv({ pos_sku: "ext-1", uom: "each" })],
       [posItem({ wine_name: "Totally Different Name Text" })],
     );
     const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
@@ -335,7 +335,7 @@ describe("CatalogMatcherService.pullAndMatch", () => {
 
   it("still maps a button whose row names neither an item nor a recipe", async () => {
     const { service, upsertItemMapping } = makeService(
-      [inv({ pos_sku: "ext-1" })],
+      [inv({ pos_sku: "ext-1", uom: "each" })],
       [posItem()],
       {
         pos_item_mappings: [
@@ -346,6 +346,58 @@ describe("CatalogMatcherService.pullAndMatch", () => {
     const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
     expect(summary.alreadyMapped).toBe(0);
     expect(upsertItemMapping).toHaveBeenCalledTimes(1);
+  });
+
+  // r115 onboarding-r115-3 (a): an auto-map has nobody to ask for the unit.
+  it.each([
+    ["bottle", { pos_sku: "ext-1" }, "external_id"],
+    [null, { sku: "ext-1" }, "sku"],
+    [" Bottle ", { pos_sku: "ext-1" }, "external_id"],
+  ])(
+    "[REVERT-FAILS] a certain match to a good counted in bottles (uom %p) waits for its sale unit, in words",
+    async (uom, ids, method) => {
+      const { service, upsertItemMapping, tables } = makeService([inv({ ...ids, uom })], [posItem()]);
+      const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
+
+      expect(upsertItemMapping).not.toHaveBeenCalled();
+      expect(summary.autoMapped).toEqual([]);
+      expect(summary.proposed).toEqual([
+        expect.objectContaining({
+          externalItemId: "ext-1",
+          method,
+          why: expect.stringMatching(/^Opus One is not linked yet: say whether it sells by the bottle or by the glass/),
+        }),
+      ]);
+      // The good it matched waits with it, so the answer is all that is left to give.
+      expect(tables.pos_catalog_match_proposals).toEqual([
+        expect.objectContaining({ external_item_id: "ext-1", candidate_inventory_id: "inv-1", match_method: method }),
+      ]);
+    },
+  );
+
+  it("a proposal that is only a guess at the good does not ask for its unit yet", async () => {
+    const { service } = makeService([inv({ uom: "bottle" })], [posItem()]);
+    const { proposed } = await service.pullAndMatch(RESTAURANT_ID, "simpos");
+    expect(proposed).toHaveLength(1);
+    expect(proposed[0].why).toBeUndefined();
+  });
+
+  it("[REVERT-FAILS] a second pull leaves the house's answer alone: the link is stored as generic_webhook", async () => {
+    const { service, upsertItemMapping } = makeService([inv({ pos_sku: "ext-1", uom: "each" })], [posItem()], {
+      pos_item_mappings: [
+        { restaurant_id: RESTAURANT_ID, source: "generic_webhook", external_item_id: "ext-1", inventory_id: "inv-1", sale_unit: "glass" },
+      ],
+    });
+    const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
+    expect(summary.alreadyMapped).toBe(1);
+    expect(upsertItemMapping).not.toHaveBeenCalled();
+  });
+
+  it("a link another till wrote under its own source does not count as this one's", async () => {
+    const { service } = makeService([inv({ pos_sku: "ext-1", uom: "each" })], [posItem()], {
+      pos_item_mappings: [{ restaurant_id: RESTAURANT_ID, source: "toast", external_item_id: "ext-1", inventory_id: "inv-1" }],
+    });
+    expect((await service.pullAndMatch(RESTAURANT_ID, "simpos")).autoMapped).toHaveLength(1);
   });
 });
 
@@ -484,6 +536,33 @@ describe("CatalogMatcherService.approveProposal — the unit travels with the ap
       expect(tables.pos_catalog_match_proposals[0].status).toBe("pending");
     },
   );
+
+  // r115 onboarding-r115-3 (b): a label with no amount, and an amount the bottle cannot hold.
+  it.each([
+    [{ sale_unit: "carafe" }, /"carafe" does not say how much one sale pours\. Give its size in ml/],
+    [{ sale_unit: " Taster " }, /"Taster" does not say how much one sale pours/],
+    [{ sale_unit: "carafe", sale_volume_ml: 0 }, /a sale of 0 ml cannot come out of a 750 ml bottle/],
+    [{ sale_unit: "bottle", sale_volume_ml: 1500 }, /a sale of 1500 ml cannot come out of a 750 ml bottle/],
+  ])("[REVERT-FAILS] refuses %p on a bottle-counted good, in words, and leaves it waiting", async (answer, words) => {
+    const { service, upsertItemMapping, tables } = makeService([], [], {
+      pos_catalog_match_proposals: [pending("prop-u2", "ext-u2", "Opus One")],
+      restaurant_inventory: [{ ...good("bottle"), bottle_size_ml: 750 }],
+    });
+    await expect(service.approveProposal(RESTAURANT_ID, "prop-u2", answer)).rejects.toThrow(words);
+    expect(upsertItemMapping).not.toHaveBeenCalled();
+    expect(tables.pos_catalog_match_proposals[0].status).toBe("pending");
+  });
+
+  it("a carafe with its size links, and a carafe of a good counted in litres is not asked", async () => {
+    for (const [uom, answer] of [["bottle", { sale_unit: "carafe", sale_volume_ml: 500 }], ["l", { sale_unit: "carafe" }]] as const) {
+      const { service, upsertItemMapping } = makeService([], [], {
+        pos_catalog_match_proposals: [pending("prop-u2", "ext-u2", "Opus One")],
+        restaurant_inventory: [{ ...good(uom), bottle_size_ml: 750 }],
+      });
+      await service.approveProposal(RESTAURANT_ID, "prop-u2", answer);
+      expect(upsertItemMapping.mock.calls[0][1]).toMatchObject({ sale_unit: "carafe" });
+    }
+  });
 
   it("reads the good in this house only: another house's row with the same id does not decide", async () => {
     const { service, upsertItemMapping } = makeService([], [], {

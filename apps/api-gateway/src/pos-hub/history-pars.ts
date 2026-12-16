@@ -133,12 +133,18 @@ export interface NoFigure {
 /** Round off float dust before a ceiling, so 14.000000001 is 14. */
 const settle = (n: number) => Math.round(n * 1e6) / 1e6;
 
+/** A good counted in bottles: uom 'bottle', or not set. The bottle-or-glass question is asked of these only. */
+export function countedInBottles(uom: string | null | undefined): boolean {
+  const unit = uom?.trim().toLowerCase() ?? "";
+  return unit === "" || unit === "bottle";
+}
+
 /** One sale of a till item, in the good's bottles; null when not known. */
 export function bottlesPerSale(
   mapping: Pick<UsageMapping, "sale_unit" | "sale_volume_ml">,
   good: UsageGood,
 ): { bottles: number } | { why: string } {
-  if (good.uom !== null && good.uom !== "bottle") {
+  if (!countedInBottles(good.uom)) {
     return { why: `it is counted in ${good.uom}, not bottles` };
   }
   const volume = resolveSaleVolume(mapping.sale_volume_ml, mapping.sale_unit, {
@@ -273,7 +279,7 @@ export function proposePars(
         // Only the unit is missing (no volume either, a bottle-counted good):
         // the house can answer it on this line.
         const unitMissing =
-          !mapping.sale_unit?.trim() && mapping.sale_volume_ml == null && (good.uom === null || good.uom === "bottle");
+          !mapping.sale_unit?.trim() && mapping.sale_volume_ml == null && countedInBottles(good.uom);
         // Only a history link (hist-item:) is answered here: no live check reads it. A live link
         // (a webhook or a till) is read by ingest from the good's own pour, so an answer given
         // here would deplete by a figure the par was not built on.
