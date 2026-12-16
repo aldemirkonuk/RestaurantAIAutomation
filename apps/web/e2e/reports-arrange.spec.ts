@@ -8,6 +8,10 @@
  * layout that survives a reload. r113 g7 adds the other two ways cards change
  * places: "Show instead" an analysis already on the sheet (trade places) and
  * one that is not (a change of subject, after which the sheet closes the gap).
+ * r115: below 768 px the sheet is a plain stack with no grid (`Sheet.tsx`), so
+ * a drag moves nothing there by design; the phone's pointer path is the Move
+ * grip and the placing bar's buttons. The drag test runs where there is a grid,
+ * and the phone has its own two tests at the foot of this file.
  *
  * It needs the real gateway: run it against the local stack
  * (`p4-scratch/local-stack.sh up <worktree>`, web on 127.0.0.1:3410, which
@@ -23,8 +27,10 @@ import { expect, test, type Page } from '@playwright/test'
 const BASE = process.env.E2E_REPORTS_URL
 test.skip(!BASE, 'needs the local stack: set E2E_REPORTS_URL (e.g. http://127.0.0.1:3410)')
 
+// Down at both widths: one column right is a real move on the grid, but it pushes
+// the neighbour down and leaves the reading order as it was.
 const VIEWPORTS = [
-  { name: '1440', width: 1440, height: 900, move: 'ArrowRight' },
+  { name: '1440', width: 1440, height: 900, move: 'ArrowDown' },
   { name: '375', width: 375, height: 812, move: 'ArrowDown' },
 ] as const
 
@@ -98,6 +104,20 @@ async function open(page: Page, width: number, height: number) {
   await expect(page.getByRole('button', { name: 'Rule it off' })).toBeVisible()
 }
 
+/** Waits until no card has moved or grown for three looks in a row: the cards settle after their reads land. */
+async function settled(page: Page) {
+  let last = ''
+  let same = 0
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await boxes(page))
+      same = now === last ? same + 1 : 0
+      last = now
+      return same
+    }, { intervals: [150] })
+    .toBeGreaterThanOrEqual(3)
+}
+
 async function cls(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as { __cls: number }).__cls)
 }
@@ -125,6 +145,7 @@ for (const vp of VIEWPORTS) {
   test.describe(`at ${vp.name}`, () => {
     test('a keyboard swap leaves no overlap, no sideways scroll, no shift, and survives a reload', async ({ page }) => {
       await open(page, vp.width, vp.height)
+      await settled(page)
       await expectSound(page, vp.width)
       const before = await order(page)
       const shiftBefore = await cls(page)
@@ -150,26 +171,37 @@ for (const vp of VIEWPORTS) {
       await expectSound(page, vp.width)
     })
 
-    test('a pointer drag of one cutting onto another leaves no overlap and no sideways scroll', async ({ page }) => {
-      await open(page, vp.width, vp.height)
+    // No grid below 768 px, so no drag to test there: see "a finger at 375".
+    if (vp.width >= 768) test('a pointer drag of one cutting past another changes the order and leaves no overlap and no sideways scroll', async ({ page }) => {
+      // The house keeps the layout the swap test saved, and where a drop lands
+      // depends on it, so this one reads as a person who never arranged the sheet.
+      await page.route('**/users/*/preferences', (route) =>
+        route.request().method() === 'GET'
+          ? route.fulfill({ json: { preferences: { ground: 'paper' } } })
+          : route.fallback())
+      // Tall, so the drop point is on screen.
+      await open(page, vp.width, 2400)
       const before = await order(page)
       // react-grid-layout's handles mount a task after paint (useAfterPaint).
       await expect(page.locator('.react-grid-item.react-draggable').first()).toBeVisible()
+      await settled(page)
+      const shiftBefore = await cls(page)
       const a = await cards(page).nth(0).boundingBox()
       const b = await cards(page).nth(1).boundingBox()
       expect(a && b).toBeTruthy()
       // From the card's top-left padding (not a control, so react-grid-layout
-      // takes it as a handle) to the centre of the next card.
+      // takes it as a handle) to just under the next card: past it, so the two
+      // change places. Dropped ON it, the grid pushes the neighbour down instead.
       await page.mouse.move(a!.x + 6, a!.y + 6)
       await page.mouse.down()
-      await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2, { steps: 12 })
+      await page.mouse.move(b!.x + 6, b!.y + b!.height + 6, { steps: 12 })
       await page.mouse.up()
       // The claim is that cards switch places by pointer: a drag the grid never
       // picked up leaves the sheet sound too, so the order must have changed.
       await expect.poll(() => order(page)).not.toEqual(before)
       await expectSound(page, vp.width)
       expect((await order(page)).slice().sort()).toEqual(before.slice().sort())
-      expect(await cls(page), 'the drag shifted the page').toBeLessThan(0.02)
+      expect(await cls(page) - shiftBefore, 'the drag shifted the page').toBeLessThan(0.02)
     })
 
     test('Show instead on an analysis already on the sheet trades places: no overlap, no sideways scroll, no shift, focus kept, both named, one Undo restores both', async ({ page }) => {
@@ -243,3 +275,55 @@ for (const vp of VIEWPORTS) {
     })
   })
 }
+
+test.describe('a finger at 375', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } })
+
+  test('a swipe that starts on a card scrolls the page and moves no cutting, while arranging', async ({ page }) => {
+    await open(page, 375, 812)
+    const before = await order(page)
+    const card = cards(page).first()
+    await card.scrollIntoViewIfNeeded()
+    const box = (await card.boundingBox())!
+    const from = await page.evaluate(() => window.scrollY)
+
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.synthesizeScrollGesture', {
+      x: Math.round(box.x + box.width / 2),
+      // Inside both the card and the screen, whatever the card's height.
+      y: Math.round(Math.min(Math.max(box.y + 40, 200), 700)),
+      yDistance: -300,
+      gestureSourceType: 'touch',
+    })
+
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(from + 100)
+    expect(await order(page)).toEqual(before)
+    await expectSound(page, 375)
+  })
+
+  test('tapping Move, then down, then Place it puts a cutting below the next one, and it stays there after a reload', async ({ page }) => {
+    await open(page, 375, 812)
+    const before = await order(page)
+    const [a, b, ...rest] = before
+    await page.getByRole('button', { name: `Move ${a}`, exact: true }).tap()
+    const bar = page.getByRole('group', { name: `Placing ${a}`, exact: true })
+    await expect(bar).toBeVisible()
+    // One column on screen: no sideways step is offered.
+    await expect(bar.getByRole('button', { name: /one column/ })).toHaveCount(0)
+
+    await bar.getByRole('button', { name: `Move ${a} down past the cutting below`, exact: true }).tap()
+    await expect.poll(() => order(page)).toEqual([b, a, ...rest])
+    await bar.getByRole('button', { name: 'Place it' }).tap()
+    await expect(bar).toHaveCount(0)
+    await expectSound(page, 375)
+
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() !== 'GET' && r.status() < 300),
+      page.getByRole('button', { name: 'Rule it off' }).tap(),
+    ])
+    await page.reload()
+    await expect(cards(page).first()).toBeVisible({ timeout: 20000 })
+    expect(await order(page)).toEqual([b, a, ...rest])
+    await expectSound(page, 375)
+  })
+})
