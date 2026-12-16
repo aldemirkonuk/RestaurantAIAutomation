@@ -65,6 +65,97 @@ comment on column public.pos_item_mappings.serves_per_sale is
 comment on column public.pos_item_mappings.serves_per_sale_set_at is
   'When serves_per_sale was last set. Lines booked before it kept the number they were stamped with (1 when none).';
 
+-- A line keeps what it counted (r115 review, finding 1).
+--
+-- A till re-sends a closed check for a tip edit, a retry or a void, and the
+-- ingest rebuilds every line from the mapping as it is then. The stock draw is
+-- keyed by the sale and does not move again, so the stored line must not move
+-- either. INVARIANT: the serves a stored line counts and the serves its draw
+-- took are the same number, whatever the button says later.
+--
+-- It is kept here, not in the gateway, because the upsert holds the check's
+-- row lock: two deliveries of one check cannot each store their own number.
+-- The gateway then draws from the line as stored. items[].sale_key is the key
+-- the line's draw is booked under (recipe_draws.sale_key).
+--   K1 Drawn: the line keeps its recipe and its serves.
+--   K2 Not drawn (queued, short, failed), same recipe, check was closed: it
+--      keeps its serves, and the retry draws those.
+--   K3 Not drawn and the button names another recipe, or the check was still
+--      open: the new recipe and number stand, and the draw that follows uses them.
+--   K4 A refund line (qty below 0) takes the recipe and serves of the sale it
+--      refunds on the same check.
+--   K5 'not_known' where no number is true: the draw was given back by a void
+--      and the check came back as a sale (a key never draws twice), or the
+--      line left the check and returned. recipe_sales_by_day counts it unread.
+--   A drawn line stored before lines carried a sale_key was counted, and
+--   drawn, as 1 a sale: it stays null.
+create or replace function public.pos_checks_lines_keep_their_serves()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  v_old jsonb; v_drew jsonb; v_out jsonb[] := '{}'; v_key text; v_i integer;
+  e jsonb; o jsonb; v_pair jsonb;
+  v_unvoided boolean := old.voided is true and new.voided is not true;
+begin
+  if jsonb_typeof(new.items) is distinct from 'array' or jsonb_typeof(old.items) is distinct from 'array' then
+    return new;
+  end if;
+  select coalesce(jsonb_object_agg(l ->> 'sale_key', l), '{}'::jsonb) into v_old
+    from jsonb_array_elements(old.items) l where jsonb_typeof(l -> 'sale_key') = 'string';
+  select coalesce(jsonb_object_agg(d.sale_key, d.cocktail_id), '{}'::jsonb) into v_drew
+    from (select distinct on (r.sale_key) r.sale_key, r.cocktail_id from public.recipe_draws r
+           where r.restaurant_id = new.restaurant_id
+             and r.sale_key in (select l ->> 'sale_key' from jsonb_array_elements(new.items) l)) d;
+
+  for e in select l from jsonb_array_elements(new.items) with ordinality as t(l, n) order by n loop
+    v_key := e ->> 'sale_key';
+    o := v_old -> v_key;
+    v_pair := null;
+    if v_drew ? v_key then
+      if o is not null and o ->> 'cocktail_id' = coalesce(v_drew ->> v_key, o ->> 'cocktail_id') then
+        v_pair := jsonb_build_object('cocktail_id', o -> 'cocktail_id', 'serves_per_sale', o -> 'serves_per_sale');
+      else
+        v_pair := jsonb_build_object('cocktail_id', coalesce(v_drew ->> v_key, e ->> 'cocktail_id'),
+                                     'serves_per_sale', case when v_old <> '{}'::jsonb then 'not_known' end);
+      end if;
+      if v_unvoided then
+        v_pair := v_pair || '{"serves_per_sale": "not_known"}'::jsonb;
+      end if;
+    elsif old.closed_at is not null and o ->> 'cocktail_id' = e ->> 'cocktail_id' then
+      v_pair := jsonb_build_object('serves_per_sale', o -> 'serves_per_sale');
+    end if;
+    v_out := array_append(v_out, e || coalesce(v_pair, '{}'::jsonb));
+  end loop;
+
+  -- K4, once every sold line is settled: the sale on this check as it is now,
+  -- else as it was.
+  for v_i in 1 .. coalesce(array_length(v_out, 1), 0) loop
+    e := v_out[v_i];
+    continue when e ->> 'sale_key' is null or jsonb_typeof(e -> 'qty') is distinct from 'number'
+               or (e ->> 'qty')::numeric >= 0;
+    select s.l into o
+      from (select l, 1 as pref, n from unnest(v_out) with ordinality as t(l, n)
+            union all
+            select l, 2, n from jsonb_array_elements(old.items) with ordinality as t(l, n)) s
+     where jsonb_typeof(s.l -> 'qty') = 'number' and (s.l ->> 'qty')::numeric > 0
+       and coalesce(s.l ->> 'external_item_id', s.l ->> 'name') = coalesce(e ->> 'external_item_id', e ->> 'name')
+     order by s.pref, s.n limit 1;
+    if found then
+      v_out[v_i] := e || jsonb_build_object('cocktail_id', o -> 'cocktail_id', 'serves_per_sale', o -> 'serves_per_sale');
+    end if;
+  end loop;
+  new.items := to_jsonb(v_out);
+  return new;
+end;
+$$;
+
+drop trigger if exists pos_checks_lines_keep_their_serves on public.pos_checks;
+create trigger pos_checks_lines_keep_their_serves
+  before update of items on public.pos_checks
+  for each row execute function public.pos_checks_lines_keep_their_serves();
+
 create or replace function public.recipe_sales_by_day(
   p_restaurant uuid,
   p_zone text,
