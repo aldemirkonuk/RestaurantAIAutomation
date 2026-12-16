@@ -13,7 +13,7 @@ import { marginPerServe, pourCostShare } from './recipe/DrinkCards';
 import type { ListTax } from './recipe/listTax';
 import type { TableExportColumn } from '../../../lib/tableExport';
 
-export type SortKey = 'price' | 'cost' | 'share' | 'margin';
+export type SortKey = 'price' | 'cost' | 'share' | 'margin' | 'sold' | 'earned';
 export type SortDir = 'asc' | 'desc';
 
 export interface DrinkNumbers {
@@ -25,10 +25,14 @@ export interface DrinkNumbers {
   margin: number | null;
   /** Whether the drink has a recipe; null when the figures were not read. */
   hasRecipe: boolean | null;
+  /** Net serves sold over 30 house days (r114 drinks g3); null when not read or not counted. */
+  sold?: number | null;
+  /** What those serves earned, exact (`earnedFor`); null when not known. Owners and managers only. */
+  earned?: number | null;
 }
 
 /** The first click on a header: worst-first for a cost, highest-first for a price. */
-export const FIRST_DIR: Record<SortKey, SortDir> = { price: 'desc', cost: 'desc', share: 'desc', margin: 'asc' };
+export const FIRST_DIR: Record<SortKey, SortDir> = { price: 'desc', cost: 'desc', share: 'desc', margin: 'asc', sold: 'desc', earned: 'desc' };
 
 export function drinkNumbers(
   price: number | null | undefined,
@@ -60,8 +64,8 @@ export function sortDrinks<T extends { name: string; display_name?: string | nul
   if (!key) return rows;
   const label = (r: T) => r.display_name ?? r.name;
   return [...rows].sort((a, b) => {
-    const x = numbersOf(a)[key];
-    const y = numbersOf(b)[key];
+    const x = numbersOf(a)[key] ?? null;
+    const y = numbersOf(b)[key] ?? null;
     if (x == null && y == null) return label(a).localeCompare(label(b));
     if (x == null) return 1;
     if (y == null) return -1;
@@ -116,6 +120,8 @@ export function exportColumns(seesCost: boolean): TableExportColumn<ExportRow>[]
     { header: 'Glass', value: (r) => r.glass },
     { header: 'Garnish', value: (r) => r.garnish },
     { header: 'Price', value: (r) => r.numbers.price },
+    // Every role: a count, not money; blank when not read or not counted, never 0.
+    { header: 'Sold, 30 days', value: (r) => r.numbers.sold ?? null },
   ];
   if (!seesCost) return base;
   return [
@@ -123,5 +129,6 @@ export function exportColumns(seesCost: boolean): TableExportColumn<ExportRow>[]
     { header: 'Cost per serve', value: (r) => r.numbers.cost },
     { header: 'Pour cost %', value: (r) => r.numbers.share },
     { header: 'Margin', value: (r) => r.numbers.margin },
+    { header: 'Earned, 30 days', value: (r) => (r.numbers.earned == null ? null : Math.round(r.numbers.earned * 100) / 100) },
   ];
 }

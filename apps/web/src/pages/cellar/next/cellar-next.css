@@ -1486,3 +1486,8 @@ textarea.cl-field {
 @media (max-width: 481px) { .cl-standing-hold { min-height: 50px; } }
 @media (max-width: 481px) { .cl-notes-hold { min-height: 114px; } }
 @media (min-width: 641px) and (max-width: 1000px) { .cl-notes-hold { min-height: 114px; } }
+
+/* Sold and Earned (r114 drinks g3): fixed widths from first paint, so 'Reading…' and the figures never shift. */
+.cl-table--drinks .cl-col-sold { width: 11ch; min-width: 11ch; }
+.cl-table--drinks .cl-col-earned { width: 12ch; min-width: 12ch; }
+.cl-table--drinks .cl-sub { display: block; font-size: 11px; }

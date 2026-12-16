@@ -63,7 +63,7 @@ import { useCanEditRecipe, useDrinkFigures, useHouseMoney, useMenuPrices } from 
 import { AllergenCell, AllergenCheck, keptFor } from './recipe/ListAllergens';
 import AllergenChartButton from './recipe/AllergenChart';
 import { CostWaits, NoCostYet, NoPriceYet, NoRecipeYet, costNotKnown } from './recipe/ListCostWaits';
-import { costedWithoutPrice, leftOutReason, type LeftOutReason } from './recipe/listKpi';
+import { NOT_COUNTED_LIST, costedWithoutPrice, earnedFor, leftOutReason, type Earned, type LeftOutReason } from './recipe/listKpi';
 import { useListSold } from './recipe/listSold';
 import { useSayServes } from './recipe/DrinkSold';
 import { MENU_PRICES_UNREAD, MenuPriceCell } from './recipe/MenuPriceCell';
@@ -318,7 +318,8 @@ export default function CocktailRegister({
   // Costed but no usable list price: said only once the costs are read.
   const unpricedIds = costsRead ? (data?.rows ?? []).filter((c) => costedWithoutPrice({ id: c.id, price: c.price ?? null }, figures.byId?.get(c.id), tax)).map((c) => c.id) : [];
   // /cocktails?left=1, owners and managers: only the drinks the pour-cost card leaves serves out of, each with its reason. Unread, the list stays whole.
-  const sold = useListSold(seesCost);
+  // The one till read behind that list and the Sold and Earned columns (r114 drinks g3); staff read Sold too.
+  const sold = useListSold(true);
   const sayServes = useSayServes();
   const leftAsked = seesCost && params.get('left') === '1';
   const leftRead = costsRead && sold.status === 'read';
@@ -341,7 +342,46 @@ export default function CocktailRegister({
           ? byLeft.filter((c) => unpricedIds.includes(c.id))
           : byLeft;
   const figuresRead = Boolean(figures.byId) && !figures.costsUnread;
-  const numbersOf = (c: (typeof rows)[number]) => drinkNumbers(c.price ?? null, figures.byId?.get(c.id), figuresRead, tax);
+  const soldOf = (cid: string) => (sold.status === 'read' ? sold.data.drinks[cid] : undefined);
+  const earnedOf = (c: { id: string; price?: number | null }): Earned | null =>
+    sold.status === 'read' && figuresRead ? earnedFor({ id: c.id, price: c.price ?? null }, figures.byId?.get(c.id), soldOf(c.id), tax) : null;
+  const countedSold = (cid: string): number | null => {
+    const s = soldOf(cid);
+    return s && !(s.buttons === 0 && s.sold === 0 && s.given === 0 && s.unreadLines === 0) ? s.sold : null;
+  };
+  const numbersOf = (c: (typeof rows)[number]) => {
+    const e = seesCost ? earnedOf(c) : null;
+    return {
+      ...drinkNumbers(c.price ?? null, figures.byId?.get(c.id), figuresRead, tax),
+      sold: countedSold(c.id),
+      earned: e && e.kind === 'known' ? e.earned : null,
+    };
+  };
+  const LEFT_WHY = { noCost: 'the cost is not complete', noPrice: 'no usable price', unread: 'a till line could not be read' } as const;
+  const soldCell = (cid: string) => {
+    if (sold.status === 'reading') return <span className="cl-dim">Reading…</span>;
+    if (sold.status === 'unread') return <span className="cl-dim" title={sold.reason}>Not read</span>;
+    const s = soldOf(cid);
+    if (!s) return <span className="cl-dim">Not read</span>;
+    if (countedSold(cid) === null) return <span className="cl-dim" title={NOT_COUNTED_LIST} data-testid={`drink-not-counted-${cid}`}>Not counted</span>;
+    return (
+      <>
+        {sayServes(s.sold)}
+        {s.given > 0 ? <span className="cl-dim cl-sub">+{sayServes(s.given)} given</span> : null}
+      </>
+    );
+  };
+  const earnedCell = (c: { id: string; price?: number | null }) => {
+    if (sold.status === 'unread') return <span className="cl-dim" title={sold.reason}>Not read</span>;
+    if (figures.error || figures.costsUnread) return <span className="cl-dim">Not read</span>;
+    const e = earnedOf(c);
+    if (!e) return <span className="cl-dim">Reading…</span>;
+    if (e.kind === 'notCounted') return <span className="cl-dim" title={NOT_COUNTED_LIST}>Not counted</span>;
+    if (e.kind === 'left') return <><span className="cl-dim">Not known</span><span className="cl-dim cl-sub">{LEFT_WHY[e.why]}</span></>;
+    // Rounded only here, at display.
+    const v = Math.round(e.earned * 100) / 100;
+    return v < 0 ? `−${money(-v)}` : money(v);
+  };
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
   const bodyRef = useRef<HTMLTableSectionElement | null>(null);
   // Rows that stay slide when a filter or the search changes the row set, as they do for a sort (r108 DD-r108-33):
@@ -864,9 +904,11 @@ export default function CocktailRegister({
                     <th scope="col">Garnish</th>
                     {sortHead('price', 'Price')}
                     {showMenu ? <th scope="col" style={{ textAlign: 'right' }}>Menu</th> : null}
+                    {sortHead('sold', 'Sold, 30 days')}
                     {seesCost ? sortHead('cost', 'Cost per serve') : null}
                     {seesCost ? sortHead('share', 'Pour cost') : null}
                     {seesCost ? sortHead('margin', 'Margin') : null}
+                    {seesCost ? sortHead('earned', 'Earned, 30 days') : null}
                     <th scope="col" className="cl-col-allergens">Allergens</th>
                     <th scope="col" style={{ textAlign: 'right' }}>Kept</th>
                   </tr>
@@ -920,6 +962,7 @@ export default function CocktailRegister({
                           <MenuPriceCell id={c.id} menu={menu.byId?.get(c.id)} say={money} />
                         </td>
                       ) : null}
+                      <td className="cl-num cl-col-sold" style={{ textAlign: 'right' }} data-testid={`drink-sold-${c.id}`}>{soldCell(c.id)}</td>
                       {fc ? (
                         <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-cost-${c.id}`}>{fc.cost}</td>
                       ) : null}
@@ -928,6 +971,9 @@ export default function CocktailRegister({
                       ) : null}
                       {fc ? (
                         <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-margin-${c.id}`}>{fc.margin}</td>
+                      ) : null}
+                      {fc ? (
+                        <td className="cl-num cl-col-earned" style={{ textAlign: 'right' }} data-testid={`drink-earned-${c.id}`}>{earnedCell(c)}</td>
                       ) : null}
                       <AllergenCell id={c.id} a={figures.byId?.get(c.id)?.allergens} />
                       <td className="cl-num cl-dim" style={{ textAlign: 'right' }}>
