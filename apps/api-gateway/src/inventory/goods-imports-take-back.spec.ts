@@ -148,7 +148,14 @@ describe("POST /goods-imports/:importId/take-back", () => {
     [{ code: "P0002", message: "take_back_goods_import: no such sheet in this house" }, 404, /not one of this house's/],
     [{ code: "55000", message: "take_back_goods_import: this sheet was already taken back" }, 409, /already taken back/],
     [{ code: "55000", message: "take_back_goods_import: this sheet is more than 7 days old" }, 409, /more than 7 days old/],
-    [{ code: "08006", message: "connection lost" }, 503, /could not be taken back just now\. Nothing was removed/],
+    [{ code: "40P01", message: "deadlock detected" }, 503, /could not be taken back just now\. Nothing was removed/],
+    [{ code: "57014", message: "canceling statement due to statement timeout" }, 503, /Nothing was removed/],
+    // The call may have gone through: never told as "nothing was removed".
+    [{ code: "08006", message: "connection lost" }, 504, /^We could not tell whether the sheet was taken back/],
+    [{ code: "57P01", message: "terminating connection" }, 504, /^We could not tell/],
+    [{ code: "PGRST001", message: "no connection" }, 504, /^We could not tell/],
+    [{ code: "", message: "TypeError: fetch failed" }, 504, /^We could not tell/],
+    [{ message: "<html>502</html>" }, 504, /^We could not tell/],
   ])("a refusal %p answers %i in words", async (error, status, words) => {
     rpc.mockResolvedValue({ data: null, error });
     const err = await controller.takeBack(IMPORT, manager).catch((e: unknown) => e);
@@ -160,13 +167,46 @@ describe("POST /goods-imports/:importId/take-back", () => {
     ["staff", false],
     ["manager", true],
     ["owner", true],
-  ])("RolesGuard on the route: %s -> %p", (role, admitted) => {
+  ])("RolesGuard on both routes: %s -> %p", (role, admitted) => {
     const guard = new RolesGuard(new Reflector());
-    const ctx = {
-      getHandler: () => GoodsImportsController.prototype.takeBack,
-      getClass: () => GoodsImportsController,
-      switchToHttp: () => ({ getRequest: () => ({ user: { ...manager, role } }) }),
-    } as unknown as ExecutionContext;
-    expect(guard.canActivate(ctx)).toBe(admitted);
+    for (const handler of ["takeBack", "recent"] as const) {
+      const ctx = {
+        getHandler: () => GoodsImportsController.prototype[handler],
+        getClass: () => GoodsImportsController,
+        switchToHttp: () => ({ getRequest: () => ({ user: { ...manager, role } }) }),
+      } as unknown as ExecutionContext;
+      expect([handler, guard.canActivate(ctx)]).toEqual([handler, admitted]);
+    }
+  });
+});
+
+describe("GET /goods-imports", () => {
+  const rpc = jest.fn();
+  const controller = new GoodsImportsController({ getClient: () => ({ rpc }) } as unknown as DatabaseService);
+  const manager = { userId: "user-1", restaurantId: HOUSE, role: "manager" };
+
+  beforeEach(() => rpc.mockReset());
+
+  it("answers the token's house's recent sheets", async () => {
+    const sheet = { id: IMPORT, fileName: "goods.csv", goods: 3, open: true };
+    rpc.mockResolvedValue({ data: [sheet], error: null });
+    expect(await controller.recent(manager)).toEqual({ sheets: [sheet] });
+    expect(rpc).toHaveBeenCalledWith("recent_goods_imports", { p_restaurant: HOUSE });
+  });
+
+  it("a session with no house is refused before any call", async () => {
+    const err = await controller.recent({ userId: "u" }).catch((e: unknown) => e);
+    expect((err as HttpException).getStatus()).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an error", { data: null, error: { code: "57014", message: "timeout" } }],
+    ["no data", { data: null, error: null }],
+  ])("%s is a failed read, never an empty list", async (_name, answer) => {
+    rpc.mockResolvedValue(answer);
+    const err = await controller.recent(manager).catch((e: unknown) => e);
+    expect((err as HttpException).getStatus()).toBe(503);
+    expect((err as HttpException).message).toMatch(/could not be read just now/);
   });
 });

@@ -504,6 +504,10 @@
     "admin",
     "null"
   ],
+  "GET /goods-imports (GoodsImportsController.recent)": [
+    "owner",
+    "manager"
+  ],
   "POST /goods-imports/:importId/take-back (GoodsImportsController.takeBack)": [
     "owner",
     "manager"
