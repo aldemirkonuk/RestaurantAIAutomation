@@ -13,7 +13,7 @@
 --       both rules skip cost_at_sale = 0, so the correction back never reaches it;
 --   PF3 rule 2 (parts) on the same run, across two acts, is the control: it
 --       scales the head of the chain and holds.
--- r115 (invoices-r115-1) adds, and 20291212110000 makes all of them hold:
+-- r115 (invoices-r115-1) adds, and 20291218500600 makes all of them hold:
 --   PF4 the #3130 same-stamp cycle: four parts rows restated 10 -> 0.01 -> 10
 --       -> 15 inside ONE transaction read 1.8519 (on main the head inside a
 --       stamp is left to the uuid, so 1.8000 for most of them);

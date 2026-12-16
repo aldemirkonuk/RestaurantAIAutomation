@@ -1,5 +1,5 @@
 -- A sale's kept cost says its tax basis (r114 inventory-3; migration
--- 20291002100000_a_sale_cost_says_its_tax_basis.sql), through the paper's own
+-- 20291218500300_a_sale_cost_says_its_tax_basis.sql), through the paper's own
 -- stamp: a lot is stamped, 20271226100000's trigger copies it onto the order's
 -- invoice settlement, and the sales costed on that order take it.
 --

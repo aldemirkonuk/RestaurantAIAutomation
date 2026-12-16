@@ -3,7 +3,7 @@
  * carried in this house, newest first, 50 a page.
  *
  * The files are chosen in SQL (mail_person_files, proved on real Postgres by
- * supabase/tests/20290406112100_*): the same letters, and the same withholding,
+ * supabase/tests/20291218500000_*): the same letters, and the same withholding,
  * as the thread page, so a staff member never sees a file of the house's
  * unsent draft; a second copy of one letter is not listed twice; and a file
  * row that names another house is never listed. Pages are keyset on

@@ -1,7 +1,7 @@
 /**
  * r113 mail-gap g2: GET /mail/person/files lists every file one person's
  * letters carried, 50 a page. Which files is decided in SQL (mail_person_files,
- * proved on real Postgres by supabase/tests/20290406112100_*); this spec pins
+ * proved on real Postgres by supabase/tests/20291218500000_*); this spec pins
  * what the gateway asks, the page and its next link, and the 404 that never
  * tells "not yours" from "not there".
  */

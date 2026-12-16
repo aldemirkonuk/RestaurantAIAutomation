@@ -4,7 +4,7 @@
  * person in `hits`, read through mail_thread_hit_keys with the caller's
  * withholding. What is a hit (staff: inbound only; drafts, auto-replies and
  * other houses never) is proven in SQL:
- * supabase/tests/20291211120100_a_mail_search_names_the_threads_that_hold_the_words_test.sql.
+ * supabase/tests/20291218500500_a_mail_search_names_the_threads_that_hold_the_words_test.sql.
  */
 import { ExecutionContext, INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
