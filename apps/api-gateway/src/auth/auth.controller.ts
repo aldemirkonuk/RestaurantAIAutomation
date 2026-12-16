@@ -604,6 +604,9 @@ export class AuthController {
    */
   @Post("join")
   @Public()
+  // A wrong password refunds the invite, so the code can be retried against a
+  // member's account: it carries sign-in's per-account limit too.
+  @RateLimit({ limit: 10, windowSeconds: 60, accountField: "email" })
   async joinViaInvite(@Body() dto: JoinViaInviteDto) {
     this.logger.log(`Path A join attempt with code: ${dto.code}`);
     const tokens = await this.authService.joinViaInvite(dto);
