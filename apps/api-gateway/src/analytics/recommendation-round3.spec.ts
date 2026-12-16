@@ -1015,6 +1015,7 @@ describe("a firing is read on the house's clock (QA round 4 H4)", () => {
           excludedDates: new Set(),
           exclusionsReadable: true,
           consumption: [],
+          orders: [],
           unread: [],
         });
         gen.computeConsumptionFamily = (_b: unknown, push: (r: unknown) => void) =>
