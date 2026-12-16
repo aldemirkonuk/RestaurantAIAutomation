@@ -33,6 +33,7 @@
  */
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChartArea,
@@ -651,8 +652,10 @@ function CuttingBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fits, id, register?.data]);
 
-  // The arrange controls are room the card gains: tell the sheet how tall they are, now and as they rewrap.
-  useEffect(() => {
+  /* The arrange controls are room the card gains: tell the sheet how tall they are, now and as they rewrap. Both
+     before the paint (r115): a card that takes another's square rewraps its controls to the new width, and telling
+     the sheet a frame late drew every card below in the wrong row once, then moved it 48 px. */
+  useLayoutEffect(() => {
     const controls = controlsOn ? rootRef.current?.querySelector<HTMLElement>(':scope > .rp-cut__controls') : null;
     if (!controls) {
       onControls?.(id, null);
@@ -661,7 +664,7 @@ function CuttingBody({
     const report = () => onControls?.(id, Math.ceil(controls.offsetHeight));
     report();
     if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(report);
+    const ro = new ResizeObserver(() => flushSync(report));
     ro.observe(controls);
     return () => ro.disconnect();
   }, [controlsOn, id, onControls]);
@@ -784,7 +787,8 @@ function CuttingBody({
                 if (trade)
                   requestAnimationFrame(() => {
                     if (document.activeElement !== el) el.focus({ preventScroll: true });
-                    el.scrollIntoView?.({ block: 'nearest' });
+                    // 'instant' is said outright: the page's root is `scroll-smooth`, reduced motion or not.
+                    el.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
                   });
               }}
             >

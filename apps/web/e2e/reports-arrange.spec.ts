@@ -13,6 +13,12 @@
  * grip and the placing bar's buttons. The drag test runs where there is a grid,
  * and the phone has its own two tests at the foot of this file.
  *
+ * What "a swap moves nothing else" is measured with (r115): every frame as it
+ * was PAINTED (`watchPaint`), not the browser's layout-shift score. That score
+ * leaves out transforms, which is how the grid places its cards, so at 1440 it
+ * never saw a card move; in the phone stack it counts the neighbour coming on
+ * screen, which IS the swap, so it was 0 or 0.34 depending on the scroll.
+ *
  * It needs the real gateway: run it against the local stack
  * (`p4-scratch/local-stack.sh up <worktree>`, web on 127.0.0.1:3410, which
  * signs in as the seeded owner on open) with
@@ -98,6 +104,7 @@ async function expectSound(page: Page, width: number) {
 async function open(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height })
   await watchShift(page)
+  await watchPaint(page)
   await page.goto(`${BASE}/reports`)
   await expect(cards(page).first()).toBeVisible({ timeout: 20000 })
   await page.getByRole('button', { name: 'Arrange the sheet' }).click()
@@ -116,6 +123,92 @@ async function settled(page: Page) {
       return same
     }, { intervals: [150] })
     .toBeGreaterThanOrEqual(3)
+}
+
+/** The sheet's head settles last: the opening holds three lines of room until its read answers. */
+async function ready(page: Page) {
+  await expect(page.locator('.rp-voice[data-pending]')).toHaveCount(0, { timeout: 20000 })
+  await settled(page)
+}
+
+/** A card's place in the sheet, in px: `slot` is its height less the whole rows its own controls add while arranging. */
+interface Place { x: number; y: number; w: number; h: number; slot: number; rows: number }
+interface Paint { scroll: number; top: number; cards: Record<string, Place> }
+
+/** One ruled row and the gap under it (`SHEET_ROW_HEIGHT` + `SHEET_MARGIN`). */
+const ROW = 48
+
+/**
+ * Keeps every painted frame in which a card, the sheet or the scroll moved. It
+ * reads from a ResizeObserver made in that frame: that runs after the page's own
+ * observers and just before the paint, so a state the page corrects in time is
+ * not counted, and one it corrects a frame late is.
+ */
+async function watchPaint(page: Page) {
+  await page.addInitScript(([card, row]) => {
+    const seen: unknown[] = []
+    Object.assign(window, { __paints: seen })
+    let last = ''
+    const look = () => {
+      const sheet = document.querySelector('.rp-sheet')?.getBoundingClientRect()
+      if (!sheet) return
+      const cards = Object.fromEntries(
+        Array.from(document.querySelectorAll(card as string)).map((el) => {
+          const r = el.getBoundingClientRect()
+          const controls = el.querySelector<HTMLElement>('.rp-cut__controls')?.offsetHeight ?? 0
+          const rows = Math.ceil(controls / (row as number))
+          const h = Math.round(r.height)
+          return [el.querySelector('h2.rp-cut__title')?.textContent?.trim() ?? '', {
+            x: Math.round(r.left - sheet.left), y: Math.round(r.top - sheet.top), w: Math.round(r.width),
+            h, slot: h - rows * (row as number), rows,
+          }]
+        }),
+      )
+      const now = { scroll: Math.round(window.scrollY), top: Math.round(sheet.top + window.scrollY), cards }
+      const key = JSON.stringify(now)
+      if (key !== last) seen.push(now)
+      last = key
+    }
+    const tick = () => {
+      const ro = new ResizeObserver(() => { ro.disconnect(); look() })
+      ro.observe(document.documentElement)
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, [CARD, ROW] as const)
+}
+
+const paints = (page: Page) => page.evaluate(() => (window as unknown as { __paints: Paint[] }).__paints)
+
+/** Forgets the frames so far, and returns the last one: the sheet as the reader sees it now. */
+async function fromHere(page: Page): Promise<Paint> {
+  return page.evaluate(() => {
+    const all = (window as unknown as { __paints: Paint[] }).__paints
+    all.splice(0, all.length - 1)
+    return all[0]
+  })
+}
+
+/** The cards went from `from` to where they are now in ONE painted frame, and the sheet itself did not move. */
+async function expectOneMove(page: Page, from: Paint, what: string): Promise<Paint> {
+  await settled(page)
+  const all = await paints(page)
+  const layouts = all.map((p) => JSON.stringify(p.cards)).filter((l, i, ls) => i === 0 || l !== ls[i - 1])
+  expect(layouts, `${what}: the cards must move once, in one frame`).toHaveLength(2)
+  expect(all.map((p) => p.top), `${what}: the sheet itself moved`).toEqual(all.map(() => from.top))
+  const scrolls = all.map((p) => p.scroll).filter((y, i, ys) => i === 0 || y !== ys[i - 1])
+  expect(scrolls.length, `${what}: the page scrolled in steps (${scrolls.join(', ')})`).toBeLessThanOrEqual(2)
+  return all[all.length - 1]
+}
+
+/** Reads as a person who never arranged the sheet, whatever an earlier test saved. The returned call ends it. */
+async function fromTheDefaultSheet(page: Page) {
+  const url = '**/users/*/preferences'
+  await page.route(url, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { preferences: { ground: 'paper' } } })
+      : route.fallback())
+  return () => page.unroute(url)
 }
 
 async function cls(page: Page): Promise<number> {
@@ -143,28 +236,45 @@ const swapSelect = (page: Page, title: string) => page.getByLabel(`Show instead 
 
 for (const vp of VIEWPORTS) {
   test.describe(`at ${vp.name}`, () => {
-    test('a keyboard swap leaves no overlap, no sideways scroll, no shift, and survives a reload', async ({ page }) => {
+    test('a keyboard swap moves the cards once, keeps the held card in view, and survives a reload', async ({ page }) => {
+      // `Down` past the last card is a correct no-op, so a layout saved by an earlier run must not decide this one.
+      const useSaved = await fromTheDefaultSheet(page)
       await open(page, vp.width, vp.height)
-      await settled(page)
+      await ready(page)
       await expectSound(page, vp.width)
       const before = await order(page)
-      const shiftBefore = await cls(page)
+      const a = before[0]
 
-      await page.getByRole('button', { name: /^Move / }).first().focus()
+      const grip = page.getByRole('button', { name: new RegExp(`^(Move|Placing) ${a}$`) })
+      await grip.focus()
       await page.keyboard.press('Space')
+      await expect(grip).toHaveAttribute('aria-pressed', 'true')
+      // Focus and pick-up may scroll the grip into view: that is over before the move is measured.
+      await settled(page)
+      const from = await fromHere(page)
       await page.keyboard.press(vp.move)
-      await page.keyboard.press('Space')
 
       await expect.poll(() => order(page)).not.toEqual(before)
+      const to = await expectOneMove(page, from, 'a keyboard move')
+      for (const name of before) {
+        const { x, w, h } = from.cards[name]
+        expect(to.cards[name], `${name} changed column or size`).toMatchObject({ x, w, h })
+      }
+      await expect(grip).toBeFocused()
+      await expect(grip, 'the held card left the screen').toBeInViewport({ ratio: 1 })
+      await page.keyboard.press('Space')
+      await expect(grip).toHaveAttribute('aria-pressed', 'false')
       await expectSound(page, vp.width)
-      expect((await order(page)).slice().sort()).toEqual(before.slice().sort())
-      expect(await cls(page) - shiftBefore, 'a swap moved something it should not').toBeLessThan(0.02)
 
       const moved = await order(page)
+      // The stack is one column, so the two neighbours change places and nothing else does.
+      if (vp.width < 768) expect(moved).toEqual([before[1], a, ...before.slice(2)])
+      else expect(moved.slice().sort()).toEqual(before.slice().sort())
       await Promise.all([
         page.waitForResponse((r) => r.request().method() !== 'GET' && r.status() < 300),
         page.getByRole('button', { name: 'Rule it off' }).click(),
       ])
+      await useSaved()
       await page.reload()
       await expect(cards(page).first()).toBeVisible({ timeout: 20000 })
       expect(await order(page)).toEqual(moved)
@@ -175,10 +285,7 @@ for (const vp of VIEWPORTS) {
     if (vp.width >= 768) test('a pointer drag of one cutting past another changes the order and leaves no overlap and no sideways scroll', async ({ page }) => {
       // The house keeps the layout the swap test saved, and where a drop lands
       // depends on it, so this one reads as a person who never arranged the sheet.
-      await page.route('**/users/*/preferences', (route) =>
-        route.request().method() === 'GET'
-          ? route.fulfill({ json: { preferences: { ground: 'paper' } } })
-          : route.fallback())
+      await fromTheDefaultSheet(page)
       // Tall, so the drop point is on screen.
       await open(page, vp.width, 2400)
       const before = await order(page)
@@ -204,38 +311,50 @@ for (const vp of VIEWPORTS) {
       expect(await cls(page) - shiftBefore, 'the drag shifted the page').toBeLessThan(0.02)
     })
 
-    test('Show instead on an analysis already on the sheet trades places: no overlap, no sideways scroll, no shift, focus kept, both named, one Undo restores both', async ({ page }) => {
+    test('Show instead on an analysis already on the sheet trades places: one move, squares exchanged, focus kept, both named, one Undo restores both', async ({ page }) => {
+      await fromTheDefaultSheet(page)
       await open(page, vp.width, vp.height)
+      await ready(page)
       await expectSound(page, vp.width)
       const before = await order(page)
-      const boxesBefore = await boxes(page)
-      const a = before[0]
+      // Two charts with different squares (6 x 9 and 8 x 8) in different rows, so a trade that keeps a size shows.
+      const a = 'Spend pacing'
+      const b = 'Margin against movement'
       const select = swapSelect(page, a)
-      // The option for a cutting already on the sheet says what choosing it does.
-      const tradeOption = select.locator('option', { hasText: ': trade places' }).first()
-      const label = (await tradeOption.textContent()) ?? ''
-      // A held analysis carries " (owners and managers)" before the colon.
-      const b = label.replace(/: trade places$/, '').replace(/ \([^)]*\)$/, '')
-      expect(before, 'the option named a cutting that is not on the sheet').toContain(b)
-      const shiftBefore = await cls(page)
-
+      // The option for a cutting already on the sheet says what choosing it does; a held one has " (…)" before the colon.
+      const tradeOption = select.locator('option', { hasText: new RegExp(`^${b}( \\([^)]*\\))?: trade places$`) })
       await select.focus()
-      await select.selectOption(await tradeOption.getAttribute('value') ?? '')
+      await settled(page)
+      const from = await fromHere(page)
+
+      await select.selectOption((await tradeOption.getAttribute('value')) ?? '')
 
       // Both cuttings stay on the sheet and exchange squares; nothing is swapped out.
       await expect.poll(() => order(page)).not.toEqual(before)
+      const to = await expectOneMove(page, from, 'a trade')
       const after = await order(page)
       expect(after.slice().sort()).toEqual(before.slice().sort())
-      const boxesAfter = await boxes(page)
-      expect(boxesAfter[a], `${a} did not take ${b}'s square`).toBe(boxesBefore[b])
-      expect(boxesAfter[b], `${b} did not take ${a}'s square`).toBe(boxesBefore[a])
+      if (vp.width < 768) {
+        const traded = before.map((t) => (t === a ? b : t === b ? a : t))
+        expect(after).toEqual(traded)
+      }
+      /* The SQUARES are exchanged to the pixel: column, width, and height less the rows a card's own controls add
+         while arranging (r101). A card's controls wrap to its new width, so its drawn box may be whole rows taller
+         or shorter than the one it replaced, and cards below sit that much lower or higher, never more. */
+      const was = (name: string) => from.cards[name === a ? b : name === b ? a : name]
+      const slack = ROW * [a, b].reduce((n, t) => n + Math.abs(to.cards[t].rows - was(t).rows), 0)
+      for (const name of before) {
+        const { x, w, slot, y } = was(name)
+        expect(to.cards[name], `${name} is not in the square it should be in`).toMatchObject({ x, w, slot })
+        expect(Math.abs(to.cards[name].y - y), `${name} is in the wrong row`).toBeLessThanOrEqual(slack)
+      }
       await expectSound(page, vp.width)
-      expect(await cls(page) - shiftBefore, 'a trade moved something it should not').toBeLessThan(0.02)
 
       // The select travelled with its cutting, and still has the focus (frame-late, so poll).
       await expect
         .poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label')))
         .toBe(`Show instead of ${a}`)
+      await expect(select, 'the traded card left the screen').toBeInViewport({ ratio: 1 })
 
       // The live line names both cuttings, and says where each now is.
       const said = page.locator('[data-traded]')
@@ -244,15 +363,22 @@ for (const vp of VIEWPORTS) {
       await expect(said).toContainText(`${lowerFirst(b)} is now at`)
 
       // One Undo puts both back, to the pixel.
-      await page.getByRole('button', { name: /^Undo/ }).click()
+      const undo = page.getByRole('button', { name: /^Undo/ })
+      await undo.scrollIntoViewIfNeeded()
+      await settled(page)
+      const traded = await fromHere(page)
+      await undo.click()
       await expect.poll(() => order(page)).toEqual(before)
-      expect(await boxes(page)).toEqual(boxesBefore)
+      const back = await expectOneMove(page, traded, 'Undo')
+      expect(back.cards).toEqual(from.cards)
       await expectSound(page, vp.width)
       await expect(page.locator('[data-undone]')).toContainText('are back where they were')
     })
 
     test('Show instead on an analysis that is not on the sheet changes the subject and leaves no overlap after the sheet closes up', async ({ page }) => {
+      await fromTheDefaultSheet(page)
       await open(page, vp.width, vp.height)
+      await ready(page)
       const before = await order(page)
       const a = before[0]
       const select = swapSelect(page, a)
@@ -264,10 +390,14 @@ for (const vp of VIEWPORTS) {
       const away = options.find((o) => o.value !== current && !o.text.includes(': trade places'))
       test.skip(!away, 'every analysis is already on the sheet: nothing to change the subject to')
 
+      await select.focus()
+      await settled(page)
+      const from = await fromHere(page)
       await select.selectOption(away!.value)
 
       // The square now shows a different subject, and the old one is off the sheet.
       await expect.poll(() => order(page)).not.toContain(a)
+      await expectOneMove(page, from, 'a change of subject')
       const after = await order(page)
       expect(after, 'a change of subject adds or drops a card').toHaveLength(before.length)
       expect(after).toContain(away!.text.replace(/ \([^)]*\)$/, ''))

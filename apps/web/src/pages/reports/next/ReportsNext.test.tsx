@@ -3409,7 +3409,7 @@ describe('ReportsNext — arranging keeps an undo history (r108 g4)', () => {
     act(() => frames.splice(0).forEach((f) => f(0)));
     raf.mockRestore();
     expect(document.activeElement).toBe(select);
-    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest', behavior: 'instant' });
     expect(undoButton()).toHaveAccessibleName('Undo: The reading and through the till back where they were');
     await ruleItOff();
     const traded = savedCuttings();
