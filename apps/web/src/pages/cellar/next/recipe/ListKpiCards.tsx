@@ -12,7 +12,7 @@
 import type { DrinkFigureRow } from '../../../../services/api/recipes';
 import { CardFace, type Card } from './DrinkCards';
 import { useSayServes } from './DrinkSold';
-import { NOT_COUNTED_LIST, leftOutSaid, costedCount, weightedFor, type KpiDrink } from './listKpi';
+import { LIST_PRICE_PER_SERVE, NOT_COUNTED_LIST, leftOutSaid, costedCount, weightedFor, type KpiDrink } from './listKpi';
 import { useListSold } from './listSold';
 import { useLooseLines } from './linkLines';
 import type { ListTax } from './listTax';
@@ -118,7 +118,7 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
       }
       case 'weighted': {
         const left = leftOutSaid(w.left, say);
-        const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}.`;
+        const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}.${w.several ? ` Counted ${LIST_PRICE_PER_SERVE}` : ''}`;
         const drill = left && onLeftOut ? { text: left, onPress: onLeftOut, pressed: leftOn } : undefined;
         pour = { id: 'pour', label: pourLabel, figure: sayPct(w.pct), known: true, said: over, drill };
         margin = {

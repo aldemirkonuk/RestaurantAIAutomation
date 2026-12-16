@@ -156,3 +156,32 @@ describe('every till line unreadable (r114 drinks)', () => {
     expect(screen.getByTestId('kpi-pour').textContent).toContain('no serve could be counted');
   });
 });
+
+/* r115 drinks-r115-2: a pitcher's serves are valued at the list price, and both money cards say so. */
+describe('a button that is not 1 serve a sale (r115 drinks-r115-2)', () => {
+  const SAID = 'at list price per serve; the till price of a button that is not 1 serve a sale is not used.';
+  const till = (severalServeLines: number) =>
+    h.get.mockImplementation(async (url: string) => {
+      if (url === `/recipes/${RID}/cocktails/sold`) {
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: { ...s(8), severalServeLines }, b: s(5) }, totals: { sold: 13, given: 0, unreadLines: 0 }, buttons: 2, source: '' } };
+      }
+      if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
+      if (url === '/settings/currency') return { data: { readable: false, reason: 'x' } };
+      throw new Error(`unexpected GET ${url}`);
+    });
+
+  it('pour cost and margin say the list price is used; the serves card does not', async () => {
+    till(1);
+    mount(true);
+    await waitFor(() => expect(screen.getByTestId('kpi-pour').textContent).toContain(SAID));
+    expect(screen.getByTestId('kpi-margin').textContent).toContain(SAID);
+    expect(screen.getByTestId('kpi-sold').textContent).not.toContain('list price');
+  });
+
+  it('every button 1 serve a sale: nothing is said', async () => {
+    till(0);
+    mount(true);
+    await waitFor(() => expect(screen.getByTestId('kpi-pour').textContent).toContain('Over 13 of 13 serves sold.'));
+    expect(screen.getByTestId('cocktails-kpi').textContent).not.toContain('list price');
+  });
+});

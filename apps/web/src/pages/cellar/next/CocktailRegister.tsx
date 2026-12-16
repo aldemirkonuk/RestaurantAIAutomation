@@ -63,7 +63,7 @@ import { useCanEditRecipe, useDrinkFigures, useHouseMoney, useMenuPrices } from 
 import { AllergenCell, AllergenCheck, keptFor } from './recipe/ListAllergens';
 import AllergenChartButton from './recipe/AllergenChart';
 import { CostWaits, NoCostYet, NoPriceYet, NoRecipeYet, costNotKnown } from './recipe/ListCostWaits';
-import { NOT_COUNTED_LIST, costedWithoutPrice, earnedFor, leftOutReason, type Earned, type LeftOutReason } from './recipe/listKpi';
+import { LIST_PRICE_PER_SERVE, NOT_COUNTED_LIST, costedWithoutPrice, earnedFor, leftOutReason, soldBySeveral, type Earned, type LeftOutReason } from './recipe/listKpi';
 import { useListSold } from './recipe/listSold';
 import { useSayServes } from './recipe/DrinkSold';
 import { MENU_PRICES_UNREAD, MenuPriceCell } from './recipe/MenuPriceCell';
@@ -953,7 +953,9 @@ export default function CocktailRegister({
                         ) : null}
                         {leftReasons.get(c.id) ? (
                           <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-left-${c.id}`}>
-                            {LEFT_WORDS[leftReasons.get(c.id)!.why]} · {sayServes(leftReasons.get(c.id)!.serves)} {leftReasons.get(c.id)!.serves === 1 ? 'serve' : 'serves'}
+                            {LEFT_WORDS[leftReasons.get(c.id)!.why]}
+                            {/* Only unread lines: how many serves is not known, so no "0 serves". */}
+                            {leftReasons.get(c.id)!.serves > 0 ? <> · {sayServes(leftReasons.get(c.id)!.serves)} {leftReasons.get(c.id)!.serves === 1 ? 'serve' : 'serves'}</> : null}
                           </span>
                         ) : null}
                         {goneOn && goneIn(goodsOf(c.id)).length ? (
@@ -996,6 +998,9 @@ export default function CocktailRegister({
               </table>
             </div>
             {seesCost ? <ShareBasisCaption tax={tax} /> : null}
+            {seesCost && figuresRead && sold.status === 'read' && soldBySeveral(data.rows, sold.data.drinks) ? (
+              <p className="cl-note" data-testid="earned-per-serve">Earned is counted {LIST_PRICE_PER_SERVE}</p>
+            ) : null}
             </>
           )}
 

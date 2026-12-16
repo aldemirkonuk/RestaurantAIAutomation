@@ -699,6 +699,8 @@ export interface ListDrinkSold {
   recent: Array<[string, number, number, number]>;
   /** This house's till buttons that name the drink (r114 drinks g5); 0 means the till cannot count it. */
   buttons: number;
+  /** Lines, not comped, rung on a button that is not 1 serve a sale (r115 drinks-r115-2); absent on an older gateway. */
+  severalServeLines?: number;
 }
 
 /** Every drink on the list with its till sales over the last 30 house days; quantities only. */
