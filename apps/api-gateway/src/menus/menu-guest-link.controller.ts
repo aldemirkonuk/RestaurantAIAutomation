@@ -1,9 +1,10 @@
-import { Controller, Delete, Get, Header, HttpCode, HttpException, HttpStatus, Param, Post, UseGuards } from "@nestjs/common";
+import { Controller, Delete, Get, Header, HttpCode, HttpException, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from "@nestjs/common";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { Public } from "../auth/decorators/public.decorator";
 import { RateLimit } from "../common/rate-limit/rate-limit.guard";
+import { TenantGuard } from "../common/tenant/tenant.guard";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { MenuGuestLinkService } from "./menu-guest-link.service";
 
@@ -77,5 +78,33 @@ export class PublicMenuController {
   @ApiResponse({ status: 404, description: "This menu is not available right now." })
   async read(@Param("token") token: string) {
     return this.links.readForGuest(token);
+  }
+}
+
+/**
+ * "See it as guests will" for a kept menu of the house (r115 menu-g2). The
+ * same guards as GET /menu-versions/:menuId: any member of the house, the
+ * house from the JWT, another house's menu the 404. 30 a minute per person.
+ * Names, descriptions, printed marks and menu prices only (GuestMenu): never
+ * cost, margin, inventory ids or people.
+ */
+@ApiTags("menus")
+@Controller("menu-versions")
+@UseGuards(JwtAuthGuard, TenantGuard)
+export class MenuGuestPreviewController {
+  constructor(private readonly links: MenuGuestLinkService) {}
+
+  @Get(":menuId/guest-preview")
+  @RateLimit({ limit: 30, windowSeconds: 60, keyPrefix: "menu-guest-preview" })
+  @ApiOperation({
+    summary: "A kept menu as a guest would see it once it is made current -- any member of the house",
+    description:
+      "r115 menu-g2. The GuestMenu shape of GET /public/menus/:token, state always 'ready', with the house's held locks applied by the same rule. Nothing is written and the live guest link still serves the current menu. 404 for a menu that is not this house's.",
+  })
+  async preview(@CurrentUser("restaurantId") restaurantId: string, @Param("menuId", new ParseUUIDPipe()) menuId: string) {
+    if (!restaurantId) {
+      throw new HttpException("This session is not attached to a restaurant, so it has no menus.", HttpStatus.BAD_REQUEST);
+    }
+    return this.links.previewFor(restaurantId, menuId);
   }
 }
