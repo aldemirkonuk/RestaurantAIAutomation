@@ -124,6 +124,10 @@ async function draftLetter(
  * for a token that names a house is the role IN THAT HOUSE (ADR 0162, answer A),
  * so this is decided per house and a role held elsewhere does not carry over.
  */
+const CREDITS_LIST_WINDOW = 200;
+const STATS_PAGE = 1000;
+const STATS_MAX_PAGES = 50;
+
 @ApiTags("procurement-credits")
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -155,14 +159,17 @@ export class CreditsController {
       // Oldest first: an ageing claim is the one at risk of never being settled,
       // and after a while a distributor simply will not entertain it.
       .order("opened_at", { ascending: true })
-      .limit(200);
+      // One past the window, so a full 200 can say whether there is more.
+      .limit(CREDITS_LIST_WINDOW + 1);
     if (state) q = q.eq("state", state);
     if (providerId) q = q.eq("provider_id", providerId);
 
     const { data, error } = await q;
     if (error)
       throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
-    const items = data ?? [];
+    const all = data ?? [];
+    const hasMore = all.length > CREDITS_LIST_WINDOW;
+    const items = hasMore ? all.slice(0, CREDITS_LIST_WINDOW) : all;
 
     // Each claim's letters (ADR 0230): the draft it links to, and what became
     // of it. Read separately so a failure here is named rather than printed as
@@ -194,6 +201,7 @@ export class CreditsController {
       })),
       lettersError,
       lettersCapped,
+      hasMore,
     };
   }
 
@@ -233,16 +241,33 @@ export class CreditsController {
       "`recovered` counts only claims settled by a credit memo, using the amount the vendor allowed. `outstanding` and `promised` are explicitly not recovery. `rejected` is reported alongside so the figure has a denominator — a recovery number with nothing to divide it by flatters.",
   })
   async stats(@CurrentUser() user: AuthedUser) {
-    const { data, error } = await this.db
-      .getClient()
-      .from("procurement_credits")
-      .select(
-        "state, claimed_amount, credited_amount, credit_document_id, opened_at, self_evidenced, currency",
-      )
-      .eq("restaurant_id", user.restaurantId)
-      .limit(5000);
-    if (error)
-      throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
+    // PostgREST answers at most max_rows (1000) however large a limit asks for,
+    // so a single .limit(5000) silently returned an arbitrary 1000 and `capped`
+    // could never be true. Page by id, and call it capped only at the hard stop.
+    const rows: Array<Record<string, any>> = [];
+    let capped = false;
+    for (let page = 0; ; page++) {
+      if (page >= STATS_MAX_PAGES) {
+        capped = true;
+        break;
+      }
+      const from = page * STATS_PAGE;
+      const { data, error } = await this.db
+        .getClient()
+        .from("procurement_credits")
+        .select(
+          "id, state, claimed_amount, credited_amount, credit_document_id, opened_at, self_evidenced, currency",
+        )
+        .eq("restaurant_id", user.restaurantId)
+        .order("id", { ascending: true })
+        .range(from, from + STATS_PAGE - 1);
+      if (error)
+        throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
+      const got = data ?? [];
+      rows.push(...got);
+      if (got.length < STATS_PAGE) break;
+    }
+    const data = rows;
 
     const credits: Credit[] = (data ?? []).map((r) => ({
       state: r.state as CreditState,
@@ -262,10 +287,10 @@ export class CreditsController {
       // converts, so a screen reads these and shows each currency on its own.
       byCurrency: recoveryStatsByCurrency(credits),
       // How many rows the figures were computed from, and whether that filled
-      // the `.limit()` above. At the cap every figure is a floor, and only the
+      // the page budget above. At the cap every figure is a floor, and only the
       // server can know it reached the cap.
       rowsCounted: credits.length,
-      capped: credits.length >= 5000,
+      capped,
       // Claims the vendor's own paperwork proves. Worth separating: these are
       // the ones worth a phone call, and a low settlement rate on them says
       // something about the distributor rather than about the claim.

@@ -22,9 +22,16 @@ function controllerOver(
     eq() {
       return builder;
     },
-    limit(n: number) {
-      seen.limit = n;
-      return Promise.resolve({ data: rows, error: null });
+    order() {
+      return builder;
+    },
+    // PostgREST max_rows = 1000: a range never returns more than that.
+    range(from: number, to: number) {
+      seen.limit = to - from + 1;
+      return Promise.resolve({
+        data: rows.slice(from, Math.min(to + 1, from + 1000)),
+        error: null,
+      });
     },
   };
   const db = { getClient: () => ({ from: () => builder }) };
@@ -65,16 +72,10 @@ describe("CreditsController.stats", () => {
     expect(s.outstanding).toBe(290);
   });
 
-  it("says how many rows it counted, and that it hit the cap when it did", async () => {
-    const seen: { limit?: number } = {};
-    const under = await controllerOver([row(), row()], seen).stats(user);
+  it("says how many rows it counted; capped is only true at the page stop (see credits-stats-paging.spec.ts)", async () => {
+    const under = await controllerOver([row(), row()]).stats(user);
     expect(under.rowsCounted).toBe(2);
     expect(under.capped).toBe(false);
-
-    const full = Array.from({ length: seen.limit as number }, () => row());
-    const at = await controllerOver(full).stats(user);
-    expect(at.rowsCounted).toBe(seen.limit);
-    expect(at.capped).toBe(true);
   });
 
   it("answers an empty ledger with no currency groups", async () => {
