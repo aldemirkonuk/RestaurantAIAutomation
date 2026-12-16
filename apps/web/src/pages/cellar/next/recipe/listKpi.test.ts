@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { DrinkFigureRow, ListDrinkSold } from '../../../../services/api/recipes';
-import { weightedFor, leftOutSaid, costedCount } from './listKpi';
+import { weightedFor, leftOutSaid, costedCount, earnedFor } from './listKpi';
 
 const cost = (perServe: number, complete = true) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete, partial: 0 });
 const fig = (id: string, c: ReturnType<typeof cost> | null, hasRecipe = true): DrinkFigureRow =>
@@ -95,5 +95,48 @@ describe('till buttons (r114 drinks g5)', () => {
     if (w.kind !== 'weighted') throw new Error(w.kind);
     expect(w.left.noButton).toBe(1);
     expect(leftOutSaid(w.left, (n) => String(n))).toBe('1 drink left out (no till button)');
+  });
+});
+
+/* r114 drinks g3: the list's Earned column is earnedFor, the Margin earned card's own per-drink term. */
+describe('Earned per drink sums to the card (r114 drinks g3)', () => {
+  // a: cost 1, sold 3 (+1 given); b: cost 3, sold 7; c: no cost; d: no price; e: an unread line; f: sold 0; g: given only.
+  const six = [
+    { id: 'a', price: 10 },
+    { id: 'b', price: 10 },
+    { id: 'c', price: 10 },
+    { id: 'd', price: null },
+    { id: 'e', price: 10 },
+    { id: 'f', price: 10 },
+    { id: 'g', price: 10 },
+  ];
+  const figs = new Map([
+    ['a', fig('a', cost(1))],
+    ['b', fig('b', cost(3))],
+    ['c', fig('c', cost(2, false))],
+    ['d', fig('d', cost(2))],
+    ['e', fig('e', cost(2))],
+    ['f', fig('f', cost(2))],
+    ['g', fig('g', cost(2))],
+  ]);
+  const sold = { a: s(3, 1), b: s(7), c: s(2), d: s(4), e: s(2, 0, 1), f: s(0), g: s(0, 5) };
+
+  it('INVARIANT: the known Earned sum to weighted margin; given is on neither side', () => {
+    const w = weightedFor({ drinks: six, figures: figs, figuresUnread: false, tax: ex, sold, truncated: false, buttons: 7 });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    const known = six.map((d) => earnedFor(d, figs.get(d.id), sold[d.id as keyof typeof sold], ex)).filter((e) => e.kind === 'known');
+    const sum = known.reduce((a, e) => a + (e.kind === 'known' ? e.earned : 0), 0);
+    expect(Math.round(sum * 100) / 100).toBe(w.margin);
+    // By hand: 3 x (10 - 1) + 7 x (10 - 3) = 76; given serves earn nothing and cost nothing here.
+    expect(w.margin).toBe(76);
+  });
+
+  it('says why an Earned is not known, and a drink that sold 0 earned 0', () => {
+    const e = (id: keyof typeof sold) => earnedFor(six.find((d) => d.id === id)!, figs.get(id), sold[id], ex);
+    expect(e('c')).toEqual({ kind: 'left', why: 'noCost', serves: 2 });
+    expect(e('d')).toEqual({ kind: 'left', why: 'noPrice', serves: 4 });
+    expect(e('e')).toEqual({ kind: 'left', why: 'unread', serves: 2 });
+    expect(e('f')).toEqual({ kind: 'known', serves: 0, cost: 0, net: 0, earned: 0 });
+    expect(earnedFor({ id: 'z', price: 10 }, figs.get('a'), s(0, 0, 0, 0), ex)).toEqual({ kind: 'notCounted' });
   });
 });
