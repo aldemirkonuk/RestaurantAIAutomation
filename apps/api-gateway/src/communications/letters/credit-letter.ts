@@ -13,8 +13,11 @@
  *     plausible blank. There is no merge token in the output for the same
  *     reason `composerGuardrails` blocks one: a placeholder tells the vendor a
  *     figure exists when none was found.
- *   - Convert money. The amount is written in the claim's own currency code,
- *     the same rule the credits lane keeps (no sum across currencies).
+ *   - Convert money. The amount is written in the claim's own currency, with
+ *     that currency's symbol (`moneyIn`: "€25.00", "₺1,240.50"; the code where
+ *     no symbol is its own, "CHF 1,240.50"; the figure alone when the claim
+ *     has no currency), the same rule the credits lane keeps (no sum across
+ *     currencies).
  *   - Commit the house to anything. It asks for a credit memo; it does not
  *     accept, order or promise. `composerGuardrails` runs over it at queue time
  *     like any other letter, and a test pins that it trips nothing.
