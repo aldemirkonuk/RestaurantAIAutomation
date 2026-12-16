@@ -643,10 +643,20 @@ export class AnalyticsController {
     );
   }
 
-  /** The held "nothing to say" answers of the cold start (r36 gap 8). */
-  private readonly coldStart = new ColdStartMemo<
+  /**
+   * The held "nothing to say" answers of the cold start (r36 gap 8). Made on
+   * first use rather than as a field initializer, so a controller built
+   * without its constructor (`Object.create`, as some specs do) still has
+   * one; Nest builds one controller, so production holds one memo either way.
+   */
+  private coldStartMemo?: ColdStartMemo<
     Awaited<ReturnType<InsightGeneratorService["generate"]>>
-  >();
+  >;
+  private get coldStart(): ColdStartMemo<
+    Awaited<ReturnType<InsightGeneratorService["generate"]>>
+  > {
+    return (this.coldStartMemo ??= new ColdStartMemo());
+  }
 
   @Get("insight-prefs/:restaurantId")
   @ApiOperation({ summary: "Per-category insight refresh preferences" })
