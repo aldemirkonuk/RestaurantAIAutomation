@@ -11,6 +11,7 @@ import {
   HOUSE_ZONE_UNSET_PACE,
   houseDayBounds,
   houseDayOf,
+  houseSlotOf,
   houseToday,
   readHouseZone,
   shiftHouseDay,
@@ -1176,6 +1177,14 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
      * withheld sentence below.
      */
     gate: SalesGate = {},
+    /**
+     * `pos_revenue` only. `hoursBefore` asks for the weekday x hour grid
+     * (`hourGrid`, `tradingDays`) over the window's days BEFORE that house
+     * date. The till passes its today: a day still trading would count as a
+     * whole one of its weekday and pull that weekday's later hours down.
+     * Goal sweeps never ask, so they never pay for it.
+     */
+    opts: { hoursBefore?: string } = {},
   ): Promise<{
     current: number;
     dailySeries: number[];
@@ -1196,6 +1205,10 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     pricedRowCount?: number;
     /** Bottles sold only: the bottle basis of the window (ADR 0297). */
     units?: UnitsLabel;
+    /** Only with `opts.hoursBefore`: see `PosRevenueWindow.hourGrid`. */
+    hourGrid?: PosHourCell[];
+    /** Only with `opts.hoursBefore`: see `PosRevenueWindow.tradingDays`. */
+    tradingDays?: number[];
   }> {
     /**
      * Days of stock, before everything else, and deliberately OUTSIDE the
@@ -1302,6 +1315,11 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     };
 
     const daily = new Map<string, number>();
+    const hours =
+      metricKey === "pos_revenue" && opts.hoursBefore
+        ? new Map<number, PosHourCell>()
+        : null;
+    const tradedOn: Array<Set<string>> = Array.from({ length: 7 }, () => new Set());
     const dailyChecksByDay = new Map<string, number>();
     const dailyPricedByDay = new Map<string, number>();
     let rowCount = 0;
@@ -1445,6 +1463,23 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
               pricedRows++;
               dailyPricedByDay.set(day, (dailyPricedByDay.get(day) || 0) + 1);
             }
+            // The same check, on the same instant, by hour (ADR 0296): its
+            // slot's day IS `day`, so the grid sums to the days it covers.
+            if (hours && day < (opts.hoursBefore as string)) {
+              const slot = houseSlotOf(c, zone);
+              if (!slot) continue;
+              const key = slot.weekday * 24 + slot.hour;
+              const cell =
+                hours.get(key) ??
+                { weekday: slot.weekday, hour: slot.hour, revenue: 0, checks: 0, pricedChecks: 0 };
+              cell.checks++;
+              if (priced) {
+                cell.revenue += t;
+                cell.pricedChecks++;
+              }
+              hours.set(key, cell);
+              tradedOn[slot.weekday].add(day);
+            }
           }
         } else if (metricKey === "checks") {
           for (const { day } of checks) add(day, 1);
@@ -1521,6 +1556,14 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
             dailyPricedChecks: dates.map((d) => dailyPricedByDay.get(d) || 0),
           }
         : {}),
+      ...(hours
+        ? {
+            hourGrid: Array.from(hours.keys())
+              .sort((a, b) => a - b)
+              .map((k) => hours.get(k) as PosHourCell),
+            tradingDays: tradedOn.map((s) => s.size),
+          }
+        : {}),
     };
   }
 
@@ -1587,7 +1630,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
   async getPosRevenueWindow(
     restaurantId: string,
     days = 30,
-    compare?: "prior",
+    compare?: "prior" | "year",
   ): Promise<PosRevenueWindow> {
     const span = Math.min(Math.max(Math.trunc(days) || 30, 1), 365);
     // Both reads are by key and independent; neither error is swallowed.
@@ -1617,14 +1660,27 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     if (!connected) return { ...unread, posConnected: false };
     if (!zone || !from || !to) return { ...unread, posConnected: true };
 
-    const { current, dailySeries, dailyDates, rowCount, pricedRowCount, dailyChecks, dailyPricedChecks } =
-      await this.computeMetricWithSeries(
-        restaurantId,
-        "pos_revenue",
-        from,
-        to,
-        zone,
-      );
+    const {
+      current,
+      dailySeries,
+      dailyDates,
+      rowCount,
+      pricedRowCount,
+      dailyChecks,
+      dailyPricedChecks,
+      hourGrid,
+      tradingDays,
+    } = await this.computeMetricWithSeries(
+      restaurantId,
+      "pos_revenue",
+      from,
+      to,
+      zone,
+      {},
+      // The weekday x hour grid ("When the till rings") over the window's
+      // whole days: today is still trading.
+      { hoursBefore: to },
+    );
 
     const window: PosRevenueWindow = {
       restaurantId,
@@ -1646,14 +1702,26 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
         checks: dailyChecks?.[i] ?? 0,
         pricedChecks: dailyPricedChecks?.[i] ?? 0,
       })),
+      hourGrid: hourGrid ?? [],
+      tradingDays: tradingDays ?? [0, 0, 0, 0, 0, 0, 0],
     };
-    if (compare !== "prior") return window;
+    if (compare !== "prior" && compare !== "year") return window;
 
-    // The same-length window just before: it ends the day before this one
-    // starts and is filed on the same house clock. Sparse like the main
-    // series, so a day with no check stays absent (never a zero).
-    const priorTo = shiftHouseDay(from, -1);
-    const priorFrom = shiftHouseDay(priorTo, -(span - 1));
+    // "The window before": the same-length window just before, ending the day
+    // before this one starts. "Same weeks last year": this window moved back
+    // 364 days, 52 whole weeks, so every day lands on its own weekday (365
+    // would slide a Friday onto a Thursday, and takings are weekday-shaped).
+    // A year window longer than 364 days would reach into this one, so it is
+    // refused, never silently cut. Both are filed on the same house clock and
+    // sparse like the main series: a day with no check stays absent.
+    if (compare === "year" && span > YEAR_COMPARE_MAX_DAYS)
+      return { ...window, priorRefused: YEAR_COMPARE_TOO_LONG };
+    const priorTo =
+      compare === "year" ? shiftHouseDay(to, -YEAR_SHIFT_DAYS) : shiftHouseDay(from, -1);
+    const priorFrom =
+      compare === "year"
+        ? shiftHouseDay(from, -YEAR_SHIFT_DAYS)
+        : shiftHouseDay(priorTo, -(span - 1));
     const before = await this.computeMetricWithSeries(
       restaurantId,
       "pos_revenue",
@@ -1687,6 +1755,13 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
   }
 }
 
+/** "Same weeks last year" moves a window back 52 whole weeks (reports-r114-g4). */
+export const YEAR_SHIFT_DAYS = 364;
+/** Past this a year window would overlap the window it is compared with. */
+export const YEAR_COMPARE_MAX_DAYS = 364;
+export const YEAR_COMPARE_TOO_LONG =
+  "Same weeks last year reads windows of up to 364 days: a longer one would reach into the window it is set against.";
+
 /** Checks were read, and not one carried a total: the takings are unknown, not $0. */
 function noTotals(priced: number | undefined, rows: number): boolean {
   return rows > 0 && (priced ?? rows) === 0;
@@ -1712,6 +1787,22 @@ export function stripFence(text: string): string {
 function recordedTotal(v: unknown): number {
   if (v === null || v === undefined || v === "") return NaN;
   return Number(v);
+}
+
+/**
+ * One weekday x hour cell of the till: the checks filed (ADR 0296) in that
+ * hour of that weekday across the window's whole days. `revenue` sums the
+ * `pricedChecks` alone; a cell with `pricedChecks < checks` has takings that
+ * are not known, and a reader says so rather than drawing the partial sum.
+ */
+export interface PosHourCell {
+  /** 0 = Monday .. 6 = Sunday, of the check's house day. */
+  weekday: number;
+  /** 0-23 on the house's clock. */
+  hour: number;
+  revenue: number;
+  checks: number;
+  pricedChecks: number;
 }
 
 /** Sales revenue for one restaurant over one closed day range. */
@@ -1754,7 +1845,27 @@ export interface PosRevenueWindow {
    */
   pricedCheckCount: number | null;
   /**
+   * Only with `compare=year` over a window longer than 364 days: why no
+   * `prior` was read (it would overlap this window). Absent otherwise.
+   */
+  priorRefused?: string;
+  /**
+   * The weekday x hour grid of the window's WHOLE days (`from` up to the day
+   * before `to`; today is still trading), sparse: only cells with a check,
+   * at most 168, ordered Monday 00 first. Its revenues sum to the window's
+   * revenue less today's. Absent on an unread window (no POS, no zone) and
+   * never sent to staff (the withheld reply has no grid).
+   */
+  hourGrid?: PosHourCell[];
+  /**
+   * Per weekday (0 = Monday), how many of the grid's days had at least one
+   * check: the divisor of a weekday's mean. A weekday with 0 has no trading
+   * day in the window, which is not a weekday that sold nothing.
+   */
+  tradingDays?: number[];
+  /**
    * Only with `compare=prior`: the same-length window just before this one.
+   * With `compare=year`: this window 364 days earlier, weekday for weekday.
    * Absent when not asked for, and when no window could be filed
    * (`posConnected: false`, `zoneUnset`).
    */

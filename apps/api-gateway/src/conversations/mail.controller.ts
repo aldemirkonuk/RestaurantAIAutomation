@@ -27,6 +27,7 @@ import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from "class-valida
 import type { RefileResult } from "./mail.refile";
 import type {
   MailAttachmentLink,
+  MailPersonFiles,
   MailNoReplyAnswer,
   MailNotNowAnswer,
   MailReminder,
@@ -204,12 +205,14 @@ export class MailController {
   })
   @ApiQuery({ name: "after", required: false })
   @ApiQuery({ name: "limit", required: false })
+  @ApiQuery({ name: "q", required: false, description: "The people search: rows say `hit`, the page names every hit thread" })
   threads(
     @CurrentUser() user: AuthUser,
     @CurrentUser("role") role: string | null,
     @Query("with") withKey?: string,
     @Query("after") after?: string,
     @Query("limit") limit?: string,
+    @Query("q") q?: string,
   ): Promise<MailThreadsPage> {
     const houseId = houseOf(user);
     return this.mail
@@ -217,6 +220,7 @@ export class MailController {
         with: withKey,
         after,
         limit,
+        q,
         userId: user?.userId ?? null,
       })
       .then((page) => (this.holders ? this.holders.onThreads(houseId, user?.userId, page) : page));
@@ -406,6 +410,31 @@ export class MailController {
     @Param("id") id: string,
   ): Promise<MailAttachmentLink> {
     return this.mail.attachmentLink(houseOf(user), role, id);
+  }
+
+  @Get("person/files")
+  @ApiOperation({
+    summary:
+      "Every file one person's letters carried in this house, newest first, 50 a page (r113 mail-gap g2)",
+  })
+  @ApiQuery({
+    name: "with",
+    required: true,
+    description:
+      "vendor:<provider uuid>, or team:/guest:<address> (owner or manager only). Any person this caller may not read, or this house has no mail with, is 404 in the same words.",
+  })
+  @ApiQuery({
+    name: "before",
+    required: false,
+    description: "The `next` link of the page before: the files older than its last one.",
+  })
+  personFiles(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("with") withKey?: string,
+    @Query("before") before?: string,
+  ): Promise<MailPersonFiles> {
+    return this.mail.personFiles(houseOf(user), role, withKey, before);
   }
 
   @Post("thread/unseen")

@@ -128,6 +128,16 @@ export interface MailThreadRow {
   /** The `key=` value of GET /mail/thread. */
   key: string;
   subject: string | null;
+  /**
+   * With no subject, the first letter's words the caller may read, spaces
+   * folded, at most 80 characters (r114 mail-r113-3). Null with a subject.
+   */
+  firstWords: string | null;
+  /**
+   * The house has notes on this thread key and no letter (r114 mail-r113-3):
+   * no counts, no direction, timed by its newest note. Never for staff.
+   */
+  notesOnly: boolean;
   /** Every row on the thread that is not automatic mail, drafts included. */
   messageCount: number;
   /**
@@ -152,12 +162,19 @@ export interface MailThreadRow {
   notNowUntil: string | null;
   /** Its "Not now" time came, the vendor has not written since, and it waits. */
   backFromNotNow: boolean;
+  /** r114 mail-gap g1: with `q=`, whether a letter of it holds the words; absent when unknown. */
+  hit?: boolean;
 }
 
 export interface MailThreadsPage {
   /** Null when `with=` names nobody this house has mail with. */
   person: MailPersonRef | null;
   threads: MailThreadRow[];
+  /**
+   * r114 mail-gap g1: with `q=`, every thread key of the person whose letters hold the
+   * words (all pages, as the reader may read them); null when that read failed.
+   */
+  hits?: string[] | null;
   next: string | null;
 }
 
@@ -269,6 +286,28 @@ export interface MailAttachmentLink {
   url: string;
   /** How long `url` works, from when it was made. */
   expiresInSeconds: number;
+}
+
+/** One file on a person's Files list (GET /mail/person/files, r113 g2). */
+export interface MailPersonFile extends MailAttachment {
+  /** When the file was stored, else its letter's time: the list's order. */
+  at: string | null;
+  /** The letter that carried it: its thread is one tap away. */
+  letter: {
+    id: string;
+    at: string | null;
+    direction: "inbound" | "outbound";
+    threadKey: string | null;
+  };
+}
+
+/** One page of a person's files, newest first; `next` is the next page's link. */
+export interface MailPersonFiles {
+  key: string;
+  /** The house's time zone, for the letters' dates; null when unset. */
+  zone: string | null;
+  files: MailPersonFile[];
+  next: string | null;
 }
 
 export interface MailOrderRef {

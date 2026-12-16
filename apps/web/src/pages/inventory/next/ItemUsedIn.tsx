@@ -37,6 +37,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import HeldReading from './HeldReading';
+import OutStillOnMenu from './OutStillOnMenu';
 import type { ItemMenuLine, ItemTillButton, ItemUsedIn as UsedIn, ItemUsedInGroup } from '../../../services/api/inventory';
 import {
   dishHref,
@@ -556,6 +557,7 @@ export default function ItemUsedIn({
   onLink,
   onMapTill,
   good,
+  outReach,
 }: {
   load: UsedInLoad;
   dishes: DishesLoad;
@@ -574,6 +576,8 @@ export default function ItemUsedIn({
   onMapTill?: () => void;
   /** The good this drawer shows: an owner or manager can replace it in every recipe (r110 g4). */
   good?: ShelfItem;
+  /** r113 g3: when the good is out (book <= 0 or under a day of cover), the menu lines that still need it. */
+  outReach?: { restaurantId: string; itemId: string; out: boolean };
 }) {
   // A link moves a line from the unlinked group into Sold as. The groups hold
   // the height they had for the one frame the move is drawn in, so the dish
@@ -726,6 +730,7 @@ export default function ItemUsedIn({
       <h3 id="ivd-used-title" className="iv-sec">
         Used in
       </h3>
+      {outReach ? <OutStillOnMenu {...outReach} /> : null}
       {canManage && good ? (
         <p className="iv-note">
           <button type="button" className="iv-linkish iv-focus" data-testid="ivd-used-replace" onClick={() => setReplacing(true)}>

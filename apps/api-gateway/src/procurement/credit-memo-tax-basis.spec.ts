@@ -117,6 +117,44 @@ describe("a credit memo's own tax basis (DD-r115-22)", () => {
     expect(run({ ...zero, credit_tax_basis: null }, KEEPS)).toEqual(run(zero, KEEPS));
   });
 
+  // A with-tax line credited by a before-tax memo, both printed to the cent.
+  const withTax = (cents: number, rate: number, memoCents: number) =>
+    line({ qty: 1, unit_price: cents / 100, line_total: cents / 100, listed_bottles: 1, accepted_bottles: 1, price_tax_basis: "includes_tax", vat_rate_percent: rate, credit: memoCents / 100, credit_tax_basis: "excludes_tax" });
+
+  it("a full credit whose cent rounding the tax grows is the bill, not more than it: 120.09 at 20 %, memo 100.08", () => {
+    const c = costed(run(withTax(12009, 20, 10008), KEEPS));
+    expect(c.status).toBe("costed");
+    expect(c.credit_cost).toBeCloseTo(120.09, 9);
+    expect(c.landed_value).toBeCloseTo(0, 9);
+    expect(c.basis).toContain("that is 120.09 in this line's terms.");
+    expect(costed(run(withTax(12009, 20, 10008), RECLAIMS)).credit_cost).toBeCloseTo(100.075, 9);
+  });
+
+  it("just past that rounding is still more than the line billed, and refused", () => {
+    // Half a cent at 20 % is 0.006: 100.08 gives 120.096, which is 0.006 over 120.09 and 0.016 over 120.08.
+    for (const [cents, memo] of [[12008, 10008], [12009, 10009]]) {
+      const u = run(withTax(cents, 20, memo), RECLAIMS).lines[0] as UnresolvedLine;
+      expect(u.status).toBe("unresolved");
+      expect(u.unresolved).toContain("it billed, so its cost cannot be said");
+    }
+  });
+
+  it.each([8, 10, 18, 20])("every line total from 10.00 to 499.99 at %s %%: its full credit is costed, one cent past the rounding is refused", (rate) => {
+    const bad: string[] = [];
+    for (let cents = 1000; cents < 50000; cents++) {
+      // Whole numbers throughout: the memo is the bill before tax, half a cent rounding up.
+      const full = Math.floor((200 * cents + 100 + rate) / (2 * (100 + rate)));
+      const c = run(withTax(cents, rate, full), KEEPS).lines[0];
+      if (c.status !== "costed") bad.push(`${cents}/${full} refused`);
+      else if ((c.credit_cost ?? 0) > cents / 100 + 1e-9 || (c.landed_value ?? 0) < -1e-9) bad.push(`${cents}/${full} over the bill`);
+      if (run(withTax(cents, rate, full + 1), KEEPS).lines[0].status !== "unresolved") {
+        // Only a memo exactly half a cent over can round either way.
+        if (2 * ((full + 1) * (100 + rate) - 100 * cents) !== 100 + rate) bad.push(`${cents}/${full + 1} taken`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
   it("2000 seeded lines: the credit off cost is the memo's pre-tax amount (reclaims) or with-tax amount (keeps)", () => {
     let seed = 5;
     const rnd = () => {
@@ -140,13 +178,13 @@ describe("a credit memo's own tax basis (DD-r115-22)", () => {
         line({ qty, unit_price: price, line_total: total, listed_bottles: qty, accepted_bottles: qty, price_tax_basis: lineBasis, vat_rate_percent: rate, credit: M, credit_tax_basis: memoBasis }),
         house,
       ).lines[0];
-      if (c.status !== "costed") continue;
+      expect(c.status).toBe("costed");
       checked++;
       const memoPre = memoBasis === "includes_tax" ? M / (1 + r) : M;
       const memoGross = memoBasis === "includes_tax" ? M : M * (1 + r);
       const want = house.reclaims_input_tax ? memoPre : memoGross;
       expect(Math.abs(((c as CostedLine).credit_cost ?? 0) - want)).toBeLessThan(1e-6);
     }
-    expect(checked).toBeGreaterThan(1500);
+    expect(checked).toBe(2000);
   });
 });

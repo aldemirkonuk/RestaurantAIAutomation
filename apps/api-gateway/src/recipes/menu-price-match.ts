@@ -74,13 +74,24 @@ export function menuIndex(lines: MenuLine[]): MenuIndex {
  * and the sold-through list (recipe-sold-through.ts) both read THIS, so the
  * two can never disagree on whether a recipe is on the menu.
  */
-export function menuHits(names: Array<string | null | undefined>, side: "dish" | "drink", index: MenuIndex): Indexed[] {
+export function menuHits(
+  names: Array<string | null | undefined>,
+  side: "dish" | "drink",
+  index: MenuIndex,
+  /**
+   * Own side only: no fallback to the other side's lines of the name. A price
+   * hint may borrow them; a WRITE may not (the sold-out press marked a
+   * "Margarita" pizza because the Margarita cocktail was not on the menu).
+   */
+  ownSideOnly = false,
+): Indexed[] {
   for (const name of names) {
     if (typeof name !== "string") continue;
     const all = index.get(foldName(name)) ?? [];
     if (all.length === 0) continue;
     const own = all.filter((l) => l.kitchen === (side === "dish"));
-    return own.length > 0 ? own : all;
+    if (own.length > 0) return own;
+    if (!ownSideOnly) return all;
   }
   return [];
 }

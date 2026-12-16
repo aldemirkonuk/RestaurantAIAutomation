@@ -113,6 +113,15 @@ describe("staff read stock, not cost (inventory and inventory-ledger)", () => {
     });
   });
 
+  it("a sale's kept cost and its tax basis are withheld from staff, kept for the owner and a manager (r114 inventory-3)", () => {
+    const sale = { id: "s1", quantity: 2, volume_ml: 1500, cost_at_sale: 21.5, cost_basis: "invoice_lot_wac", cost_tax_basis: "net", costTaxBasis: "net", costAtSale: 21.5 };
+    for (const role of ["staff", "server", "bartender", null]) {
+      const out = inventoryForRole({ sales: [sale] }, role as any).sales[0];
+      expect(out).toEqual({ id: "s1", quantity: 2, volume_ml: 1500, cost_at_sale: null, cost_basis: null, cost_tax_basis: null, costTaxBasis: null, costAtSale: null });
+    }
+    for (const role of ["owner", "manager"]) expect(inventoryForRole({ sales: [sale] }, role).sales[0]).toEqual(sale);
+  });
+
   it("a ledger line keeps its movement and loses its cost", () => {
     const line = { id: "t1", quantityChange: 6, quantityBefore: 2, quantityAfter: 8, unitCost: 40, totalCost: 240 };
     expect(withholdCost({ transactions: [line], total: 1 })).toEqual({
