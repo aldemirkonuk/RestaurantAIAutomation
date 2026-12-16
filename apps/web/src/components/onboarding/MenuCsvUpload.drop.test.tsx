@@ -93,4 +93,10 @@ describe('MenuCsvUpload stages a dropped file', () => {
     await waitFor(() => expect(document.activeElement).toBe(alert))
     expect(onSuccess).not.toHaveBeenCalled()
   })
+
+  it('Import the menu and Change file are 44 px taps (min-h-11)', async () => {
+    render(<MenuCsvUpload onSuccess={onSuccess} droppedFiles={[pdf()]} />)
+    expect((await screen.findByRole('button', { name: 'Import the menu' })).className).toContain('min-h-11')
+    expect(screen.getByRole('button', { name: 'Change file' }).className).toContain('min-h-11')
+  })
 })
