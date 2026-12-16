@@ -250,11 +250,12 @@ describe('the states that are not an approval', () => {
     // The defect: `formatMoney(undefined)` is the string "$0", so a card reading
     // a key the route does not send showed a real order as costing nothing —
     // on the control a human holds to spend the money. Measured 2026-09-05.
-    mount([order({ currency: 'USD' })]);
-    expect(screen.getByText('$2,000.00')).toBeInTheDocument();
+    mount([order({ currency: 'EUR' })]);
+    expect(screen.getByText('€2,000.00')).toBeInTheDocument();
+    expect(screen.queryByText('€0')).not.toBeInTheDocument();
     expect(screen.queryByText('$0')).not.toBeInTheDocument();
     openRow();
-    expect(screen.getByRole('button', { name: /Hold to approve · \$2,000\.00/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Hold to approve · €2,000\.00/i })).toBeInTheDocument();
   });
 
   it('prints a TRY order in TRY, never $, and says "12 bottles" (browser walk 2026-11-12)', () => {
