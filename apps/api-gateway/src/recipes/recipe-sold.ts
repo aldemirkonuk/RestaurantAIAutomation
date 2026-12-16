@@ -15,6 +15,12 @@ import { resolveZone } from "../calendar/zoned-time";
  * The days are the HOUSE's (restaurants.timezone, the rule #2756 uses for a
  * good's Usage days). A house with no known zone is unread, never drawn in
  * UTC. A failed read is `{ readable: false, reason }`, never zero.
+ *
+ * `buttons` (r114 drinks g5) is how many of this house's till buttons name
+ * the drink (pos_item_mappings.cocktail_id). Ingest stamps a line's
+ * cocktail_id only through such a button, so with none the till cannot
+ * count the drink at all: the sheet then says 'Not counted', never 0. A
+ * failed count is unread, never 0 buttons.
  */
 
 export const SOLD_DAYS = 30;
@@ -22,6 +28,7 @@ export const SOLD_SOURCE =
   "Counted from the till as each sale was rung: closed checks only, voided checks left out, comped serves counted as given.";
 export const DRINK_NOT_THIS_HOUSE = "That drink is not one of this house's.";
 export const SOLD_UNREAD = "This drink could not be read just now. Try again in a moment.";
+export const BUTTONS_UNREAD = "The till buttons that name this drink could not be read";
 
 type Client = { from: (t: string) => any; rpc: (name: string, args: Record<string, unknown>) => any };
 
@@ -45,6 +52,8 @@ export type RecipeSold =
       to: string;
       days: SoldDay[];
       totals: { sold: number; given: number; unread: number };
+      /** This house's till buttons that name the drink; 0 means the till cannot count it. */
+      buttons: number;
       source: string;
     }
   | { readable: false; reason: string };
@@ -98,6 +107,18 @@ export async function readSalesByDay(client: Client, restaurantId: string, zone:
   return out;
 }
 
+/** How many of this house's till buttons name the drink. Throws a sentence on a failed read, never 0. */
+export async function readDrinkButtons(client: Client, restaurantId: string, cocktailId: string): Promise<number> {
+  const { count, error } = await client
+    .from("pos_item_mappings")
+    .select("id", { count: "exact", head: true })
+    .eq("restaurant_id", restaurantId)
+    .eq("cocktail_id", cocktailId);
+  if (error) throw new Error(`${BUTTONS_UNREAD} (${error.message}).`);
+  if (typeof count !== "number" || !Number.isFinite(count)) throw new Error(`${BUTTONS_UNREAD}: no count came back.`);
+  return count;
+}
+
 /** The last 30 house days ending today, every day present (a day with no sale is 0, because it was read). */
 export async function readRecipeSold(client: Client, restaurantId: string, cocktailId: string, now: Date = new Date()): Promise<RecipeSold> {
   const own = await client
@@ -115,8 +136,9 @@ export async function readRecipeSold(client: Client, restaurantId: string, cockt
   const to = houseDate(now, z.zone);
   const from = addDays(to, -(SOLD_DAYS - 1));
   let sales: SalesByDay;
+  let buttons: number;
   try {
-    sales = await readSalesByDay(client, restaurantId, z.zone, from, to);
+    [sales, buttons] = await Promise.all([readSalesByDay(client, restaurantId, z.zone, from, to), readDrinkButtons(client, restaurantId, cocktailId)]);
   } catch (e) {
     return { readable: false, reason: e instanceof Error ? e.message : String(e) };
   }
@@ -140,6 +162,7 @@ export async function readRecipeSold(client: Client, restaurantId: string, cockt
     to,
     days,
     totals: { sold: r(totals.sold), given: r(totals.given), unread: totals.unread },
+    buttons,
     source: SOLD_SOURCE,
   };
 }
