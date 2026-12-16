@@ -438,6 +438,28 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-plot[data-draw='drawn'] .rp-bar-value {
   animation: rp-value-in 160ms ease-out 360ms both;
 }
+/* Ranked bars drawn across (r112 g1) grow from the zero line along x: a bar
+   above zero from its left end, a bar below zero from its right end (the zero
+   line is its box's right edge). Same 360 ms settle, same 160 ms sweep, same
+   once-per-session state as rp-grow; nothing under reduced motion. */
+@keyframes rp-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.rp-plot .recharts-bar-rectangle > path.rp-bar--x {
+  transform-origin: 0% 50%;
+}
+.rp-plot .recharts-bar-rectangle > path.rp-bar--x.rp-bar--neg {
+  transform-origin: 100% 50%;
+}
+.rp-plot[data-draw='pending'] .recharts-bar-rectangle > path.rp-bar--x {
+  transform: scaleX(0);
+}
+.rp-plot[data-draw='drawn'] .recharts-bar-rectangle > path.rp-bar--x {
+  animation: rp-grow-x 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--rp-i, 0) * min(40ms, 160ms / max(var(--rp-n, 5) - 1, 1)));
+}
 .rp-tip__head {
   font-family: var(--rp-mono);
   font-size: 9px;
@@ -665,16 +687,20 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-table td[data-unknown='true'] {
   color: var(--ink-4);
 }
-/* Bars inside numeric cells (r112 g4): a seal-tint bar from zero behind the
-   figure, painted at its final width with no motion. --ink-1 on the tint is
-   12.7:1 at its lowest in light (on --paper-1) and 11.4:1 in dark. */
+/* Bars inside numeric cells (r112 g4): a seal-tint bar from zero, painted at
+   its final width with no motion. r113-6: the bar is a 4 px strip UNDER the
+   figure, in the cell's own bottom padding, so a long bar never runs behind
+   the number (a $38,075.78 over a near-full bar read half on, half off). The
+   scale stays zero-based: a bar from a column's minimum would show a small
+   gap as a large one. */
 .rp-table td[data-bar='true'] {
   position: relative;
+  padding-bottom: 9px;
 }
 .rp-cell-bar {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
+  bottom: 3px;
+  height: 4px;
   background: var(--seal-tint);
   border-radius: 2px;
   pointer-events: none;
@@ -801,6 +827,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   }
   .rp-tip,
   .rp-plot .recharts-bar-rectangle > path,
+  .rp-plot .recharts-bar-rectangle > path.rp-bar--x,
   .rp-plot .rp-bar-value {
     animation: none !important;
     transform: none !important;

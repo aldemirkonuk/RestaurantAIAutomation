@@ -36,6 +36,7 @@ to those would put a moving cutting somewhere the announcement says it is not.
 | `rp-working` | `turn` | `cubic-bezier(.32,.72,0,1)` · 420ms | "Show the working" — the server's own `basis` sentences revealing on `grid-template-rows: 0fr → 1fr`. Deliberately the slow token: this is the "show the working" page-turn, not a disclosure toggle |
 | `rp-ask` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | the ⌘K palette panel arriving; opacity + 6px from above. **Since 2026-09-04 this is the house `Panel`'s own `settle`** (`components/mudavym/Sheet.tsx`, ADR 0112) — same token, same 6px, run by the primitive rather than by this page's `animate()` call |
 | `rp-grow` | `settle` | `cubic-bezier(.16,1,.3,1)` · 360ms, stagger swept inside 160ms (`min(40ms, 160ms / (N-1))` a bar) | a bar chart's bars rising from the baseline, **once per cutting and drawing** per page session (`rp-draw.ts`: `pending` → `drawn` → `settled`), so the last bar is in by 520ms for any N. A resize, rotate, remount, or switch back to the same drawing paints `settled`, with no animation; `still` under reduced motion. transform only |
+| `rp-grow-x` | `settle` | `cubic-bezier(.16,1,.3,1)` · 360ms, stagger swept inside 160ms (`min(40ms, 160ms / (N-1))` a bar) | ranked bars drawn **across** (r112 g1: `kind` bars, a `rank`, 30 rows or fewer; `.rp-bar--x`) growing from the zero line along x: `scaleX` from `transform-origin: 0% 50%`, or `100% 50%` for a bar below zero, so it runs left from zero. The same `rp-draw` state as `rp-grow` (once per cutting and drawing per page session; a resize or remount paints `settled`), the last bar in by 520ms; `still` and none under reduced motion. transform only |
 | `rp-sheen` | — (not a `motion.ts` token) | `cubic-bezier(.45,0,.55,1)` · 1.9s loop | skeleton bars while a register is genuinely in flight — including the moment after a cutting is swapped to another analysis and its first read is on the wire. Same treatment and timing as the dashboard's `skel-sheen`; kept identical on purpose so "in flight" looks the same everywhere. **Never** shown for an unknown — that is the static em dash |
 | `rp-tip-in` | — (ease-out, not a token) | `ease-out` · 120ms | the hover detail (`.rp-tip`) arriving beside the pointer; opacity only. Kept short and off the house curve on purpose: it follows the pointer, so a longer settle would trail it. Nothing under reduced motion |
 | `rp-value-in` | — (ease-out, not a token) | `ease-out` · 160ms, delay 360ms | a bar's value label (`.rp-bar-value`) appearing once its bar has risen (after `rp-grow`'s 360ms); opacity only; shown at once under reduced motion |
@@ -46,6 +47,7 @@ to those would put a moving cutting somewhere the announcement says it is not.
 | `rp-prior-draw` | `settle` | `cubic-bezier(.16,1,.3,1)` · 360ms | the compare's prior line (`.rp-prior`, dashed) drawing left to right once when compare is switched on, `clip-path: inset(0 100% 0 0)` to `inset(0)`. A refetch or a window re-read keeps the line in place and does not replay it; shown at once under reduced motion |
 | *(none)* `rp-stack__item` | - | - | the phone till card taking the compare answer's 66px row: **no transition** since r115 (a `height` tween re-laid the page every frame; transform/opacity only). The card snaps to its hold once, on the reader's own press |
 | `rp-flat-in` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | full screen (`.rp-flat`, `CuttingFlat.tsx`) arriving over the sheet; opacity + 6px rise, transform and opacity only, once on mount from the sheet (a step mounts the neighbour's layer with `data-stepped`, which does not replay it). Never blocks input; focus is placed at once. Exit is instant (ADR 0112); none under reduced motion, the fade included. Rejected: a View Transition card-to-flat morph (large-area zoom, two charts cross-fading) |
+| `rp-glide` | own curve `cubic-bezier(.4,0,.2,1)` · 280ms | a card of the phone stack that a sort or a trade of places moved (r113-6, `Sheet.tsx`, WAAPI via `animate()`): `translateY` from where it stood to `none`, a transform only. Only when the ORDER changed (a hold, a resize or a same-order re-render moves nothing). Under reduced motion it is not run at all: the instant swap, no opacity fade in its place. No overlay or exit animation |
 
 ## Deliberate non-motions
 
@@ -161,6 +163,11 @@ to those would put a moving cutting somewhere the announcement says it is not.
   highlight that fades. A sort is a subject change the reader asked for, and a
   row that travelled would be read as a figure changing. Reduced motion:
   nothing to remove.
+- **Cards that trade places glide; a table's rows do not.** On the phone stack a
+  sort or a trade of places (r113-6) moves each displaced card from where it
+  stood over 280 ms (`rp-glide`), because a card that jumps 48 px reads as a
+  different card. A table's own rows (the sort above) still re-order at once. A
+  cell's bar is a 4 px strip under its figure on a zero-based scale.
 - **A cell's bar does not grow.** Bars inside a table's numeric cells (r112 g4)
   are marks on the paper, painted at their final width from the first frame, like
   a goal's schedule tick: no `rp-grow`, and a sort moves the row, bar and figure
@@ -171,6 +178,11 @@ to those would put a moving cutting somewhere the announcement says it is not.
   line and draws once by `rp-prior-draw` when compare is switched on; a re-read
   does not replay it. Switching Takings and Checks swaps the line outright, and so
   does today's dashed part point. Reduced motion: the prior is shown at once.
+- **Across or upright is a layout, never a turn.** A ranking of 30 rows or fewer
+  is drawn across (`rp-grow-x`); the same ranking in full screen with more rows is
+  drawn upright. Each drawing arrives as itself: no rotation, no tween between the
+  two, and the keyboard walk (Up and Down, or Left and Right) moves the tip as
+  the pointer does, with `rp-tip-in` only.
 - **Reduced motion**: the ruling, the lift, the ink states and the working
   expansion have their transitions removed outright; the skeleton sheen stops
   and the static bar remains; the two WAAPI motions land on their end state
