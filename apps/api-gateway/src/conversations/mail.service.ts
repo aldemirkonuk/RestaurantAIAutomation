@@ -911,7 +911,9 @@ export class MailService {
     // thread's start on the oldest page) up to the newer page's oldest.
     const notePerson = notePersonKeyOf(person?.key);
     const alsoTo = withhold || before ? [] : await this.alsoToOf(houseId, kept, who, other?.address ?? null);
-    const notes = notePerson
+    // The house's notes are not for staff (DD-r114-10): the list hides note-only
+    // rows from them, so the thread read must not serve the notes either.
+    const notes = notePerson && !withhold
       ? await readThreadNotes(
           this.db,
           houseId,
@@ -1080,7 +1082,8 @@ export class MailService {
     userId: string | null | undefined,
   ): Promise<MailThreadPage> {
     const personKey = notePersonKeyOf(withRaw);
-    if (!personKey || (withhold && !personKey.startsWith("vendor:"))) {
+    // Staff never read the house's notes, a vendor's thread included.
+    if (!personKey || withhold) {
       return emptyThread(key);
     }
     const notes = await readThreadNotes(
