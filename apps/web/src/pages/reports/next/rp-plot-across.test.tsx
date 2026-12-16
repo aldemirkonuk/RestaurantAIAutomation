@@ -86,6 +86,21 @@ describe('ranked bars draw across', () => {
     expect(num(neg!, 'width') / num(bars[0], 'width')).toBeCloseTo(-0.5, 2);
   });
 
+  it('[REVERT-FAILS] a negative bar\'s figure stays inside the plot, never over the names on the axis', () => {
+    const { container } = render(<CatPlot series={ranked([100, 40, -50])} kind="bars" />);
+    const neg = across(container).find((b) => b.classList.contains('rp-bar--neg'))!;
+    const tip = num(neg, 'x') + num(neg, 'width');
+    const plotLeft = num(container.querySelector('.recharts-cartesian-grid-vertical line')!, 'x');
+    const figure = [...container.querySelectorAll('text.rp-bar-value, .rp-bar-value text')].find(
+      (t) => t.textContent === '$-50',
+    )!;
+    expect(figure).toBeTruthy();
+    // The figure is anchored 'end' at the tip and runs left by its own width (a glyph is TICK_PX * 0.62).
+    const written = num(figure, 'x') - '$-50'.length * 11 * 0.62;
+    expect(tip).toBeGreaterThanOrEqual(plotLeft);
+    expect(written, 'the figure starts left of the plot, over the axis names').toBeGreaterThanOrEqual(plotLeft);
+  });
+
   it('[REVERT-FAILS] an all-positive ranking still runs from zero, never from its lowest row', () => {
     const { container } = render(<CatPlot series={ranked([90, 60, 40])} kind="bars" />);
     const bars = across(container);
