@@ -20,8 +20,10 @@ vi.mock('../services/api/client', () => ({
   },
 }))
 vi.mock('../stores', () => ({
-  useAuthStore: (pick: (s: { user: { userId: string } }) => unknown) =>
-    pick({ user: { userId: 'u-1' } }),
+  // A house is set: the hook asks only once there is one.
+  useAuthStore: (
+    pick: (s: { user: { userId: string; restaurantId: string }; activeRestaurantId: string }) => unknown,
+  ) => pick({ user: { userId: 'u-1', restaurantId: 'r-1' }, activeRestaurantId: 'r-1' }),
 }))
 
 import { useUserPreferences } from './useUserPreferences'
