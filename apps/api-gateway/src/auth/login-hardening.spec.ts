@@ -342,10 +342,10 @@ describe("AuthController: failed sign-in and refresh are logged; the email is no
   });
 
   it("logs a refused refresh with route, reason and address, and still refuses", async () => {
-    const refreshAccessToken = jest
+    const refreshSession = jest
       .fn()
       .mockRejectedValue(new UnauthorizedException("Invalid refresh token"));
-    const { c, warn } = controller({ refreshAccessToken } as any);
+    const { c, warn } = controller({ refreshSession } as any);
     await expect(
       c.refresh(
         { refreshToken: "secret.refresh.token" },
@@ -363,10 +363,10 @@ describe("AuthController: failed sign-in and refresh are logged; the email is no
   });
 
   it("does not log a refresh that failed on a read (503) as an auth failure", async () => {
-    const refreshAccessToken = jest
+    const refreshSession = jest
       .fn()
       .mockRejectedValue(new ServiceUnavailableException("db"));
-    const { c, warn } = controller({ refreshAccessToken } as any);
+    const { c, warn } = controller({ refreshSession } as any);
     await expect(
       c.refresh({ refreshToken: "t" }, { headers: {}, socket: {} } as any),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
