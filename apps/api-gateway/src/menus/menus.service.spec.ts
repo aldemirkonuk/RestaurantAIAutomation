@@ -5221,6 +5221,20 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
     expect(tables.restaurant_menus).toEqual([]);
   });
 
+  it("a link that redirects to a short-lived signed address keeps the link as pasted, and Check again fetches that", async () => {
+    const PASTED = "https://www.dropbox.com/s/abc/menu.pdf?dl=1";
+    const SIGNED = "https://uc123.dl.dropboxusercontent.com/cd/0/get/token-expires-in-hours/file";
+    const { tables, service } = wire({ bytes: Buffer.from("%PDF-1.7 fake"), kind: "pdf", finalUrl: SIGNED });
+    const asked: string[] = [];
+    const inner = service.linkFetcher;
+    service.linkFetcher = async (u: string) => (asked.push(u), inner(u));
+    const r = await service.importMenuFromUrl("rest-1", "user-1", PASTED);
+    await service.whenRead(r.menuId);
+    expect(tables.restaurant_menus.find((m) => m.id === r.menuId)).toMatchObject({ source_url: PASTED });
+    await service.readLinkAgain("rest-1", "user-1", r.menuId);
+    expect(asked).toEqual([PASTED, PASTED]);
+  });
+
   it("an upload keeps no source_url: the column is named only by a link read", async () => {
     const { tables, service } = wire({ bytes: Buffer.from(PAGE), kind: "html" });
     const pdf = Buffer.from("%PDF-1.7 fake").toString("base64");
