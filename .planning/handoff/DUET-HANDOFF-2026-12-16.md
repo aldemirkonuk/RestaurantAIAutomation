@@ -49,12 +49,12 @@ turns into 150 ml; compare it with #3317 before merging.
 - After a glass size is saved, the till panel says "Glass: size not set" until the
   waiting sales are processed. The size itself is saved.
 - `/settings` (vendor terms table) and `/calendar` scroll sideways a little at 375 px.
-- GitHub lists 541 dependency alerts on `main`, 29 of them critical. Not assessed.
+- The dependency alerts on `main` have not been assessed. Start with the critical ones.
 
 ## Built but not connected. Fix before connecting
 
 - `bills-export.ts` ignores a line's deposit kind, so a deposit can be filed as goods.
-- `split_from_document_id` does not check that both papers belong to the same house.
+- `split_from_document_id`: whoever writes the route must check both papers are the same house's.
 - `drinks_poured_vs_counted`: no CI job runs its SQL test in `supabase/tests`.
 
 ## Saved from the founder's Mac

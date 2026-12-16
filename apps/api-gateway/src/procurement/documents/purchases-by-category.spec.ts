@@ -3,6 +3,7 @@ import { verifiedCsv } from "./documents-export";
 import {
   CLASSES,
   allocateSigned,
+  asCredited,
   depositsOfPaper,
   classOf,
   foldPaper,
@@ -147,6 +148,23 @@ describe("foldPaper — classes + deposits = the paper total", () => {
     expect(usd.taxPrinted).toBe(-600);
     const csv = verifiedCsv([{ doc_number: "1", doc_date: null, doc_type: "credit_memo", vendor: null, currency: "USD", subtotal: null, freight: null, tax: paper.tax, total: paper.total }]);
     expect(csv).toContain("-60.00");
+  });
+
+  // The minus on the total alone and no tax printed: the header's own figures carry no word on direction.
+  it.each([
+    ["a subtotal says it", { total: "-54.00", subtotal: "50.00", deposit_total: "4.00" }, "50.00", -5000, -400],
+    ["the sum says credited", { total: "-54.00", deposit_total: "4.00" }, "50.00", -5000, -400],
+    ["the sum says withheld", { total: "-46.00", deposit_total: "4.00" }, "50.00", -5000, 400],
+    ["freight withheld too", { total: "-49.00", deposit_total: "-4.00", freight: "5.00" }, "-50.00", -4500, -400],
+    ["every figure printed minus", { total: "-54.00", deposit_total: "-4.00" }, "-50.00", -5000, -400],
+    ["no total printed", { total: null, deposit_total: "-4.00" }, "-50.00", -5000, -400],
+  ])("a memo's header with no tax: %s", (_why, head, line, wine, deposits) => {
+    const paper: PaperIn = { id: "c", doc_type: "credit_memo", currency: "USD", tax: null, ...head };
+    const f = foldPaper(paper, [{ document_id: "c", line_total: line, cls: "Wine" }]);
+    expect([f.classes.Wine, f.deposits]).toEqual([wine, deposits]);
+    expect(f.total).toBe(wine + deposits);
+    const once = asCredited(paper, [{ document_id: "c", line_total: line, cls: "Wine" }]);
+    expect(asCredited(once.paper, once.lines)).toEqual(once);
   });
 
   it("an invoice's own minus line stays the paper's own", () => {

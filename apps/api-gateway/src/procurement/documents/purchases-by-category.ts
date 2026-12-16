@@ -22,7 +22,7 @@
  *  4. VAT is summed per printed rate (vat_rate_percent, #1501). A line with
  *     no rate goes to 'rate not printed'; a rate is never assumed.
  *  5. A credit memo's figures are negative within their class, however its
- *     minus was stored (`asCredited`, the rule of `creditedCents`).
+ *     minus was stored (`asCredited`).
  *  6. Only invoices and credit memos are purchases. A statement, packing slip,
  *     delivery receipt, PO or price list that was checked repeats money an
  *     invoice already holds, so it is left out and counted by type
@@ -88,6 +88,7 @@ export interface PaperIn {
   doc_type: string | null;
   currency: string | null;
   total: number | string | null;
+  subtotal?: number | string | null;
   freight?: number | string | null;
   fuel_surcharge?: number | string | null;
   split_case_fee?: number | string | null;
@@ -212,6 +213,7 @@ export function lineKindsOf(
   return kinds;
 }
 const HEADER_MONEY = [
+  "subtotal",
   "freight",
   "fuel_surcharge",
   "split_case_fee",
@@ -222,35 +224,61 @@ const HEADER_MONEY = [
   "tax",
 ] as const;
 
+/** Cents of the printed total that the lines, deposits, charges and tax do not explain. */
+const unexplained = (p: PaperIn, lines: LineIn[]) =>
+  c0(p.total) -
+  lines.reduce((a, l) => a + (l.kind === "deposit" ? 0 : c0(l.line_total)), 0) -
+  depositsOfPaper(p, lines).deposits -
+  chargesOf(p);
+
+/** The header's charges and tax, less its discount. */
+const chargesOf = (p: PaperIn) =>
+  c0(p.freight) +
+  c0(p.fuel_surcharge) +
+  c0(p.split_case_fee) +
+  c0(p.delivery_fee) +
+  c0(p.other_charges) +
+  c0(p.tax) -
+  c0(p.discount_total);
+
 /**
  * A credit memo's figures as amounts credited (positive), so paperSign turns
- * them once; any other paper is returned as it is. The same rule as
- * `creditedCents` in documents-export.ts, which says why the stored sign is
- * not one convention: the total, the header's other figures and the lines each
- * say their own way by their first figure that is not 0. Turning twice changes
- * nothing.
+ * them once; any other paper is returned as it is. The stored sign is not one
+ * convention (see `creditedCents` in documents-export.ts), so the total, the
+ * header's other figures and the lines each say their own way: the lines and
+ * the total by their own sign, the header by its subtotal, else its tax. A
+ * header that prints neither is read the way that explains more of the total,
+ * so a deposit credited (+4 beside +50 under a total of -54) is told from one
+ * withheld (+4 beside +50 under -46).
  */
 export function asCredited(paper: PaperIn, lines: LineIn[]): { paper: PaperIn; lines: LineIn[] } {
   if (paperSign(paper.doc_type) === 1) return { paper, lines };
   type Money = number | string | null | undefined;
-  const turn = (...says: number[]) => {
-    const minus = (says.find((c) => c) ?? 0) < 0;
-    return (v: Money): Money => {
-      const c = toCents(v as number | string | null);
-      return c !== null && minus ? (0 - c) / 100 : v;
-    };
+  const turned = (v: Money, minus: boolean): Money => {
+    const c = minus ? toCents(v as number | string | null) : null;
+    return c === null ? v : (0 - c) / 100;
   };
+  const says = (...cents: number[]) => (cents.find((c) => c) ?? 0) < 0;
   const total = c0(paper.total);
   const nets = lines.reduce((a, l) => a + c0(l.line_total), 0);
   const deps = lines.reduce((a, l) => a + c0(l.deposit), 0);
-  const part = turn(c0(paper.tax), total, nets, ...HEADER_MONEY.map((k) => c0(paper[k])));
-  const line = turn(nets, deps, total);
-  const turned: PaperIn = { ...paper, total: turn(total)(paper.total) ?? null };
-  for (const k of HEADER_MONEY) if (paper[k] != null) turned[k] = part(paper[k]) as number | string;
-  return {
-    paper: turned,
-    lines: lines.map((l) => ({ ...l, line_total: line(l.line_total) ?? null, deposit: line(l.deposit) ?? null })),
+  const onLines = says(nets, deps, total);
+  const outLines = lines.map((l) => ({
+    ...l,
+    line_total: turned(l.line_total, onLines) ?? null,
+    deposit: turned(l.deposit, onLines) ?? null,
+  }));
+  const header = (minus: boolean): PaperIn => {
+    const out: PaperIn = { ...paper, total: turned(paper.total, says(total)) ?? null };
+    for (const k of HEADER_MONEY) if (paper[k] != null) out[k] = turned(paper[k], minus) as number | string;
+    return out;
   };
+  const [asIs, flipped] = [header(false), header(true)];
+  const own = c0(paper.subtotal) || c0(paper.tax);
+  if (own) return { paper: own < 0 ? flipped : asIs, lines: outLines };
+  const [keep, flip] = [asIs, flipped].map((p) => Math.abs(unexplained(p, outLines)));
+  const minus = total && keep !== flip ? flip < keep : says(total, nets, ...HEADER_MONEY.map((k) => c0(paper[k])));
+  return { paper: minus ? flipped : asIs, lines: outLines };
 }
 
 const emptyClasses = () =>
@@ -293,13 +321,7 @@ export function foldPaper(
   const residual =
     printedTotal !== null
       ? printedTotal - lineNet - deposits
-      : c0(paper.freight) +
-        c0(paper.fuel_surcharge) +
-        c0(paper.split_case_fee) +
-        c0(paper.delivery_fee) +
-        c0(paper.other_charges) +
-        c0(paper.tax) -
-        c0(paper.discount_total);
+      : chargesOf(paper);
   const keys = CLASSES.filter((k) => classes[k] > 0);
   if (residual !== 0) {
     // an unread line total hides money of unknown class: never spread it
