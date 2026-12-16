@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { QuickGmailModal } from './QuickGmailModal'
-import type { SavedTemplate } from '../documents/GmailTemplateBuilder'
+import type { SavedTemplate } from '../../types/emailTemplates'
 
 const HOSTILE = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=2</script>'
 
