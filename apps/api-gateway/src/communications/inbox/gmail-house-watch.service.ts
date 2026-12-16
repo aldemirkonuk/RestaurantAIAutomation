@@ -10,11 +10,16 @@
  * new scope. A read grant stores no mailbox address, and a push names only
  * that, so the address users.getProfile gives is kept, lower-cased, on the
  * watch row. A failed watch is said in words. The 5-minute read still runs.
+ *
+ * Connecting a mailbox, the first time or again, watches it at once. The
+ * database ends a grant's watch row when it is revoked, consented again or moved
+ * to another house, so what is registered then never inherits another mailbox's.
  */
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Cron } from "@nestjs/schedule";
 import { DatabaseService } from "../../database/database.service";
+import { onConnectionStored, type StoredConnection } from "../../integrations/connection-stored";
 import { IntegrationsOauthService } from "../../integrations/integrations-oauth.service";
 import { HouseInboxPushService, PUSH_OFF } from "./gmail-house-push.service";
 import { GMAIL_READ_ALL_INTEGRATION_ID, GMAIL_READ_INTEGRATION_ID, READING_INTEGRATION_IDS } from "./house-inbox-flag";
@@ -32,8 +37,9 @@ export interface WatchRenewRun {
 }
 
 @Injectable()
-export class HouseInboxWatchService {
+export class HouseInboxWatchService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(HouseInboxWatchService.name);
+  private stopListening: () => void = () => undefined;
 
   constructor(
     private readonly config: ConfigService,
@@ -42,6 +48,22 @@ export class HouseInboxWatchService {
     private readonly oauth: IntegrationsOauthService,
     private readonly push: HouseInboxPushService,
   ) {}
+
+  onModuleInit(): void {
+    this.stopListening = onConnectionStored((stored) => this.watchConnected(stored));
+  }
+
+  onModuleDestroy(): void {
+    this.stopListening();
+  }
+
+  /** A person just connected this mailbox: watch it now, not at the next daily run. */
+  async watchConnected(stored: StoredConnection): Promise<void> {
+    if (!(READING_INTEGRATION_IDS as readonly string[]).includes(stored.integrationId)) return;
+    const run = await this.renewWatches(Date.now(), { user_id: stored.userId, integration_id: stored.integrationId });
+    if (run.skipped) return;
+    for (const f of run.failed) this.logger.error(`house watch ${f.connectionId}: ${f.says}`);
+  }
 
   /** Daily: register or renew the watch of each read grant whose house reads, before it lapses. */
   @Cron("23 4 * * *", { name: "house-inbox-watch-renew" })
@@ -55,17 +77,20 @@ export class HouseInboxWatchService {
     }
   }
 
-  async renewWatches(nowMs = Date.now()): Promise<WatchRenewRun> {
+  /** `only` narrows the run to grants whose columns equal it. */
+  async renewWatches(nowMs = Date.now(), only: Record<string, string> = {}): Promise<WatchRenewRun> {
     const topic = String(this.config.get<string>("GMAIL_HOUSE_PUSH_TOPIC") ?? "").trim();
     if (!this.push.enabled()) return { skipped: PUSH_OFF, renewed: 0, failed: [] };
     if (!/^projects\/[^/]+\/topics\/[^/]+$/.test(topic)) {
       return { skipped: "GMAIL_HOUSE_PUSH_TOPIC names no Pub/Sub topic, so no watch was made.", renewed: 0, failed: [] };
     }
-    const { data, error } = await this.db.client
+    let reading = this.db.client
       .from("integration_oauth_connections")
-      .select("id, user_id, restaurant_id, integration_id")
+      .select("id, user_id, restaurant_id, integration_id, consent_receipt_id")
       .in("integration_id", [...READING_INTEGRATION_IDS])
       .is("revoked_at", null);
+    for (const [column, value] of Object.entries(only)) reading = reading.eq(column, value);
+    const { data, error } = await reading;
     if (error) throw new Error(`the reading grants could not be read (${error.message})`);
     const grants = ((data ?? []) as Record<string, unknown>[]).filter((g) => typeof g.restaurant_id === "string");
     const { data: watchData, error: watchError } = await this.db.client
@@ -109,6 +134,16 @@ export class HouseInboxWatchService {
           { onConflict: "connection_id" },
         );
         if (upsertError) throw new Error(`the watch was made but could not be kept (${upsertError.message})`);
+        if (!(await this.sameConsent(id, house, g.consent_receipt_id))) {
+          // Reconnected or revoked while Gmail was being asked: what was just
+          // written may be the last mailbox's, so drop it and watch what stands now.
+          const { error: dropError } = await this.db.client.from("house_inbox_watches").delete().eq("connection_id", id);
+          if (dropError) throw new Error(`the mailbox changed meanwhile and its old watch could not be dropped (${dropError.message})`);
+          const again = await this.renewWatches(nowMs, { id });
+          run.renewed += again.renewed;
+          run.failed.push(...again.failed);
+          continue;
+        }
         run.renewed++;
       } catch (err) {
         const says = `The mailbox could not be watched: ${err instanceof Error ? err.message : String(err)}. The 5-minute read still runs.`;
@@ -117,6 +152,18 @@ export class HouseInboxWatchService {
       }
     }
     return run;
+  }
+
+  /** Whether the grant is still live, in this house, on the consent the watch was made with. */
+  private async sameConsent(connectionId: string, house: string, receipt: unknown): Promise<boolean> {
+    const { data, error } = await this.db.client
+      .from("integration_oauth_connections")
+      .select("restaurant_id, consent_receipt_id")
+      .eq("id", connectionId)
+      .is("revoked_at", null);
+    if (error) throw new Error(`whether the mailbox is still the same could not be read (${error.message})`);
+    const now = ((data ?? []) as Record<string, unknown>[])[0];
+    return !!now && now.restaurant_id === house && (now.consent_receipt_id ?? null) === (receipt ?? null);
   }
 }
 

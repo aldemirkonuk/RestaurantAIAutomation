@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { validate } from 'class-validator';
 import { IntegrationConsentService } from './integration-consent.service';
+import { onConnectionStored } from './connection-stored';
 import { IntegrationsOauthService, RedeemedIntegrationConsent } from './integrations-oauth.service';
 import { IntegrationConsentChallengeDto, IntegrationConsentCompleteDto } from './integration-consent.dto';
 import { hashCallArgs, hashSealToken } from '../common/seal/seal-token';
@@ -177,8 +178,10 @@ describe('browser-bound OAuth continuation', () => {
     expect(global.fetch).not.toHaveBeenCalled(); expect(f.tables.integration_oauth_connections).toHaveLength(0);
   });
 
-  it('only one racing completion exchanges; it clears the transient code and links the connection receipt', async () => {
+  it('only one racing completion exchanges; it clears the transient code and links the connection receipt, and says once that it was stored', async () => {
     const f = fixture();
+    const heard: unknown[] = [];
+    const stop = onConnectionStored(async (stored) => void heard.push(stored));
     f.tables.integration_oauth_states.push({ ...f.row, callback_payload_encrypted: 'enc:{"code":"abc"}', browser_delivery_secret_hash: hashSealToken(DELIVERY) });
     const results = await Promise.allSettled([
       f.oauth.completeCallback({ state: STATE, browserProof: PROOF, deliverySecret: DELIVERY }),
@@ -187,6 +190,9 @@ describe('browser-bound OAuth continuation', () => {
     expect(results.filter(value => value.status === 'fulfilled')).toHaveLength(1);
     expect(f.tables.integration_oauth_connections).toHaveLength(1);
     expect(f.tables.integration_oauth_connections[0].consent_receipt_id).toBe(SEAL);
+    await Promise.resolve();
+    expect(heard).toEqual([{ userId: USER, integrationId: 'gmail_send' }]);
+    stop();
     expect(f.tables.integration_oauth_states[0].callback_payload_encrypted).toBeNull();
     expect(f.tables.integration_oauth_states[0].pkce_verifier_encrypted).toBeNull();
     expect((global.fetch as jest.Mock).mock.calls.filter(([url]) => String(url).includes('/token'))).toHaveLength(1);
