@@ -256,16 +256,27 @@ export class CalendarService {
     providerId: string | undefined,
     orderId: string | undefined,
   ): Promise<void> {
-    const checks: Array<[string, string, string]> = [];
-    if (providerId) checks.push(["providers", providerId, "That vendor is not in this house's vendor book."]);
-    if (orderId) checks.push(["procurement_orders", orderId, "That order is not in this house's orders book."]);
-    for (const [table, id, refusal] of checks) {
-      const { data, error } = await this.databaseService.supabase
-        .from(table)
-        .select("id")
-        .eq("id", id)
-        .eq("restaurant_id", restaurantId)
-        .maybeSingle();
+    // Each read names its table as a literal, so check_queried_tables_exist.py
+    // sees both tables.
+    const db = this.databaseService.supabase;
+    type LinkRead = () => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+    const checks: Array<[string, LinkRead, string]> = [];
+    if (providerId) {
+      checks.push([
+        "providers",
+        () => db.from("providers").select("id").eq("id", providerId).eq("restaurant_id", restaurantId).maybeSingle(),
+        "That vendor is not in this house's vendor book.",
+      ]);
+    }
+    if (orderId) {
+      checks.push([
+        "procurement_orders",
+        () => db.from("procurement_orders").select("id").eq("id", orderId).eq("restaurant_id", restaurantId).maybeSingle(),
+        "That order is not in this house's orders book.",
+      ]);
+    }
+    for (const [table, read, refusal] of checks) {
+      const { data, error } = await read();
       if (error) {
         this.logger.error({
           message: "Failed to check a calendar link",
