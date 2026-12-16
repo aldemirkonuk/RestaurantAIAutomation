@@ -13,8 +13,8 @@ interface Props {
   houseId: string
   names: SheetVendorName[]
   vendors: SheetVendorRef[]
-  /** Vendors now on the book (created, or an existing one a name was taken for), and the sheet's spelling for each. */
-  onResolved: (resolved: Array<{ vendor: SheetVendorRef; spelling: string }>) => void
+  /** Vendors now on the book, and the sheet's spelling for each. `made`: added here, not one the house already held. */
+  onResolved: (resolved: Array<{ vendor: SheetVendorRef; spelling: string; made?: boolean }>) => void
   onSkip: () => void
   /** True while names are being added, so Send waits. */
   onBusy: (busy: boolean) => void
@@ -44,7 +44,7 @@ export function SheetVendorsAsk({ houseId, names, vendors, onResolved, onSkip, o
     setBusy(true)
     onBusy(true)
     setFailed([])
-    const resolved: Array<{ vendor: SheetVendorRef; spelling: string }> = []
+    const resolved: Array<{ vendor: SheetVendorRef; spelling: string; made?: boolean }> = []
     const bad: string[] = []
     const book = [...vendors]
     for (const n of creatable) {
@@ -55,7 +55,7 @@ export function SheetVendorsAsk({ houseId, names, vendors, onResolved, onSkip, o
         const made = exact ? await addProviderFromCatalogue(exact.id) : await addCustomProvider({ name: n.name })
         const vendor = { id: made.id, name: made.name || n.name }
         book.push(vendor)
-        resolved.push({ vendor, spelling: n.name })
+        resolved.push({ vendor, spelling: n.name, made: true })
       } catch (cause) {
         if (getErrorStatus(cause) === 409) {
           // The house already holds it (the gateway folds spellings): that vendor, not a second one.

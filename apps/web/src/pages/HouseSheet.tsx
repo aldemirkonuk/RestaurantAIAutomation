@@ -125,6 +125,8 @@ export default function HouseSheet() {
   // Spellings the sheet used for a vendor on the book, after the owner pressed (onboarding-r114-g2).
   const [spellings, setSpellings] = useState<Array<{ id: string; name: string }>>([])
   const [vendorsSkipped, setVendorsSkipped] = useState(false)
+  // Vendors this sheet added: a take-back leaves them, and says so (r115).
+  const [vendorsMade, setVendorsMade] = useState<string[]>([])
   const [addingVendors, setAddingVendors] = useState(false)
   const built = useMemo(
     () =>
@@ -176,6 +178,7 @@ export default function HouseSheet() {
     }
     setSheet({ header: read.header, rows: read.rows })
     setVendorsSkipped(false)
+    setVendorsMade([])
     setMapping(guessMapping(read.header))
   }
 
@@ -192,6 +195,7 @@ export default function HouseSheet() {
     }
     setSheet({ header: read.header, rows: read.rows })
     setVendorsSkipped(false)
+    setVendorsMade([])
     setMapping(guessMapping(read.header))
   }
 
@@ -436,6 +440,7 @@ export default function HouseSheet() {
                   const have = new Set(list.map((v) => v.id))
                   return [...list, ...done.map((d) => d.vendor).filter((v) => !have.has(v.id))]
                 })
+                setVendorsMade((cur) => [...cur, ...done.filter((d) => d.made).map((d) => d.vendor.name)])
                 setSpellings((cur) => [...cur, ...done.map((d) => ({ id: d.vendor.id, name: d.spelling }))])
               }}
             />
@@ -509,7 +514,9 @@ export default function HouseSheet() {
               {sending ? 'Adding…' : 'Try those again'}
             </button>
           )}
-          {outcome.created > 0 && outcome.importIds.length > 0 && <TakeBackSheet importIds={outcome.importIds} />}
+          {outcome.created > 0 && outcome.importIds.length > 0 && (
+            <TakeBackSheet importIds={outcome.importIds} vendorsAdded={vendorsMade} />
+          )}
           <p className="mt-6 flex gap-6 text-sm">
             <Link to="/inventory" className="underline underline-offset-4">
               See them on Inventory

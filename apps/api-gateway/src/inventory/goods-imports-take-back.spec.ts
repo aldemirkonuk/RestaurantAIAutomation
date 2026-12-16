@@ -146,7 +146,7 @@ describe("POST /goods-imports/:importId/take-back", () => {
 
   it.each([
     [{ code: "P0002", message: "take_back_goods_import: no such sheet in this house" }, 404, /not one of this house's/],
-    [{ code: "55000", message: "take_back_goods_import: this sheet was already taken back" }, 409, /already taken back/],
+    [{ code: "55000", message: "take_back_goods_import: this sheet was already taken back" }, 409, /already taken back\. A sheet can be taken back once only/],
     [{ code: "55000", message: "take_back_goods_import: this sheet is more than 7 days old" }, 409, /more than 7 days old/],
     [{ code: "08006", message: "connection lost" }, 503, /could not be taken back just now\. Nothing was removed/],
   ])("a refusal %p answers %i in words", async (error, status, words) => {

@@ -31,7 +31,7 @@ function houseOf(user: SessionUser | undefined): string {
 /** What the house is told when take_back_goods_import refuses. */
 const REFUSALS: Record<string, { status: HttpStatus; words: string }> = {
   P0002: { status: HttpStatus.NOT_FOUND, words: "That sheet is not one of this house's." },
-  "55000:already": { status: HttpStatus.CONFLICT, words: "This sheet was already taken back." },
+  "55000:already": { status: HttpStatus.CONFLICT, words: "This sheet was already taken back. A sheet can be taken back once only." },
   "55000:old": {
     status: HttpStatus.CONFLICT,
     words: "This sheet is more than 7 days old, so it can no longer be taken back. Remove its goods one by one on Inventory.",

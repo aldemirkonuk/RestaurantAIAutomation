@@ -22,9 +22,10 @@ vi.mock('../../services/api/client', () => ({
   getActiveRestaurantId: () => 'house-1',
   getErrorStatus: (e: any) => e?.response?.status ?? null,
   getErrorMessage: (e: any) => e?.message ?? 'failed',
+  isUnconfirmedWrite: () => false,
 }))
 vi.mock('../../services/api/vendors', () => ({
-  addCustomProvider: vi.fn(),
+  addCustomProvider: vi.fn(async ({ name }: { name: string }) => ({ id: `v-${name}`, name })),
   addProviderFromCatalogue: vi.fn(),
   matchVendorCatalogue: vi.fn().mockResolvedValue([]),
 }))
@@ -53,6 +54,9 @@ beforeEach(() => {
   fetchProviders.mockResolvedValue([])
   answerCreated()
 })
+
+const refusal = (status: number, message: string) => Object.assign(new Error(message), { response: { status } })
+const TWICE = 'This sheet was already taken back. A sheet can be taken back once only.'
 
 async function bringIn(rows: string[]) {
   render(<MemoryRouter><HouseSheet /></MemoryRouter>)
@@ -111,12 +115,83 @@ describe('take back a sheet', () => {
     )
   })
 
-  it('when nothing could be taken back it says so and seals nothing', async () => {
-    takeBackGoodsImport.mockRejectedValue(new Error('down'))
+  it('a dropped connection is not told as "nothing was removed", and the hold stays to find out', async () => {
+    takeBackGoodsImport.mockRejectedValueOnce(new Error('Network Error')).mockRejectedValueOnce(refusal(409, TWICE))
     await bringIn(['Rioja'])
     holdToTakeBack()
-    expect(await screen.findByText(/could not be taken back just now\. Nothing was removed/)).toBeInTheDocument()
-    expect(screen.queryByText(/taken off your list/)).toBeNull()
+    expect(await screen.findByText(/could not tell whether the sheet was taken back\. Hold again/)).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing was removed|taken off your list/)).toBeNull()
+    // It had gone: holding again says so.
+    holdToTakeBack()
+    expect(await screen.findByText(TWICE)).toBeInTheDocument()
+  })
+
+  it.each([
+    [409, TWICE],
+    [409, 'This sheet is more than 7 days old, so it can no longer be taken back. Remove its goods one by one on Inventory.'],
+    [404, "That sheet is not one of this house's."],
+    [403, 'Only an owner or a manager can do this.'],
+  ])('a refusal that cannot change (%i) is said in the house words and the hold goes', async (status, words) => {
+    takeBackGoodsImport.mockRejectedValue(refusal(status, words))
+    await bringIn(['Rioja'])
+    holdToTakeBack()
+    const said = await screen.findByTestId('sheet-take-back-refused')
+    expect(said).toHaveTextContent(words)
+    await waitFor(() => expect(said).toHaveFocus())
+    expect(screen.queryByRole('button', { name: /take back this sheet|Sheet taken back/ })).toBeNull()
+    expect(screen.queryByText(/You can take it back for 7 days/)).toBeNull()
+  })
+
+  it('a server fault or a rate limit leaves the hold to try again', async () => {
+    takeBackGoodsImport.mockRejectedValueOnce(refusal(429, 'Too many requests'))
+    await bringIn(['Rioja'])
+    holdToTakeBack()
+    expect(await screen.findByText(/could not tell whether/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hold to take back this sheet' })).toBeInTheDocument()
+  })
+
+  it('when every good stays it says nothing went, and no seal says "taken back"', async () => {
+    takeBackGoodsImport.mockResolvedValue({ removed: [], kept: [{ id: 'g1', name: 'Rioja', why: 'counted' }] })
+    await bringIn(['Rioja'])
+    holdToTakeBack()
+    expect(await screen.findByText('Nothing was taken off your list.')).toBeInTheDocument()
+    expect(screen.getByTestId('sheet-take-back-kept')).toHaveTextContent('1 good stays: Rioja (counted).')
+    expect(screen.queryByText('Sheet taken back')).toBeNull()
+  })
+
+  it('a part that had already gone is not told as goods that stay', async () => {
+    takeBackGoodsImport
+      .mockRejectedValueOnce(refusal(409, TWICE))
+      .mockResolvedValue({ removed: [{ id: 'g', name: 'x' }], kept: [] })
+    await bringIn(Array.from({ length: 201 }, (_, i) => `Wine ${i + 1}`))
+    holdToTakeBack()
+    expect(await screen.findByText('Part of the sheet had already been taken back.')).toBeInTheDocument()
+    expect(screen.queryByText(/Its goods stay/)).toBeNull()
+  })
+
+  it('the vendors the sheet added stay after a take-back, and it says so', async () => {
+    takeBackGoodsImport.mockResolvedValue({ removed: [{ id: 'g1', name: 'Rioja' }], kept: [] })
+    render(<MemoryRouter><HouseSheet /></MemoryRouter>)
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['Wine,Vendor\nRioja,Ege Supply'], 'goods.csv', { type: 'text/csv' })] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Add them' }))
+    await waitFor(() => expect(screen.queryByTestId('sheet-vendors-ask')).toBeNull())
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 1 good' }))
+    await screen.findByText(/1 good added to your list/)
+    expect(screen.getByTestId('sheet-take-back')).toHaveTextContent('The vendors you added from it stay too.')
+    holdToTakeBack()
+    expect(await screen.findByTestId('sheet-take-back-vendors')).toHaveTextContent(
+      'The vendor you added from it stays on your vendors: Ege Supply.',
+    )
+  })
+
+  it('a sheet that added no vendor says nothing about vendors', async () => {
+    takeBackGoodsImport.mockResolvedValue({ removed: [{ id: 'g1', name: 'Rioja' }], kept: [] })
+    await bringIn(['Rioja'])
+    expect(screen.getByTestId('sheet-take-back')).not.toHaveTextContent(/vendor/i)
+    holdToTakeBack()
+    await screen.findByText('1 good was taken off your list.')
+    expect(screen.queryByTestId('sheet-take-back-vendors')).toBeNull()
   })
 
   it('a gateway that kept no sheet offers no take-back', async () => {
