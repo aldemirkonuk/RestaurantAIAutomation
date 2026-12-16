@@ -8,6 +8,9 @@ Replaces the earlier versions of this note. Counts are from 2026-12-16, 07:00Z.
 - Live today: batch #3316 (56 pull requests), then batch #3319: #3311, #3317,
   #3279, a credit note fix and a test fix. The deploy check found the website and
   the gateway both on `b58b37784`.
+- #3321 (take back an onboarding sheet) was merged at 15:04Z, after that. The pull
+  requests it carries are still open: #3241, #3244, #3253, #3303, #3304, #3312,
+  #3313 and #3314. Compare them with `main`, then close them.
 - 984 pull requests are open, 899 of them drafts; 274 are based on `main`, the
   rest are stacked. About 726 of the older ones were not compared for duplicates.
 - Round r115 is paused, not finished. No further round was started.
@@ -19,7 +22,6 @@ of the stacked ones have never had a CI run. Retarget and run CI first.
 
 | Work | Order | What to know |
 |---|---|---|
-| Taking back an onboarding sheet | database: #3241, #3303, #3312. App: #3241, #3244, #3253, #3304, #3313, #3314 | Merge the whole app chain together. Before #3253's three follow-ups, take-back removes nothing after about two minutes and can delete a good a menu line uses |
 | Gmail push | #3242, #3248, #3250, #3254 | Review faults fixed and pushed. Never run against a live Gmail account. Give the migration a new number when merging |
 | Serves from a pitcher | #3265, #3268, #3270, #3273, then #3218 with #3310, and #3239 | Faults fixed, tests pass locally. No browser check |
 | Reports cards trading places | #3065, #3290, #3318 | #3318 fixes the size mismatch and an endless redraw. Not checked in a real browser. Its browser test is unfinished |
@@ -56,6 +58,9 @@ turns into 150 ml; compare it with #3317 before merging.
   one. The code is `asCredited` in `purchases-by-category.ts`. It is not fixed.
 - Setting a glass size through the sale-unit review API drops the button's drink
   link: `setSaleUnit` in `pos-mapping-review.service.ts` does not pass `cocktail_id`.
+- Plan prep: if the list is opened before the house's time zone has loaded, a plan
+  saved under the browser's day is shown but not moved to the house's day until the
+  list is opened again. This is read from the code (`PlanPrep.tsx`), not reproduced.
 - `/settings` (vendor terms table) and `/calendar` scroll sideways a little at 375 px.
 - The dependency alerts on `main` have not been assessed. Start with the critical ones.
 
@@ -86,10 +91,11 @@ files from it, do not merge it.
 - Signed-in production pages. In the nightly check of 2026-12-16 the new gateway
   job passed and the page tests failed. The saved test account's sign-in was
   refused (401), so nothing behind the sign-in was checked: set `E2E_TEST_EMAIL`
-  and `E2E_TEST_PASSWORD` again. Three public pages failed too. `/get-started` and `/onboarding` show the new
-  design while `apps/web/e2e/nightly/manifest.json` (`public_pages`) says they have
-  no switch, so that list looks out of date. `/register` shows the new design even
-  with its switch forced off, which may be a real fault. Nobody has confirmed either.
+  and `E2E_TEST_PASSWORD` again. Three public pages failed too. `/get-started` and
+  `/onboarding` show the new design while `apps/web/e2e/nightly/manifest.json`
+  (`public_pages`) says they have no switch, so that list looks out of date.
+  `/register` shows the new design even with its switch forced off, which may be a
+  real fault. Nobody has confirmed either.
 - Follow-ups listed in #2988.
 
 ## Common failures
@@ -97,6 +103,8 @@ files from it, do not merge it.
 - "Code queries only schema that exists", with "file(s) appeared outside
   supabase/migrations": the branch lacks a line for its SQL test. 28 older pull
   requests based on `main` have this.
+- `PlanPrep.test.tsx`, "reads a plan kept under the old browser day once", fails now
+  and then and passes on a re-run. See Plan prep above.
 - Two migrations with the same number: number them at merge, past everything on `main`.
 
 ## Setting up
