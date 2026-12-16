@@ -55,7 +55,7 @@ describe('filterSlots and filteredFigures', () => {
     expect(f.unpriced).toEqual([fri]);
     expect(f).toMatchObject({ drawn: 25, of: 90, idle: [] });
     const said = weekdaysSaid([4, 5], f, money, false);
-    expect(said[0]).toBe(`Fridays and Saturdays: 25 of 90 days drawn, $${expected} taken on them.`);
+    expect(said[0]).toBe(`Fridays and Saturdays: 25 of 90 days drawn, $${expected} taken on them. The figures above cover every day.`);
     expect(said[1]).toMatch(/rang checks that carried no total, so it is left out of that figure, not counted as nothing\.$/);
   });
 
