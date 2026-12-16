@@ -1,39 +1,26 @@
 # Handoff to Duet, 2026-12-16
 
-Replaces the earlier versions of this note. Counts are from 2026-12-16, 07:00Z.
+Replaces the earlier versions of this note. The faults were last
+checked against `main` at `9d35995a3`.
 
 ## Where things stand
 
 - `main` is what runs in production. Vercel and Railway deploy on every push to it.
-- Live today: batch #3316 (56 pull requests), then batch #3319: #3311, #3317,
-  #3279, a credit note fix and a test fix. The deploy check found the website and
-  the gateway both on `b58b37784`.
-- #3321 (take back an onboarding sheet) was merged at 15:04Z, after that. The pull
-  requests it carries are still open: #3241, #3244, #3253, #3303, #3304, #3312,
-  #3313 and #3314. Compare them with `main`, then close them.
-- 984 pull requests are open, 899 of them drafts; 274 are based on `main`, the
-  rest are stacked. About 726 of the older ones were not compared for duplicates.
+- Merged on 2026-12-16, in this order: #3316 (56 pull requests), #3319, #3321,
+  #3329. The chains the earlier versions of this note listed as waiting are in #3321
+  and #3329. Duet's batches from #3330 on were still open at 20:15Z, and are not
+  covered here.
+- At 07:00Z, 984 pull requests were open, 899 of them drafts; 274 were based on
+  `main`, the rest were stacked. CI runs only on pull requests based on `main`, so
+  most of the stacked ones have never had a CI run. About 726 of the older ones were
+  not compared for duplicates.
 - Round r115 is paused, not finished. No further round was started.
 
-## Waiting, and in which order
+## Overlap to expect
 
-None of these is live. CI runs only on pull requests based on `main`, so most
-of the stacked ones have never had a CI run. Retarget and run CI first.
-
-| Work | Order | What to know |
-|---|---|---|
-| Gmail push | #3242, #3248, #3250, #3254 | Review faults fixed and pushed. Never run against a live Gmail account. Give the migration a new number when merging |
-| Serves from a pitcher | #3265, #3268, #3270, #3273, then #3218 with #3310, and #3239 | Faults fixed, tests pass locally. No browser check |
-| Reports cards trading places | #3065, #3290, #3318 | #3318 fixes the size mismatch and an endless redraw. Not checked in a real browser. Its browser test is unfinished |
-| Average-check goals | #3246, then #3280. #3256, then #3309 | Rounding fixed |
-| Menu paste box | #3308 | Base `main` |
-| Outlook mailbox decision | #3267 | Edits `decisions/README.md`, which the audit gate owns, so the founder must approve it |
-| Fails the database parity check | #3177 | Not looked into further |
-
-Overlap to expect: #3228 (on #3122) and `main` both make purchases by category
-take a negative credit note off. `main` also covers a note where only the total is
-negative. When the #3122 chain lands, keep `asCredited` from `main` and drop
-`paperDirection`.
+#3228 (on #3122) and `main` both make purchases by category take a negative credit
+note off. `main` also covers a note where only the total is negative. When the #3122
+chain lands, keep `asCredited` from `main` and drop `paperDirection`.
 
 ## Duplicates
 
@@ -56,8 +43,6 @@ turns into 150 ml; compare it with #3317 before merging.
   with no subtotal or tax; and no printed total, with the lines and the deposit
   stored with opposite signs. The grand total stays right only when the paper prints
   one. The code is `asCredited` in `purchases-by-category.ts`. It is not fixed.
-- Setting a glass size through the sale-unit review API drops the button's drink
-  link: `setSaleUnit` in `pos-mapping-review.service.ts` does not pass `cocktail_id`.
 - Plan prep: if the list is opened before the house's time zone has loaded, a plan
   saved under the browser's day is shown but not moved to the house's day until the
   list is opened again. This is read from the code (`PlanPrep.tsx`), not reproduced.
