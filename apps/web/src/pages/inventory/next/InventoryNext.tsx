@@ -529,6 +529,9 @@ export default function InventoryNext() {
   const posOpen = posQueue.data?.summary?.open_lines ?? 0;
   // Dish lines naming no good (r109 g4): read only for an owner or a manager.
   const looseFoods = useLooseFoods(data.rid, data.canManage);
+  // The gateway reads the newest 2,000 open lines at most; past that the
+  // count is a floor (ADR 0067's `truncated`) and is said as one.
+  const posFloor = posQueue.data?.summary?.truncated === true;
 
   const selBlocked = selectedRows.filter((r) => removeBlocked(r) !== null).length;
   const copySelectedNames = async () => {
@@ -1117,6 +1120,7 @@ export default function InventoryNext() {
               </p>
             ) : posOpen > 0 ? (
               <p className="iv-note" data-testid="inv-pos-queue">
+                {posFloor ? 'At least ' : ''}
                 {fmtCount(posOpen)} POS {posOpen === 1 ? 'line rang up and moved' : 'lines rang up and moved'} no stock.{' '}
                 {data.canManage ? (
                   <button type="button" className="iv-linkish iv-focus" onClick={() => setPanel('pos')}>
