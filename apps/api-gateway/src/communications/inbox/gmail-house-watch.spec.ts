@@ -3,28 +3,33 @@
  * nothing while off or with no topic; the existing grant's token; only houses
  * that read; the profile address kept lower-cased; a failure kept in words.
  */
+import { connectionStored } from "../../integrations/connection-stored";
 import { HouseInboxPushService, PUSH_OFF } from "./gmail-house-push.service";
 import { HouseInboxWatchService } from "./gmail-house-watch.service";
 
 const HOUSE = "a0000000-0000-4000-8000-000000000001";
 const CONN = "c0000000-0000-4000-8000-000000000001";
 
+type Answer = { data?: unknown; error?: unknown };
 type Call = { table?: string; ops: [string, ...unknown[]][] };
 
-function make(opts: { flag?: string; config?: Record<string, string>; tables?: Record<string, { data?: unknown; error?: unknown }> }) {
+function make(opts: { flag?: string; config?: Record<string, string>; tables?: Record<string, Answer | (() => Answer)> }) {
   const calls: Call[] = [];
   const from = (table: string) => {
     const call: Call = { table, ops: [] };
     calls.push(call);
     const b: any = {};
-    for (const op of ["select", "in", "is", "eq", "update", "upsert"]) {
+    for (const op of ["select", "in", "is", "eq", "update", "upsert", "delete"]) {
       b[op] = (...a: unknown[]) => {
         call.ops.push([op, ...a]);
         return b;
       };
     }
     b.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
-      Promise.resolve(opts.tables?.[table] ?? { data: [], error: null }).then(res, rej);
+{
+      const a = opts.tables?.[table] ?? { data: [], error: null };
+      return Promise.resolve(typeof a === "function" ? a() : a).then(res, rej);
+    };
     return b;
   };
   const values: Record<string, string> = { GMAIL_HOUSE_PUSH: opts.flag ?? "true", ...(opts.config ?? {}) };
@@ -90,5 +95,56 @@ describe("the daily watch", () => {
     expect(run.failed[0].says).toMatch(/could not be watched: Gmail answered 403.*5-minute read still runs/);
     expect(watchUpdates(db)).toHaveLength(1);
   });
-});
 
+  const gmail = () =>
+    (global.fetch = jest.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => (String(url).endsWith("/profile") ? { emailAddress: "new@house.test" } : { historyId: "5", expiration: String(Date.now() + 7 * 86_400_000) }),
+    })) as any);
+  const wrote = (db: { calls: Call[] }, op: string) => db.calls.filter((c) => c.table === "house_inbox_watches" && c.ops.some(([o]) => o === op)).length;
+  const settled = () => new Promise((r) => setTimeout(r, 20));
+
+  it("connecting a mailbox watches that grant at once; another kind of connection watches nothing", async () => {
+    gmail();
+    const { svc, db } = make({ config: { GMAIL_HOUSE_PUSH_TOPIC: TOPIC }, tables: { integration_oauth_connections: { data: [grant], error: null } } });
+    svc.onModuleInit();
+    connectionStored({ userId: "u1", integrationId: "gmail_send" });
+    await settled();
+    expect(db.calls).toHaveLength(0);
+    connectionStored({ userId: "u1", integrationId: "gmail_read" });
+    await settled();
+    expect(wrote(db, "upsert")).toBe(1);
+    expect(db.calls[0].ops).toContainEqual(["eq", "user_id", "u1"]);
+    expect(db.calls[0].ops).toContainEqual(["eq", "integration_id", "gmail_read"]);
+    svc.onModuleDestroy();
+    connectionStored({ userId: "u1", integrationId: "gmail_read" });
+    await settled();
+    expect(wrote(db, "upsert")).toBe(1);
+  });
+
+  it("a mailbox reconnected while its watch is made: the old watch is dropped and the new mailbox watched", async () => {
+    gmail();
+    let reads = 0;
+    const { svc, db } = make({
+      config: { GMAIL_HOUSE_PUSH_TOPIC: TOPIC },
+      tables: { integration_oauth_connections: () => ({ data: [{ ...grant, consent_receipt_id: reads++ === 0 ? "r1" : "r2" }], error: null }) },
+    });
+    expect(await svc.renewWatches()).toEqual({ skipped: null, renewed: 1, failed: [] });
+    expect([wrote(db, "upsert"), wrote(db, "delete")]).toEqual([2, 1]);
+  });
+
+  it("a mailbox revoked, or moved to another house, while its watch is made keeps no watch", async () => {
+    for (const later of [[], [{ ...grant, restaurant_id: "b0000000-0000-4000-8000-000000000001" }]]) {
+      gmail();
+      let reads = 0;
+      const { svc, db } = make({
+        config: { GMAIL_HOUSE_PUSH_TOPIC: TOPIC },
+        // First the run's own list, then the check; the second run then finds nothing to watch.
+        tables: { integration_oauth_connections: () => ({ data: [[grant], later, []][Math.min(reads++, 2)], error: null }) },
+      });
+      expect(await svc.renewWatches()).toEqual({ skipped: null, renewed: 0, failed: [] });
+      expect(wrote(db, "delete")).toBe(1);
+    }
+  });
+});

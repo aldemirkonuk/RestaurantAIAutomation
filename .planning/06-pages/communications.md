@@ -1125,9 +1125,11 @@ been asked to choose yet, only floated.
     replays. `POST /communications/webhooks/gmail-house` is off unless
     `GMAIL_HOUSE_PUSH=true`. It verifies its own subscription's OIDC token
     (`GMAIL_HOUSE_PUSH_AUDIENCE` and `GMAIL_HOUSE_PUSH_SERVICE_ACCOUNT`) and
-    refuses an unknown mailbox with 404. A daily job watches each reading
-    house's grants when `GMAIL_HOUSE_PUSH_TOPIC` names the topic. The poll
-    stays. **Founder steps, never a session's:** create the topic, grant
+    refuses a failed check with 401. An unknown mailbox or a malformed push is
+    answered 200 and not read, so Pub/Sub does not resend it. A daily job
+    watches each reading house's grants when `GMAIL_HOUSE_PUSH_TOPIC` names the
+    topic, and connecting a mailbox watches it at once. Revoking, reconnecting
+    or a house change ends the old watch row. The poll stays. **Founder steps, never a session's:** create the topic, grant
     `gmail-api-push@system.gserviceaccount.com` Publisher on it, create the push
     subscription with an OIDC token to the route, then set the four env vars.
 14. **The house's text sender** — [ADR 0121](../decisions/0121-the-houses-text-sender.md),
