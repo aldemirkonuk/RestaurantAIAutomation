@@ -83,7 +83,7 @@ export function DayImportRow({ restaurantId, onImported }: { restaurantId: strin
         onChange={(e) => void choose(e.currentTarget)}
         style={{ minHeight: 44, maxWidth: '100%', marginTop: 8, fontSize: 13 }}
       />
-      <p aria-live="polite" data-testid="day-import-status" style={{ ...text, color: 'var(--ink-3)' }}>{line}</p>
+      <p aria-live="polite" data-testid="day-import-status" style={{ ...text, color: 'var(--ink-4)' }}>{line}</p>
     </div>
   );
 }

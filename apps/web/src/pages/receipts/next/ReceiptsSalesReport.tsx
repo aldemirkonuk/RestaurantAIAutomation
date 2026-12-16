@@ -109,7 +109,7 @@ export function ReceiptsSalesReport({
       <p style={{ ...ROW, borderTop: 'none', margin: 0 }}>Day {r.reportDate ? fmtDate(r.reportDate) : EM}</p>
       <table aria-label="Lines on the till report" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
         <thead>
-          <tr style={{ textAlign: 'left', color: 'var(--ink-3, #7A705F)' }}>
+          <tr style={{ textAlign: 'left', color: 'var(--ink-4, #665D50)' }}>
             <th style={{ fontWeight: 500 }}>Item</th>
             <th style={{ fontWeight: 500, textAlign: 'right' }}>Count</th>
             <th style={{ fontWeight: 500, textAlign: 'right' }}>Amount</th>
