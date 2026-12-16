@@ -26,7 +26,10 @@ written, so check the state of a pull request before acting on it.
   cleanly onto `cccaa847e`. If #3332 does not land, bring over this one commit, not the
   whole pull request: `main` already has the rest of #3246 under other commit ids.
 - #2976 and #2979 touch files the audit gate owns, so they wait for the founder's word.
-- `security.txt` was held out of #3330 until the founder names a contact address.
+- `security.txt` was held out of #3330 on purpose. It is on the branch of #2953
+  (closed), `fix/sec-web-headers-csp`. Its contact line is a placeholder, and merging it
+  would publish that on the live site. Do not merge it until the founder names a
+  monitored address.
 
 ## Overlap to expect
 
