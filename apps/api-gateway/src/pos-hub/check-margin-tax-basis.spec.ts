@@ -25,7 +25,7 @@ const SALE = {
 };
 const settled = (o: Record<string, unknown> = {}) => ({ restaurant_id: "house-a", inventory_id: "gin", source_order_id: "o1", new_cost_provenance: "invoice", new_unit_cost: 10, cost_tax_basis: "net", created_at: "2026-12-01", id: "r1", ...o });
 
-/** Filters, orders and pages for real, so a dropped filter changes the answer. */
+/** Filters, orders, pages and returns only the columns asked for, so a dropped filter or column changes the answer. */
 function svc(sale: Partial<typeof SALE>, revaluations: any[] = [settled()], noColumn = false) {
   const tables: Record<string, any[]> = {
     wine_consumption_log: [{ ...SALE, ...sale, restaurant_id: "house-a", source: "pos" }],
@@ -41,10 +41,12 @@ function svc(sale: Partial<typeof SALE>, revaluations: any[] = [settled()], noCo
       read.push(table);
       let rows = [...tables[table]];
       let error: { code: string; message: string } | null = null;
+      let cols: string[] = [];
       const keys: Array<[string, boolean]> = [];
       let range: [number, number] = [0, 999];
       const q: any = {
         select: (c: string) => {
+          cols = c.split(",").map((x) => x.trim());
           if (noColumn && /cost_tax_basis/.test(c)) error = { code: "42703", message: "no such column" };
           return q;
         },
@@ -58,7 +60,7 @@ function svc(sale: Partial<typeof SALE>, revaluations: any[] = [settled()], noCo
             for (const [k, up] of keys) if (a[k] !== b[k]) return a[k] < b[k] === up ? -1 : 1;
             return 0;
           });
-          return Promise.resolve(error ? { data: null, error } : { data: rows.slice(range[0], range[1] + 1), error: null }).then(res, rej);
+          return Promise.resolve(error ? { data: null, error } : { data: rows.slice(range[0], range[1] + 1).map((r) => Object.fromEntries(cols.map((c) => [c, r[c]]))), error: null }).then(res, rej);
         },
       };
       return q;
