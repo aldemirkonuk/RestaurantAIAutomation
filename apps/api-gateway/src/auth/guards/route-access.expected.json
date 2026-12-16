@@ -517,6 +517,10 @@
   "POST /pos-hub/mappings/:restaurantId (PosHubController.upsertMapping)": "open",
   "GET /pos-hub/mappings/:restaurantId/sale-unit-review (PosHubController.saleUnitReview)": "open",
   "POST /pos-hub/mappings/:restaurantId/sale-unit (PosHubController.setSaleUnitBatch)": "open",
+  "PATCH /pos-hub/mappings/:restaurantId/:mappingId/serves (PosHubController.setServesPerSale)": [
+    "owner",
+    "manager"
+  ],
   "POST /pos-hub/mappings/:restaurantId/:mappingId/sale-unit (PosHubController.setSaleUnit)": "open",
   "POST /pos-hub/catalog-match/:restaurantId (PosHubController.catalogMatch)": "open",
   "GET /pos-hub/catalog-match/:restaurantId/proposals (PosHubController.listProposals)": "open",

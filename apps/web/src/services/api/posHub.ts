@@ -254,6 +254,24 @@ export async function setSaleUnits(
   return data;
 }
 
+/**
+ * r115 drinks-g1: how many serves of its drink recipe one sale of a till
+ * button is (0.25 to 50 in quarter steps; null for 1). Owner or manager only;
+ * the gateway refuses anyone else.
+ */
+export async function setServesPerSale(
+  mappingId: string,
+  servesPerSale: number | null,
+  restaurantId?: string,
+): Promise<{ id: string; servesPerSale: number | null; servesPerSaleFrom: string | null }> {
+  const id = requireRestaurant(restaurantId);
+  const { data } = await apiClient.patch(
+    `/pos-hub/mappings/${id}/${encodeURIComponent(mappingId)}/serves`,
+    { serves_per_sale: servesPerSale },
+  );
+  return data;
+}
+
 /** Map a button straight onto an inventory row, unit and all — no proposal needed. */
 export async function upsertMapping(
   mapping: {

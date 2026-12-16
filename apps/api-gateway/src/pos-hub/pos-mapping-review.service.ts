@@ -611,6 +611,10 @@ export class PosMappingReviewService {
       is_wine: existing.is_wine === true,
       master_wine_id: existing.master_wine_id,
       inventory_id: existing.inventory_id,
+      // r115 drinks-g1: a recipe button keeps its recipe (and so its serves
+      // per sale, which upsertItemMapping leaves alone when the key is not
+      // sent). Leaving it out unlinked the recipe on a sale-unit answer.
+      cocktail_id: existing.cocktail_id ?? null,
       sale_unit: saleUnit,
       // ADR 0281: upsertItemMapping writes sale_volume_ml from what it is
       // handed, so leaving it out wiped the volume the import reads first:

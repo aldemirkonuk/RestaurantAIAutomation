@@ -1,6 +1,6 @@
-# 📱 WineOps AI Mobile App
+# 📱 Mudavym Mobile App
 
-React Native (Expo) mobile app for restaurant wine operations.
+React Native (Expo) app for Mudavym, the AI-native restaurant backend platform ([ADR 0431](../../.planning/decisions/0431-what-is-mudavym.md)), on a phone.
 
 **Full documentation:** [Mobile App Setup & Status](../../.planning/07-reference/MOBILE_APP_SETUP_AND_STATUS.md)
 
