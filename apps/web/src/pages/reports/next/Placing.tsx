@@ -64,7 +64,11 @@ export function Grip({ id, title, arrange }: GripProps) {
 
   /* A cutting moved to the foot of a long sheet takes its grip with it, and a
      focused control that has left the viewport is a keyboard user losing the
-     page. `nearest` never scrolls when it is already visible. */
+     page. `nearest` never scrolls when it is already visible. This runs
+     after the sheet has put the card in its new square (`Sheet`, r115); before
+     that it found the grip where it had been, and did nothing.
+     `instant`: a moved cutting does not travel (MOTIONS.md), and the page's root
+     is `scroll-smooth` whatever the reader's motion setting. */
   useEffect(() => {
     if (!held) return;
     // Feature-checked rather than assumed: jsdom has no `scrollIntoView`, and
@@ -72,7 +76,7 @@ export function Grip({ id, title, arrange }: GripProps) {
     // more than keeping it in view.
     const el = ref.current;
     if (el && typeof el.scrollIntoView === 'function')
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }, [held, arrange.message]);
 
   return (

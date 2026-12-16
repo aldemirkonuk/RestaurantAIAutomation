@@ -95,6 +95,11 @@ to those would put a moving cutting somewhere the announcement says it is not.
   (`<Seal pressed color="var(--paper-2)" />`) beside "Ruled off." after the
   arrangement is saved. Arranging your own sheet is a routine, private act;
   the wax die is reserved for committing something to another party.
+- **The page does not glide after a moved cutting.** When a keyboard move or a
+  trade takes the control in hand off screen, the page goes to it at once
+  (`behavior: 'instant'`; the root is `scroll-smooth`). The cards themselves
+  change places in one painted frame. Nothing is left to remove under reduced
+  motion.
 - **The ghost does not pulse, and the placing bar does not slide.** Both are
   present exactly while a cutting is held. A pulsing outline would compete with
   the live region for the reader's attention at the moment they are listening to
