@@ -19,6 +19,7 @@ function makeCurrentService(
   );
   (svc as any).readLines = jest.fn(lines);
   (svc as any).readVersionRow = jest.fn(version);
+  (svc as any).assertNotBeingReread = jest.fn().mockResolvedValue(undefined); // this suite's client has no tables
   (svc as any).computePlan = jest.fn().mockResolvedValue({ fingerprint: "fp" });
   return { svc, rpc };
 }
