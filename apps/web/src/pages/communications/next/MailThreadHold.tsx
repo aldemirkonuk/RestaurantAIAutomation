@@ -61,6 +61,12 @@ export function MailThreadHold({
   const people = useHoldPeople(giving && canDecide);
   const listRef = useRef<HTMLUListElement | null>(null);
   const giveRef = useRef<HTMLButtonElement | null>(null);
+  const lineRef = useRef<HTMLSpanElement | null>(null);
+  const takeRef = useRef<HTMLButtonElement | null>(null);
+  // The button that was pressed is disabled while the act runs and may be gone after it (Take it, Let it
+  // go), which drops the keyboard to <body>. When the act settles, focus lands on the line that says who
+  // has the thread, or on Take it when nobody does.
+  const refocus = useRef<{ from: string | null } | null>(null);
 
   // A new thread starts with no list open and no old failure.
   useEffect(() => {
@@ -73,14 +79,32 @@ export function MailThreadHold({
     if (giving && people.data) listRef.current?.querySelector('button')?.focus();
   }, [giving, people.data]);
 
+  const settled = !hold.isPending;
+  const nowBy = heldBy?.by ?? null;
+  const failed = hold.isError;
+  useEffect(() => {
+    const was = refocus.current;
+    if (!was || !settled) return;
+    // Wait for the thread to be read again (the holder changes), or for the act to have failed.
+    if (nowBy === was.from && !failed) return;
+    refocus.current = null;
+    (lineRef.current ?? takeRef.current)?.focus();
+  }, [settled, nowBy, failed]);
+
   if (heldBy === undefined || !personKey) return null;
   if (!canDecide && !heldBy) return null;
 
   const fade = prefersReducedMotion() ? undefined : 'mail-fade-in';
   const busy = hold.isPending;
+  const act = (v: Parameters<typeof hold.mutate>[0]) => {
+    refocus.current = { from: heldBy?.by ?? null };
+    hold.mutate(v);
+  };
   const line = heldBy ? (
     <span
       key={heldBy.by}
+      ref={lineRef}
+      tabIndex={-1}
       data-testid="thread-held-by"
       className={fade}
       style={{ fontFamily: SANS, fontSize: 12.5, color: heldBy.mine ? 'var(--seal-deep, #14515C)' : 'var(--ink-2, #4F473C)' }}
@@ -107,7 +131,7 @@ export function MailThreadHold({
     <div data-testid="thread-hold" className="flex flex-wrap items-center gap-2">
       {line}
       {!heldBy && (
-        <button type="button" data-testid="thread-take" className="max-sm:min-h-[44px]" style={ACT} disabled={busy} onClick={() => hold.mutate({ kind: 'take' })}>
+        <button type="button" ref={takeRef} data-testid="thread-take" className="max-sm:min-h-[44px]" style={ACT} disabled={busy} onClick={() => act({ kind: 'take' })}>
           Take it
         </button>
       )}
@@ -118,7 +142,7 @@ export function MailThreadHold({
           className="max-sm:min-h-[44px]"
           style={ACT}
           disabled={busy}
-          onClick={() => hold.mutate({ kind: 'take_over', expect: heldBy.by })}
+          onClick={() => act({ kind: 'take_over', expect: heldBy.by })}
         >
           Take it over
         </button>
@@ -143,7 +167,7 @@ export function MailThreadHold({
           className="max-sm:min-h-[44px]"
           style={ACT}
           disabled={busy}
-          onClick={() => hold.mutate({ kind: 'let_go', expect: heldBy.by })}
+          onClick={() => act({ kind: 'let_go', expect: heldBy.by })}
         >
           Let it go
         </button>
@@ -184,8 +208,8 @@ export function MailThreadHold({
                     className="max-sm:min-h-[44px]"
                     style={ACT}
                     onClick={() => {
-                      hold.mutate({ kind: 'give', to: p.userId, expect: heldBy ? heldBy.by : null });
-                      closeList();
+                      act({ kind: 'give', to: p.userId, expect: heldBy ? heldBy.by : null });
+                      setGiving(false);
                     }}
                   >
                     {p.name ?? 'An unnamed manager'}

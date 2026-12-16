@@ -207,3 +207,49 @@ describe('who has a Mail thread, in the thread', () => {
     expect((await screen.findByTestId('thread-held-by')).className).toBe('');
   });
 });
+
+describe('where the keyboard is after an act (r112 w-mail walk: it fell to <body>)', () => {
+  it('Take it: focus lands on the line that says you have it', async () => {
+    api.post.mockImplementation(async () => {
+      heldNow = MINE;
+      return { data: { key: 'gm:t1', with: 'vendor:p1', heldBy: MINE } };
+    });
+    mount();
+    const take = within(await holdArea()).getByTestId('thread-take');
+    take.focus();
+    fireEvent.click(take);
+    const line = await screen.findByTestId('thread-held-by');
+    await waitFor(() => expect(document.activeElement).toBe(line));
+  });
+
+  it('Let it go: focus lands on Take it, the button that is there now', async () => {
+    heldNow = MINE;
+    api.delete.mockImplementation(async () => {
+      heldNow = null;
+      return { data: { key: 'gm:t1', with: 'vendor:p1', heldBy: null } };
+    });
+    mount();
+    await screen.findByTestId('thread-held-by');
+    const letGo = screen.getByTestId('thread-let-go');
+    letGo.focus();
+    fireEvent.click(letGo);
+    const take = await screen.findByTestId('thread-take');
+    await waitFor(() => expect(document.activeElement).toBe(take));
+  });
+
+  it('Give to a person: focus lands on the line that names them', async () => {
+    heldNow = MINE;
+    const SELIN: MailHeldBy = { name: 'Selin', mine: false, at: '2026-12-01T10:00:00Z', by: 'u-selin' };
+    api.post.mockImplementation(async () => {
+      heldNow = SELIN;
+      return { data: { key: 'gm:t1', with: 'vendor:p1', heldBy: SELIN } };
+    });
+    mount();
+    await screen.findByTestId('thread-held-by');
+    fireEvent.click(screen.getByTestId('thread-give'));
+    const to = (await screen.findAllByTestId('thread-give-to')).find((b) => b.textContent === 'Selin')!;
+    fireEvent.click(to);
+    await waitFor(() => expect(screen.getByTestId('thread-held-by')).toHaveTextContent('Selin has it'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('thread-held-by')));
+  });
+});
