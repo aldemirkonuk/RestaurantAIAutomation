@@ -54,7 +54,13 @@ function mount(seesMoney: boolean, over: Partial<Parameters<typeof ListKpiCards>
 beforeEach(() => {
   h.get.mockReset().mockImplementation(async (url: string) => {
     if (url === `/recipes/${RID}/cocktails/sold`) {
+<<<<<<< HEAD
       return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: s(1, 2), b: s(99) }, totals: { sold: 100, given: 2, unreadLines: 0 }, buttons: 2, source: '' } };
+||||||| 15b996597
+      return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: s(1, 2), b: s(99) }, totals: { sold: 100, given: 2, unreadLines: 0 }, source: '' } };
+=======
+      return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: s(1, 2), b: s(99) }, totals: { sold: 100, given: 2, unreadLines: 0 }, retiredSold: 0, source: '' } };
+>>>>>>> origin/fix/r113-drinks-serves-total
     }
     if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 3, drinkCount: 1, groups: [], drinks: [] } };
     if (url === '/settings/currency') return { data: { readable: false, reason: 'x' } };
@@ -65,13 +71,58 @@ beforeEach(() => {
 describe('the cards', () => {
   it('owners and managers see four cards, the pour cost weighted', async () => {
     mount(true);
-    await waitFor(() => expect(screen.getByTestId('kpi-pour').textContent).toContain('29.8%'));
+    await waitFor(() => expect(screen.getByTestId('kpi-pour').textContent).toContain('30.0%'));
     expect(screen.getByTestId('kpi-pour').textContent).toContain('Pour cost, 30 days');
-    expect(screen.getByTestId('kpi-pour').textContent).toContain('Over 100 of 100 serves sold.');
-    expect(screen.getByTestId('kpi-margin').textContent).toContain('£702.00');
+    expect(screen.getByTestId('kpi-pour').textContent).toContain('Over 100 of 100 serves sold; 2 given, cost £2.00.');
+    expect(screen.getByTestId('kpi-margin').textContent).toContain('£700.00');
+    // The margin is today's price and cost, and says so: not the till's own prices.
+    expect(screen.getByTestId('kpi-margin').textContent).toContain('Margin at list prices, 30 days');
+    expect(screen.getByTestId('kpi-margin').textContent).toContain('not what the till charged');
+    expect(screen.getByTestId('kpi-margin').textContent).not.toContain('Margin earned');
     expect(screen.getByTestId('kpi-sold').textContent).toMatch(/100.*2 given/);
     await waitFor(() => expect(screen.getByTestId('kpi-costed').textContent).toContain('3 lines waiting for a good'));
     expect(screen.getByTestId('kpi-costed').textContent).toContain('2 of 2');
+  });
+
+  it('comped serves are in the cost and said: 100 sold plus 100 given reads 60%, never the same as no comps', async () => {
+    h.get.mockImplementation(async (url: string) => {
+      if (url === `/recipes/${RID}/cocktails/sold`) {
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { b: s(100, 100) }, totals: { sold: 100, given: 100, unreadLines: 0 }, source: '' } };
+      }
+      if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
+      throw new Error(`unexpected GET ${url}`);
+    });
+    mount(true, { drinks: [{ id: 'b', price: 10 }] });
+    await waitFor(() => expect(screen.getByTestId('kpi-pour').textContent).toContain('60.0%'));
+    expect(screen.getByTestId('kpi-pour').textContent).toContain('100 given, cost £300.00');
+    expect(screen.getByTestId('kpi-margin').textContent).toContain('£400.00');
+  });
+
+  it('only comps poured: the margin is minus what they cost, not a flat 0', async () => {
+    h.get.mockImplementation(async (url: string) => {
+      if (url === `/recipes/${RID}/cocktails/sold`) {
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { b: s(0, 50) }, totals: { sold: 0, given: 50, unreadLines: 0 }, source: '' } };
+      }
+      if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
+      throw new Error(`unexpected GET ${url}`);
+    });
+    mount(true, { drinks: [{ id: 'b', price: 10 }] });
+    await waitFor(() => expect(screen.getByTestId('kpi-margin').textContent).toContain('−£150.00'));
+    expect(screen.getByTestId('kpi-margin').textContent).toContain('50 given, cost £150.00');
+  });
+
+  it('retired drinks\' serves are in the serves card and named as left out of the pour cost', async () => {
+    h.get.mockImplementation(async (url: string) => {
+      if (url === `/recipes/${RID}/cocktails/sold`) {
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { b: s(100) }, totals: { sold: 400, given: 0, unreadLines: 0 }, retiredSold: 300, source: '' } };
+      }
+      if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
+      throw new Error(`unexpected GET ${url}`);
+    });
+    mount(true, { drinks: [{ id: 'b', price: 10 }] });
+    await waitFor(() => expect(screen.getByTestId('kpi-pour').textContent).toContain('Over 100 of 100 serves sold'));
+    expect(screen.getByTestId('kpi-pour').textContent).toContain('300 serves of retired drinks left out');
+    expect(screen.getByTestId('kpi-sold').textContent).toContain('400');
   });
 
   it('staff see serves and the drinks on the list, never money, and never read the loose lines', async () => {
