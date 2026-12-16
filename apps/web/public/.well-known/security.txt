@@ -1,0 +1,10 @@
+# Mudavym security contact (RFC 9116).
+#
+# PLACEHOLDER, NOT YET CONFIRMED: the Contact address below is a stand-in.
+# The founder must replace it with a monitored role address (for example
+# security@) before this deploys. Do not publish while it still reads
+# CONFIRM-ROLE-ADDRESS.
+Contact: mailto:CONFIRM-ROLE-ADDRESS@mudavym.com
+Expires: 2027-11-30T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://mudavym.com/.well-known/security.txt
