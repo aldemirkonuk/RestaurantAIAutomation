@@ -16,7 +16,7 @@ import { MenuPlan } from '../../pages/menu/next/MenuPlan'
 import { MenuSourcePane } from '../../pages/menu/next/MenuSourcePane'
 import './menu-review-source.css'
 import { PrintedSizes } from '../../pages/menu/next/PrintedSizes'
-import { optionsWords } from '../../pages/menu/next/printed-options-words'
+import { optionsBeside } from '../../pages/menu/next/printed-options-words'
 import '../../pages/menu/next/menu-settle.css'
 import { Pending } from '@/components/onboarding/Pending'
 import { useHouseCurrencyCode } from '../../hooks/queries/useHouseCurrencyCode'
@@ -353,6 +353,9 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
       item.bottlePrice !== null ? `${wineLike ? 'Bottle ' : ''}${formatMoney(item.bottlePrice, currency)}` : null,
       item.byGlassPrice !== null ? `Glass ${formatMoney(item.byGlassPrice, currency)}` : null,
     ].filter((p): p is string => p !== null)
+    // r115: an option's delta only beside a price this row shows (ADR 0403 item 5): its Bottle or
+    // Glass, or its printed sizes. Words only; nothing here reaches what is confirmed.
+    const options = optionsBeside(item.printedOptions, prices.length > 0 || (item.printedSizes?.length ?? 0) > 1, currency)
     const section = (item.category ?? '').trim()
     return (
       <div
@@ -451,9 +454,9 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
             Read as: {item.rawText}
           </p>
         ) : null}
-        {optionsWords(item.printedOptions, currency) ? (
+        {options ? (
           <p className="px-2 text-xs text-inkm-3 mt-0.5 cl-note" data-testid="menu-review-options">
-            {optionsWords(item.printedOptions, currency)}
+            {options}
           </p>
         ) : null}
         {item.printedSizes && item.printedSizes.length > 1 ? (
