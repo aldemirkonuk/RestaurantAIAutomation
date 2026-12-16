@@ -671,6 +671,9 @@ jobs:
       - name: The nightly summary puts a failure first and never passes an unrun check
         run: python3 scripts/e2e/nightly_summary.py --self-test
 
+      - name: The nightly gateway probe calls a dead gateway down, and an unset URL unchecked
+        run: python3 scripts/e2e/gateway_live.py --self-test
+
       - name: The nightly artifact scrub removes a password and a JWT, and refuses what it cannot clean
         run: python3 scripts/e2e/scrub_artifacts.py --self-test
 
