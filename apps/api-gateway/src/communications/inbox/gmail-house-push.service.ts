@@ -76,12 +76,16 @@ export class HouseInboxPushService {
     return String(this.config.get<string>(GMAIL_HOUSE_PUSH_FLAG) ?? "").trim() === "true";
   }
 
-  /** The weakest watched mailbox of this house speaks: a failing one, then a lapsed one. */
+  /**
+   * The weakest watched mailbox of this house speaks: a failing one, then a
+   * lapsed one. Only an account still connected to this house counts: a
+   * disconnected one's watch says nothing about the mail that is read now.
+   */
   async statusFor(restaurantId: string, nowMs = Date.now()): Promise<HousePushStatus> {
     if (!this.enabled()) return { state: "off", lastPushAt: null, says: null };
     const { data, error } = await this.db.client
       .from("house_inbox_watches")
-      .select("connection_id, watch_expires_at, last_push_at, push_error")
+      .select("connection_id, watch_expires_at, last_push_at, push_error, integration_oauth_connections!inner(restaurant_id, revoked_at)")
       .eq("restaurant_id", restaurantId);
     if (error) {
       return {
@@ -90,7 +94,10 @@ export class HouseInboxPushService {
         says: "Whether new letters reach the house as they arrive could not be read. The mailbox is still read every 5 minutes.",
       };
     }
-    const rows = (data ?? []) as Record<string, unknown>[];
+    const rows = ((data ?? []) as Record<string, unknown>[]).filter((r) => {
+      const grant = r.integration_oauth_connections as { restaurant_id?: unknown; revoked_at?: unknown } | null | undefined;
+      return !!grant && grant.revoked_at === null && grant.restaurant_id === restaurantId;
+    });
     if (rows.length === 0) {
       return { state: "not_watched", lastPushAt: null, says: "This mailbox is not watched for new letters yet, so it is read every 5 minutes." };
     }
