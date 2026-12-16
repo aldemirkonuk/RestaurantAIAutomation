@@ -162,6 +162,27 @@ describe("a paper says which drinks' cost a serve it moves (r113, DD-r111-34)", 
     expect(r.drinks[0]).toMatchObject({ before: 2.5, after: 2.5, change: 0 });
   });
 
+  it("a price from an accepted proposal moves the agreed cost of a good with no invoiced lot", async () => {
+    // 10 units final at 10.00 and no invoiced lot; the seal posts 20 units at 13.00 (manual): (100 + 260) / 30 = 12.00.
+    const data = { ...rows([]), inventory_lot_agreed_cost: [{ inventory_id: FLOUR, restaurant_id: HOUSE_A, has_agreed_cost: true, agreed_wac: 10 }] };
+    const apart = [
+      { ...REST, invoice_qty: 0, invoice_value: null, settled_qty: 0, agreed_qty: 10, agreed_value: "100.000000" },
+      MINE,
+    ];
+    const r = await setup({
+      data,
+      apart,
+      seal: { ok: true, value: { prices: [{ inventoryId: FLOUR, deliveryId: D1, unitCost: 13, provenance: "manual" }], held: [], deliveryIds: [D1] } },
+    }).read();
+    expect(r.drinks[0]).toMatchObject({ before: 0.25, after: 0.3 });
+    expect(r.drinks[0].sentence).toBe("Drink one: a serve goes from 0.25 to 0.30 (+0.05).");
+  });
+
+  it("a delivery with no sealed price keeps the units it already has agreed", () => {
+    const row = simulatedInvoiceRow([{ ...REST, agreed_qty: 10, agreed_value: 100 }, { ...MINE, agreed_qty: 20, agreed_value: 200 }], []);
+    expect(row).toMatchObject({ has_agreed_cost: true, agreed_wac: 10 });
+  });
+
   it("an unreadable invoice cost is a 500 in words, never an empty list", async () => {
     await expect(setup({ apart: { error: { message: "permission denied" } } }).read()).rejects.toMatchObject({
       status: 500,
@@ -178,12 +199,12 @@ describe("a paper says which drinks' cost a serve it moves (r113, DD-r111-34)", 
 describe("simulatedInvoiceRow: the cost view's terms after the seal, rounded once", () => {
   it("adds the delivery's units at the sealed price and settles them", () => {
     const p = [{ inventoryId: FLOUR, deliveryId: D1, unitCost: 130, provenance: "invoice" as const }];
-    expect(simulatedInvoiceRow([REST, MINE], p)).toEqual({ invoice_wac: 120, invoice_qty: 30, settled_qty: 30, stock_qty: 30 });
+    expect(simulatedInvoiceRow([REST, MINE], p)).toMatchObject({ invoice_wac: 120, invoice_qty: 30, settled_qty: 30, stock_qty: 30 });
   });
 
   it("a sealed price of 0 is no invoice price, as the view says", () => {
     const p = [{ inventoryId: FLOUR, deliveryId: D1, unitCost: 0, provenance: "invoice" as const }];
-    expect(simulatedInvoiceRow([REST, MINE], p)).toEqual({ invoice_wac: 100, invoice_qty: 10, settled_qty: 10, stock_qty: 30 });
+    expect(simulatedInvoiceRow([REST, MINE], p)).toMatchObject({ invoice_wac: 100, invoice_qty: 10, settled_qty: 10, stock_qty: 30 });
   });
 
   it("two deliveries on one paper each take their own price", () => {
@@ -194,11 +215,11 @@ describe("simulatedInvoiceRow: the cost view's terms after the seal, rounded onc
     ];
     const r = simulatedInvoiceRow([REST, MINE, { ...MINE, delivery_id: D2, stock_qty: 10 }], p);
     // (1000 + 2600 + 700) / 40 = 107.5
-    expect(r).toEqual({ invoice_wac: 107.5, invoice_qty: 40, settled_qty: 40, stock_qty: 40 });
+    expect(r).toMatchObject({ invoice_wac: 107.5, invoice_qty: 40, settled_qty: 40, stock_qty: 40 });
   });
 
   it("no lots at all: no invoice cost, never 0", () => {
-    expect(simulatedInvoiceRow([], [])).toEqual({ invoice_wac: null, invoice_qty: 0, settled_qty: 0, stock_qty: 0 });
+    expect(simulatedInvoiceRow([], [])).toMatchObject({ invoice_wac: null, invoice_qty: 0, settled_qty: 0, stock_qty: 0 });
   });
 
   it("six places, half away from zero, as numeric rounds", () => {
