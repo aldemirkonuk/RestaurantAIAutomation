@@ -16,7 +16,9 @@ import { planRecipeDraw, RecipeVersion } from "./recipe-draw";
  *   S1 Draw. A line of n sales of a button of s serves draws n x s x the
  *      recipe; a line with no stamp draws n x 1.
  *   S2 Void. A void gives back what the sale key booked; it never re-plans.
- *   S3 Stamp. The ingest stamps the mapping's serves onto the stored line.
+ *   S3 Stamp. The ingest stamps the mapping's serves onto the stored line,
+ *      and the draw uses the line as stored: the database keeps the number a
+ *      line was first counted with (K1-K5 of the SQL test), never the mapping.
  *   S4 Writer. upsertItemMapping writes serves_per_sale only when the caller
  *      sent the key, so the catalog auto-map and the sale-unit review never
  *      wipe it; a button that names no recipe has none.
@@ -32,7 +34,8 @@ const VERSION = "ver-1";
 const ML10 = 300n; // 30 ml of gin, in tenths of a ml
 const MICRO = 1_000_000n;
 
-function ingestDb(spp: number | null) {
+/** `kept` is what the database's trigger leaves on the first stored line; null: the check cannot be read back. */
+function ingestDb(spp: number | null, kept: Row | null = {}) {
   const tables: Record<string, Row[]> = {
     pos_item_mappings: [
       {
@@ -76,7 +79,10 @@ function ingestDb(spp: number | null) {
       maybeSingle: async () => ((single = true), run()),
       insert: async () => ({ error: null }),
       upsert: async (row: Row) => {
-        if (table === "pos_checks") stored.push(row);
+        if (table === "pos_checks") {
+          stored.push(row);
+          tables.pos_checks = kept ? [{ ...row, items: [{ ...row.items[0], ...kept }] }] : [];
+        }
         return { error: null };
       },
       then: (res: any, rej: any) => Promise.resolve(run()).then(res, rej),
@@ -132,6 +138,43 @@ describe("S1-S3: a pitcher button draws its serves, and its void gives them back
     await new PosHubService(t.db).ingest(R, "generic_webhook", [sale(2)]);
     expect(t.recipeCalls()[0].args.p_draws[0].exact_micro).toBe(String(2n * ML10 * MICRO));
     expect(t.stored[0].items[0].serves_per_sale).toBeNull();
+  });
+
+  it("a check sent again after the number changed draws what the stored line counts, under the key stored on it", async () => {
+    for (const [now, was] of [[4, null], [null, 4], [2, 4]] as const) {
+      const t = ingestDb(now, { serves_per_sale: was });
+      await new PosHubService(t.db).ingest(R, "generic_webhook", [sale(1)]);
+      const [call] = t.recipeCalls();
+      expect(call.args.p_draws[0].exact_micro).toBe(String(BigInt(was ?? 1) * ML10 * MICRO));
+      expect(t.stored[0].items[0].sale_key).toBe(call.args.p_sale_key);
+    }
+  });
+
+  it("a line whose count is not known draws nothing more: it has drawn already", async () => {
+    const t = ingestDb(4, { serves_per_sale: "not_known" });
+    const res = await new PosHubService(t.db).ingest(R, "generic_webhook", [sale(1)]);
+    expect(t.recipeCalls()).toHaveLength(0);
+    expect(res.stock).toMatchObject({ alreadyBooked: 1, booked: 0, failed: 0 });
+  });
+
+  it("a check that cannot be read back draws nothing and says so; its void still gives back", async () => {
+    const t = ingestDb(4, null);
+    const svc = new PosHubService(t.db);
+    const res = await svc.ingest(R, "generic_webhook", [sale(1)]);
+    expect(t.recipeCalls()).toHaveLength(0);
+    expect(res.stock).toMatchObject({ booked: 0, failed: 1 });
+    expect(res.errors.join(" ")).toMatch(/could not be read back, so no stock was moved/);
+    await svc.ingest(R, "generic_webhook", [sale(1, { voided: true })]);
+    expect(t.recipeCalls().map((c) => c.name)).toEqual(["reverse_recipe_draw"]);
+  });
+
+  it("a void gives the draw back though the button sells no recipe now", async () => {
+    const t = ingestDb(4, { cocktail_id: NEGRONI, serves_per_sale: 4 });
+    const svc = new PosHubService(t.db);
+    const check = sale(1, { voided: true });
+    await svc.ingest(R, "generic_webhook", [{ ...check, items: [{ ...check.items[0], name: "Gone", externalItemId: "btn-gone" }] }]);
+    expect(t.stored[0].items[0].cocktail_id).toBeNull();
+    expect(t.recipeCalls().map((c) => c.name)).toEqual(["reverse_recipe_draw"]);
   });
 
   it("a void returns the booked draw under the same sale key and never re-plans", async () => {

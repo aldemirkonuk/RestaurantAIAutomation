@@ -79,7 +79,11 @@ function makeDb(over: {
         (inserted[table] ??= []).push(row);
         return { error: null };
       },
-      upsert: async () => ({ error: null }),
+      // The stored check is read back before its recipe lines draw.
+      upsert: async (row: Row) => {
+        if (table === "pos_checks") tables.pos_checks = [row];
+        return { error: null };
+      },
       then: (res: any, rej: any) => Promise.resolve(run()).then(res, rej),
     };
     return q;
