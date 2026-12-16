@@ -161,3 +161,34 @@ or what it skips (events, ranges, small and non-text bodies). Record it with the
 post-deploy check above.
 
 **Severity:** low (a record, not a defect).
+
+## The log scrub matches token prefixes case-sensitively — OPEN — 2026-12-07
+
+Gate reviewer B, round 3 on PR #2987. `scrubUrl`
+(`apps/api-gateway/src/common/error-tracking/sentry.service.ts:143`) finds
+each `TOKEN_PATH_PREFIXES` entry with a case-sensitive `indexOf`, while
+Express routes case-insensitively by default. A request to
+`/api/v1/Calendar/Feed/<token>.ics` reaches the handler, and if it hits one of
+the gzip middleware's rare warn paths (a second end, a failed send) the token
+is logged unredacted. The same scrubber feeds Sentry, so this likely predates
+B6; the web and Python scrubbers are meant to stay identical. Fix: match the
+prefixes case-insensitively in all three runtimes, with a test per runtime.
+
+**Severity:** low (the caller already holds the token; real clients send lowercase).
+
+## Two web tests failed once on clock edges after B6 merged — OPEN — 2026-12-07
+
+- `DocumentsReportsNext.test.tsx` "a filled timeline window whose oldest event
+  is still today floors the routine count" failed on PR #2987's CI run
+  47752225734 at about 30 s past New York midnight. It builds 100 events across
+  the last 100 seconds with the real clock under the suite's pinned
+  `America/New_York`, so near midnight only part of them count as "today"
+  (it saw 32). Fix: fake the clock to mid-day in that test.
+- `PlanPrep.test.tsx` "reads a plan kept under the old browser day once, and
+  moves it to the house day" failed on main's CI run 47758049415 for merge
+  b13c9091d (`expect(null).toContain('6')`) and passed on rerun. The merge's
+  tree equals the PR head that passed, so it is a flake. The test fakes only
+  `Date`, so the cause is not yet known; run it in a loop and around midnight
+  to find it.
+
+**Severity:** low (CI noise that has already cost a rerun on `main`).
