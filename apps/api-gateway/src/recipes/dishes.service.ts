@@ -1154,9 +1154,10 @@ export class DishesService {
       const out: Array<{ id: string; names: string[] }> = [];
       for (const ids of chunks(ownerIds)) {
         const rows = await this.all<any>(`${owner} name read`, sentence, (from, to) =>
-          client
-            .from(owner === "dish" ? "dishes" : "cocktails")
-            .select(owner === "dish" ? "id, name" : "id, name, display_name")
+          // Each table and its columns named as literals, so the schema guards read both.
+          (owner === "dish"
+            ? client.from("dishes").select("id, name")
+            : client.from("cocktails").select("id, name, display_name"))
             .eq("restaurant_id", restaurantId)
             .is("deleted_at", null)
             .in("id", ids)
