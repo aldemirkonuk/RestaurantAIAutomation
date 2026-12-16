@@ -36,6 +36,10 @@ export function cannotDraw(view: AnalysisView, graph: GraphType): boolean {
       return !view.points;
     case "heatmap":
       return !view.matrix;
+    case "running":
+      return !view.running?.length;
+    case "bridge":
+      return !view.bridge;
     case "figure":
       return view.figures.length === 0;
     case "table":

@@ -31,7 +31,7 @@ to those would put a moving cutting somewhere the announcement says it is not.
 |---|---|---|---|
 | `rp-open` | `settle` | `cubic-bezier(.16,1,.3,1)` · 420ms | the opening — wordmark, date, "What the books say." and the engine's loudest sentence — once on mount; opacity + 6px rise (`ReportsNext.tsx`, WAAPI via `animate()`) |
 | `rp-rule` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | the twelve-column ruling fading up when Arrange is entered and back down when the sheet is ruled off (`.rp-sheet::before` opacity) |
-| `rp-lift` | `tuck` | sampled spring 380/32, `linear(…)` · 300ms | a cutting's shadow rising while it is dragged under the finger, **or held from the keyboard** (`.rp-cut[data-held='true']` takes the same shadow as `.react-draggable-dragging`). The duration and easing are injected as `--rp-tuck` from the token itself, so the curve on screen IS `tuck` rather than a hand-copied approximation |
+| `rp-lift` | `tuck` | sampled spring 380/32, `linear(…)` · 300ms | a cutting's shadow rising while it is dragged under the finger, **or held from the keyboard** (the `box-shadow` transition lives on those two states only: entering Arrange puts the resting hairline on at once, and letting go snaps it off) (`.rp-cut[data-held='true']` takes the same shadow as `.react-draggable-dragging`). The duration and easing are injected as `--rp-tuck` from the token itself, so the curve on screen IS `tuck` rather than a hand-copied approximation |
 | `rp-ink` | `ink` | `cubic-bezier(.16,1,.3,1)` · 160ms | hover/focus micro-states on cuttings (`.rp-cut` border and ground), chips, buttons and links — border, ground and colour only; nothing translates or scales. Also the till's last drawing dimming to 55% opacity while a newly picked window is read (`.rp-standin[data-stale]`); none under reduced motion |
 | `rp-working` | `turn` | `cubic-bezier(.32,.72,0,1)` · 420ms | "Show the working" — the server's own `basis` sentences revealing on `grid-template-rows: 0fr → 1fr`. Deliberately the slow token: this is the "show the working" page-turn, not a disclosure toggle |
 | `rp-ask` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | the ⌘K palette panel arriving; opacity + 6px from above. **Since 2026-09-04 this is the house `Panel`'s own `settle`** (`components/mudavym/Sheet.tsx`, ADR 0112) — same token, same 6px, run by the primitive rather than by this page's `animate()` call |
@@ -44,7 +44,7 @@ to those would put a moving cutting somewhere the announcement says it is not.
 | `rp-ruled-in` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | a folded strip's "Ruled off." mark (`.rp-ruled`) arriving at the left of the 72px strip; opacity and transform |
 | `rp-seg-thumb` | `settle` | `cubic-bezier(.16,1,.3,1)` · 260ms | the window pill's thumb (`.rp-seg__thumb`) sliding to the picked window; transform only |
 | `rp-prior-draw` | `settle` | `cubic-bezier(.16,1,.3,1)` · 360ms | the compare's prior line (`.rp-prior`, dashed) drawing left to right once when compare is switched on, `clip-path: inset(0 100% 0 0)` to `inset(0)`. A refetch or a window re-read keeps the line in place and does not replay it; shown at once under reduced motion |
-| `rp-stack__item` | `ink` | `cubic-bezier(.16,1,.3,1)` · 160ms | the phone till card's height settling to hold the compare answer's 66px row when compare is switched on or off (`.rp-stack__item[data-holds]`, `height` only); none under reduced motion |
+| *(none)* `rp-stack__item` | - | - | the phone till card taking the compare answer's 66px row: **no transition** since r115 (a `height` tween re-laid the page every frame; transform/opacity only). The card snaps to its hold once, on the reader's own press |
 | `rp-flat-in` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | full screen (`.rp-flat`, `CuttingFlat.tsx`) arriving over the sheet; opacity + 6px rise, transform and opacity only, once on mount from the sheet (a step mounts the neighbour's layer with `data-stepped`, which does not replay it). Never blocks input; focus is placed at once. Exit is instant (ADR 0112); none under reduced motion, the fade included. Rejected: a View Transition card-to-flat morph (large-area zoom, two charts cross-fading) |
 
 ## Deliberate non-motions
@@ -59,6 +59,14 @@ to those would put a moving cutting somewhere the announcement says it is not.
   the aria-pressed state changes at once. The slot change is a resize, not a new
   drawing, so the plot stays mounted: `data-draw` stays `settled` and no
   `rp-grow` replays (DD-r99-2). Nothing is left to remove under reduced motion.
+- **"What moved it" sweeps once, and a loss falls (r114 g2).** The bridge's bars
+  are `rp-grow`, nothing new: one left-to-right sweep inside the same 160 ms
+  stagger, once per cutting and drawing. The two ends rise from 0; a gain grows
+  upward from the level the bar before it left (`transform-origin` bottom); a
+  loss grows DOWNWARD from that level (`.rp-bridge__step--down`, origin at its
+  top), so a fall is drawn falling. The transparent bar under each step is its
+  footing and is never seen. A compare re-read paints `settled` (no replay), and
+  under reduced motion the bars are painted where they are.
 - **The legend's hide and show does not animate.** A series hidden from the
   legend is gone at once and a series shown again is painted where it belongs:
   no `rp-grow` for its bars and no `rp-prior-draw` for its dashed line
@@ -144,6 +152,12 @@ to those would put a moving cutting somewhere the announcement says it is not.
   are marks on the paper, painted at their final width from the first frame, like
   a goal's schedule tick: no `rp-grow`, and a sort moves the row, bar and figure
   together at once. Reduced motion: nothing to remove.
+- **A running total paints settled.** The till's "Running total" (r114 g3) is
+  a line, so by the house line rule it is drawn at its final shape from the first
+  frame: no `rp-grow`, no sweep. Its compared prior is the same `.rp-prior` dashed
+  line and draws once by `rp-prior-draw` when compare is switched on; a re-read
+  does not replay it. Switching Takings and Checks swaps the line outright, and so
+  does today's dashed part point. Reduced motion: the prior is shown at once.
 - **Reduced motion**: the ruling, the lift, the ink states and the working
   expansion have their transitions removed outright; the skeleton sheen stops
   and the static bar remains; the two WAAPI motions land on their end state
