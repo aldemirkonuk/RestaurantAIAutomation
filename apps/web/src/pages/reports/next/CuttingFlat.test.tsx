@@ -868,6 +868,15 @@ describe('just the drawing (r112 g5)', () => {
     );
   });
 
+  it('[REVERT-FAILS] the till window travels as days, and a window param is neither read nor shared (r114 reports-7)', () => {
+    // The page link names the till window `days` (DAYS_PARAM); `?window=90` was never a param, so full screen
+    // rightly opens at the default. The share link carries `days` and drops anything else.
+    expect(flatShareUrl('https://x.test', '?flat=till&days=90&compare=prior&grain=week&window=90&house=h1')).toBe(
+      'https://x.test/reports?flat=till&days=90&compare=prior&grain=week',
+    );
+    expect(flatShareUrl('https://x.test', '?flat=till&window=90')).toBe('https://x.test/reports?flat=till');
+  });
+
   it('[REVERT-FAILS] the resize leaves the plot mounted and settled: no rp-grow replay (DD-r99-2)', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
     vi.stubGlobal(
