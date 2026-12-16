@@ -89,10 +89,7 @@ describe("htmlToText", () => {
         });
       }
       const [small, large] = best;
-      // Floor of 1ms (main's floor idea, from the 2026-12-04 flake): a reading
-      // that rounds to 0 on a fast machine cannot make the bound 0. The old
-      // regex at 4000 is tens of ms, so the floor still catches it.
-      expect(large).toBeLessThan(Math.max(small * 64, 1));
+      expect(large).toBeLessThan(small * 64);
     });
 
     it("terminates on an unterminated style element", () => {
