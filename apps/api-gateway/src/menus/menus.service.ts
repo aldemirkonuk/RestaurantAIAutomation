@@ -1857,9 +1857,12 @@ export class MenusService {
   private readonly tillCache = new Map<string, { at: number; value: TillReads }>();
 
   /** r112 menu-g3: the till's price beside the current menu's (till-price-check.ts). Read-only; owner or manager. */
-  async tillPrices(restaurantId: string, now: Date = new Date()): Promise<TillPrices & { menuId: string | null }> {
+  async tillPrices(
+    restaurantId: string,
+    now: Date = new Date(),
+  ): Promise<TillPrices & { menuId: string | null; timezone: string | null; timezoneReason: string | null }> {
     const menu = await this.getMenu(restaurantId, { rawLine: false });
-    const { data, error } = await this.dbService.supabase.from("restaurants").select("currency").eq("id", restaurantId).maybeSingle();
+    const { data, error } = await this.dbService.supabase.from("restaurants").select("currency, timezone").eq("id", restaurantId).maybeSingle();
     if (error) throw new InternalServerErrorException(`The house's money could not be read just now. Try again (${error.message}).`);
     const read = async (sb: Parameters<typeof readTill>[0], house: string, at: Date): Promise<TillReads> => {
       const hit = this.tillCache.get(house);
@@ -1870,6 +1873,8 @@ export class MenusService {
     };
     return {
       menuId: menu.menuId,
+      // r113 menu-r113-7: "since 19 Nov" is said on the house's clock, so the zone comes with the reply.
+      ...houseZoneOf((data as { timezone?: unknown } | null)?.timezone, null),
       ...(await tillPrices(this.dbService.supabase, { house: restaurantId, lines: menu.items as never, currency: (data as { currency?: unknown } | null)?.currency }, now, read)),
     };
   }

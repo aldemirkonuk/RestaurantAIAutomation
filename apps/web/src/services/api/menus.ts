@@ -593,6 +593,9 @@ export interface TillPrices {
   said: string | null
   reason: string | null
   lines: TillPriceLine[]
+  /** r113: the house's IANA zone, so "since 19 Nov" is the house's day; absent from an older gateway. */
+  timezone?: string | null
+  timezoneReason?: string | null
 }
 
 /** r112 menu-g3: what the till rang beside the menu's price (any member, read-only, cached 10 min). */

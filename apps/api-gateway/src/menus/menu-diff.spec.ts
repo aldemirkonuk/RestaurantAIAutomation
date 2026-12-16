@@ -17,6 +17,14 @@ describe("menuDiff -- what a new menu changes for the dishes (r111 menu-g2)", ()
     expect([d.added, d.gone, d.notCompared]).toEqual([[], [], []]);
   });
 
+  it("r113 menu-r113-7: a line's printed options never move what menuDiff says: not a change, not a new line", () => {
+    const opts = (delta_minor: number) => ({ printed_options: [{ label: "add cheddar", delta_minor, price_kind: "add" }] }) as Partial<DiffLine>;
+    const plain = menuDiff([dish("Burger", 300)], [dish("Burger", 300)]);
+    expect(menuDiff([dish("Burger", 300, opts(4000))], [dish("Burger", 300, opts(6000))])).toEqual(plain);
+    expect(menuDiff([dish("Burger", 300)], [dish("Burger", 300, opts(4000))])).toEqual(plain);
+    expect(plain).toEqual({ changed: [], added: [], gone: [], notCompared: [] });
+  });
+
   it("pairs by the folded name and section (Turkish İ, case, accents, spaces)", () => {
     const d = menuDiff([dish("İSKENDER  kebap", 300, { category: "ANA YEMEK" })], [dish("iskender kebap", 300, { category: "Ana yemek" })]);
     expect(d).toEqual({ changed: [], added: [], gone: [], notCompared: [] });
