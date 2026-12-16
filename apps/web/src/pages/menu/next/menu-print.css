@@ -14,6 +14,8 @@
 .mdv-menu-print__row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
 .mdv-menu-print__name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .mdv-menu-print__marks { font-weight: 400; font-size: 0.85em; }
+/* r115 menu-r115-g5: the word "New" carries the meaning; the outline is a rule, not a colour, so it holds on paper. No motion. */
+.mdv-menu-print__new { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 0.75em; font-weight: 600; letter-spacing: 0.04em; vertical-align: 0.1em; }
 .mdv-menu-print__price { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mdv-menu-print__desc { margin: 2px 0 0; font-size: 0.9em; }
 .mdv-menu-print__foot { margin-top: 24px; font-size: 12px; }

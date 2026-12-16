@@ -16,6 +16,8 @@ export interface SheetLine {
   prices: string[];
   /** r112 menu-g1 (guest link only; the printed menu never sets it): "Sold out today" where the prices go. */
   soldOut?: boolean;
+  /** r115 menu-r115-g5 (guest link only): the menu added this line within the last 14 x 24 h; printed as a "New" word, not colour alone. */
+  isNew?: boolean;
   description: string | null;
 }
 
@@ -49,6 +51,12 @@ export function MenuSheetLayout({
                     {line.name}
                     {line.nameAlt ? <span className="mdv-menu-print__alt" data-testid="menu-print-alt"> · {line.nameAlt}</span> : null}
                     {line.marks.length > 0 ? <span className="mdv-menu-print__marks"> {line.marks.join(' ')}</span> : null}
+                    {line.isNew ? (
+                      <>
+                        {' '}
+                        <span className="mdv-menu-print__new" data-testid="menu-print-new">New</span>
+                      </>
+                    ) : null}
                   </span>
                   {line.soldOut ? (
                     <span className="mdv-menu-print__price" data-testid="menu-print-sold-out">

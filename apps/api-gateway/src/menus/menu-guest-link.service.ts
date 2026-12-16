@@ -3,6 +3,7 @@ import { Injectable, InternalServerErrorException, Logger, NotFoundException } f
 import { DatabaseService } from "../database/database.service";
 import { MenusService, keepNameAlt } from "./menus.service";
 import { soldOutLive } from "./menu-sold-out";
+import { entryKey, newKeys } from "./menu-diff";
 
 /**
  * The house's guest link for its current menu (r111 menu-g1, ADR 0403).
@@ -46,6 +47,8 @@ export interface GuestLine {
   prices?: GuestPrice[];
   /** r112 menu-g1: true while the line is sold out today; then no prices are sent. Absent otherwise. */
   soldOut?: true;
+  /** r115 menu-r115-g5: true for 14 x 24 h after the menu was made current when this line was not on the menu before. Absent otherwise. */
+  isNew?: true;
 }
 
 export interface GuestMenu {
@@ -97,6 +100,7 @@ export function guestSections(
   rows: Array<Record<string, unknown>>,
   withPrices: boolean,
   now: Date = new Date(),
+  fresh?: Set<string>,
 ): GuestMenu["sections"] {
   const placed = rows
     .map((row, at) => ({ row, at }))
@@ -126,6 +130,7 @@ export function guestSections(
     // r112 menu-g1: a sold-out line stays on the menu, saying so where its prices go.
     if (soldOutLive(row.sold_out_until, now)) line.soldOut = true;
     else if (withPrices) line.prices = guestPrices(row);
+    if (fresh?.has(entryKey(name, row.category))) line.isNew = true;
     section.lines.push(line);
   }
   return out;
@@ -137,6 +142,9 @@ export function guestSections(
  * reply itself is `no-store`).
  */
 const CARRY_MEMO_MS = 60_000;
+
+/** How long a line the menu added is called new (r115 menu-r115-g5): elapsed hours since the menu was made current, not house days (the tag is not money). */
+export const NEW_TAG_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** What the plan says about a house's current menu, for a guest: still to carry, and the prices a lock holds. */
 interface CarryCheck {
@@ -176,6 +184,7 @@ export class MenuGuestLinkService {
    * so a flood of scans (whatever address they claim) costs one plan a minute.
    */
   private readonly carryMemo = new Map<string, { at: number; check: CarryCheck }>();
+  private readonly freshMemo = new Map<string, { at: number; keys: Set<string> }>();
 
   constructor(
     private readonly db: DatabaseService,
@@ -273,8 +282,32 @@ export class MenuGuestLinkService {
       state: updating ? "updating" : "ready",
       house: { name: text(restaurant.name) },
       currency: text(restaurant.currency),
-      sections: guestSections(withHeldPrices(menu.items, held), !updating),
+      sections: guestSections(withHeldPrices(menu.items, held), !updating, new Date(), await this.freshKeys(house, menu.menuId, menu.items)),
     };
+  }
+
+  /**
+   * The lines to tag New (r115 menu-r115-g5): those the current menu added over the one it replaced, while
+   * it was made current less than 14 x 24 h ago. A first menu tags nothing. A read that fails is logged and
+   * tags nothing: the menu is still served. The house is the link's own, so no other house's history is read.
+   * Kept like the carry check, so a table of QR scans does not read the history on every request.
+   */
+  private async freshKeys(house: string, menuId: string, rows: Array<Record<string, unknown>>): Promise<Set<string>> {
+    const key = `${house}:${menuId}`;
+    const now = Date.now();
+    const kept = this.freshMemo.get(key);
+    if (kept && now - kept.at < CARRY_MEMO_MS) return kept.keys;
+    let keys = new Set<string>();
+    try {
+      const { since, diff } = await this.menus.changesFor(house, menuId);
+      const at = since ? Date.parse(since) : NaN;
+      if (diff && Number.isFinite(at) && now - at < NEW_TAG_MS) keys = newKeys(diff.added, rows as Array<{ name?: unknown; category?: unknown }>);
+    } catch (e) {
+      this.logger.warn(`guest menu new-line check failed: ${(e as Error)?.message}`);
+    }
+    for (const [k, v] of this.freshMemo) if (now - v.at >= CARRY_MEMO_MS) this.freshMemo.delete(k);
+    this.freshMemo.set(key, { at: now, keys });
+    return keys;
   }
 
   /**
