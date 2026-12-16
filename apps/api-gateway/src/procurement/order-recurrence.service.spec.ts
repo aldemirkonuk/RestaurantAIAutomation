@@ -672,7 +672,7 @@ describe("the generator", () => {
     expect(audit[0]).toMatchObject({
       actor_type: "system",
       action: "order_recurrence_paused",
-      entity_id: DUE.id,
+      entity_id: "order-parent",
       changes: { from: "active", to: "paused", detail: { cause: "vendor_removed" } },
     });
   });

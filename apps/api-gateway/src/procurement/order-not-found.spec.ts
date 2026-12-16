@@ -153,7 +153,7 @@ describe("MCP orders.get — a missing order is the tool's 'no such order' reply
       "missing",
     );
     expect(out.value).toBeNull();
-    expect(out.reason).toMatch(/^No order missing belongs to this house\./);
+    expect((out as { reason?: string }).reason).toMatch(/^No order missing belongs to this house\./);
   });
 
   it("lets any other failure through as a failure", async () => {
