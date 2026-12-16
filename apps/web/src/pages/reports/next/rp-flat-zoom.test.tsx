@@ -185,4 +185,59 @@ describe('full screen draws only the marked days', () => {
     const { container } = render(<FlatCats series={{ ...year(), xLabel: 'week' }} kind="bars" />);
     expect(container.querySelector('.rp-zoom')).toBeNull();
   });
+
+  it('[REVERT-FAILS] Earlier and Later move the zoom by its own length; the stretch stays re-indexed, the drawing stays settled', async () => {
+    const all = year();
+    const { container } = render(<FlatCats series={all} kind="bars" />);
+    // Not zoomed: no step buttons, no track.
+    expect(screen.queryByRole('button', { name: /Later \d+ days/ })).toBeNull();
+    await markStretch(container, 4, 14);
+    const lo = all.data.indexOf(thinCats(all.data, all.refs)[4]);
+    fireEvent.click(screen.getByRole('button', { name: /Draw only these/ }));
+    const hi = lo + bars(container) - 1;
+    const n = hi - lo + 1;
+    const later = screen.getByRole('button', { name: `Later ${n} days ›` });
+    const earlier = screen.getByRole('button', { name: `‹ Earlier ${n} days` });
+    expect(later).not.toBeDisabled();
+    fireEvent.click(later);
+    expect(bars(container)).toBe(n);
+    expect(container.querySelector('.rp-plot-cap')!.textContent).toContain(
+      `${n} of 365 days, ${all.data[hi + 1].label} to ${all.data[hi + n].label}`,
+    );
+    expect(plot(container)).toHaveAttribute('data-draw', 'settled');
+    // Focus is handed back to the button just pressed, which is a new element.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: `Later ${n} days ›` }));
+    // The track marks the new span.
+    const band = container.querySelector('.rp-zoom__band') as HTMLElement;
+    expect(container.querySelector('.rp-zoom__track')).toHaveAttribute('aria-hidden', 'true');
+    expect(band.style.left).toBe(`${((hi + 1) / 365) * 100}%`);
+    expect(band.style.width).toBe(`${(n / 365) * 100}%`);
+    // A stretch marked after the step names the stepped window's own days.
+    await markStretch(container, 3, 2);
+    expect(container.querySelector('.rp-stretch')!.textContent).toBe(all.stretch!(hi + 1 + 3, hi + 1 + 5));
+    // A step clears a marked stretch.
+    fireEvent.click(screen.getByRole('button', { name: `‹ Earlier ${n} days` }));
+    expect(plot(container)).toHaveAttribute('data-stretching', 'false');
+    expect(earlier).toBeDefined();
+  });
+
+  it('[REVERT-FAILS] at the edge the button is disabled and the span keeps its length', async () => {
+    const all = year();
+    const { container } = render(<FlatCats series={all} kind="bars" />);
+    await markStretch(container, 4, 14);
+    fireEvent.click(screen.getByRole('button', { name: /Draw only these/ }));
+    const n = bars(container);
+    // Walk to the far end: the last step clamps, then Later is disabled and the length is unchanged.
+    for (let i = 0; i < 40 && !(screen.getByRole('button', { name: /^Later \d+ days/ }) as HTMLButtonElement).disabled; i++)
+      fireEvent.click(screen.getByRole('button', { name: /^Later \d+ days/ }));
+    expect(screen.getByRole('button', { name: /^Later \d+ days/ })).toBeDisabled();
+    expect(bars(container)).toBe(n);
+    expect(container.querySelector('.rp-plot-cap')!.textContent).toContain(`${all.data[364].label}`);
+    // The pressed button is now disabled, so focus falls back to All.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'All 365 days' }));
+    for (let i = 0; i < 40 && !(screen.getByRole('button', { name: /^‹ Earlier/ }) as HTMLButtonElement).disabled; i++)
+      fireEvent.click(screen.getByRole('button', { name: /^‹ Earlier/ }));
+    expect(screen.getByRole('button', { name: /^‹ Earlier/ })).toBeDisabled();
+    expect(container.querySelector('.rp-plot-cap')!.textContent).toContain(`${all.data[0].label} to`);
+  });
 });
