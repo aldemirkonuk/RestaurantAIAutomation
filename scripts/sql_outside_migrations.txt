@@ -271,3 +271,5 @@ supabase/tests/a_house_lists_its_recent_sheets_test.sql
 supabase/tests/drinks_allergen_free_rule_test.sql
 supabase/tests/every_column_that_names_a_good_test.sql
 supabase/tests/restate_sale_cost_is_path_independent_test.sql
+supabase/tests/20291219110000_a_window_read_walks_one_houses_rows_test.sql
+supabase/tests/20291219110100_a_houses_vendors_are_read_by_house_test.sql

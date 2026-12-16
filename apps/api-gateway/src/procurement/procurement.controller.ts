@@ -16,7 +16,9 @@ import {
   Post,
   Query,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { OrderInHouseInterceptor } from "./order-in-house.interceptor";
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
@@ -117,6 +119,9 @@ export function readDeliveredQuantity(
 @ApiTags("procurement")
 @Controller("procurement")
 @UseGuards(JwtAuthGuard)
+// Every `orders/:id` route answers an id that names no order of this house
+// with one 404 in words (order-in-house.interceptor.ts).
+@UseInterceptors(OrderInHouseInterceptor)
 export class ProcurementController {
   constructor(private readonly procurementService: ProcurementService) {}
 
@@ -266,6 +271,8 @@ export class ProcurementController {
     try {
       return await this.procurementService.getOrder(user.restaurantId, orderId);
     } catch (error) {
+      // A 404 for an order that is not this house's stays a 404 (QA 3b B2).
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to fetch order",
         HttpStatus.INTERNAL_SERVER_ERROR,

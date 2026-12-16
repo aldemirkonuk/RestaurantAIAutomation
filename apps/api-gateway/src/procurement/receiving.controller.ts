@@ -10,7 +10,9 @@ import {
   Post,
   Query,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { OrderInHouseInterceptor } from "./order-in-house.interceptor";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
@@ -253,6 +255,12 @@ export class DoorReceiptDto {
  */
 @ApiTags("procurement-receiving")
 @ApiBearerAuth()
+// Every `orders/:id` route answers an id that names no order of this house
+// with one 404 in words (order-in-house.interceptor.ts). Guards run before
+// interceptors whatever the decorator order; this one sits above the guard so
+// ADR-0167-RECEIVING-CREDITS-REFUSE-STAFF still reads the guard next to
+// @Controller.
+@UseInterceptors(OrderInHouseInterceptor)
 @UseGuards(JwtAuthGuard)
 @Controller("procurement/receiving")
 export class ReceivingController {

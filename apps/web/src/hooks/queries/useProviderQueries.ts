@@ -23,6 +23,7 @@ import {
   type ProviderContact,
 } from '../../services/api/providers'
 import { useNotificationStore } from '../../stores'
+import { toast as houseToast } from 'sonner'
 import { offlineStorage } from '../../lib/offline-storage'
 import { syncManager } from '../../lib/sync-manager'
 import { useAuth } from '../../contexts/AuthContext'
@@ -205,23 +206,27 @@ export function useCreateProvider() {
       const previousProviders = queryClient.getQueryData(queryKeys.providers.lists())
       return { previousProviders }
     },
-    onSuccess: (newProvider, variables) => {
+    onSuccess: (newProvider) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.providers.lists() })
-      
-      const isPending = (newProvider as any)._pending
-      
-      if (isPending) {
-        toast.info('Provider saved offline', `${variables.name} will sync when you're back online.`)
-      } else {
-        toast.success('Provider created', `${newProvider.name} has been added to your providers.`)
+
+      // ONE VOICE (r31, 2026-11-13). The store's toasts are drawn now, and the
+      // one caller (NewVendorSheet) already says a queued create and a refusal
+      // in place, in the house's words. Toasting them too would say each twice.
+      // Only the arrival of a new vendor, which the sheet does not say after
+      // it closes, is toasted.
+      if (!(newProvider as any)._pending) {
+        toast.success('Vendor added', `${newProvider.name} is in your vendors.`)
+        // A vendor the gateway holds is the setup's vendor step; one only
+        // queued for later is not. The rail keeps the setup it read until the
+        // window is next focused, so it is asked again here.
+        queryClient.invalidateQueries({ queryKey: ['onboarding-progress'] })
       }
     },
-    onError: (error: any, _, context) => {
+    onError: (_error: any, _, context) => {
       if (context?.previousProviders) {
         queryClient.setQueryData(queryKeys.providers.lists(), context.previousProviders)
       }
-
-      toast.error('Failed to create provider', error.response?.data?.message || error.message)
+      // Not toasted: the sheet shows the refusal in place (see onSuccess).
     },
   })
 }
@@ -283,49 +288,27 @@ export function useUpdateProvider() {
 }
 
 /**
- * Hook to delete a provider
- * With offline support: queues deletion when offline
+ * Hook to remove a vendor (the /vendors sheet's "Remove vendor", r27).
+ *
+ * ONLINE ONLY. It used to queue every failure, a 403 included, as "Deletion
+ * saved offline", so a refusal read as a removal still to come. A replay
+ * would also show the gateway's sentence to no one. On success that sentence
+ * is the toast body, verbatim (the sheet closes). A refusal is not toasted:
+ * the caller shows it in place (one voice).
  */
 export function useDeleteProvider() {
   const queryClient = useQueryClient()
-  const toast = useNotificationStore()
-  
+
   return useMutation({
-    mutationFn: async (id: string) => {
-      try {
-        return await deleteProvider(id)
-      } catch (error) {
-        // Queue for offline sync
-        await syncManager.queueMutation({
-          type: 'provider.delete',
-          data: { id },
-        })
-        
-        return { deleted: true, _pending: true }
-      }
-    },
-    onMutate: async (id) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.providers.lists() })
-      const previousProviders = queryClient.getQueryData(queryKeys.providers.lists())
-      return { previousProviders, deletedId: id }
-    },
+    mutationFn: (id: string) => deleteProvider(id),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.providers.lists() })
-      
-      const isPending = (result as any)?._pending
-      
-      if (isPending) {
-        toast.info('Deletion saved offline', 'Will sync when you\'re back online.')
-      } else {
-        toast.success('Provider deleted', 'The provider has been removed from your list.')
-      }
-    },
-    onError: (error: any, _, context) => {
-      if (context?.previousProviders) {
-        queryClient.setQueryData(queryKeys.providers.lists(), context.previousProviders)
-      }
-
-      toast.error('Failed to delete provider', error.response?.data?.message || error.message)
+      // Its standing orders were paused: /orders must not show them running.
+      queryClient.invalidateQueries({ queryKey: queryKeys.orders.all })
+      // The house toaster (AppToaster, sonner). `useNotificationStore().success`
+      // only appends to a store list that no component draws, so the sentence
+      // would reach no one (r29 walk, 2026-11-13).
+      houseToast.success('Vendor removed', { description: result.message })
     },
   })
 }

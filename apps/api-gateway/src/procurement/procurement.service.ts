@@ -25,6 +25,10 @@ import { InboundAddressService } from "../common/orchestrator/inbound-address.se
 import { GmailService } from "../communications/gmail.service";
 import type { SendRefusalKind } from "../communications/send-failure";
 import { WebsocketGateway } from "../websocket/websocket.gateway";
+import {
+  assertProviderTakesOrders,
+  VENDOR_REMOVED,
+} from "../common/tenant/assert-provider-takes-orders";
 import { NotificationsService } from "../notifications/notifications.service";
 import { deliveryHasBookedOrder } from "./canonical/delivery-stock.service";
 import {
@@ -33,6 +37,7 @@ import {
   type EnqueueOutcome,
 } from "../inventory/house-item-research";
 import { type DeliveryBooking, verifyNoticeMessage } from "./delivered-notice";
+import { isNoSuchOrder, orderNotFound } from "./order-not-found";
 import {
   closeDeliveryItemToNameBookedElsewhere,
   nameDeliveredItem as nameDeliveredItemAct,
@@ -458,6 +463,12 @@ interface ProcurementOrderRow {
    */
   provider_name?: string | null;
   /**
+   * Whether the order's vendor was removed (r27), read off the same embed as
+   * `provider_name` and by the same key test: absent = this route did not read
+   * the vendor's flags. See `embeddedVendorRemoved`.
+   */
+  vendor_removed?: boolean | null;
+  /**
    * The recurrence rule this order carries, and the occurrence it was minted
    * for (ADR 0125's addendum, 2026-09-05). All six are OPTIONAL and read
    * through the key test, for exactly the reason `provider_name` is: a route
@@ -524,6 +535,23 @@ function embeddedProviderName(embed: unknown): string | null {
   if (!one || typeof one !== "object") return null;
   const name = (one as { name?: unknown }).name;
   return typeof name === "string" && name.trim() !== "" ? name : null;
+}
+
+/**
+ * Whether an order's vendor was removed, off the same `provider:provider_id(…)`
+ * embed as its name (r27). The rule is #1283's: removed when `deleted_at` is
+ * set or `is_active` is false; a NULL `is_active` is live. Every shape
+ * `embeddedProviderName` reads is read here too.
+ *
+ * `null`: the join found no vendor row (the FK is null), or the embed did not
+ * carry the two flags, so nothing is known, which is not "live".
+ */
+export function embeddedVendorRemoved(embed: unknown): boolean | null {
+  const one = Array.isArray(embed) ? (embed[0] ?? null) : embed;
+  if (!one || typeof one !== "object") return null;
+  const v = one as { deleted_at?: unknown; is_active?: unknown };
+  if (!("deleted_at" in v) && !("is_active" in v)) return null;
+  return v.deleted_at != null || v.is_active === false;
 }
 
 /**
@@ -1006,14 +1034,31 @@ export class ProcurementService {
     // now lives in `common/tenant/assert-provider-belongs-to-restaurant.ts`
     // with the same query, logs and answers, so the recurring schedule routes
     // run the same one (ADR 0249).
-    await assertProviderBelongsToRestaurant(
-      this.databaseService.supabase,
-      restaurantId,
-      dto.providerId,
-      "createOrder",
-      "no order was placed",
-      this.logger,
-    );
+    //
+    // A REMOVED VENDOR TAKES NO NEW ORDER (QA round 3b, H3): a vendor the
+    // house removed on /vendors is refused in words, not written and mailed.
+    // A retroactive order (`alreadyFulfilled`) is the record of a purchase the
+    // invoice says already happened, so it only needs the vendor to be this
+    // house's: refusing it would leave a real delivery with no order to match.
+    if (fulfilled) {
+      await assertProviderBelongsToRestaurant(
+        this.databaseService.supabase,
+        restaurantId,
+        dto.providerId,
+        "createOrder",
+        "no order was placed",
+        this.logger,
+      );
+    } else {
+      await assertProviderTakesOrders(
+        this.databaseService.supabase,
+        restaurantId,
+        dto.providerId,
+        "createOrder",
+        "no order was placed",
+        this.logger,
+      );
+    }
 
     // Guard: restaurant must have at least one active provider before placing orders
     const { count: providerCount, error: countError } =
@@ -3260,7 +3305,7 @@ export class ProcurementService {
     let supabaseQuery = this.databaseService.supabase
       .from("procurement_orders")
       .select(
-        "*, inventory:inventory_id(wine_name), provider:provider_id(name), procurement_order_items(price_uom, price_pack_size, allowance, deposit, freight)",
+        "*, inventory:inventory_id(wine_name), provider:provider_id(name, deleted_at, is_active), procurement_order_items(price_uom, price_pack_size, allowance, deposit, freight)",
         { count: "exact" },
       )
       .eq("restaurant_id", restaurantId);
@@ -3314,6 +3359,7 @@ export class ProcurementService {
         // that succeeded, so a missing name is the vendor's absence and not
         // this query's silence.
         provider_name: embeddedProviderName(row.provider),
+        vendor_removed: embeddedVendorRemoved(row.provider),
       };
       // `read: true` unconditionally, because the embed above is part of the
       // same statement: if it had failed, `error` was thrown four lines up and
@@ -3359,13 +3405,15 @@ export class ProcurementService {
     const { data, error } = await this.databaseService.supabase
       .from("procurement_orders")
       .select(
-        "*, inventory:inventory_id(wine_name), provider:provider_id(name)",
+        "*, inventory:inventory_id(wine_name), provider:provider_id(name, deleted_at, is_active)",
       )
       .eq("restaurant_id", restaurantId)
       .eq("id", orderId)
       .single();
 
     if (error) {
+      // No such order in this house is a 404, not a server fault (QA 3b B2).
+      if (isNoSuchOrder(error)) throw orderNotFound();
       this.logger.error("Failed to fetch procurement order", {
         restaurantId,
         orderId,
@@ -3380,6 +3428,7 @@ export class ProcurementService {
       wine_name:
         row.inventory?.wine_name || (row.inventory as any)?.wine?.name || null,
       provider_name: embeddedProviderName(row.provider),
+        vendor_removed: embeddedVendorRemoved(row.provider),
     };
 
     // The route the door, the phone and the desk read: it states what the
@@ -3428,6 +3477,11 @@ export class ProcurementService {
       .maybeSingle();
 
     if (error) {
+      // An id that is not a uuid cannot name an order (22P02): the same 404
+      // as an id that names none, not a failed read.
+      if (isNoSuchOrder(error)) {
+        throw orderNotFound("there was nothing to change");
+      }
       throw new InternalServerErrorException(
         `This order's current state could not be read (${error.message}), so ` +
           `whether it may change was not decided and nothing was changed.`,
@@ -3576,6 +3630,9 @@ export class ProcurementService {
       .single();
 
     if (error) {
+      // The UPDATE is filtered by this house and the id only, so no row back
+      // means there is no such order here: a 404, and nothing was written.
+      if (isNoSuchOrder(error)) throw orderNotFound("nothing was changed");
       this.logger.error("Failed to update procurement order", {
         restaurantId,
         orderId,
@@ -4507,7 +4564,7 @@ export class ProcurementService {
       await this.databaseService.supabase
         .from("procurement_orders")
         .select(
-          "id, total_cost, provider_id, inventory_id, final_price, status",
+          "id, total_cost, provider_id, inventory_id, final_price, status, vendor:providers!left(deleted_at, is_active)",
         )
         .eq("restaurant_id", restaurantId)
         .eq("id", orderId)
@@ -4522,6 +4579,25 @@ export class ProcurementService {
       throw new NotFoundException(
         "No order with that id belongs to this restaurant, so there was nothing to approve.",
       );
+    }
+
+    // A removed vendor takes no new order (#1283), and approving is what
+    // sends one out. An order raised before the vendor was removed stays on
+    // /orders, but it is not approved now: 422 `vendor_removed`, in words.
+    // Read in the same query (the embed), by the rule #1283 uses: either
+    // column marks the vendor removed, and a NULL `is_active` is live.
+    // Many-to-one, so PostgREST answers one object; the generated types
+    // say a list, so either shape is read.
+    type Flags = { deleted_at: string | null; is_active: boolean | null };
+    const embed = (orderRow as unknown as { vendor?: Flags | Flags[] | null }).vendor;
+    const vendor = Array.isArray(embed) ? embed[0] : embed;
+    if (vendor && (vendor.deleted_at != null || vendor.is_active === false)) {
+      throw new UnprocessableEntityException({
+        reason: VENDOR_REMOVED,
+        message:
+          "This order's vendor was removed from your vendors, so the order was not approved. " +
+          "It stays on Orders; place it with another vendor instead.",
+      });
     }
 
     const readout = await this.approvalThresholds.read(restaurantId);
@@ -5462,12 +5538,23 @@ export class ProcurementService {
         // allowed.
         let masterWineId: string | null = null;
         let itemName: string | null = null;
+        // KEPT BY VOLUME OR WEIGHT: BOOK NOTHING, DO NOT CONVERT (r29 walk,
+        // 2026-11-13; the same call as the order's door, #1367). An order's
+        // quantity is a count of packs; for a good kept in ml or g it says
+        // nothing about how much is in them (one box can be one 5 l tin or four
+        // 1.25 l tins). Booking `receivedBottles` here put "1" into a good kept
+        // in ml, i.e. 1 ml. The arrival itself is true, so the order stays
+        // DELIVERED (like an order that names no item, founder 2026-09-22:
+        // "Deliver, flag"), nothing moves, and the notice says where it is
+        // counted. Not a refusal: nothing failed, and putting the order back
+        // would deny an arrival that happened.
+        let keptByMeasure: string | null = null;
         try {
           const { data: item, error: itemError } =
             await this.databaseService.supabase
               .from("restaurant_inventory")
               .select(
-                "master_wine_id, wine_name, display_name, shadow_stock, in_transit_quantity",
+                "master_wine_id, wine_name, display_name, shadow_stock, in_transit_quantity, uom",
               )
               .eq("restaurant_id", restaurantId)
               .eq("id", inventoryId)
@@ -5479,6 +5566,15 @@ export class ProcurementService {
           } else if (!item) {
             bookingRefused = true;
             stockNotMoved = "the order's item is not an item of this house";
+          } else if (measureOfUom((item as Record<string, any>).uom)) {
+            const measure = measureOfUom((item as Record<string, any>).uom)!;
+            keptByMeasure =
+              `this good is kept in ${measure.uom}, by ${measure.by}, and an order counts ` +
+              `packs, not how much is in them; count it on its paper's door, where it goes ` +
+              `on the shelf by ${measure.by}`;
+            this.logger.log(
+              `markDelivered: order ${orderId} did not book: item ${inventoryId} is kept in ${measure.uom}`,
+            );
           } else {
             const itemRow = item as Record<string, any>;
             masterWineId = itemRow.master_wine_id ?? null;
@@ -5598,6 +5694,10 @@ export class ProcurementService {
           );
           // Unused: the refusal below throws before the notice is written.
           booking = { kind: "nothing", why: stockNotMoved ?? "the booking was refused" };
+        } else if (keptByMeasure) {
+          // Delivered, nothing on the shelf, no `order_delivered` event (it
+          // records a quantity that moved) and no research ask.
+          booking = { kind: "nothing", why: keptByMeasure };
         } else {
           booking = { kind: "booked", bottles: receivedBottles };
 
@@ -7610,7 +7710,7 @@ export class ProcurementService {
     const { data, error } = await this.databaseService.supabase
       .from("procurement_orders")
       .select(
-        "*, inventory:inventory_id(wine_name, stock_live, threshold_min), provider:provider_id(name)",
+        "*, inventory:inventory_id(wine_name, stock_live, threshold_min), provider:provider_id(name, deleted_at, is_active)",
       )
       .eq("restaurant_id", restaurantId)
       .in("status", [
@@ -7641,6 +7741,7 @@ export class ProcurementService {
       wine_name:
         row.inventory?.wine_name || (row.inventory as any)?.wine?.name || null,
       provider_name: embeddedProviderName(row.provider),
+        vendor_removed: embeddedVendorRemoved(row.provider),
     };
     return this.mapOrderRow(orderRow);
   }
@@ -7717,6 +7818,10 @@ export class ProcurementService {
       // row rather than on a reading argument.
       providerName:
         "provider_name" in row ? (row.provider_name ?? null) : undefined,
+      // r27: the vendor was removed. Key test as for `providerName`: absent
+      // means this route did not read the vendor's flags.
+      vendorRemoved:
+        "vendor_removed" in row ? (row.vendor_removed ?? null) : undefined,
       // What the stock ledger booked for this order (ADR 0192), or undefined
       // on a route that did not read it. `readable:false` travels as itself.
       received,
@@ -8901,7 +9006,7 @@ export class ProcurementService {
           await this.databaseService.supabase
             .from("procurement_orders")
             .select(
-              "id, status, ai_autonomy_paused, providers!left(contact_email, name, contact_first_name, primary_contact), restaurant_inventory:inventory_id(wine_name)",
+              "id, status, ai_autonomy_paused, providers!left(contact_email, name, contact_first_name, primary_contact, deleted_at, is_active), restaurant_inventory:inventory_id(wine_name)",
             )
             .eq("id", row.order_id)
             .eq("restaurant_id", row.restaurant_id)
@@ -8936,6 +9041,15 @@ export class ProcurementService {
             `Auto-send discarded for ${row.id}: order ${row.order_id} is ${orderState}. ` +
               `Nothing was sent to the vendor.`,
           );
+          continue;
+        }
+
+        // The vendor was removed after this reply was staged: nothing goes to
+        // them on its own. Held as a draft, so a person decides whether to
+        // write to them about an order already placed.
+        const vendor = (order as any)?.providers;
+        if (vendor && (vendor.deleted_at != null || vendor.is_active === false)) {
+          await this.revertScheduledToDraft(row.id, "vendor removed");
           continue;
         }
 
@@ -10937,4 +11051,18 @@ export class ProcurementService {
     }
     return out;
   }
+}
+
+/**
+ * Whether a good is kept by volume (`ml`, `l`) or by weight (`kg`, `g`, `mg`),
+ * from `restaurant_inventory.uom` (ADR 0070). Null for a count (bottle, case,
+ * glass…) or no unit recorded, which `markDelivered` books as before. The same
+ * classes as the order's door (`receiving.service.ts` `itemMeasure`, #1367).
+ */
+export function measureOfUom(
+  uom: unknown,
+): { uom: string; by: "volume" | "weight" } | null {
+  if (uom === "ml" || uom === "l") return { uom, by: "volume" };
+  if (uom === "kg" || uom === "g" || uom === "mg") return { uom, by: "weight" };
+  return null;
 }
