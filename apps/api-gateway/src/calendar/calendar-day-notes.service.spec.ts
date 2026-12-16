@@ -60,10 +60,21 @@ function makeService(opts: {
             filters.push(["lte", col, val]);
             return builder;
           },
-          order: async () => {
+          // listForDay awaits `.order()`; listForRange reads whole (ADR
+          // 0292), so its `.order("id")` is followed by `.limit()`.
+          order: () => {
             opts.captureList?.(restaurantId, businessDate);
             opts.captureFilters?.(filters);
-            return opts.listAnswer ?? ok([]);
+            const answer = opts.listAnswer ?? ok([]);
+            const page = {
+              gt: () => page,
+              limit: async () => ({
+                ...answer,
+                count: Array.isArray(answer.data) ? answer.data.length : null,
+              }),
+              then: (resolve: (a: Answer) => unknown) => resolve(answer),
+            };
+            return page;
           },
         };
         return builder;
@@ -229,7 +240,7 @@ describe("CalendarDayNotesService.listForRange", () => {
     const svc = makeService({ listAnswer: failed });
     await expect(
       svc.listForRange("r-1", "2026-09-01", "2026-09-30"),
-    ).rejects.toMatchObject({ message: "connection reset" });
+    ).rejects.toThrow(/connection reset/);
   });
 
   it.each<[string, string, string]>([
