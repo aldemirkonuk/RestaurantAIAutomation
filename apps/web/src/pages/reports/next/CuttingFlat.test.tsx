@@ -450,8 +450,8 @@ describe('full screen steps through the sheet (r108 g1)', () => {
       fireEvent.keyDown(el, { key: 'ArrowRight' });
       expect(where()).toBe('/reports?flat=week');
     }
-    const select = within(dialog).queryByRole('combobox');
-    if (select) {
+    // Draw as, and Lay beside (r113 g5).
+    for (const select of within(dialog).queryAllByRole('combobox')) {
       fireEvent.keyDown(select, { key: 'ArrowRight' });
       expect(where()).toBe('/reports?flat=week');
     }

@@ -217,6 +217,17 @@ is what it still cannot do, and why.
   nothing fills (OD-81). The button is off, with the reason.
 - **Show two cuttings of the same register.** Deliberate: a duplicate is not a
   comparison, and the two would issue the same request twice.
+- ~~**Read two cuttings side by side.**~~ Built r113 g5 (2026-12-07; Grafana
+  Explore's split view): full screen's "Lay beside" select puts another cutting
+  on the sheet in a second pane (`&beside=<id>`, carried by Copy link). The
+  pane is filled by that cutting's own card through a portal, so it reads the
+  same register with no second request, and a withheld cutting says there what
+  it says on the card. Two columns at 1024 px and wider and on a landscape
+  phone, otherwise two stacked halves; D applies to both. Previous and Next
+  move the main cutting, and stepping onto the cutting beside it drops the
+  pane. A link naming a cutting not on the sheet is dropped in place and said
+  in the polite line. The two are never one chart: they differ in units and
+  windows (`rp-combo.ts` rule 1). `apps/web/src/pages/reports/next/rp-beside.ts`.
 
 ### Added 2026-09-04 — the book of scenarios (ADR 0120)
 

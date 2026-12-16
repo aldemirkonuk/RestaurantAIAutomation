@@ -1068,6 +1068,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
             onRemove={() => {}}
             onDays={setTillDays}
             flatOnly
+            flatOrder={flatOrder}
           />
         )}
 

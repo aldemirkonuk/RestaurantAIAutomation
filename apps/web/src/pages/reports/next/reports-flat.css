@@ -361,3 +361,49 @@
   width: 100%;
   min-height: 44px;
 }
+
+/* "Lay beside" (CuttingFlat.tsx, r113 g5; `&beside=<id>`): a second cutting's own body in a pane of its
+   own. Without one the wrapper is `display: contents`, so the page lays out exactly as before and the main
+   drawing never remounts. With one: two columns at 1024 px and wider and on a landscape phone (500 px tall
+   or less), otherwise two stacked halves, each scrolling on its own. Each pane keeps its own axes: two
+   registers are never one chart. The pane appears at once and nothing animates (MOTIONS.md). D hides the
+   figures and working in both, because the `.rp-flat__slot ~ *` rule reaches into the pane. */
+.rp-flat__pair {
+  display: contents;
+}
+.rp-flat[data-beside] .rp-flat__pair {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.rp-flat__beside {
+  border-top: 1px solid var(--paper-2);
+}
+.rp-flat__beside-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* Two stacked halves: each slot is half what one pane would take. Two columns keep the one-pane sizes. */
+@media (max-width: 1023px) and (min-height: 501px) {
+  .rp-flat[data-beside] {
+    --rp-flat-slot: clamp(140px, 26dvh, 320px);
+  }
+  .rp-flat[data-beside][data-only='drawing'] {
+    --rp-flat-slot: max(140px, calc((100dvh - var(--rp-flat-head) - 140px) / 2));
+  }
+}
+@media (min-width: 1024px), (orientation: landscape) and (max-height: 500px) {
+  .rp-flat[data-beside] .rp-flat__pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .rp-flat__beside {
+    border-top: 0;
+    border-left: 1px solid var(--paper-2);
+    padding-left: 12px;
+  }
+}
