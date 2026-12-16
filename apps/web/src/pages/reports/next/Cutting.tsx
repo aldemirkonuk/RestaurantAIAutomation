@@ -729,8 +729,9 @@ function CuttingBody({
   // A withheld till draws nothing, so it offers no grain either.
   // The running total is always by day (r114 g3): a grain pill beside it would change nothing.
   const grainOn = compareHeld || drawn === 'running' ? undefined : onGrain;
-  // The heat map, the running total and the bridge read every weekday, so they carry no weekday chips.
-  const weekdaysOn = compareHeld || drawn === 'running' || drawn === 'heatmap' || drawn === 'bridge' ? undefined : onWeekdays;
+  // The running total and the bridge sum every weekday, so they carry no weekday chips. The heat map keeps
+  // the picked rows, so it keeps the chips: a filter is undone where it is seen.
+  const weekdaysOn = compareHeld || drawn === 'running' || drawn === 'bridge' ? undefined : onWeekdays;
   const body = bodyFor(drawn);
 
   const held = arrange.picked === id;

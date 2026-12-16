@@ -7,15 +7,12 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { till, daysBetween, type TillWindow } from './rp-registers-trade';
-import { TillWindowPicker } from './Cutting';
+import Cutting, { TillWindowPicker } from './Cutting';
 import { flatShareUrl } from './CuttingFlat';
 import { cannotDraw } from './rp-strip';
 import { weekdayIndex } from './rp-format';
-
-vi.mock('react-router-dom', async () => ({
-  ...(await vi.importActual<typeof import('react-router-dom')>('react-router-dom')),
-}));
 
 // 90 house days to Fri 2026-11-27.
 const span = daysBetween('2026-08-30', '2026-11-27');
@@ -43,7 +40,7 @@ describe('the till draws only the picked weekdays', () => {
     expect(data).toHaveLength(25);
     const kept = span.filter((d) => FRI_SAT.includes(weekdayIndex(d)));
     expect(data.map((d) => d.value)).toEqual(kept.map((d) => 100 + span.indexOf(d)));
-    expect(view.notes[0]).toMatch(/^Fridays and Saturdays: 25 of 90 days drawn, \$[\d,.]+ taken on them\.$/);
+    expect(view.notes[0]).toMatch(/^Fridays and Saturdays: 25 of 90 days drawn, \$[\d,.]+ taken on them\. The figures above cover every day\.$/);
   });
 
   it('[REVERT-FAILS] the caption figure sums exactly the drawn days', () => {
@@ -134,6 +131,37 @@ describe('the weekday chips in the till controls', () => {
     expect(screen.queryByRole('group', { name: 'Only these weekdays' })).toBeNull();
     rerender(<TillWindowPicker days={7} onChange={() => {}} onWeekdays={() => {}} />);
     expect(screen.queryByRole('group', { name: 'Only these weekdays' })).toBeNull();
+  });
+
+  it('[REVERT-FAILS] the card keeps its chips on the filtered heat map, so the filter is undone where it is seen; the running total has none', () => {
+    const card = (graph: 'heatmap' | 'running', weekdays: number[] | null) => (
+      <MemoryRouter>
+        <Cutting
+          id="till"
+          graph={graph}
+          register={{ data: read(raw()), loading: false, failure: null, refetch: () => {} } as never}
+          ctx={{ days: 90, currency: 'USD', grain: 'day', weekdays }}
+          arranging={false}
+          swapOptions={[]}
+          arrange={{ picked: null } as never}
+          onGraph={() => {}}
+          onSwap={() => {}}
+          onRemove={() => {}}
+          onDays={() => {}}
+          onGrain={() => {}}
+          onWeekdays={() => {}}
+        />
+      </MemoryRouter>
+    );
+    const chips = () => screen.queryByRole('group', { name: 'Only these weekdays' });
+    const { rerender } = render(card('heatmap', [4]));
+    expect(chips()).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Fri' })).toHaveAttribute('aria-pressed', 'true');
+    rerender(card('running', null));
+    expect(chips()).toBeNull();
+    // A stored running total under a filtering link falls back to a drawing that carries the chips.
+    rerender(card('running', [4]));
+    expect(chips()).not.toBeNull();
   });
 
   it('[REVERT-FAILS] the shared link carries wd', () => {

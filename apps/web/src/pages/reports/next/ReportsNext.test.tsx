@@ -3555,3 +3555,33 @@ describe('the till grain is kept in the page link (r109 g3)', () => {
     expect(saveSheet).not.toHaveBeenCalled();
   });
 });
+
+/* ── r115 g1: the till's picked weekdays are kept in the page link ── */
+describe('the till weekdays are kept in the page link (r115 g1)', () => {
+  beforeEach(() => {
+    hook.current = base();
+    saveSheet.mockClear();
+  });
+  const chip = (name: string) =>
+    within(
+      within(screen.getByRole('region', { name: 'Through the till' })).getByRole('group', { name: 'Only these weekdays' }),
+    ).getByRole('button', { name });
+
+  it('[REVERT-FAILS] a pick writes wd in week order, unpicking the last drops it, and the sheet is never saved', () => {
+    paint('/reports?keep=1');
+    fireEvent.click(chip('Sat'));
+    fireEvent.click(chip('Fri'));
+    expect(new URLSearchParams(screen.getByTestId('link').textContent!).get('wd')).toBe('fri,sat');
+    expect(chip('Sat')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(chip('Fri'));
+    fireEvent.click(chip('Sat'));
+    expect(screen.getByTestId('link').textContent).toBe('?keep=1');
+    expect(saveSheet).not.toHaveBeenCalled();
+  });
+
+  it('[REVERT-FAILS] a link opens filtered, and only the till is', () => {
+    paint('/reports?wd=tue');
+    expect(chip('Tue')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByText(/^Tuesdays: \d+ of 30 days drawn/)).toHaveLength(1);
+  });
+});
