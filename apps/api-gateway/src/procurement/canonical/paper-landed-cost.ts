@@ -40,6 +40,7 @@ import {
   LandedCostHeader,
   LandedCostLineInput,
   LandedCostResult,
+  PrintedTaxBasis,
   unitNoun,
   landedCost,
 } from "../landed-cost";
@@ -130,6 +131,8 @@ export interface PaperLineRow {
   in_item_unit?: boolean;
   /** r110: credited price claims on this line, in its printed terms. */
   credit?: number | null;
+  /** r115: what the memo behind `credit` proves about its tax; absent when none was read. */
+  credit_tax_basis?: PrintedTaxBasis | null;
   /** r112: the line of one good of a split mixed case; never the one-line pairing. */
   part_no?: number | null;
 }
@@ -371,6 +374,7 @@ function feed(line: PaperLine, kind: LineKind | null, key: string | null): Fed {
     allowance: num(r.allowance),
     deposit: num(r.deposit),
     credit: num(r.credit),
+    ...(r.credit_tax_basis === undefined ? {} : { credit_tax_basis: r.credit_tax_basis }),
     price_tax_basis: null,
     vat_rate_percent: null,
     item_key: key,
