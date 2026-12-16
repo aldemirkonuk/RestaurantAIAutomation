@@ -53,7 +53,7 @@ vi.mock('../../../services/api/pricing', async (orig) => ({
 }));
 vi.mock('./useHouseMoney', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  useHouseMoney: () => (n: number | null | undefined) => (n == null ? '—' : `$${n.toFixed(2)}`),
+  useHouseMoney: () => (n: number | null | undefined) => (n == null ? '—' : `€${n.toFixed(2)}`),
 }));
 vi.mock('./useCellarNextData', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),

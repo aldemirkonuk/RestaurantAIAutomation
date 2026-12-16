@@ -7540,9 +7540,9 @@ export class ProcurementService {
       const wave = rows.slice(i, i + PENDING_FACTS_CONCURRENCY);
       factsByRow.push(
         ...(await Promise.all(
-          wave.map((row) =>
+          wave.map(async (row) =>
             anyRuleOn
-              ? this.orderUnderTest(restaurantId, row.id, row)
+              ? await this.orderUnderTest(restaurantId, row.id, row)
               : { test: NO_RULE_FACTS, priceUnread: false },
           ),
         )),

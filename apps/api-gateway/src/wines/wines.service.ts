@@ -93,6 +93,9 @@ const LIBRARY_READ_FAILED =
  * undefined for it either way), and naming a missing column would fail the read.
  * Add a column here when `mapWine` starts reading it.
  */
+// `provisional_for_restaurant_id` (ADR 0130): whose own wine a generic name
+// is, so mapWine can say houseOwn. No comments inside the array: the read
+// guard resolves it only while every element is a plain literal.
 export const WINE_LIST_COLUMNS = [
   "id",
   "name",
@@ -124,7 +127,6 @@ export const WINE_LIST_COLUMNS = [
   "glass_type",
   "decanting_recommended",
   "aging_potential_years",
-  // ADR 0130: whose own wine a generic name is, so mapWine can say houseOwn.
   "provisional_for_restaurant_id",
 ].join(",");
 
