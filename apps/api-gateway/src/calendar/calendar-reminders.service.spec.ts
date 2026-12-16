@@ -354,7 +354,7 @@ describe("CalendarRemindersService — it sends once, and only once", () => {
 
 /**
  * What the re-arm trigger does to a row when its instant moves
- * (20270901100000_a_moved_entry_is_reminded_again.sql). The trigger itself is
+ * (20291219100000_a_moved_entry_is_reminded_again.sql). The trigger itself is
  * SQL and is exercised against Postgres; here the fake applies its effect.
  */
 function moveTo(row: Row, day: string): void {

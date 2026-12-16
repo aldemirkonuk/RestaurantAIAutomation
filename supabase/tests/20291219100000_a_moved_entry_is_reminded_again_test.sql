@@ -1,10 +1,10 @@
 -- QA round 4 B4: a calendar entry that moves is reminded again. Migration
--- 20270901100000.
+-- 20291219100000.
 --
 -- Self-asserting: every block raises on a failure, so `psql -v
 -- ON_ERROR_STOP=1 -f` or the PGlite harness stops at the first one. Run it on
 -- a database built from supabase/migrations. It must FAIL on a build without
--- 20270901100000 (the moved entry keeps reminder_sent = true, and the second
+-- 20291219100000 (the moved entry keeps reminder_sent = true, and the second
 -- claim for the same entry and person is a duplicate) and PASS with it. One
 -- transaction, rolled back: it leaves nothing behind.
 

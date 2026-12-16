@@ -372,7 +372,7 @@ export class CalendarRemindersService {
         // One reminder per entry, per person, per instant: an entry that moves
         // is a new instant and claims afresh, while the old instant's row
         // still blocks a second send of it (QA round 4 B4,
-        // 20270901100000_a_moved_entry_is_reminded_again.sql).
+        // 20291219100000_a_moved_entry_is_reminded_again.sql).
         onConflict: "calendar_event_id,user_id,due_at",
         ignoreDuplicates: true,
       })
