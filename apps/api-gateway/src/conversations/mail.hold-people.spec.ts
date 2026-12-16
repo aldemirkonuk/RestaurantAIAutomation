@@ -22,6 +22,8 @@ const DENIZ = "aaaaaaaa-0000-4000-8000-000000000002";
 const CEM = "aaaaaaaa-0000-4000-8000-000000000003"; // staff
 const GONE = "aaaaaaaa-0000-4000-8000-000000000004"; // a manager whose access was ended
 const THEIRS = "aaaaaaaa-0000-4000-8000-000000000005"; // a manager of another house
+const LAPSED = "aaaaaaaa-0000-4000-8000-000000000006"; // active, but valid_until has passed
+const NOT_YET = "aaaaaaaa-0000-4000-8000-000000000007"; // active, but valid_from is ahead
 
 type Row = Record<string, any>;
 const tables: Record<string, Row[]> = {
@@ -31,6 +33,8 @@ const tables: Record<string, Row[]> = {
     { user_id: CEM, restaurant_id: HOUSE, role: "staff", is_active: true },
     { user_id: GONE, restaurant_id: HOUSE, role: "manager", is_active: false },
     { user_id: THEIRS, restaurant_id: OTHER, role: "manager", is_active: true },
+    { user_id: LAPSED, restaurant_id: HOUSE, role: "manager", is_active: true, valid_until: "2020-01-01T00:00:00Z" },
+    { user_id: NOT_YET, restaurant_id: HOUSE, role: "manager", is_active: true, valid_from: "2999-01-01T00:00:00Z" },
   ],
   users: [
     { user_id: AYSE, name: "Ayşe", role: "manager", restaurant_id: HOUSE },
@@ -38,6 +42,8 @@ const tables: Record<string, Row[]> = {
     { user_id: CEM, name: "Cem", role: "staff", restaurant_id: HOUSE },
     { user_id: GONE, name: "Gökhan", role: "manager", restaurant_id: HOUSE },
     { user_id: THEIRS, name: "Tarık", role: "manager", restaurant_id: OTHER },
+    { user_id: LAPSED, name: "Lale", role: "manager", restaurant_id: HOUSE },
+    { user_id: NOT_YET, name: "Nil", role: "manager", restaurant_id: HOUSE },
   ],
 };
 const from = (t: string) => {
@@ -60,6 +66,13 @@ describe("GET /mail/thread/hold/people (r112 mail-fix)", () => {
       { userId: AYSE, name: "Ayşe" },
       { userId: DENIZ, name: "Deniz" },
     ]);
+  });
+
+  it("a manager whose access window has ended, or not begun, is not offered, and the legacy roster does not bring them back", async () => {
+    const ids = (await holders().people(HOUSE, AYSE, "manager")).map((p) => p.userId);
+    expect(ids).not.toContain(LAPSED);
+    expect(ids).not.toContain(NOT_YET);
+    expect(ids).toEqual([AYSE, DENIZ]);
   });
 
   it("staff are refused (403), and a session with no person too", async () => {
