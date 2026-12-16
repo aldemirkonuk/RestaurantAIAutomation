@@ -487,6 +487,29 @@ export class ScanParserService {
   }
 
   /**
+   * Only pages `range.first`..`range.last` of a kept PDF, read as one file
+   * (r114 menu, DD-r113-26: a draft reads its missed pages again). The pages
+   * are copied into a new PDF so the reader is sent those pages alone; pages
+   * and warnings come back on the COPY's numbering (the caller moves them
+   * onto the whole file). Not a PDF, or a range outside the file: `null`.
+   */
+  async parsePagesWithWarnings(
+    pdfBase64: string,
+    range: PageRange,
+    restaurantId?: string,
+  ): Promise<{ items: WineExtractItem[]; warnings: MenuReadWarning[] } | null> {
+    if (this.detectMediaType(pdfBase64) !== "application/pdf") return null;
+    const { PDFDocument } = await import("pdf-lib");
+    const doc = await PDFDocument.load(Buffer.from(pdfBase64, "base64"), { ignoreEncryption: true });
+    if (range.first < 1 || range.last < range.first || range.last > doc.getPageCount()) return null;
+    const out = await PDFDocument.create();
+    const at = Array.from({ length: range.last - range.first + 1 }, (_, i) => range.first - 1 + i);
+    for (const page of await out.copyPages(doc, at)) out.addPage(page);
+    const copy = Buffer.from(await out.save()).toString("base64");
+    return this.parseWithWarnings(copy, restaurantId);
+  }
+
+  /**
    * A web page's visible text, read as a menu (DD-r108-66, POST
    * /menus/import-url). One plain-text document block in place of the photo
    * or PDF block, with the same prompt and reply shape. Text cannot be split
