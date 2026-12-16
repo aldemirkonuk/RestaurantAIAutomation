@@ -108,7 +108,7 @@ describe('on the page', () => {
 
 describe('where the bar sits (r113-6)', () => {
   const css = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const rule = (sel: string) => css.match(new RegExp(`${sel.replace(/[.[\]']/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  const rule = (sel: string) => css.match(new RegExp(`${sel.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
 
   it('[REVERT-FAILS] the bar is a strip under the figure, never a backdrop the number runs over', () => {
     const bar = rule('.rp-cell-bar');
