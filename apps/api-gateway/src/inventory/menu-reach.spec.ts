@@ -22,7 +22,10 @@ const menuRows = [
   { id: "m-other", menu_id: "menu-1", name: "Water", category: "Soft", bottle_price: null, by_glass_price: 2, line_no: 5 },
 ];
 
-function harness(over: Partial<Record<string, Ans>> & { owners?: Partial<Awaited<ReturnType<DishesService["ownersOfItem"]>>> } = {}) {
+type Owners = Awaited<ReturnType<DishesService["ownersOfItem"]>>;
+
+function harness(over: { owners?: Partial<Owners>; [table: string]: Ans | Partial<Owners> | undefined } = {}) {
+  const { owners: ownersOver, ...tables } = over;
   const calls: Array<{ table: string; eq: Array<[string, unknown]>; in?: unknown; select?: string }> = [];
   const answers: Record<string, Ans> = {
     restaurant_inventory: { data: { id: GIN, kind: "spirit", display_name: "Hendrick's Gin", master_wine_id: null }, error: null },
@@ -30,7 +33,7 @@ function harness(over: Partial<Record<string, Ans>> & { owners?: Partial<Awaited
     "menu_items:lines": { data: menuRows, error: null },
     "menu_items:linked": { data: [{ id: "m-gin" }, { id: "m-old-menu" }], error: null },
     "menu_items:sold": { data: [{ id: "m-negroni", sold_out_until: "2026-12-08T02:00:00Z" }, { id: "m-gin", sold_out_until: "2026-12-06T02:00:00Z" }], error: null },
-    ...over,
+    ...(tables as Record<string, Ans>),
   };
   const client = {
     from: (table: string) => {
@@ -66,7 +69,7 @@ function harness(over: Partial<Record<string, Ans>> & { owners?: Partial<Awaited
         owners: [{ kind: "cocktail", id: "c-spritz", name: "Garden Spritz" }],
       },
     ],
-    ...over.owners,
+    ...ownersOver,
   };
   const dishes = { ownersOfItem: jest.fn(async () => owners) } as unknown as DishesService;
   const svc = new MenuReachService({ supabase: client } as unknown as DatabaseService, dishes);

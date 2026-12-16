@@ -176,7 +176,7 @@ describe("POST used-in/link (r109 g2)", () => {
         throw new ForbiddenException("Only an owner or a manager can link a menu line to a good.");
       }),
     };
-    const ctrl = new ItemDetailController({ link } as any, {} as any, {} as any, organizations as any, {} as any);
+    const ctrl = new ItemDetailController({ link } as any, {} as any, {} as any, organizations as any, {} as any, {} as any);
     expect(await status(ctrl.linkUsedIn(H, I, { menuItemId: "l-1" }, { userId: "u-staff" }))).toBe(403);
     expect(organizations.assertCanManageRestaurant).toHaveBeenCalledWith("u-staff", H, expect.any(String));
     expect(link).not.toHaveBeenCalled();
@@ -185,7 +185,7 @@ describe("POST used-in/link (r109 g2)", () => {
   it("a manager links through the service", async () => {
     const link = jest.fn(async () => ({ ok: true }));
     const organizations = { assertCanManageRestaurant: jest.fn(async () => undefined) };
-    const ctrl = new ItemDetailController({ link } as any, {} as any, {} as any, organizations as any, {} as any);
+    const ctrl = new ItemDetailController({ link } as any, {} as any, {} as any, organizations as any, {} as any, {} as any);
     await ctrl.linkUsedIn(H, I, { menuItemId: "l-1" }, { userId: "u-mgr" });
     expect(link).toHaveBeenCalledWith(H, I, "l-1");
   });
