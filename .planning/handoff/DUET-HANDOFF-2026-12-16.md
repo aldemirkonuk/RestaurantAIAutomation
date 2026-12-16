@@ -5,8 +5,9 @@ Replaces the earlier versions of this note. Counts are from 2026-12-16, 07:00Z.
 ## Where things stand
 
 - `main` is what runs in production. Vercel and Railway deploy on every push to it.
-- Live today: batch #3316 (56 pull requests), then the batch that carries this
-  note: #3311, #3317, #3279, a credit note fix and a test fix.
+- Live today: batch #3316 (56 pull requests), then batch #3319: #3311, #3317,
+  #3279, a credit note fix and a test fix. The deploy check found the website and
+  the gateway both on `b58b37784`.
 - 984 pull requests are open, 899 of them drafts; 274 are based on `main`, the
   rest are stacked. About 726 of the older ones were not compared for duplicates.
 - Round r115 is paused, not finished. No further round was started.
@@ -48,6 +49,13 @@ turns into 150 ml; compare it with #3317 before merging.
   with no volume. Sizes the old panel invented and saved cannot be told from real ones.
 - After a glass size is saved, the till panel says "Glass: size not set" until the
   waiting sales are processed. The size itself is saved.
+- Purchases by category can count the deposit the wrong way on three rare credit
+  note shapes: a lone minus on the subtotal or tax, no printed total, and a
+  restocking fee stored as plus with no subtotal or tax. The grand total stays
+  right. Fix in `asCredited`: turn the header only when that explains the total
+  exactly, otherwise go by the sign of the lines.
+- Setting a glass size through the API drops the button's drink link
+  (`cocktail_id`).
 - `/settings` (vendor terms table) and `/calendar` scroll sideways a little at 375 px.
 - The dependency alerts on `main` have not been assessed. Start with the critical ones.
 
@@ -74,7 +82,14 @@ files from it, do not merge it.
 - The migration in #3103 has not been run anywhere.
 - Reports at 375 px, days of cover with a real number, a drink card with a till
   button, desktop notices with permission granted.
-- gzip on the live site. The nightly production check with its new gateway job.
+- gzip on the live site (the pages are served with br).
+- Signed-in production pages. The nightly check of 2026-12-16 ran its new gateway
+  job and failed. The saved test account's sign-in was refused (401), so nothing
+  behind the sign-in was checked: set `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD`
+  again. It also failed `/get-started`, `/onboarding` and `/register`, where the
+  page no longer matches `apps/web/e2e/nightly/manifest.json` (`public_pages`).
+  For the first two the list looks out of date. `Register.tsx` still reads the
+  switch, so that one may be a real fault. Nobody has confirmed either.
 - Follow-ups listed in #2988.
 
 ## Common failures
