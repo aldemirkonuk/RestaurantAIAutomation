@@ -195,7 +195,15 @@ describe("CalendarController.createEvent — a worded refusal keeps its status",
         throw new BadRequestException("That order is not in this house's orders book.");
       },
     };
-    const ctrl = new CalendarController(svc as never, {} as never, {} as never, {} as never, {} as never);
+    const ctrl = new CalendarController(
+      svc as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never, // links: not reached by createEvent
+      {} as never, // organizations: not reached by createEvent
+    );
     const err = (await ctrl
       .createEvent(base, { userId: "u-1", restaurantId: R })
       .catch((e: unknown) => e)) as HttpException;
