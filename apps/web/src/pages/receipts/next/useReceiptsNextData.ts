@@ -49,17 +49,18 @@ export const RECEIPTS_SERVER_WINDOWS = {
   /** documents.controller.ts:117 — the same cap on the verified lane. */
   VERIFIED_ITEMS: 100,
   /**
-   * credits.controller.ts:113 — the credit ledger's list, oldest first. The
+   * credits.controller.ts:159 — the credit ledger's list, oldest first. The
    * route takes no limit from the client, so a full list is the only sign the
    * newest claims were left out.
    */
   CREDITS_LIST: 200,
   /**
-   * credits.controller.ts:137 — every recovery figure is computed behind this.
-   * The route says itself whether it hit the cap (`capped`); an older gateway
-   * that does not say is read as a floor.
+   * credit-stats-read.ts:27 — every recovery figure is computed behind this:
+   * at most 50,000 claims, read 1,000 at a time in id order. The route says itself whether
+   * it stopped there (`capped`); an older gateway that does not say is read as
+   * a floor.
    */
-  RECOVERY_STATS: 5000,
+  RECOVERY_STATS: 50000,
   /** documents.controller.ts:117 — the credit memos a settlement can name. */
   CREDIT_MEMOS: 100,
   /**

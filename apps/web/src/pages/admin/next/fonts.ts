@@ -1,27 +1,12 @@
 /**
  * Fraunces — the house serif (the "Good evening / before service" voice).
  *
- * The app's index.html loads Plus Jakarta Sans / DM Sans / JetBrains Mono but
- * not Fraunces, and index.html is a shared file this page may not touch. The
- * page injects the stylesheet itself, once, idempotently; Georgia carries the
- * text until (or if ever) the webfont lands, so nothing here can break the page.
- *
- * Same pattern as pages/dashboard/next/fonts.ts (not byte-identical — this
- * comment is the difference): the link id matches so whichever page mounts
- * first is the only one that injects the tag.
+ * Fraunces is self-hosted (src/styles/mudavym.css @font-face, files under
+ * /fonts; decision 0149 row 9). This page used to inject a Google Fonts
+ * stylesheet itself; that runtime fetch is gone (BC-03).
  */
-
-const LINK_ID = 'mudavym-fraunces';
 
 export const SERIF = '"Fraunces", Georgia, "Times New Roman", serif';
 
-export function ensureFraunces(): void {
-  if (typeof document === 'undefined') return;
-  if (document.getElementById(LINK_ID)) return;
-  const link = document.createElement('link');
-  link.id = LINK_ID;
-  link.rel = 'stylesheet';
-  link.href =
-    'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..680;1,9..144,300..680&display=swap';
-  document.head.appendChild(link);
-}
+/** Fraunces is self-hosted (mudavym.css @font-face, decision 0149 row 9); nothing is fetched here. Kept so callers need no change. */
+export function ensureFraunces(): void {}

@@ -72,7 +72,8 @@ version order and tracks one bit per table:
     `and c.relname <> 'sommelier_conversations'`, so that table keeps its grants
     BY DESIGN and the guard must not pretend otherwise. `relname <> '...'`
     predicates are parsed out of the sweep block and those tables are not
-    credited. That is the whole reason the debt list below has an entry.
+    credited. That is why the debt list below once held an entry; a later
+    migration's static REVOKE closed the table and emptied it.
 
 Arm (a) takes no sweep credit at all. The only dynamic ENABLE RLS in the corpus
 is OD-73 section 4's literal-array loop over the three `_bak_*` snapshots, and
@@ -463,21 +464,14 @@ CLIENT_ROLES = ("anon", "authenticated")
 #
 # `arms` names which arm the entry excuses. An entry excuses that arm ONLY.
 # --------------------------------------------------------------------------
-MAX_DEBT = 1
+MAX_DEBT = 0
 
-DEBT: dict[str, dict] = {
-    "public.sommelier_conversations": {
-        "arms": {"grant"},
-        "reason": (
-            "Excepted by design in OD-72 -- the single live browser consumer of the "
-            "publishable anon key. 20260825210000_od72_revoke_client_grants.sql:70 "
-            "excludes it from the sweep by name (`c.relname <> 'sommelier_conversations'`), "
-            "so it genuinely still grants anon/authenticated and the guard must say so "
-            "rather than over-credit the sweep. Shrinks when the sommelier surface is "
-            "routed through the gateway (CLAIMS.jsonl, OD-72 `status: open`)."
-        ),
-    },
-}
+# Empty since migration client_roles_keep_only_what_the_browser_uses revoked the
+# last client grant OD-72 had left on purpose (public.sommelier_conversations:
+# SommelierAI.tsx is gone and the hooks that read it have no callers). The
+# shrink-only rule held: the entry failed this guard (exit 2, "stale DEBT") the
+# moment the REVOKE landed, and it was deleted rather than kept.
+DEBT: dict[str, dict] = {}
 
 
 # --------------------------------------------------------------------------
@@ -1428,7 +1422,7 @@ def report_functions(res: dict) -> int:
 # --self-test: prove every arm-(c) path on a synthetic corpus. Nothing is read
 # from the enclosing checkout -- a self-test that can see the real repository
 # can be made to pass by the real repository. The fixture also satisfies the
-# table arm's floors and DEBT, so each case exercises `main()` end to end.
+# table arm's floors, so each case exercises `main()` end to end.
 # --------------------------------------------------------------------------
 def _st_corpus(root: Path, secdef_filler: bool = True, invoker_filler: bool = True) -> None:
     for i in range(55):
@@ -1453,10 +1447,6 @@ def _st_corpus(root: Path, secdef_filler: bool = True, invoker_filler: bool = Tr
                             f"revoke execute on function {f}() from public, anon, authenticated;\n"
                             f"grant execute on function {f}() to service_role;\n")
         (root / f"20260810{i:06d}_filler_{i}.sql").write_text("".join(body), encoding="utf-8")
-    # The table arm's one DEBT entry must genuinely suppress something.
-    (root / "20260801000000_sommelier.sql").write_text(
-        "create table public.sommelier_conversations (id int);\n"
-        "alter table public.sommelier_conversations enable row level security;\n", encoding="utf-8")
     # The grandfathered pairs, mirrored: created unrevoked, closed by a LATER file
     # through EXECUTEd literals inside a DO block -- the real closing shape.
     closes = []

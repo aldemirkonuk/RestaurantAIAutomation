@@ -21,7 +21,6 @@
 import axios from 'axios';
 import type { AskCell, AskCount, AskFinding, AskFolio, AskReading, AskReply, AskTrace } from '@/services/api/ask';
 
-const LINK_ID = 'mudavym-fraunces';
 
 export const SERIF = '"Fraunces", Georgia, "Times New Roman", serif';
 export const SANS = '"DM Sans", "Plus Jakarta Sans", system-ui, sans-serif';
@@ -37,16 +36,8 @@ export const EM = '—';
 export const STAFF_LINE =
   'Staff can ask about stock, receiving and today’s deliveries. Money, supplier prices and people data are refused with a one-line reason.';
 
-export function ensureFraunces(): void {
-  if (typeof document === 'undefined') return;
-  if (document.getElementById(LINK_ID)) return;
-  const link = document.createElement('link');
-  link.id = LINK_ID;
-  link.rel = 'stylesheet';
-  link.href =
-    'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..680;1,9..144,300..680&display=swap';
-  document.head.appendChild(link);
-}
+/** Fraunces is self-hosted (mudavym.css @font-face, decision 0149 row 9); nothing is fetched here. Kept so callers need no change. */
+export function ensureFraunces(): void {}
 
 /* ───────────────────────────────────────────── the shelf ──── */
 

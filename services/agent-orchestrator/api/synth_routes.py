@@ -8,25 +8,16 @@ Body: { "archetype": "bistro"|"all", "apply": false }  # apply defaults false
 from __future__ import annotations
 
 import logging
-import os
-from typing import Any, Optional
+from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from api.health_routes import verify_admin_key  # fail-closed, constant-time (AI-06)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["synth-admin"])
-
-
-def verify_admin_key(x_admin_key: Optional[str] = Header(None)) -> str:
-    """Require X-Admin-Key header matching ADMIN_API_KEY env var."""
-    expected = os.getenv("ADMIN_API_KEY", "")
-    if not x_admin_key:
-        raise HTTPException(status_code=401, detail="Invalid or missing X-Admin-Key")
-    if not expected or x_admin_key != expected:
-        raise HTTPException(status_code=401, detail="Invalid or missing X-Admin-Key")
-    return x_admin_key
 
 
 class SynthRequest(BaseModel):

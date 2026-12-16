@@ -45,6 +45,59 @@ describe("isBlockedAddress", () => {
   });
 });
 
+describe("isBlockedAddress: IPv6 forms that carry an IPv4 address (P-01)", () => {
+  // WHATWG URL rewrites `[::ffff:127.0.0.1]` to hex `[::ffff:7f00:1]`, so the
+  // dotted-only match let every one of these through. Each row below was
+  // ALLOWED before the guard parsed addresses to bytes.
+  it.each([
+    ["::ffff:7f00:1", "mapped loopback, hex form (what URL emits)"],
+    ["::ffff:a9fe:a9fe", "mapped metadata endpoint, hex form"],
+    ["0:0:0:0:0:ffff:127.0.0.1", "mapped, long form with dotted tail"],
+    ["0:0:0:0:0:ffff:7f00:1", "mapped, long form hex"],
+    ["::127.0.0.1", "IPv4-compatible dotted"],
+    ["::7f00:1", "IPv4-compatible hex"],
+    ["::a9fe:a9fe", "IPv4-compatible metadata"],
+    ["64:ff9b::a9fe:a9fe", "NAT64 to the metadata endpoint"],
+    ["64:ff9b::7f00:1", "NAT64 to loopback"],
+    ["64:ff9b::10.0.0.1", "NAT64 dotted tail to RFC1918"],
+    ["64:ff9b:1::1", "NAT64 local-use prefix"],
+    ["2002:a9fe:a9fe::", "6to4 wrapping the metadata endpoint"],
+    ["2002:7f00:1::1", "6to4 wrapping loopback"],
+    ["2001:0:4136:e378:8000:63bf:3fff:fdd2", "Teredo (embeds an obfuscated v4)"],
+    ["fec0::1", "deprecated site-local"],
+    ["2001:db8::1", "documentation range"],
+    ["ff02::1", "multicast"],
+    ["FE80::1%eth0", "link-local with zone index, upper case"],
+    ["0000:0000:0000:0000:0000:0000:0000:0001", "loopback, fully expanded"],
+  ])("blocks %s (%s)", (ip) => {
+    expect(isBlockedAddress(ip)).toBe(true);
+  });
+
+  it.each([
+    ["::ffff:8.8.8.8", "mapped PUBLIC v4 is still public"],
+    ["::ffff:808:808", "mapped public v4, hex form"],
+    ["64:ff9b::808:808", "NAT64 to a public v4"],
+    ["2002:808:808::", "6to4 wrapping a public v4"],
+    ["2606:4700:4700::1111", "ordinary global unicast"],
+  ])("still allows %s (%s)", (ip) => {
+    expect(isBlockedAddress(ip)).toBe(false);
+  });
+
+  // End to end through the URL parser, the way vendor-intel reaches the guard.
+  it.each([
+    "http://[::ffff:169.254.169.254]/latest/meta-data/",
+    "http://[::ffff:127.0.0.1]:8080/",
+    "http://[0:0:0:0:0:ffff:127.0.0.1]/",
+    "http://[::127.0.0.1]/",
+    "http://[64:ff9b::a9fe:a9fe]/",
+    "http://[2002:a9fe:a9fe::]/",
+  ])("assertPublicHttpTarget refuses %s", async (u) => {
+    await expect(assertPublicHttpTarget(new URL(u))).rejects.toBeInstanceOf(
+      SsrfBlockedError,
+    );
+  });
+});
+
 describe("assertPublicHttpTarget", () => {
   it("refuses a literal metadata IP", async () => {
     await expect(

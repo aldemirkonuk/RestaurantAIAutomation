@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { QrCode, Download, Printer, Camera, X, MapPin, Package, Wine, ArrowRight } from 'lucide-react'
 import { QRCodeCanvas } from 'qrcode.react'
+import { escapeHtml } from '../../lib/seo/escape'
 
 interface WineOption {
   id: string
@@ -71,9 +72,9 @@ export function QRCodeGenerator({ wines, onWineFound }: QRCodeGeneratorProps) {
     if (!printWindow) return
     printWindow.document.write(`
       <html>
-        <head><title>${selectedWine.name} QR</title></head>
+        <head><title>${escapeHtml(selectedWine.name)} QR</title></head>
         <body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
-          <img src="${dataUrl}" alt="${selectedWine.name} QR" style="width:256px;height:256px;" />
+          <img src="${dataUrl}" alt="${escapeHtml(selectedWine.name)} QR" style="width:256px;height:256px;" />
         </body>
       </html>
     `)
