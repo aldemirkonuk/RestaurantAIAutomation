@@ -137,3 +137,17 @@ export function menuDiff(previous: DiffLine[], next: DiffLine[], houseCurrency: 
   }
   return out;
 }
+
+/**
+ * The keys of the lines `menuDiff(previous, next).added` lists: once on the new
+ * menu and not at all on the old one (a name printed twice is "not compared",
+ * never new). A renamed line has a new key, so it reads as added, as in the diff.
+ */
+export function addedKeys(previous: DiffLine[], next: DiffLine[]): Set<string> {
+  const before = group(previous);
+  const out = new Set<string>();
+  for (const [key, now] of group(next)) {
+    if (now.length === 1 && !before.has(key)) out.add(key);
+  }
+  return out;
+}

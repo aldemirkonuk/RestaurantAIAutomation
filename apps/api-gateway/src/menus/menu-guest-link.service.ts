@@ -46,6 +46,8 @@ export interface GuestLine {
   prices?: GuestPrice[];
   /** r112 menu-g1: true while the line is sold out today; then no prices are sent. Absent otherwise. */
   soldOut?: true;
+  /** r115 menu-g5: true for 14 x 24 h after the menu was chosen, on a line it added to the one it replaced. Absent otherwise; no id, price or cost with it. */
+  isNew?: true;
 }
 
 export interface GuestMenu {
@@ -97,6 +99,7 @@ export function guestSections(
   rows: Array<Record<string, unknown>>,
   withPrices: boolean,
   now: Date = new Date(),
+  fresh: ReadonlySet<string> = new Set(),
 ): GuestMenu["sections"] {
   const placed = rows
     .map((row, at) => ({ row, at }))
@@ -126,6 +129,7 @@ export function guestSections(
     // r112 menu-g1: a sold-out line stays on the menu, saying so where its prices go.
     if (soldOutLive(row.sold_out_until, now)) line.soldOut = true;
     else if (withPrices) line.prices = guestPrices(row);
+    if (fresh.has(String(row.id))) line.isNew = true;
     section.lines.push(line);
   }
   return out;
@@ -176,6 +180,7 @@ export class MenuGuestLinkService {
    * so a flood of scans (whatever address they claim) costs one plan a minute.
    */
   private readonly carryMemo = new Map<string, { at: number; check: CarryCheck }>();
+  private readonly freshMemo = new Map<string, { at: number; ids: ReadonlySet<string> }>();
 
   constructor(
     private readonly db: DatabaseService,
@@ -260,6 +265,7 @@ export class MenuGuestLinkService {
     if (!menu.menuId || menu.items.length === 0) throw new NotFoundException(NOT_AVAILABLE);
 
     const { updating, held } = await this.carryCheck(house, menu.menuId);
+    const fresh = await this.freshLines(house, menu.menuId);
 
     const { data: r, error: houseErr } = await this.db.supabase.from("restaurants").select("name, currency").eq("id", house).maybeSingle();
     // Without the house's currency a price cannot be said honestly, so an
@@ -273,8 +279,30 @@ export class MenuGuestLinkService {
       state: updating ? "updating" : "ready",
       house: { name: text(restaurant.name) },
       currency: text(restaurant.currency),
-      sections: guestSections(withHeldPrices(menu.items, held), !updating),
+      sections: guestSections(withHeldPrices(menu.items, held), !updating, new Date(), fresh),
     };
+  }
+
+  /**
+   * r115 menu-g5: the line ids to tag New. It costs a menu row, the retired menus and
+   * two line reads, and this route has no sign-in, so it is kept 60 s per current menu like
+   * the carry check (a flood of scans costs one a minute). A read that fails tags nothing
+   * (and is kept the same minute): the tag is a hint, never a claim that a line is old.
+   */
+  private async freshLines(house: string, menuId: string): Promise<ReadonlySet<string>> {
+    const key = `${house}:${menuId}`;
+    const now = Date.now();
+    const kept = this.freshMemo.get(key);
+    if (kept && now - kept.at < CARRY_MEMO_MS) return kept.ids;
+    let ids: ReadonlySet<string> = new Set();
+    try {
+      ids = await this.menus.newLinesFor(house, menuId);
+    } catch (e) {
+      this.logger.warn(`guest menu new-tag read failed: ${(e as Error)?.message}`);
+    }
+    for (const [k, v] of this.freshMemo) if (now - v.at >= CARRY_MEMO_MS) this.freshMemo.delete(k);
+    this.freshMemo.set(key, { at: now, ids });
+    return ids;
   }
 
   /**

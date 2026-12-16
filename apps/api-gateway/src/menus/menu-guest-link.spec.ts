@@ -98,6 +98,7 @@ function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean;
           : [line({ name: "Secret of B", category: "Red", bottle_price: 1 })];
       return { menuId: `menu-${house}`, name: "x", status: "active", items, rawLineWithheld: true };
     },
+    newLinesFor: async () => new Set<string>(),
     planFor: async (_house: string, menuId: string) => {
       planCalls.push(menuId);
       if (opts.planThrows) throw new Error("locks unreadable");

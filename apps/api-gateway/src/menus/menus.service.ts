@@ -38,7 +38,7 @@ import { readTill, TILL_CACHE_MS, tillPrices, type TillPrices, type TillReads } 
 import { keepPrintedOptions, moneyOfMark, type PrintedOption } from "./parsers/printed-options";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
-import { menuDiff, type MenuDiff } from "./menu-diff";
+import { addedKeys, diffKey, menuDiff, type DiffLine, type MenuDiff } from "./menu-diff";
 import { keepDescription, keepPrintedMarks } from "./parsers/printed-marks";
 import { copyIntoDraft, houseDayWords } from "./menu-copy";
 import { keepPrintedSizes, type PrintedSize } from "./parsers/printed-sizes";
@@ -87,6 +87,12 @@ const SOURCE_BUCKET = "vendor-attachments";
 const SOURCE_URL_SECONDS = 300;
 /** PostgREST's max_rows (supabase/config.toml): a page never holds more. */
 const PAGE_ROWS = 1000;
+
+/** How long a line the current menu added reads New to a guest: 14 x 24 h of elapsed time after the choice. */
+const NEW_TAG_MS = 14 * 24 * 60 * 60 * 1000;
+
+const asDiffLines = (rows: InsertedMenuItem[]) =>
+  rows.map((l) => ({ ...l, kind: isKitchenItem(l) ? ("kitchen" as const) : ("drink" as const) })) as unknown as Array<DiffLine & InsertedMenuItem>;
 /** Wines whose price history is read in one query. */
 const HISTORY_ID_CHUNK = 200;
 /**
@@ -3159,8 +3165,7 @@ export class MenusService {
 
   /** The diff of the menus that were current against the lines of the one that is, over every line kind. A failed read throws. */
   private async diffAgainst(restaurantId: string, previousMenuIds: string[], lines: InsertedMenuItem[]): Promise<MenuDiff> {
-    const asDiff = (rows: InsertedMenuItem[]) =>
-      rows.map((l) => ({ ...l, kind: isKitchenItem(l) ? ("kitchen" as const) : ("drink" as const) }));
+    const asDiff = asDiffLines;
     const before: InsertedMenuItem[] = [];
     for (const id of previousMenuIds) {
       before.push(...((await this.readLines(id, restaurantId)) as unknown as InsertedMenuItem[]));
@@ -3175,9 +3180,17 @@ export class MenusService {
    * a failed read throws, so the page says so and never shows an empty list.
    */
   async changesFor(restaurantId: string, menuId: string): Promise<{ since: string | null; diff: MenuDiff | null }> {
+    const { since, previous } = await this.retiredByChoiceOf(restaurantId, menuId);
+    if (!since || previous.length === 0) return { since, diff: null };
+    const lines = (await this.readLines(menuId, restaurantId)) as unknown as InsertedMenuItem[];
+    return { since, diff: await this.diffAgainst(restaurantId, previous, lines) };
+  }
+
+  /** The menus the choice of `menuId` retired. Empty unless it is the current menu and has a choice time. A failed read throws. */
+  private async retiredByChoiceOf(restaurantId: string, menuId: string): Promise<{ since: string | null; previous: string[] }> {
     const row = await this.readVersionRow(restaurantId, menuId);
     const since = row.made_current_at ?? null;
-    if (row.status !== "active" || !since) return { since, diff: null };
+    if (row.status !== "active" || !since) return { since, previous: [] };
     const { data, error } = await this.dbService.supabase
       .from("restaurant_menus")
       .select("id")
@@ -3187,10 +3200,26 @@ export class MenusService {
     if (error) {
       throw new InternalServerErrorException(`What this menu changed could not be read just now. Try again (${error.message}).`);
     }
-    const previous = ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
-    if (previous.length === 0) return { since, diff: null };
+    return { since, previous: ((data ?? []) as Array<{ id: string }>).map((r) => r.id) };
+  }
+
+  /**
+   * r115 menu-g5: the ids of the lines the current menu added to the menu it
+   * replaced (the same lines `changesFor(...).diff.added` lists), for 14 x 24 h
+   * of elapsed time after its choice, so a guest's menu can tag them New. Empty
+   * once the time is up, or when it replaced nothing. A menu chosen again (A, B,
+   * A) reads against B, because B's retirement carries A's new choice time.
+   * A failed read throws.
+   */
+  async newLinesFor(restaurantId: string, menuId: string, now: Date = new Date()): Promise<Set<string>> {
+    const { since, previous } = await this.retiredByChoiceOf(restaurantId, menuId);
+    const at = since ? Date.parse(since) : NaN;
+    if (!Number.isFinite(at) || now.getTime() - at >= NEW_TAG_MS || previous.length === 0) return new Set();
     const lines = (await this.readLines(menuId, restaurantId)) as unknown as InsertedMenuItem[];
-    return { since, diff: await this.diffAgainst(restaurantId, previous, lines) };
+    const before: InsertedMenuItem[] = [];
+    for (const id of previous) before.push(...((await this.readLines(id, restaurantId)) as unknown as InsertedMenuItem[]));
+    const fresh = addedKeys(asDiffLines(before), asDiffLines(lines));
+    return new Set(asDiffLines(lines).filter((l) => fresh.has(diffKey(l))).map((l) => String((l as unknown as { id: unknown }).id)));
   }
 
   /**

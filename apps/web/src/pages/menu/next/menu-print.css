@@ -14,6 +14,7 @@
 .mdv-menu-print__row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
 .mdv-menu-print__name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .mdv-menu-print__marks { font-weight: 400; font-size: 0.85em; }
+.mdv-menu-print__new { font-weight: 600; font-size: 0.75em; letter-spacing: 0.04em; text-transform: uppercase; }
 .mdv-menu-print__price { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mdv-menu-print__desc { margin: 2px 0 0; font-size: 0.9em; }
 .mdv-menu-print__foot { margin-top: 24px; font-size: 12px; }
