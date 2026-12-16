@@ -214,6 +214,7 @@ export interface AnalysisView {
    * drawing is not offered.
    */
   running?: Array<{ key: 'takings' | 'checks'; label: string; series: CatSeries; said: string[] }>;
+  /**
    * "What moved it" (r114 g2): the change against the compared window, weekday by
    * weekday, or the sentence saying why it is not broken down. Absent when nothing
    * is compared, and then the drawing is not offered.
