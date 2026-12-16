@@ -4,7 +4,7 @@ import { BrandMark } from '../components/brand/BrandMark'
 import { useAuth } from '../contexts/AuthContext'
 import { bulkCreateInventoryItems } from '../services/api/inventory'
 import { fetchProviders } from '../services/api/providers'
-import { getErrorStatus } from '../services/api/client'
+import { getErrorStatus, isUnconfirmedWrite } from '../services/api/client'
 import { useHouseCurrencyCode } from '../hooks/queries/useHouseCurrencyCode'
 import {
   buildGoods,
@@ -18,6 +18,10 @@ import {
   type SheetMapping,
   type SheetRead,
 } from '../lib/goodsSheet'
+import { distinctUnknownVendors } from '../lib/sheetVendors'
+import { SheetVendorsAsk } from '../components/onboarding/SheetVendorsAsk'
+import { TakeBackSheet } from '../components/onboarding/TakeBackSheet'
+import { RecentSheets } from '../components/onboarding/RecentSheets'
 
 /**
  * /house/sheet: a house brings the bottle list it already keeps (onboarding-r111-g2).
@@ -48,6 +52,10 @@ interface Outcome {
   notSent: SheetGood[]
   /** The refusal was the gateway not knowing createOnly yet. */
   oldGateway: boolean
+  /** r115: a request went out and no answer came: some of its goods may be in. */
+  unanswered: boolean
+  /** r115: each part of the sheet the gateway kept as a sheet, to take back. */
+  importIds: string[]
 }
 
 function readText(file: File): Promise<string> {
@@ -117,9 +125,25 @@ export default function HouseSheet() {
     }
   }, [canBring, houseId])
 
+  // Spellings the sheet used for a vendor on the book, after the owner pressed (onboarding-r114-g2).
+  const [spellings, setSpellings] = useState<Array<{ id: string; name: string }>>([])
+  const [vendorsSkipped, setVendorsSkipped] = useState(false)
+  // Vendors this sheet added: a take-back leaves them, and says so (r115).
+  const [vendorsMade, setVendorsMade] = useState<string[]>([])
+  const [addingVendors, setAddingVendors] = useState(false)
   const built = useMemo(
-    () => (sheet ? buildGoods(sheet.rows, mapping, Array.isArray(vendors) ? vendors : [], houseMoney) : null),
-    [sheet, mapping, vendors, houseMoney],
+    () =>
+      sheet
+        ? buildGoods(sheet.rows, mapping, Array.isArray(vendors) ? [...vendors, ...spellings] : [], houseMoney)
+        : null,
+    [sheet, mapping, vendors, spellings, houseMoney],
+  )
+  const unknownVendors = useMemo(
+    () =>
+      built && Array.isArray(vendors) && !vendorsSkipped
+        ? distinctUnknownVendors(built.notes.vendorUnknown, vendors)
+        : [],
+    [built, vendors, vendorsSkipped],
   )
 
   if (!canBring) {
@@ -156,6 +180,8 @@ export default function HouseSheet() {
       return
     }
     setSheet({ header: read.header, rows: read.rows })
+    setVendorsSkipped(false)
+    setVendorsMade([])
     setMapping(guessMapping(read.header))
   }
 
@@ -171,6 +197,8 @@ export default function HouseSheet() {
       return
     }
     setSheet({ header: read.header, rows: read.rows })
+    setVendorsSkipped(false)
+    setVendorsMade([])
     setMapping(guessMapping(read.header))
   }
 
@@ -189,6 +217,8 @@ export default function HouseSheet() {
       failed: [],
       notSent: [],
       oldGateway: false,
+      unanswered: false,
+      importIds: [...(prior?.importIds ?? [])],
     }
     const parts = chunks(goods)
     // Goods this run created: a later line the gateway resolves onto one of
@@ -202,9 +232,11 @@ export default function HouseSheet() {
             items: toBulkLines(part),
             source: 'sheet',
             createOnly: true,
+            ...(fileName ? { fileName } : {}),
           },
           houseId,
         )
+        if (answer.importId) result.importIds.push(answer.importId)
         const answered = new Set<number>()
         for (const line of answer.results) {
           answered.add(line.index)
@@ -226,6 +258,7 @@ export default function HouseSheet() {
         // Stop here: the next request would meet the same refusal. A retry is
         // safe, since a good that did go in is skipped the second time.
         result.oldGateway = getErrorStatus(cause) === 400
+        result.unanswered = isUnconfirmedWrite(cause)
         result.notSent = parts.slice(i).flat()
         break
       }
@@ -398,10 +431,30 @@ export default function HouseSheet() {
             </ul>
           )}
 
+          {!outcome && unknownVendors.length > 0 && houseId && Array.isArray(vendors) && (
+            <SheetVendorsAsk
+              houseId={houseId}
+              names={unknownVendors}
+              vendors={vendors}
+              disabled={sending}
+              onBusy={setAddingVendors}
+              onSkip={() => setVendorsSkipped(true)}
+              onResolved={(done) => {
+                setVendors((cur) => {
+                  const list = Array.isArray(cur) ? cur : []
+                  const have = new Set(list.map((v) => v.id))
+                  return [...list, ...done.map((d) => d.vendor).filter((v) => !have.has(v.id))]
+                })
+                setVendorsMade((cur) => [...cur, ...done.filter((d) => d.made).map((d) => d.vendor.name)])
+                setSpellings((cur) => [...cur, ...done.map((d) => ({ id: d.vendor.id, name: d.spelling }))])
+              }}
+            />
+          )}
+
           {!outcome && (
             <button
               type="button"
-              disabled={sending || goods.length === 0 || (mapping.vendor !== null && vendors === null)}
+              disabled={sending || addingVendors || goods.length === 0 || (mapping.vendor !== null && vendors === null)}
               onClick={() => void send(goods)}
               className="mt-8 min-h-[44px] bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-50"
             >
@@ -452,8 +505,11 @@ export default function HouseSheet() {
             <p className="mt-2 text-red-700" data-testid="sheet-not-sent">
               {outcome.oldGateway
                 ? 'The house could not take a sheet just now, so these were not sent: '
-                : 'The connection dropped, so these were not sent: '}
+                : outcome.unanswered
+                  ? 'No answer came, so some of these may be on your list already: '
+                  : 'The connection dropped, so these were not sent: '}
               {namesOf(outcome.notSent)}.
+              {outcome.unanswered && ' What did go in is under "Sheets from the last 7 days" below.'}
             </p>
           )}
           {outcome.failed.length + outcome.notSent.length > 0 && (
@@ -466,6 +522,9 @@ export default function HouseSheet() {
               {sending ? 'Adding…' : 'Try those again'}
             </button>
           )}
+          {outcome.created > 0 && outcome.importIds.length > 0 && (
+            <TakeBackSheet importIds={outcome.importIds} vendorsAdded={vendorsMade} />
+          )}
           <p className="mt-6 flex gap-6 text-sm">
             <Link to="/inventory" className="underline underline-offset-4">
               See them on Inventory
@@ -476,6 +535,10 @@ export default function HouseSheet() {
           </p>
         </section>
       )}
+      <RecentSheets
+        refresh={outcome}
+        heldAbove={outcome && outcome.created > 0 ? outcome.importIds : []}
+      />
     </Page>
   )
 }

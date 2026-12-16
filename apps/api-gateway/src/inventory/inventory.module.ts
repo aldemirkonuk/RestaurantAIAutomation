@@ -1,5 +1,6 @@
 import { Module, forwardRef } from "@nestjs/common";
 import { InventoryController } from "./inventory.controller";
+import { GoodsImportsController } from "./goods-imports.controller";
 import { InventoryService } from "./inventory.service";
 import { PhotoCountService } from "./photo-count.service";
 import { AuctionLotRecordsService } from "./auction-lot-records.service";
@@ -24,7 +25,7 @@ import { OrganizationsModule } from "../organizations/organizations.module";
     WinesModule,
     OrganizationsModule,
   ],
-  controllers: [InventoryController, ItemDetailController],
+  controllers: [InventoryController, ItemDetailController, GoodsImportsController],
   providers: [InventoryService, PhotoCountService, AuctionLotRecordsService, ...ITEM_DETAIL_PROVIDERS],
   exports: [InventoryService],
 })
