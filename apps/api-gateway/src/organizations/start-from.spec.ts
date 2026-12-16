@@ -14,7 +14,7 @@ import { StartHouseFromService } from "./start-house-from.service";
  * Who may (owner of the organisation AND owner/manager of the house copied
  * from, both houses in one organisation), and what the copy RPC is asked and
  * answers. The copy itself is executed by
- * supabase/tests/20290407100000_a_new_house_starts_from_another_test.sql.
+ * supabase/tests/20291218000000_a_new_house_starts_from_another_test.sql.
  */
 const ORG = "org-1";
 const NEW = "11111111-1111-4111-8111-111111111111";
@@ -122,7 +122,7 @@ describe("a new house starts from another: what the copy answers", () => {
 
 describe("the copy RPC (static read of its migration)", () => {
   const sql = readFileSync(
-    resolve(__dirname, "../../../../supabase/migrations/20290407100000_a_new_house_starts_from_another.sql"),
+    resolve(__dirname, "../../../../supabase/migrations/20291218000000_a_new_house_starts_from_another.sql"),
     "utf8",
   );
   it("never copies stock, lots, counts, orders or a par", () => {

@@ -11,7 +11,7 @@
 -- for the rest; written out for the given deliveries' own live lots). The
 -- caller adds each delivery's units at the sealed price, whatever the
 -- provenance, and rounds once. The return type changes, so the function that
--- 20290407100000 made is dropped and made again with the same grants.
+-- 20291218000100 made is dropped and made again with the same grants.
 
 begin;
 
