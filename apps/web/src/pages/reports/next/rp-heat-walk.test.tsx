@@ -121,7 +121,7 @@ describe('the heat grid', () => {
   it('withholds the key and says why when nothing is above 0', () => {
     const { container } = render(<HeatGrid series={series({ 'Mon|Aug 3': 0, 'Mon|Aug 10': -5 })} />);
     expect(container.querySelector('.rp-heat-key__row')).toBeNull();
-    expect(screen.getByText(/^No key: no recorded day came to more than \€0 taken/)).toBeInTheDocument();
+    expect(screen.getByText(/^No key: no recorded day came to more than €0 taken/)).toBeInTheDocument();
   });
 });
 
