@@ -141,9 +141,13 @@ export function TakeBackSheet({ importIds, vendorsAdded = [] }: { importIds: str
         }
       }
     }
-    const allGone = { ...went, ...answered }
     const done = left.every((id) => closed.includes(id)) && no.length + refused.length === 0
-    setWent(allGone)
+    // A sheet taken back twice (more goods came in) counts both.
+    setWent((cur) => {
+      const next = { ...cur }
+      for (const [id, now] of Object.entries(answered)) next[id] = { ...now, removed: now.removed + (now.kept ? (cur[id]?.removed ?? 0) : 0) }
+      return next
+    })
     setSettled((cur) => [...cur, ...closed])
     setRefused((cur) => [...new Set([...cur, ...no])])
     setAlert(said)

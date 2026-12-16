@@ -148,6 +148,19 @@ describe('take back a sheet', () => {
     expect(screen.queryByText(/has not been taken back/)).toBeNull()
   })
 
+  it('goods that came in after the sheet went are named as such, and holding again takes them', async () => {
+    takeBackGoodsImport
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockResolvedValue({ removed: [{ id: 'late', name: 'Late' }], kept: [] })
+    await bringIn(['Rioja'])
+    fetchRecentSheets.mockResolvedValue([sheet({ id: 'imp-1', removed: 4, takenBackAt: at(0), open: true })])
+    holdToTakeBack()
+    expect(await screen.findByText(/More goods of it came in after it was taken back/)).toBeInTheDocument()
+    expect(screen.getByText('4 goods were taken off your list.')).toBeInTheDocument()
+    holdToTakeBack()
+    expect(await screen.findByText('5 goods were taken off your list.')).toBeInTheDocument()
+  })
+
   it('when the list cannot be read either it says it cannot tell, and the hold stays to find out', async () => {
     takeBackGoodsImport.mockRejectedValueOnce(new Error('Network Error')).mockRejectedValueOnce(refusal(409, TWICE))
     await bringIn(['Rioja'])
