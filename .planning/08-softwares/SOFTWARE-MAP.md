@@ -7,6 +7,8 @@ links: ["[[SOFTWARE-CONTRACT]]", "[[PAGES-MAP]]", "[[ORG-MAP]]", "[[HOME]]", "[[
 
 # Software Map — the small softwares inside the one entity
 
+> **What Mudavym is:** an AI-native restaurant backend platform with intelligent, deep analytics. The canonical statement, with a one-line explanation of every software below plus the ones this roster does not carry yet (Floor, Menu & Dishes, Ask Mudavym, Taste, the agent fleet, mobile), is [ADR 0431](../decisions/0431-what-is-mudavym.md).
+>
 > **Mudavym is one entity holding many small softwares** ([ADR 0001](../decisions/0001-mudavym-single-entity.md)).
 > This is the catalog of those softwares: what a restaurant actually gets, one note each,
 > smallest capability first. It is the **product** layer — distinct from *who builds it*

@@ -126,9 +126,33 @@ permissions:
   pull-requests: write
 
 jobs:
+  # Its own job, so its colour means one thing. The suite below is red every
+  # night for known reasons (README section 9), and from 2026-12-04 at the
+  # latest it died installing a browser, so a gateway that stopped answering
+  # changed nothing anyone could see. No install, no sign-in: one GET, retried.
+  gateway-live:
+    name: Production gateway is answering
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: GET /api/v1/health/live
+        env:
+          # The secret only, never inputs.api_url: the host allow-list that
+          # vets an input runs in the suite's job, not here.
+          API_GATEWAY_URL: ${{ secrets.API_GATEWAY_URL }}
+        run: python3 scripts/e2e/gateway_live.py
+
   e2e-prod:
     name: Production E2E Suite
-    runs-on: ubuntu-latest
+    # Pinned, as ci.yml's test-e2e is: ubuntu-latest is now 26.04, and
+    # @playwright/test 1.58 refuses to install Chromium there. Unpin both with
+    # a Playwright bump that supports 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     env:
@@ -247,7 +271,11 @@ jobs:
 
       # Bundled Chromium. The retired config asked for `channel: 'chrome'`, which
       # this step never installed — Wave F could not have launched a browser.
+      # continue-on-error: only Wave F needs the browser. A failed install used to
+      # skip every later check; now Wave F is skipped and recorded cannot_check.
       - name: Install Playwright Chromium
+        id: browser
+        continue-on-error: true
         working-directory: apps/web
         run: npx playwright install --with-deps chromium
 
@@ -319,6 +347,7 @@ jobs:
       # rather than "clean", and the control that actually protects a screenshot
       # is the capture-time `[data-secret]` mask in nightly.spec.ts.
       - name: Wave F — Browser walk (Playwright)
+        if: steps.browser.outcome == 'success'
         working-directory: apps/web
         env:
           E2E_TEST_EMAIL: ${{ secrets.E2E_TEST_EMAIL }}

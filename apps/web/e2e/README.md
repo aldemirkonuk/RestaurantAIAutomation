@@ -31,6 +31,12 @@ flowchart TD
   SCR --> ART[Job summary + 30-day artifact]
 ```
 
+**A second job, "Production gateway is answering", runs beside this one.** It
+makes one GET to `/api/v1/health/live`, six tries over about two minutes, and is
+red only when the gateway is down. Read it first: the suite above is red every
+night for the reasons in §9, so its colour cannot tell you about an outage. It
+asks once a night, so an outage can be up to a day old when it goes red.
+
 Waves D, E and G no longer exist. They were retired on 2026-09-12 because they
 tested tables production does not have
 ([ADR 0137](../../../.planning/decisions/0137-legacy-e2e-waves-d-e-g-are-retired-not-repointed.md)).
@@ -117,6 +123,7 @@ the pages reported in words:
 | `nightly/design-verdicts.json` | The founder's recorded design calls | **No.** Generated (§7). |
 | `../playwright.nightly.config.ts` | One worker, traces off, screenshots on failure | Yes |
 | `../../../scripts/e2e/nightly_summary.py` | Merges every wave into one verdict and exit code | Yes |
+| `../../../scripts/e2e/gateway_live.py` | The gateway probe, one job of its own | Yes |
 | `../../../scripts/check_nightly_manifest.py` | CI guard for the manifest | Yes |
 | `../../../scripts/e2e/extract_design_verdicts.py` | Generates `design-verdicts.json` | Yes |
 

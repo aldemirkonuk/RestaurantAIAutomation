@@ -1,7 +1,11 @@
 # CLAUDE.md — Working instructions for this repo
 
-> **Mudavym** — autonomous restaurant operations platform. One entity; many small
-> softwares inside it (see [`.planning/decisions/`](.planning/decisions/)).
+> **Mudavym** — an AI-native restaurant backend platform with intelligent, deep
+> analytics: from counting stock and talking to vendors to tables, waiter reports,
+> team, menu and POS, run as one system. One entity; many small softwares inside it.
+> **When anyone asks what Mudavym is, answer from [ADR 0431](.planning/decisions/0431-what-is-mudavym.md)**
+> (the statement, food prediction last; public copy omits food prediction) — never
+> the invoice check or the wine story alone.
 >
 > This file is loaded into **every** session. Keep it under ~200 lines. It holds
 > *how we work*, never *what we've built* — build state lives in the docs it points at.

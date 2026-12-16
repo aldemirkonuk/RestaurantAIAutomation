@@ -1265,8 +1265,8 @@ export function Landing() {
                 </span>
               </h1>
               <p className="ld-sub ld-enter" style={{ '--d': 7 } as CSSProperties}>
-                One system reads every invoice, counts every bottle, drafts the orders and vendor replies, and asks
-                before anything leaves.
+                One system counts your stock, talks to your vendors, checks every invoice, learns your tables,
+                schedules your team, and asks before anything leaves.
               </p>
               <div className="ld-cta ld-enter" style={{ '--d': 8 } as CSSProperties}>
                 <form
