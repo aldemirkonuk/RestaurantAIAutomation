@@ -407,6 +407,7 @@ describe("AuthService#resetPassword", () => {
       {
         id: "r1",
         user_id: "u1",
+        email: "ada@x.com",
         expires_at: new Date(Date.now() + 60_000).toISOString(),
         used_at: null,
       },
