@@ -269,7 +269,7 @@ export class AuthController {
   async refresh(@Body() body: { refreshToken: string }, @Req() req: Request) {
     let tokens;
     try {
-      tokens = await this.authService.refreshAccessToken(body.refreshToken);
+      tokens = await this.authService.refreshSession(body.refreshToken);
     } catch (err) {
       // F-05: a refused refresh left no line. Logged here, not in the service,
       // so the session logic of refreshAccessToken stays untouched. Only a 401
@@ -305,11 +305,14 @@ export class AuthController {
   async logout(
     @Req() req: Request & { user: any },
     @Headers("authorization") authorization?: string,
+    // R11-07: the device's refresh token, so it is refused from now on too.
+    // Optional -- an older client that sends none still signs out as before.
+    @Body("refreshToken") refreshToken?: unknown,
   ) {
     const token = authorization?.startsWith("Bearer ")
       ? authorization.substring("Bearer ".length)
       : undefined;
-    await this.authService.logout(req.user.userId, token);
+    await this.authService.logout(req.user.userId, token, refreshToken);
 
     return {
       success: true,
@@ -643,6 +646,9 @@ export class AuthController {
    */
   @Post("join")
   @Public()
+  // A wrong password refunds the invite, so the code can be retried against a
+  // member's account: it carries sign-in's per-account limit too.
+  @RateLimit({ limit: 10, windowSeconds: 60, accountField: "email" })
   async joinViaInvite(@Body() dto: JoinViaInviteDto) {
     this.logger.log(`Path A join attempt with code: ${dto.code}`);
     const tokens = await this.authService.joinViaInvite(dto);

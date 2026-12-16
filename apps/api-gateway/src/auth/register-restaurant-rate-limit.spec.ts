@@ -66,6 +66,13 @@ describe("POST /auth/register/restaurant rate limit", () => {
     expect(house).toEqual(login);
   });
 
+  it("POST /auth/join carries the same per-account shape (a wrong password refunds the invite)", () => {
+    const login = Reflect.getMetadata(RATE_LIMIT_KEY, AuthController.prototype.login);
+    const join = Reflect.getMetadata(RATE_LIMIT_KEY, AuthController.prototype.joinViaInvite);
+    expect(join).toEqual({ limit: 10, windowSeconds: 60, accountField: "email" });
+    expect(join).toEqual(login);
+  });
+
   it("one account tried from a new address each time is cut off at 10", async () => {
     expect(await passesBeforeRefusal(() => "owner@example.com", 25)).toBe(10);
   });
