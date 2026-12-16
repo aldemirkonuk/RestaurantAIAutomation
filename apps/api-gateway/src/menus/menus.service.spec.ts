@@ -1382,6 +1382,51 @@ describe("MenusService — every menu read is kept as its own version", () => {
     expect(alt("Baklava")).toBeNull();
   });
 
+  it("r113 g2b: a read's printed options are kept on the row through resolveAndPersistItems, in the house's money only", async () => {
+    const read = async (currency: string | null, lines: Row[]) => {
+      const tables: Record<string, Row[]> = base();
+      tables.restaurants[0].currency = currency;
+      const service = makeService(tables, {
+        wineSubmissions,
+        csvParser: new CsvParserService(),
+        scanParser: { parseWithWarnings: async () => ({ items: lines, warnings: [] }) },
+      });
+      const r = await service.importMenu(
+        { method: "scan", data: { imageBase64: Buffer.from("%PDF").toString("base64") }, restaurantId: "rest-1" } as any,
+        "user-1",
+      );
+      await service.whenRead(r.menuId);
+      return { tables, service, menuId: r.menuId };
+    };
+    const burger = (over: Row = {}) => ({
+      name: "Burger",
+      category: "dessert",
+      bottle_price: 300,
+      raw_text: "Burger 300 - add cheddar +40, choice of fries or salad",
+      options: [{ label: "add cheddar", price: "+40" }, { label: "choice of fries or salad" }],
+      ...over,
+    });
+
+    const { tables, service, menuId } = await read("TRY", [burger()]);
+    expect(tables.menu_items[0].printed_options).toEqual([
+      { label: "add cheddar", delta_minor: 4000, price_kind: "add" },
+      { label: "choice of fries or salad", delta_minor: null, price_kind: null },
+    ]);
+    // The review reply carries the options as kept, so the review row can show them.
+    const status = await service.readStatus("rest-1", menuId);
+    expect((status.reply?.items as Array<{ printedOptions?: unknown }>)[0].printedOptions).toEqual(tables.menu_items[0].printed_options);
+
+    // A line printed in another money, or a house whose money is unknown, keeps labels only:
+    // a stored delta is always the house money's minor units.
+    for (const [house, line] of [["TRY", burger({ currency: "USD" })], [null, burger({ currency: "USD" })], [null, burger()]] as const) {
+      const kept = (await read(house, [line])).tables.menu_items[0].printed_options as Array<{ delta_minor: unknown }>;
+      expect(kept.map((o) => o.delta_minor)).toEqual([null, null]);
+    }
+    // The line's own money named and equal to the house's keeps its delta.
+    const same = (await read("TRY", [burger({ currency: "₺" })])).tables.menu_items[0].printed_options as Array<{ delta_minor: unknown }>;
+    expect(same[0].delta_minor).toBe(4000);
+  });
+
   it("a kitchen line is never sent to the library: no library row, no submission, kept on the menu unlinked (menu walk 2026-11-11)", async () => {
     const tables: Record<string, Row[]> = base();
     const sent: string[] = [];

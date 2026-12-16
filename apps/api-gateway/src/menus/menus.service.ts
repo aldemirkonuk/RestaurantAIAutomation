@@ -3775,9 +3775,13 @@ export class MenusService {
       printed_page: item.printed_page ?? null,
       // r111 menu-g3: only a read prints a second name; CSV and typed lines keep none.
       printed_name_alt: method === "scan" ? keepNameAlt(item.name, item.name_alt) : null,
-      // r112 menu-g2: only a read prints options; in the line's money, else the house's, as printed.
+      // r112 menu-g2: only a read prints options. r113: a delta is kept only in the house's money
+      // (a line printed in another money, or a house whose money is unknown, keeps labels only),
+      // so every reader can say it in the house's money.
       printed_options:
-        method === "scan" ? keepPrintedOptions(item.options, item.raw_text, moneyOfMark(item.currency) ?? houseMoney, item.sizes) : null,
+        method === "scan"
+          ? keepPrintedOptions(item.options, item.raw_text, (moneyOfMark(item.currency) ?? houseMoney) === houseMoney ? houseMoney : null, item.sizes)
+          : null,
       wine_library_id: masterWineId,
       ...(houseItemId ? { inventory_item_id: houseItemId } : {}),
       source: method,
