@@ -10,6 +10,15 @@
 
 begin;
 
+-- The fixture names houses, goods and orders that do not exist, so the foreign
+-- keys of these three tables are dropped here and come back with the rollback.
+-- Every trigger and check stays on.
+do $$ declare c record; begin
+  for c in select conrelid::regclass as t, conname from pg_constraint where contype = 'f'
+     and conrelid in ('public.inventory_lots'::regclass, 'public.inventory_lot_revaluations'::regclass, 'public.wine_consumption_log'::regclass)
+  loop execute format('alter table %s drop constraint %I', c.t, c.conname); end loop;
+end $$;
+
 create temp table _t (id text primary key, ok boolean, detail text) on commit drop;
 create temp table _fx (k text primary key, v uuid) on commit drop;
 
@@ -24,12 +33,12 @@ begin
   -- Three deliveries of the gin, each settled from its paper at the lot's cost.
   insert into public.inventory_lots (id, restaurant_id, inventory_id, unit_cost) values
     (l1, a, gin, 10), (l2, a, gin, 12), (l3, a, gin, 11), (lb, b, bgin, 10);
-  insert into public.inventory_lot_revaluations (restaurant_id, lot_id, inventory_id, source_order_id, new_unit_cost, new_cost_provenance, created_at) values
-    (a, l1, gin, o1, 10, 'invoice', now() - interval '3 days'),
-    (a, l2, gin, o2, 12, 'invoice', now() - interval '2 days'),
-    (a, l3, gin, o3, 11, 'invoice', now() - interval '1 day'),
+  insert into public.inventory_lot_revaluations (restaurant_id, lot_id, inventory_id, source_order_id, qty_at_revaluation, new_unit_cost, new_cost_provenance, created_at) values
+    (a, l1, gin, o1, 1, 10, 'invoice', now() - interval '3 days'),
+    (a, l2, gin, o2, 1, 12, 'invoice', now() - interval '2 days'),
+    (a, l3, gin, o3, 1, 11, 'invoice', now() - interval '1 day'),
     -- house B settles the SAME order id on its own good: never this house's stamp
-    (b, lb, bgin, o1, 10, 'invoice', now() - interval '3 days');
+    (b, lb, bgin, o1, 1, 10, 'invoice', now() - interval '3 days');
 end $$;
 
 create or replace function pg_temp.fx(k text) returns uuid language sql as $$ select v from _fx where _fx.k = fx.k $$;
@@ -37,16 +46,16 @@ create or replace function pg_temp.part(o text, invoiced boolean) returns jsonb 
   select jsonb_build_object('order_id', pg_temp.fx(o)::text, 'lot_id', null, 'qty', 1, 'unit_cost', 10, 'invoiced', invoiced) $$;
 
 -- Sales, costed before any paper stated its tax basis.
-insert into public.wine_consumption_log (id, restaurant_id, inventory_id, cost_at_sale, cost_basis, cost_parts, cost_source_order_id) values
-  ('00000000-0000-4000-8000-000000000001', pg_temp.fx('a'), pg_temp.fx('gin'), 10, 'invoice_lot_wac', jsonb_build_array(pg_temp.part('o1', true)), null),
-  ('00000000-0000-4000-8000-000000000002', pg_temp.fx('a'), pg_temp.fx('gin'), 11, 'pour_lot_wac', jsonb_build_array(pg_temp.part('o1', true), pg_temp.part('o2', true)), null),
-  ('00000000-0000-4000-8000-000000000003', pg_temp.fx('a'), pg_temp.fx('gin'), 11, 'invoice_lot_wac_partial', jsonb_build_array(pg_temp.part('o1', true), pg_temp.part('o3', false)), null),
-  ('00000000-0000-4000-8000-000000000004', pg_temp.fx('a'), pg_temp.fx('gin'), 10, 'agreed_lot_wac', jsonb_build_array(pg_temp.part('o1', true)), null),
-  ('00000000-0000-4000-8000-000000000005', pg_temp.fx('a'), pg_temp.fx('gin'), 0, 'invoice_lot_wac', jsonb_build_array(pg_temp.part('o1', true)), null),
-  ('00000000-0000-4000-8000-000000000006', pg_temp.fx('a'), pg_temp.fx('gin'), 12, 'invoice_restated', null, pg_temp.fx('o2')),
-  ('00000000-0000-4000-8000-000000000007', pg_temp.fx('b'), pg_temp.fx('bgin'), 10, 'invoice_lot_wac', jsonb_build_array(pg_temp.part('o1', true)), null),
+insert into public.wine_consumption_log (id, consumption_type, volume_ml, restaurant_id, inventory_id, cost_at_sale, cost_basis, cost_parts, cost_source_order_id) values
+  ('00000000-0000-4000-8000-000000000001', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 10, 'invoice_lot_wac', jsonb_build_array(pg_temp.part('o1', true)), null),
+  ('00000000-0000-4000-8000-000000000002', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 11, 'pour_lot_wac', jsonb_build_array(pg_temp.part('o1', true), pg_temp.part('o2', true)), null),
+  ('00000000-0000-4000-8000-000000000003', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 11, 'invoice_lot_wac_partial', jsonb_build_array(pg_temp.part('o1', true), pg_temp.part('o3', false)), null),
+  ('00000000-0000-4000-8000-000000000004', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 10, 'agreed_lot_wac', jsonb_build_array(pg_temp.part('o1', true)), null),
+  ('00000000-0000-4000-8000-000000000005', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 0, 'invoice_lot_wac', jsonb_build_array(pg_temp.part('o1', true)), null),
+  ('00000000-0000-4000-8000-000000000006', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 12, 'invoice_restated', null, pg_temp.fx('o2')),
+  ('00000000-0000-4000-8000-000000000007', 'bottle', 750, pg_temp.fx('b'), pg_temp.fx('bgin'), 10, 'invoice_lot_wac', jsonb_build_array(pg_temp.part('o1', true)), null),
   -- a paper word on the row, but its one part is not invoiced: still not stated
-  ('00000000-0000-4000-8000-000000000008', pg_temp.fx('a'), pg_temp.fx('gin'), 10, 'pour_lot_wac', jsonb_build_array(pg_temp.part('o1', false)), null);
+  ('00000000-0000-4000-8000-000000000008', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 10, 'pour_lot_wac', jsonb_build_array(pg_temp.part('o1', false)), null);
 
 create or replace function pg_temp.basis(n int) returns text language sql as $$
   select cost_tax_basis from public.wine_consumption_log where id = ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -105,17 +114,17 @@ update public.wine_consumption_log
 insert into _t select 'T10', pg_temp.basis(4) = 'net', coalesce(pg_temp.basis(4), 'null');
 
 -- r115 inventory-1. Here o1's paper settled 10 net, o2's 12 net; o3's 11 is unstamped.
-insert into public.wine_consumption_log (id, restaurant_id, inventory_id, cost_at_sale, cost_unit_at_sale, cost_basis, cost_parts, cost_parts_capped, cost_source_order_id) values
+insert into public.wine_consumption_log (id, consumption_type, volume_ml, restaurant_id, inventory_id, cost_at_sale, cost_unit_at_sale, cost_basis, cost_parts, cost_parts_capped, cost_source_order_id) values
   -- two bottles drawn at o1's settled cost, from the one lot they name
-  ('00000000-0000-4000-8000-000000000009', pg_temp.fx('a'), pg_temp.fx('gin'), 20, 10, 'ledger_lot_draw', null, false, pg_temp.fx('o1')),
+  ('00000000-0000-4000-8000-000000000009', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 20, 10, 'ledger_lot_draw', null, false, pg_temp.fx('o1')),
   -- drawn at the estimate, before o1's paper: not the paper's figure
-  ('00000000-0000-4000-8000-000000000010', pg_temp.fx('a'), pg_temp.fx('gin'), 9.5, 9.5, 'ledger_lot_draw', null, false, pg_temp.fx('o1')),
+  ('00000000-0000-4000-8000-000000000010', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 9.5, 9.5, 'ledger_lot_draw', null, false, pg_temp.fx('o1')),
   -- split across lots: names no order
-  ('00000000-0000-4000-8000-000000000011', pg_temp.fx('a'), pg_temp.fx('gin'), 22, 11, 'ledger_lot_draw', null, false, null),
+  ('00000000-0000-4000-8000-000000000011', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 22, 11, 'ledger_lot_draw', null, false, null),
   -- an average over more than 20 lots, naming only the first one drawn
-  ('00000000-0000-4000-8000-000000000012', pg_temp.fx('a'), pg_temp.fx('gin'), 10, 10, 'invoice_lot_wac', null, true, pg_temp.fx('o1')),
+  ('00000000-0000-4000-8000-000000000012', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 10, 10, 'invoice_lot_wac', null, true, pg_temp.fx('o1')),
   -- drawn at o3's settled cost, whose paper has not said
-  ('00000000-0000-4000-8000-000000000013', pg_temp.fx('a'), pg_temp.fx('gin'), 11, 11, 'ledger_lot_draw', null, false, pg_temp.fx('o3'));
+  ('00000000-0000-4000-8000-000000000013', 'bottle', 750, pg_temp.fx('a'), pg_temp.fx('gin'), 11, 11, 'ledger_lot_draw', null, false, pg_temp.fx('o3'));
 
 -- T12: a bottle priced from its ledger row at the paper's own cost states the paper's basis.
 insert into _t select 'T12', pg_temp.basis(9) = 'net', coalesce(pg_temp.basis(9), 'null');

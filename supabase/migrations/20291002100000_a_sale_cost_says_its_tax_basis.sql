@@ -170,5 +170,7 @@ CREATE TRIGGER settled_stamp_reaches_its_sales
 REVOKE ALL ON FUNCTION public.sale_cost_tax_basis_of(uuid, uuid, numeric, text, jsonb, uuid, numeric) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.sale_cost_says_its_tax_basis() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.settled_stamp_reaches_its_sales() FROM PUBLIC, anon, authenticated;
+-- The triggers run as the writer, and the gateway writes sales as service_role.
+GRANT EXECUTE ON FUNCTION public.sale_cost_tax_basis_of(uuid, uuid, numeric, text, jsonb, uuid, numeric) TO service_role;
 
 COMMIT;
