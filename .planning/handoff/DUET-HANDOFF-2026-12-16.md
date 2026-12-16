@@ -6,15 +6,24 @@ read again on `main` at `9d35995a3`. The screens were not looked at again.
 ## Where things stand
 
 - `main` is what runs in production. Vercel and Railway deploy on every push to it.
-- Merged on 2026-12-16, in this order: #3316 (56 pull requests), #3319, #3321,
-  #3329. The chains the earlier versions of this note listed as waiting are in #3321
-  and #3329. Duet's batches from #3330 on were still open at 20:15Z, and are not
-  covered here.
+- Merged on 2026-12-16, in this order: #3274 (the nightly gateway check), #3316 (56
+  pull requests), #3319 (with #3311, #3317 and #3279), #3321, #3329. The chains the
+  earlier versions of this note listed as waiting are in #3321 and #3329, except one
+  commit of #3246 (see below). Duet's batches from #3330 on were still open at
+  20:45Z, and are not covered here.
 - At 07:00Z, 984 pull requests were open, 899 of them drafts; 274 were based on
   `main`, the rest were stacked. CI runs only on pull requests based on `main`, so
   most of the stacked ones have never had a CI run. About 726 of the older ones were
   not compared for duplicates.
 - Round r115 is paused, not finished. No further round was started.
+
+## Left out of #3329
+
+Commit `dfa1b5a30`, the last one on #3246, is not in `main`. Without it, a line
+credited in full by a memo printed before tax can be refused over half a cent of
+rounding, and its cost stays open. Duet's #3332 carries it. If #3332 does not land,
+bring over this one commit, not the whole pull request: `main` already has the rest of
+#3246 under other commit ids.
 
 ## Overlap to expect
 
@@ -38,11 +47,13 @@ turns into 150 ml; compare it with #3317 before merging.
   with no volume. Sizes the old panel invented and saved cannot be told from real ones.
 - After a glass size is saved, the till panel says "Glass: size not set" until the
   waiting sales are processed. The size itself is saved.
-- Purchases by category can count the deposit the wrong way on three rare credit
-  note shapes: a lone minus on the subtotal or tax; a restocking fee stored as plus
-  with no subtotal or tax; and no printed total, with the lines and the deposit
-  stored with opposite signs. The grand total stays right only when the paper prints
-  one. The code is `asCredited` in `purchases-by-category.ts`. It is not fixed.
+- Purchases by category can misread three rare credit note shapes: a lone minus on
+  the subtotal, or on the tax when no subtotal is printed; a restocking fee stored as
+  plus with no subtotal or tax; and no printed total, with the lines and the deposit
+  stored with opposite signs. In the first two the deposit goes the wrong way and the
+  goods categories are out by twice the deposit, while the grand total stays right. In
+  the third nothing on the paper says which way is right, and the grand total can be
+  wrong too. The code is `asCredited` in `purchases-by-category.ts`. It is not fixed.
 - Plan prep: if the list is opened before the house's time zone has loaded, a plan
   saved under the browser's day is shown but not moved to the house's day until the
   list is opened again. This is read from the code (`PlanPrep.tsx`), not reproduced.
@@ -69,14 +80,19 @@ files from it, do not merge it.
 
 ## Never checked
 
+- These are live since #3329 and were tested only by automated tests. Gmail push for a house's
+  mailbox has never run against a live Gmail account, and stays off until its settings
+  are filled in. Selling several serves from a pitcher, reports cards trading places,
+  and the reports money labels and axis ticks were never checked in a real browser. The
+  browser test for the reports cards (#3318) is unfinished.
 - The migration in #3103 has not been run anywhere.
 - Reports at 375 px, days of cover with a real number, a drink card with a till
   button, desktop notices with permission granted.
-- gzip on the live site (the pages are served with br).
-- Signed-in production pages. In the nightly check of 2026-12-16 the new gateway
-  job passed and the page tests failed. The saved test account's sign-in was
-  refused (401), so nothing behind the sign-in was checked: set `E2E_TEST_EMAIL`
-  and `E2E_TEST_PASSWORD` again. Three public pages failed too. `/get-started` and
+- Signed-in production pages. The nightly check of 2026-12-16 ran at 13:04Z, against
+  the build before #3319 went live. The new job that asks whether the gateway answers
+  passed. The page tests failed, and the gateway contract tests could not run. The
+  saved test account's sign-in was refused (401), so nothing behind the sign-in was
+  checked: set `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD` again. Three public pages failed too. `/get-started` and
   `/onboarding` show the new design while `apps/web/e2e/nightly/manifest.json`
   (`public_pages`) says they have no switch, so that list looks out of date.
   `/register` shows the new design even with its switch forced off, which may be a
@@ -88,23 +104,29 @@ files from it, do not merge it.
 - "Code queries only schema that exists", with "file(s) appeared outside
   supabase/migrations": the branch lacks a line for its SQL test. 28 older pull
   requests based on `main` have this.
-- `PlanPrep.test.tsx`, "reads a plan kept under the old browser day once", fails now
-  and then and passes on a re-run. See Plan prep above.
+- `PlanPrep.test.tsx`, "reads a plan kept under the old browser day once", failed
+  once on #3320 and passed on a re-run. The cause is not known.
 - Two migrations with the same number: number them at merge, past everything on `main`.
 
 ## Setting up
 
 - Copy `env.example` to `.env`. The real values are not in the repo; ask the founder.
+- Use a local database. Never put the production `SUPABASE_SERVICE_ROLE_KEY` in a
+  local `.env`: a local gateway starts its scheduled jobs by itself, and one of them
+  looks every minute for letters waiting in the database and can send them from the
+  houses' own mailboxes.
 - Work with stub logins for outside services until the founder supplies real ones.
   In your `.env`, clear the values of `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and
   `GMAIL_REFRESH_TOKEN`: `env.example` fills them with placeholder text, and the
   gateway would try Gmail with it. With them empty, the gateway's own mailbox
-  never contacts Gmail, and a send is refused, not faked. Leave `GMAIL_USER` and
-  `GMAIL_APP_PASSWORD` unset: with both, it really sends. A mailbox a house connects
+  never contacts Gmail, and a send is refused, not faked. Leave `GMAIL_USER`,
+  `GMAIL_APP_PASSWORD` and `GMAIL_PASSWORD` unset: with the first two the gateway really
+  sends, and with the first and last the agents do. A mailbox a house connects
   in the app has its own Google login, which these settings do not cover.
 - Keep `TOAST_MOCK_MODE=true`.
 - AI reading needs `ANTHROPIC_API_KEY` in the gateway (`env.example` does not list
-  it), and `CLAUDE_API_KEY` and `GEMINI_API_KEY` in the agents. Without them, expect
+  it), and `CLAUDE_API_KEY` (or `ANTHROPIC_API_KEY`) and `GEMINI_API_KEY` in the
+  agents, which ignore the `GOOGLE_API_KEY` line in `env.example`. Without them, expect
   it to be unavailable.
 - Do not change the logins set on Railway. The live services depend on them.
 - `CLAUDE.md` has the working rules, `.planning/decisions/README.md` the decisions,
