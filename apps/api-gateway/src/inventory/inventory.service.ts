@@ -329,7 +329,6 @@ export class InventoryService {
   static readonly LIST_DEAD_KEYS = [
     "glasses_per_bottle_override",
     "expected_delivery_date",
-    "storage_location_id",
     "max_price",
   ] as const;
 
@@ -347,6 +346,8 @@ export class InventoryService {
     "provider_id",
     "identity_id",
     "sku",
+    // The first count walks one shelf at a time and reads this key (r113 #3031).
+    "storage_location_id",
   ] as const;
 
   private withoutEmptyListKeys(item: Record<string, any>): Record<string, any> {
