@@ -213,6 +213,21 @@ jobs:
             --against-database \
             --dsn "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 
+      # Taking a sheet of goods back deletes goods, so it must know every column
+      # that can name one. This fails when a migration adds an id-shaped column
+      # nobody has placed; the message says which, and the test file says what
+      # to do. Here because this job has a database built from every migration,
+      # this PR's included. Each file is one transaction, rolled back, and each
+      # must say "passed": psql exiting 0 having run nothing is not a pass.
+      - name: Taking a sheet back knows every column that names a good
+        run: |
+          set -euo pipefail
+          for t in every_column_that_names_a_good_test 20290406113700_a_sheet_can_be_taken_back_test a_house_lists_its_recent_sheets_test 20290406113800_a_taken_back_good_stays_gone_test; do
+            out="$(psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -q -f "supabase/tests/$t.sql" 2>&1)" || { printf '%s\n' "$out"; exit 1; }
+            printf '%s\n' "$out"
+            printf '%s\n' "$out" | grep -q ' passed$' || { echo "::error::$t did not say it passed"; exit 1; }
+          done
+
       # ---------------------------------------------------------------------
       # Everything above ran against the FULL migration set, and still does —
       # `supabase db reset` above is what proves this PR's own migrations apply,
