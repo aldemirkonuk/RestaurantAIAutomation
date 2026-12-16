@@ -55,3 +55,41 @@ requests may cover the same thing. Compare before merging either.
 ## Check before relying on this
 
 Counts are from 2026-12-16 and move quickly. Run the commands above for current ones.
+
+## Update, 2026-12-16 04:50Z (round still running)
+
+Weekly usage is at 91 %, so this section is written early. If nothing newer
+follows it, the round stopped here. Nothing below is merged.
+
+**Merge first: both faults are on `main` today**
+
+- #3275: a credit note printed with a minus is added to spend in the CSV
+  exports instead of taken off.
+- `PosMappingPanel` invents 750 ml bottle and 150 ml pour sizes and saves them.
+  Older fix: #1306, stranded on a closed base. A re-cut on `main` is being
+  finished on `fix/pos-panel-states-no-size`.
+
+**Do not merge until the named fix is in**
+
+| PRs | Why | State at 04:50Z |
+|---|---|---|
+| #3241, #3244, #3253 | taking back a sheet removes nothing after about two minutes, and can delete a good a menu line uses | being fixed; #3303 and #3304 cover part |
+| #3242, #3248, #3250, #3254 | Gmail push: a reconnected account, wrong "on" status, endless retries | #3242 and #3248 have fixes pushed; #3250 and #3254 not yet |
+| #3265, #3268, #3270, #3273 | a re-sent check is re-stamped with today's serves while stock keeps the old draw | being fixed |
+| #3256 | average-check goals are rounded to whole units | being fixed |
+| #3218, #3239 | small wording and class faults | being fixed |
+| #3280 | second half of #3246 | only after #3246, whose rounding fix is pushed |
+
+**Merge only one of each:** #3245 over #3182. #3282 and #3283 replace #3174, but
+check that #3196, #3215, #3216 and #3219 are carried. #3258 over #3191. These
+pairs fix the same code in different ways: #3201/#3213, #3202/#3217,
+#3203/#3221, #3199/#3209, #3204/#3229, #3208/#3214.
+
+**CI:** it runs only on PRs whose base is `main`. At 04:15Z, 36 of 57 open r115
+PRs had no CI result. Retarget and run CI before trusting a stacked PR.
+
+**Review:** 42 r115 PRs had an adversarial review. PRs from #3276 up did not.
+
+**Unfinished work with no PR**, saved under `wip/mac-2026-12-16/`: `menu-g5`
+(guest menu tag), `dg-kpi` (drinks cards, has conflict markers) and
+`onb-r115-tonight`. Do not take the one-line edit in `mail-fix-r115`.
