@@ -900,7 +900,7 @@
   margin: 0 0 24px;
   font-size: 14px;
   line-height: 1.55;
-  color: var(--ink-3);
+  color: var(--ink-4);
 }
 
 .mdv-404__path {
@@ -949,7 +949,7 @@
   border: 1px solid var(--paper-2);
   border-radius: 10px;
   background: var(--paper-1);
-  color: var(--ink-3);
+  color: var(--ink-4);
   font: inherit;
   font-size: 14px;
   text-align: left;
