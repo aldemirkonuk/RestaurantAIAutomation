@@ -43,6 +43,18 @@
 -- then measured almost nothing), and an ml figure from pour_events (no count
 -- records the open bottle's ml, so counted use in ml does not exist).
 --
+-- MEASURED ONLY WHEN THE BOOK RECORDS OPENS (DD-r115-31 step 2). Such a good is
+-- measured only when record_glass_pour booked a bottle opened between the two
+-- counts: its ledger 'sale' row carries metadata.bottles_opened. Without one the
+-- house may be pouring and not recording it, and every sealed bottle gone would
+-- read as a gap, so it is withheld (no_opens), never estimated. A whole bottle
+-- sold at the till is a 'sale' row too and is NOT a record of a pour.
+-- by_drink for such a good is in containers as well: the exact ml the drinks'
+-- 'pour' draws took (the draw record_glass_pour booked) over the good's own
+-- container size; a good with no size says nothing, never a default 750 ml.
+-- KNOWN LIMIT: a house that counts the open bottle as a bottle at one count and
+-- not at the other moves the gap by one bottle. The sheet says so.
+--
 -- WITHHELD (a reason, no figure), first that applies:
 --   by_the_glass  poured by the glass but kept in a unit that is not a whole
 --                 container (its unit changed): the counts and the book's
@@ -55,6 +67,8 @@
 --                 pos_unresolved_lines (raw ->> 'cocktail_id', compared as
 --                 text so a bad id never breaks the read) since the first
 --                 count; `waiting` says how many.
+--   no_opens      poured by the glass, and the book opened no container of it
+--                 between the counts.
 --
 -- Coordination with inventory-r113-g1 (DD-r113-56, the Usage card's "where
 -- it went" split): both read the same ledger rows; neither redefines the
@@ -109,6 +123,7 @@ with drinks as (
          coalesce(cu.voided_back, 0)::bigint as voided_back,
          coalesce(cu.wasted, 0)::bigint as wasted,
          coalesce(cu.comped, 0)::bigint as comped,
+         coalesce(cu.opened, false) as opened,
          (exists (select 1 from lines l
                    where l.inventory_id = ri.id
                      and (public.recipe_draw_route(l.base_unit, ri.uom, ri.bottle_size_ml::integer)).via = 'pour')
@@ -159,7 +174,9 @@ with drinks as (
               sum(-t.quantity_change) FILTER (WHERE NOT k.arrival AND t.transaction_type = 'sale' AND t.quantity_change < 0) AS sold,
               sum(t.quantity_change) FILTER (WHERE NOT k.arrival AND t.transaction_type = 'return' AND t.quantity_change > 0) AS voided_back,
               sum(-t.quantity_change) FILTER (WHERE NOT k.arrival AND t.transaction_type = 'waste' AND t.quantity_change < 0) AS wasted,
-              sum(-t.quantity_change) FILTER (WHERE NOT k.arrival AND t.transaction_type = 'comp' AND t.quantity_change < 0) AS comped
+              sum(-t.quantity_change) FILTER (WHERE NOT k.arrival AND t.transaction_type = 'comp' AND t.quantity_change < 0) AS comped,
+              -- A container record_glass_pour opened (it alone writes this key on a 'sale' row).
+              bool_or(t.transaction_type = 'sale' AND t.quantity_change < 0 AND t.metadata ? 'bottles_opened') AS opened
          FROM public.inventory_transactions t
         CROSS JOIN LATERAL (SELECT t.transaction_type IN ('purchase', 'initial', 'transfer')
                                    OR (t.source)::text = 'order'
@@ -170,21 +187,25 @@ with drinks as (
           AND t.transaction_date > cf.counted_at
           AND t.transaction_date <= cl.counted_at
      ) cu ON true
-     -- What each drink drew of it, exact, for sales in the window still standing at cl.
+     -- What each drink drew of it, exact, for sales in the window still standing at cl:
+     -- in the good's unit, or for a good kept in containers its 'pour' ml over the container's size.
      LEFT JOIN LATERAL (
        SELECT jsonb_agg(jsonb_build_object('cocktail_id', x.cocktail_id, 'name', x.name, 'qty', x.qty)
                         ORDER BY x.qty DESC, x.name) AS by_drink
          FROM (
            SELECT rd.cocktail_id, max(d.name) AS name,
-                  round(sum(rd.exact_micro::numeric / (rd.base_per_unit * 1000000)), 3) AS qty
+                  CASE WHEN rd.via = 'pour'
+                       THEN round(sum(rd.exact_micro::numeric / (rd.base_per_unit * 1000000)) / ri.bottle_size_ml, 4)
+                       ELSE round(sum(rd.exact_micro::numeric / (rd.base_per_unit * 1000000)), 3) END AS qty
              FROM public.recipe_draws rd
              LEFT JOIN drinks d ON d.cocktail_id = rd.cocktail_id
             WHERE cf.counted_at IS NOT NULL
-              AND rd.restaurant_id = p_restaurant AND rd.inventory_id = ri.id AND rd.via = 'book'
+              AND rd.restaurant_id = p_restaurant AND rd.inventory_id = ri.id
+              AND CASE WHEN ri.uom IN ('bottle', 'keg') THEN rd.via = 'pour' AND ri.bottle_size_ml > 0 ELSE rd.via = 'book' END
               AND coalesce(rd.occurred_at, rd.created_at) > cf.counted_at
               AND coalesce(rd.occurred_at, rd.created_at) <= cl.counted_at
               AND (rd.voided_at IS NULL OR rd.voided_at > cl.counted_at)
-            GROUP BY rd.cocktail_id
+            GROUP BY rd.cocktail_id, rd.via
          ) x
      ) bd ON true
 ), judged as (
@@ -194,6 +215,7 @@ with drinks as (
               when m.counted_use < 0 then 'found_more'
               when m.dishes > 0 then 'on_a_dish'
               when m.waiting > 0 then 'till_waiting'
+              when m.by_the_glass and not m.opened then 'no_opens'
          end as withheld,
          m.sold - m.voided_back + m.wasted + m.comped as booked
     from measured m
@@ -222,7 +244,7 @@ select jsonb_build_object(
 $fn$;
 
 comment on function public.drinks_poured_vs_counted(uuid) is
-  'Per good a live drink''s current recipe draws: counted use between two live counts (inventory_analytics'' pair and arrival rule, any kind) against booked (sale less return, plus waste and comp), and the gap (a good poured by the glass in whole sealed containers, by_the_glass); or why it is withheld (by_the_glass when not kept in containers, few_counts, found_more, on_a_dish, till_waiting). Read by the gateway only.';
+  'Per good a live drink''s current recipe draws: counted use between two live counts (inventory_analytics'' pair and arrival rule, any kind) against booked (sale less return, plus waste and comp), and the gap (a good poured by the glass in whole sealed containers, by_the_glass); or why it is withheld (by_the_glass when not kept in containers, few_counts, found_more, on_a_dish, till_waiting, no_opens). Read by the gateway only.';
 
 revoke all on function public.drinks_poured_vs_counted(uuid) from public, anon, authenticated;
 grant execute on function public.drinks_poured_vs_counted(uuid) to service_role;

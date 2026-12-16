@@ -8,10 +8,11 @@ export const POURED_UNREAD = "What the drinks poured against what was counted co
 /**
  * Why a good carries no figure (drinks_poured_vs_counted, in the order it
  * checks). by_the_glass withholds only a good poured by the glass that is not
- * kept in whole containers; one kept in bottles or kegs is measured (byTheGlass).
+ * kept in whole containers; one kept in bottles or kegs is measured (byTheGlass)
+ * when the book opened a container of it between the counts, else no_opens.
  */
-export type PouredWithheld = "by_the_glass" | "few_counts" | "found_more" | "on_a_dish" | "till_waiting";
-const WITHHELD = new Set<PouredWithheld>(["by_the_glass", "few_counts", "found_more", "on_a_dish", "till_waiting"]);
+export type PouredWithheld = "by_the_glass" | "few_counts" | "found_more" | "on_a_dish" | "till_waiting" | "no_opens";
+const WITHHELD = new Set<PouredWithheld>(["by_the_glass", "few_counts", "found_more", "on_a_dish", "till_waiting", "no_opens"]);
 
 /** One good, in its own unit (`uom`). Every figure is null when `withheld` is set. */
 export interface PouredGood {
@@ -46,7 +47,7 @@ export interface PouredGood {
   costBasis: CostBasis | null;
   /** gap x unitCost, to the cent; null when the gap or the cost is unknown. */
   gapCost: number | null;
-  /** What each drink drew of it in the window, exact (context, not a term of the gap). */
+  /** What each drink drew of it in the window, in `uom` (a by-the-glass good: the ml poured over the container's size). Context, not a term of the gap. */
   byDrink: Array<{ cocktailId: string | null; name: string | null; qty: number }>;
 }
 

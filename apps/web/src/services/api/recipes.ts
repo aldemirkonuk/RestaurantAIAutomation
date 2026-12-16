@@ -227,7 +227,7 @@ export interface SaveRecipeLine {
 }
 
 /** Why a good carries no poured-vs-counted figure (drinks_poured_vs_counted). */
-export type PouredWithheld = 'by_the_glass' | 'few_counts' | 'found_more' | 'on_a_dish' | 'till_waiting';
+export type PouredWithheld = 'by_the_glass' | 'few_counts' | 'found_more' | 'on_a_dish' | 'till_waiting' | 'no_opens';
 
 /** One good a drink draws, in its own unit (`uom`). Every figure is null when `withheld` is set. */
 export interface PouredGood {

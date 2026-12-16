@@ -120,6 +120,13 @@ begin
   perform pg_temp.cnt('lime', 900, 'lime-c1', '2 days');
   -- rum's bottle size is gone now, but it was poured by the glass in the window.
   perform pg_temp.draw('rum', '13', 50, 'r1', '10 days', 'pour');
+  -- ... and the book opened 7 bottles for 100 glasses of 50 ml (no size printed: the pour's own 750).
+  perform public.record_glass_pour(pg_temp.item('rum'), 100, 50, null, 'pos', null, null, 'pvc-test:rum-p1', now() - interval '10 days');
+  perform pg_temp.cnt('rum', 800, 'rum-c3', '2 days');
+  -- vermouth: its 100 in the window are whole bottles sold; a bottle was opened before the first count and one after the last.
+  perform public.record_glass_pour(pg_temp.item('vermouth'), 1, 50, null, 'pos', null, null, 'pvc-test:verm-p0', now() - interval '22 days');
+  perform public.record_glass_pour(pg_temp.item('vermouth'), 1, 750, null, 'pos', null, null, 'pvc-test:verm-p9', now() - interval '1 day');
+  perform pg_temp.draw('vermouth', '11', 750, 'v1', '10 days', 'pour');
   -- cognac is kept in ml now, but was poured by the glass in the window (its unit changed).
   perform pg_temp.draw('cognac', '13', 50, 'k1', '10 days', 'pour');
   -- campari, the real glass path: 12 sealed bottles counted, 40 glasses of 50 ml
@@ -128,6 +135,11 @@ begin
   perform pg_temp.cnt('campari', 12, 'campari-c1', '20 days');
   perform public.record_glass_pour(pg_temp.item('campari'), 40, 50, null, 'pos', null, null, 'pvc-test:campari-p1', now() - interval '10 days');
   perform pg_temp.cnt('campari', 8, 'campari-c2', '2 days');
+  -- The 2000 ml those glasses took, by drink; one voided in the window; one from when campari was booked by the ml.
+  perform pg_temp.draw('campari', '11', 1750, 'ca1', '10 days', 'pour');
+  perform pg_temp.draw('campari', '13', 250, 'ca2', '10 days', 'pour');
+  perform pg_temp.draw('campari', '13', 700, 'ca3', '9 days', 'pour', '8 days');
+  perform pg_temp.draw('campari', '11', 900, 'ca4', '9 days', 'book');
   -- bitters: a Bitter shot line waits at the till (a resolved one and a bad id do not count).
   insert into public.pos_unresolved_lines (restaurant_id, source, item_name, raw, created_at, resolved) values
     (pg_temp.u('1'), 'test', 'Bitter shot', jsonb_build_object('cocktail_id', pg_temp.u('14')), now() - interval '5 days', false),
@@ -176,8 +188,8 @@ begin
   assert pg_temp.good(pg_temp.u('1'), 'tonic') is null, 'a deleted drink''s good is not listed';
   assert jsonb_array_length(gs) = 9, 'nine goods in house A: ' || jsonb_array_length(gs);
   assert gs -> 0 ->> 'inventory_id' = pg_temp.item('gin')::text, 'the measured good sorts first';
-  assert (select count(*) from jsonb_array_elements(gs) x where x ->> 'withheld' is null) = 4,
-    'gin, campari, vermouth and rum are measured: ' || gs::text;
+  assert (select count(*) from jsonb_array_elements(gs) x where x ->> 'withheld' is null) = 3,
+    'gin, campari and rum are measured: ' || gs::text;
 end $$;
 
 -- T4. Cross-house: each house reads only its own goods, and another house's
@@ -207,13 +219,25 @@ begin
   assert (g ->> 'counted_use')::int = 4, 'sealed bottles gone between the counts: ' || (g ->> 'counted_use');
   assert (g ->> 'sold')::int = 3 and (g ->> 'booked')::int = 3, 'the book opened 3 bottles for 40 glasses: ' || g::text;
   assert (g ->> 'gap')::int = 1, 'one bottle the book never opened: ' || (g ->> 'gap');
-  assert g -> 'by_drink' = '[]'::jsonb, 'a glass pour is no book draw';
-  g := pg_temp.good(pg_temp.u('1'), 'vermouth');
-  assert g ->> 'withheld' is null and (g ->> 'by_the_glass')::boolean and (g ->> 'gap')::int = 100,
-    'vermouth (bottle, 750 ml) is measured in bottles: ' || g::text;
+  assert (select jsonb_agg(jsonb_build_array(d ->> 'name', (d ->> 'qty')::numeric)) from jsonb_array_elements(g -> 'by_drink') d)
+           = '[["PVC Negroni", 2.5], ["PVC Daiquiri", 0.3571]]'::jsonb,
+    'by_drink in bottles of 700 ml, pours still standing only, never an ml row: ' || (g -> 'by_drink')::text;
   g := pg_temp.good(pg_temp.u('1'), 'rum');
-  assert g ->> 'withheld' is null and (g ->> 'by_the_glass')::boolean,
-    'rum, poured by the glass and still kept in bottles, is measured: ' || g::text;
+  assert g ->> 'withheld' is null and (g ->> 'by_the_glass')::boolean and (g ->> 'booked')::int = 107 and (g ->> 'gap')::int = 93,
+    'rum, whose pours the book opened, is measured in bottles: ' || g::text;
+  assert g -> 'by_drink' = '[]'::jsonb, 'no printed size: no drawn-by in bottles, never a default 750 ml: ' || (g -> 'by_drink')::text;
+end $$;
+
+-- T7. No bottle opened in the book BETWEEN the counts: withheld, never estimated
+-- (DD-r115-31 step 2). Whole bottles sold, an open before the first count, one
+-- after the last, and a drink's own pour draw are none of them that record.
+do $$
+declare g jsonb := pg_temp.good(pg_temp.u('1'), 'vermouth');
+begin
+  assert g ->> 'withheld' = 'no_opens' and (g ->> 'by_the_glass')::boolean, 'vermouth is withheld as no_opens: ' || coalesce(g::text, 'absent');
+  assert g -> 'gap' = 'null'::jsonb and g -> 'counted_use' = 'null'::jsonb and g -> 'booked' = 'null'::jsonb and g -> 'sold' = 'null'::jsonb
+     and g -> 'since' = 'null'::jsonb and g -> 'by_drink' = '[]'::jsonb, 'and carries no figure: ' || g::text;
+  assert pg_temp.good(pg_temp.u('1'), 'gin') ->> 'withheld' is null, 'a good booked by the ml needs no opens';
 end $$;
 
 -- T5. The grants: the gateway only, and invoker rights.
