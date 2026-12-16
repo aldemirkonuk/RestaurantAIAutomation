@@ -43,6 +43,7 @@ import {
   recoveryStatsByCurrency,
   transition,
 } from "./credit-ledger";
+import { readEveryClaim } from "./credit-stats-read";
 
 type AuthedUser = { userId: string; restaurantId: string };
 
@@ -150,7 +151,7 @@ export class CreditsController {
     let q = this.db
       .getClient()
       .from("procurement_credits")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("restaurant_id", user.restaurantId)
       // Oldest first: an ageing claim is the one at risk of never being settled,
       // and after a while a distributor simply will not entertain it.
@@ -159,10 +160,13 @@ export class CreditsController {
     if (state) q = q.eq("state", state);
     if (providerId) q = q.eq("provider_id", providerId);
 
-    const { data, error } = await q;
+    const { data, error, count } = await q;
     if (error)
       throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
     const items = data ?? [];
+    // The count is of every claim the filters match, not of this window. Null
+    // is "not said", so it is passed on as unknown, never as "that is all".
+    const hasMore = typeof count === "number" ? count > items.length : null;
 
     // Each claim's letters (ADR 0230): the draft it links to, and what became
     // of it. Read separately so a failure here is named rather than printed as
@@ -194,6 +198,7 @@ export class CreditsController {
       })),
       lettersError,
       lettersCapped,
+      hasMore,
     };
   }
 
@@ -233,18 +238,12 @@ export class CreditsController {
       "`recovered` counts only claims settled by a credit memo, using the amount the vendor allowed. `outstanding` and `promised` are explicitly not recovery. `rejected` is reported alongside so the figure has a denominator — a recovery number with nothing to divide it by flatters.",
   })
   async stats(@CurrentUser() user: AuthedUser) {
-    const { data, error } = await this.db
-      .getClient()
-      .from("procurement_credits")
-      .select(
-        "state, claimed_amount, credited_amount, credit_document_id, opened_at, self_evidenced, currency",
-      )
-      .eq("restaurant_id", user.restaurantId)
-      .limit(5000);
-    if (error)
-      throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
+    const { rows, capped } = await readEveryClaim(
+      this.db,
+      user.restaurantId,
+    );
 
-    const credits: Credit[] = (data ?? []).map((r) => ({
+    const credits: Credit[] = rows.map((r) => ({
       state: r.state as CreditState,
       claimedAmount: Number(r.claimed_amount ?? 0),
       creditedAmount:
@@ -261,11 +260,11 @@ export class CreditsController {
       // ones above add lira to euros when a house claims in both; nothing here
       // converts, so a screen reads these and shows each currency on its own.
       byCurrency: recoveryStatsByCurrency(credits),
-      // How many rows the figures were computed from, and whether that filled
-      // the `.limit()` above. At the cap every figure is a floor, and only the
-      // server can know it reached the cap.
+      // How many rows the figures were computed from, and whether the read
+      // stopped at its budget (credit-stats-read.ts). Then every figure is
+      // a floor, and only the server can know it.
       rowsCounted: credits.length,
-      capped: credits.length >= 5000,
+      capped,
       // Claims the vendor's own paperwork proves. Worth separating: these are
       // the ones worth a phone call, and a low settlement rate on them says
       // something about the distributor rather than about the claim.
