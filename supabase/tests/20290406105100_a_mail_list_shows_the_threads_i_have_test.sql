@@ -88,9 +88,9 @@ SELECT pg_temp.ok((SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid =
                    WHERE n.nspname = 'public' AND p.proname IN ('list_mail_people', 'list_mail_vendors')) = 2,
                   'M7 one list_mail_people and one list_mail_vendors');
 SELECT pg_temp.ok(NOT has_function_privilege('authenticated',
-                    'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean, uuid)', 'EXECUTE')
+                    'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean, uuid, text)', 'EXECUTE')
                   AND has_function_privilege('service_role',
-                    'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean, uuid)', 'EXECUTE')
+                    'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean, uuid, text)', 'EXECUTE')
                   AND NOT has_function_privilege('anon',
                     'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid, text)', 'EXECUTE'),
                   'M7b service_role only');
