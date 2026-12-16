@@ -23,6 +23,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { isLiveMembership } from "../common/tenant/live-membership";
 import { DatabaseService } from "../database/database.service";
 import type {
   MailHeldBy,
@@ -63,17 +64,27 @@ export class MailHoldersService {
   }
 
   /**
-   * The active owners and managers of this house, by user id, with their
-   * names: an active access row of this house, or the legacy roster
-   * (users.restaurant_id) for a person with no access row here.
+   * The owners and managers of this house, by user id, with their names: an
+   * access row of this house that is live now (active and inside its
+   * valid_from/valid_until window, the same predicate as seen-by and forward),
+   * or the legacy roster (users.restaurant_id) for a person with no access row
+   * here. A lapsed row still speaks for its person, so the legacy roster never
+   * brings them back.
    */
   async deciders(houseId: string): Promise<Map<string, string | null>> {
     const access = await this.db
       .from("user_restaurant_access")
-      .select("user_id, role, is_active")
+      .select("user_id, role, is_active, valid_from, valid_until")
       .eq("restaurant_id", houseId);
     if (access.error) this.failed("roster", access.error);
-    const rows = (access.data ?? []) as Array<{ user_id: string; role: string | null; is_active: boolean | null }>;
+    const rows = (access.data ?? []) as Array<{
+      user_id: string;
+      role: string | null;
+      is_active: boolean | null;
+      valid_from?: string | null;
+      valid_until?: string | null;
+    }>;
+    const now = Date.now();
     const named = new Set(rows.map((r) => String(r.user_id)));
     const ids = new Set(rows.filter((r) => r.is_active === true && isDecider(r.role)).map((r) => String(r.user_id)));
     const legacy = await this.db.from("users").select("user_id, name, role").eq("restaurant_id", houseId);
