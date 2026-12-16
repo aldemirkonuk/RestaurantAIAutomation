@@ -172,6 +172,23 @@ export async function getUnresolvedLines(
   return data;
 }
 
+/** r115 onb-7: exact counts for "Will the house run tonight?" (GET /inventory/:house/readiness). */
+export interface HouseReadiness {
+  goodsWithoutPar: number;
+  vendorsWithoutEmail: number;
+  goodsOnThoseVendors: number;
+}
+
+export async function getHouseReadiness(
+  restaurantId?: string,
+): Promise<HouseReadiness> {
+  const id = requireRestaurant(restaurantId);
+  const { data } = await apiClient.get<HouseReadiness>(
+    `/inventory/${id}/readiness`,
+  );
+  return data;
+}
+
 export async function getMatchProposals(
   restaurantId?: string,
   status = "pending",
