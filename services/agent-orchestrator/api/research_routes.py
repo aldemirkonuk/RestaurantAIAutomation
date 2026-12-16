@@ -15,13 +15,13 @@ Threat mitigations:
 """
 
 import logging
-import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from api.health_routes import verify_admin_key
 from services.log_safety import sanitize_for_log
 
 logger = logging.getLogger(__name__)
@@ -33,15 +33,9 @@ research_router = APIRouter(prefix="/api/v1/research", tags=["research"])
 # AUTH
 # =============================================================================
 
-
-def verify_admin_token(x_admin_key: str | None = Header(None)) -> str:
-    """Require X-Admin-Key header matching ADMIN_API_KEY env var (D-06 Bug #7)."""
-    expected = os.getenv("ADMIN_API_KEY", "")
-    if not x_admin_key:
-        raise HTTPException(status_code=401, detail="Invalid or missing X-Admin-Key")
-    if not expected or x_admin_key != expected:
-        raise HTTPException(status_code=401, detail="Invalid or missing X-Admin-Key")
-    return x_admin_key
+# One verifier for every admin route (fail-closed, constant-time, AI-06). The old
+# local name is kept so existing Depends(...) references and overrides still bind.
+verify_admin_token = verify_admin_key
 
 
 # =============================================================================

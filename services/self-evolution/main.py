@@ -11,12 +11,13 @@ Architecture:
 Enable learning loops by setting ENABLE_SELF_EVOLUTION=true in .env
 """
 
-from fastapi import FastAPI, BackgroundTasks, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 from enum import Enum
+import hmac
 import os
 import uuid
 
@@ -39,6 +40,26 @@ def get_supabase():
         except Exception as e:
             print(f"Warning: Supabase client init failed: {e}")
     return _supabase
+
+
+# ============== AUTH ==============
+# Every data route writes to Supabase with the service-role key, so none may be
+# open (AI-11). One static key, fail-closed when unset, constant-time compare.
+# Same contract as the orchestrator's verify_admin_key (X-Admin-Key / ADMIN_API_KEY).
+
+def require_admin_key(x_admin_key: Optional[str] = Header(None)) -> str:
+    expected = os.getenv("ADMIN_API_KEY", "")
+    # Compare bytes: compare_digest(str, str) raises TypeError on non-ASCII.
+    if (
+        not x_admin_key
+        or not expected
+        or not hmac.compare_digest(
+            x_admin_key.encode("utf-8", "surrogateescape"),
+            expected.encode("utf-8", "surrogateescape"),
+        )
+    ):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Admin-Key")
+    return x_admin_key
 
 
 # ============== MODELS ==============
@@ -143,7 +164,7 @@ async def health():
 # PASSIVE COLLECTION ENDPOINTS (Always Active)
 # ==========================================================================
 
-@app.post("/feedback")
+@app.post("/feedback", dependencies=[Depends(require_admin_key)])
 async def record_feedback(req: FeedbackRequest):
     """Record manager correction/override of AI suggestion (ALWAYS ACTIVE)"""
     db = get_supabase()
@@ -175,7 +196,7 @@ async def record_feedback(req: FeedbackRequest):
     }
 
 
-@app.post("/prediction")
+@app.post("/prediction", dependencies=[Depends(require_admin_key)])
 async def record_prediction(req: PredictionRequest):
     """Record an agent prediction for later accuracy tracking (ALWAYS ACTIVE)"""
     db = get_supabase()
@@ -200,7 +221,7 @@ async def record_prediction(req: PredictionRequest):
     }
 
 
-@app.post("/prediction/outcome")
+@app.post("/prediction/outcome", dependencies=[Depends(require_admin_key)])
 async def record_prediction_outcome(req: PredictionOutcomeRequest):
     """Record actual outcome for a prediction (ALWAYS ACTIVE)"""
     db = get_supabase()
@@ -227,7 +248,7 @@ async def record_prediction_outcome(req: PredictionOutcomeRequest):
     }
 
 
-@app.post("/prompt-usage")
+@app.post("/prompt-usage", dependencies=[Depends(require_admin_key)])
 async def record_prompt_usage(req: PromptUsageRequest):
     """Record prompt template performance (ALWAYS ACTIVE)"""
     db = get_supabase()
@@ -287,7 +308,7 @@ def _require_evolution_enabled():
         )
 
 
-@app.post("/optimize/prompts")
+@app.post("/optimize/prompts", dependencies=[Depends(require_admin_key)])
 async def optimize_prompts(agent_name: str):
     """Analyze prompt performance and suggest optimizations (REQUIRES ENABLE_SELF_EVOLUTION=true)"""
     _require_evolution_enabled()
@@ -323,7 +344,7 @@ async def optimize_prompts(agent_name: str):
     }
 
 
-@app.post("/optimize/thresholds")
+@app.post("/optimize/thresholds", dependencies=[Depends(require_admin_key)])
 async def optimize_thresholds(restaurant_id: str):
     """Analyze stockout events and suggest threshold adjustments (REQUIRES ENABLE_SELF_EVOLUTION=true)"""
     _require_evolution_enabled()
@@ -361,7 +382,7 @@ async def optimize_thresholds(restaurant_id: str):
     }
 
 
-@app.post("/experiments/create")
+@app.post("/experiments/create", dependencies=[Depends(require_admin_key)])
 async def create_experiment(req: ExperimentRequest):
     """Create a new A/B experiment (REQUIRES ENABLE_SELF_EVOLUTION=true)"""
     _require_evolution_enabled()
@@ -390,7 +411,7 @@ async def create_experiment(req: ExperimentRequest):
     }
 
 
-@app.post("/experiments/{experiment_id}/evaluate")
+@app.post("/experiments/{experiment_id}/evaluate", dependencies=[Depends(require_admin_key)])
 async def evaluate_experiment(experiment_id: str):
     """Evaluate A/B experiment results (REQUIRES ENABLE_SELF_EVOLUTION=true)"""
     _require_evolution_enabled()
@@ -444,7 +465,7 @@ async def evaluate_experiment(experiment_id: str):
 # ANALYTICS ENDPOINTS
 # ==========================================================================
 
-@app.get("/analytics/agent/{agent_name}")
+@app.get("/analytics/agent/{agent_name}", dependencies=[Depends(require_admin_key)])
 async def get_agent_analytics(agent_name: str):
     """Get analytics for a specific agent"""
     db = get_supabase()
@@ -558,4 +579,9 @@ if __name__ == "__main__":
         print("Self-Evolution Service: PASSIVE ONLY (data collection active, learning disabled)")
         print("   Set ENABLE_SELF_EVOLUTION=true in .env to activate learning loops")
 
-    uvicorn.run(app, host="0.0.0.0", port=8090)
+    # Loopback by default; a deployment that must listen wider opts in explicitly.
+    uvicorn.run(
+        app,
+        host=os.getenv("SELF_EVOLUTION_HOST", "127.0.0.1"),
+        port=int(os.getenv("SELF_EVOLUTION_PORT", "8090")),
+    )
