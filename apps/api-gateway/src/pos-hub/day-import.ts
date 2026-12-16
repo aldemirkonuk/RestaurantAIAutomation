@@ -37,6 +37,8 @@ import { houseToday } from "../common/house-day";
 import { HistoryReading, HistorySale, readHistoryCsv } from "./history-import";
 import { PosHubService, PosIngestResult, stockLineKeys } from "./pos-hub.service";
 import { CanonicalCheck, CanonicalItem } from "./pos-types";
+import { salesReportCsv, salesReportTieOut, storedSalesReport } from "./sales-report";
+import type { ParsedSalesReport } from "../procurement/documents/parsed-document";
 
 export const DAY_CHECK_PREFIX = "day:";
 const SOURCE = "csv_import";
@@ -49,8 +51,12 @@ const RECIPE_KEY_CHUNK = 25;
 
 export type DayImportRefusal = {
   ok: false;
-  /** 409: the house's own records disagree with the file; 422: the file or the house cannot be read. */
-  status: 409 | 422;
+  /**
+   * 409: the house's own records disagree with the file (or the paper is not a
+   * till report); 422: the file, the report or the house cannot be read, or the
+   * report does not tie to its total; 404: the paper is not this house's.
+   */
+  status: 404 | 409 | 422;
   refused: string;
 };
 
@@ -83,6 +89,30 @@ export interface StoredDayLine {
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/**
+ * What the owner reads. r114 N-3: "2 lines, 0 drawn, 0 not matched" read as
+ * success when no line was a shelf item. The plain "none is a shelf item" is
+ * said only when the tally proves it (every line was not stock); a line that
+ * failed, waits for its pour size, or whose button is not linked yet is
+ * stock, and a day that did not store has lines the tally never saw: those
+ * keep the counted sentence, or say what to do.
+ */
+function saidOf(
+  lines: number,
+  drawn: number,
+  notMatched: number,
+  t: { notStock: number; failed: number; queued: { unmapped: number; no_sale_volume: number } },
+  allStored: boolean,
+): string {
+  const counted = `${plural(lines, "line")}, ${drawn} drawn, ${notMatched} not matched to a shelf item`;
+  if (drawn !== 0 || lines === 0 || t.failed > 0 || t.queued.no_sale_volume > 0 || !allStored) return counted;
+  if (t.notStock === lines) return `${plural(lines, "line")}; none of these lines is a shelf item here, so nothing was drawn`;
+  const u = t.queued.unmapped;
+  if (u > 0)
+    return `${plural(lines, "line")}; ${u} of them ${u === 1 ? "is" : "are"} not linked to a shelf item yet, so nothing was drawn; link ${u === 1 ? "it" : "them"} in Map POS buttons`;
+  return counted;
+}
 
 /** The house's local 00:00:00 and 23:59:59 of `day`, as instants. */
 export function dayWindow(day: string, zone: string): { openedAt: string; closedAt: string } {
@@ -310,10 +340,49 @@ export class PosDayImportService {
       lines,
       drawn,
       notMatched,
-      said: `${plural(lines, "line")}, ${drawn} drawn, ${notMatched} not matched to a shelf item${extra.length ? `; ${extra.join(", ")}` : ""}`,
+      said: `${saidOf(lines, drawn, notMatched, t, ingest.upserted >= built.checks.length)}${extra.length ? `; ${extra.join(", ")}` : ""}`,
       zeroRows: reading.zeroQty,
       unpricedLines: built.checks.reduce((n, c) => n + c.items.filter((i) => i.price === null).length, 0),
       ingest,
     };
+  }
+
+  /**
+   * r113 invoices-r113-7: a paper read as the till's Z or PLU report. The paper
+   * is read inside this house first (another house's paper is "not found"),
+   * then its stored reading goes through `importDayFromLines`. Nothing is
+   * written to the paper.
+   */
+  async importDayFromReport(restaurantId: string, documentId: string): Promise<DayImportResult> {
+    const refuse = (status: 404 | 409 | 422, refused: string): DayImportRefusal => ({ ok: false, status, refused });
+    const paper = await this.db
+      .getClient()
+      .from("procurement_documents")
+      .select("id, doc_type, extracted")
+      .eq("id", documentId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (paper.error) return refuse(422, `The paper could not be read, so nothing was brought in: ${paper.error.message}`);
+    if (!paper.data) return refuse(404, "This paper is not one of this house's, so nothing was brought in.");
+    const p = paper.data as { doc_type?: string | null; extracted?: unknown };
+    if (p.doc_type !== "sales_report")
+      return refuse(409, `This paper was read as ${p.doc_type ?? "no kind"}, not the till's sales report, so it brings in no day.`);
+    const report = storedSalesReport((p.extracted as { salesReport?: unknown } | null)?.salesReport);
+    if (!report) return refuse(422, "This paper holds no till report as read, so there is nothing to bring in.");
+    return this.importDayFromLines(restaurantId, report);
+  }
+
+  /**
+   * The report's lines into the day, only when they tie to the total the
+   * report prints for them; held with words otherwise. A report that ties is
+   * written as the till's item-sales CSV and brought in by `importDay`, so
+   * every guard of the CSV door applies and the draw keys are the ones a CSV
+   * of the same day would carry (the session's call, r113: one row reader,
+   * not a second one for lines that could drift from it).
+   */
+  async importDayFromLines(restaurantId: string, report: ParsedSalesReport): Promise<DayImportResult> {
+    const tie = salesReportTieOut(report);
+    if (!tie.ok) return { ok: false, status: 422, refused: tie.held };
+    return this.importDay(restaurantId, salesReportCsv(report));
   }
 }

@@ -53,7 +53,16 @@ export function AllergenCell({ id, a }: { id: string; a: RowAllergens | null | u
   const said = allergenSentence(a);
   return (
     <td data-testid={`allergens-${id}`} style={{ fontSize: 12.5 }}>
-      {said === null ? <span className="cl-dim">{EM}</span> : a && a.readable ? said : <span className="cl-dim">{said}</span>}
+      {said === null ? (
+        <span className="cl-dim">{EM}</span>
+      ) : a && a.readable ? (
+        // "Not known: A, B say nothing" is two lines at most in the cell, whatever the recipe holds, so the row is 53 px
+        // when the figures land and not 90 (r113 drinks-3). The verdict leads the sentence; the whole of it is the title
+        // and the sheet's. A stated allergen ("Contains ...") is never cut.
+        said.startsWith('Not known:') ? <span className="cl-allergen-unknown" title={said}>{said}</span> : said
+      ) : (
+        <span className="cl-dim">{said}</span>
+      )}
     </td>
   );
 }
@@ -82,7 +91,7 @@ export function AllergenCheck({
   const id = useId();
   const word = value ? allergenWord(value) : '';
   return (
-    <div style={{ marginTop: 12 }} data-testid="allergen-check">
+    <div className="cl-allergen-check" style={{ marginTop: 12 }} data-testid="allergen-check">
       <label htmlFor={`${id}-a`} className="cl-said">
         Check an allergen{' '}
         <select id={`${id}-a`} className="cl-field cl-focus" value={value} onChange={(e) => onChange(e.target.value)} style={{ width: 'auto' }}>

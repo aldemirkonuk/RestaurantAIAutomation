@@ -106,6 +106,16 @@ vi.mock('./recipe/useListTax', () => ({ useListTax: () => ({ basis: 'prices_excl
 // The loose-lines queue reads the signed-in house; its own behaviour is recipe/LooseLines.test.
 vi.mock('./recipe/LooseLines', () => ({ default: () => null }));
 vi.mock('./recipe/SwapGood', () => ({ default: () => null }));
+// The cocktail register is its own file in the app (CatalogueRegister.lazy.test pins that); these tests draw it in one
+// synchronous pass, so the lazy wrapper hands back the register itself.
+vi.mock('../../../lib/lazyWithRefresh', async (orig) => {
+  const actual = await orig<typeof import('../../../lib/lazyWithRefresh')>();
+  const register = (await import('./CocktailRegister')).default;
+  return {
+    ...actual,
+    lazyWithRefresh: (factory: () => Promise<unknown>) => (String(factory).includes('CocktailRegister') ? register : actual.lazyWithRefresh(factory as never)),
+  };
+});
 vi.mock('./recipe/useHousePercent', () => ({ useHousePercent: () => (p: number) => `%${p}` }));
 vi.mock('./useCellarNextData', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),

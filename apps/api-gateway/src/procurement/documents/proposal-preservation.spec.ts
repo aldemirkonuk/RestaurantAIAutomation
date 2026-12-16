@@ -653,6 +653,7 @@ describe("confirmLineMatch — a line pairs only with its own house's order line
       unused,
       unused,
       unused,
+      {} as never, // RecipesService: no route under test prices a drink
     );
   }
   const UUID = "11111111-1111-4111-8111-111111111111";

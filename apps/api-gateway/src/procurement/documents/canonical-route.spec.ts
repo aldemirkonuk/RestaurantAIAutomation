@@ -135,6 +135,7 @@ describe("DocumentsController.canonicalDocument", () => {
       // redemption itself is proven in `documents.seal.spec.ts` against a
       // real double. `tsc -p tsconfig.spec.json` counts the arguments.
       {} as any,
+      {} as never, // RecipesService: no route under test prices a drink
     );
   });
 

@@ -260,6 +260,7 @@ describe("DocumentsController.upload — an 832 arrives", () => {
     // 2026-09-11) -- stubbed, this file never books stock. tsc counts the arguments.
     {} as any,
     {} as any,
+    {} as never, // RecipesService: no route under test prices a drink
   );
   const body = (over: Record<string, unknown> = {}) =>
     ({
@@ -373,6 +374,7 @@ describe("DocumentsController.upload — who handed the catalogue over", () => {
     // 2026-09-11) -- stubbed, this file never books stock. tsc counts the arguments.
     {} as any,
     {} as any,
+    {} as never, // RecipesService: no route under test prices a drink
   );
   const body = () =>
     ({

@@ -67,6 +67,7 @@ describe("DocumentsController.detail — signed image URL (decision E48)", () =>
       // redemption itself is proven in `documents.seal.spec.ts` against a
       // real double. `tsc -p tsconfig.spec.json` counts the arguments.
       {} as any,
+      {} as never, // RecipesService: no route under test prices a drink
     );
   });
 
@@ -424,6 +425,7 @@ describe("DocumentsController.restateCurrency — the deliberate change", () => 
       // tsc -p tsconfig.spec.json counts the arguments.
       {} as any,
       { redeem: async () => ({ sealId: "seal-1" }) } as any,
+      {} as never, // RecipesService: no route under test prices a drink
     );
     return { controller, inserts, updates, refileCalls, fxSeen };
   }
@@ -956,6 +958,7 @@ function listControllerWith(results: Record<string, { data: unknown; error: unkn
     {} as any,
     {} as any,
     {} as any,
+    {} as never, // RecipesService: no route under test prices a drink
   );
   return { controller, writes, calls };
 }
@@ -1310,6 +1313,7 @@ describe("DocumentsController.detail — a read that failed is not a document wi
       {} as any,
       db as any,
       ...(Array(9).fill({}) as [any, any, any, any, any, any, any, any, any]),
+      {} as never, // RecipesService: no route under test prices a drink
     );
   }
 

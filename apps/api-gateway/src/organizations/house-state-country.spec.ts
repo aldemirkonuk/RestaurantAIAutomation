@@ -702,7 +702,7 @@ describe("PATCH /organizations/locations/:id carries the pair to the service", (
       audited: true,
       auditReason: null,
     });
-    const controller = new OrganizationsController({ updateLocation } as never);
+    const controller = new OrganizationsController({ updateLocation } as never, {} as never);
 
     const out = await controller.updateLocation(
       { user: { userId: "u-owner" } } as never,

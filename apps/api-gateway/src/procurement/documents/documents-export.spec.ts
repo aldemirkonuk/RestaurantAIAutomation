@@ -89,6 +89,7 @@ describe("DocumentsController.exportVerified (r106 g5)", () => {
     new DocumentsController(
       {} as any, { getClient: () => chain } as any, {} as any, {} as any, {} as any,
       {} as any, {} as any, {} as any, {} as any, {} as any, {} as any,
+      {} as never, // RecipesService: no route under test prices a drink
     );
   beforeEach(() => { calls.length = 0; result = { data: [], error: null }; });
 
