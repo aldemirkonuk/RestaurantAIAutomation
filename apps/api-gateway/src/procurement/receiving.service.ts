@@ -187,7 +187,7 @@ export class ReceivingService {
       .getClient()
       .from("procurement_orders")
       .select(
-        "id, order_number, inventory_id, quantity, bottles_total, unit_type, quantity_received, status",
+        "id, order_number, inventory_id, quantity, bottles_total, unit_type, quantity_received, status, provider_id, total_cost, currency",
       )
       .eq("restaurant_id", input.restaurantId)
       .eq("id", input.orderId)
@@ -231,7 +231,13 @@ export class ReceivingService {
     // the pack size: it wrote bottles_total = quantity, so the ratio was always
     // 1 and every case count silently became a bottle count. The two fixes are
     // one fix — see `order-units.ts`.
-    const packSize = this.resolvePackSize(input.packSize, order);
+    let packSize = this.resolvePackSize(input.packSize, order);
+    // A header ratio of 1 on an order placed in bottles says nothing about the
+    // box the driver is holding: one counted box then booked as one bottle and
+    // made every delivery read short. The order's own lines know the pack.
+    if (packSize === 1 && !input.packSize && toBottles(1, uom, 2) === 2) {
+      packSize = await this.packSizeFromOrderLines(input.orderId);
+    }
     const countedBottles = toBottles(
       Math.max(0, input.countedQty ?? 0),
       uom,
@@ -554,6 +560,19 @@ export class ReceivingService {
       .update(orderUpdate)
       .eq("restaurant_id", input.restaurantId)
       .eq("id", input.orderId);
+
+    // The credit request the door promises ("already drafted, unsent") is a
+    // real `open` claim, so it lands in Receiving's "Drafted, not sent", the
+    // Credits tab and the counter. A failure is retryable for the same reason
+    // the stock movement is: the event is durable and this step is idempotent.
+    await this.openDoorCredit({
+      input,
+      order,
+      eventId,
+      expectedBottles,
+      countedBottles,
+      rejectedBottles,
+    });
 
     return {
       alreadyRecorded,
@@ -955,6 +974,103 @@ export class ReceivingService {
    * a far worse error than under-counting a case, and it would be discovered as
    * a phantom overage against the invoice rather than as a bug.
    */
+  /** Bottles per box from the order's own lines; 1 when no line states one. */
+  private async packSizeFromOrderLines(orderId: string): Promise<number> {
+    const { data, error } = await this.db
+      .getClient()
+      .from("procurement_order_items")
+      .select("bottles_per_unit")
+      .eq("order_id", orderId);
+    if (error) throw new Error(error.message);
+    const packs = new Set(
+      (data ?? [])
+        .map((r: { bottles_per_unit: number | null }) =>
+          Math.round(Number(r.bottles_per_unit ?? 0)),
+        )
+        .filter((n: number) => n > 1),
+    );
+    return packs.size === 1 ? [...packs][0] : 1;
+  }
+
+  /**
+   * Open the one credit claim a short or refused door receipt stands for.
+   * Idempotent per receipt event: a retry finds the claim it already opened.
+   */
+  private async openDoorCredit(a: {
+    input: DoorReceiptInput;
+    order: {
+      provider_id?: string | null;
+      total_cost?: number | string | null;
+      currency?: string | null;
+      bottles_total?: number | null;
+      quantity?: number | null;
+    };
+    eventId: string | null;
+    expectedBottles: number | null;
+    countedBottles: number;
+    rejectedBottles: number;
+  }): Promise<void> {
+    const { input, order, eventId } = a;
+    if (!eventId || !order.provider_id) return;
+    const refused = input.outcome === "refused";
+    const accepted = Math.max(0, a.countedBottles - a.rejectedBottles);
+    const shortBottles =
+      a.expectedBottles === null
+        ? a.rejectedBottles
+        : Math.max(0, a.expectedBottles - accepted);
+    if (!refused && input.outcome !== "short" && shortBottles <= 0) return;
+    const claimedBottles = refused
+      ? Math.max(shortBottles, a.countedBottles)
+      : shortBottles;
+    if (claimedBottles <= 0) return;
+
+    const total = Number(order.total_cost ?? 0);
+    const orderBottles = Number(order.bottles_total ?? order.quantity ?? 0);
+    const perBottle = orderBottles > 0 ? total / orderBottles : 0;
+    const claimedAmount = Math.round(perBottle * claimedBottles * 100) / 100;
+
+    const client = this.db.getClient();
+    const existing = await client
+      .from("procurement_credits")
+      .select("id")
+      .eq("restaurant_id", input.restaurantId)
+      .eq("order_id", input.orderId)
+      .contains("evidence", { receipt_event_id: eventId })
+      .maybeSingle();
+    if (existing.error) throw new Error(existing.error.message);
+    if (existing.data) return;
+
+    const damaged =
+      refused &&
+      (input.refusalReason === "broken_case" ||
+        input.refusalReason === "temperature");
+    const { error } = await client.from("procurement_credits").insert({
+      restaurant_id: input.restaurantId,
+      order_id: input.orderId,
+      provider_id: order.provider_id,
+      reason: damaged ? "damaged" : "short_shipped",
+      summary: refused
+        ? `Delivery refused at the door${input.refusalReason ? ` (${input.refusalReason.replace("_", " ")})` : ""}.`
+        : `Counted ${accepted} bottles at the door against ${a.expectedBottles ?? "an unknown number"} ordered.`,
+      claimed_amount: claimedAmount,
+      claimed_qty: claimedBottles,
+      ...(order.currency ? { currency: order.currency } : {}),
+      self_evidenced: Boolean(input.documentId),
+      state: "open",
+      opened_by: input.userId,
+      document_id: input.documentId ?? null,
+      evidence: { receipt_event_id: eventId },
+    });
+    if (error) {
+      throw new ServiceUnavailableException({
+        reason: "door_credit_not_opened",
+        message:
+          `The delivery is recorded, but its credit request could not be drafted ` +
+          `(${error.message}). This will be retried.`,
+      });
+    }
+  }
+
   private resolvePackSize(
     provided: number | null | undefined,
     order: { quantity?: number | null; bottles_total?: number | null },

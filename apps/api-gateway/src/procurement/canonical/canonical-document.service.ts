@@ -3,10 +3,14 @@ import { DatabaseService } from "../../database/database.service";
 import { normalizeUom, Uom } from "../documents/document-types";
 import { ParsedDocument } from "../documents/parsed-document";
 import { parsedFromDocumentRows } from "./from-document-rows";
-import { canonicalFromParsedDocument } from "./from-parsed-document";
+import {
+  canonicalFromParsedDocument,
+  type MapOptions,
+} from "./from-parsed-document";
 import {
   CanonicalDocument,
   FieldEnvelope,
+  ReceivedQuantity,
   ResolvedLine,
   Source,
 } from "./canonical-types";
@@ -363,6 +367,9 @@ export class CanonicalDocumentService {
     const parties = await this.resolveParties(restaurantId, row.provider_id);
     if (!parties.ok) return parties;
 
+    const spine = await this.spineFor(restaurantId, lineRows);
+    if (!spine.ok) return spine;
+
     /**
      * ADR 0104 D15 — how this document's vendor came to be, or why it did not.
      *
@@ -432,6 +439,7 @@ export class CanonicalDocumentService {
           }
         : {}),
       resolvedLines: resolved.value,
+      spine: spine.value,
     });
 
     /**
@@ -729,6 +737,107 @@ export class CanonicalDocumentService {
         revision: (insert.data as { revision: number }).revision,
       },
     };
+  }
+
+  /**
+   * The ordered and door-counted columns of Layer 3, per document line.
+   *
+   * This was never passed to the mapper, so every line read `ordered: null,
+   * received: "not_counted"` and the receipts desk said "Not compared" on
+   * documents that had been matched to an order and counted at the door.
+   * Ordered comes from the order line the matcher paired; received is the
+   * door's accepted bottles, and only when the order has ONE line — a door
+   * count is per order, so splitting it across several lines would invent a
+   * per-line figure nobody counted.
+   */
+  private async spineFor(
+    restaurantId: string,
+    lineRows: LineRow[],
+  ): Promise<ReadResult<NonNullable<MapOptions["spine"]>>> {
+    const spine: NonNullable<MapOptions["spine"]> = {};
+    const ids = Array.from(
+      new Set(
+        lineRows
+          .map((l) => l.order_line_id)
+          .filter((id): id is string => typeof id === "string" && id.length > 0),
+      ),
+    );
+    if (ids.length === 0) return { ok: true, value: spine };
+
+    const items = await this.db
+      .getClient()
+      .from("procurement_order_items")
+      .select("id, order_id, total_bottles")
+      .in("id", ids);
+    if (items.error) {
+      return {
+        ok: false,
+        error: `procurement_order_items read failed for the ordered column: ${items.error.message}`,
+      };
+    }
+    const itemRows = (items.data ?? []) as {
+      id: string;
+      order_id: string;
+      total_bottles: number | string | null;
+    }[];
+    const orderIds = Array.from(new Set(itemRows.map((i) => i.order_id)));
+
+    const [siblings, events] = await Promise.all([
+      this.db
+        .getClient()
+        .from("procurement_order_items")
+        .select("id, order_id")
+        .in("order_id", orderIds),
+      this.db
+        .getClient()
+        .from("procurement_receipt_events")
+        .select("order_id, counted_qty_bottles, rejected_qty_bottles")
+        .eq("restaurant_id", restaurantId)
+        .eq("stage", "case_count")
+        .in("order_id", orderIds),
+    ]);
+    if (siblings.error || events.error) {
+      return {
+        ok: false,
+        error: `the door count for this document's order could not be read: ${(siblings.error ?? events.error)?.message}`,
+      };
+    }
+    const linesPerOrder = new Map<string, number>();
+    for (const r of (siblings.data ?? []) as { order_id: string }[]) {
+      linesPerOrder.set(r.order_id, (linesPerOrder.get(r.order_id) ?? 0) + 1);
+    }
+    const acceptedByOrder = new Map<string, number>();
+    for (const e of (events.data ?? []) as {
+      order_id: string;
+      counted_qty_bottles: number | string | null;
+      rejected_qty_bottles: number | string | null;
+    }[]) {
+      const accepted = Math.max(
+        0,
+        Number(e.counted_qty_bottles ?? 0) - Number(e.rejected_qty_bottles ?? 0),
+      );
+      acceptedByOrder.set(
+        e.order_id,
+        (acceptedByOrder.get(e.order_id) ?? 0) + accepted,
+      );
+    }
+    const byItem = new Map(itemRows.map((i) => [i.id, i]));
+
+    lineRows.forEach((l, i) => {
+      const item = l.order_line_id ? byItem.get(l.order_line_id) : undefined;
+      if (!item) return;
+      const entry: { ordered?: number | null; received?: ReceivedQuantity } = {
+        ordered: n(item.total_bottles),
+      };
+      if (
+        linesPerOrder.get(item.order_id) === 1 &&
+        acceptedByOrder.has(item.order_id)
+      ) {
+        entry.received = acceptedByOrder.get(item.order_id);
+      }
+      spine[i] = entry;
+    });
+    return { ok: true, value: spine };
   }
 
   /**
