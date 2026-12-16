@@ -19,6 +19,8 @@ import { ScheduledTenantsService } from "../../communications/scheduled-tenants.
 import { RecommendationDigestService } from "./recommendation-digest.service";
 import { FakeDb, type Row } from "./testing/digest-fake-db";
 import { AreaRoutingService } from "../../areas/area-routing.service";
+import { InsightGeneratorService } from "../insights/insight-generator.service";
+import { stateBookFrom } from "../insights/item-state";
 
 /* ── the house ────────────────────────────────────────────────────────────── */
 
@@ -82,6 +84,10 @@ interface EngineOpts {
   insights?: Row[];
   dispositionsReadable?: boolean;
   rejectRisk?: boolean;
+  /** A wine near a stockout: a stock rule a staff reader may read (r113). */
+  stockout?: boolean;
+  /** Two plowhorses and two puzzles: the margin ranking (r113). */
+  menu?: boolean;
 }
 
 function engine(db: FakeDb, o: EngineOpts = {}) {
@@ -99,10 +105,25 @@ function engine(db: FakeDb, o: EngineOpts = {}) {
             throw new Error("risk profile read failed");
           }
         : async () => null,
-      getInventoryScience: async () => null,
+      getInventoryScience: async () =>
+        o.stockout
+          ? { reorderList: [{ name: "Rioja Reserva", stockoutProbability: 0.62, onHand: 3, reorderPoint: 6 }] }
+          : null,
     } as any,
     {
-      getMenuEngineering: async () => (read("menu"), null),
+      getMenuEngineering: async () => (
+        read("menu"),
+        o.menu
+          ? {
+              items: [
+                { name: "Txakoli", quadrant: "plowhorse" },
+                { name: "Verdejo", quadrant: "plowhorse" },
+                { name: "Barolo Riserva", quadrant: "puzzle" },
+                { name: "Sancerre", quadrant: "puzzle" },
+              ],
+            }
+          : null
+      ),
       getSeasonality: async () => null,
       getCashflow: async () => {
         read("cashflow");
@@ -1450,5 +1471,184 @@ describe("each reader's letter is composed with their own role's gates (r112 rep
       expect(letter ?? "").not.toContain("Brunello");
       expect(letter ?? "").not.toContain(WEEKDAY_SENTENCE);
     }
+  });
+});
+
+/* ── r113: a real generator's waiter sentence, to an owner and to staff ───── */
+
+/**
+ * The generator's own waiter sentence (r113 reports-7). The r112 cases hand
+ * the engine fixture sentences, and their staff reader gets no letter at all,
+ * so what a staff letter that IS sent carries was never read. Here the REAL
+ * InsightGeneratorService ranks five servers over a quarter of checks with one
+ * planted ahead, and its sentence goes through the REAL engine with each
+ * reader's gates into the REAL letter.
+ */
+const WAITER_KEY = "waiter.avg_check.peer_rank";
+
+/** The PostgREST stand-in the rankings spec uses: it honours a keyset page. */
+function generatorClient(rowsByTable: Record<string, any[]>) {
+  return {
+    from: (table: string) => {
+      const all = rowsByTable[table] ?? [];
+      const page: { byId?: boolean; after?: string; limit?: number } = {};
+      const b: any = {};
+      for (const m of ["select", "eq", "neq", "gte", "lt", "lte", "is", "or", "not", "in"])
+        b[m] = () => b;
+      b.order = (col: string) => ((page.byId = page.byId || col === "id"), b);
+      b.gt = (col: string, v: unknown) => (col === "id" && (page.after = String(v)), b);
+      b.limit = (n: number) => ((page.limit = n), b);
+      const rows = () => {
+        let out = page.after === undefined ? all : all.filter((r) => String(r.id) > page.after!);
+        if (page.byId) out = [...out].sort((x, y) => (String(x.id) < String(y.id) ? -1 : 1));
+        return page.limit === undefined ? out : out.slice(0, page.limit);
+      };
+      b.maybeSingle = () => Promise.resolve({ data: rows()[0] ?? null, error: null });
+      b.single = b.maybeSingle;
+      b.then = (res: any, rej: any) => Promise.resolve({ data: rows(), error: null }).then(res, rej);
+      return b;
+    },
+  };
+}
+
+/** Five servers over 60 days, tables dealt at random, Priya's checks 1.4x. */
+async function realWaiterInsights(): Promise<Row[]> {
+  let a = 20261207;
+  const u = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const servers = ["Kerem", "Deniz", "Priya", "Maya", "Lucas"];
+  const tables = Array.from({ length: 12 }, (_, i) => ({ id: `t${i + 1}`, label: String(i + 1), seats: 4 }));
+  const checks: any[] = [];
+  for (let d = 1; d <= 60; d++) {
+    const date = new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
+    for (let c = 0; c < 15; c++) {
+      const server = servers[Math.floor(u() * servers.length)];
+      const base = 120 + 80 * u();
+      checks.push({
+        id: `chk-${String(checks.length).padStart(5, "0")}`,
+        source: "test",
+        table_id: tables[Math.floor(u() * tables.length)].id,
+        server_name: server,
+        server_external_id: null,
+        opened_at: `${date}T18:00:00.000Z`,
+        closed_at: `${date}T20:00:00.000Z`,
+        covers: 2,
+        total: Math.round(base * (server === "Priya" ? 1.4 : 1) * 100) / 100,
+        tip: 0,
+        items: [],
+      });
+    }
+  }
+  const client = generatorClient({
+    restaurants: [{ id: HOUSE, currency: "USD", timezone: ZONE }],
+    pos_checks: checks,
+    restaurant_tables: tables,
+  });
+  const generator = new InsightGeneratorService(
+    { getClient: () => client, supabase: client } as any,
+    { load: async () => ({ dates: new Set(), readable: true, problem: null }) } as any,
+    { readState: async () => ({ book: stateBookFrom([]), readable: true, problem: null }) } as any,
+  );
+  const out = await generator.generate(HOUSE, { candidateKeys: [WAITER_KEY] });
+  return out.insights as unknown as Row[];
+}
+
+describe("a real generator's waiter sentence reaches the owner's letter and never staff's (r113 reports-7)", () => {
+  let waiter: Row[] = [];
+  beforeAll(async () => {
+    waiter = await realWaiterInsights();
+  });
+
+  /** Bora subscribes as `role`; Ana stays the house's manager. */
+  function readers(role: string): FakeDb {
+    const db = seed();
+    db.tables.user_restaurant_access.find((r: Row) => r.user_id === BORA)!.role = role;
+    db.tables.user_restaurant_access.find((r: Row) => r.user_id === ANA)!.role = "owner";
+    db.tables.recommendation_digest_subscriptions.push({
+      id: "sub-bora",
+      restaurant_id: HOUSE,
+      user_id: BORA,
+      frequency: "daily",
+      weekday: null,
+      subscribed_at: "2026-09-02T10:00:00Z",
+      updated_at: "2026-09-02T10:00:00Z",
+      unsubscribed_at: null,
+      unsubscribed_via: null,
+    });
+    db.tables.recommendation_digest_prefs[0].digest_min_urgency = "this_month";
+    db.tables.restaurants[0].currency = "USD";
+    return db;
+  }
+  const letterTo = (gmail: Provider, email: string) => {
+    const call = gmail.sendEmail.mock.calls.find((c) => c[0].to[0] === email);
+    return call ? `${call[0].subject}\n${call[0].text}\n${call[0].html}` : null;
+  };
+  const keysOf = (db: FakeDb, user: string) =>
+    db.tables.recommendation_digest_sends.find((r: Row) => r.user_id === user)?.rule_keys ?? [];
+
+  it("the generator itself ranks the planted server, in the house's money", () => {
+    expect(waiter).toHaveLength(1);
+    expect(waiter[0].candidateKey).toBe(WAITER_KEY);
+    expect(waiter[0].category).toBe("staff");
+    expect(waiter[0].sentence).toMatch(
+      /^Priya ranks #1 of 5 by average check, \d+% above the group average \(\$\d+\)\. Still #1 after adjusting for which tables they worked\.$/,
+    );
+    expect(waiter[0].effectPct).toBeGreaterThan(0.15);
+  });
+
+  it("[REVERT-FAILS] the owner's letter carries the server, the margin ranking, the capital and the spend; staff's carries the stock line only", async () => {
+    const db = readers("staff");
+    const reads = { financial: 0, cashflow: 0, menu: 0, advice: 0, locks: 0 };
+    const { service, gmail } = build({
+      db,
+      engine: { insights: waiter, money: true, stockout: true, menu: true, reads },
+    });
+
+    const tally = await service.sweepTenant(TENANT, DUE_PLUS_5);
+    expect(tally.sent).toBe(2);
+
+    const owner = letterTo(gmail, "ana@house.test")!;
+    expect(owner).toContain(String(waiter[0].sentence));
+    expect(keysOf(db, ANA)).toEqual(
+      expect.arrayContaining([
+        "staff_spread",
+        "plowhorse_repricing",
+        "puzzle_activation",
+        "dead_stock_capital",
+        "spend_acceleration",
+        "stockout_imminent",
+      ]),
+    );
+
+    const staff = letterTo(gmail, "bora@house.test")!;
+    expect(keysOf(db, BORA)).toEqual(["stockout_imminent"]);
+    expect(staff).toContain("Rioja Reserva");
+    // No server, no margin ranking and no figure in money: not the waiter's
+    // average, not the idle capital, not the purchasing spend.
+    for (const said of [
+      "Priya",
+      "ranks #1",
+      "average check",
+      "Txakoli",
+      "Verdejo",
+      "Barolo Riserva",
+      "Sancerre",
+      "below-median margin",
+      "high-margin wines",
+      "Brunello",
+      "18,400",
+      "12,310",
+      "$",
+    ])
+      expect({ said, found: staff.includes(said) }).toEqual({ said, found: false });
+
+    // The margin ranking is never read for staff, so no ordering of it can
+    // reach their letter: one menu read, the owner's.
+    expect(reads).toEqual({ financial: 1, cashflow: 1, menu: 1, advice: 1, locks: 1 });
   });
 });
