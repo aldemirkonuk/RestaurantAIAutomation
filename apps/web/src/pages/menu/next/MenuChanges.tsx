@@ -78,6 +78,14 @@ export function MenuChanges({
           </button>
           {open ? (
             <div id="menu-changes-body" style={{ margin: '4px 0 0', fontSize: 13 }}>
+              <a
+                className="cl-btn cl-focus"
+                href="/menu/changes/print"
+                data-testid="menu-changes-print-link"
+                style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginBottom: 4 }}
+              >
+                Print these changes
+              </a>
               {q.isError ? (
                 <p role="alert" className="cl-said" style={{ fontSize: 12, margin: 0 }} data-testid="menu-changes-error">
                   What the current menu changed could not be read just now.
