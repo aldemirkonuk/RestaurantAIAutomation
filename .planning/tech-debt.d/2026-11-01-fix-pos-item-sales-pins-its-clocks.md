@@ -24,7 +24,9 @@ ADR 0298 decision 8 also says another per-item reader of the till calls this fun
 
 Each gets a check: does it sum per stock item? If it does, it moves to the function or gets an entry here. Re-run with `grep -rn 'from("pos_checks")' apps/api-gateway/src`, then read each `.select(`.
 
-## The function's NOT NULL and grant pins run nowhere in CI — OPEN — 2026-11-01
+## The function's NOT NULL and grant pins run nowhere in CI — RESOLVED 2026-12-17 (#3341) — 2026-11-01
+
+**Resolved by duet/sql-tests-in-ci (#3341).** `schema-parity.yml` now runs every `supabase/tests/*.sql` file (and `a_taken_back_good_two_sessions.sh`) on the job's own fresh database, with `ON_ERROR_STOP` on, and fails the build if any file fails or fewer than 100 run. Each run gets its own throwaway database, so the fixed fixture ids cannot collide. The claim `SUPABASE-TESTS-RUN-IN-CI` is struck (resolved). The check_asserts and TimeZone points below stay as written: this file sets UTC itself and raises rather than relying on `assert`.
 
 From the same PASS, correctness note 1.
 
