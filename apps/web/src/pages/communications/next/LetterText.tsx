@@ -6,6 +6,8 @@
  * The rule for where the cut falls is in quoted-history.ts.
  */
 import { useMemo, useState, type CSSProperties } from 'react';
+import { FindableWords } from './FindableWords';
+import { LINKS_PER_LETTER, tokenizeLetter, type LetterPiece } from './letter-links';
 import { quotedToggleWords, splitQuotedHistory } from './quoted-history';
 
 const WORDS: CSSProperties = {
@@ -30,21 +32,69 @@ const TOGGLE: CSSProperties = {
   cursor: 'pointer',
 };
 
+const HOST_NOTE: CSSProperties = { color: 'var(--ink-4, #665D50)', fontSize: 11 };
+
+function Pieces({ pieces }: { pieces: LetterPiece[] }) {
+  return (
+    <>
+      {pieces.map((p, i) =>
+        p.kind === 'text' ? (
+          p.text
+        ) : (
+          <span key={i}>
+            <a
+              href={p.href}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              referrerPolicy="no-referrer"
+              style={{ color: 'inherit', textDecoration: 'underline', textUnderlineOffset: 2 }}
+            >
+              {p.text}
+            </a>
+            {p.asciiHost !== null && (
+              <span data-testid="letter-link-host" style={HOST_NOTE}>
+                {' '}
+                ({p.asciiHost})
+              </span>
+            )}
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+
 export function LetterText({ text }: { text: string }) {
   const split = useMemo(() => splitQuotedHistory(text), [text]);
+  // One cap for the whole letter: the quoted part only gets what the words left.
+  const said = useMemo(() => tokenizeLetter(split.said), [split.said]);
+  const quoted = useMemo(
+    () =>
+      split.quoted === null ? null : tokenizeLetter(split.quoted, LINKS_PER_LETTER - said.links),
+    [split.quoted, said.links],
+  );
   const [open, setOpen] = useState(false);
   if (split.quoted === null) {
-    return <p style={WORDS}>{text}</p>;
+    return (
+      <p style={WORDS}>
+        <Pieces pieces={said.pieces} />
+      </p>
+    );
   }
   return (
     <>
-      <p style={WORDS}>{split.said}</p>
+      <p style={WORDS}>
+        <Pieces pieces={said.pieces} />
+      </p>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={TOGGLE}>
         {quotedToggleWords(open, split.quotedLines)}
       </button>
+      {!open && split.quoted !== null && (
+        <FindableWords text={split.quoted} onMatch={() => setOpen(true)} testId="quoted-findable" />
+      )}
       {open && (
         <p data-testid="letter-quoted" style={{ ...WORDS, color: 'var(--ink-4, #665D50)' }}>
-          {split.quoted}
+          <Pieces pieces={quoted?.pieces ?? []} />
         </p>
       )}
     </>
