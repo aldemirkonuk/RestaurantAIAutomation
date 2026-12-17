@@ -66,6 +66,7 @@ import { readsRegister } from './rp-spec';
 import { compareOffered, yearOffered } from './rp-registers-trade';
 import { compareMode, type Compare } from './rp-spec';
 import { grainOf, grainsOffered, type Grain } from './rp-grain';
+import { WD_KEYS, toggleWeekday, weekdaysOffered } from './rp-weekdays';
 import { cannotDraw, drawnRegister, type LastRead } from './rp-strip';
 import { naturalPx } from './rp-fit';
 import { Grip, PlacingBar } from './Placing';
@@ -140,6 +141,8 @@ export function TillWindowPicker({
   onCompare,
   grain,
   onGrain,
+  weekdays = null,
+  onWeekdays,
   onWarm,
 }: {
   days: number;
@@ -152,6 +155,9 @@ export function TillWindowPicker({
   /** Day, week or month bars (r109 g3); the pill shows only where the window offers more than days. */
   grain?: Grain;
   onGrain?: (g: Grain) => void;
+  /** "Only these weekdays" (r115 g1): the chips show by day at 30+ days, where the page offers them. */
+  weekdays?: number[] | null;
+  onWeekdays?: (picked: number[]) => void;
 }) {
   // A year is the window an owner reads a season against (audit G19); the
   // gateway already allows 1–365 house days (`analytics.controller.ts`).
@@ -186,6 +192,9 @@ export function TillWindowPicker({
       ))}
     </div>
     {onGrain && <TillGrainPicker days={days} grain={grain} onGrain={onGrain} />}
+    {onWeekdays && weekdaysOffered(days, grainOf(grain, days)) && (
+      <TillWeekdayPicker weekdays={weekdays} onWeekdays={onWeekdays} />
+    )}
     {onCompare && !compareOffered(days) && !yearOffered(days) && (
       <span className="rp-note rp-no-drag" role="note">
         A year has no year before it to read against, so no compare is offered at {days} days.
@@ -245,6 +254,36 @@ export function TillGrainPicker({ days, grain, onGrain }: { days: number; grain?
           onClick={() => onGrain(g)}
         >
           {GRAIN_WORDS[g]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const WD_WORDS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+/**
+ * "Only these weekdays" (r115 g1): seven chips, none pressed = every day. A chip's ink moves in 160 ms
+ * (`.rp-ink`, none under reduced motion); the drawing swaps at once, a subject change with no rise replayed.
+ */
+export function TillWeekdayPicker({
+  weekdays,
+  onWeekdays,
+}: {
+  weekdays: number[] | null;
+  onWeekdays: (picked: number[]) => void;
+}) {
+  return (
+    <div role="group" aria-label="Only these weekdays" className="rp-row rp-no-drag" style={{ gap: 4, flexWrap: 'wrap' }}>
+      {WD_KEYS.map((k, i) => (
+        <button
+          key={k}
+          type="button"
+          className="rp-chip rp-ink rp-focus rp-no-drag rp-hit"
+          aria-pressed={weekdays?.includes(i) ?? false}
+          onClick={() => onWeekdays(toggleWeekday(weekdays, i))}
+        >
+          {WD_WORDS[i]}
         </button>
       ))}
     </div>
@@ -517,6 +556,8 @@ export interface CuttingProps {
   onCompare?: (on: Compare) => void;
   /** Day, week or month bars for the till (`ctx.grain`); absent where the page does not offer it. */
   onGrain?: (g: Grain) => void;
+  /** "Only these weekdays" for the till (`ctx.weekdays`, r115 g1); absent where the page does not offer it. */
+  onWeekdays?: (picked: number[]) => void;
   /** Reports the height this card's content needs (`rp-fit.ts`), so the sheet can draw its slot to fit. */
   onFit?: (id: AnalysisId, px: number | null) => void;
   /** While arranging, the height of the controls row, so the sheet adds it to the card (r101). */
@@ -565,6 +606,7 @@ function CuttingBody({
   flatOnly = false,
   onCompare,
   onGrain,
+  onWeekdays,
   strip = false,
   onFit,
   onControls,
@@ -703,6 +745,9 @@ function CuttingBody({
   // A withheld till draws nothing, so it offers no grain either.
   // The running total is always by day (r114 g3): a grain pill beside it would change nothing.
   const grainOn = compareHeld || drawn === 'running' ? undefined : onGrain;
+  // The running total and the bridge sum every weekday, so they carry no weekday chips. The heat map keeps
+  // the picked rows, so it keeps the chips: a filter is undone where it is seen.
+  const weekdaysOn = compareHeld || drawn === 'running' || drawn === 'bridge' ? undefined : onWeekdays;
   const body = bodyFor(drawn);
 
   const held = arrange.picked === id;
@@ -794,6 +839,8 @@ function CuttingBody({
             onWarm={onWarmDays}
             grain={ctx.grain}
             onGrain={grainOn}
+            weekdays={ctx.weekdays}
+            onWeekdays={weekdaysOn}
           />
         ) : undefined
       }
@@ -847,6 +894,8 @@ function CuttingBody({
                 onWarm={onWarmDays}
                 grain={ctx.grain}
                 onGrain={grainOn}
+                weekdays={ctx.weekdays}
+                onWeekdays={weekdaysOn}
               />
             )}
             {canLayFlat && (
