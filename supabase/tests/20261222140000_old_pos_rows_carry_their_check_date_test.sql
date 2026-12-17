@@ -99,10 +99,28 @@ begin
         format('T0 FAIL %s may execute %s', v_role, v_fn);
     end loop;
   end loop;
+  -- The migration ran when neither table had a trigger, and its block 0 halted
+  -- it otherwise. Later migrations added triggers on purpose; the re-date and
+  -- undo functions above still run with them in place, and the blocks below
+  -- prove the re-date and the undo on fixtures with those triggers live. Any
+  -- trigger not named here fails T0, so a new one is read before it is
+  -- accepted. (Named 2026-12-17, when CI began running this file on a database
+  -- with every migration applied.)
+  --   trg_a_sale_row_carries_the_weighted_cost  20271210100000  BEFORE INSERT
+  --   wine_consumption_cost_after_close         20290406101800  AFTER INSERT/DELETE/UPDATE OF cost_at_sale, recorded_at, restaurant_id
+  --   sale_cost_says_its_tax_basis              20291218500300  BEFORE INSERT/UPDATE OF its cost columns
   select count(*) into n from pg_trigger t
    where t.tgrelid in ('public.inventory_transactions'::regclass, 'public.wine_consumption_log'::regclass)
-     and not t.tgisinternal;
-  assert n = 0, format('T0 FAIL %s triggers on the two re-dated tables; the migration assumes none', n);
+     and not t.tgisinternal
+     and t.tgname not in ('trg_a_sale_row_carries_the_weighted_cost', 'wine_consumption_cost_after_close',
+                          'sale_cost_says_its_tax_basis');
+  assert n = 0, format('T0 FAIL %s unnamed trigger(s) on the two re-dated tables: %s', n,
+    (select string_agg(format('%s on %s (%s)', t.tgname, t.tgrelid::regclass, pg_get_triggerdef(t.oid)), '; ')
+       from pg_trigger t
+      where t.tgrelid in ('public.inventory_transactions'::regclass, 'public.wine_consumption_log'::regclass)
+        and not t.tgisinternal
+        and t.tgname not in ('trg_a_sale_row_carries_the_weighted_cost', 'wine_consumption_cost_after_close',
+                             'sale_cost_says_its_tax_basis')));
 end $$;
 
 -- ---------------------------------------------------------------------------

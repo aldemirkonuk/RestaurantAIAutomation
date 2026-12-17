@@ -244,12 +244,21 @@ jobs:
       - name: Every database test in supabase/tests passes
         run: |
           set -uo pipefail
-          db="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          # The suite is written for a superuser (its headers say so: dblink,
+          # session_replication_role, the auth schema). On the Supabase image
+          # postgres is not one; supabase_admin is.
+          db="postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres"
+          # Plain-Postgres-only files: each stops itself on a Supabase image,
+          # where a denied EXECUTE crashes the server (supabase/postgres
+          # 17.6.1.106). Named here so the gap stays visible; see
+          # .planning/tech-debt.d/2026-12-17-duet-sql-tests-in-ci.md.
+          plain_only=" 20291218500400_the_kept_menus_count_as_the_roles_that_call_test "
           above=" every_column_that_names_a_good_test 20290916100000_a_sheet_can_be_taken_back_test a_house_lists_its_recent_sheets_test 20290916100100_a_taken_back_good_stays_gone_test "
           ran=0; failed=()
           for f in supabase/tests/*.sql; do
             t="$(basename "$f" .sql)"
             case "$above" in *" $t "*) continue ;; esac
+            case "$plain_only" in *" $t "*) echo "::warning::NOT RUN here (plain Postgres only): $t"; continue ;; esac
             ran=$((ran + 1))
             # The runner's shell is bash -e; "|| rc=$?" keeps one failing file from
             # ending the step before it says which file failed.

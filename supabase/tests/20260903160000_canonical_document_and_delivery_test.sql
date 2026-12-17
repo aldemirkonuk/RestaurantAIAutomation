@@ -367,16 +367,22 @@ end $$;
 
 -- ---------------------------------------------------------------------------
 -- T14 — the stock columns exist with the right defaults and CHECK, and NOTHING
--- in this slice writes them. `final` is the default because every existing lot
--- predates the door/verification split.
+-- in this slice writes them. `final` was the default here because every
+-- existing lot predated the door/verification split; 20260906233000 made it
+-- `provisional`, and T14 reads today's value.
 -- ---------------------------------------------------------------------------
 do $$
 declare d text; refused boolean := false; has_col boolean;
 begin
   select column_default into d from information_schema.columns
    where table_name = 'inventory_lots' and column_name = 'cost_state';
-  if d is null or d not like '%final%' then
-    raise exception 'T14 FAILED: inventory_lots.cost_state default is %', d;
+  -- This migration set the default to 'final'. 20260906233000
+  -- (stock_at_the_door_cost_at_verified, section 2) moved it to 'provisional'
+  -- on purpose, and its own test pins that (A1). Since 2026-12-17, when CI
+  -- began running this file on a database with every migration applied, T14
+  -- checks today's default.
+  if d is null or d not like '%provisional%' then
+    raise exception 'T14 FAILED: inventory_lots.cost_state default is % (want provisional, set by 20260906233000)', d;
   end if;
 
   select exists (select 1 from information_schema.columns
@@ -396,7 +402,7 @@ begin
        and pg_get_constraintdef(oid) like '%final%') then
     raise exception 'T14 FAILED: inventory_lots_cost_state_check is missing or does not name both states';
   end if;
-  raise notice 'T14 ok — cost_state defaults to final with a two-value CHECK, delivery_id exists';
+  raise notice 'T14 ok — cost_state defaults to provisional with a two-value CHECK, delivery_id exists';
 end $$;
 
 -- ---------------------------------------------------------------------------
