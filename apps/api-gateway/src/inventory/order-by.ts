@@ -4,8 +4,9 @@
  * (restaurant_vendor_terms, 20260903140000:88-137). Pure: every instant is cut
  * in the house's zone here, never on the client.
  *
- * - Run-out instant = now + runway days (the Days of cover figure; with what is
- *   on its way only when the card counts it, and then said).
+ * - Run-out date = the house date the runway (the Days of cover figure; with
+ *   what is on its way only when the card counts it, and then said) is walked
+ *   down to by the good's weekday pattern (run-out.ts, the day the card names).
  * - Weekdays (0 = Sunday, as stored): each house date on a delivery weekday is
  *   a candidate; its cutoff is (date - offset days) at the cutoff time in the
  *   house zone and must be >= now. The plan is the LATEST candidate on or
@@ -18,7 +19,8 @@
  * No money field: staff read this too.
  */
 import { zonedWallClockToUtc } from "../calendar/zoned-time";
-import { houseClock } from "./item-activity-days";
+import { houseClock, type DayBar } from "./item-activity-days";
+import { addDays, runOutDateOf } from "./run-out";
 
 export type StatedTerms = {
   deliveryWeekdays: number[] | null;
@@ -43,7 +45,6 @@ export type OrderBy = {
   said: string | null;
 };
 
-const DAY = 86_400_000;
 /** How far past the run-out date the next delivery is looked for. */
 const HORIZON_DAYS = 28;
 
@@ -53,12 +54,6 @@ export function dayLabel(date: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(
     new Date(Date.UTC(y, m - 1, d)),
   );
-}
-
-/** A house date moved by n calendar days (DST cannot skip or repeat one). */
-export function addDays(date: string, n: number): string {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
 const weekdayOf = (date: string): number => {
@@ -75,6 +70,8 @@ export function orderByOf(args: {
   vendorName: string | null;
   terms: StatedTerms | null;
   arrivingCounted?: boolean;
+  /** The last 30 house days, for the weekday pattern; absent = the flat walk. */
+  days30?: ReadonlyArray<DayBar> | null;
 }): OrderBy {
   const { now, timeZone, runwayDays, vendorName, terms } = args;
   const base = { readable: true as const, vendorName, runOutDate: null, orderBy: null, deliveryDate: null };
@@ -83,7 +80,7 @@ export function orderByOf(args: {
 
   const date = houseClock(timeZone);
   const today = date(now).date;
-  const runOutDate = date(new Date(now.getTime() + runwayDays * DAY)).date;
+  const runOutDate = runOutDateOf({ runwayDays, days30: args.days30, timeZone, now });
   const runsOut =
     (runOutDate === today ? "It runs out today" : `It runs out about ${dayLabel(runOutDate)}`) +
     (args.arrivingCounted ? ", counting what is on its way." : ".");
