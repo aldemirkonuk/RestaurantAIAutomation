@@ -143,3 +143,28 @@ describe('a kept par is chosen, even at a default value', () => {
     expect(firstOrderLines([good({})], { g1: 1 }, null, false)).toEqual([])
   })
 })
+
+describe('r114 W6: the shelf is not said to be uncounted once it is counted', () => {
+  const ask = () => render(<TillHistory houseId="h1" />)
+
+  it('says the shelf has not been counted while no good has a count', async () => {
+    h.getInventory.mockResolvedValue([{ id: 'g1', wineName: 'Rioja', lastCountedAt: null }])
+    ask()
+    expect(await screen.findByText(/the shelf has not been counted yet/)).toBeInTheDocument()
+  })
+
+  it('drops that clause once a good has been counted', async () => {
+    h.getInventory.mockResolvedValue([{ id: 'g1', wineName: 'Rioja', lastCountedAt: '2026-12-01T10:00:00Z' }])
+    ask()
+    expect(await screen.findByText('Sales are kept by day and item. Stock is not moved.')).toBeInTheDocument()
+    expect(screen.queryByText(/has not been counted yet/)).toBeNull()
+  })
+
+  it('claims neither way when the goods could not be read', async () => {
+    h.getInventory.mockRejectedValue(new Error('down'))
+    ask()
+    expect(await screen.findByText('Sales are kept by day and item. Stock is not moved.')).toBeInTheDocument()
+    expect(screen.queryByText(/has not been counted yet/)).toBeNull()
+  })
+})
+

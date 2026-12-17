@@ -96,7 +96,9 @@ describe('Link them sheet', () => {
     await waitFor(() =>
       expect(h.approveProposals).toHaveBeenCalledWith([{ proposal_id: 'p1', sale_unit: 'bottle', sale_volume_ml: null }], 'h1'),
     )
-    expect(await within(sheet).findByText('1 linked.')).toBeInTheDocument()
+    // r114: the sheet closes on a full link and the pars say what changed.
+    expect(await screen.findByRole('status')).toHaveTextContent('1 linked.')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it.each([
@@ -131,3 +133,70 @@ describe('Link them sheet', () => {
     expect(sheet).not.toHaveTextContent('Live button')
   })
 })
+
+describe('r114 words, closing and taps', () => {
+  it('a no-figure good named like its till item says the name once', async () => {
+    h.getHistoryParProposals.mockResolvedValue({
+      ...read,
+      unmapped: [],
+      noFigure: [
+        { name: 'Rioja', why: 'Rioja: the bottle size is not set' },
+        { name: 'Txakoli', why: 'Txakoli gl: the pour is not set' },
+      ],
+    })
+    render(<TillPars houseId="h1" />)
+    const box = await screen.findByTestId('house-till-pars-nofigure')
+    expect(box).toHaveTextContent('Rioja (the bottle size is not set)')
+    expect(box).not.toHaveTextContent('Rioja (Rioja')
+    // a different till item keeps its name: it says which item
+    expect(box).toHaveTextContent('Txakoli (Txakoli gl: the pour is not set)')
+  })
+
+  it('says "1 of the till\'s items is" for one and "are" for several', async () => {
+    render(<TillPars houseId="h1" />)
+    expect(await screen.findByText(/1 of the till's items is linked to no good yet\./)).toBeInTheDocument()
+  })
+
+  it('says "are" for several', async () => {
+    h.getHistoryParProposals.mockResolvedValue({
+      ...read,
+      unmapped: [read.unmapped[0], { itemName: 'Txakoli gl', externalItemId: `hist-item:${'b'.repeat(64)}` }],
+    })
+    render(<TillPars houseId="h1" />)
+    expect(await screen.findByText(/2 of the till's items are linked to no good yet\./)).toBeInTheDocument()
+  })
+
+  it('closes the sheet on a full link, says it under the pars and keeps focus on the pars line', async () => {
+    const sheet = await open()
+    await within(sheet).findByText('Rioja gl')
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: 'Link Rioja gl' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Link the ticked' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByRole('status')).toHaveTextContent('1 linked.')
+    expect(screen.getByText('A week of what you sold over 30 days.')).toHaveFocus()
+    // the pars were read again behind the sheet
+    expect(h.getHistoryParProposals.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('keeps the sheet open when some could not be linked, so the person can try again', async () => {
+    h.approveProposals.mockResolvedValue({ requested: 2, approved: 1, failed: 1, results: [] })
+    const sheet = await open()
+    await within(sheet).findByText('Rioja gl')
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: 'Link Rioja gl' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Link the ticked' }))
+    expect(await within(sheet).findByText(/1 linked\. 1 could not be linked just now/)).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('a par tick is a 44 px tap', async () => {
+    h.getHistoryParProposals.mockResolvedValue({
+      ...read,
+      unmapped: [],
+      proposals: [{ inventoryId: 'g1', name: 'Rioja', soldPerWeek: 14, proposedPar: 14, currentPar: 3, tillNames: ['Rioja'] }],
+    })
+    render(<TillPars houseId="h1" />)
+    const box = await screen.findByRole('checkbox', { name: 'Keep a par of 14 for Rioja' })
+    expect(box.closest('label')?.className).toMatch(/min-h-11 min-w-11/)
+  })
+})
+
