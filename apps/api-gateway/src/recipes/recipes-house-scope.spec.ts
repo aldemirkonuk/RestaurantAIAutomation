@@ -6,6 +6,8 @@ import { Test } from "@nestjs/testing";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { DatabaseService } from "../database/database.service";
 import { RecipesController } from "./recipes.controller";
+import { DishesController } from "./dishes.controller";
+import { RolesGuard } from "../auth/guards/roles.guard";
 import { NOT_THIS_HOUSE, RecipesService } from "./recipes.service";
 
 /**
@@ -528,5 +530,33 @@ describe("recipes: out-of-range numbers are a 400 with a sentence (real Validati
     const res = await put({ expectedVersionId: null, yieldServes: 1000, lines: [line(100_000, "kg")] });
     expect(res.status).toBe(200);
     expect(rpcCalls).toHaveLength(1);
+  });
+});
+
+/* ── r114 drinks g1: Where the drinks money goes is the house's, and money ── */
+
+describe("drinks/spend-by-good: the caller's house, owners and managers only (real guards)", () => {
+  afterEach(() => jest.restoreAllMocks());
+  const handler = (DishesController.prototype as unknown as Record<string, object>).drinkSpendByGood;
+
+  function ctx(pathHouse: string, role: string) {
+    const request = { headers: {}, params: { restaurantId: pathHouse }, query: {}, body: {}, user: { userId: "user-of-a", restaurantId: HOUSE_A, role, emailVerified: true } };
+    return { switchToHttp: () => ({ getRequest: () => request }), getHandler: () => handler, getClass: () => DishesController } as never;
+  }
+
+  it("is declared as GET :restaurantId/drinks/spend-by-good behind RolesGuard", () => {
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(":restaurantId/drinks/spend-by-good");
+    expect(Reflect.getMetadata("__guards__", handler)).toContain(RolesGuard);
+  });
+
+  it("refuses house B in the path with 403", async () => {
+    await expect(realGuard().canActivate(ctx(HOUSE_B, "owner"))).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("refuses staff (Nest answers a false guard with 403) and admits owners and managers", () => {
+    const roles = new RolesGuard(new Reflector());
+    expect(roles.canActivate(ctx(HOUSE_A, "staff"))).toBe(false);
+    expect(roles.canActivate(ctx(HOUSE_A, "owner"))).toBe(true);
+    expect(roles.canActivate(ctx(HOUSE_A, "manager"))).toBe(true);
   });
 });
