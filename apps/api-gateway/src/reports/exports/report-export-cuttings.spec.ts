@@ -46,8 +46,8 @@ function webAnalysisIds(): string[] {
   return Array.from(block[1].matchAll(/'([a-z_]+)'/g), (m) => m[1]);
 }
 
-/** Analyses on the sheet with no writer: the writing desk reads no register; the hours map has none yet. */
-const SHELF_UNEXPORTABLE = ["writing", "hours"];
+/** Analyses on the sheet with no writer: the writing desk reads no register; the hours map and the check sizes have none yet. */
+const SHELF_UNEXPORTABLE = ["writing", "hours", "sizes"];
 
 describe("the exportable cuttings (OD-81)", () => {
   it("are exactly the sheet's analyses, less the writing desk that reads no register", () => {
@@ -60,6 +60,7 @@ describe("the exportable cuttings (OD-81)", () => {
     expect(Array.from((set?.[1] ?? "").matchAll(/'([a-z_]+)'/g), (m) => m[1]).sort()).toEqual([...SHELF_UNEXPORTABLE].sort());
     expect(isExportableCutting("writing")).toBe(false);
     expect(isExportableCutting("hours")).toBe(false);
+    expect(isExportableCutting("sizes")).toBe(false);
     expect(isExportableCutting("ledger")).toBe(true);
     expect(isExportableCutting(null)).toBe(false);
   });
