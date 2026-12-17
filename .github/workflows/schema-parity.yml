@@ -251,7 +251,9 @@ jobs:
             t="$(basename "$f" .sql)"
             case "$above" in *" $t "*) continue ;; esac
             ran=$((ran + 1))
-            out="$(psql "$db" -v ON_ERROR_STOP=1 -q -f "$f" 2>&1)"; rc=$?
+            # The runner's shell is bash -e; "|| rc=$?" keeps one failing file from
+            # ending the step before it says which file failed.
+            rc=0; out="$(timeout 300 psql "$db" -v ON_ERROR_STOP=1 -q -f "$f" 2>&1)" || rc=$?
             if [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q 'ERROR:'; then
               echo "ok   $t"
             else
@@ -262,7 +264,7 @@ jobs:
           done
           echo "ran ${ran} SQL test file(s), ${#failed[@]} failed."
           [ "$ran" -ge 100 ] || { echo "::error::expected at least 100 SQL test files, ran ${ran}"; exit 1; }
-          if PSQL="psql $db" THROWAWAY=yes bash supabase/tests/a_taken_back_good_two_sessions.sh; then
+          if PSQL="psql $db" THROWAWAY=yes timeout 300 bash supabase/tests/a_taken_back_good_two_sessions.sh; then
             echo "ok   a_taken_back_good_two_sessions"
           else
             echo "::error::a_taken_back_good_two_sessions failed"
