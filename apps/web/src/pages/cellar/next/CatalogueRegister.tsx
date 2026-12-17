@@ -41,11 +41,12 @@
  * This register reads `menu_items`; it never writes one.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, BookOpen, ChevronDown, Search } from 'lucide-react';
 import { animate, turn } from '../../../lib/mudavym/motion';
-import CocktailRegister from './CocktailRegister';
+import { lazyWithRefresh } from '../../../lib/lazyWithRefresh';
+import { LoadBoundary } from '../../inventory/next/LazyPanels';
 import ColumnMenu from './ColumnMenu';
 import HouseRecordLeaf from './HouseRecordLeaf';
 import RegisterNotice from './NeedsItemsNotice';
@@ -217,6 +218,29 @@ function SourceLines({ data }: { data: RegisterVM }) {
 
 /* ── the register ───────────────────────────────────────────────────────── */
 
+// The cocktail register and everything only it uses (the recipe sheet, swap, import, the cards) is its own file: /wines,
+// /beer, /whiskey and /cellar never ask for it (r113 drinks-g7).
+const CocktailRegister = lazyWithRefresh(() => import('./CocktailRegister'));
+
+/** What the cocktail list says in its own place when its file could not load (ADR 0020). */
+export const COCKTAILS_LOAD_FAILED = 'The cocktail list could not be opened. Check the connection, then reload the page.';
+
+/**
+ * The room held while the cocktail file loads: the register's own first paint (its search row, the two-line note, the strip's
+ * room), so the list reading in moves nothing. Plain text, no fade, no spinner (ADR 0112).
+ */
+function CocktailsOpening() {
+  return (
+    <div className="cl-cocktails" data-testid="cocktails-opening">
+      <div className="cl-row-controls" style={{ minHeight: 44 }} aria-hidden="true" />
+      <p className="cl-note" role="status" style={{ minHeight: '2lh' }}>
+        Opening the cocktail list…
+      </p>
+      <div aria-hidden="true" className="cl-strip" />
+    </div>
+  );
+}
+
 export default function CatalogueRegister({
   id,
   data,
@@ -318,7 +342,12 @@ export default function CatalogueRegister({
     return (
       <div data-testid="catalogue-cocktails">
         <Head id={id} readout={data.registers} reading={data.registersLoading} />
-        <CocktailRegister register={reg} registerLoading={register.loading} />
+        {/* The held room is the register's own first paint (its note, its strip), so the list landing moves nothing; plain text, no fade (ADR 0112). */}
+        <LoadBoundary onFail={COCKTAILS_LOAD_FAILED}>
+          <Suspense fallback={<CocktailsOpening />}>
+            <CocktailRegister register={reg} registerLoading={register.loading} />
+          </Suspense>
+        </LoadBoundary>
       </div>
     );
   }

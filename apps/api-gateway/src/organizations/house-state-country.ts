@@ -115,6 +115,11 @@ export const HOUSE_COUNTRIES: readonly HouseCountry[] = [
   { code: "KM", name: "Comoros" },
   { code: "CG", name: "Congo" },
   { code: "CR", name: "Costa Rica" },
+  {
+    code: "CI",
+    name: "Côte d'Ivoire",
+    aliases: ["Ivory Coast", "Cote d'Ivoire", "Côte d’Ivoire"],
+  },
   { code: "HR", name: "Croatia" },
   { code: "CU", name: "Cuba" },
   { code: "CY", name: "Cyprus" },

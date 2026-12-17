@@ -371,6 +371,28 @@ describe('CalendarNext — the KEEP', () => {
     fireEvent.click(slots[7]);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByLabelText('Starts')).toHaveValue('13:00');
+    // Opened on an hour, so it is a timed entry.
+    expect(screen.getByLabelText('All day')).not.toBeChecked();
+  });
+
+  it('a new entry opened on a day is all day, and is sent so without touching the box (r29 finding 5)', () => {
+    const create = mutation();
+    state.current = mkData({ create });
+    draw('/calendar?openModal=true&date=2026-09-28');
+    const sheet = screen.getByRole('dialog');
+    expect(within(sheet).getByLabelText('All day')).toBeChecked();
+    expect(within(sheet).queryByLabelText('Starts')).not.toBeInTheDocument();
+    fireEvent.change(within(sheet).getByLabelText('Title'), { target: { value: 'Stocktake' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Write it in' }));
+    expect(create.mutate.mock.calls[0][0]).toMatchObject({ allDay: true, eventDate: '2026-09-28' });
+    expect(create.mutate.mock.calls[0][0].eventTime).toBeUndefined();
+  });
+
+  it('an entry being edited keeps its own all-day choice', () => {
+    state.current = mkData({ events: [event({ id: 'e1', title: 'Vega Sicilia crate', date: '2026-09-17', allDay: false })] });
+    draw();
+    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    expect(within(screen.getByRole('dialog')).getByLabelText('All day')).not.toBeChecked();
   });
 
   it('wears the house sheet: portalled, tokened, and closed by Esc (ADR 0112)', () => {
@@ -483,8 +505,58 @@ describe('CalendarNext — honesty', () => {
     });
     draw();
     expect(screen.getByText('— The book has not been read.')).toBeInTheDocument();
-    expect(screen.getByText(/orders book has not answered/)).toBeInTheDocument();
+    // The orders come with the book now: an unread book already says it, and
+    // a second "orders book" line would describe the same read twice.
+    expect(screen.queryByText(/orders book has not answered/)).not.toBeInTheDocument();
     expect(screen.queryByText('0 deliveries')).not.toBeInTheDocument();
+  });
+
+  it('says the orders are unknown only when a line in view links an order', () => {
+    state.current = mkData({
+      events: [event({ id: 'e1', title: 'Fish', date: '2026-09-17', orderId: 'o-1' })],
+      ordersById: null,
+      ordersKnown: false,
+    });
+    const { unmount } = draw();
+    expect(screen.getByText(/orders book has not answered, so a delivery/)).toBeInTheDocument();
+    unmount();
+
+    state.current = mkData({
+      events: [event({ id: 'e1', title: 'Fish', date: '2026-09-17' })],
+      ordersById: null,
+      ordersKnown: false,
+    });
+    draw();
+    expect(screen.queryByText(/orders book has not answered/)).not.toBeInTheDocument();
+  });
+
+  it('names a linked order by number and says its state in words', () => {
+    state.current = mkData({
+      events: [
+        event({ id: 'e1', title: 'Fish', date: '2026-09-17', orderId: 'o-1' }),
+        event({ id: 'e2', title: 'Wine', date: '2026-09-17', orderId: 'o-2', startTime: '11:00', endTime: '12:00' }),
+        event({ id: 'e3', title: 'Bread', date: '2026-09-17', orderId: 'o-gone', startTime: '13:00', endTime: '14:00' }),
+      ],
+      ordersById: new Map([
+        ['o-1', { id: 'o-1', orderNumber: 'PO-0007', status: 'PARTIALLY_RECEIVED' }],
+        ['o-2', { id: 'o-2', orderNumber: null, status: 'IN_TRANSIT' }],
+      ]),
+      ordersKnown: true,
+    });
+    draw();
+    fireEvent.click(screen.getByLabelText(/Thursday, September 17/));
+    expect(screen.getByText(/order PO-0007 · partly arrived/)).toBeInTheDocument();
+    expect(screen.getByText(/an order with no number · on the way/)).toBeInTheDocument();
+    expect(screen.getByText(/order no longer in the orders book/)).toBeInTheDocument();
+    expect(screen.queryByText(/PARTIALLY_RECEIVED|IN_TRANSIT/)).not.toBeInTheDocument();
+  });
+
+  it('says a window past the read cap is partial, in the house\'s words', () => {
+    state.current = mkData({ truncated: true, windowTotal: 5210, windowRead: 5000 });
+    draw();
+    const note = screen.getByText(/This period holds 5,210 entries and only the first 5,000 are drawn/);
+    expect(note.textContent).toMatch(/counts on this page are short/);
+    expect(screen.queryByText(/gateway/i)).not.toBeInTheDocument();
   });
 
   it('admits an unread vendor book on the line that needed it', () => {
@@ -561,7 +633,103 @@ describe('CalendarNext — honesty', () => {
     draw();
     fireEvent.click(screen.getByText('Vega Sicilia crate'));
     const sheet = screen.getByRole('dialog');
-    expect(within(sheet).getByText(new RegExp(`The gateway refused this write \\(${message}\\)`))).toBeInTheDocument();
+    expect(within(sheet).getByText(`${message}. Nothing was saved.`)).toBeInTheDocument();
+  });
+});
+
+describe('CalendarNext — an entry over several days (QA round 4 B5)', () => {
+  it('lets an all-day entry carry an end day, and sends it', () => {
+    const create = mutation();
+    state.current = mkData({ create });
+    draw('/calendar?openModal=true&date=2026-09-28');
+    const sheet = screen.getByRole('dialog');
+    fireEvent.change(within(sheet).getByLabelText('Title'), { target: { value: 'Autumn closure' } });
+    // All day is already on for a new entry opened on a day (r29 finding 5).
+    expect(within(sheet).getByLabelText('All day')).toBeChecked();
+    const ends = within(sheet).getByLabelText('Ends on (optional)');
+    expect(ends).not.toBeDisabled();
+    fireEvent.change(ends, { target: { value: '2026-10-02' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Write it in' }));
+    expect(create.mutate).toHaveBeenCalledTimes(1);
+    expect(create.mutate.mock.calls[0][0]).toMatchObject({
+      allDay: true,
+      eventDate: '2026-09-28',
+      eventDateEnd: '2026-10-02',
+    });
+  });
+
+  it('sends null when a stored end day is cleared, so the gateway drops it', () => {
+    const update = mutation();
+    state.current = mkData({
+      events: [event({ id: 'c1', title: 'Autumn closure', date: '2026-09-17', endDate: '2026-09-19', allDay: true })],
+      update,
+    });
+    draw();
+    fireEvent.click(screen.getAllByText('Autumn closure')[0]);
+    const sheet = screen.getByRole('dialog');
+    fireEvent.change(within(sheet).getByLabelText('Ends on (optional)'), { target: { value: '' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save the entry' }));
+    expect(update.mutate.mock.calls[0][0].patch.eventDateEnd).toBeNull();
+  });
+
+  it('leaves the end day out of an edit that did not touch it', () => {
+    const update = mutation();
+    state.current = mkData({
+      events: [event({ id: 'c1', title: 'Autumn closure', date: '2026-09-17', allDay: true })],
+      update,
+    });
+    draw();
+    fireEvent.click(screen.getAllByText('Autumn closure')[0]);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save the entry' }));
+    expect(update.mutate.mock.calls[0][0].patch.eventDateEnd).toBeUndefined();
+  });
+
+  it('refuses an end day before the start in the sheet, and writes nothing', () => {
+    const create = mutation();
+    state.current = mkData({ create });
+    draw('/calendar?openModal=true&date=2026-09-28');
+    const sheet = screen.getByRole('dialog');
+    fireEvent.change(within(sheet).getByLabelText('Title'), { target: { value: 'Autumn closure' } });
+    fireEvent.change(within(sheet).getByLabelText('Ends on (optional)'), { target: { value: '2026-09-20' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Write it in' }));
+    expect(create.mutate).not.toHaveBeenCalled();
+    expect(
+      within(sheet).getByText('An entry cannot end before the day it starts. Nothing was saved.'),
+    ).toBeInTheDocument();
+  });
+
+  it("prints the gateway's own sentence for a refusal, never the transport's", () => {
+    const refusal = Object.assign(new Error('Request failed with status code 400'), {
+      isAxiosError: true,
+      response: { status: 400, data: { message: 'An entry cannot end before the day it starts.' } },
+    });
+    state.current = mkData({
+      events: [event({ id: 'e1', title: 'Vega Sicilia crate', date: '2026-09-17' })],
+      update: { mutate: vi.fn(), isPending: false, error: refusal },
+    });
+    draw();
+    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    const sheet = screen.getByRole('dialog');
+    expect(
+      within(sheet).getByText('An entry cannot end before the day it starts. Nothing was saved.'),
+    ).toBeInTheDocument();
+    expect(within(sheet).queryByText(/status code/)).toBeNull();
+  });
+
+  it('does not say nothing was saved when the server failed after it may have saved', () => {
+    const failure = Object.assign(new Error('Request failed with status code 502'), {
+      isAxiosError: true,
+      response: { status: 502, data: { message: 'The calendar could not be reached.' } },
+    });
+    state.current = mkData({
+      events: [event({ id: 'e1', title: 'Vega Sicilia crate', date: '2026-09-17' })],
+      update: { mutate: vi.fn(), isPending: false, error: failure },
+    });
+    draw();
+    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    const sheet = screen.getByRole('dialog');
+    expect(within(sheet).getByText(/It may have been saved/)).toBeInTheDocument();
+    expect(within(sheet).queryByText(/Nothing was saved/)).toBeNull();
   });
 });
 

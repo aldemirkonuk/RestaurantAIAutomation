@@ -481,7 +481,7 @@ describe('F5 — a windowed figure renders as a floor (ADR 0051 clause 2)', () =
 
   it('marks the lane counts and the at-risk total as floors when the queue window is full', async () => {
     const items = Array.from({ length: 100 }, (_, i) =>
-      queueItem({ orderId: `ord-${i}`, orderNumber: `PO-${i}` }),
+      queueItem({ orderId: `ord-${i}`, orderNumber: `PO-${i}`, currency: 'TRY' }),
     )
     get.mockResolvedValue(queuePayload({ items, totalAtRisk: 12000 }))
     harness(ManagerBody)
@@ -489,20 +489,20 @@ describe('F5 — a windowed figure renders as a floor (ADR 0051 clause 2)', () =
     // A full window is 100 rows, and the day line now mounts above them, so the
     // first paint of this case is the heaviest in the file. On a loaded CI runner
     // it crossed the 1000 ms default and the assertion read the pre-load em dash.
-    expect(await screen.findByText('≥$12,000', undefined, { timeout: 15000 })).toBeInTheDocument()
+    expect(await screen.findByText('≥TRY 12,000', undefined, { timeout: 15000 })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /Short/ })).toHaveTextContent('≥100')
   })
 
   it('does not mark a lane count as a floor when the window came back short', async () => {
-    get.mockResolvedValue(queuePayload({ items: [queueItem()], totalAtRisk: 120 }))
+    get.mockResolvedValue(queuePayload({ items: [queueItem({ currency: 'TRY' })], totalAtRisk: 120 }))
     harness(ManagerBody)
 
-    // The header total and this fixture's one row carry the same $120 —
+    // The header total and this fixture's one row carry the same TRY 120 —
     // scoped to the header, since a bare query would also match the row.
     // RcTally sets its display via a post-commit effect, so the header can
     // lag the row's own render by a tick; waitFor settles once it catches up.
     await screen.findByText('PO-1')
-    await waitFor(() => expect(atRiskHeader().getByText('$120')).toBeInTheDocument())
+    await waitFor(() => expect(atRiskHeader().getByText('TRY 120')).toBeInTheDocument())
     const short = screen.getByRole('tab', { name: /Short/ })
     expect(short).toHaveTextContent('1')
     expect(short).not.toHaveTextContent('≥1')
@@ -520,54 +520,175 @@ describe('F5 — a windowed figure renders as a floor (ADR 0051 clause 2)', () =
     expect(await screen.findByText('≥1')).toBeInTheDocument()
   })
 
-  it('marks every owner figure as a floor when the gateway does not say it read every claim', async () => {
+  it('marks owner figures as a floor when the server says its window filled, in the claims\' own currency', async () => {
+    const figures = {
+      recovered: 900, outstanding: 400, promised: 100, rejected: 250,
+      openClaims: 3, oldestOpenDays: 12, settlementRate: 0.5,
+    }
+    get.mockImplementation(async (url: string) =>
+      url.endsWith('/stats')
+        ? { data: { ...figures, selfEvidencedOpen: 0, byCurrency: { TRY: figures }, rowsCounted: 5000, capped: true } }
+        : { data: { items: [] } },
+    )
+    harness(OwnerBody)
+
+    expect(await screen.findByText('≥TRY 900')).toBeInTheDocument()
+    expect(screen.getByText('≥TRY 400')).toBeInTheDocument()
+    expect(screen.getByText('≥TRY 250')).toBeInTheDocument()
+    expect(screen.getByText(/≥3 open claims/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('$')
+  })
+})
+
+/* ═══════════════ the owner ledger speaks the house's money (walk 2026-11-12) ══ */
+
+describe("the owner ledger prints each claim currency on its own and never a borrowed $", () => {
+  const zero = {
+    recovered: 0, outstanding: 0, promised: 0, rejected: 0,
+    openClaims: 0, oldestOpenDays: null, settlementRate: null,
+  }
+
+  it('a house with no claim at all is told so in words, not shown "≥$0"', async () => {
+    get.mockImplementation(async (url: string) =>
+      url.endsWith('/stats')
+        ? { data: { ...zero, selfEvidencedOpen: 0, byCurrency: {}, rowsCounted: 0, capped: false } }
+        : { data: { items: [] } },
+    )
+    harness(OwnerBody)
+
+    expect(await screen.findByText(/no credit claim has been opened at this house/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/≥|\$0/)
+  })
+
+  it('a window that did not fill draws no floor marker', async () => {
+    const figures = { ...zero, recovered: 450, outstanding: 120, openClaims: 1, oldestOpenDays: 1 }
+    get.mockImplementation(async (url: string) =>
+      url.endsWith('/stats')
+        ? { data: { ...figures, selfEvidencedOpen: 0, byCurrency: { TRY: figures }, rowsCounted: 2, capped: false } }
+        : { data: { items: [] } },
+    )
+    harness(OwnerBody)
+
+    expect(await screen.findByText('TRY 450')).toBeInTheDocument()
+    expect(screen.getByText('TRY 120')).toBeInTheDocument()
+    expect(screen.getByText(/^1 open claim, oldest 1 day$/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('≥')
+  })
+
+  it('two currencies stay apart, headline, figures and trend, and nothing is added across them', async () => {
+    const tl = { ...zero, recovered: 300, openClaims: 0 }
+    const eu = { ...zero, recovered: 40, openClaims: 0 }
+    const thisMonth = new Date().toISOString()
+    get.mockImplementation(async (url: string, opts?: { params?: { state?: string } }) =>
+      url.endsWith('/stats')
+        ? {
+            data: {
+              ...zero, recovered: 340, selfEvidencedOpen: 0,
+              byCurrency: { EUR: eu, TRY: tl }, rowsCounted: 2, capped: false,
+            },
+          }
+        : opts?.params?.state === 'credited'
+          ? {
+              data: {
+                items: [
+                  { id: 'c1', state: 'credited', credited_amount: 300, settled_at: thisMonth, currency: 'TRY' },
+                  { id: 'c2', state: 'credited', credited_amount: 40, settled_at: thisMonth, currency: 'EUR' },
+                ],
+              },
+            }
+          : { data: { items: [] } },
+    )
+    harness(OwnerBody)
+
+    expect(await screen.findByText('TRY 300')).toBeInTheDocument()
+    expect(screen.getByText('€40')).toBeInTheDocument()
+    expect(screen.getByText('Claims in TRY')).toBeInTheDocument()
+    expect(screen.getByText('Claims in EUR')).toBeInTheDocument()
+    expect(await screen.findByText(/this month ≥TRY 300 · last month ≥TRY 0/)).toBeInTheDocument()
+    expect(screen.getByText(/this month ≥€40 · last month ≥€0/)).toBeInTheDocument()
+    // The combined 340 is lira plus euros: a number with no unit.
+    expect(document.body.textContent).not.toContain('340')
+  })
+
+  it('claims with no currency are grouped as "not recorded", never under the gateway key', async () => {
+    const tl = { ...zero, recovered: 300, openClaims: 0 }
+    const none = { ...zero, recovered: 900, openClaims: 0 }
     get.mockImplementation(async (url: string) =>
       url.endsWith('/stats')
         ? {
             data: {
-              recovered: 900, outstanding: 400, promised: 100, rejected: 250,
-              openClaims: 3, oldestOpenDays: 12, settlementRate: 0.5, selfEvidencedOpen: 0,
+              ...zero, recovered: 1200, selfEvidencedOpen: 0,
+              byCurrency: { TRY: tl, UNRECORDED: none }, rowsCounted: 2, capped: false,
             },
           }
         : { data: { items: [] } },
     )
     harness(OwnerBody)
 
-    expect(await screen.findByText('≥$900')).toBeInTheDocument()
-    expect(screen.getByText('≥$400.00')).toBeInTheDocument()
-    expect(screen.getByText('≥$250.00')).toBeInTheDocument()
-    expect(screen.getByText(/≥3 open claims/)).toBeInTheDocument()
+    expect(await screen.findByText('TRY 300')).toBeInTheDocument()
+    expect(screen.getByText('900 (currency not recorded)')).toBeInTheDocument()
+    expect(screen.getByText('Claims in TRY')).toBeInTheDocument()
+    expect(screen.getByText('Claims in a currency not recorded')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('UNRECORDED')
+  })
+
+  it('an older gateway with no per-currency figures says the currency was not recorded', async () => {
+    get.mockImplementation(async (url: string) =>
+      url.endsWith('/stats')
+        ? { data: { ...zero, recovered: 900, selfEvidencedOpen: 0 } }
+        : { data: { items: [] } },
+    )
+    harness(OwnerBody)
+
+    expect(await screen.findByText('≥900 (currency not recorded)')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('$')
   })
 
   // r115 invoices-r115-4: /credits/stats pages through every claim and says
-  // `capped` itself, so a whole read is printed whole.
-  const statsWith = (capped: boolean) =>
+  // `capped` itself, so a whole read is printed whole. With #3335 the figures
+  // print in the claims' own currency (TRY here), never a borrowed $.
+  const statsWith = (capped?: boolean) => {
+    const figures = {
+      recovered: 900, outstanding: 400, promised: 100, rejected: 250,
+      openClaims: 3, oldestOpenDays: 12, settlementRate: 0.5,
+    }
     get.mockImplementation(async (url: string) =>
       url.endsWith('/stats')
         ? {
             data: {
-              recovered: 900, outstanding: 400, promised: 100, rejected: 250,
-              openClaims: 3, oldestOpenDays: 12, settlementRate: 0.5, selfEvidencedOpen: 0,
-              rowsCounted: 2500, capped,
+              ...figures, selfEvidencedOpen: 0, byCurrency: { TRY: figures },
+              rowsCounted: 2500, ...(capped === undefined ? {} : { capped }),
             },
           }
         : { data: { items: [] } },
     )
+  }
+
+  it('marks every owner figure as a floor when the gateway does not say it read every claim', async () => {
+    statsWith(undefined)
+    harness(OwnerBody)
+    const owed = await screen.findByText('≥TRY 400')
+    expect(screen.getByText('≥TRY 250')).toBeInTheDocument()
+    expect(screen.getByText(/≥3 open claims/)).toBeInTheDocument()
+    expect(owed.closest('[title]')?.getAttribute('title')).toBe(
+      'At least this much. Mudavym did not say whether it read every claim (it reads at most 50,000).',
+    )
+  })
 
   it('prints the owner figures whole when the gateway read every claim (capped false)', async () => {
     statsWith(false)
     harness(OwnerBody)
-    expect(await screen.findByText('$400.00')).toBeInTheDocument()
-    expect(screen.getByText('$250.00')).toBeInTheDocument()
+    expect(await screen.findByText('TRY 400')).toBeInTheDocument()
+    expect(screen.getByText('TRY 250')).toBeInTheDocument()
     expect(screen.getByText(/^3 open claims/)).toBeInTheDocument()
-    expect(screen.queryByText('≥$400.00')).toBeNull()
-    expect(screen.getByText('$400.00').closest('[title]')).toBeNull()
+    expect(screen.queryByText('≥TRY 400')).toBeNull()
+    expect(screen.getByText('TRY 400').closest('[title]')).toBeNull()
   })
 
   it('a capped read is a floor and says it stopped at 50,000 claims', async () => {
     statsWith(true)
     harness(OwnerBody)
-    const owed = await screen.findByText('≥$400.00')
+    const owed = await screen.findByText('≥TRY 400')
     expect(owed.closest('[title]')?.getAttribute('title')).toBe(
       'At least this much. Mudavym read the first 50,000 claims and stopped, so a house past that has claims outside the figure.',
     )
@@ -577,9 +698,9 @@ describe('F5 — a windowed figure renders as a floor (ADR 0051 clause 2)', () =
 /* ═════════════════════════════ F6 — a measured zero is not an unknown ══ */
 
 describe('F6 — $0 measured and $— unknown are different facts', () => {
-  it('renders a measured zero as $0, not as an em dash', async () => {
+  it('renders a measured zero as a zero, not as an em dash', async () => {
     get.mockResolvedValue(
-      queuePayload({ items: [queueItem({ dollarsAtRisk: 0, openClaims: 0 })], totalAtRisk: 0 }),
+      queuePayload({ items: [queueItem({ dollarsAtRisk: 0, openClaims: 0, currency: 'TRY' })], totalAtRisk: 0 }),
     )
     harness(ManagerBody)
 
@@ -589,7 +710,19 @@ describe('F6 — $0 measured and $— unknown are different facts', () => {
     // bare query would match both.
     await screen.findByText('PO-1')
     const row = screen.getByText('PO-1').closest('button') as HTMLElement
-    expect(within(row).getByText('$0')).toBeInTheDocument()
+    expect(within(row).getByText('TRY 0')).toBeInTheDocument()
+  })
+
+  it('an order with no currency says so, and never borrows a dollar sign (walk 2026-11-12)', async () => {
+    get.mockResolvedValue(
+      queuePayload({ items: [queueItem({ dollarsAtRisk: 0, openClaims: 0 })], totalAtRisk: 0 }),
+    )
+    harness(ManagerBody)
+
+    await screen.findByText('PO-1')
+    const row = screen.getByText('PO-1').closest('button') as HTMLElement
+    expect(within(row).getByText('0 (currency not recorded)')).toBeInTheDocument()
+    expect(row.textContent).not.toContain('$')
   })
 
   it('renders an absent figure as an em dash', async () => {
@@ -917,6 +1050,13 @@ describe('F9 — the trend says when it broke, instead of being honest by accide
           data: {
             recovered: 900, outstanding: 0, promised: 0, rejected: 0,
             openClaims: 0, oldestOpenDays: null, settlementRate: null, selfEvidencedOpen: 0,
+            byCurrency: {
+              TRY: {
+                recovered: 900, outstanding: 0, promised: 0, rejected: 0,
+                openClaims: 0, oldestOpenDays: null, settlementRate: null,
+              },
+            },
+            capped: true,
           },
         }
       throw httpError(500, 'credits list down')
@@ -929,7 +1069,7 @@ describe('F9 — the trend says when it broke, instead of being honest by accide
     // Awaited on its own: /stats can land after the list fails, and the headline
     // is an RcTally, which shows its figure one effect after the commit. Read in
     // the alert's tick, it saw the em dash on a slow CI runner (2026-10-06).
-    expect(await screen.findByText('≥$900')).toBeInTheDocument()
+    expect(await screen.findByText('≥TRY 900')).toBeInTheDocument()
   })
 
   it('says nothing when the list simply came back empty', async () => {

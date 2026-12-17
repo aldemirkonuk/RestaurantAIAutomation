@@ -22,6 +22,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { scrollBehavior } from '../../../lib/mudavym/motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTypedInventorySubscription } from '../../../contexts/RealtimeContext';
 import { getUnresolvedLines } from '../../../services/api/posHub';
@@ -529,6 +530,9 @@ export default function InventoryNext() {
   const posOpen = posQueue.data?.summary?.open_lines ?? 0;
   // Dish lines naming no good (r109 g4): read only for an owner or a manager.
   const looseFoods = useLooseFoods(data.rid, data.canManage);
+  // The gateway reads the newest 2,000 open lines at most; past that the
+  // count is a floor (ADR 0067's `truncated`) and is said as one.
+  const posFloor = posQueue.data?.summary?.truncated === true;
 
   const selBlocked = selectedRows.filter((r) => removeBlocked(r) !== null).length;
   const copySelectedNames = async () => {
@@ -722,7 +726,7 @@ export default function InventoryNext() {
   const exportValuation = () =>
     runExport(visible, valuation, `inventory-valuation-${today()}`, 'Inventory valuation');
 
-  const showTools = () => toolsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  const showTools = () => toolsRef.current?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'start' });
 
   const nameable = useMemo(() => data.rawItems.map((i) => ({ inventoryId: i.id, name: i.wineName ?? null })), [data.rawItems]);
 
@@ -1117,6 +1121,7 @@ export default function InventoryNext() {
               </p>
             ) : posOpen > 0 ? (
               <p className="iv-note" data-testid="inv-pos-queue">
+                {posFloor ? 'At least ' : ''}
                 {fmtCount(posOpen)} POS {posOpen === 1 ? 'line rang up and moved' : 'lines rang up and moved'} no stock.{' '}
                 {data.canManage ? (
                   <button type="button" className="iv-linkish iv-focus" onClick={() => setPanel('pos')}>

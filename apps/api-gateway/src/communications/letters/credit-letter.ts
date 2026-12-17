@@ -13,12 +13,17 @@
  *     plausible blank. There is no merge token in the output for the same
  *     reason `composerGuardrails` blocks one: a placeholder tells the vendor a
  *     figure exists when none was found.
- *   - Convert money. The amount is written in the claim's own currency code,
- *     the same rule the credits lane keeps (no sum across currencies).
+ *   - Convert money. The amount is written in the claim's own currency, with
+ *     that currency's symbol (`moneyIn`: "€25.00", "₺1,240.50"; the code where
+ *     no symbol is its own, "CHF 1,240.50"; the figure alone when the claim
+ *     has no currency), the same rule the credits lane keeps (no sum across
+ *     currencies).
  *   - Commit the house to anything. It asks for a credit memo; it does not
  *     accept, order or promise. `composerGuardrails` runs over it at queue time
  *     like any other letter, and a test pins that it trips nothing.
  */
+
+import { moneyIn } from "../../common/money-in";
 
 export interface CreditLetterFacts {
   reason: string | null;
@@ -52,9 +57,13 @@ export function creditLetterCategory(reason: string | null): string {
     : "invoice_mismatch";
 }
 
+/**
+ * The claim's amount in its own money, in the bell's shape (`moneyIn`): the
+ * money's own sign, grouped, in its own places ("€1,240.50", "¥5,000").
+ * No currency: the grouped figure alone. Never converted.
+ */
 function money(amount: number, currency: string | null): string {
-  const fixed = Number.isFinite(amount) ? amount.toFixed(2) : String(amount);
-  return currency ? `${fixed} ${currency}` : fixed;
+  return Number.isFinite(amount) ? moneyIn(amount, currency) : String(amount);
 }
 
 function day(iso: string | null): string | null {

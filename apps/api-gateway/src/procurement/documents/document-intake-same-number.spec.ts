@@ -226,6 +226,7 @@ describe("POST /procurement/documents carries the duplicate answer", () => {
       unused,
       unused,
       unused,
+      {} as never, // RecipesService: no route under test prices a drink
     );
     const res = (await controller.upload(
       {

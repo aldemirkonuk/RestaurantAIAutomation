@@ -123,6 +123,7 @@ import type { MailSetupView } from '../../communications/next/useMailSetup';
 import { grantHolds, wouldAskFor } from './cx-permissions';
 import { HouseServerControls } from './HouseServerControls';
 import { DistributorFeedPanel } from './DistributorFeedPanel';
+import { DayImportRow } from './DayImportRow';
 import { StripeCardPanel } from '../../../components/mudavym/StripeCardPanel';
 import {
   DASH,
@@ -548,8 +549,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
           <p className="cx-sec-d">
             Attachments this restaurant is answerable for. They belong to the
             house and survive the person who connected them — deleting an
-            account nulls the name on the row and leaves the attachment standing
-            (ADR 0114).
+            account clears the name on the row and leaves the attachment standing.
           </p>
           <p className="cx-sec-k">
             kept for this restaurant · managers and owners may change · read by
@@ -605,6 +605,12 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
               stopNote="The till cannot be disconnected from this page yet. Ask Mudavym to stop the feed."
             />
           )}
+          {/* A day's sales from the till's export (r114 invoices-r114-1): it
+              lived in Settings › POS, which this page replaced, so it could
+              not be reached. Owner or manager only, the till-tables predicate. */}
+          {d.isManager && d.restaurantId ? (
+            <DayImportRow restaurantId={d.restaurantId} onImported={d.refetchPos} />
+          ) : null}
 
           {/* — the payment provider — */}
           {d.provider.loading ? (
@@ -1516,22 +1522,20 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
             that shows only what a house controls is not a list of what acts on
             its behalf."] */}
 
-        <div className="cx-foot">
+        <details className="cx-foot">
+          <summary>How this page reads</summary>
           <p>
-            <b>Everything on this page is drawn by one row component.</b> A live
-            POS feed and an unconnected grant get the same amount of design —
-            what separates them is the chip, whether the control is live, and the
-            sentence under it. The page therefore cannot flatter an empty
-            attachment by drawing it richer than its evidence, and there is no
-            control on it that can appear to succeed.
+            <b>Every line is drawn the same way.</b> A connection that works and
+            one that is not set up get the same room, so an empty one never looks
+            fuller than it is. What tells them apart is the tag, whether the
+            button is live, and the sentence under it.
           </p>
           <p>
-            <b>Four things on every row, and no fifth.</b> Whose it is, what it
-            may do, what it last did, and how to stop it. A row that cannot be
-            stopped from here names who can. An unknown is an em dash — never a
-            zero, and never a blank a save could write back.
+            <b>Four things on every line.</b> Whose it is, what it may do, what it
+            last did, and how to stop it. When a line cannot be stopped from
+            here, it says who can. A dash means not known, never zero.
           </p>
-        </div>
+        </details>
       </div>
     </div>
   );

@@ -224,6 +224,12 @@
    170, which shifted the columns beside it (r108 walk N2: staff at 1440, CLS 0.054 in 6 of 12 runs, over the 0.05 line).
    A floor, so a longer sentence still wraps inside it. No transition, and none under reduced motion (ADR 0112). */
 .cl-table--drinks th.cl-col-allergens { width: 170px; min-width: 170px; }
+/* A "Not known: A, B say nothing" cell is two lines at most (a 12.5 px line is 17 px, two and the cell's 14 px padding
+   are inside the row's 53 px), so a house with no allergen statements does not grow its rows from 53 to 90 px when the
+   figures land (r113 drinks-3: CLS 0.02 at 1440). The cell's title and the sheet carry the whole sentence. */
+.cl-allergen-unknown { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* The chip's room, held for a manager before the goods read says whether any good is off the shelf. */
+.cl-gone-room { visibility: hidden; pointer-events: none; }
 .cl-table tbody tr:hover td {
   background: var(--paper-1);
 }
@@ -1457,6 +1463,15 @@ textarea.cl-field {
   }
   .cl-strip { min-height: 44px; }
   .cl-loose-room { min-height: 44px; }
+  /* r113 drinks-5: the search box (343 x 30), the allergen check's select (128 x 30), the two "only" boxes (13 x 13) and the
+     sort heads (15 high) were under a thumb. The labels already hold 44 px; the box inside is 24. */
+  .cl-cocktails #cl-ck-search,
+  .cl-allergen-check .cl-field,
+  .cl-cocktails .cl-table th .cl-sort { min-height: 44px; }
+  .cl-cocktails .cl-norecipe-room input[type='checkbox'] { width: 24px; height: 24px; }
+  /* r114 drinks-7: under 16 px iOS Safari zooms the page on focus. */
+  .cl-cocktails #cl-ck-search,
+  .cl-allergen-check .cl-field { font-size: 16px; }
 }
 @media (max-width: 640px) {
   .cl-strip { min-height: 92px; }
@@ -1478,3 +1493,19 @@ textarea.cl-field {
 @media (max-width: 481px) { .cl-standing-hold { min-height: 50px; } }
 @media (max-width: 481px) { .cl-notes-hold { min-height: 114px; } }
 @media (min-width: 641px) and (max-width: 1000px) { .cl-notes-hold { min-height: 114px; } }
+
+/* "At the bar" (r114 drinks-g2): the spec in large type for the well. The content moves; the Sheet and the footer do not. */
+.cl-bar { position: relative; }
+.cl-bar-body { touch-action: pan-y; }
+.cl-bar-name { margin: 4px 0; font-size: 28px; line-height: 1.15; }
+.cl-bar-lines { margin: 8px 0 0; padding-left: 22px; font-size: 22px; line-height: 1.5; }
+.cl-bar-line { margin: 10px 0 0; font-size: 16px; }
+.cl-bar-method { white-space: pre-wrap; }
+.cl-bar-probe { position: absolute; visibility: hidden; pointer-events: none; left: 0; right: 0; }
+.cl-bar-tools { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.cl-bar-find { display: flex; flex-direction: column; gap: 4px; }
+.cl-bar-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.cl-bar-foot { display: flex; align-items: center; gap: 12px; }
+.cl-bar-step { width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 22px; line-height: 1; }
+.cl-bar-end { margin: 0; min-height: 1.5em; }
+.cl-bar .cl-measures .cl-chip, .cl-bar-hits .cl-btn { min-height: 44px; }

@@ -58,6 +58,9 @@ import { DistributorFeedModule } from "../distributor-feed/distributor-feed.modu
 import { DeliveryService } from "./canonical/delivery.service";
 import { DeliveryStockService } from "./canonical/delivery-stock.service";
 import { DeliveryClockService } from "./canonical/delivery-clock.service";
+// r113 (DD-r111-34): the paper's drink preview. Not circular: RecipesModule
+// imports Database and Auth only.
+import { RecipesModule } from "../recipes/recipes.module";
 
 /**
  * `SettingsModule` and `OrganizationsModule` are the approval gate's two halves
@@ -75,6 +78,7 @@ import { DeliveryClockService } from "./canonical/delivery-clock.service";
 @Module({
   imports: [
     DatabaseModule,
+    RecipesModule,
     AuthModule,
     EventsModule,
     InventoryLedgerModule,

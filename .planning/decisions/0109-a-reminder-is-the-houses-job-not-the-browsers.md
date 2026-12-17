@@ -71,6 +71,15 @@ indistinguishable from a calendar with nothing due.
    member simply means not claiming their row this tick. Costs a table and a
    join; buys idempotency that does not depend on any code path being correct.
 
+   > **Amendment, 2026-12-16 — the key is (event, person, instant).** The
+   > sentence above is kept as written, but the unique key is no longer
+   > (event, person): `20291219100000_a_moved_entry_is_reminded_again.sql`
+   > makes it (`calendar_event_id`, `user_id`, `due_at`). The reason: an entry
+   > that moves to a new instant must be reminded again, and under the old key
+   > the claim for the new instant was ignored as a duplicate. "For ever" now
+   > means once per person for each instant the entry is due at; the row for an
+   > instant already reminded still blocks a second send of that instant.
+
 3. **Give the job a Redis lock instead.** Would prevent concurrent sweeps
    without a new table. Rejected: it prevents *overlap*, not *duplication* — a
    lock released before a crash, or a sweep that legitimately runs twice across a

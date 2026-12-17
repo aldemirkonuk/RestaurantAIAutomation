@@ -3,6 +3,7 @@ import { ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../../auth/decorators/current-user.decorator";
 import { DatabaseService } from "../../database/database.service";
+import { TwoWaysError, readCostTwoWays } from "./cost-two-ways";
 
 /**
  * r111 invoices-r111-g1, the gateway half of #2761: the owner closes a month,
@@ -184,6 +185,24 @@ export class CostPeriodsController {
       canClose: owner && nextToClose != null,
       canReopen: owner && latestClosed != null,
     };
+  }
+
+  @Get("two-ways")
+  @ApiOperation({
+    summary: "A closed month's cost of goods two ways: by the books (counts and purchases) and by the till, with the difference named",
+    description:
+      "Owners and managers (403 in words otherwise). Read-only. The stock counts are the ones taken when a month was closed, not at month end, and the answer says when. A sale with no cost is said, never added as 0, and the difference is withheld in words whenever either figure is not whole.",
+  })
+  @ApiQuery({ name: "month", required: true, description: "YYYY-MM, a closed month" })
+  async twoWays(@CurrentUser() user: AuthedUser, @Query("month") month?: string) {
+    this.mustRead(user);
+    const m = this.month({ month });
+    try {
+      return await readCostTwoWays(this.db.getClient() as never, user.restaurantId, m, addMonths(m, -1));
+    } catch (e) {
+      if (e instanceof TwoWaysError) throw new HttpException(e.message, e.status);
+      throw e;
+    }
   }
 
   @Post("close")

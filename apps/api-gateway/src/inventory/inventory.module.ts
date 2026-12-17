@@ -16,6 +16,9 @@ import { WinesModule } from "../wines/wines.module";
 // (`assertCanManageRestaurant`). OrganizationsModule imports only Database and
 // Auth, so this adds no cycle.
 import { OrganizationsModule } from "../organizations/organizations.module";
+// r113 inventory g3: the menu reach reads DishesService.ownersOfItem.
+// RecipesModule imports only Database and Auth, so this adds no cycle.
+import { RecipesModule } from "../recipes/recipes.module";
 
 @Module({
   imports: [
@@ -24,6 +27,7 @@ import { OrganizationsModule } from "../organizations/organizations.module";
     forwardRef(() => NotificationsModule),
     WinesModule,
     OrganizationsModule,
+    RecipesModule,
   ],
   controllers: [InventoryController, ItemDetailController, GoodsImportsController],
   providers: [InventoryService, PhotoCountService, AuctionLotRecordsService, ...ITEM_DETAIL_PROVIDERS],

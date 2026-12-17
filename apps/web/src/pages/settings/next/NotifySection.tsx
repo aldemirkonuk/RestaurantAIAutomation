@@ -30,14 +30,28 @@
  *                 SMS goes out inside the quiet window. The rendered copy never
  *                 claimed otherwise; this comment did, by counting :637 as a
  *                 fourth handler (second-pass audit DEFECT 1).
- *   push        → `push_enabled` is written three times and read never.
- *                 Push DELIVERY code does exist in the orchestrator
- *                 (`push_service.send_push_notification`), but the channel
- *                 chooser picks by urgency and `<type>_channels`, its device
- *                 table `push_subscriptions` is absent from production
- *                 (notification_agent.py:31-37) and the gateway has no push
- *                 path at all
- *                 (communications/push-is-not-resolved-here.spec.ts)   PREF DEAD
+ *   push        → apps/api-gateway/src/push/push-gate.ts, applied by
+ *                 `ExpoPushService.pushGate` (called from
+ *                 `NotificationsService.persistForRestaurant`) to the alert
+ *                 funnel's phone leg; team/broadcast-preferences.ts for a crew
+ *                 broadcast and the Away release (away-release.service.ts).  READ
+ *                 (Was PREF DEAD here until 2026-11-07; the gateway gained an
+ *                 Expo push path in ADR 0121 and the 2026-09-03 grep predates
+ *                 it. QA round 4 B1 found the funnel leg ignored the switch.)
+ *                 NOT gated, and the copy NAMES them: three direct
+ *                 `push.sendToUsers` calls read no preference — a manager's
+ *                 note (team/notes.service.ts:513, open claim
+ *                 TD-2026-09-26-NOTES-SERVICE-DOUBLE-PUSH-OPT-OUT-BYPASS), a
+ *                 shift offer (team/schedule.service.ts:996) and the
+ *                 member-left notice (team/team.service.ts:1417). Lines as of
+ *                 origin/main 2026-11-07.
+ *   quiet hours, phone leg → push/push-gate.ts, same rule as the agent's
+ *                 (below critical is dropped) but on the HOUSE's clock; the
+ *                 agent reads `datetime.now()`, the server's clock
+ *                 (notification_agent.py:1539; ADR 0109 records the split).
+ *                 The three direct pushes above ignore the window too, and so
+ *                 does the crew broadcast's own push (team.controller.ts
+ *                 `wants()` reads the push switch only).                     READ
  *   categories  → written at notifications.service.ts:1144-1145; no reader in
  *                 any of the four trees                                       DEAD
  *
@@ -61,7 +75,7 @@
  */
 
 import { Choice, Dead, Micro, Note, Register, Row, SaveFailure, Toggle, fieldStyle } from './SectionKit';
-import { MONO, PROVENANCE_UNKNOWN, SANS, fmtWhen } from './st-format';
+import { PROVENANCE_UNKNOWN, SANS, fmtWhen } from './st-format';
 import type { SettingsNextData } from './useSettingsNextData';
 
 const MODE_OPTIONS = [
@@ -101,7 +115,8 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
             <Row
               label="Email door"
               cert="manual"
-              provenance={{ ...kept, readBy: <code style={{ fontFamily: MONO }}>team/broadcast-preferences.ts:69,104</code> }}
+              // team/broadcast-preferences.ts:69,104
+              provenance={{ ...kept, readBy: 'team broadcasts and the scheduled digests' }}
               consequence="Team broadcasts and scheduled digests reach you by email."
               control={
                 <Toggle label="Email notifications" checked={p.email} busy={writer.busy === 'email'}
@@ -111,25 +126,31 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
             <Row
               label="SMS door"
               cert="manual"
-              provenance={{ ...kept, readBy: <code style={{ fontFamily: MONO }}>team/broadcast-preferences.ts:70,104</code> }}
+              // team/broadcast-preferences.ts:70,104
+              provenance={{ ...kept, readBy: 'team broadcasts' }}
               consequence="Team broadcasts may also go to your phone number, where one is on file."
               control={
                 <Toggle label="SMS notifications" checked={p.sms} busy={writer.busy === 'sms'}
                   onChange={(v) => void saveNotif('sms', { sms: v })} />
               }
             />
-            <Dead
-              label="Push"
-              stored={p.push ? 'stored: on' : 'stored: off'}
-              consequence="Nothing in the product sends a push notification to your phone, and this preference would not be what decided it if something did. Push-sending code exists in the alerting agent, but it chooses its channels by urgency and never consults this switch; the device register it would send to is absent from production; and the gateway has no push path at all."
-              evidence="`push_enabled` has three writers and no reader: notifications.service.ts:189,1142,1193 write it; the channel chooser reads urgency and `<type>_channels` instead (notification_agent.py:1435-1470). The one other hit, core/database.py:1967, copies a `restaurants.push_enabled` onto a manager object nothing then reads. Device table missing per notification_agent.py:31-37; gateway path per apps/api-gateway/src/communications/push-is-not-resolved-here.spec.ts. Grepped 2026-09-03 across all four runtimes."
+            <Row
+              label="Phone door"
+              // push/push-gate.ts
+              provenance={{ ...kept, readBy: 'the pushes to your phone' }}
+              consequence="This house’s alerts and your manager’s crew broadcasts reach the Mudavym app on your phone. Off, neither is pushed to you, critical alerts included; your in-app inbox still has them. This switch does not yet cover three pushes: a note from your manager, a shift offer asking you to cover, and the notice that someone left the team still reach your phone with it off."
+              control={
+                <Toggle label="Push notifications" checked={p.push} busy={writer.busy === 'push'}
+                  onChange={(v) => void saveNotif('push', { push: v })} />
+              }
             />
 
             <div style={{ margin: '20px 0 0' }}><Micro tone="seal">Low stock</Micro></div>
             <Row
               label="Low-stock alerts"
               cert="manual"
-              provenance={{ ...kept, readBy: <code style={{ fontFamily: MONO }}>notifications/low-stock-alerts.service.ts:505,515</code> }}
+              // notifications/low-stock-alerts.service.ts:505,515
+              provenance={{ ...kept, readBy: 'the low-stock alerts' }}
               consequence="The alerting engine runs for this restaurant when any member has this on."
               control={
                 <Toggle label="Low-stock alerts" checked={low.enabled} busy={writer.busy === 'low.enabled'}
@@ -182,7 +203,8 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
             <div style={{ margin: '20px 0 0' }}><Micro tone="seal">Scheduled mail</Micro></div>
             <Row
               label="Order reminders"
-              provenance={{ ...kept, readBy: <code style={{ fontFamily: MONO }}>communications/scheduled-tasks.service.ts:1528</code> }}
+              // communications/scheduled-tasks.service.ts:1528
+              provenance={{ ...kept, readBy: 'the order reminder mail' }}
               consequence="Recurring orders coming due within two days. “In-app only” keeps the notification and drops the email."
               control={
                 <Choice label="Order reminders" value={p.ordersMode ?? 'both'} options={MODE_OPTIONS}
@@ -191,7 +213,8 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
             />
             <Row
               label="Weekly report"
-              provenance={{ ...kept, readBy: <code style={{ fontFamily: MONO }}>communications/scheduled-tasks.service.ts:1528</code> }}
+              // communications/scheduled-tasks.service.ts:1528
+              provenance={{ ...kept, readBy: 'the Monday report mail' }}
               consequence="The Monday summary of the week's spend and movement."
               control={
                 <Choice label="Weekly report" value={p.reportsMode ?? 'both'} options={MODE_OPTIONS}
@@ -205,19 +228,21 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
               cert="manual"
               provenance={{
                 ...kept,
-                readBy: (
-                  <code style={{ fontFamily: MONO }}>
-                    notification_agent.py:1448,1487-1494
-                  </code>
-                ),
+                // push/push-gate.ts · notification_agent.py:1448,1487-1494
+                readBy: 'the alerts and pushes, before each one is sent',
               }}
               consequence={
                 <>
-                  Honoured by the alerting agent: inside this window it drops every channel for
-                  anything below <strong>critical</strong>, so the alert is suppressed rather than
-                  delayed. Critical still goes out. The gateway’s own scheduled mail — the weekly
-                  report and order reminders — does <strong>not</strong> consult this window and
-                  sends on its own clock.
+                  Inside this window anything below <strong>critical</strong> is dropped rather
+                  than delayed. This house’s alerts are not pushed to your phone, judged on this
+                  house’s clock. The alerting agent sends them on no channel either, but it judges
+                  the window on its server’s clock, not yet on this house’s, so its quiet hours can
+                  start and end at other times here. What lands in your in-app inbox stays there.
+                  Critical still goes out. A crew broadcast from your manager, a note from your
+                  manager, a shift offer and the notice that someone left the team are still pushed
+                  inside the window. The gateway’s own
+                  scheduled mail — the weekly report and order reminders — does{' '}
+                  <strong>not</strong> consult this window and sends on its own clock.
                 </>
               }
               control={
@@ -270,7 +295,13 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
                 label={`${c.charAt(0).toUpperCase()}${c.slice(1)} category`}
                 stored={cats[c] ? 'stored: on' : 'stored: off'}
                 consequence="Category filtering is written to your preferences, but no sender branches on it — every category still reaches you exactly as the doors above decide."
-                evidence="Written at apps/api-gateway/src/notifications/notifications.service.ts:1144-1145 and read back only to render this row. No sender in any of the four runtimes branches on it: the scheduled mail reads orders_mode / reports_mode (scheduled-tasks.service.ts:1528), the low-stock engine reads its own five columns (low-stock-alerts.service.ts:505), and the alerting agent reads urgency and quiet hours. Grepped 2026-09-03."
+                // Checked 2026-09-03: written at notifications.service.ts:1144-1145
+                // and read back only for this row. The scheduled mail reads
+                // orders_mode / reports_mode (scheduled-tasks.service.ts:1528),
+                // the low-stock engine its own five columns
+                // (low-stock-alerts.service.ts:505), the alerting agent urgency
+                // and quiet hours.
+                evidence="It is saved and shown here, and nothing that sends looks at it: the order and report mails, the low-stock alerts and the other alerts each go by their own settings above."
               />
             ))}
 

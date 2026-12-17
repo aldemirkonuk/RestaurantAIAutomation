@@ -12,6 +12,7 @@ import {
   ValidationPipe,
   UnauthorizedException,
   Logger,
+  ParseUUIDPipe,
 } from "@nestjs/common";
 import {
   LocationUpdateReceipt,
@@ -26,6 +27,7 @@ import { CreateLocationDto } from "./dto/create-location.dto";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { Request } from "express";
 import { AllowsNoHouse } from "../common/tenant/allows-no-house.decorator";
+import { StartedHouse, StartHouseFromService } from "./start-house-from.service";
 
 interface AuthenticatedUser {
   userId: string;
@@ -37,7 +39,10 @@ interface AuthenticatedUser {
 export class OrganizationsController {
   private readonly logger = new Logger(OrganizationsController.name);
 
-  constructor(private readonly organizationsService: OrganizationsService) {}
+  constructor(
+    private readonly organizationsService: OrganizationsService,
+    private readonly startHouseFrom: StartHouseFromService,
+  ) {}
 
   // The person's own memberships: the switcher's list, and harmless to a
   // session that has not chosen a house yet (ADR 0164, R4).
@@ -134,5 +139,18 @@ export class OrganizationsController {
     if (!userId) throw new UnauthorizedException("Missing user identity");
     this.logger.debug(`Creating location '${body.name}' for user ${userId}`);
     return this.organizationsService.createLocation(userId, body);
+  }
+
+  // onboarding-r113-4: the new house starts from another of its organisation
+  // (goods, current menus, vendor links; never stock, costs, counts or pars).
+  @Post("locations/:newId/start-from/:sourceId")
+  async startFrom(
+    @Req() req: Request & { user: AuthenticatedUser },
+    @Param("newId", new ParseUUIDPipe()) newId: string,
+    @Param("sourceId", new ParseUUIDPipe()) sourceId: string,
+  ): Promise<StartedHouse> {
+    const userId: string = (req.user as AuthenticatedUser)?.userId;
+    if (!userId) throw new UnauthorizedException("Missing user identity");
+    return this.startHouseFrom.start(userId, newId, sourceId);
   }
 }

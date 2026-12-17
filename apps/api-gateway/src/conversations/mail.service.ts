@@ -15,6 +15,7 @@ import { readHouseZone, type HouseZone } from "../common/house-day";
 import type {
   MailAttachment,
   MailAttachmentLink,
+  MailPersonFiles,
   MailFiledFromHeld,
   MailDelivery,
   MailMessage,
@@ -35,6 +36,7 @@ import type {
   MailThreadsPage,
 } from "./mail.types";
 import { isNotNowChoice, needsHouseClock, notNowUntil } from "./mail.not-now";
+import { readPersonFiles } from "./mail.person-files";
 import { alsoToCandidates, houseOwnAddresses } from "../communications/letters/also-to";
 import { houseMembersInRoles, OWNER_AND_MANAGER } from "../common/tenant/live-membership";
 import {
@@ -626,9 +628,12 @@ export class MailService {
       limit?: string | number;
       /** The reader, for "new to you" (r36 mail gap 6). */
       userId?: string | null;
+      /** r114 mail-gap g1: the people search, to say which threads hold its words. */
+      q?: unknown;
     },
   ): Promise<MailThreadsPage> {
     const limit = clampMailLimit(opts.limit);
+    const query = mailSearchOf(opts.q);
     const after = opts.after ? decodeMailCursor(opts.after) : null;
     const providerId = PERSON_KEY_RE.exec(
       (opts.with ?? "").trim(),
@@ -667,7 +672,7 @@ export class MailService {
     };
     // Each function named as a literal, so the schema guard checks both
     // (scripts/check_queried_tables_exist.py).
-    const [personRes, threadsRes] = await Promise.all([
+    const [personRes, threadsRes, hitsRes] = await Promise.all([
       personQuery.limit(1),
       other
         ? this.db.rpc("list_mail_threads_other", {
@@ -679,9 +684,29 @@ export class MailService {
             ...threadArgs,
             p_provider_id: providerId,
           }),
+      // Every thread of the person holding the search, through the list's own
+      // doors and withholding (a_mail_search_names_the_threads_that_hold_the_words).
+      query
+        ? this.db.rpc("mail_thread_hit_keys", {
+            p_restaurant_id: houseId,
+            p_withhold_house_letters: withhold,
+            p_provider_id: other ? null : providerId,
+            p_kind: other?.kind ?? null,
+            p_address: other?.address ?? null,
+            p_query: query,
+          })
+        : Promise.resolve(null),
     ]);
     if (personRes.error) this.failed("person", personRes.error);
     if (threadsRes.error) this.failed("threads", threadsRes.error);
+    // A failed hit read is "not known" (null), never "no thread has the words".
+    const hits: string[] | null | undefined = !query
+      ? undefined
+      : hitsRes && !hitsRes.error && Array.isArray(hitsRes.data)
+        ? (hitsRes.data as unknown[]).filter((k): k is string => typeof k === "string")
+        : null;
+    if (hitsRes?.error) this.logger.error(`mail thread hits failed: ${hitsRes.error.message}`);
+    const hitSet = hits ? new Set(hits) : null;
 
     const first = ((personRes.data ?? []) as any[])[0];
     if (!first) return { person: null, threads: [], next: null };
@@ -714,10 +739,17 @@ export class MailService {
             ),
           )
         : personRef(providerId!, provider?.name),
-      threads: page.map(
+      // A note-only thread (r114 mail-r113-3) is the house's own words: the
+      // SQL never lists one for a withheld caller, and neither does this.
+      threads: page.filter((t) => !(withhold && t.notes_only === true)).map(
         (t): MailThreadRow => ({
           key: t.thread_key,
           subject: t.subject ?? null,
+          firstWords:
+            typeof t.first_words === "string" && t.first_words.trim()
+              ? t.first_words
+              : null,
+          notesOnly: t.notes_only === true,
           messageCount: Number(t.message_count ?? 0),
           // A database without letter_count (older than gap 14) falls back to
           // the old count rather than claiming a thread has no letters.
@@ -734,8 +766,10 @@ export class MailService {
             seen.known,
           ),
           ...notNowOfRow(snoozes.get(`${providerId}|${t.thread_key}`), t.waiting === true),
+          ...(hitSet ? { hit: hitSet.has(String(t.thread_key)) } : {}),
         }),
       ),
+      ...(hits === undefined ? {} : { hits }),
       next:
         rows.length > limit && last
           ? encodeMailCursor(last.last_at, last.thread_key)
@@ -1363,7 +1397,11 @@ export class MailService {
       .eq("id", file.conversation_id)
       .eq("restaurant_id", houseId);
     if (withholdsHouseLetters(callerRole)) {
+      // r114 mail-r113-6: the same letters mail_thread_letters shows this
+      // caller, so a vendor letter only. A team or guest letter's file is
+      // "not in this house's mail" to staff, as its thread is.
       letterQuery = letterQuery
+        .eq("kind", "vendor")
         .or(WITHHOLD_HOUSE_DRAFT)
         .or(WITHHOLD_HOUSE_CANCELLED);
     }
@@ -1404,6 +1442,16 @@ export class MailService {
       url,
       expiresInSeconds: ATTACHMENT_LINK_SECONDS,
     };
+  }
+
+  /** GET /mail/person/files: one page of the files a person's letters carried (r113 g2). */
+  async personFiles(
+    houseId: string,
+    callerRole: string | null | undefined,
+    withRaw: unknown,
+    beforeRaw: unknown,
+  ): Promise<MailPersonFiles> {
+    return readPersonFiles(this.db, houseId, callerRole, withRaw, beforeRaw);
   }
 
   /**

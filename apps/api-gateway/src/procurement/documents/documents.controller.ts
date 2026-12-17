@@ -77,6 +77,8 @@ import { latestPerSale, readEveryPage, settledSales, summariseChanges, checkOfNo
 import { summariseCoverage, type CoverageRow, type EstimateDelivery } from "./sale-cost-coverage";
 import { readLastPrintedPrices, type Earlier } from "./last-printed-prices";
 import { MoversReadError, readPriceMovers, serializeMovers, windowProblem } from "./price-movers.reader";
+import { RecipeImpactError, readRecipeImpact } from "./recipe-impact.reader";
+import { RecipesService } from "../../recipes/recipes.service";
 import {
   DOCUMENT_SEAL_SUBJECT_KIND,
   DocumentSealAct,
@@ -112,7 +114,16 @@ import {
  * module and this list cannot drift apart in silence.
  */
 export const DOCUMENT_SEAL_DOC_COLUMNS =
-  "id, status, currency, doc_number, doc_date, total, freight, fuel_surcharge, split_case_fee, delivery_fee, deposit_total, tax, other_charges, discount_total";
+  "id, status, doc_type, currency, doc_number, doc_date, total, freight, fuel_surcharge, split_case_fee, delivery_fee, deposit_total, tax, other_charges, discount_total";
+
+/**
+ * r114 N-4: a till report (doc_type sales_report, #3025) is not a bill. It has
+ * no purchase lines, so verifying it posts nothing, but a "verified" till
+ * report reads as a paper someone stood behind as a purchase. `doc_type` is
+ * read with the seal columns only to refuse it here; it is not hashed.
+ */
+export const TILL_REPORT_NOT_VERIFIED =
+  "This paper is the till's report of a day's sales, not a bill, so it is not verified and nothing was sealed. Bring its day in from the till report on this paper instead.";
 
 /** The line columns a verify seal is taken over. See above for why it is here. */
 export const DOCUMENT_SEAL_LINE_COLUMNS =
@@ -248,6 +259,10 @@ export class DocumentsController {
     // `ProcurementModule` import for the order seal, so this adds no edge to
     // the module graph. See `document-seal.ts` for what each act binds.
     private readonly seals: SealChallengeService,
+    // r113 (DD-r111-34): the receipts preview prices a drink through the
+    // sheet's own derivation. RecipesModule imports Database and Auth only,
+    // so this adds no cycle.
+    private readonly recipes: RecipesService,
   ) {}
 
   /**
@@ -344,6 +359,10 @@ export class DocumentsController {
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     if (!doc) throw new HttpException("Not found", HttpStatus.NOT_FOUND);
+    // Both the mint and the write read these args, so a till report is refused
+    // before any seal is issued, in words (r114 N-4).
+    if ((doc as { doc_type?: unknown }).doc_type === "sales_report")
+      throw new HttpException(TILL_REPORT_NOT_VERIFIED, HttpStatus.CONFLICT);
 
     const { data: lines, error: linesError } = await client
       .from("procurement_document_lines")
@@ -2960,6 +2979,39 @@ export class DocumentsController {
           HttpStatus.NOT_FOUND,
         );
       throw new HttpException(msg, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+  }
+
+  /**
+   * r113 (DD-r111-34): before a paper is sealed, which drinks' cost a serve it
+   * moves, priced through the drink sheet's own derivation with this paper's
+   * delivered units at the price the seal would post. Writes nothing. Owner
+   * and manager only, by `RolesGuard` and in words (a cost is house money).
+   */
+  @Get(":id/recipe-impact")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({
+    summary: "Which drinks' cost a serve sealing this paper would move",
+    description:
+      "Owners and managers only (403 in words otherwise). Information only: it never changes a cost. Each drink whose current recipe names a good on this paper, with its cost a serve now and after the seal, priced as /cocktails prices it. A good the seal would leave provisional is listed in `held` with the reason, and its drinks' move is not said. A paper that is not this house's is a 404.",
+  })
+  async recipeImpact(@Param("id") id: string, @CurrentUser() user: AuthedUser) {
+    requireUuid(id, "document id");
+    if (!holdsHouseMoney(user?.role ? String(user.role).trim() : null))
+      throw new HttpException(
+        "Which drinks a paper moves is shown to the owner and managers of the house.",
+        HttpStatus.FORBIDDEN,
+      );
+    try {
+      return await readRecipeImpact(
+        { db: this.db, deliveryStock: this.deliveryStock, recipes: this.recipes },
+        user.restaurantId,
+        id,
+      );
+    } catch (e) {
+      if (e instanceof RecipeImpactError) throw new HttpException(e.message, e.status);
+      throw e;
     }
   }
 

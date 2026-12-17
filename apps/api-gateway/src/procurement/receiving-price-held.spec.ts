@@ -643,6 +643,7 @@ describe("restating or confirming a currency clears the receiving refusal", () =
       // 2026-09-11) -- stubbed, this file never books stock. tsc counts the arguments.
       {} as any,
       { redeem: async () => ({ sealId: "seal-1" }) } as any,
+      {} as never, // RecipesService: no route under test prices a drink
     );
   }
 

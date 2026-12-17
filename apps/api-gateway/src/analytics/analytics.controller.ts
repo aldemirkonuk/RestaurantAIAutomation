@@ -50,6 +50,7 @@ import { Roles } from "../auth/decorators/roles.decorator";
 import { Public } from "../auth/decorators/public.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { InsightGeneratorService } from "./insights/insight-generator.service";
+import { ColdStartMemo } from "./insights/cold-start-memo";
 import { InsightSchedulerService } from "./insights/insight-scheduler.service";
 import {
   annotatedCandidates,
@@ -602,10 +603,16 @@ export class AnalyticsController {
       });
     }
     if (refresh === "true") {
-      return await this.insightGenerator.generate(restaurantId, {
+      // A refresh always computes. Its own clean "nothing to say" is then
+      // what the next plain read carries, instead of a second compute of the
+      // same nothing (r39 walk w6); any other answer is stored or retried.
+      this.coldStart.clear(restaurantId);
+      const fresh = await this.insightGenerator.generate(restaurantId, {
         categories,
         persist: true,
       });
+      this.coldStart.hold(ColdStartMemo.keyOf(restaurantId, categories), fresh);
+      return fresh;
     }
     const stored = await this.insightGenerator.readStored(restaurantId, {
       categories,
@@ -623,11 +630,32 @@ export class AnalyticsController {
         withheld: stored.withheld,
         suppressionsReadable: stored.suppressionsReadable,
       };
-    // cold start: compute live once and persist
-    return await this.insightGenerator.generate(restaurantId, {
-      categories,
-      persist: true,
-    });
+    // cold start: compute live once and persist. A clean answer of nothing
+    // is held a while, so a quiet house does not recompute on every load
+    // (r36 reports gap 8, `cold-start-memo.ts`).
+    return await this.coldStart.run(
+      ColdStartMemo.keyOf(restaurantId, categories),
+      () =>
+        this.insightGenerator.generate(restaurantId, {
+          categories,
+          persist: true,
+        }),
+    );
+  }
+
+  /**
+   * The held "nothing to say" answers of the cold start (r36 gap 8). Made on
+   * first use rather than as a field initializer, so a controller built
+   * without its constructor (`Object.create`, as some specs do) still has
+   * one; Nest builds one controller, so production holds one memo either way.
+   */
+  private coldStartMemo?: ColdStartMemo<
+    Awaited<ReturnType<InsightGeneratorService["generate"]>>
+  >;
+  private get coldStart(): ColdStartMemo<
+    Awaited<ReturnType<InsightGeneratorService["generate"]>>
+  > {
+    return (this.coldStartMemo ??= new ColdStartMemo());
   }
 
   @Get("insight-prefs/:restaurantId")
@@ -1332,7 +1360,9 @@ export class AnalyticsController {
     name: "compare",
     required: false,
     description:
-      "`prior` also answers the same-length window just before this one, as `prior`. Any other value is ignored.",
+      "`prior` also answers the same-length window just before this one, as `prior`. `year` answers this window " +
+      "364 days earlier (the same weeks last year, weekday for weekday), as `prior`; over 364 days it answers " +
+      "`priorRefused` instead. Any other value is ignored.",
   })
   @ApiResponse({ status: 200, description: "POS revenue window" })
   async getPosRevenue(
@@ -1352,14 +1382,11 @@ export class AnalyticsController {
     if (!salesGateFor(user).withSales)
       return withheldPosRevenue(restaurantId, span);
     try {
-      const window =
-        compare === "prior"
-          ? await this.goalsService.getPosRevenueWindow(
-              restaurantId,
-              span,
-              "prior",
-            )
-          : await this.goalsService.getPosRevenueWindow(restaurantId, span);
+      const mode =
+        compare === "prior" || compare === "year" ? compare : undefined;
+      const window = mode
+        ? await this.goalsService.getPosRevenueWindow(restaurantId, span, mode)
+        : await this.goalsService.getPosRevenueWindow(restaurantId, span);
       // The breakdown is a whole-window read of the consumption log (every
       // page of it, in sequence, after every page of the checks). No reader
       // of this route draws it: /reports' till reads the figures and the

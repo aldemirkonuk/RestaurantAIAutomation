@@ -51,6 +51,7 @@ function harness() {
   const controller = new DocumentsController(
     intake as never, db.client as never, none, none, none, none, none,
     deliveries as never, deliveryStock as never, none, none,
+    {} as never, // RecipesService: no route under test prices a drink
   );
   return { controller, db, calls };
 }
@@ -141,6 +142,7 @@ describe("the paper's own sheet reads its door count (r24)", () => {
     const none = {} as never;
     const controller = new DocumentsController(
       none, none, canonical as never, none, none, none, none, none, none, none, none,
+      {} as never, // RecipesService: no route under test prices a drink
     );
     await expect(controller.canonicalDocument(PAPER, user as never)).rejects.toMatchObject({ status: 404 });
     expect(calls).toEqual([[HOUSE, PAPER, { door: true }]]);

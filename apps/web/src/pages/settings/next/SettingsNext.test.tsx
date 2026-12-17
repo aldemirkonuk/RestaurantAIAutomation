@@ -636,7 +636,7 @@ describe('SettingsNext — features', () => {
     mount('/settings?tab=features');
     expect(screen.queryByRole('switch', { name: /Settings — Mudavym design/i })).not.toBeInTheDocument();
     expect(screen.getByText(/live for everyone/i)).toBeInTheDocument();
-    expect(screen.getByText(/resolves the Mudavym design in code, not from this switch/i)).toBeInTheDocument();
+    expect(screen.getByText(/always opens in the Mudavym design, whatever this switch says/i)).toBeInTheDocument();
     expect(saveFlag).not.toHaveBeenCalledWith('mudavym_design_settings', expect.anything());
   });
 
@@ -767,16 +767,39 @@ describe('SettingsNext — provenance and unknowns', () => {
       })),
     });
     mount('/settings?tab=notifications');
-    // Push: stored, but nothing sends it — no control anywhere for it.
-    expect(screen.queryByRole('switch', { name: /^Push/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/Nothing in the product sends a push notification/i)).toBeInTheDocument();
-    expect(screen.getByText(/push-is-not-resolved-here/)).toBeInTheDocument();
+    // Said in the house's words; the file citations stay in a code comment
+    // (push is a real switch now, read by the phone leg).
+    expect(screen.queryByText(/push-gate|push-is-not-resolved-here|notification_agent\.py/)).not.toBeInTheDocument();
     // Email and SMS are real, so they keep their switches.
     expect(screen.getByRole('switch', { name: /Email notifications/i })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: /SMS notifications/i })).toBeInTheDocument();
     // The category that is off is shown as a stored value, not as a switch.
     expect(screen.getAllByText('stored: off').length).toBe(1);
-    expect(screen.getAllByText('stored: on').length).toBeGreaterThanOrEqual(5);
+    // Four categories on; push is no longer a stored-only record (it has a switch).
+    expect(screen.getAllByText('stored: on').length).toBe(4);
+  });
+
+  it('gives push a real switch, because the phone leg now reads it (QA round 4 B1)', () => {
+    // It rendered as a dead record ("Nothing in the product sends a push
+    // notification") while the gateway pushed through Expo and ignored it.
+    // `push/push-gate.ts` reads `push_enabled` now, so the switch is real.
+    mock.current = base({ notif: remote(notifPrefs({ push: true })) });
+    mount('/settings?tab=notifications');
+    expect(screen.queryByText(/Nothing in the product sends a push notification/i)).not.toBeInTheDocument();
+    const toggle = screen.getByRole('switch', { name: /^Push notifications$/i });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle);
+    expect(saveNotif).toHaveBeenCalledWith('push', { push: false });
+    expect(screen.getByText(/critical alerts included/i)).toBeInTheDocument();
+    // Audit follow-up: three gateway pushes read no preference
+    // (team/notes.service.ts, schedule.service.ts, team.service.ts call
+    // push.sendToUsers directly), so the copy names them rather than
+    // promising the switch covers every push.
+    expect(
+      screen.getByText(
+        /does not yet cover three pushes: a note from your manager, a shift offer asking you to cover, and the notice that someone left the team still reach your phone with it off/i,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('keeps a real switch on quiet hours, because the alerting agent reads it', () => {
@@ -798,6 +821,20 @@ describe('SettingsNext — provenance and unknowns', () => {
     });
     // And it is honest about the half that does NOT honour it.
     expect(screen.getByText(/consult this window and sends on its own clock/i)).toBeInTheDocument();
+    // Audit follow-up: only the phone leg reads the window on the house's
+    // clock; the agent reads `datetime.now()` (notification_agent.py:1539).
+    // The copy must not claim the whole window is on the house's clock, and
+    // it names the direct pushes that ignore the window, the crew broadcast
+    // included (team.controller.ts `wants()` reads the push switch only).
+    expect(screen.queryByText(/Read on this house’s clock/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/judges the window on its server’s clock, not yet on this house’s/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /A crew broadcast from your manager, a note from your manager, a shift offer and the notice that someone left the team are still pushed\s+inside the window/i,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('says what each date is a date OF — granted for access, issued for an invite', () => {
@@ -813,7 +850,9 @@ describe('SettingsNext — provenance and unknowns', () => {
     expect(screen.getByText(/issued · 3 days ago/i)).toBeInTheDocument();
     // "granted" is not "changed", and the row says where a change WOULD be filed.
     expect(screen.getByText(/no column records a later change to this access/i)).toBeInTheDocument();
-    expect(screen.getByText(/member_role_changed/)).toBeInTheDocument();
+    expect(screen.getByText(/in the settings record at the foot of this page/)).toBeInTheDocument();
+    // In house words: no table or action name on screen.
+    expect(screen.queryByText(/member_role_changed|system_audit_log/)).toBeNull();
   });
 
   it('shows the chain and branch dates the gateway now returns', () => {
@@ -1099,10 +1138,11 @@ describe('SettingsNext — approval thresholds', () => {
    * sentence being authored for the state it describes. Both branches are
    * tested; testing only one would let the page hard-code either claim.
    */
-  it('says it is ENFORCED, and names the path that enforces it', () => {
+  it('says it is ENFORCED, in the house\'s words, without printing the code path', () => {
     mount('/settings?tab=thresholds');
     expect(screen.getByText(/Enforced\./i)).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(ENFORCED_AT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
+    expect(screen.getByText(/Every order is checked against these rules before it can be sealed/i)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(ENFORCED_AT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).not.toBeInTheDocument();
     expect(screen.queryByText(/Nothing stops an order yet/i)).not.toBeInTheDocument();
   });
 
@@ -1250,7 +1290,7 @@ describe('SettingsNext — the settings record', () => {
     // page now (e.g. "Email sign-off" is both this list's item and its own
     // register's `<h3>`), since the interview renders all sixteen together.
     const section = screen.getByTestId('st-section-ledger');
-    expect(within(section).getByText(/Eight registers write through services this pass did not touch/i)).toBeInTheDocument();
+    expect(within(section).getByText(/A change made in one of these eight is not logged here yet/i)).toBeInTheDocument();
     for (const label of ['Email sign-off', 'Locations & chains', 'Cellar registers']) {
       expect(within(section).getByText(label)).toBeInTheDocument();
     }

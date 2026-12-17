@@ -14,8 +14,12 @@
  */
 import type { HtmlTagDescriptor, Plugin } from 'vite'
 
-/** The one font Landing draws above the fold (self-hosted, public/fonts). */
-export const LANDING_FONT = '/fonts/dm-sans-latin-normal.woff2'
+/**
+ * The one font Landing draws above the fold (self-hosted, public/fonts). Its
+ * family name is the retired alias, which fonts-sans.css maps onto the Plus
+ * Jakarta Sans latin file, so that file is the one to preload.
+ */
+export const LANDING_FONT = '/fonts/plus-jakarta-sans-latin-normal.woff2'
 
 interface BundleChunk {
   type: 'chunk'

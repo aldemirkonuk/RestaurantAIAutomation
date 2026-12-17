@@ -17,6 +17,7 @@ import { ExpoPushService } from "../push/expo-push.service";
 import { AreaRoutingService } from "../areas/area-routing.service";
 import { type AreaLabel, readAreaLabel } from "../areas/area-label";
 import type { RouteStep } from "../areas/area-routing";
+import { moneyIn } from "../common/money-in";
 import type { DeliveryMode, DigestFrequency } from "./dto/notifications.dto";
 
 /**
@@ -279,12 +280,14 @@ export class NotificationsService {
     quantity: number;
     providerName: string;
     price?: number;
+    /** The order's own currency; unset prints the figure bare. */
+    currency?: string | null;
   }): Promise<void> {
     const payload: NotificationPayload = {
       type: "order_approval",
       title: "New order awaiting approval",
       body: `${data.quantity} bottles of ${data.wineName} from ${data.providerName}${
-        data.price ? ` ($${data.price.toFixed(2)}/bottle)` : ""
+        data.price ? ` (${moneyIn(data.price, data.currency)}/bottle)` : ""
       }`,
       data: {
         orderId: data.orderId,
@@ -442,6 +445,8 @@ export class NotificationsService {
     currentPrice: number;
     proposedPrice: number;
     providerName: string;
+    /** The order's own currency; unset prints the figures bare. */
+    currency?: string | null;
   }): Promise<void> {
     const priceDiff = data.currentPrice - data.proposedPrice;
     const percentage = ((priceDiff / data.currentPrice) * 100).toFixed(1);
@@ -450,7 +455,7 @@ export class NotificationsService {
     const payload: NotificationPayload = {
       type: "price_negotiation",
       title: "New price offer",
-      body: `${data.providerName} offered $${data.proposedPrice.toFixed(2)}/bottle for ${
+      body: `${data.providerName} offered ${moneyIn(data.proposedPrice, data.currency)}/bottle for ${
         data.wineName
       } (${Math.abs(Number(percentage))}% ${direction})`,
       data: {
@@ -808,6 +813,11 @@ export class NotificationsService {
       // Routed writes push only to the people routing ALERTED (ADR 0218).
       // `skipMobilePush` opts a caller OUT of this leg entirely, for when it
       // is running its own — see the option's doc comment.
+      // Each person's own settings decide their phone (QA round 4 B1,
+      // 2026-11-07): push switched off holds every push, and inside their
+      // quiet hours on the house's clock everything below critical is dropped
+      // — the inbox row above is already written, so nothing is lost
+      // (`push/push-gate.ts`). Before, this leg read no preference at all.
       const pushTo = alertIds ?? userIds;
       if (
         this.expoPushService &&
@@ -815,16 +825,24 @@ export class NotificationsService {
         (payload.priority ?? "medium") !== "low" &&
         pushTo.length > 0
       ) {
-        await this.expoPushService.sendToUsers(pushTo, {
-          title: payload.title,
-          body: payload.message,
-          priority: payload.priority === "critical" ? "high" : "default",
-          data: {
-            type: payload.type,
-            actionUrl: payload.actionUrl ?? null,
-            ...(opts.pushData ?? payload.metadata ?? {}),
-          },
+        const gate = await this.expoPushService.pushGate(restaurantId, pushTo, {
+          critical: payload.priority === "critical",
         });
+        if (gate.unjudged)
+          this.logger.warn(
+            `persistForRestaurant push for restaurant ${restaurantId}: ${gate.unjudged}`,
+          );
+        if (gate.send.length)
+          await this.expoPushService.sendToUsers(gate.send, {
+            title: payload.title,
+            body: payload.message,
+            priority: payload.priority === "critical" ? "high" : "default",
+            data: {
+              type: payload.type,
+              actionUrl: payload.actionUrl ?? null,
+              ...(opts.pushData ?? payload.metadata ?? {}),
+            },
+          });
       }
 
       return { inserted: rows.length, ids, routing };
@@ -1119,11 +1137,20 @@ export class NotificationsService {
     return data?.length || 0;
   }
 
-  async deleteAllRead(userId: string): Promise<number> {
+  /**
+   * The caller's read notifications IN ONE HOUSE. `restaurantId` is required
+   * (QA round 4 B3, 2026-11-07): filtered on the user alone, an owner of two
+   * venues clearing venue A's read alerts erased venue B's too, with no undo.
+   * `markAllAsRead` was already house-scoped; this now matches it.
+   */
+  async deleteAllRead(userId: string, restaurantId: string): Promise<number> {
+    if (!restaurantId)
+      throw new Error("deleteAllRead needs the house it clears");
     const { data, error } = await this.databaseService.supabase
       .from("notifications")
       .delete()
       .eq("user_id", userId)
+      .eq("restaurant_id", restaurantId)
       .eq("status", "read")
       .select("id");
 
