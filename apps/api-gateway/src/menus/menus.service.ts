@@ -36,6 +36,7 @@ import { flagReasonOf, isKitchenLine, lineForViewer, type LineView } from "./men
 import { setLineSoldOut, type SoldOutReply } from "./menu-sold-out";
 import { compareTillPrices, readTill, TILL_CACHE_MS, tillPrices, type TillPrices, type TillReads } from "./till-price-check";
 import { tillPricesIntoDraft, type TillDraftReply } from "./till-price-draft";
+import { COVER_WINDOW_DAYS, readTillCoverage, tillCoverage, type TillCoverage } from "./till-coverage";
 import { keepPrintedOptions, moneyOfMark, type PrintedOption } from "./parsers/printed-options";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
@@ -1929,6 +1930,76 @@ export class MenusService {
       // r113 menu-r113-7: "since 19 Nov" is said on the house's clock, so the zone comes with the reply.
       ...houseZoneOf((data as { timezone?: unknown } | null)?.timezone, null),
       ...(await tillPrices(this.dbService.supabase, { house: restaurantId, lines: menu.items as never, currency: (data as { currency?: unknown } | null)?.currency }, now, read)),
+    };
+  }
+
+  /** r113 menu-g1: the 28-day till read for tillCoverage, per house, for 10 minutes (the till price's rule). */
+  private readonly coverageCache = new Map<string, { at: number; value: TillReads }>();
+
+  /**
+   * r113 menu-g1: what the till sells that no current line has, and the current
+   * lines it has not rung (till-coverage.ts). Read-only; owner or manager.
+   * The menu, its made-current moment and the house's zone are read fresh.
+   */
+  async tillCoverage(
+    restaurantId: string,
+    now: Date = new Date(),
+  ): Promise<TillCoverage & { menuId: string | null; timezone: string | null; timezoneReason: string | null; reason: string | null }> {
+    const menu = await this.getMenu(restaurantId, { rawLine: false });
+    const zone = await this.houseZone(restaurantId);
+    const since = new Date(now.getTime() - COVER_WINDOW_DAYS * 86_400_000).toISOString();
+    if (!menu.menuId) {
+      return {
+        menuId: null,
+        ...zone,
+        reason: "There is no current menu to set beside the till.",
+        since,
+        checksRead: 0,
+        said: null,
+        tillOnly: [],
+        tillOnlyMore: 0,
+        notCompared: [],
+        notComparedMore: 0,
+        notRung: null,
+        judgedKinds: [],
+        unjudgedKinds: [],
+        notRungWhy: null,
+        judgedLines: 0,
+        unknownAge: 0,
+      };
+    }
+    const { data, error } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("made_current_at, created_at")
+      .eq("id", menu.menuId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (error) throw new InternalServerErrorException(`When the menu became current could not be read just now. Try again (${error.message}).`);
+    const hit = this.coverageCache.get(restaurantId);
+    let read: TillReads;
+    if (hit && now.getTime() - hit.at < TILL_CACHE_MS) read = hit.value;
+    else {
+      read = await readTillCoverage(this.dbService.supabase, restaurantId, now);
+      this.coverageCache.set(restaurantId, { at: now.getTime(), value: read });
+    }
+    // made_current_at was never backfilled (migration 20260922230700), so a menu that was
+    // current before ADR 0193 has none: its own created_at is when it began.
+    const row = data as { made_current_at?: unknown; created_at?: unknown } | null;
+    const madeCurrentAt = row?.made_current_at ?? row?.created_at;
+    return {
+      menuId: menu.menuId,
+      ...zone,
+      reason: null,
+      ...tillCoverage({
+        house: restaurantId,
+        lines: menu.items as never,
+        checks: read.checks,
+        mappings: read.mappings,
+        capped: read.capped,
+        since: read.since,
+        now,
+        madeCurrentAt: typeof madeCurrentAt === "string" ? madeCurrentAt : null,
+      }),
     };
   }
 
