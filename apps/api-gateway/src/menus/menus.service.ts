@@ -1837,7 +1837,8 @@ export class MenusService {
       if (data?.status !== "draft") throw new RereadSaid(notDraft);
     };
     let outcome: Record<string, unknown>;
-    let patch: Record<string, unknown> = {};
+    // Only a read that finished states new warnings; a failed one leaves them as they were.
+    let readWarnings: unknown = undefined;
     try {
       const { data: file, error: fileError } = await sb.storage.from(SOURCE_BUCKET).download(row.path);
       if (fileError || !file) {
@@ -1897,7 +1898,7 @@ export class MenusService {
         // Made current or put away while the lines went in: they were never planned, so they go.
         await stillDraft();
       }
-      patch = { read_warnings: warningsAfter(row.warnings, read, fresh) };
+      readWarnings = warningsAfter(row.warnings, read, fresh);
       outcome = {
         state: "done",
         at: new Date().toISOString(),
@@ -1914,12 +1915,12 @@ export class MenusService {
       outcome = { state: "failed", at: new Date().toISOString(), pages: ranges, added: 0, same: 0, failure: `The missed pages were not read again: ${said}. The draft's lines are as they were.` };
     }
     // Only while this call still holds the re-read (a takeover after half an hour writes its own end).
-    const { error } = await sb
-      .from("restaurant_menus")
-      .update({ ...patch, reread_started_at: null, reread_outcome: outcome })
-      .eq("id", menuId)
-      .eq("restaurant_id", restaurantId)
-      .eq("reread_started_at", startedAt);
+    // Two literal writes rather than a spread, so the capture-contract guard can read every column.
+    const ended =
+      readWarnings === undefined
+        ? sb.from("restaurant_menus").update({ reread_started_at: null, reread_outcome: outcome })
+        : sb.from("restaurant_menus").update({ read_warnings: readWarnings, reread_started_at: null, reread_outcome: outcome });
+    const { error } = await ended.eq("id", menuId).eq("restaurant_id", restaurantId).eq("reread_started_at", startedAt);
     if (error) this.logger.error(`Re-read of menu ${menuId} ended but could not say so: ${error.message}`);
   }
 
@@ -1927,7 +1928,9 @@ export class MenusService {
   private async dropRereadLines(menuId: string, restaurantId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     const sb = this.dbService.supabase;
-    const { data: lines } = await sb.from("menu_items").select("id, submission_id").eq("menu_id", menuId).eq("restaurant_id", restaurantId).in("id", ids);
+    const { data: lines, error: readError } = await sb.from("menu_items").select("id, submission_id").eq("menu_id", menuId).eq("restaurant_id", restaurantId).in("id", ids);
+    // Without the lines' submission ids the library rows cannot be found; the lines still go, and the log says what was left.
+    if (readError) this.logger.error(`Lines a failed re-read of ${menuId} added could not be read for their submissions: ${readError.message}`);
     const subs = ((lines ?? []) as Array<{ submission_id?: string | null }>).map((l) => l.submission_id).filter((s): s is string => typeof s === "string" && s !== "");
     const { error } = await sb.from("menu_items").delete().eq("menu_id", menuId).eq("restaurant_id", restaurantId).in("id", ids);
     if (error) return void this.logger.error(`Lines a failed re-read of ${menuId} added were not removed: ${error.message}`);

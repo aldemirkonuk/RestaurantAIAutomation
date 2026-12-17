@@ -1,7 +1,7 @@
 -- The Mail people list takes the house address the vendor list takes (r115 mail-gap g6; the rule and its
 -- reasons are in 20291219200700_a_mail_vendor_list_can_show_one_house_address.sql).
 --
--- 20290702100000's body byte for byte, plus p_house_address, its one condition in the page and its pass
+-- 20291218000400's body (the latest list_mail_people on main) byte for byte, plus p_house_address, its one condition in the page and its pass
 -- to list_mail_vendors. The old signature is dropped, or PostgREST would find two functions for one call;
 -- the new argument has a default and the gateway calls by name, so the running gateway keeps working.
 -- ACCESS: service_role only; scripts/check_mail_function_grants.py reads it.
