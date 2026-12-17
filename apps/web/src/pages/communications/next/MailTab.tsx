@@ -116,6 +116,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RemindersDue, remindersQueryOptions } from './RemindersDue';
 import { TheyAreAVendor } from './GuestIsVendor';
 import { MailPersonCard } from './MailPersonCard';
+import { ChooseBox, MailChoose, useChooseRow, useGoneKeys } from './MailChoose';
 
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 const QUIET = { fontSize: 11.5, color: 'var(--ink-4, #665D50)' } as const;
@@ -382,9 +383,12 @@ function PersonRow({
 }) {
   const unsent = unsentWords(p.unsentStatus ?? null);
   const draft = useContext(ReplyHoldsContext)?.people.has(p.key) ?? false;
+  // r114 mail-gap g4: in Choose the whole row is the checkbox; it fades out after "No reply needed".
+  const choose = useChooseRow(p.key);
+  const choosing = choose?.choosing === true;
   return (
     <li
-      className={enterPlace === undefined ? undefined : 'mail-fade-in'}
+      className={choose?.leaving ? 'mail-leave' : enterPlace === undefined ? undefined : 'mail-fade-in'}
       data-entering={enterPlace === undefined ? undefined : ''}
       style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)', ...(enterPlace === undefined ? {} : enterDelay(enterPlace)) }}
     >
@@ -393,7 +397,8 @@ function PersonRow({
         data-testid="mail-person"
         data-mail-key={p.key}
         tabIndex={tabStop ? 0 : -1}
-        onClick={onOpen}
+        onClick={choosing ? choose!.toggle : onOpen}
+        {...(choosing ? { role: 'checkbox', 'aria-checked': choose!.checked } : {})}
         // The person's threads are read ahead (#1791) and the thread's code is fetched (#2094) on one look.
         onPointerEnter={() => {
           onLook();
@@ -409,6 +414,7 @@ function PersonRow({
       >
         {/* Line one holds three things: the waiting dot, the name, the time (r102 critic 4). */}
         <span className="flex items-baseline gap-2">
+          {choosing && <ChooseBox checked={choose!.checked} />}
           {p.waiting && <WaitingDot on={on} />}
           <NewChip on={p.newToYou} />
           <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
@@ -709,7 +715,10 @@ function People({
   const lookAhead = useMailLookAhead();
   const pages = q.data?.pages ?? [];
   // The gateway filters by kind; the same narrowing here keeps an older gateway, which ignores `kind`, right.
-  const people = pages.flatMap((p) => p.people).filter((p) => kind === 'all' || mailKindOf(p) === kind);
+  const gone = useGoneKeys();
+  const people = pages
+    .flatMap((p) => p.people)
+    .filter((p) => (kind === 'all' || mailKindOf(p) === kind) && !gone.has(p.key));
   const listIdentity = `${kind}|${waitingOnly ? 'w' : awaiting ? 'n' : mine ? 'm' : 'a'}|${search}`;
   const ready = Boolean(q.data) && !q.isPlaceholderData;
   const entering = useEnteringKeys(
@@ -1443,6 +1452,8 @@ export function MailTab({
               </Chip>
             ))}
           </div>
+          {/* r114 mail-gap g4: Choose many waiting people; the bar sits under the chips. */}
+          <MailChoose enabled={canReply && waitingOnly}>
           <ReadScope canAnswer={canReply} inboxSwitchedOff={mailboxDoor.state === 'switched_off'} storedKinds={storedKinds} />
           {/* r112 g3: the caller's own due reminders top the "No answer yet" view. */}
           {awaiting && !search && (
@@ -1482,6 +1493,7 @@ export function MailTab({
             onStoredKinds={setStoredKinds}
           />
           </div>
+          </MailChoose>
           {whoIsWriting && (
             // r109 mail-6: the strip's place is kept from the first frame on a wide page, so it
             // arriving (and its code's hold) moves nothing below the Mail column. No motion.
