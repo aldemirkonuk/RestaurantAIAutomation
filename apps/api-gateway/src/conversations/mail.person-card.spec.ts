@@ -19,6 +19,8 @@ function fake(opts: {
   exists?: boolean;
   rows?: any[];
   contacts?: any[];
+  /** The house the vendor's provider row belongs to; contacts are returned only to that house. */
+  providerHouse?: string | null;
   openOrders?: number;
   zone?: string | null;
   fail?: string;
@@ -29,7 +31,11 @@ function fake(opts: {
     if (c.kind === "rpc") return { data: opts.rows ?? [], error: null };
     if (c.table === "procurement_conversations") return { data: opts.exists === false ? [] : [{ id: "L1" }], error: null };
     if (c.table === "restaurants") return { data: { timezone: opts.zone ?? "Europe/Istanbul", country: "TR" }, error: null };
-    if (c.table === "provider_contacts") return { data: opts.contacts ?? [], error: null };
+    if (c.table === "provider_contacts") {
+      if (opts.providerHouse === undefined) return { data: opts.contacts ?? [], error: null };
+      const proof = c.ops.find(([m, a]) => m === "eq" && a[0] === "providers.restaurant_id");
+      return { data: proof && proof[1][1] === opts.providerHouse ? (opts.contacts ?? []) : [], error: null };
+    }
     if (c.table === "procurement_orders") return { data: null, count: opts.openOrders ?? 0, error: null };
     return { data: [], error: null };
   };
@@ -110,6 +116,23 @@ describe("GET /mail/person", () => {
     expect(orders.ops).toContainEqual(["not", ["status", "in", "(DELIVERED,COMPLETED,CANCELLED,REJECTED,FAILED)"]]);
     const exists = calls.find((c) => c.table === "procurement_conversations")!;
     expect(exists.ops).toContainEqual(["eq", ["restaurant_id", HOUSE]]);
+  });
+
+  it("proves the provider is this house's before it gives any contact (no restaurant_id on provider_contacts)", async () => {
+    const contacts = [{ name: "Ayşe", email: "ayse@v.example", phone: "+90 555", role: "Sales", is_primary: true }];
+    const own = fake({ rows: ROWS, contacts, providerHouse: HOUSE });
+    const card = await own.ctl.person({ userId: "u1", restaurantId: HOUSE }, "owner", `vendor:${VENDOR}`);
+    expect(card.vendor!.contacts).toHaveLength(1);
+    const q = own.calls.find((c) => c.table === "provider_contacts")!;
+    expect(q.ops).toContainEqual(["select", ["name, email, phone, role, is_primary, providers!inner(restaurant_id)"]]);
+    expect(q.ops).toContainEqual(["eq", ["providers.restaurant_id", HOUSE]]);
+
+    // A letter in this house names a provider that belongs to another house, or to none (NULL).
+    for (const providerHouse of ["bbbbbbbb-0000-4000-8000-bbbbbbbbbbbb", null]) {
+      const other = fake({ rows: ROWS, contacts, providerHouse });
+      const seen = await other.ctl.person({ userId: "u1", restaurantId: HOUSE }, "staff", `vendor:${VENDOR}`);
+      expect(seen.vendor!.contacts).toEqual([]);
+    }
   });
 
   it("asks about the caller's own house only, from the token", async () => {

@@ -128,7 +128,10 @@ export async function readPersonCard(
   const [contactsRes, ordersRes] = await Promise.all([
     db
       .from("provider_contacts")
-      .select("name, email, phone, role, is_primary")
+      // provider_contacts has no restaurant_id and procurement_conversations.provider_id is a plain FK,
+      // so the house proof is the provider's own row (as every other reader of it does).
+      .select("name, email, phone, role, is_primary, providers!inner(restaurant_id)")
+      .eq("providers.restaurant_id", houseId)
       .eq("provider_id", providerId)
       .order("is_primary", { ascending: false })
       .order("name", { ascending: true })
