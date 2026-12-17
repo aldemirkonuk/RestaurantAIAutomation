@@ -6,10 +6,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MenuVersions } from './MenuVersions';
-import { listMenuVersions } from '../../../services/api/menus';
+import { importMenu, listMenuVersions, type MenuImportResult, type MenuReadLabels } from '../../../services/api/menus';
+import { pagesReadWords } from '../../../components/mudavym/DropZone';
 
 vi.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({ activeRole: 'owner', user: { role: 'owner' } }),
@@ -110,5 +111,65 @@ describe('the stylesheet', () => {
     const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).toMatch(/\.mdv-fold__chev[\s\S]*\.mdv-fold__body[\s\S]*transition: none/);
     expect(reduced).toMatch(/\[data-held='true'\]\s*\{\s*animation: none/);
+  });
+});
+
+describe('a long read says its pages (r113 menu-g6)', () => {
+  // The read is held open until the test has looked, then let go, so nothing is left pending.
+  async function readingWith(said: Array<{ pagesDone: number; pagesTotal: number } | null>) {
+    let finish: (r: MenuImportResult) => void = () => undefined;
+    let labels: MenuReadLabels = {};
+    vi.mocked(importMenu).mockReset();
+    vi.mocked(importMenu).mockImplementation((_m, _d, l) => {
+      labels = l ?? {};
+      return new Promise<MenuImportResult>((resolve) => {
+        finish = resolve;
+      });
+    });
+    mount();
+    fireEvent.change(await screen.findByLabelText('Menu to read'), {
+      target: { files: [new File(['%PDF-1.4'], 'wine-list.pdf', { type: 'application/pdf' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Read this menu' }));
+    await waitFor(() => expect(importMenu).toHaveBeenCalled());
+    act(() => {
+      labels.onReading?.('m-long');
+      for (const p of said) labels.onReadProgress?.(p);
+    });
+    return () => act(() => finish({ menuId: 'm-long', itemsExtracted: 0, submissionsCreated: 0, items: [] }));
+  }
+
+  it('says the pages done over a determinate bar, and the dots stop once a number exists', async () => {
+    const done = await readingWith([null, { pagesDone: 12, pagesTotal: 40 }]);
+    const bar = await screen.findByTestId('drop-pages-bar');
+    expect(bar).toHaveClass('mdv-drop__bar', 'mdv-drop__bar--pages');
+    expect((bar.firstElementChild as HTMLElement).style.transform).toBe('scaleX(0.3)');
+    expect(bar.closest('.mdv-drop__stage')?.textContent).toBe('Read pages 1-12 of 40');
+    expect(document.querySelector('.mdv-drop__dots')).toBeNull();
+    expect(screen.getByTestId('menu-read-reading').textContent).toMatch(/^Read pages 1-12 of 40\. The file is kept/);
+    await done();
+  });
+
+  it('draws no bar while the count is unknown: the dots and "Kept, reading"', async () => {
+    const done = await readingWith([null]);
+    await waitFor(() => expect(document.querySelector('.mdv-drop__dots')).not.toBeNull());
+    expect(screen.queryByTestId('drop-pages-bar')).toBeNull();
+    expect(document.querySelector('.mdv-drop__stage')?.textContent).toBe('Kept, reading');
+    expect(screen.getByTestId('menu-read-reading').textContent).toMatch(/^The file is kept/);
+    await done();
+  });
+
+  it('words the count before, at and after the first page', () => {
+    expect(pagesReadWords(0, 40)).toBe('Reading 40 pages');
+    expect(pagesReadWords(0, 1)).toBe('Reading 1 page');
+    expect(pagesReadWords(1, 40)).toBe('Read page 1 of 40');
+    expect(pagesReadWords(12, 40)).toBe('Read pages 1-12 of 40');
+  });
+
+  it('settles the bar on the house curve in 240 ms, and not at all under reduced motion', () => {
+    expect(css).toMatch(/\.mdv-drop__bar--pages i\s*\{\s*transition: transform 240ms cubic-bezier\(0\.16, 1, 0\.3, 1\);\s*\}/);
+    const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toMatch(/\.mdv-drop__bar--pages i\s*\{\s*transition: none;/);
+    expect(reduced).toMatch(/\.mdv-drop__dots i\s*\{\s*animation: none;/);
   });
 });

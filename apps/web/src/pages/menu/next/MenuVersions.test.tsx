@@ -922,9 +922,10 @@ describe('MenuVersions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Read this menu' }));
     await waitFor(() => expect(mockImport).toHaveBeenCalled());
     expect(mockImport.mock.calls[0][0]).toBe('scan');
-    const { onReading, onUploadProgress, ...sent } = mockImport.mock.calls[0][2] ?? {};
+    const { onReading, onUploadProgress, onReadProgress, ...sent } = mockImport.mock.calls[0][2] ?? {};
     expect(typeof onReading).toBe('function');
     expect(typeof onUploadProgress).toBe('function');
+    expect(typeof onReadProgress).toBe('function');
     expect(sent).toEqual({});
     expect(await screen.findByText(/An owner or a manager chooses whether it becomes the current menu/)).toBeInTheDocument();
   });

@@ -205,6 +205,13 @@
   transition: transform 160ms linear;
 }
 
+/* The pages the server has read (r113 menu-g6): the same 3 px track, but a
+   step is a chunk of pages done, seconds apart, so it settles on the house
+   curve instead of tracking bytes linearly. */
+.mdv-drop__bar--pages i {
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .mdv-drop__acts {
   display: flex;
   flex-wrap: wrap;
@@ -283,6 +290,10 @@
   }
 
   .mdv-drop__bar i {
+    transition: none;
+  }
+
+  .mdv-drop__bar--pages i {
     transition: none;
   }
 }
