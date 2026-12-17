@@ -21,11 +21,11 @@ create temp table _t (id text primary key, ok boolean, detail text) on commit dr
 set local session_replication_role = replica;
 insert into public.wine_consumption_log (restaurant_id, inventory_id, consumption_type, quantity, volume_ml, created_at)
 select ('00000000-0000-0000-0000-00000000000' || h)::uuid, gen_random_uuid(), 'bottle', 1, 750,
-       now() - (random() * 365 || ' days')::interval
+       now() - random() * 365 * interval '1 day'
 from generate_series(1, 2) h, generate_series(1, 131 * 365) i;
 insert into public.pos_checks (restaurant_id, source, external_check_id, opened_at, total, voided)
 select ('00000000-0000-0000-0000-00000000000' || h)::uuid, 'r41-test', h || '-' || i,
-       now() - (random() * 365 || ' days')::interval, 50, (i % 4 = 0)
+       now() - random() * 365 * interval '1 day', 50, (i % 4 = 0)
 from generate_series(1, 2) h, generate_series(1, 58 * 365) i;
 set local session_replication_role = origin;
 analyze public.wine_consumption_log;
