@@ -50,6 +50,26 @@ export const DRAFT_FAILED = "The draft could not be written just now. Nothing wa
 export const DRAFT_ALLOWANCE =
   "This house has used today's allowance for written drafts. Nothing was sent.";
 export const DRAFT_NOT_FOUND = "That thread is not in this house's mail.";
+export const DRAFT_NOTHING_TO_ANSWER =
+  "The newest letter on this thread is ours, not theirs, so there is nothing to answer yet. Nothing was drafted.";
+
+/**
+ * A house letter that never left (or was taken back) is not part of what the other side
+ * has read: the model must not treat it as said ("as confirmed in my last email").
+ */
+const NOT_CROSSED = new Set([
+  "HOUSE_DRAFT",
+  "HOUSE_QUEUED",
+  "HOUSE_SENDING",
+  "HOUSE_CANCELLED",
+  "HOUSE_FAILED",
+]);
+
+/** Only letters that crossed: every inbound one, and an outbound one that was sent. */
+export function crossed(m: Pick<MailMessage, "direction" | "status" | "sentAt">): boolean {
+  if (m.direction === "inbound") return true;
+  return Boolean(m.sentAt) && !NOT_CROSSED.has(String(m.status ?? "").toUpperCase());
+}
 
 /** What the composer is prefilled with. */
 export interface MailThreadDraft {
@@ -121,6 +141,12 @@ export class MailThreadDraftService {
     });
     if (!page.messages.length) throw new NotFoundException(DRAFT_NOT_FOUND);
 
+    // Only letters that crossed (an owner reads queued, cancelled and failed house rows too).
+    const sent = page.messages.filter(crossed);
+    if (!sent.length || sent[sent.length - 1].direction !== "inbound") {
+      throw new ConflictException(DRAFT_NOTHING_TO_ANSWER);
+    }
+
     // Taken before the call, so a double tap is one call, not two.
     const slot = `${userId}|${houseId}|${String(thread.with ?? "")}|${page.key}`;
     const last = this.asked.get(slot);
@@ -131,7 +157,7 @@ export class MailThreadDraftService {
     this.asked.set(slot, now);
 
     // `messages` is oldest to newest; the model reads the newest ten, in order.
-    const letters = page.messages.slice(-DRAFT_LETTERS);
+    const letters = sent.slice(-DRAFT_LETTERS);
     const prompt = [
       "You write a reply for a restaurant to the newest letter in an email thread.",
       "Write only the body of the reply, in plain text, in the language of the newest letter.",
