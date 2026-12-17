@@ -57,6 +57,31 @@ describe('the guest menu at /m/:token', () => {
     expect(screen.getAllByTestId('menu-print-alt')).toHaveLength(1);
   });
 
+  it('r113 menu-g2b: prints a line\'s options under it in the house money; labels only while updating or sold out', async () => {
+    const options = [
+      { label: 'add chicken', delta_minor: 400, price_kind: 'add' },
+      { label: 'choice of fries or salad', delta_minor: null, price_kind: null },
+    ];
+    const lines = [
+      { name: 'Burger', description: null, marks: [], prices: [{ label: null, amount: 300 }], options },
+      { name: 'Köfte', description: null, marks: [], soldOut: true, options },
+      { name: 'Pilav', description: null, marks: [], prices: [{ label: null, amount: 120 }] },
+    ];
+    openGuest(200, { ...ready, sections: [{ heading: 'Ana yemek', lines }] });
+    await screen.findByTestId('menu-print-foot');
+    const said = screen.getAllByTestId('menu-print-options').map((p) => p.textContent);
+    expect(said).toEqual([
+      `Options: add chicken +${formatMoney(4, 'TRY')}, choice of fries or salad`,
+      'Options: add chicken, choice of fries or salad',
+    ]);
+    cleanup();
+    vi.unstubAllGlobals();
+    openGuest(200, { ...ready, state: 'updating', sections: [{ heading: 'Ana yemek', lines }] });
+    await screen.findByTestId('menu-guest-updating');
+    expect(screen.getAllByTestId('menu-print-options')[0].textContent).toBe('Options: add chicken, choice of fries or salad');
+    expect(screen.getByTestId('menu-guest')).not.toHaveTextContent(formatMoney(4, 'TRY'));
+  });
+
   it('while the menu updates, says so and prints no price', async () => {
     openGuest(200, { ...ready, state: 'updating', sections: [{ heading: 'Çorbalar', lines: [{ name: 'Mercimek çorbası', description: null, marks: [], prices: [{ label: null, amount: 180 }] }] }] });
     await screen.findByTestId('menu-guest-updating');

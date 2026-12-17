@@ -17,6 +17,8 @@ export interface SheetLine {
   /** r112 menu-g1 (guest link only; the printed menu never sets it): "Sold out today" where the prices go. */
   soldOut?: boolean;
   description: string | null;
+  /** r113 menu-g2b: the line's printed options as words ("Options: add chicken +₺4.00"), or null. */
+  options?: string | null;
 }
 
 export interface SheetSection {
@@ -50,6 +52,11 @@ export function MenuSheetLayout({ sections, foot, label }: { sections: SheetSect
                   ) : null}
                 </div>
                 {line.description ? <p className="mdv-menu-print__desc">{line.description}</p> : null}
+                {line.options ? (
+                  <p className="mdv-menu-print__desc" data-testid="menu-print-options">
+                    {line.options}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>
