@@ -108,6 +108,12 @@ describe("where the drinks money goes: the service (r114 drinks g1)", () => {
     expect(quiet).toMatchObject({ readable: true, rows: [], totalExact: 0 });
   });
 
+  it("a button naming only a retired drink does not make the till able to count: still NO_TILL_BUTTON_ANY (r114 drinks)", async () => {
+    const gone = house();
+    gone.pos_item_mappings = [{ id: "m-x", restaurant_id: HOUSE_A, cocktail_id: "c0000000-0000-4000-8000-0000000000dd", item_name: "Old sour" }];
+    expect(await service(gone, {}).dishes.drinkSpendByGood(HOUSE_A, "owner", NOW)).toEqual({ readable: false, reason: NO_TILL_BUTTON_ANY });
+  });
+
   it("1,001 recipe lines across drinks: every page is read, the last line included", async () => {
     const rows = house();
     const pad = (i: number, k: string) => `${k}0000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
