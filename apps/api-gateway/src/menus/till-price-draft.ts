@@ -6,8 +6,9 @@ import { toMinor, type MenuLineIn, type TillPriceLine, type TillPrices } from ".
  * "Put the till's prices into a new draft" (r113 menu-g2, decision D2 of
  * GAP-menu-gap-r113). The client names the current menu and the lines it
  * ticked; it never sends a price. The server reads the till again (tillPrices)
- * and copies the current menu into a NEW draft (copyIntoDraft, so a sold-out
- * mark is not copied), named "Till prices, <house day>", where a chosen line
+ * and copies the current menu into a NEW draft (copyIntoDraft; a sold-out mark
+ * still live is copied, because the plan opens inline for a same-day Make
+ * current and must not put an 86ed dish back on sale), named "Till prices, <house day>", where a chosen line
  * takes the till's modal price only when the line has exactly one price (a
  * bottle or a glass, no printed sizes). Every other chosen line is copied as
  * it is and said in `skipped`. Nothing else in the copy changes, and nothing
@@ -161,6 +162,7 @@ export async function tillPricesIntoDraft(
       userId: input.userId,
       name: () => `Till prices, ${day}`,
       notCurrent: "This is no longer the current menu, so nothing was made. Read the page again to see the till against the current menu.",
+      keepLiveSoldOut: input.now ?? new Date(),
     },
     (line) => {
       const id = String(line.id);
