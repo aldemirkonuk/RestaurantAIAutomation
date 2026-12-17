@@ -607,7 +607,7 @@ export class PosHubController {
   @ApiOperation({
     summary: "Approve many proposals in one request, each with its sale unit",
     description:
-      "Body: { items: [{ proposal_id, sale_unit?, sale_volume_ml? }] }. Each entry is applied independently and the response reports per-entry ok/error. The per-proposal route below is one request per wine, which makes the default 100-per-60s rate limit a function of menu size — the lens run lost 7 of 107 approvals to a 429 that way.",
+      "Body: { items: [{ proposal_id, sale_unit?, sale_volume_ml? }] }. Each entry is applied independently and the response reports per-entry ok/error; an entry with neither sale_unit nor sale_volume_ml for a bottle-counted good fails with words, not a null link. The per-proposal route below is one request per wine, which makes the default 100-per-60s rate limit a function of menu size — the lens run lost 7 of 107 approvals to a 429 that way.",
   })
   async approveProposals(
     @Param("restaurantId") restaurantId: string,
@@ -632,7 +632,7 @@ export class PosHubController {
   @ApiOperation({
     summary: "Approve a proposal — writes the pos_item_mappings row",
     description:
-      "Body (optional): { sale_unit?, sale_volume_ml? } — the answer to 'how much stock does one sale of this button remove?'. Written onto the same mapping row, so an approved item can actually deplete. Omitted means null, not a guess: the next sale queues as `no_sale_volume` and moves nothing (ADR 0011).",
+      "Body (optional): { sale_unit?, sale_volume_ml? } — the answer to 'how much stock does one sale of this button remove?'. Written onto the same mapping row, so an approved item can actually deplete. When the good is counted in bottles (uom 'bottle' or unset), omitting both is refused with a 400 that says to pick bottle or glass (r115, DD-r114-25); for a good counted in another unit, omitted means null, not a guess (ADR 0011).",
   })
   async approveProposal(
     @Param("restaurantId") restaurantId: string,
@@ -752,7 +752,7 @@ export class PosHubController {
   @ApiOperation({
     summary: "Till buttons that rang under their cost, over 7 or 30 house days",
     description:
-      "Each check read as its check margin reads it (like with like, cost kept at sale). Comps are 'given', apart; tax-withheld and uncosted lines are counted apart.",
+      "Each check read as its check margin reads it (like with like, cost kept at sale). Comps are 'given', apart; tax-withheld, uncosted and discount-not-stated lines are counted apart.",
   })
   @ApiParam({ name: "restaurantId", description: "Restaurant UUID" })
   async underCost(

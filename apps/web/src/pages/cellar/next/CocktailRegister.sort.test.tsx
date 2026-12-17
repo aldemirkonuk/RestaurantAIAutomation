@@ -1,6 +1,6 @@
 /**
  * The cocktail list answers the whole list (r104 drinks need 3): sortable cost
- * columns that put an unknown figure last, a one-line strip, and an export of
+ * columns that put an unknown figure last, the list's figures, and an export of
  * what is shown without the cost columns for staff.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -107,19 +107,25 @@ describe('sorting the cocktail list', () => {
   });
 });
 
-describe('the figures strip', () => {
-  it('says the average over priced drinks, how many are not priced and how many have no recipe', async () => {
+describe('the list in figures, in place of the strip sentence (r113 drinks-g1)', () => {
+  it('with the sales unread, the pour cost is the old unweighted mean over priced drinks, said as such', async () => {
     mount();
     await ready();
-    // (20 + 40 + 20) / 3 = 26.7 over three priced drinks
-    expect(screen.getByTestId('cocktails-strip').textContent).toContain('Average pour cost 26.7% over 3 priced drinks · 1 not priced · 1 with no recipe');
+    // (20 + 40 + 20) / 3 = 26.7 over three priced drinks; the till's sales GET is refused here.
+    await waitFor(() => expect(screen.getByTestId('kpi-pour').textContent).toContain('Average across the list'));
+    expect(screen.getByTestId('kpi-pour').textContent).toContain('26.7%');
+    expect(screen.getByTestId('kpi-pour').textContent).toContain('3 priced drinks');
+    expect(screen.getByTestId('kpi-costed').textContent).toContain('3 of 5');
+    expect(screen.getByTestId('cocktails-strip').textContent).not.toMatch(/Average pour cost/);
   });
 
-  it('holds the same room, by the same class, while the list is read', () => {
+  it('holds the strip room and the same four cards, reading, while the list is read', () => {
     h.loading = true;
     const { unmount } = mount();
     const room = screen.getByTestId('cocktails-strip-room');
     expect(room).toHaveClass('cl-strip');
+    expect(screen.getByTestId('cocktails-kpi').querySelectorAll('li')).toHaveLength(4);
+    expect(screen.getByTestId('kpi-pour').textContent).toContain('Reading…');
     unmount();
     h.loading = false;
     mount();

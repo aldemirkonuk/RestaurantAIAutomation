@@ -38,7 +38,14 @@ export class MenuLinkRefused extends Error {
   }
 }
 
-export type MenuLinkKind = "html" | "pdf" | "image";
+/** "sheet": a CSV or an XLSX, e.g. a Google sheet published to the web (r114 menu-g2), read by the sheet reader. */
+export type MenuLinkKind = "html" | "pdf" | "image" | "sheet";
+
+/** The XLSX content type a published Excel or Google sheet answers with. */
+export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** What the reader asks a link for: a page, a PDF, a sheet (CSV or XLSX), or a photo. */
+export const LINK_ACCEPT = `text/html,application/pdf,text/csv,application/csv,${XLSX_TYPE},image/*;q=0.9`;
 
 export interface FetchedMenuLink {
   /** The bytes as fetched: the kept source. */
@@ -46,6 +53,8 @@ export interface FetchedMenuLink {
   kind: MenuLinkKind;
   /** The content type without its parameters, e.g. "text/html". */
   contentType: string;
+  /** The content type's charset parameter, lower case, or null when none was stated. */
+  charset?: string | null;
   /** The link the bytes came from, after any redirects. */
   finalUrl: string;
   /** The host that was read, said back to the person. */
@@ -192,6 +201,7 @@ function kindOf(contentType: string): MenuLinkKind | null {
   if (contentType === "text/html" || contentType === "application/xhtml+xml") return "html";
   if (contentType === "application/pdf") return "pdf";
   if (/^image\/[a-z0-9.+-]+$/.test(contentType)) return "image";
+  if (contentType === "text/csv" || contentType === "application/csv" || contentType === XLSX_TYPE) return "sheet";
   return null;
 }
 
@@ -208,7 +218,7 @@ const defaultTransport: LinkTransport = (url, addr, signal) =>
         path: `${url.pathname}${url.search}`,
         method: "GET",
         servername: isIP(url.hostname) ? undefined : url.hostname,
-        headers: { "user-agent": "MenuReader/1.0", accept: "text/html,application/pdf,image/*;q=0.9" },
+        headers: { "user-agent": "MenuReader/1.0", accept: LINK_ACCEPT },
         // The connection goes to the address that was checked, never to a
         // second DNS answer.
         // (Node asks for every address when it races families: `all`.)
@@ -267,12 +277,14 @@ export async function fetchMenuLink(
         res.abort();
         throw new MenuLinkRefused(`That page answered ${res.status}, not the menu, so nothing was read.`);
       }
-      const contentType = String(res.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+      const typeHeader = String(res.headers["content-type"] ?? "");
+      const contentType = typeHeader.split(";")[0].trim().toLowerCase();
+      const charset = /;\s*charset\s*=\s*"?([^";\s]+)"?/i.exec(typeHeader)?.[1]?.toLowerCase() ?? null;
       const kind = kindOf(contentType);
       if (!kind) {
         res.abort();
         throw new MenuLinkRefused(
-          `That link is ${contentType || "a file of no stated kind"}, not a web page, a PDF or a photo, so it was not read.`,
+          `That link is ${contentType || "a file of no stated kind"}, not a web page, a PDF, a photo or a sheet (CSV or XLSX), so it was not read.`,
         );
       }
       const declared = Number(res.headers["content-length"]);
@@ -296,7 +308,7 @@ export async function fetchMenuLink(
         if (controller.signal.aborted) throw tooSlow();
         throw new MenuLinkRefused("That page stopped sending part way, so nothing was read.");
       }
-      return { bytes: Buffer.concat(chunks), kind, contentType, finalUrl: url.toString(), host: url.hostname };
+      return { bytes: Buffer.concat(chunks), kind, contentType, charset, finalUrl: url.toString(), host: url.hostname };
     }
   } finally {
     clearTimeout(timer);

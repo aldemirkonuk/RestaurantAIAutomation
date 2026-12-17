@@ -5,6 +5,7 @@
  */
 import { DatabaseService } from "../database/database.service";
 import { ItemFiguresService } from "./item-figures.service";
+import { lastHouseDays, type DayBar } from "./item-activity-days";
 import { orderByOf, type StatedTerms } from "./order-by";
 
 const IST = "Europe/Istanbul";
@@ -122,6 +123,69 @@ describe("DST: the cutoff is the house's wall clock on the 23-hour day", () => {
   });
 });
 
+/** 30 house days ending `today`, `sold` by weekday (0 = Sunday), nothing before `from`. */
+function days(today: string, soldOn: (dow: number) => number, from = ""): DayBar[] {
+  return lastHouseDays(today, 30).map((date) => ({
+    date,
+    sold: date < from ? 0 : soldOn(new Date(`${date}T00:00:00Z`).getUTCDay()),
+    wasted: 0,
+    given: 0,
+    short: 0,
+    over: 0,
+    other: 0,
+  }));
+}
+/** A bar whose week is mostly Friday and Saturday: 10 each against 1 a day. */
+const weekend = (dow: number) => (dow === 5 || dow === 6 ? 10 : 1);
+
+describe("the run-out day is walked by house days and weekdays (r115 inventory-2)", () => {
+  const order = (o: Partial<Parameters<typeof orderByOf>[0]>) =>
+    orderByOf({ now: new Date(), timeZone: NY, runwayDays: 4, vendorName: "Metro", terms: null, ...o });
+
+  it("a 23-hour day is one day: Sat 23:30 in New York before the change, 4 days of cover, runs out Wed", () => {
+    expect(order({ now: new Date("2026-03-08T04:30:00Z") }).runOutDate).toBe("2026-03-11");
+  });
+
+  it("Kolkata at 23:30, half an hour of the day left: the house's dates, not UTC's", () => {
+    const now = new Date("2026-12-11T18:00:00Z");
+    expect(order({ now, timeZone: "Asia/Kolkata" }).runOutDate).toBe("2026-12-15");
+    // Only the share of today still ahead is used, so 4.03 days of cover reach the fifth day.
+    expect(order({ now, timeZone: "Asia/Kolkata", runwayDays: 4.03 }).runOutDate).toBe("2026-12-16");
+  });
+
+  // Thu 10 Dec 2026, 12:00 in Istanbul. 5 days of cover is Tue 15 Dec walked flat.
+  const now = new Date("2026-12-10T09:00:00Z");
+  const t = terms({ deliveryWeekdays: [MON, 6], cutoffTime: "14:00", cutoffOffsetDays: 1 });
+  const plan = (days30: DayBar[] | null) => order({ now, timeZone: IST, runwayDays: 5, terms: t, days30 });
+
+  it("a Friday and Saturday bar runs dry on Saturday, so the order is for the delivery before", () => {
+    const flat = plan(null);
+    expect([flat.runOutDate, flat.deliveryDate, flat.orderBy]).toEqual(["2026-12-15", "2026-12-14", "2026-12-13T11:00:00.000Z"]);
+    const shaped = plan(days("2026-12-10", weekend));
+    expect([shaped.runOutDate, shaped.deliveryDate, shaped.orderBy]).toEqual(["2026-12-12", "2026-12-12", "2026-12-11T11:00:00.000Z"]);
+  });
+
+  it("no pattern to read falls back to the flat day: an even week, too few sale days, a weekday seen twice", () => {
+    expect(plan(days("2026-12-10", () => 3)).runOutDate).toBe("2026-12-15");
+    expect(plan(days("2026-12-10", (d) => (d === 5 ? 10 : 0))).runOutDate).toBe("2026-12-15");
+    // First moved Fri 20 Nov: 20 days, so some weekdays were seen only twice.
+    expect(plan(days("2026-12-10", weekend, "2026-11-20")).runOutDate).toBe("2026-12-15");
+    // 21 days sees every weekday three times: the pattern is read.
+    expect(plan(days("2026-12-10", weekend, "2026-11-19")).runOutDate).toBe("2026-12-12");
+  });
+
+  it("weeks past the first use exactly the card's pace: 7n more days of cover is n weeks later", () => {
+    const d = days("2026-12-10", weekend);
+    expect(order({ now, timeZone: IST, runwayDays: 5 + 70, days30: d }).runOutDate).toBe("2027-02-20");
+  });
+
+  it("a weekday whose voids outweigh its sales uses nothing, it never adds stock back", () => {
+    const d = days("2026-12-10", (dow) => (dow === 0 ? -50 : dow === 1 ? 30 : 5));
+    // Weights: Mon 30 of 55, the other five 5 each, Sun 0. 5 days = Thu 0.32 + Fri + Sat 1.27 + Sun 0 + Mon 3.82.
+    expect(order({ now, timeZone: IST, runwayDays: 5, days30: d }).runOutDate).toBe("2026-12-14");
+  });
+});
+
 describe("figures() reads the house's stated terms, never providers.lead_time_days", () => {
   function svc(answers: Record<string, { data: unknown; error: unknown }>) {
     const reads: Array<{ table: string; select?: string; eq: Array<[string, unknown]> }> = [];
@@ -174,6 +238,30 @@ describe("figures() reads the house's stated terms, never providers.lead_time_da
     const { s } = svc({ ...base, restaurant_vendor_terms: { data: { delivery_weekdays: null, order_cutoff_time: null, order_cutoff_offset_days: null, lead_time_days: 2 }, error: null } });
     const f = (await s.figures("r1", "i1", "staff", new Date("2026-12-07T09:00:00Z"))) as { orderBy: { orderBy: string } };
     expect(f.orderBy.orderBy).toBe("2026-12-09");
+  });
+
+  const LEAD2 = { data: { delivery_weekdays: null, order_cutoff_time: null, order_cutoff_offset_days: null, lead_time_days: 2 }, error: null };
+
+  it("walks the good's own ledger: a weekend bar's order-by day comes forward, house and good scoped", async () => {
+    // 20 units a weekend night, 2 otherwise, as ledger rows (a sale is negative).
+    const sales = days("2026-12-10", (d) => 2 * weekend(d)).map((d) => ({ transaction_type: "sale", quantity_change: -d.sold, transaction_date: `${d.date}T18:00:00Z`, created_at: null }));
+    const at = new Date("2026-12-10T09:00:00Z");
+    const run = async (rows: unknown) => {
+      const { s, reads } = svc({ ...base, inventory_analytics: { data: { days_of_cover: 5, velocity_per_day: 2 }, error: null }, inventory_transactions: { data: rows, error: null }, restaurant_vendor_terms: LEAD2 });
+      const f = (await s.figures("r1", "i1", "staff", at)) as { orderBy: { orderBy: string; runOutDate: string } };
+      return { o: f.orderBy, reads };
+    };
+    expect((await run([])).o).toMatchObject({ runOutDate: "2026-12-15", orderBy: "2026-12-13" });
+    const { o, reads } = await run(sales);
+    expect(o).toMatchObject({ runOutDate: "2026-12-12", orderBy: "2026-12-10" });
+    const ledger = reads.find((r) => r.select === "quantity_change, transaction_type, transaction_date, created_at");
+    expect(ledger?.eq).toEqual([["restaurant_id", "r1"], ["inventory_id", "i1"]]);
+  });
+
+  it("a ledger that cannot be read is said, never walked flat", async () => {
+    const { s } = svc({ ...base, inventory_transactions: { data: null, error: { message: "down" } }, restaurant_vendor_terms: LEAD2 });
+    const f = (await s.figures("r1", "i1", "staff", new Date("2026-12-07T09:00:00Z"))) as { orderBy: { readable: boolean; said: string } };
+    expect(f.orderBy).toEqual({ readable: false, said: "When to order could not be worked out: the good's daily sales could not be read (down)." });
   });
 
   it("an unset zone refuses the order-by only; the other figures still answer", async () => {

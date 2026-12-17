@@ -3,7 +3,7 @@ import { DatabaseService } from "../database/database.service";
 import { readPeople } from "../pricing/price-locks";
 import { readHouseItem } from "./item-used-in.service";
 import { readOnOrder, type OnOrder } from "./item-on-order";
-import { houseZoneOrRefuse } from "./item-activity-days";
+import { bucketActivity, houseZoneOrRefuse, readLedgerPages, type DayBar, type LedgerRow } from "./item-activity-days";
 import { orderByOf, type OrderBy, type StatedTerms } from "./order-by";
 
 /** Whether this caller sees money: owner/manager, anyone else, or a role read that failed. */
@@ -315,6 +315,28 @@ export class ItemFiguresService {
           leadTimeDays: num(t.data.lead_time_days),
         };
     }
-    return orderByOf({ now, timeZone, runwayDays: runway, vendorName, terms, arrivingCounted });
+
+    // The weekday pattern, from the ledger exactly as the activity door reads it
+    // (inventory.service getItemActivity), so this day is the card's day. Only
+    // when a date will be said; a ledger that cannot be read is not a quiet one.
+    let days30: DayBar[] | null = null;
+    if (vendorName && runway !== null) {
+      const since = new Date(now.getTime() - 31 * DAY).toISOString();
+      const read = await readLedgerPages<LedgerRow>(async (from, to) => {
+        const { data, error } = await client
+          .from("inventory_transactions")
+          .select("quantity_change, transaction_type, transaction_date, created_at")
+          .eq("restaurant_id", restaurantId)
+          .eq("inventory_id", itemId)
+          .gte("transaction_date", since)
+          .order("transaction_date", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to);
+        return { data: (data as LedgerRow[]) ?? null, error };
+      });
+      if (read.error) throw fail("the good's daily sales", read.error);
+      days30 = bucketActivity(read.rows, timeZone, now).days30;
+    }
+    return orderByOf({ now, timeZone, runwayDays: runway, vendorName, terms, arrivingCounted, days30 });
   }
 }

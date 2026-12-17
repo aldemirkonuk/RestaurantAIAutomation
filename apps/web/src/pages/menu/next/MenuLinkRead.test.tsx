@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { httpsAddress } from './MenuLinkRead';
+import { MenuLinkRead, httpsAddress } from './MenuLinkRead';
 import { MenuVersions } from './MenuVersions';
 
 vi.mock('../../../hooks/queries/useHouseCurrencyCode', () => ({ useHouseCurrencyCode: () => 'TRY' }));
@@ -43,6 +43,13 @@ describe('httpsAddress', () => {
     expect(httpsAddress('localhost')).toBeNull();
     expect(httpsAddress('ftp://meyhane.com.tr/menu.pdf')).toBeNull();
     expect(httpsAddress('https://ada:secret@meyhane.com.tr/')).toBeNull();
+  });
+});
+
+describe('the link box names a published sheet (r114 menu-g2)', () => {
+  it('says a sheet published as CSV can be read from its link', () => {
+    render(<MenuLinkRead onRead={() => {}} reading={false} disabled={false} />);
+    expect(screen.getByText('Or read it from a link (the menu page on your website, a PDF, or a sheet published as CSV)')).toBeInTheDocument();
   });
 });
 

@@ -53,6 +53,7 @@ function build(opts: {
     id === "menu-old" ? (opts.oldRead ? opts.oldRead() : OLD) : NEW,
   );
   jest.spyOn(s, "readVersionRow").mockResolvedValue({ status: "draft", read_state: "done" });
+  jest.spyOn(s, "assertNotBeingReread").mockResolvedValue(undefined); // this suite's client has no tables
   jest.spyOn(s, "computePlan").mockResolvedValue({ fingerprint: "fp", lines: [] });
   jest.spyOn(s, "markMenuUploaded").mockResolvedValue(undefined);
   jest.spyOn(s, "addToInventory").mockResolvedValue({ priceSync: new Map() });

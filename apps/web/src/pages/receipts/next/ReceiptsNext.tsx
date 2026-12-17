@@ -79,7 +79,9 @@ import { ReceiptsSalesReport } from './ReceiptsSalesReport';
 import { SealedChangesPart } from './ReceiptsSealedChanges';
 import { RecipeImpactNote, recipeImpactKey } from './ReceiptsRecipeImpact';
 import { ReceiptsCoverage } from './ReceiptsCoverage';
+import { ReceiptsUnderCost } from './ReceiptsUnderCost';
 import { PurchasesByCategoryRow } from './ReceiptsPurchasesByCategory';
+import { DepositsHeldRow } from './ReceiptsDepositsHeld';
 import { readLaneRows, writeLaneRows } from './laneMemory';
 import { ReceiptsStatementTieout } from './ReceiptsStatementTieout';
 import { DoorWorklist } from './DoorWorklist';
@@ -291,6 +293,7 @@ function VerifiedCsvLink() {
         {busy ? 'Making the file' : 'Export CSV'}
       </button>
       <PurchasesByCategoryRow allowed />
+      <DepositsHeldRow allowed />
       {error && (
         <span role="alert" data-testid="verified-csv-error" style={{ flexBasis: '100%', fontSize: 11.5, color: 'var(--ink-1, #211C16)' }}>
           {error}
@@ -2785,6 +2788,7 @@ export default function ReceiptsNext() {
 
         {/* r109 g2: how much of the till's drinks cost is exact; owners and managers only. */}
         {creditsOffered && <ReceiptsCoverage onOpen={select} />}
+        {creditsOffered && <ReceiptsUnderCost />}
 
         {/*
           AN OPEN DOCUMENT TAKES THE WIDTH (walk-through W3, 2026-10-01). Beside

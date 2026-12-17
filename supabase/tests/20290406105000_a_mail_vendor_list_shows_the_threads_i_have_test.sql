@@ -73,11 +73,11 @@ SELECT pg_temp.ok((SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid =
                    WHERE n.nspname = 'public' AND p.proname = 'list_mail_vendors') = 1,
                   'V4 one list_mail_vendors');
 SELECT pg_temp.ok(NOT has_function_privilege('anon',
-                    'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid)', 'EXECUTE')
+                    'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid, text)', 'EXECUTE')
                   AND NOT has_function_privilege('authenticated',
-                    'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid)', 'EXECUTE')
+                    'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid, text)', 'EXECUTE')
                   AND has_function_privilege('service_role',
-                    'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid)', 'EXECUTE'),
+                    'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid, text)', 'EXECUTE'),
                   'V4b service_role only');
 SELECT pg_temp.ok((SELECT count(*) FROM public.list_mail_people('11111111-1111-4111-8111-111111111111', false)) = 5,
                   'V4c list_mail_people still lists everyone through the new signature');

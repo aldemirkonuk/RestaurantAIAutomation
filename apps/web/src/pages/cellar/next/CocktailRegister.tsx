@@ -48,7 +48,9 @@ import LearnSpecs from './recipe/LearnSpecs';
 import PlanPrep from './recipe/PlanPrep';
 import { COPY_CANNOT_CARRY, COPY_RECIPE_FAILED, copyFields, copyRefused, copySaid, type CopySource } from './recipe/copyDrink';
 import MenuDrinksOffer from './MenuDrinksOffer';
+import MenuClassCard from './recipe/MenuClassCard';
 import LooseLines from './recipe/LooseLines';
+import ListKpiCards from './recipe/ListKpiCards';
 import SwapGood from './recipe/SwapGood';
 import { goneIn, sayGone } from './recipe/goneGoods';
 import ImportBinder from './recipe/ImportBinder';
@@ -57,7 +59,7 @@ import { PRICE_UNREAD, priceText, readPrice } from './recipe/price-text';
 import { ShareBasisCaption, ShareFigure, marginPerServe, pourCostShare } from './recipe/DrinkCards';
 import { ExportMenu } from '../../../components/ui/ExportMenu';
 import { exportTable, type TableExportFormat } from '../../../lib/tableExport';
-import { FIRST_DIR, drinkNumbers, exportColumns, sortDrinks, stripFor, stripSaid, type SortDir, type SortKey } from './registerFigures';
+import { FIRST_DIR, drinkNumbers, exportColumns, sortDrinks, type SortDir, type SortKey } from './registerFigures';
 import { useListTax } from './recipe/useListTax';
 import type { ListTax } from './recipe/listTax';
 import { useCanEditRecipe, useDrinkFigures, useHouseMoney, useMenuPrices } from './recipe/useRecipe';
@@ -341,7 +343,6 @@ export default function CocktailRegister({
     });
   };
   const shown = sortDrinks(rows, sort?.key ?? null, sort?.dir ?? 'asc', numbersOf);
-  const strip = stripFor(rows.map(numbersOf), tax);
   const sortHead = (key: SortKey, label: string) => (
     <th scope="col" style={{ textAlign: 'right' }} aria-sort={sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="cl-sort cl-focus" onClick={() => pressSort(key)} data-testid={`sort-${key}`}>
@@ -505,6 +506,8 @@ export default function CocktailRegister({
       {said ? <p className="cl-note" role="status" data-testid="cocktail-said">{said}</p> : null}
 
       {seesCost ? <MenuDrinksOffer /> : null}
+      {/* Star, Plowhorse, Puzzle, Dog from the till's 30 days (DD-r114-52); owners and managers. */}
+      <MenuClassCard seesCost={seesCost} />
       {/* Every drink's lines with no shelf good, in one queue (r108 drinks-g9); owners and managers. */}
       <LooseLines manages={manages} />
       {/* "At the bar" (r114 drinks-g2): mounted, from its own file, the first time it is pressed; it stays mounted and closed after. */}
@@ -582,6 +585,21 @@ export default function CocktailRegister({
             </button>
           </span>
         </div>
+      ) : null}
+
+      {loading || (data && !error) ? (
+        // The list in figures (r113 drinks-g1), in place of the strip's sentence: the same cards from the first paint,
+        // reading until the list, its figures and its sales land, so nothing below them moves. Over the whole list,
+        // never only the drinks a search or a filter shows.
+        <ListKpiCards
+          drinks={data ? data.rows.map((c) => ({ id: c.id, price: c.price ?? null })) : null}
+          truncated={Boolean(data?.truncated)}
+          figures={figures}
+          tax={tax}
+          seesMoney={seesCost}
+          sayPct={sayPct}
+          sayMoney={money}
+        />
       ) : null}
 
       {loading ? (
@@ -766,15 +784,8 @@ export default function CocktailRegister({
           ) : (
             <>
             <div className="cl-strip" data-testid="cocktails-strip">
-              <p className="cl-note" style={{ margin: 0, flex: '1 1 240px' }}>
-                {seesCost ? (
-                  !figuresRead
-                    ? 'Pour cost: not read just now.'
-                    : stripSaid(strip, sayPct)
-                ) : (
-                  `${rows.length} ${rows.length === 1 ? 'drink' : 'drinks'}`
-                )}
-              </p>
+              {/* The strip's sentence is the cards above now (r113 drinks-g1); its room keeps the buttons where they were. */}
+              <span aria-hidden="true" style={{ flex: '1 1 240px' }} />
               {manages && goneIds.length > 0 ? (
                 <button
                   type="button"

@@ -147,10 +147,10 @@ describe("fetchMenuLink -- the fence", () => {
     await expect(fetchMenuLink("https://menu.example/", { lookup, transport: fine.transport })).resolves.toMatchObject({ kind: "pdf" });
   });
 
-  it("a kind that is not a page, a PDF or a photo is refused in words", async () => {
+  it("a kind that is not a page, a PDF, a photo or a sheet is refused in words", async () => {
     const { transport } = site({ "https://menu.example/": { headers: { "content-type": "application/zip" }, body: Buffer.from("PK") } });
     const e = await refusal(fetchMenuLink("https://menu.example/", { lookup: dnsOf({ "menu.example": [PUBLIC.address] }), transport }));
-    expect(e.message).toMatch(/application\/zip, not a web page, a PDF or a photo/);
+    expect(e.message).toMatch(/application\/zip, not a web page, a PDF, a photo or a sheet \(CSV or XLSX\)/);
   });
 
   it("an image is read as an image", async () => {
