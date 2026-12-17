@@ -54,7 +54,7 @@ function mount(seesMoney: boolean, over: Partial<Parameters<typeof ListKpiCards>
 beforeEach(() => {
   h.get.mockReset().mockImplementation(async (url: string) => {
     if (url === `/recipes/${RID}/cocktails/sold`) {
-      return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: s(1, 2), b: s(99) }, totals: { sold: 100, given: 2, unreadLines: 0 }, source: '' } };
+      return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: s(1, 2), b: s(99) }, totals: { sold: 100, given: 2, unreadLines: 0 }, retiredSold: 0, source: '' } };
     }
     if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 3, drinkCount: 1, groups: [], drinks: [] } };
     if (url === '/settings/currency') return { data: { readable: false, reason: 'x' } };
@@ -103,6 +103,20 @@ describe('the cards', () => {
     mount(true, { drinks: [{ id: 'b', price: 10 }] });
     await waitFor(() => expect(screen.getByTestId('kpi-margin').textContent).toContain('−£150.00'));
     expect(screen.getByTestId('kpi-margin').textContent).toContain('50 given, cost £150.00');
+  });
+
+  it('retired drinks\' serves are in the serves card and named as left out of the pour cost', async () => {
+    h.get.mockImplementation(async (url: string) => {
+      if (url === `/recipes/${RID}/cocktails/sold`) {
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { b: s(100) }, totals: { sold: 400, given: 0, unreadLines: 0 }, retiredSold: 300, source: '' } };
+      }
+      if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
+      throw new Error(`unexpected GET ${url}`);
+    });
+    mount(true, { drinks: [{ id: 'b', price: 10 }] });
+    await waitFor(() => expect(screen.getByTestId('kpi-pour').textContent).toContain('Over 100 of 100 serves sold'));
+    expect(screen.getByTestId('kpi-pour').textContent).toContain('300 serves of retired drinks left out');
+    expect(screen.getByTestId('kpi-sold').textContent).toContain('400');
   });
 
   it('staff see serves and the drinks on the list, never money, and never read the loose lines', async () => {

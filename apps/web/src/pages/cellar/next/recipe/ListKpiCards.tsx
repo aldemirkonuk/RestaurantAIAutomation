@@ -113,7 +113,8 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
       case 'weighted': {
         const left = leftOutSaid(w.left, say);
         const gave = givenSaid(w.given, say, sayMoney);
-        const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}${gave ? `; ${gave}` : ''}.`;
+        const retired = sold.status === 'read' && sold.data.retiredSold > 0 ? `${say(sold.data.retiredSold)} ${sold.data.retiredSold === 1 ? 'serve' : 'serves'} of retired drinks left out` : '';
+        const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}${retired ? `; ${retired}` : ''}${gave ? `; ${gave}` : ''}.`;
         pour = { id: 'pour', label: pourLabel, figure: sayPct(w.pct), known: true, said: over };
         margin = {
           id: 'margin',
