@@ -86,7 +86,7 @@ const draft = (over: Row = {}): Row => ({
 // A reviewed line: its price was corrected by hand after the read.
 const kept = (n: number, over: Row = {}): Row => ({ id: `line-${n}`, menu_id: DRAFT, restaurant_id: HOUSE, name: `Wine ${n}`, producer: null, vintage: null, bottle_price: 200 + n, by_glass_price: null, status: "approved", line_no: n, ...over });
 
-function setup(opts: { menus?: Row[]; lines?: Row[]; read?: (range: { first: number; last: number }) => Promise<any>; download?: () => Promise<unknown> } = {}) {
+function setup(opts: { menus?: Row[]; lines?: Row[]; read?: (base64: string, range: { first: number; last: number }, restaurantId: string) => Promise<any>; download?: () => Promise<unknown> } = {}) {
   const f = fakeDb({ restaurant_menus: opts.menus ?? [draft()], menu_items: opts.lines ?? [kept(1), kept(2, { bottle_price: 250, price_flag: null })] }, opts.download);
   const parsePagesWithWarnings = jest.fn(
     opts.read ??
