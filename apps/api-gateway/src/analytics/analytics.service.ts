@@ -870,11 +870,11 @@ export class AnalyticsService {
       // This endpoint carried no `basis` at all, which made its cost-derived
       // columns unreadable: nothing said where `inventoryValue` came from.
       basis: {
-        demand: `bottles/day ${windowWords(observed, "consumption line")} — ${unitsBasisSentence(unitsCoverage)}${unassessed > 0 ? `; ${unassessed} row(s) are unassessed (skus[].demandUnknown): their demand, cover, reorder point and stockout risk are null and they are never put on the reorder list` : ""}`,
-        reorderScience: `King safety stock at serviceLevel ${serviceLevel}, lead time ${leadTime}d — demand-derived, unaffected by cost`,
+        demand: `bottles/day ${windowWords(observed, "consumption line")} — ${unitsBasisSentence(unitsCoverage)}${unassessed > 0 ? `; ${unassessed} row(s) have no demand reading: their demand, cover, reorder point and stockout risk are left blank and they are never put on the reorder list` : ""}`,
+        reorderScience: `King safety stock at a ${Math.round(serviceLevel * 100)}% service level, lead time ${leadTime}d — demand-derived, unaffected by cost`,
         inventoryValue: `on-hand qty × unit cost — ${costBasisSentence(costCoverage)}`,
         costDerived:
-          "skus[].inventoryValue, skus[].unitCost and skus[].eoq are null for any row with no recorded cost; skus[].abcClass is null for EVERY row unless the whole cellar is priced, because ABC cuts on share of a total",
+          "Stock value, cost and the best order size are left blank for any wine with no recorded cost; the A, B and C classes are left blank for EVERY wine unless the whole cellar is priced, because they cut on each wine's share of the total",
       },
       costCoverage,
       unitsCoverage,
@@ -963,7 +963,7 @@ export class AnalyticsService {
 
     return {
       basis: {
-        demand: `demandRisk is over bottles/day across 90d — ${unitsBasisSentence(unitsCoverage, "series")}`,
+        demand: `Demand risk is over bottles/day across 90d — ${unitsBasisSentence(unitsCoverage, "series")}`,
       },
       vendorConcentration: {
         hhi,
