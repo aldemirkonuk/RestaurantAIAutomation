@@ -2508,7 +2508,7 @@ export class AuthService {
    * caller may not grant; that line answers "refused" with its words and the
    * other lines still go. Each line gets its own outcome.
    * A duplicate address in one batch is sent once (the later line says which
-   * line it repeats); an address that is already an active member of this
+   * invited line it repeats; a line that was refused or failed repeats nothing); an address that is already an active member of this
    * house is reported, not invited. Mail allowances and the single-use link
    * are `generateInvite`'s, unchanged.
    */
@@ -2539,7 +2539,6 @@ export class AuthService {
           results.push({ line, email, status: "duplicate", sameAsLine: first });
           continue;
         }
-        firstLineOf.set(email, line);
       }
       if (email !== null && members.has(email)) {
         results.push({ line, email, status: "already_member" });
@@ -2556,6 +2555,9 @@ export class AuthService {
           expiresAt: string;
           invitationEmail: unknown;
         };
+        // Only an invite that was made can be repeated: a refused or failed
+        // first line leaves the address free for the next one.
+        if (email !== null) firstLineOf.set(email, line);
         results.push({
           line,
           email,
