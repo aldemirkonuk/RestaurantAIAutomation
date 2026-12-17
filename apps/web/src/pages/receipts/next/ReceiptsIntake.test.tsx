@@ -142,6 +142,10 @@ describe('ReceiptsIntake', () => {
     fireEvent.drop(zone, { dataTransfer: { files: [file('two.pdf', 'application/pdf')] } });
     await screen.findByText('two.pdf');
     await waitFor(() => expect(screen.queryByText('one.pdf')).toBeNull());
+    // The file is fitted before it is sent, so its upload is a tick behind the row:
+    // wait for it, or it fires inside the NEXT test after the mock is reset.
+    await waitFor(() => expect(api.upload).toHaveBeenCalledTimes(2));
+    await screen.findByText(/filed\./);
   });
 
   it('a file it cannot take is named, and nothing is sent for it', async () => {
