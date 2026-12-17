@@ -1,0 +1,216 @@
+{
+ "what": "Lift over the crowd favourite from each question block when each person's scores are scrambled across the items. Questions are left as answered. No own tastings are used.",
+ "n_perm": 100,
+ "datasets": {
+  "wine": {
+   "people": 251,
+   "blocks": {
+    "expected": {
+     "null_mean": -0.011513944223107577,
+     "null_q975": 0.03605577689243023,
+     "null_max": 0.05179282868525892
+    },
+    "involvement": {
+     "null_mean": -0.014980079681274905,
+     "null_q975": 0.02998007968127487,
+     "null_max": 0.06374501992031878
+    },
+    "habits": {
+     "null_mean": -0.008605577689243032,
+     "null_q975": 0.04003984063745015,
+     "null_max": 0.047808764940239
+    },
+    "demo": {
+     "null_mean": -0.005059760956175303,
+     "null_q975": 0.02599601593625492,
+     "null_max": 0.03984063745019928
+    },
+    "involvement+habits+demo": {
+     "null_mean": -0.015019920318725108,
+     "null_q975": 0.028286852589641275,
+     "null_max": 0.05179282868525892
+    },
+    "expected+involvement+habits+demo": {
+     "null_mean": -0.024860557768924315,
+     "null_q975": 0.04003984063745012,
+     "null_max": 0.047808764940239
+    }
+   }
+  },
+  "beer": {
+   "people": 150,
+   "blocks": {
+    "demo": {
+     "null_mean": -0.0016000000000000025,
+     "null_q975": 0.013333333333333308,
+     "null_max": 0.03555555555555556
+    },
+    "traits": {
+     "null_mean": -0.00024444444444444047,
+     "null_q975": 0.02233333333333327,
+     "null_max": 0.0377777777777778
+    },
+    "involvement": {
+     "null_mean": -0.0028888888888888857,
+     "null_q975": 0.030166666666666633,
+     "null_max": 0.05111111111111111
+    },
+    "demo+traits+involvement": {
+     "null_mean": -0.003866666666666666,
+     "null_q975": 0.02338888888888891,
+     "null_max": 0.0377777777777778
+    }
+   }
+  },
+  "rtd": {
+   "people": 186,
+   "blocks": {
+    "demo+habits": {
+     "null_mean": -0.002204301075268821,
+     "null_q975": 0.03763440860215056,
+     "null_max": 0.048387096774193616
+    }
+   }
+  },
+  "multicat:16 products": {
+   "people": 422,
+   "blocks": {
+    "habit": {
+     "null_mean": -3.5545023696681444e-05,
+     "null_q975": 0.003092417061611373,
+     "null_max": 0.0037914691943128354
+    },
+    "demo": {
+     "null_mean": -0.0001374407582938353,
+     "null_q975": 0.004638625592417033,
+     "null_max": 0.00805687203791472
+    },
+    "habit+demo": {
+     "null_mean": -0.0002061611374407568,
+     "null_q975": 0.003815165876777227,
+     "null_max": 0.006635071090047351
+    }
+   }
+  },
+  "multicat:categories": {
+   "people": 422,
+   "blocks": {
+    "habit": {
+     "null_mean": -0.00011848341232227555,
+     "null_q975": 0.0,
+     "null_max": 0.004739336492890933
+    },
+    "demo": {
+     "null_mean": -0.0033175355450236967,
+     "null_q975": 0.005983412322274894,
+     "null_max": 0.011848341232227555
+    },
+    "habit+demo": {
+     "null_mean": -0.001872037914691941,
+     "null_q975": 0.00959715639810421,
+     "null_max": 0.014218009478673022
+    }
+   }
+  },
+  "multicat:Chocolate": {
+   "people": 424,
+   "blocks": {
+    "habit": {
+     "null_mean": 0.0019811320754716953,
+     "null_q975": 0.02246462264150945,
+     "null_max": 0.07547169811320753
+    },
+    "demo": {
+     "null_mean": 0.0020518867924528296,
+     "null_q975": 0.037853773584905555,
+     "null_max": 0.04481132075471694
+    },
+    "habit+demo": {
+     "null_mean": 0.0029245283018867895,
+     "null_q975": 0.042688679245282926,
+     "null_max": 0.07547169811320753
+    }
+   }
+  },
+  "multicat:Crisp": {
+   "people": 427,
+   "blocks": {
+    "habit": {
+     "null_mean": 0.0,
+     "null_q975": 0.0,
+     "null_max": 0.0
+    },
+    "demo": {
+     "null_mean": 2.3419203747071515e-05,
+     "null_q975": 0.0,
+     "null_max": 0.0023419203747071515
+    },
+    "habit+demo": {
+     "null_mean": 0.0,
+     "null_q975": 0.0,
+     "null_max": 0.0
+    }
+   }
+  },
+  "multicat:Guacamole": {
+   "people": 436,
+   "blocks": {
+    "habit": {
+     "null_mean": 9.174311926605228e-05,
+     "null_q975": 0.020871559633027434,
+     "null_max": 0.0344036697247706
+    },
+    "demo": {
+     "null_mean": 0.0011926605504587163,
+     "null_q975": 0.021961009174311878,
+     "null_max": 0.08027522935779807
+    },
+    "habit+demo": {
+     "null_mean": 0.0003211009174311874,
+     "null_q975": 0.020871559633027434,
+     "null_max": 0.06422018348623848
+    }
+   }
+  },
+  "multicat:IceTea": {
+   "people": 436,
+   "blocks": {
+    "habit": {
+     "null_mean": -0.001559633027522933,
+     "null_q975": 0.004701834862385309,
+     "null_max": 0.011467889908256979
+    },
+    "demo": {
+     "null_mean": -0.0028899082568807277,
+     "null_q975": 0.002293577981651418,
+     "null_max": 0.022935779816513735
+    },
+    "habit+demo": {
+     "null_mean": -0.003050458715596327,
+     "null_q975": 0.005791284403669753,
+     "null_max": 0.020642201834862428
+    }
+   }
+  },
+  "carrot": {
+   "people": 103,
+   "blocks": {
+    "demo": {
+     "null_mean": 0.0007766990291262166,
+     "null_q975": 0.016181229773462702,
+     "null_max": 0.01941747572815533
+    }
+   }
+  },
+  "ham": {
+   "people": 81,
+   "blocks": {
+    "demo": {
+     "null_mean": -0.001069958847736626,
+     "null_q975": 0.022736625514403266,
+     "null_max": 0.028806584362139898
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,302 @@
+{
+ "params": {
+  "n_perm": 500
+ },
+ "taste_structure": {
+  "cocktail": {
+   "n_persons": 100,
+   "n_items": 16,
+   "dim1_share": 0.17846747206367772,
+   "dim1_null_mean": 0.1261713126457771,
+   "dim1_excess": 0.05229615941790061,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.11205734140272348,
+   "dim2_null_mean": 0.10962109958813701,
+   "dim2_excess": 0.0024362418145864734,
+   "dim2_p": 0.31736526946107785
+  },
+  "chocolate": {
+   "n_persons": 222,
+   "n_items": 6,
+   "dim1_share": 0.3431868596213239,
+   "dim1_null_mean": 0.24862815383677694,
+   "dim1_excess": 0.09455870578454695,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.2208954829138625,
+   "dim2_null_mean": 0.21930817923926157,
+   "dim2_excess": 0.001587303674600915,
+   "dim2_p": 0.3912175648702595
+  },
+  "carrot": {
+   "n_persons": 103,
+   "n_items": 12,
+   "dim1_share": 0.17894943544411407,
+   "dim1_null_mean": 0.16018661182450195,
+   "dim1_excess": 0.018762823619612123,
+   "dim1_p": 0.05588822355289421,
+   "dim2_share": 0.12569790840254044,
+   "dim2_null_mean": 0.1360808412654377,
+   "dim2_excess": -0.010382932862897265,
+   "dim2_p": 0.9201596806387226
+  },
+  "apple": {
+   "n_persons": 60,
+   "n_items": 12,
+   "dim1_share": 0.2925634434757345,
+   "dim1_null_mean": 0.17486768355322954,
+   "dim1_excess": 0.11769575992250494,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.15339125269435872,
+   "dim2_null_mean": 0.14690577907190552,
+   "dim2_excess": 0.006485473622453192,
+   "dim2_p": 0.2375249500998004
+  },
+  "bread": {
+   "n_persons": 161,
+   "n_items": 6,
+   "dim1_share": 0.30780838742166255,
+   "dim1_null_mean": 0.2633611629685528,
+   "dim1_excess": 0.04444722445310978,
+   "dim1_p": 0.00998003992015968,
+   "dim2_share": 0.251882337921431,
+   "dim2_null_mean": 0.22557573548340745,
+   "dim2_excess": 0.026306602438023546,
+   "dim2_p": 0.015968063872255488
+  },
+  "ham": {
+   "n_persons": 81,
+   "n_items": 4,
+   "dim1_share": 0.5609972207628285,
+   "dim1_null_mean": 0.4103363526808336,
+   "dim1_excess": 0.15066086808199491,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.25419658174889453,
+   "dim2_null_mean": 0.3299984143398169,
+   "dim2_excess": -0.07580183259092238,
+   "dim2_p": 0.998003992015968
+  },
+  "coffee4 (blind, 4 styles)": {
+   "n_persons": 3744,
+   "n_items": 4,
+   "dim1_share": 0.5517137549296721,
+   "dim1_null_mean": 0.3432725556630959,
+   "dim1_excess": 0.20844119926657623,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.24768446511069855,
+   "dim2_null_mean": 0.33327561320573795,
+   "dim2_excess": -0.0855911480950394,
+   "dim2_p": 1.0
+  },
+  "wine": {
+   "n_persons": 251,
+   "n_items": 4,
+   "dim1_share": 0.4166496525345624,
+   "dim1_null_mean": 0.38145415656461584,
+   "dim1_excess": 0.03519549596994653,
+   "dim1_p": 0.029940119760479042,
+   "dim2_share": 0.32252727032579037,
+   "dim2_null_mean": 0.33220303198711304,
+   "dim2_excess": -0.009675761661322668,
+   "dim2_p": 0.7744510978043913
+  },
+  "beer": {
+   "n_persons": 150,
+   "n_items": 6,
+   "dim1_share": 0.2643026342793193,
+   "dim1_null_mean": 0.2541927226760525,
+   "dim1_excess": 0.010109911603266852,
+   "dim1_p": 0.20958083832335328,
+   "dim2_share": 0.23527460163748926,
+   "dim2_null_mean": 0.2230985384470303,
+   "dim2_excess": 0.012176063190458969,
+   "dim2_p": 0.08582834331337326
+  },
+  "spirits": {
+   "n_persons": 103,
+   "n_items": 4,
+   "dim1_share": 0.4669948689860767,
+   "dim1_null_mean": 0.4183027970291741,
+   "dim1_excess": 0.048692071956902616,
+   "dim1_p": 0.06387225548902195,
+   "dim2_share": 0.3058497456335733,
+   "dim2_null_mean": 0.32832829642277817,
+   "dim2_excess": -0.022478550789204854,
+   "dim2_p": 0.844311377245509
+  },
+  "rtd": {
+   "n_persons": 186,
+   "n_items": 5,
+   "dim1_share": 0.330495487723823,
+   "dim1_null_mean": 0.30706844572930914,
+   "dim1_excess": 0.023427041994513842,
+   "dim1_p": 0.08782435129740519,
+   "dim2_share": 0.2753859939277619,
+   "dim2_null_mean": 0.26424358319899327,
+   "dim2_excess": 0.011142410728768648,
+   "dim2_p": 0.15768463073852296
+  },
+  "coffee27 (one coffee, 27 brews)": {
+   "n_persons": 118,
+   "n_items": 27,
+   "dim1_share": 0.09269348494404002,
+   "dim1_null_mean": 0.08274108302748695,
+   "dim1_excess": 0.00995240191655307,
+   "dim1_p": 0.015968063872255488,
+   "dim2_share": 0.07138764516897235,
+   "dim2_null_mean": 0.07498181363419365,
+   "dim2_excess": -0.0035941684652213007,
+   "dim2_p": 0.8562874251497006
+  },
+  "multicat:16 products": {
+   "n_persons": 422,
+   "n_items": 16,
+   "dim1_share": 0.123347308577054,
+   "dim1_null_mean": 0.09159113264271487,
+   "dim1_excess": 0.03175617593433913,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.10401952115807522,
+   "dim2_null_mean": 0.0860369699087255,
+   "dim2_excess": 0.01798255124934972,
+   "dim2_p": 0.001996007984031936
+  },
+  "multicat:categories": {
+   "n_persons": 422,
+   "n_items": 4,
+   "dim1_share": 0.41899037740730855,
+   "dim1_null_mean": 0.368387343136775,
+   "dim1_excess": 0.05060303427053353,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.3232790663648765,
+   "dim2_null_mean": 0.3327709702354788,
+   "dim2_excess": -0.00949190387060228,
+   "dim2_p": 0.8383233532934131
+  },
+  "multicat:Chocolate": {
+   "n_persons": 424,
+   "n_items": 4,
+   "dim1_share": 0.5016002933887008,
+   "dim1_null_mean": 0.3701096144377107,
+   "dim1_excess": 0.13149067895099015,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.29483129223619065,
+   "dim2_null_mean": 0.3327943067161875,
+   "dim2_excess": -0.03796301447999684,
+   "dim2_p": 1.0
+  },
+  "multicat:Crisp": {
+   "n_persons": 427,
+   "n_items": 4,
+   "dim1_share": 0.41670051902091615,
+   "dim1_null_mean": 0.3680913007358268,
+   "dim1_excess": 0.04860921828508935,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.3236947619991602,
+   "dim2_null_mean": 0.333104042640031,
+   "dim2_excess": -0.00940928064087082,
+   "dim2_p": 0.8323353293413174
+  },
+  "multicat:Guacamole": {
+   "n_persons": 436,
+   "n_items": 4,
+   "dim1_share": 0.43451253498592257,
+   "dim1_null_mean": 0.36536043391398426,
+   "dim1_excess": 0.06915210107193831,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.3160802499472992,
+   "dim2_null_mean": 0.333359677284917,
+   "dim2_excess": -0.01727942733761778,
+   "dim2_p": 0.9620758483033932
+  },
+  "multicat:IceTea": {
+   "n_persons": 436,
+   "n_items": 4,
+   "dim1_share": 0.4387184176317756,
+   "dim1_null_mean": 0.3660898510438353,
+   "dim1_excess": 0.07262856658794031,
+   "dim1_p": 0.001996007984031936,
+   "dim2_share": 0.3075321411130553,
+   "dim2_null_mean": 0.33318663229201484,
+   "dim2_excess": -0.025654491178959515,
+   "dim2_p": 0.998003992015968
+  }
+ },
+ "crowd_size_coffee": {
+  "50": {
+   "subsamples": 12,
+   "training_guests": 40,
+   "popularity": 0.514156788017292,
+   "stated_only": 0.5915125508156224,
+   "two_tastings_only": 0.6077359606845554,
+   "stated_plus_two_tastings": 0.6125213615445788,
+   "stated_lift": 0.07735576279833044,
+   "stated_lift_sd_across_subsamples": 0.1010551845040223,
+   "sd_across_subsamples_stated": 0.06960209238270743
+  },
+  "100": {
+   "subsamples": 12,
+   "training_guests": 80,
+   "popularity": 0.5469928000375025,
+   "stated_only": 0.6250611153370076,
+   "two_tastings_only": 0.6358183069802437,
+   "stated_plus_two_tastings": 0.6432869098339256,
+   "stated_lift": 0.07806831529950499,
+   "stated_lift_sd_across_subsamples": 0.035519988340868454,
+   "sd_across_subsamples_stated": 0.06953548861980773
+  },
+  "200": {
+   "subsamples": 12,
+   "training_guests": 160,
+   "popularity": 0.537556696590607,
+   "stated_only": 0.6379635024686702,
+   "two_tastings_only": 0.6398211771676978,
+   "stated_plus_two_tastings": 0.6619796191870424,
+   "stated_lift": 0.10040680587806312,
+   "stated_lift_sd_across_subsamples": 0.05680062904637678,
+   "sd_across_subsamples_stated": 0.04633908510802523
+  },
+  "400": {
+   "subsamples": 12,
+   "training_guests": 320,
+   "popularity": 0.5593520384779122,
+   "stated_only": 0.666131567032252,
+   "two_tastings_only": 0.6586404060875923,
+   "stated_plus_two_tastings": 0.6861636885191822,
+   "stated_lift": 0.10677952855433982,
+   "stated_lift_sd_across_subsamples": 0.044498920190408915,
+   "sd_across_subsamples_stated": 0.03334624928950942
+  },
+  "800": {
+   "subsamples": 8,
+   "training_guests": 640,
+   "popularity": 0.552820964996547,
+   "stated_only": 0.6789131732085861,
+   "two_tastings_only": 0.6669451044507388,
+   "stated_plus_two_tastings": 0.6995609536602574,
+   "stated_lift": 0.12609220821203912,
+   "stated_lift_sd_across_subsamples": 0.035989694724049594,
+   "sd_across_subsamples_stated": 0.039028757960207626
+  },
+  "1600": {
+   "subsamples": 8,
+   "training_guests": 1280,
+   "popularity": 0.5560276523174952,
+   "stated_only": 0.6631093667360421,
+   "two_tastings_only": 0.6517410519193391,
+   "stated_plus_two_tastings": 0.6816536705838209,
+   "stated_lift": 0.10708171441854698,
+   "stated_lift_sd_across_subsamples": 0.030538900108336136,
+   "sd_across_subsamples_stated": 0.03904669031999458
+  },
+  "3744": {
+   "subsamples": 8,
+   "training_guests": 2995,
+   "popularity": 0.5597988164625742,
+   "stated_only": 0.6849742467046671,
+   "two_tastings_only": 0.6682727796635671,
+   "stated_plus_two_tastings": 0.7047962343190848,
+   "stated_lift": 0.12517543024209285,
+   "stated_lift_sd_across_subsamples": 0.01520590873726517,
+   "sd_across_subsamples_stated": 0.023035935433579083
+  }
+ }
+}
