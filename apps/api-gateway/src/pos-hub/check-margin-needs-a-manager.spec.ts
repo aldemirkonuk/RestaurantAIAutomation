@@ -57,6 +57,7 @@ import { CatalogMatcherService } from "./catalog-matcher.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
 import { PosDayImportService } from "./day-import";
+import { PosWebhookKeysService } from "./pos-webhook-keys.service";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { checkMarginFromRows } from "./sale-cost";
 
@@ -176,6 +177,8 @@ beforeAll(async () => {
       // read (POST /pos-hub/import/:restaurantId/day); this spec asks neither.
       { provide: PosDayImportService, useValue: {} },
       { provide: OrganizationsService, useValue: {} },
+      // r114 onboarding-r114-g1: the house's till key; this spec asks none.
+      { provide: PosWebhookKeysService, useValue: {} },
     ],
   }).compile();
   app = moduleRef.createNestApplication({ logger: false });

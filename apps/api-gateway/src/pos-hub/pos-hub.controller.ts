@@ -24,11 +24,12 @@ import { holdsHouseMoney } from "../procurement/documents/document-money-gate";
 import { ApiHeader, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
 import { CatalogMatcherService, HISTORY_SOURCE } from "./catalog-matcher.service";
-import { NoHouseZone, PosHubService } from "./pos-hub.service";
+import { NoHouseZone, PosHubService, type WebhookPurpose } from "./pos-hub.service";
 import { PosDayImportService } from "./day-import";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
+import { HOUSE_KEY_PROVIDER, PosWebhookKeysService } from "./pos-webhook-keys.service";
 import { bellNoteForTill } from "./refused-checks-note";
 import {
   ListSaleUnitReviewQueryDto,
@@ -40,12 +41,18 @@ import {
   ApproveProposalsBatchDto,
 } from "./dto/pos-catalog-approve.dto";
 
+/** A house id is a UUID: anything else is not looked up for a key. */
+const HOUSE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * POS Hub — multi-POS ingestion surface.
  *
  *   GET  /pos-hub/providers                      registry + coverage summary
  *   GET  /pos-hub/status/:restaurantId           ingestion stats by source
  *   POST /pos-hub/webhook/:provider/:restaurantId   push path (webhooks/middleware)
+ *   POST /pos-hub/webhook/:provider/:restaurantId/dry-run   signed test: read, never written
+ *   POST /pos-hub/keys/:restaurantId             owner mints (or rotates) the house's till key
+ *   GET  /pos-hub/keys/:restaurantId             owner: whether the house holds a key (never the secret)
  *   POST /pos-hub/import/:restaurantId           batch import (canonical JSON)
  *   GET/POST /pos-hub/mappings/:restaurantId     pos_item_mappings CRUD
  *   GET  /pos-hub/mappings/:restaurantId/sale-unit-review   rows missing a unit, with evidence
@@ -72,6 +79,7 @@ export class PosHubController {
     private readonly history: PosHistoryImportService,
     private readonly dayImport: PosDayImportService,
     private readonly organizations: OrganizationsService,
+    private readonly webhookKeys: PosWebhookKeysService,
   ) {}
 
   @Get("providers")
@@ -115,17 +123,7 @@ export class PosHubController {
     // The provider and restaurant from the path are passed as the identity the
     // key is resolved for AND (on a scoped secret) signed over, so a signature
     // minted for one tenant cannot authenticate another's payload.
-    if (
-      !this.posHub.verifyWebhookSignature(request.rawBody, signature, {
-        provider,
-        restaurantId,
-      })
-    ) {
-      throw new HttpException(
-        "Webhook signature verification failed",
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
+    await this.assertSigned(provider, restaurantId, signature, request, "write");
     try {
       const result = await this.posHub.ingest(restaurantId, provider, payload);
       // ADR 0281 (amended 2026-10-05): the till is told whether its refusals
@@ -139,6 +137,98 @@ export class PosHubController {
         HttpStatus.BAD_REQUEST,
       );
     }
+  }
+
+  /**
+   * The house's own key (r114 onboarding-r114-g1) is read first, then the env
+   * rungs (PosHubService.resolveWebhookSecret). Fails closed on every path.
+   */
+  private async assertSigned(
+    provider: string,
+    restaurantId: string,
+    signature: string | undefined,
+    request: RawBodyRequest<Request>,
+    purpose: WebhookPurpose,
+  ): Promise<void> {
+    const unauthorized = () =>
+      new HttpException("Webhook signature verification failed", HttpStatus.UNAUTHORIZED);
+    // Cheap refusals first, so an unsigned or malformed request costs no database read. The
+    // house's key is read only for the one provider it opens and only for a real house id.
+    if (!signature || !request.rawBody) throw unauthorized();
+    const house =
+      provider === HOUSE_KEY_PROVIDER && HOUSE_ID.test(restaurantId)
+        ? await this.webhookKeys.houseKey(restaurantId)
+        : null;
+    if (
+      !this.posHub.verifyWebhookSignature(
+        request.rawBody,
+        signature,
+        { provider, restaurantId, purpose },
+        house,
+      )
+    ) {
+      throw unauthorized();
+    }
+  }
+
+  @Public() // authenticated by HMAC signature, not JWT
+  @Post("webhook/:provider/:restaurantId/dry-run")
+  @ApiOperation({
+    summary: "Check a signed till payload without writing it",
+    description:
+      "Signed like the webhook but over `<provider>:<restaurantId>:dry-run.` + rawBody, so a test signature never books a check; the legacy process-wide key does not open this route. Reads the payload and the house's till links and answers {checks, lines, linked, unlinked}. Writes no check, moves no stock.",
+  })
+  async webhookDryRun(
+    @Param("provider") provider: string,
+    @Param("restaurantId") restaurantId: string,
+    @Body() payload: unknown,
+    @Headers("x-pos-hub-signature") signature: string | undefined,
+    @Req() request: RawBodyRequest<Request>,
+  ) {
+    await this.assertSigned(provider, restaurantId, signature, request, "dry-run");
+    try {
+      return await this.posHub.dryRun(restaurantId, provider, payload);
+    } catch (error) {
+      throw new HttpException(error.message || "Could not read it", HttpStatus.BAD_REQUEST);
+    }
+  }
+
+  @Get("keys/:restaurantId")
+  @UseGuards(RolesGuard)
+  @Roles("owner")
+  @ApiOperation({ summary: "Whether the house holds a till key, and since when (never the secret)" })
+  async describeKey(
+    @Param("restaurantId") restaurantId: string,
+    @CurrentUser() user: { restaurantId?: string; role?: string | null },
+  ) {
+    if (user?.role !== "owner" || user?.restaurantId !== restaurantId) {
+      throw new ForbiddenException("The owner of this house reads its till key.");
+    }
+    return this.webhookKeys.describe(restaurantId);
+  }
+
+  /**
+   * r114 onboarding-r114-g1: the owner mints the house's till key, shown
+   * once; a second call replaces it and the old key stops. Owner only
+   * (RolesGuard is exact, ADR 0164), and the house in the path must be the
+   * session's own (JwtAuthGuard's tenant match, checked again here).
+   * Pinned by pos-webhook-keys.spec.ts and route-access.expected.json.
+   */
+  @Post("keys/:restaurantId")
+  @UseGuards(RolesGuard)
+  @Roles("owner")
+  @ApiOperation({ summary: "Mint or replace the house's till signing key (shown once)" })
+  async mintKey(
+    @Param("restaurantId") restaurantId: string,
+    @CurrentUser() user: { userId?: string; restaurantId?: string; role?: string | null },
+  ) {
+    if (user?.role !== "owner") {
+      throw new ForbiddenException("The owner makes the till's key.");
+    }
+    if (!user?.restaurantId || user.restaurantId !== restaurantId) {
+      throw new ForbiddenException("This session is for another house.");
+    }
+    return this.webhookKeys.mint(restaurantId, user.userId ?? null);
   }
 
   @Post("import/:restaurantId/day")

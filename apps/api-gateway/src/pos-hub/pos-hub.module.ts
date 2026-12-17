@@ -11,6 +11,8 @@ import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
 import { TillHistoryDays } from "./history-replaced";
 import { PosDayImportService } from "./day-import";
+import { PosWebhookKeysService } from "./pos-webhook-keys.service";
+import { CryptoModule } from "../common/crypto/crypto.module";
 
 /**
  * POS Hub Module — the multiPOS foundation.
@@ -35,9 +37,11 @@ import { PosDayImportService } from "./day-import";
     // assertCanManageRestaurant for the day import (r112 invoices-r112-g1).
     // OrganizationsModule imports Database, Auth and SettingsAudit only.
     OrganizationsModule,
+    // r114 onboarding-r114-g1: the house's till key is kept encrypted.
+    CryptoModule,
   ],
   controllers: [PosHubController],
-  providers: [PosHubService, CatalogMatcherService, PosMappingReviewService, PosHistoryImportService, TillHistoryDays, PosDayImportService],
+  providers: [PosHubService, CatalogMatcherService, PosMappingReviewService, PosHistoryImportService, TillHistoryDays, PosDayImportService, PosWebhookKeysService],
   exports: [PosHubService, CatalogMatcherService, PosMappingReviewService],
 })
 export class PosHubModule {}

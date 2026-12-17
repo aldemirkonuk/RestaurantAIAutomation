@@ -72,6 +72,38 @@ export async function getPosStatus(
   return data;
 }
 
+// r114 onboarding-r114-g1: the house's own till key (owner only). The secret
+// comes back once, from the mint; the read says only whether one exists.
+export interface TillKeyState {
+  exists: boolean;
+  provider: string | null;
+  createdAt: string | null;
+  rotatedAt: string | null;
+}
+export interface MintedTillKey {
+  provider: string;
+  /** Under the gateway's /api/v1 base. */
+  path: string;
+  secret: string;
+  rotated: boolean;
+  signing: string;
+}
+
+export async function getTillKey(restaurantId: string): Promise<TillKeyState> {
+  const { data } = await apiClient.get<TillKeyState>(`/pos-hub/keys/${restaurantId}`);
+  return data;
+}
+
+export async function mintTillKey(restaurantId: string): Promise<MintedTillKey> {
+  const { data } = await apiClient.post<MintedTillKey>(`/pos-hub/keys/${restaurantId}`);
+  return data;
+}
+
+/** The webhook's full address: the gateway base this app already calls, then the path. */
+export function tillWebhookUrl(path: string): string {
+  return `${apiClient.defaults.baseURL ?? ""}${path}`;
+}
+
 // ===========================================================================
 // The mapping surface (POS lens defects 1-2).
 //
@@ -385,4 +417,43 @@ export async function keepHistoryPars(
 /** The till's past item names no good is linked to become match proposals. */
 export async function matchHistoryItems(restaurantId: string): Promise<void> {
   await apiClient.post(`/pos-hub/history/${encodeURIComponent(restaurantId)}/match`, {});
+}
+
+export interface TillDryRun {
+  checks: number;
+  lines: number;
+  linked: number;
+  unlinked: number;
+}
+
+/**
+ * Sends the sample sale to the house's dry-run address, signed here with the
+ * key still on screen (the same hex HMAC-SHA256 the till would send). The
+ * gateway reads it and writes nothing.
+ */
+export async function dryRunTill(
+  path: string,
+  secret: string,
+  provider: string,
+  restaurantId: string,
+  body: string,
+): Promise<TillDryRun> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const mac = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    enc.encode(`${provider}:${restaurantId}:dry-run.${body}`),
+  );
+  const signature = Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, "0")).join("");
+  const { data } = await apiClient.post<TillDryRun>(`${path}/dry-run`, body, {
+    headers: { "Content-Type": "application/json", "X-Pos-Hub-Signature": signature },
+  });
+  return data;
 }

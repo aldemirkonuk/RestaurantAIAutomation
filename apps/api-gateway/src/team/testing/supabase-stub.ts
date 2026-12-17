@@ -62,6 +62,9 @@ function matches(row: Row, filters: Filter[]): boolean {
         return f.value === null ? actual == null : actual === f.value;
       case "notis":
         return f.value === null ? actual != null : actual !== f.value;
+      case "notin":
+        // SQL: NULL NOT IN (...) is not true, so a null never passes.
+        return actual != null && !(f.value as any[]).includes(actual);
       case "gte":
         return actual >= f.value;
       case "lte":
@@ -212,6 +215,13 @@ class Builder implements PromiseLike<any> {
     return this;
   }
   not(column: string, operator: string, value: any) {
+    if (operator === "in") {
+      // PostgREST's list: `("a","b")` or `(a,b)`, as supabase-js sends it.
+      const inner = String(value).replace(/^\(|\)$/g, "");
+      const list = inner === "" ? [] : inner.split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
+      this.filters.push({ kind: "notin", column, value: list });
+      return this;
+    }
     if (operator !== "is")
       throw new Error(`supabase-stub: unhandled .not(${operator})`);
     this.filters.push({ kind: "notis", column, value });
