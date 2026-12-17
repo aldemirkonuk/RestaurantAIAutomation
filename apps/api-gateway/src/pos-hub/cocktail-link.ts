@@ -109,7 +109,7 @@ export async function assertCocktailBelongsToRestaurant(
  * refuses a button that would also name a shelf item or a drink recipe; and
  * `assertDishBelongsToRestaurant` refuses a dish of another house, a removed
  * one (403), and a read that failed (422). The composite FK of migration
- * 20290615113000 says "same house" too; this says it in words first.
+ * 20291219200000 says "same house" too; this says it in words first.
  */
 export function dishIdOf(mapping: Record<string, unknown>): string | null {
   const raw = mapping.dish_id ?? null;

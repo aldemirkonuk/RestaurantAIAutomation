@@ -21,7 +21,7 @@ Invariants (written before the code):
 
 ## Decision
 
-1. **`pos_item_mappings.dish_id`** (migration 20290615113000), with a composite FK `(dish_id, restaurant_id) -> dishes(id, restaurant_id)` `ON DELETE SET NULL (dish_id)`, and `pos_item_mappings_draws_one_thing` widened to `num_nonnulls(inventory_id, cocktail_id, dish_id) <= 1`.
+1. **`pos_item_mappings.dish_id`** (migration 20291219200000), with a composite FK `(dish_id, restaurant_id) -> dishes(id, restaurant_id)` `ON DELETE SET NULL (dish_id)`, and `pos_item_mappings_draws_one_thing` widened to `num_nonnulls(inventory_id, cocktail_id, dish_id) <= 1`.
 2. **The one writer** (`PosHubService.upsertItemMapping`) reads `dish_id` (`dishIdOf`: a uuid, never with an item, a recipe or `is_wine`) and refuses a dish not live in the caller's house (`assertDishBelongsToRestaurant`: 403, a failed read 422).
 3. **The draw rule**: a closed line whose mapping names a dish goes through the same `applyRecipeLine` / `sellRecipeLine` / `record_recipe_draw` as a drink, with `RecipeOwner {kind:'dish'}`. The reader checks the dish is live in the house, then reads `recipe_current_dish`; `p_cocktail_id` is NULL and the version id names the dish. No new SQL function.
 4. **The catalog matcher** treats a dish-mapped button as mapped: auto-map never overwrites it.

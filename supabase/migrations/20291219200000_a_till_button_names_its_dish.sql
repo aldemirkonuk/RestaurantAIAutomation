@@ -22,7 +22,8 @@
 --      writer and queued by the reader.
 --
 -- Version: past every migration on main and every remote ref at writing
--- (newest seen: 20290601120000).
+-- (newest seen: 20290601120000). Renamed 2026-12-17 from 20290615113000 so it
+-- sorts after main's newest (20291219110100); production applies in name order.
 
 alter table public.pos_item_mappings
   add column if not exists dish_id uuid null;

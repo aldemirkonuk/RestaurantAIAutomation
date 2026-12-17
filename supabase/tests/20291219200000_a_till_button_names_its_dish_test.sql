@@ -1,5 +1,5 @@
 -- A till button names its dish (ADR 0412; migration
--- 20290615113000_a_till_button_names_its_dish.sql).
+-- 20291219200000_a_till_button_names_its_dish.sql).
 --
 -- Run against a database built from supabase/migrations. Everything it writes
 -- is inside one transaction that is ROLLED BACK at the end. It prints one row

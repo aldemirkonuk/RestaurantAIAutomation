@@ -14,7 +14,7 @@ import { menuHits, menuIndex, menuPriceFor, type MenuLine, type MenuPrice } from
  *             payload carries no price key at all.
  *   atTill  - the till buttons mapped to the recipe: pos_item_mappings.cocktail_id
  *             for a drink (migration 20271015100000), .dish_id for a dish
- *             (20290615113000, ADR 0412), both filters (house and recipe),
+ *             (20291219200000, ADR 0412), both filters (house and recipe),
  *             keyset paged by id past the 1,000-row cap. No money. An empty
  *             list is "no till button sells it", which is now true or false
  *             for a dish exactly as for a drink (r114 inventory-2).
