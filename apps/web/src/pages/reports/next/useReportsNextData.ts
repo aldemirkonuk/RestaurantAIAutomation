@@ -37,7 +37,7 @@ import { useUserPreferences } from '@/hooks/useUserPreferences';
 import { useAuthStore } from '@/stores/authStore';
 import { failureOf, failureReason, heldBackFailure, num, type Failure } from './rp-format';
 import { CATALOGUE, defaultGraph, graphOrDefault, type ReadingRow } from './rp-catalogue';
-import { readsRegister, type HouseRole } from './rp-spec';
+import { compareMode, readsRegister, type Compare, type HouseRole } from './rp-spec';
 import { defaultIdsFor } from './rp-readable';
 import type { ComboPick } from './rp-combo';
 import { useGoalsDesk, type GoalsDesk } from './useGoalsDesk';
@@ -79,7 +79,7 @@ export interface Register<T> {
    * houses, and never over a failure: a new window that fails says so.
    */
   /** `compare`: whether the kept read was the 2N compare read (#2072); it is drawn with the compare it was read with. */
-  standIn?: { shownDays: number; readingDays: number; compare?: boolean };
+  standIn?: { shownDays: number; readingDays: number; compare?: Compare };
   /**
    * Set while this load's read is still out and the figures in `data` are a
    * whole read kept from an earlier load (r108 g8, rp-warm.ts), with when it
@@ -414,8 +414,8 @@ export function useReportsNextData(
    * itself is not changed.
    */
   alsoRead: AnalysisId | null = null,
-  /** Lay the till beside the same-length window just before it (`?compare=prior`). */
-  tillCompare = false,
+  /** Lay the till beside the window just before it, or the same weeks last year (`?compare=prior|year`). */
+  tillCompare: Compare = false,
 ): ReportsNextData {
   const { activeRestaurantId, activeRole, loading: authLoading } = useAuth();
   const rid = activeRestaurantId;
@@ -533,12 +533,12 @@ export function useReportsNextData(
 
   const warmKeyOf = (id: AnalysisId, days: number) => {
     const spec = CATALOGUE[id];
-    return JSON.stringify([id, spec.takesWindow ? days : null, spec.takesWindow && tillCompare ? 'prior' : null]);
+    return JSON.stringify([id, spec.takesWindow ? days : null, spec.takesWindow ? compareMode(tillCompare) : null]);
   };
 
   /** One cutting's read for one till window — shared by the cutting and the warm-up (perf-p6-4). */
   const readOf = useCallback(
-    (id: AnalysisId, days: number, compare: boolean = tillCompare) => {
+    (id: AnalysisId, days: number, compare: Compare = tillCompare) => {
       const warmKey = warmKeyOf(id, days);
       /** Keep the read only when it is whole: every source it reads answered (r108 g8), and
           the reader is still who, and in the house, it was asked for: a read that lands
@@ -553,7 +553,7 @@ export function useReportsNextData(
         };
       const spec = CATALOGUE[id];
       return {
-        queryKey: [ROOT, id, rid, spec.takesWindow ? days : null, spec.takesWindow && compare ? 'prior' : null],
+        queryKey: [ROOT, id, rid, spec.takesWindow ? days : null, spec.takesWindow ? compareMode(compare) : null],
         staleTime: REGISTER_FRESH_MS,
         queryFn: async () => {
           // The owner is captured when the read starts, not when it lands (#2353).
@@ -621,7 +621,7 @@ export function useReportsNextData(
    * reports-5, #2611). It is asked again when the house or the role moves, or
    * the cached read stops saying withheld.
    */
-  const heldWindow = useRef<{ rid: string; role: string | null; days: number; compare: boolean } | null>(null);
+  const heldWindow = useRef<{ rid: string; role: string | null; days: number; compare: Compare } | null>(null);
   const hw = heldWindow.current;
   const held =
     !!hw &&
@@ -674,7 +674,7 @@ export function useReportsNextData(
 
   // The last whole read of each windowed register, per house (#1670): the stand-in while a new window is read.
   // Its declaration was lost in the integ resolution of #2217 while both uses stayed (integ B33).
-  const lastWindow = useRef(new Map<AnalysisId, { rid: string; days: number; compare: boolean; data: unknown }>());
+  const lastWindow = useRef(new Map<AnalysisId, { rid: string; days: number; compare: Compare; data: unknown }>());
   const kept = useRef<
     Partial<Record<AnalysisId, { reg: Register<unknown>; from: readonly unknown[] }>>
   >({});

@@ -16,11 +16,20 @@ import type { GoalsDesk } from './useGoalsDesk';
 /** A role at the active house, as `useAuth().activeRole` names it (null aside). */
 export type HouseRole = NonNullable<AuthContextType['activeRole']>;
 
+/**
+ * What the till is laid beside (r114 g4): the window just before (`prior`) or
+ * the same weeks last year (`year`). `true` is the window before, as every
+ * caller wrote it before `year` existed; `false`/absent is no compare.
+ */
+export type Compare = boolean | 'prior' | 'year';
+export const compareMode = (c: Compare | undefined): 'prior' | 'year' | null =>
+  c === true || c === 'prior' ? 'prior' : c === 'year' ? 'year' : null;
+
 export interface ViewCtx {
   /** The till window the reader picked. Only `till` takes one. */
   days: number;
-  /** True when the reader asked to lay the window beside the same-length one just before it (`?compare=prior`). Only `till` takes it. */
-  compare?: boolean;
+  /** What the reader asked to lay the window beside (`?compare=prior|year`, see `Compare`). Only `till` takes it. */
+  compare?: Compare;
   /** Day, week or month bars for the till (`?grain=week`, r109 g3); page state, never written to the sheet. Only `till` takes it. */
   grain?: Grain;
   /**
