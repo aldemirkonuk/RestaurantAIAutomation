@@ -80,6 +80,7 @@ import { SealedChangesPart } from './ReceiptsSealedChanges';
 import { RecipeImpactNote, recipeImpactKey } from './ReceiptsRecipeImpact';
 import { ReceiptsCoverage } from './ReceiptsCoverage';
 import { PurchasesByCategoryRow } from './ReceiptsPurchasesByCategory';
+import { DepositsHeldRow } from './ReceiptsDepositsHeld';
 import { readLaneRows, writeLaneRows } from './laneMemory';
 import { ReceiptsStatementTieout } from './ReceiptsStatementTieout';
 import { DoorWorklist } from './DoorWorklist';
@@ -291,6 +292,7 @@ function VerifiedCsvLink() {
         {busy ? 'Making the file' : 'Export CSV'}
       </button>
       <PurchasesByCategoryRow allowed />
+      <DepositsHeldRow allowed />
       {error && (
         <span role="alert" data-testid="verified-csv-error" style={{ flexBasis: '100%', fontSize: 11.5, color: 'var(--ink-1, #211C16)' }}>
           {error}
