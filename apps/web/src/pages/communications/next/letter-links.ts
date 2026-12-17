@@ -60,7 +60,8 @@ function asLink(text: string): LetterPiece | null {
   let asciiHost: string | null = null;
   if (!isMail) {
     const written = text.replace(/^https?:\/\//i, '').split(/[/?#]/)[0];
-    if (/[^\x00-\x7f]/.test(written)) asciiHost = url.hostname;
+    // Any code unit past ASCII (surrogates included), without a control-range class.
+    if (/[\u0080-\uffff]/.test(written)) asciiHost = url.hostname;
   }
   return { kind: 'link', text, href: isMail ? href : url.href, asciiHost };
 }
