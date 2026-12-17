@@ -30,7 +30,7 @@ function payload(prior: Record<string, unknown> = {}) {
     prior: { from: Y_FROM, to: Y_TO, revenue: 3000, checkCount: 60, pricedCheckCount: 60, dailySeries: yearSeries, ...prior },
   };
 }
-const view = (raw: unknown, compare: 'year') => till.view(till.select(raw), { days: 30, compare, currency: 'USD' });
+const view = (raw: unknown, compare: 'year') => till.view(till.select(raw), { days: 30, compare, currency: 'EUR' });
 const WINDOW = /window before|the prior|prior window/i;
 
 describe('last year is not called the window before', () => {
