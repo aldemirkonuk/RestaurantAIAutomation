@@ -117,6 +117,7 @@ import { RemindersDue, remindersQueryOptions } from './RemindersDue';
 import { TheyAreAVendor } from './GuestIsVendor';
 import { MailPersonCard } from './MailPersonCard';
 import { ChooseBox, MailChoose, useChooseRow, useGoneKeys } from './MailChoose';
+import { PersonFiles } from './MailPersonFiles';
 
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 const QUIET = { fontSize: 11.5, color: 'var(--ink-4, #665D50)' } as const;
@@ -527,6 +528,8 @@ function PersonThreads({
   onRefiled,
   arrivedKey = null,
   mayReadHouseAddresses = false,
+  showFiles = false,
+  onShowFiles,
 }: {
   on: WaitingOn;
   withKey: string;
@@ -540,6 +543,9 @@ function PersonThreads({
   arrivedKey?: string | null;
   /** An owner or a manager: the "Who they are" block reads the house's own addresses (r113 g1). */
   mayReadHouseAddresses?: boolean;
+  /** The Files view instead of the threads (r113 g2); kept in the address as `files=1`. */
+  showFiles?: boolean;
+  onShowFiles?: (on: boolean) => void;
 }) {
   const q = useMailThreads(withKey);
   // Asked with the threads, not after them, so "Who they are" is usually there with the h2.
@@ -592,6 +598,20 @@ function PersonThreads({
           {onRefiled && mailKindOf(person) === 'guest' ? (
             <TheyAreAVendor withKey={withKey} name={person.name} houseName={null} onRefiled={onRefiled} />
           ) : null}
+          {onShowFiles && (
+            <div role="group" aria-label="Show" data-testid="person-view" className="flex flex-wrap gap-2">
+              <Chip on={!showFiles} onClick={() => onShowFiles(false)}>
+                Threads
+              </Chip>
+              <Chip on={showFiles} onClick={() => onShowFiles(true)}>
+                Files
+              </Chip>
+            </div>
+          )}
+          {showFiles ? (
+            <PersonFiles withKey={withKey} name={person.name} onOpenThread={onOpenThread} />
+          ) : (
+          <>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
             {threads.map((t) => (
               <li key={t.key} style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}>
@@ -653,6 +673,8 @@ function PersonThreads({
             <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
               The older threads could not be read ({failedReadWords(q.error)}).
             </p>
+          )}
+          </>
           )}
         </>
       )}
@@ -1238,7 +1260,7 @@ export function MailTab({
     } else if (e.key === 'Escape' && view !== 'list') {
       e.preventDefault();
       if (threadKey) back({ thread: null });
-      else back({ with: null });
+      else back({ with: null, files: null });
     }
   };
   useEffect(() => {
@@ -1364,7 +1386,7 @@ export function MailTab({
           backLabel={withKey ? 'Back to their threads' : 'Back to everyone'}
           onBack={backWithSaying}
           onBackToMail={() => go({ thread: null, with: null }, 'replace')}
-          onOpenPerson={(key) => go({ with: key, thread: null })}
+          onOpenPerson={(key) => go({ with: key, thread: null, files: null })}
           canReply={canReply}
           draftedOrderIds={draftedOrderIds}
           onOpenReply={onOpenReply}
@@ -1380,7 +1402,7 @@ export function MailTab({
         <PersonThreads
           on={on}
           withKey={withKey}
-          onBack={() => back({ with: null })}
+          onBack={() => back({ with: null, files: null })}
           arrivedKey={arrivedKey}
           onOpenThread={(key) => {
             place.remember(key);
@@ -1389,6 +1411,8 @@ export function MailTab({
           onWriteTo={canReply ? onWriteTo : undefined}
           onRefiled={canReply ? (key) => go({ with: key, thread: null }, 'replace') : undefined}
           mayReadHouseAddresses={canReply}
+          showFiles={params.get('files') === '1'}
+          onShowFiles={(on) => go({ files: on ? '1' : null }, 'replace')}
         />
       ) : (
         <>
@@ -1460,7 +1484,7 @@ export function MailTab({
             <RemindersDue
               onOpenPerson={(key) => {
                 place.remember(key);
-                go({ with: key });
+                go({ with: key, files: null });
               }}
             />
           )}
@@ -1485,7 +1509,7 @@ export function MailTab({
             reading={{ reader: senderQ.isPending, summary: summaryQ.isPending }}
             onOpenPerson={(key) => {
               place.remember(key);
-              go({ with: key });
+              go({ with: key, files: null });
             }}
             onSetup={openSetup}
             setupWords={setupLinkWords(canReply)}

@@ -28,6 +28,7 @@ import { apiClient } from '../../../services/api/client';
 import { integrationsApi } from '../../../services/api/integrations';
 import type { SenderIdentity } from './Compose/useComposeData';
 import type {
+  MailAttachment,
   IntakeRead,
   MailKindFilter,
   MailIntakeResponse,
@@ -300,6 +301,40 @@ export function useMailPerson(withKey: string | null) {
   return useQuery<MailPersonCard>({
     queryKey: ['mail-person', house, withKey ?? ''] as const,
     queryFn: async () => (await apiClient.get<MailPersonCard>('/mail/person', { params: { with: withKey ?? '' } })).data,
+    enabled: Boolean(house && withKey),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+/** One file on a person's Files list (GET /mail/person/files, r113 mail-gap g2). */
+export interface MailPersonFile extends MailAttachment {
+  at: string | null;
+  letter: { id: string; at: string | null; direction: 'inbound' | 'outbound'; threadKey: string | null };
+}
+export interface MailPersonFilesPage {
+  key: string;
+  zone: string | null;
+  files: MailPersonFile[];
+  next: string | null;
+}
+
+/**
+ * GET /mail/person/files?with=<key>[&before=<next>] (r113 mail-gap g2): 50 files a page, newest
+ * first. Read only once the Files view is open; no poll.
+ */
+export function useMailPersonFiles(withKey: string | null) {
+  const house = useHouse();
+  return useInfiniteQuery<MailPersonFilesPage>({
+    queryKey: ['mail-person-files', house, withKey ?? ''] as const,
+    initialPageParam: null as string | null,
+    queryFn: async ({ pageParam }) =>
+      (
+        await apiClient.get<MailPersonFilesPage>('/mail/person/files', {
+          params: pageParam ? { with: withKey ?? '', before: String(pageParam) } : { with: withKey ?? '' },
+        })
+      ).data,
+    getNextPageParam: (last) => last.next ?? undefined,
     enabled: Boolean(house && withKey),
     staleTime: 60_000,
     retry: false,

@@ -15,7 +15,7 @@
  * own, and Receipts applies its own rules to who sees what. Motion: none.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FilePreviewSheet, mayPreview } from './FilePreview';
 import { Link as PageLink } from 'react-router-dom';
 import { Paperclip } from 'lucide-react';
@@ -30,7 +30,7 @@ interface Link {
   filename: string;
 }
 
-export function FileRow({ f, onPreview }: { f: MailAttachment; onPreview?: () => void }) {
+export function FileRow({ f, onPreview, children }: { f: MailAttachment; onPreview?: () => void; children?: ReactNode }) {
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<Link | null>(null);
@@ -116,6 +116,7 @@ export function FileRow({ f, onPreview }: { f: MailAttachment; onPreview?: () =>
           (this link works for five minutes).
         </span>
       )}
+      {children}
     </li>
   );
 }
