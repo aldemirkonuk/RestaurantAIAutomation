@@ -108,6 +108,7 @@ import {
   type MailPeopleNoReplyAnswer,
   type MailPeopleUndoAnswer,
 } from "./mail.people-no-reply";
+import { beatWriting, writersNow, type MailWritersAnswer } from "./mail.writing";
 
 function emptyThread(key: string): MailThreadPage {
   return {
@@ -1194,11 +1195,6 @@ export class MailService {
     return writeThreadNote(this.db, houseId, userId, opts);
   }
 
-  /**
-   * "They are a vendor..." (r112 mail-gap g6): file one guest's letters in this
-   * house under a vendor whose book now holds their address. Owners and
-   * managers only (mail.refile.ts).
-   */
   /** "No reply needed" for many chosen people at once (r114 mail-gap g4). */
   markPeopleNoReply(
     houseId: string,
@@ -1218,6 +1214,34 @@ export class MailService {
     return unmarkPeopleNoReply(this.db, houseId, callerRole, body);
   }
 
+  /** "Is writing a reply" (r114 mail-gap g3): the composer's heartbeat, or its end. */
+  writingBeat(
+    houseId: string,
+    role: string | null | undefined,
+    userId: unknown,
+    key: unknown,
+    withKey: unknown,
+    stop: boolean,
+  ): Promise<{ key: string; since: string | null }> {
+    return beatWriting(this.db, houseId, role, userId, key, withKey, stop);
+  }
+
+  /** The others writing a reply on a thread now, named; null when not known. */
+  writers(
+    houseId: string,
+    role: string | null | undefined,
+    userId: unknown,
+    key: unknown,
+    withKey: unknown,
+  ): Promise<MailWritersAnswer> {
+    return writersNow(this.db, houseId, role, userId, key, withKey);
+  }
+
+  /**
+   * "They are a vendor..." (r112 mail-gap g6): file one guest's letters in this
+   * house under a vendor whose book now holds their address. Owners and
+   * managers only (mail.refile.ts).
+   */
   refileGuest(
     houseId: string,
     callerRole: string | null | undefined,

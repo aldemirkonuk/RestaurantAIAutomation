@@ -61,6 +61,7 @@ import { composerLayout, type MailAnswer, mailTabLabel } from './mail-format';
 import { revealLetter } from './Compose/newer-in-thread';
 import { tabMove } from './mail-keys';
 import { useMailSummary } from './useMailData';
+import { useWritingBeat } from './useMailWriters';
 
 // Who is writing is drawn only on the Mail list, so its code is fetched when that list shows it.
 const WhoIsWriting = lazy(() => loaders.whoIsWriting());
@@ -192,6 +193,8 @@ export default function CommunicationsNext() {
   const replies = useReplyHolds<HeldLetter, MailAnswer>(user?.userId, activeRestaurantId ?? user?.restaurantId);
   const [replyOn, setReplyOn] = useState<{ threadKey: string; personKey: string | null } | null>(null);
   const heldOnClose = useRef(false);
+  // "Is writing a reply" (r114 g3): the open reply sheet beats on its thread while typed in.
+  const writingBeat = useWritingBeat(compose && replyOn?.personKey ? replyOn : null);
   // A new letter to a vendor, opened from the vendor's person page in Mail (r107 DD-r106-8).
   const [writeTo, setWriteTo] = useState<{ providerId: string } | null>(null);
   const [templateFrom, setTemplateFrom] = useState<HeldTemplate | null>(null);
@@ -966,6 +969,7 @@ export default function CommunicationsNext() {
         }}
         // Beside the thread, on a desktop, from Mail only: a reply is written with the letter in view.
         layout={composerLayout(tab, composeFrom, answerFrom)}
+        onTyping={writingBeat}
         prefill={
           composeFrom
             ? {
