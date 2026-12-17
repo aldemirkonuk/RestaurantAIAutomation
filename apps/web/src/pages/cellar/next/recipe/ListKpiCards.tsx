@@ -35,9 +35,13 @@ export interface ListKpiProps {
   seesMoney: boolean;
   sayPct: SayPercent;
   sayMoney: SayMoney;
+  /** Owners and managers: press the left-out sentence to see the drinks behind it. Absent for staff, who see no such sentence. */
+  onLeftOut?: () => void;
+  /** The list is already narrowed to those drinks. */
+  leftOn?: boolean;
 }
 
-export default function ListKpiCards({ drinks, truncated, figures, tax, seesMoney, sayPct, sayMoney }: ListKpiProps) {
+export default function ListKpiCards({ drinks, truncated, figures, tax, seesMoney, sayPct, sayMoney, onLeftOut, leftOn = false }: ListKpiProps) {
   const sold = useListSold(true);
   const loose = useLooseLines(seesMoney);
   const say = useSayServes();
@@ -119,7 +123,8 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
         const gave = givenSaid(w.given, say, sayMoney);
         const retired = sold.status === 'read' && sold.data.retiredSold > 0 ? `${say(sold.data.retiredSold)} ${sold.data.retiredSold === 1 ? 'serve' : 'serves'} of retired drinks left out` : '';
         const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}${retired ? `; ${retired}` : ''}${gave ? `; ${gave}` : ''}.`;
-        pour = { id: 'pour', label: pourLabel, figure: sayPct(w.pct), known: true, said: over };
+        const drill = left && onLeftOut ? { text: left, onPress: onLeftOut, pressed: leftOn } : undefined;
+        pour = { id: 'pour', label: pourLabel, figure: sayPct(w.pct), known: true, said: over, drill };
         margin = {
           id: 'margin',
           label: marginLabel,
@@ -131,6 +136,7 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
         break;
       }
       case 'average': {
+        const avgLeft = leftOutSaid(w.left, say);
         const why =
           w.why === 'salesUnread'
             ? 'The till’s sales could not be read, so each priced drink counts once'
@@ -138,13 +144,14 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
               ? 'No till button names any drink, so each priced drink counts once'
               : w.why === 'nothingSold'
               ? 'Nothing sold in 30 days, so each priced drink counts once'
-              : `None of the ${say(w.servesSold)} serves sold could be weighed (${leftOutSaid(w.left, say)}), so each priced drink counts once`;
+              : `None of the ${say(w.servesSold)} serves sold could be weighed (${avgLeft}), so each priced drink counts once`;
         pour = {
           id: 'pour',
           label: 'Average across the list',
           figure: w.pct == null ? 'Not known' : sayPct(w.pct),
           known: w.pct != null,
           said: `${why}; ${w.priced} priced ${plural(w.priced, 'drink', 'drinks')}.`,
+          drill: avgLeft && onLeftOut ? { text: avgLeft, onPress: onLeftOut, pressed: leftOn } : undefined,
         };
         const gave = givenSaid(w.given, say, sayMoney);
         // Nothing sold but drinks poured for nothing: the margin is what those cost, never 0.
