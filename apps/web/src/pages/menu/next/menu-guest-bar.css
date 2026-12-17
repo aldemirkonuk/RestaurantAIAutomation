@@ -43,6 +43,19 @@
   transform-origin: 0 0;
   transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
+/* Chips cut off at an edge fade there, still: a gradient mask on the side that has more, never an animation. */
+.mdv-gbar[data-fade-right='true'] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.mdv-gbar[data-fade-left='true'] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+}
+.mdv-gbar[data-fade-left='true'][data-fade-right='true'] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
 .mdv-menu-print__section[id] { scroll-margin-top: 45px; }
 
 @media (prefers-reduced-motion: reduce) {
