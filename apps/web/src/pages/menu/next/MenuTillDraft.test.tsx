@@ -56,7 +56,8 @@ describe('MenuTillDraft', () => {
     expect(screen.getByTestId('menu-till-draft-go')).toBeDisabled();
     fireEvent.click(screen.getByTestId('menu-till-draft-go'));
     expect(tillPricesIntoDraft).toHaveBeenCalledTimes(1);
-    expect(tillPricesIntoDraft).toHaveBeenCalledWith('r1', { menuId: 'm1', lineIds: ['a', 'b'] });
+    // r114: the device's zone goes along, so a house with no zone gets a draft named on the page's clock.
+    expect(tillPricesIntoDraft).toHaveBeenCalledWith('r1', { menuId: 'm1', lineIds: ['a', 'b'], deviceZone: new Intl.DateTimeFormat().resolvedOptions().timeZone });
     await waitFor(() => expect(screen.getByTestId('plan-for').textContent).toBe('draft-1'));
     const made = screen.getByTestId('menu-till-draft-made');
     expect(made).toHaveClass('mdv-settle');
