@@ -77,12 +77,11 @@ export async function beatWriting(
   const key = threadKeyOf(rawKey);
   const withKey = threadPersonOf(rawWith);
   const user = personOf(userId);
-  const { data, error } = await db.rpc(stop ? "mail_thread_writing_stop" : "mail_thread_writing_beat", {
-    p_restaurant_id: houseId,
-    p_thread_key: key,
-    p_person_key: withKey,
-    p_user_id: user,
-  });
+  const args = { p_restaurant_id: houseId, p_thread_key: key, p_person_key: withKey, p_user_id: user };
+  // Two literal names, so check_queried_tables_exist.py can resolve each function.
+  const { data, error } = stop
+    ? await db.rpc("mail_thread_writing_stop", args)
+    : await db.rpc("mail_thread_writing_beat", args);
   if (error) throw new ServiceUnavailableException(WRITING_FAILED);
   return { key, since: !stop && typeof data === "string" ? data : null };
 }

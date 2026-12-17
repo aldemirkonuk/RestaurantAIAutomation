@@ -860,6 +860,10 @@ export class AnalyticsService {
       .filter((s) => s.needsReorder)
       .sort(E.byStockoutRisk);
 
+    // The service level as a whole percent for the basis sentence. Worked out
+    // here, apart from the cost-bearing return, since it is no cost.
+    const servicePercent = Math.round(serviceLevel * 100);
+
     return {
       params: {
         serviceLevel,
@@ -871,7 +875,7 @@ export class AnalyticsService {
       // columns unreadable: nothing said where `inventoryValue` came from.
       basis: {
         demand: `bottles/day ${windowWords(observed, "consumption line")} — ${unitsBasisSentence(unitsCoverage)}${unassessed > 0 ? `; ${unassessed} row(s) have no demand reading: their demand, cover, reorder point and stockout risk are left blank and they are never put on the reorder list` : ""}`,
-        reorderScience: `King safety stock at a ${Math.round(serviceLevel * 100)}% service level, lead time ${leadTime}d — demand-derived, unaffected by cost`,
+        reorderScience: `King safety stock at a ${servicePercent}% service level, lead time ${leadTime}d — demand-derived, unaffected by cost`,
         inventoryValue: `on-hand qty × unit cost — ${costBasisSentence(costCoverage)}`,
         costDerived:
           "Stock value, cost and the best order size are left blank for any wine with no recorded cost; the A, B and C classes are left blank for EVERY wine unless the whole cellar is priced, because they cut on each wine's share of the total",

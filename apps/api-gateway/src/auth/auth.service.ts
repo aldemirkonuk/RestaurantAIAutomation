@@ -2452,6 +2452,9 @@ export class AuthService {
    * it (see the comment there): the active access row decides when it exists;
    * with none, a `users` row naming this house is read at `users.role ||
    * "staff"`; anything else is null. Either read failing is a 503.
+   * `generateInvite` keeps its own copy of the read, word for word, because
+   * ADR-0147-INVITE-ROLE-CEILING and ADR-0162-ONE-GRANT-RULE-BOTH-DOORS pin
+   * that text inside it; change both together.
    */
   private async inviterRoleIn(
     userId: string,
@@ -2661,7 +2664,40 @@ export class AuthService {
     // retire in a follow-up, with the same fallback in `assertMembership`,
     // `resolveRestaurantRole` and `assertAccess` (v3.0-TECH-DEBT 44.1i); not
     // before, or that manager loses the house.
-    const inviterRole = await this.inviterRoleIn(userId, restaurantId);
+    const { data: inviterAccess, error: accessError } =
+      await this.databaseService.supabase
+        .from("user_restaurant_access")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("restaurant_id", restaurantId)
+        .eq("is_active", true)
+        .maybeSingle();
+    if (accessError) {
+      throw new ServiceUnavailableException(
+        "Could not read your role in this house, so no invite was made.",
+      );
+    }
+
+    let inviterRole: string | null;
+    if (inviterAccess) {
+      inviterRole = inviterAccess.role ?? null;
+    } else {
+      const { data: inviter, error: inviterError } =
+        await this.databaseService.supabase
+          .from("users")
+          .select("restaurant_id, role")
+          .eq("user_id", userId)
+          .maybeSingle();
+      if (inviterError) {
+        throw new ServiceUnavailableException(
+          "Could not read your role in this house, so no invite was made.",
+        );
+      }
+      inviterRole =
+        inviter && inviter.restaurant_id === restaurantId
+          ? inviter.role || "staff"
+          : null;
+    }
 
     const grantedRole = dto.role || "manager";
     const refusal = grantRefusal(inviterRole, grantedRole, "invite");

@@ -221,8 +221,8 @@ describe("where a recipe is sold (r112 inventory g1)", () => {
       expect(tart.atTill).toEqual({
         readable: true,
         lines: [
-          { id: expect.stringMatching(/5$/), source: "square", itemName: "BTN-TART", category: "Kitchen", saleUnit: null },
-          { id: expect.stringMatching(/6$/), source: "toast", itemName: "TART SLICE", category: "Bar", saleUnit: "serve" },
+          { id: expect.stringMatching(/5$/), source: "square", itemName: "BTN-TART", category: "Kitchen", saleUnit: null, servesPerSale: null, servesPerSaleFrom: null },
+          { id: expect.stringMatching(/6$/), source: "toast", itemName: "TART SLICE", category: "Bar", saleUnit: "serve", servesPerSale: null, servesPerSaleFrom: null },
         ],
       });
       expect(JSON.stringify(tart.atTill)).not.toMatch(/price|cost|B-SECRET|why/);

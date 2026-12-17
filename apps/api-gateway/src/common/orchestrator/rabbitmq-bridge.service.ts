@@ -1252,10 +1252,13 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
             in_reply_to: inReplyTo,
             references,
             auth: senderAuth,
+            // Who was copied (r114 mail-r113-8). Above the thread-read mark,
+            // which FIX-2026-10-08-A-FAILED-THREAD-READ-DOES-NOT-BECOME-A-GUESS
+            // pins as the last entries of this object.
+            ...(ccKept ? { cc: ccKept } : {}),
             gmail_thread_id: gmailThreadId,
             transport: transportSignals,
             ...(threadReadFailed ? { order_match: "thread_read_failed" } : {}),
-            ...(ccKept ? { cc: ccKept } : {}),
           },
           confidence_score: orderId ? 1.0 : null,
           mirrored_by_grant_id: mirroredByGrantId,

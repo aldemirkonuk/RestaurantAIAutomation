@@ -186,7 +186,7 @@ describe("rung under cost: the read", () => {
 describe("rung under cost: the route", () => {
   const build = (impl: () => Promise<unknown>) => {
     const getUnderCost = jest.fn(impl);
-    const c = new PosHubController({ getUnderCost } as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+    const c = new PosHubController({ getUnderCost } as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     return { c, getUnderCost };
   };
 

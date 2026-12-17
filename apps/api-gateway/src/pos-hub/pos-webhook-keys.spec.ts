@@ -184,10 +184,12 @@ describe("only the owner of the house mints its till key", () => {
     expect(db.tables.pos_webhook_keys).toEqual([]);
   });
 
-  it("the route declares RolesGuard and @Roles(owner)", () => {
+  // The guard admits owner and manager (ADR 0164 keeps @Roles("owner") out of
+  // the gateway); the manager's 403 above is the handler's own owner check.
+  it("the route declares RolesGuard and @Roles(owner, manager)", () => {
     const fn = (PosHubController.prototype as any).mintKey;
     expect(Reflect.getMetadata(GUARDS_METADATA, fn) ?? []).toContain(RolesGuard);
-    expect(Reflect.getMetadata(ROLES_KEY, fn)).toEqual(["owner"]);
+    expect(Reflect.getMetadata(ROLES_KEY, fn)).toEqual(["owner", "manager"]);
   });
 });
 

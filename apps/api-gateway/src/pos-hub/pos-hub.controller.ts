@@ -195,7 +195,10 @@ export class PosHubController {
 
   @Get("keys/:restaurantId")
   @UseGuards(RolesGuard)
-  @Roles("owner")
+  // Owner and manager at the guard; the handler admits the owner alone. ADR 0164
+  // keeps @Roles("owner") out of the gateway (ADR-0164-ROLES-EXACT-MANAGERS-KEPT),
+  // so an owner-only route says so in its own check, as price-index reopen does.
+  @Roles("owner", "manager")
   @ApiOperation({ summary: "Whether the house holds a till key, and since when (never the secret)" })
   async describeKey(
     @Param("restaurantId") restaurantId: string,
@@ -209,14 +212,16 @@ export class PosHubController {
 
   /**
    * r114 onboarding-r114-g1: the owner mints the house's till key, shown
-   * once; a second call replaces it and the old key stops. Owner only
-   * (RolesGuard is exact, ADR 0164), and the house in the path must be the
-   * session's own (JwtAuthGuard's tenant match, checked again here).
+   * once; a second call replaces it and the old key stops. Owner only: the
+   * guard admits owner and manager (ADR 0164 keeps @Roles("owner") out of the
+   * gateway) and the handler refuses anyone but the owner, as price-index
+   * reopen does. The house in the path must be the session's own
+   * (JwtAuthGuard's tenant match, checked again here).
    * Pinned by pos-webhook-keys.spec.ts and route-access.expected.json.
    */
   @Post("keys/:restaurantId")
   @UseGuards(RolesGuard)
-  @Roles("owner")
+  @Roles("owner", "manager")
   @ApiOperation({ summary: "Mint or replace the house's till signing key (shown once)" })
   async mintKey(
     @Param("restaurantId") restaurantId: string,

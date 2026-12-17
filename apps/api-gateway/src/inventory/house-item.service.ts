@@ -55,8 +55,10 @@ export class HouseItemService {
         identity_provenance: "house_declared",
         // Absent par is 0, no par; never the column's DEFAULT 3 (#801).
         threshold_min: dto.thresholdMin ?? 0,
-        // A par the person gave is the house's own (r113 g5); no par stamps nothing.
-        ...(dto.thresholdMin != null ? { par_stated_at: new Date().toISOString() } : {}),
+        // A par the person gave is the house's own (r113 g5); no par stamps nothing
+        // (NULL, the column's own default). A literal key, not a spread, so the
+        // capture-contract guard reads it.
+        par_stated_at: dto.thresholdMin != null ? new Date().toISOString() : null,
         is_active: true,
         // stock_live is left to its DEFAULT 0: stock arrives only as a lot.
       })

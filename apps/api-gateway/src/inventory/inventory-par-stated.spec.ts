@@ -65,6 +65,6 @@ describe("par_stated_at on a par a person wrote", () => {
     await svc.carry("house-1", { kind: "food", uom: "g", displayName: "Salt" } as any);
     const [flour, salt] = db.tables.restaurant_inventory;
     expect(typeof flour.par_stated_at).toBe("string");
-    expect(salt).not.toHaveProperty("par_stated_at");
+    expect(salt.par_stated_at).toBeNull();
   });
 });

@@ -12,7 +12,7 @@ Each row: what closing it would mean, the evidence, and the judge's note. Say wh
 - Proposed bucket: **NEEDS_FOUNDER** (NONE); judge verdict: MOVE
 - What changes if closed: Throwaway HTML sketches (130 landing concepts, 125 all-houses/people/tips, 126 jobs/packages/currency popover). Nothing in production would change.
 - Evidence: Created early Oct 2026. #590 DIRTY (12.2k additions). The landing page itself shipped later (#690, #697, #699, #700 per memory) and the per-audience /l/ pages merged, so the concepts are superseded by built pages. Sketches 125/126 were inputs to ADRs 0251-0253 (see #566). Not verified that the sketch HTML is referenced from anywhere.
-- Judge: Checked: .planning/sketches/125-* and 126-* are not on origin/main (main stops at 124). They are the only copy of the inputs to ADRs 0251-0253, and #566 carries 0251 and sits in NEEDS_FOUNDER. Closing #573/#574 would drop the evidence behind an open founder decision, so they travel with #566. #590 on its own is forgettable, but it also files OD-214 in OPEN-DECISIONS.md, which is not on main. That OD is moot now that the landing pages have shipped, so leave 214 as a gap rather than reusing it.
+- Judge: Checked: .planning/sketches/125-* and 126-* are not on origin/main (main stops at 124). They are the only copy of the inputs to ADRs 0251-0253, and #566 carries 0251 and sits in NEEDS_FOUNDER. Closing #573/#574 would drop the evidence behind an open founder decision, so they travel with #566. #590 on its own is forgettable, but it also files an open decision (its number 214) in OPEN-DECISIONS.md, which is not on main. That decision is moot now that the landing pages have shipped, so leave number 214 as a gap rather than reusing it.
 
 ## feat/letter-designs + feat/w25-order-request + feat/taste-profile — PRs #758, #674, #1920
 - Proposed bucket: **NEEDS_FOUNDER** (NONE); judge verdict: MOVE
@@ -60,7 +60,7 @@ Each row: what closing it would mean, the evidence, and the judge's note. Say wh
 - Proposed bucket: **LEGACY_FORGET** (DOCS_TEST_CI); judge verdict: CONFIRM
 - What changes if closed: Adds a throwaway HTML sketch ('A Day, read back' analytics ending) and screenshots under .planning/sketches/130; no product change.
 - Evidence: Files are only .planning/sketches/130-landing-five-ways/*; base #590 is the landing concepts PR, open, while the landing variant pages shipped separately (memory: 6 /l/ pages merged). Not verified that sketch 130 is superseded in decisions; low confidence.
-- Judge: Sketch 130 is not on main and no ADR cites it (git grep of the decisions directory). The landing pages shipped, and OD-214, which it fed, is moot. Low loss if closed.
+- Judge: Sketch 130 is not on main and no ADR cites it (git grep of the decisions directory). The landing pages shipped, and the open decision #590 filed, which it fed, is moot. Low loss if closed.
 
 ## landed-by-port (chunk3) — PRs #1183, #2218, #858, #857, #1162, #1541
 - Proposed bucket: **LEGACY_FORGET** (NONE); judge verdict: CONFIRM

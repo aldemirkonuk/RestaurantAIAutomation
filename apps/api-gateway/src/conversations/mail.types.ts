@@ -369,8 +369,12 @@ export interface MailAttachmentLink {
   expiresInSeconds: number;
 }
 
-/** One file on a person's Files list (GET /mail/person/files, r113 g2). */
-export interface MailPersonFile extends MailAttachment {
+/**
+ * One file on a person's Files list (GET /mail/person/files, r113 g2). It
+ * carries no `fate`: what Receipts did with a file (r115 mail-gap g5) is said
+ * on the letter's thread page, and this read does not fetch it.
+ */
+export interface MailPersonFile extends Omit<MailAttachment, "fate"> {
   /** When the file was stored, else its letter's time: the list's order. */
   at: string | null;
   /** The letter that carried it: its thread is one tap away. */

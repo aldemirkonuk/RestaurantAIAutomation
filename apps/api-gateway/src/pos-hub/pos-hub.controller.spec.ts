@@ -108,7 +108,7 @@ describe("PosHubController — sale-unit review routes", () => {
       expect(posHub.verifyWebhookSignature).toHaveBeenCalledWith(
         req.rawBody,
         "sig",
-        { provider: "generic_webhook", restaurantId: "rest-1" },
+        { provider: "generic_webhook", restaurantId: "rest-1", purpose: "write" },
         null,
       );
     });

@@ -3014,19 +3014,27 @@ export class PosHubService {
     // max_rows = 1000 (supabase/config.toml), so a busy house read 1000 checks
     // and a `latest` from an unordered subset. Sources are walked newest first,
     // one per step, each excluded from the next read.
-    const inWindow = (cols: string, head = false) =>
+    // Two reads with literal column lists, so check_read_columns_exist.py
+    // checks both: a head count, and the rows that name a source.
+    const counted = () =>
       client
         .from("pos_checks")
-        .select(cols, head ? { count: "exact", head: true } : undefined)
+        .select("id", { count: "exact", head: true })
+        .eq("restaurant_id", restaurantId)
+        .gte("opened_at", since30);
+    const sourceRows = () =>
+      client
+        .from("pos_checks")
+        .select("source, opened_at")
         .eq("restaurant_id", restaurantId)
         .gte("opened_at", since30);
     try {
-      const total = await inWindow("id", true);
+      const total = await counted();
       if (total.error) throw total.error;
       const sources: Array<{ source: string; providerName: string; checks: number; open: number; latest: string | null }> = [];
       const seen: string[] = [];
       for (let step = 0; step < STATUS_MAX_SOURCES; step++) {
-        let next = inWindow("source, opened_at");
+        let next = sourceRows();
         if (seen.length)
           next = next.not("source", "in", `(${seen.map((v) => JSON.stringify(v)).join(",")})`);
         const top = await next.order("opened_at", { ascending: false }).limit(1);
@@ -3036,8 +3044,8 @@ export class PosHubService {
         const source = String(row.source);
         seen.push(source);
         const [all, open] = await Promise.all([
-          inWindow("id", true).eq("source", source),
-          inWindow("id", true).eq("source", source).is("closed_at", null),
+          counted().eq("source", source),
+          counted().eq("source", source).is("closed_at", null),
         ]);
         if (all.error) throw all.error;
         if (open.error) throw open.error;
