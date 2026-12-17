@@ -20,6 +20,8 @@ import type { SayPercent } from './useHousePercent';
 import type { SayMoney } from '../useHouseMoney';
 
 const READING = 'Reading…';
+/** The margin is today's list price and cost times 30 days of serves; the till's own prices are not read (a happy hour, a discount or a price changed in the window do not show). */
+const AT_LIST = 'At today’s price and cost times the serves sold, not what the till charged.';
 export const KPI_WITHHELD = 'Withheld: the list was read only in part, so a total over it would not be the list’s.';
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -86,7 +88,7 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
         })
       : ({ kind: 'reading' } as const);
     const pourLabel = 'Pour cost, 30 days';
-    const marginLabel = 'Margin earned, 30 days';
+    const marginLabel = 'Margin at list prices, 30 days';
     let pour: Card;
     let margin: Card;
     switch (w.kind) {
@@ -119,7 +121,7 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
           figure: w.margin < 0 ? `−${sayMoney(-w.margin)}` : sayMoney(w.margin),
           known: true,
           warn: w.margin < 0,
-          said: over,
+          said: `${over} ${AT_LIST}`,
         };
         break;
       }
@@ -141,7 +143,7 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
         // Nothing sold but drinks poured for nothing: the margin is what those cost, never 0.
         margin =
           w.why === 'nothingSold' && w.given.serves > 0
-            ? { id: 'margin', label: marginLabel, figure: `−${sayMoney(w.given.cost)}`, known: true, warn: true, said: `Nothing sold in 30 days; ${gave}.` }
+            ? { id: 'margin', label: marginLabel, figure: `−${sayMoney(w.given.cost)}`, known: true, warn: true, said: `Nothing sold in 30 days; ${gave}. ${AT_LIST}` }
             : w.why === 'nothingSold' && w.given.left > 0
               ? { id: 'margin', label: marginLabel, figure: 'Not known', known: false, said: `Nothing sold in 30 days; ${gave}.` }
               : w.why === 'nothingSold'

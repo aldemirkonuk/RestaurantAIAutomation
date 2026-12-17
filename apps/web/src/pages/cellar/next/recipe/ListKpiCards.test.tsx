@@ -69,6 +69,10 @@ describe('the cards', () => {
     expect(screen.getByTestId('kpi-pour').textContent).toContain('Pour cost, 30 days');
     expect(screen.getByTestId('kpi-pour').textContent).toContain('Over 100 of 100 serves sold; 2 given, cost £2.00.');
     expect(screen.getByTestId('kpi-margin').textContent).toContain('£700.00');
+    // The margin is today's price and cost, and says so: not the till's own prices.
+    expect(screen.getByTestId('kpi-margin').textContent).toContain('Margin at list prices, 30 days');
+    expect(screen.getByTestId('kpi-margin').textContent).toContain('not what the till charged');
+    expect(screen.getByTestId('kpi-margin').textContent).not.toContain('Margin earned');
     expect(screen.getByTestId('kpi-sold').textContent).toMatch(/100.*2 given/);
     await waitFor(() => expect(screen.getByTestId('kpi-costed').textContent).toContain('3 lines waiting for a good'));
     expect(screen.getByTestId('kpi-costed').textContent).toContain('2 of 2');
