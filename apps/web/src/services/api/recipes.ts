@@ -235,6 +235,8 @@ export interface PouredGood {
   name: string;
   uom: string | null;
   withheld: PouredWithheld | null;
+  /** Poured by the glass, kept in whole sealed bottles (or kegs): every figure is in those, sealed ones gone against the ones the till opened. */
+  byTheGlass: boolean;
   dishes: number;
   waiting: number;
   since: string | null;

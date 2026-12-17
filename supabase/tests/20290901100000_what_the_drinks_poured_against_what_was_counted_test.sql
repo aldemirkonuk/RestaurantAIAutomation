@@ -53,6 +53,8 @@ select pg_temp.item(l), pg_temp.u(h), k, uom, bml, n, n, 'house_declared', 0, tr
   ('gin',      '1', 'spirit', 'ml',     null::int, 'PVC gin'),
   ('vermouth', '1', 'spirit', 'bottle', 750,       'PVC vermouth'),
   ('rum',      '1', 'spirit', 'bottle', null,      'PVC rum'),
+  ('campari',  '1', 'spirit', 'bottle', 700,       'PVC campari'),
+  ('cognac',   '1', 'spirit', 'ml',     null,      'PVC cognac'),
   ('lime',     '1', 'food',   'ml',     null,      'PVC lime'),
   ('syrup',    '1', 'food',   'ml',     null,      'PVC syrup'),
   ('soda',     '1', 'food',   'ml',     null,      'PVC soda'),
@@ -74,13 +76,14 @@ declare l text;
 begin
   perform public.save_recipe_version(pg_temp.u('1'), pg_temp.u('11'), null, 1, null, null, null, null,
     (select jsonb_agg(jsonb_build_object('role', 'stocked', 'inventoryId', pg_temp.item(x), 'label', x, 'qty', 10, 'unit', 'ml'))
-       from unnest(array['gin', 'vermouth', 'lime', 'syrup', 'soda']) x));
+       from unnest(array['gin', 'vermouth', 'campari', 'lime', 'syrup', 'soda']) x));
   perform public.save_recipe_version(pg_temp.u('1'), pg_temp.u('14'), null, 1, null, null, null, null,
     jsonb_build_array(jsonb_build_object('role', 'stocked', 'inventoryId', pg_temp.item('bitters'), 'label', 'bitters', 'qty', 5, 'unit', 'ml')));
   perform public.save_recipe_version(pg_temp.u('1'), pg_temp.u('12'), null, 1, null, null, null, null,
     jsonb_build_array(jsonb_build_object('role', 'stocked', 'inventoryId', pg_temp.item('tonic'), 'label', 'tonic', 'qty', 100, 'unit', 'ml')));
   perform public.save_recipe_version(pg_temp.u('1'), pg_temp.u('13'), null, 1, null, null, null, null,
-    jsonb_build_array(jsonb_build_object('role', 'stocked', 'inventoryId', pg_temp.item('rum'), 'label', 'rum', 'qty', 50, 'unit', 'ml')));
+    jsonb_build_array(jsonb_build_object('role', 'stocked', 'inventoryId', pg_temp.item('rum'), 'label', 'rum', 'qty', 50, 'unit', 'ml'),
+                      jsonb_build_object('role', 'stocked', 'inventoryId', pg_temp.item('cognac'), 'label', 'cognac', 'qty', 10, 'unit', 'ml')));
   perform public.save_recipe_version(pg_temp.u('2'), pg_temp.u('21'), null, 1, null, null, null, null,
     jsonb_build_array(jsonb_build_object('role', 'stocked', 'inventoryId', pg_temp.item('ginb'), 'label', 'gin', 'qty', 30, 'unit', 'ml')));
   perform public.save_dish_recipe_version(pg_temp.u('1'), pg_temp.u('31'), null, 1, null, null, null,
@@ -107,7 +110,7 @@ begin
   perform pg_temp.draw('gin', '11', 200, 'g4', '1 day');                      -- after the last count
 
   -- Every other good: two good counts, so only its own reason withholds it.
-  foreach l in array array['vermouth', 'rum', 'syrup', 'soda', 'bitters', 'ginb'] loop
+  foreach l in array array['vermouth', 'rum', 'cognac', 'syrup', 'soda', 'bitters', 'ginb'] loop
     perform pg_temp.mv(l, 1000, 'purchase', 'order', l || '-in', '25 days', 0.01);
     perform pg_temp.cnt(l, 1000, l || '-c1', '20 days');
     perform pg_temp.mv(l, -100, 'sale', 'pos', l || '-s1', '10 days');
@@ -117,6 +120,14 @@ begin
   perform pg_temp.cnt('lime', 900, 'lime-c1', '2 days');
   -- rum's bottle size is gone now, but it was poured by the glass in the window.
   perform pg_temp.draw('rum', '13', 50, 'r1', '10 days', 'pour');
+  -- cognac is kept in ml now, but was poured by the glass in the window (its unit changed).
+  perform pg_temp.draw('cognac', '13', 50, 'k1', '10 days', 'pour');
+  -- campari, the real glass path: 12 sealed bottles counted, 40 glasses of 50 ml
+  -- open 3 bottles (2000 ml; 100 ml left open), then 8 sealed are counted.
+  perform pg_temp.mv('campari', 12, 'purchase', 'order', 'campari-in', '25 days', 24);
+  perform pg_temp.cnt('campari', 12, 'campari-c1', '20 days');
+  perform public.record_glass_pour(pg_temp.item('campari'), 40, 50, null, 'pos', null, null, 'pvc-test:campari-p1', now() - interval '10 days');
+  perform pg_temp.cnt('campari', 8, 'campari-c2', '2 days');
   -- bitters: a Bitter shot line waits at the till (a resolved one and a bad id do not count).
   insert into public.pos_unresolved_lines (restaurant_id, source, item_name, raw, created_at, resolved) values
     (pg_temp.u('1'), 'test', 'Bitter shot', jsonb_build_object('cocktail_id', pg_temp.u('14')), now() - interval '5 days', false),
@@ -136,6 +147,7 @@ begin
   assert (g ->> 'booked')::int = 1210, 'booked = sold - back + waste + comp, an adjustment is not: ' || (g ->> 'booked');
   assert (g ->> 'gap')::int = 290, 'gap = counted use - booked: ' || (g ->> 'gap');
   assert (g ->> 'name') = 'PVC gin' and (g ->> 'uom') = 'ml', 'the good names itself and its unit';
+  assert (g ->> 'by_the_glass')::boolean = false, 'gin is booked by the ml, not by the glass';
   assert jsonb_array_length(g -> 'by_drink') = 1
      and (g -> 'by_drink' -> 0 ->> 'name') = 'PVC Negroni'
      and (g -> 'by_drink' -> 0 ->> 'qty')::numeric = 1020,
@@ -146,7 +158,7 @@ end $$;
 do $$
 declare g jsonb; r record;
 begin
-  for r in select * from (values ('vermouth', 'by_the_glass'), ('rum', 'by_the_glass'), ('lime', 'few_counts'),
+  for r in select * from (values ('cognac', 'by_the_glass'), ('lime', 'few_counts'),
                                  ('syrup', 'found_more'), ('soda', 'on_a_dish'), ('bitters', 'till_waiting')) v(l, why) loop
     g := pg_temp.good(pg_temp.u('1'), r.l);
     assert g ->> 'withheld' = r.why, r.l || ' is withheld as ' || r.why || ': ' || coalesce(g::text, 'absent');
@@ -162,8 +174,10 @@ do $$
 declare gs jsonb := public.drinks_poured_vs_counted(pg_temp.u('1')) -> 'goods';
 begin
   assert pg_temp.good(pg_temp.u('1'), 'tonic') is null, 'a deleted drink''s good is not listed';
-  assert jsonb_array_length(gs) = 7, 'seven goods in house A: ' || jsonb_array_length(gs);
+  assert jsonb_array_length(gs) = 9, 'nine goods in house A: ' || jsonb_array_length(gs);
   assert gs -> 0 ->> 'inventory_id' = pg_temp.item('gin')::text, 'the measured good sorts first';
+  assert (select count(*) from jsonb_array_elements(gs) x where x ->> 'withheld' is null) = 4,
+    'gin, campari, vermouth and rum are measured: ' || gs::text;
 end $$;
 
 -- T4. Cross-house: each house reads only its own goods, and another house's
@@ -180,6 +194,26 @@ begin
   values (pg_temp.u('2'), pg_temp.item('gin'), 'live', 0, 0, 'mobile_count', now() - interval '1 hour', 'pvc-test:stray');
   g := pg_temp.good(pg_temp.u('1'), 'gin');
   assert (g ->> 'counted_use')::int = 1500, 'another house''s count is not read: ' || coalesce(g::text, 'absent');
+end $$;
+
+-- T6. By the glass, in whole bottles (r115 drinks-r115-3): sealed bottles gone
+-- (12 - 8 = 4) against the bottles the book opened (3): one bottle the book
+-- never opened. No ml is converted; the unit is the good's own, bottle.
+do $$
+declare g jsonb := pg_temp.good(pg_temp.u('1'), 'campari');
+begin
+  assert g ->> 'withheld' is null, 'campari is measured: ' || coalesce(g::text, 'absent');
+  assert (g ->> 'by_the_glass')::boolean and (g ->> 'uom') = 'bottle', 'in whole bottles, said so: ' || g::text;
+  assert (g ->> 'counted_use')::int = 4, 'sealed bottles gone between the counts: ' || (g ->> 'counted_use');
+  assert (g ->> 'sold')::int = 3 and (g ->> 'booked')::int = 3, 'the book opened 3 bottles for 40 glasses: ' || g::text;
+  assert (g ->> 'gap')::int = 1, 'one bottle the book never opened: ' || (g ->> 'gap');
+  assert g -> 'by_drink' = '[]'::jsonb, 'a glass pour is no book draw';
+  g := pg_temp.good(pg_temp.u('1'), 'vermouth');
+  assert g ->> 'withheld' is null and (g ->> 'by_the_glass')::boolean and (g ->> 'gap')::int = 100,
+    'vermouth (bottle, 750 ml) is measured in bottles: ' || g::text;
+  g := pg_temp.good(pg_temp.u('1'), 'rum');
+  assert g ->> 'withheld' is null and (g ->> 'by_the_glass')::boolean,
+    'rum, poured by the glass and still kept in bottles, is measured: ' || g::text;
 end $$;
 
 -- T5. The grants: the gateway only, and invoker rights.

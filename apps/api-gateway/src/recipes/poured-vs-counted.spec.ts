@@ -15,6 +15,7 @@ const HOUSE = "8f2b6a52-7c1e-4d0b-9a8e-2b9d7c1e4a10";
 const GIN = "9c0d0000-0000-4000-8000-000000000001";
 const LIME = "9c0d0000-0000-4000-8000-000000000002";
 const RUM = "9c0d0000-0000-4000-8000-000000000003";
+const CAMPARI = "9c0d0000-0000-4000-8000-000000000004";
 const NEGRONI = "9c0d0000-0000-4000-8000-000000000011";
 
 const measured = (id: string, gap: number, extra: Record<string, unknown> = {}) => ({
@@ -58,6 +59,18 @@ describe("poured vs counted: the read", () => {
     // Unknown cost is unknown, never 0.
     expect(lime).toMatchObject({ gap: -40, unitCost: null, costBasis: "unknown", gapCost: null });
     expect(rum).toMatchObject({ withheld: "by_the_glass", gap: null, gapCost: null, unitCost: null, byDrink: [] });
+  });
+
+  it("prices a by-the-glass bottle gap per bottle, the one unit cost, never per ml", async () => {
+    const items = new Map<string, any>([[CAMPARI, { id: CAMPARI, uom: "bottle", last_purchase_price: 24 }]]);
+    const bottles = measured(CAMPARI, 1, {
+      uom: "bottle", by_the_glass: true, counted_use: 4, sold: 3, voided_back: 0, wasted: 0, comped: 0, booked: 3, by_drink: [],
+    });
+    const { service, priced } = make({ data: { goods: [bottles, measured(GIN, 290)] }, error: null }, { items, lots: new Map() });
+    const [campari, gin] = (await service.read(HOUSE)).goods;
+    expect(priced).toEqual([[CAMPARI, GIN]]);
+    expect(campari).toMatchObject({ byTheGlass: true, uom: "bottle", countedUse: 4, booked: 3, gap: 1, unitCost: 24, gapCost: 24 });
+    expect(gin.byTheGlass).toBe(false);
   });
 
   it("never asks the cost read when every good is withheld", async () => {

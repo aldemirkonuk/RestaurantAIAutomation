@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PouredGood, PouredVsCounted as Answer } from '../../../../services/api/recipes';
-import PouredVsCounted, { POURED_SIGN, POURED_UNREAD, withheldSentence } from './PouredVsCounted';
+import PouredVsCounted, { POURED_SIGN, POURED_UNREAD, byTheGlassNote, inUnit, withheldSentence } from './PouredVsCounted';
 
 const RID = '11111111-1111-4111-8111-111111111111';
 const h = vi.hoisted(() => ({ get: vi.fn() }));
@@ -17,7 +17,7 @@ vi.mock('../../../../contexts/AuthContext', () => ({ useAuth: () => ({ activeRes
 vi.mock('../useHouseMoney', () => ({ useHouseMoney: () => (n: number | null | undefined) => (n == null ? '—' : `₺${n.toFixed(2)}`) }));
 
 const good = (id: string, over: Partial<PouredGood> = {}): PouredGood => ({
-  inventoryId: id, name: `Good ${id}`, uom: 'ml', withheld: null, dishes: 0, waiting: 0,
+  inventoryId: id, name: `Good ${id}`, uom: 'ml', withheld: null, byTheGlass: false, dishes: 0, waiting: 0,
   since: '2026-11-17T10:00:00Z', until: '2026-12-05T10:00:00Z',
   countedUse: 1500, sold: 1200, voidedBack: 100, wasted: 50, comped: 60, booked: 1210, gap: 290,
   unitCost: 0.03, costBasis: 'last_purchase_price', gapCost: 8.7,
@@ -94,11 +94,35 @@ describe('PouredVsCounted', () => {
     expect(screen.queryByTestId('poured-measured')).toBeNull();
     expect(screen.getByTestId('poured-none-measured')).toBeTruthy();
     expect(screen.getByTestId('poured-held-verm').textContent).toBe(
-      'Vermouth Poured by the glass: the book holds bottles opened, not what was poured.',
+      'Vermouth Poured by the glass but not kept in whole bottles: set its unit to bottle to measure it.',
     );
     expect(screen.getByTestId('poured-held-soda').textContent).toContain('Also in 2 dishes, which the till does not draw.');
     expect(screen.getByTestId('poured-held-bit').textContent).toContain('1 till line for its drinks is waiting to be matched.');
     expect(screen.queryByText(/ml/)).toBeNull();
+  });
+
+  it('measures a by-the-glass bottle in whole bottles, says so, and tallies what it measured', async () => {
+    answer({
+      goods: [
+        good('camp', { name: 'Campari', uom: 'bottle', byTheGlass: true, countedUse: 4, booked: 3, gap: 1, gapCost: 24, byDrink: [] }),
+        good('gin'),
+        held('lime', 'few_counts', { name: 'Lime' }),
+      ],
+    }, 'UTC');
+    mount();
+    fireEvent.click(screen.getByTestId('poured-open'));
+    const camp = await screen.findByTestId('poured-row-camp');
+    expect(within(camp).getByTestId('poured-counted').textContent).toBe('4 bottles');
+    expect(within(camp).getByTestId('poured-booked').textContent).toBe('3 bottles');
+    expect(within(camp).getByTestId('poured-gap').textContent).toBe('+1 bottle');
+    expect(within(camp).getByTestId('poured-cost').textContent).toBe('+₺24.00');
+    expect(within(camp).getByTestId('poured-by-glass').textContent).toBe(byTheGlassNote('bottle'));
+    expect(byTheGlassNote('bottle')).toContain('whole bottles');
+    // A good booked by the ml carries no such note.
+    expect(within(screen.getByTestId('poured-row-gin')).queryByTestId('poured-by-glass')).toBeNull();
+    expect(screen.getByTestId('poured-tally').textContent).toBe('Measured 2 of 3 goods.');
+    expect(inUnit(2, 'keg')).toBe('2 kegs');
+    expect(inUnit(1.5, 'ml')).toBe('1.5 ml');
   });
 
   it('says a failed read in the house\'s words, never an empty list', async () => {
