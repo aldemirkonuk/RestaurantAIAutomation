@@ -35,10 +35,12 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { MailThreadHold } from './MailThreadHold';
+import { useThreadWriters, writersLine } from './useMailWriters';
 import { Stub } from '@/components/mudavym';
 import { ArrowLeft } from 'lucide-react';
 import { EM, MONO, SANS, SERIF, failedReadWords, fmtWhen, heldBecause } from './cm-format';
 import { CopyThreadLink } from './CopyThreadLink';
+import { PrintThreadAct } from './MailThreadPrint';
 import {
   addressLine,
   answerFor,
@@ -70,6 +72,7 @@ import type { MailForward } from './Compose/ForwardBits';
 import { heldLine, ReplyHoldsContext } from './held-words';
 import { LetterFiles } from './LetterFiles';
 import { LetterText } from './LetterText';
+import { FindableWords } from './FindableWords';
 import { FadeAway, MailMotionStyles, prefersReducedMotion, useArriveFocus, useEnteringKeys } from './mail-motion';
 import { QueuedPullBack } from './QueuedPullBack';
 import { SeenByLine } from './SeenByLine';
@@ -87,6 +90,29 @@ export const MAIL_THREAD_PAGE_CSS =
   '.mudavym[data-sheet-open=compress] .mail-thread { padding-right: var(--sheet-width) }';
 
 const QUIET = { fontSize: 12, color: 'var(--ink-4, #665D50)' } as const;
+
+/**
+ * "Mia is writing a reply" (r114 mail-gap g3): owners and managers only, who
+ * are the ones who reply; staff never ask. Shown at once, never animated. A
+ * read that failed says so instead of reading as "nobody".
+ */
+function ThreadWriters({ threadKey, personKey, enabled }: { threadKey: string; personKey: string | null; enabled: boolean }) {
+  const writers = useThreadWriters(threadKey, personKey, enabled);
+  if (!enabled || writers === undefined) return null;
+  if (writers === null) {
+    return (
+      <p data-testid="thread-writers-unknown" style={{ ...QUIET, margin: 0 }}>
+        Whether anyone else is writing a reply is not known just now.
+      </p>
+    );
+  }
+  if (writers.length === 0) return null;
+  return (
+    <p data-testid="thread-writers" role="status" style={{ ...QUIET, margin: 0 }}>
+      {writersLine(writers)}.
+    </p>
+  );
+}
 
 /**
  * Why a letter was held or refused. GET /mail/thread does not carry these
@@ -321,7 +347,7 @@ const FOLD_BUTTON = {
 } as const;
 
 /** One earlier letter, folded to a single 44 px row. */
-function FoldedLetter({ m, vendor, onOpen }: { m: MailMessage; vendor: string; onOpen: () => void }) {
+function FoldedLetter({ m, vendor, onOpen, onFound }: { m: MailMessage; vendor: string; onOpen: () => void; onFound: () => void }) {
   return (
     <li data-testid="mail-letter-folded" data-letter-id={m.id} style={{ listStyle: 'none' }}>
       <button type="button" aria-expanded={false} onClick={onOpen} className="flex items-baseline gap-2" style={FOLD_BUTTON}>
@@ -331,6 +357,7 @@ function FoldedLetter({ m, vendor, onOpen }: { m: MailMessage; vendor: string; o
         <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)', whiteSpace: 'nowrap' }}>{fmtWhen(letterAt(m))}</span>
         <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{foldedLine(m)}</span>
       </button>
+      <FindableWords text={m.text} onMatch={onFound} testId="folded-findable" />
     </li>
   );
 }
@@ -476,6 +503,14 @@ export function MailThread({
   if (shownOpen.current.key !== threadKey) shownOpen.current = { key: threadKey, ids: new Set() };
   const open = new Set([...openLettersOf(letters, head), ...shownOpen.current.ids]);
   open.forEach((id) => shownOpen.current.ids.add(id));
+  // Letters opened because the browser's find landed in them: no fade, and focus stays put,
+  // so the match stays under the highlight.
+  const foundOpen = useRef<{ key: string; ids: Set<string> }>({ key: threadKey, ids: new Set() });
+  if (foundOpen.current.key !== threadKey) foundOpen.current = { key: threadKey, ids: new Set() };
+  const unfoldFound = (ids: string[]) => {
+    ids.forEach((id) => foundOpen.current.ids.add(id));
+    setOpened({ key: threadKey, ids: new Set([...unfoldedIds, ...ids]) });
+  };
   const unfold = (ids: string[]) => {
     focusAfter.current = ids[0] ?? null;
     setOpened({ key: threadKey, ids: new Set([...unfoldedIds, ...ids]) });
@@ -684,6 +719,7 @@ export function MailThread({
                 </Link>
               )}
               <CopyThreadLink threadKey={threadKey} vendorKey={vendorWith} />
+              <PrintThreadAct q={q} title={heading.title} person={vendor} zone={houseZone} />
             </p>
           </header>
           {head.person && mailKindOf(head.person) !== 'vendor' && (
@@ -752,7 +788,7 @@ export function MailThread({
                   m={r.m}
                   vendor={vendor}
                   facts={bookFacts?.get(r.m.id)}
-                  unfolded={unfoldedIds.has(r.m.id) || entering.has(r.m.id)}
+                  unfolded={(unfoldedIds.has(r.m.id) && !foundOpen.current.ids.has(r.m.id)) || entering.has(r.m.id)}
                   onTakeBack={r.m.id === undoId ? () => noReply.mutate({ id: r.m.id, marked: false }) : undefined}
                   takingBack={noReply.isPending && noReply.variables?.marked === false}
                   house={house}
@@ -771,7 +807,7 @@ export function MailThread({
                   }
                 />
               ) : r.kind === 'fold' ? (
-                <FoldedLetter key={r.m.id} m={r.m} vendor={vendor} onOpen={() => unfold([r.m.id])} />
+                <FoldedLetter key={r.m.id} m={r.m} vendor={vendor} onOpen={() => unfold([r.m.id])} onFound={() => unfoldFound([r.m.id])} />
               ) : (
                 <li key={`stack-${r.ms[0]!.id}`} data-testid="mail-letter-stack" style={{ listStyle: 'none' }}>
                   <button
@@ -782,6 +818,14 @@ export function MailThread({
                   >
                     {r.ms.length} earlier letters
                   </button>
+                  {r.ms.map((x) => (
+                    <FindableWords
+                      key={x.id}
+                      text={x.text}
+                      testId="stack-findable"
+                      onMatch={() => unfoldFound(r.ms.map((y) => y.id))}
+                    />
+                  ))}
                 </li>
               );
             })}
@@ -868,6 +912,8 @@ export function MailThread({
           )}
 
           <MailThreadHold threadKey={threadKey} personKey={head?.person?.key ?? withKey} heldBy={head?.heldBy} canDecide={canReply} />
+
+          <ThreadWriters threadKey={threadKey} personKey={head?.person?.key ?? withKey} enabled={canReply && Boolean(head)} />
 
           {putOffUntil && vendorWith && head && (
             <p data-testid="thread-not-now" className="flex flex-wrap items-baseline gap-2" style={{ ...QUIET, margin: 0 }}>

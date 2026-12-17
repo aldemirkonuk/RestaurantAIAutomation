@@ -134,7 +134,7 @@ const PAGE: Record<ExportableCutting, PageRead> = {
   // The page doubles the window to compare (DD-r104-22), but an export never
   // compares, so it reads the plain-window branch of the same path.
   till: {
-    path: "`/analytics/pos-revenue/${rid}?days=${ctx.compare && compareOffered(ctx.days) ? ctx.days * 2 : ctx.days}`",
+    path: "`/analytics/pos-revenue/${rid}?days=${mode === 'prior' && compareOffered(ctx.days) ? ctx.days * 2 : ctx.days}`",
     call: (c, d) => c.getPosRevenue(RID, String(d), undefined, HOLDER),
   },
   goals: { path: "`/analytics/goals/${rid}/progress`", call: (c) => c.listGoalsWithProgress(RID, undefined, HOLDER) },
@@ -173,7 +173,11 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
     const webOneLine = web.replace(/\s+/g, " ");
     for (const [id, p] of Object.entries(PAGE)) {
       if ("path" in p) {
-        expect([id, webOneLine.includes(`path: (rid${id === "till" ? ", ctx" : ""}) => ${p.path}`)]).toEqual([id, true]);
+        // The till's path is a block (it picks the year read, the doubled prior read or the plain
+        // window by the compare mode), so its plain-window return line is what must appear; the
+        // one-liner cuttings are matched whole, `path: (rid) => ...`.
+        const needle = id === "till" ? `return ${p.path};` : `path: (rid) => ${p.path}`;
+        expect([id, webOneLine.includes(needle)]).toEqual([id, true]);
         continue;
       }
       // A composed cutting: its own path is null, and its `sources` block names

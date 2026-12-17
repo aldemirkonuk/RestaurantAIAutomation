@@ -107,6 +107,7 @@ import {
   useHouse,
   useMailSummary,
   useMailThreads,
+  useMailPerson,
 } from './useMailData';
 import { useMailSetup } from './useMailSetup';
 import { RetryRead, useReadAgain } from './MailRetry';
@@ -114,6 +115,8 @@ import { hasModifier, inOverlay, isTypingTarget, listMove } from './mail-keys';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RemindersDue, remindersQueryOptions } from './RemindersDue';
 import { TheyAreAVendor } from './GuestIsVendor';
+import { MailPersonCard } from './MailPersonCard';
+import { ChooseBox, MailChoose, useChooseRow, useGoneKeys } from './MailChoose';
 
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 const QUIET = { fontSize: 11.5, color: 'var(--ink-4, #665D50)' } as const;
@@ -380,9 +383,12 @@ function PersonRow({
 }) {
   const unsent = unsentWords(p.unsentStatus ?? null);
   const draft = useContext(ReplyHoldsContext)?.people.has(p.key) ?? false;
+  // r114 mail-gap g4: in Choose the whole row is the checkbox; it fades out after "No reply needed".
+  const choose = useChooseRow(p.key);
+  const choosing = choose?.choosing === true;
   return (
     <li
-      className={enterPlace === undefined ? undefined : 'mail-fade-in'}
+      className={choose?.leaving ? 'mail-leave' : enterPlace === undefined ? undefined : 'mail-fade-in'}
       data-entering={enterPlace === undefined ? undefined : ''}
       style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)', ...(enterPlace === undefined ? {} : enterDelay(enterPlace)) }}
     >
@@ -391,7 +397,8 @@ function PersonRow({
         data-testid="mail-person"
         data-mail-key={p.key}
         tabIndex={tabStop ? 0 : -1}
-        onClick={onOpen}
+        onClick={choosing ? choose!.toggle : onOpen}
+        {...(choosing ? { role: 'checkbox', 'aria-checked': choose!.checked } : {})}
         // The person's threads are read ahead (#1791) and the thread's code is fetched (#2094) on one look.
         onPointerEnter={() => {
           onLook();
@@ -407,6 +414,7 @@ function PersonRow({
       >
         {/* Line one holds three things: the waiting dot, the name, the time (r102 critic 4). */}
         <span className="flex items-baseline gap-2">
+          {choosing && <ChooseBox checked={choose!.checked} />}
           {p.waiting && <WaitingDot on={on} />}
           <NewChip on={p.newToYou} />
           <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
@@ -518,6 +526,7 @@ function PersonThreads({
   onWriteTo,
   onRefiled,
   arrivedKey = null,
+  mayReadHouseAddresses = false,
 }: {
   on: WaitingOn;
   withKey: string;
@@ -529,8 +538,12 @@ function PersonThreads({
   onRefiled?: (key: string) => void;
   /** The thread just marked as new: its row takes `.mail-arrive` once. */
   arrivedKey?: string | null;
+  /** An owner or a manager: the "Who they are" block reads the house's own addresses (r113 g1). */
+  mayReadHouseAddresses?: boolean;
 }) {
   const q = useMailThreads(withKey);
+  // Asked with the threads, not after them, so "Who they are" is usually there with the h2.
+  useMailPerson(withKey);
   const lookAhead = useMailLookAhead();
   const pages = q.data?.pages ?? [];
   const person = pages[0]?.person ?? null;
@@ -540,7 +553,7 @@ function PersonThreads({
   const arrive = useArriveFocus();
   return (
     <section aria-label="Threads" className="grid gap-3" style={{ fontFamily: SANS }}>
-      <button type="button" onClick={onBack} style={{ ...LINK_BUTTON, justifySelf: 'start' }}>
+      <button type="button" onClick={onBack} className="mail-act" style={{ ...LINK_BUTTON, justifySelf: 'start' }}>
         ← Everyone
       </button>
       {again.failed ? (
@@ -564,11 +577,13 @@ function PersonThreads({
             tabIndex={-1} style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere', outline: 'none' }}>
             {person.name ?? 'A vendor with no name on file'} <span style={QUIET}>{KIND_WORD[mailKindOf(person)]}</span>
           </h2>
+          <MailPersonCard withKey={withKey} kind={mailKindOf(person)} mayReadHouseAddresses={mayReadHouseAddresses} />
           {onWriteTo && mailKindOf(person) === 'vendor' && person.providerId ? (
             <button
               type="button"
               data-testid="mail-write-to"
               onClick={() => onWriteTo(person.providerId as string)}
+              className="mail-act"
               style={{ ...LINK_BUTTON, justifySelf: 'start' }}
             >
               Write to {person.name ?? 'this vendor'}
@@ -628,6 +643,7 @@ function PersonThreads({
               type="button"
               onClick={() => void q.fetchNextPage()}
               disabled={q.isFetchingNextPage}
+              className="mail-act"
               style={{ ...LINK_BUTTON, justifySelf: 'start' }}
             >
               {q.isFetchingNextPage ? 'Reading older threads…' : 'Show older threads'}
@@ -699,7 +715,10 @@ function People({
   const lookAhead = useMailLookAhead();
   const pages = q.data?.pages ?? [];
   // The gateway filters by kind; the same narrowing here keeps an older gateway, which ignores `kind`, right.
-  const people = pages.flatMap((p) => p.people).filter((p) => kind === 'all' || mailKindOf(p) === kind);
+  const gone = useGoneKeys();
+  const people = pages
+    .flatMap((p) => p.people)
+    .filter((p) => (kind === 'all' || mailKindOf(p) === kind) && !gone.has(p.key));
   const listIdentity = `${kind}|${waitingOnly ? 'w' : awaiting ? 'n' : mine ? 'm' : 'a'}|${search}`;
   const ready = Boolean(q.data) && !q.isPlaceholderData;
   const entering = useEnteringKeys(
@@ -752,7 +771,7 @@ function People({
       ) : people.length === 0 && search ? (
         <p data-testid="search-empty" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch', overflowWrap: 'anywhere' }}>
           {searchEmptyWords(search, { waitingOnly, on })}{' '}
-          <button type="button" data-testid="search-clear-empty" onClick={onClearSearch} style={LINK_BUTTON}>
+          <button type="button" data-testid="search-clear-empty" onClick={onClearSearch} className="mail-act mail-act-inline" style={LINK_BUTTON}>
             Clear the search
           </button>
         </p>
@@ -777,7 +796,7 @@ function People({
         <p data-testid="people-empty" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
           {emptyListWords(reader, summary, { waitingOnly, on, reading })}{' '}
           {!waitingOnly && (
-            <button type="button" data-testid="empty-setup" onClick={onSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} style={LINK_BUTTON}>
+            <button type="button" data-testid="empty-setup" onClick={onSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} className="mail-act mail-act-inline" style={LINK_BUTTON}>
               {setupWords}
             </button>
           )}
@@ -827,6 +846,7 @@ function People({
           type="button"
           onClick={() => void q.fetchNextPage()}
           disabled={q.isFetchingNextPage}
+          className="mail-act"
           style={{ ...LINK_BUTTON, justifySelf: 'start' }}
         >
           {q.isFetchingNextPage ? 'Reading older people…' : 'Show older people'}
@@ -911,13 +931,14 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
             data-testid="read-all-stop"
             disabled={stop.isPending}
             onClick={() => stop.mutate({ connectionIds: grants.liveIds })}
+            className="mail-act"
             style={LINK_BUTTON}
           >
             {stop.isPending ? 'Stopping…' : 'Stop reading every conversation'}
           </button>
         )}
         {canAnswer && !all && offered && !open && (
-          <button type="button" data-testid="read-all-offer" onClick={() => setOpen(true)} style={LINK_BUTTON}>
+          <button type="button" data-testid="read-all-offer" onClick={() => setOpen(true)} className="mail-act" style={LINK_BUTTON}>
             {READ_ALL_OFFER}
           </button>
         )}
@@ -930,7 +951,7 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
               type="button"
               data-testid="read-scope-open-switch"
               onClick={() => navigate('/settings?tab=features')}
-              className="max-md:min-h-[44px]"
+              className="mail-act max-md:min-h-[44px]"
               style={LINK_BUTTON}
             >
               Open the switch in Settings
@@ -968,7 +989,7 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
             >
               Review and agree
             </button>
-            <button type="button" data-testid="read-all-decline" onClick={() => setOpen(false)} style={LINK_BUTTON}>
+            <button type="button" data-testid="read-all-decline" onClick={() => setOpen(false)} className="mail-act" style={LINK_BUTTON}>
               Not now
             </button>
           </div>
@@ -1255,12 +1276,13 @@ export function MailTab({
             type="button"
             data-testid="intake-line"
             onClick={() => setSheet(true)}
+            className="mail-act"
             style={{ ...LINK_BUTTON, fontWeight: 500, textDecoration: 'underline', textUnderlineOffset: 3 }}
           >
             How mail reaches the house
           </button>
           {!setup && (
-            <button type="button" data-testid="setup-link" onClick={openSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} style={{ ...LINK_BUTTON, fontWeight: 500 }}>
+            <button type="button" data-testid="setup-link" onClick={openSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} className="mail-act" style={{ ...LINK_BUTTON, fontWeight: 500 }}>
               Mail setup
             </button>
           )}
@@ -1366,6 +1388,7 @@ export function MailTab({
           }}
           onWriteTo={canReply ? onWriteTo : undefined}
           onRefiled={canReply ? (key) => go({ with: key, thread: null }, 'replace') : undefined}
+          mayReadHouseAddresses={canReply}
         />
       ) : (
         <>
@@ -1395,7 +1418,7 @@ export function MailTab({
               }}
             />
             {typed && (
-              <button type="button" data-testid="search-clear" onClick={clearSearch} style={LINK_BUTTON}>
+              <button type="button" data-testid="search-clear" onClick={clearSearch} className="mail-act" style={LINK_BUTTON}>
                 Clear
               </button>
             )}
@@ -1429,6 +1452,8 @@ export function MailTab({
               </Chip>
             ))}
           </div>
+          {/* r114 mail-gap g4: Choose many waiting people; the bar sits under the chips. */}
+          <MailChoose enabled={canReply && waitingOnly}>
           <ReadScope canAnswer={canReply} inboxSwitchedOff={mailboxDoor.state === 'switched_off'} storedKinds={storedKinds} />
           {/* r112 g3: the caller's own due reminders top the "No answer yet" view. */}
           {awaiting && !search && (
@@ -1468,6 +1493,7 @@ export function MailTab({
             onStoredKinds={setStoredKinds}
           />
           </div>
+          </MailChoose>
           {whoIsWriting && (
             // r109 mail-6: the strip's place is kept from the first frame on a wide page, so it
             // arriving (and its code's hold) moves nothing below the Mail column. No motion.

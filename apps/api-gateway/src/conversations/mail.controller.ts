@@ -25,6 +25,11 @@ import { isDecider, MailHoldersService } from "./mail-holders.service";
 import { MailThreadDraftService, type MailThreadDraft } from "./mail.thread-draft";
 import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import type { RefileResult } from "./mail.refile";
+import type { MailWritersAnswer } from "./mail.writing";
+import type {
+  MailPeopleNoReplyAnswer,
+  MailPeopleUndoAnswer,
+} from "./mail.people-no-reply";
 import type {
   MailAttachmentLink,
   MailPersonFiles,
@@ -32,6 +37,7 @@ import type {
   MailNotNowAnswer,
   MailReminder,
   MailPeoplePage,
+  MailPersonCard,
   MailSeenAnswer,
   MailSummary,
   MailThreadNote,
@@ -226,6 +232,25 @@ export class MailController {
       .then((page) => (this.holders ? this.holders.onThreads(houseId, user?.userId, page) : page));
   }
 
+  @Get("person")
+  @ApiOperation({
+    summary:
+      "Who one person is (r113 mail-gap g1): the addresses they write from and to, and for a vendor the book contacts and open orders",
+  })
+  @ApiQuery({
+    name: "with",
+    required: true,
+    description:
+      "vendor:<provider uuid>, or team:/guest:<address> (owner or manager only). Any person this caller may not read, or this house has no mail with, is 404 in the same words.",
+  })
+  person(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("with") withKey?: string,
+  ): Promise<MailPersonCard> {
+    return this.mail.personCard(houseOf(user), role, withKey);
+  }
+
   @Get("thread")
   @ApiOperation({ summary: "One thread, 50 letters a page, oldest to newest" })
   @ApiQuery({ name: "key", required: true })
@@ -256,6 +281,44 @@ export class MailController {
         userId: user?.userId ?? null,
       })
       .then((page) => (this.holders ? this.holders.onThread(houseId, user?.userId, page) : page));
+  }
+
+  // "Mia is writing a reply" (r114 mail-gap g3). A warning, never a lock.
+  @Post("thread/writing")
+  @HttpCode(200)
+  @ApiOperation({ summary: "The reply composer is open on this thread: beat every 20 s (owner or manager)" })
+  writingBeat(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Body() body?: { key?: unknown; with?: unknown },
+  ) {
+    return this.mail.writingBeat(houseOf(user), role, user?.userId, body?.key, body?.with, false);
+  }
+
+  @Delete("thread/writing")
+  @ApiOperation({ summary: "The reply composer on this thread closed or sent" })
+  @ApiQuery({ name: "key", required: true })
+  @ApiQuery({ name: "with", required: true, description: "The thread's person, as GET /mail/thread takes it" })
+  writingStop(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("key") key?: string,
+    @Query("with") withKey?: string,
+  ) {
+    return this.mail.writingBeat(houseOf(user), role, user?.userId, key, withKey, true);
+  }
+
+  @Get("thread/writing")
+  @ApiOperation({ summary: "Who else is writing a reply on this thread now (a beat under 45 s old)" })
+  @ApiQuery({ name: "key", required: true })
+  @ApiQuery({ name: "with", required: true, description: "The thread's person, as GET /mail/thread takes it" })
+  writers(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("key") key?: string,
+    @Query("with") withKey?: string,
+  ): Promise<MailWritersAnswer> {
+    return this.mail.writers(houseOf(user), role, user?.userId, key, withKey);
   }
 
   @Post("thread/hold")
@@ -359,6 +422,31 @@ export class MailController {
     @Body() body?: { address?: unknown; providerId?: unknown },
   ): Promise<RefileResult> {
     return this.mail.refileGuest(houseOf(user), role, body ?? {});
+  }
+
+  // Clear many waiting people at once (r114 mail-gap g4).
+  @Post("people/no-reply-needed")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Say up to 50 chosen people need no reply: every waiting thread of each stops waiting; answers the letter ids marked, for Undo",
+  })
+  markPeopleNoReply(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Body() body?: { keys?: unknown },
+  ): Promise<MailPeopleNoReplyAnswer> {
+    return this.mail.markPeopleNoReply(houseOf(user), role, user?.userId, body ?? {});
+  }
+
+  @Delete("people/no-reply-needed")
+  @ApiOperation({ summary: "Undo: take back the \"needs no reply\" marks named by id (this house's only)" })
+  unmarkPeopleNoReply(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Body() body?: { ids?: unknown },
+  ): Promise<MailPeopleUndoAnswer> {
+    return this.mail.unmarkPeopleNoReply(houseOf(user), role, body ?? {});
   }
 
   @Post("thread/seen")

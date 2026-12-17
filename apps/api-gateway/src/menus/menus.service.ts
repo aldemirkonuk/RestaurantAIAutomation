@@ -34,8 +34,10 @@ import { MenuReadWarning, WineExtractItem } from "./wine-extract-item.interface"
 import { itemNeedsPencil } from "./pencil-rule";
 import { flagReasonOf, isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
 import { setLineSoldOut, type SoldOutReply } from "./menu-sold-out";
+import { readProgressOf, readProgressWriter } from "./menu-read-progress";
 import { compareTillPrices, readTill, TILL_CACHE_MS, tillPrices, type TillPrices, type TillReads } from "./till-price-check";
 import { tillPricesIntoDraft, type TillDraftReply } from "./till-price-draft";
+import { COVER_WINDOW_DAYS, readTillCoverage, tillCoverage, type TillCoverage } from "./till-coverage";
 import { keepPrintedOptions, moneyOfMark, type PrintedOption } from "./parsers/printed-options";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
@@ -1381,11 +1383,15 @@ export class MenusService {
     pageText?: string,
   ): Promise<void> {
     const sb = this.dbService.supabase;
+    // r113 menu-g6: pages done of a split read, stored as each chunk ends (menu-read-progress.ts).
+    const progress = readProgressWriter(sb, menuId, restaurantId, this.logger);
     try {
       const { items, warnings } =
         pageText != null
           ? await this.scanParser.parseTextWithWarnings(pageText, restaurantId)
-          : await this.scanParser.parseWithWarnings(file, restaurantId);
+          : await this.scanParser.parseWithWarnings(file, restaurantId, progress.say);
+      // The last page's write lands before the read's end is written, so it never trails the end.
+      await progress.settled();
       if (items.length === 0) {
         const ended = await this.endRead(menuId, { read_state: "failed", read_failure: EMPTY_SCAN_FAILED, read_warnings: warnings });
         if (ended === "ended") await this.tellReadEnded(menuId, restaurantId, { state: "failed" });
@@ -1574,11 +1580,13 @@ export class MenusService {
     failure: string | null;
     warnings: MenuReadWarning[];
     reply: MenuImportReply | null;
+    /** r113 menu-g6: pages done of a split read while it goes on; null when the count is not known or the read ended. */
+    progress: { pagesDone: number; pagesTotal: number } | null;
   }> {
     await this.sweepStaleReads(restaurantId);
     const { data, error } = await this.dbService.supabase
       .from("restaurant_menus")
-      .select("id, read_state, read_failure, read_warnings, read_reply")
+      .select("id, read_state, read_failure, read_warnings, read_reply, read_progress")
       .eq("id", menuId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
@@ -1591,6 +1599,7 @@ export class MenusService {
       failure: row.read_failure ?? null,
       warnings: Array.isArray(row.read_warnings) ? row.read_warnings.filter((w: unknown) => w && typeof w === "object") : [],
       reply: row.read_reply && typeof row.read_reply === "object" ? (row.read_reply as MenuImportReply) : null,
+      progress: row.read_state === "reading" ? readProgressOf(row.read_progress) : null,
     };
   }
 
@@ -1929,6 +1938,76 @@ export class MenusService {
       // r113 menu-r113-7: "since 19 Nov" is said on the house's clock, so the zone comes with the reply.
       ...houseZoneOf((data as { timezone?: unknown } | null)?.timezone, null),
       ...(await tillPrices(this.dbService.supabase, { house: restaurantId, lines: menu.items as never, currency: (data as { currency?: unknown } | null)?.currency }, now, read)),
+    };
+  }
+
+  /** r113 menu-g1: the 28-day till read for tillCoverage, per house, for 10 minutes (the till price's rule). */
+  private readonly coverageCache = new Map<string, { at: number; value: TillReads }>();
+
+  /**
+   * r113 menu-g1: what the till sells that no current line has, and the current
+   * lines it has not rung (till-coverage.ts). Read-only; owner or manager.
+   * The menu, its made-current moment and the house's zone are read fresh.
+   */
+  async tillCoverage(
+    restaurantId: string,
+    now: Date = new Date(),
+  ): Promise<TillCoverage & { menuId: string | null; timezone: string | null; timezoneReason: string | null; reason: string | null }> {
+    const menu = await this.getMenu(restaurantId, { rawLine: false });
+    const zone = await this.houseZone(restaurantId);
+    const since = new Date(now.getTime() - COVER_WINDOW_DAYS * 86_400_000).toISOString();
+    if (!menu.menuId) {
+      return {
+        menuId: null,
+        ...zone,
+        reason: "There is no current menu to set beside the till.",
+        since,
+        checksRead: 0,
+        said: null,
+        tillOnly: [],
+        tillOnlyMore: 0,
+        notCompared: [],
+        notComparedMore: 0,
+        notRung: null,
+        judgedKinds: [],
+        unjudgedKinds: [],
+        notRungWhy: null,
+        judgedLines: 0,
+        unknownAge: 0,
+      };
+    }
+    const { data, error } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("made_current_at, created_at")
+      .eq("id", menu.menuId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (error) throw new InternalServerErrorException(`When the menu became current could not be read just now. Try again (${error.message}).`);
+    const hit = this.coverageCache.get(restaurantId);
+    let read: TillReads;
+    if (hit && now.getTime() - hit.at < TILL_CACHE_MS) read = hit.value;
+    else {
+      read = await readTillCoverage(this.dbService.supabase, restaurantId, now);
+      this.coverageCache.set(restaurantId, { at: now.getTime(), value: read });
+    }
+    // made_current_at was never backfilled (migration 20260922230700), so a menu that was
+    // current before ADR 0193 has none: its own created_at is when it began.
+    const row = data as { made_current_at?: unknown; created_at?: unknown } | null;
+    const madeCurrentAt = row?.made_current_at ?? row?.created_at;
+    return {
+      menuId: menu.menuId,
+      ...zone,
+      reason: null,
+      ...tillCoverage({
+        house: restaurantId,
+        lines: menu.items as never,
+        checks: read.checks,
+        mappings: read.mappings,
+        capped: read.capped,
+        since: read.since,
+        now,
+        madeCurrentAt: typeof madeCurrentAt === "string" ? madeCurrentAt : null,
+      }),
     };
   }
 

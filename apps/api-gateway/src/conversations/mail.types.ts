@@ -122,6 +122,50 @@ export interface MailPersonRef {
   name: string | null;
 }
 
+/** One address on a person page's "Who they are" block (r113 mail-gap g1). */
+export interface MailPersonAddress {
+  /** Lower-cased. */
+  address: string;
+  /** Letters, counted in SQL over every letter (no 1000-row cap). */
+  letters: number;
+  /** The newest of those letters. */
+  lastAt: string | null;
+}
+
+/** A contact in the vendor book, as /vendors shows it. */
+export interface MailPersonContact {
+  name: string;
+  email: string | null;
+  phone: string | null;
+  role: string | null;
+  primary: boolean;
+}
+
+/** The answer to GET /mail/person (r113 mail-gap g1). */
+export interface MailPersonCard {
+  /** The person key asked about, normalised. */
+  key: string;
+  /** The house's zone for the dates; null when it has none (dates then say so). */
+  zone: string | null;
+  /** The addresses their letters came from, most letters first, at most 10. */
+  writesFrom: MailPersonAddress[];
+  /** Their letters stored before sender addresses were kept: counted, never dropped. */
+  lettersWithNoAddress: number;
+  /**
+   * The house's own addresses their letters went to, at most 10. Null for a
+   * caller who is not an owner or a manager: the connected mailboxes are
+   * owners' and managers' own addresses (as a letter's Details withholds them).
+   */
+  writesTo: MailPersonAddress[] | null;
+  /** A vendor only: the book's contacts and the orders still open with them. */
+  vendor: {
+    providerId: string;
+    contacts: MailPersonContact[];
+    /** Orders with this vendor that are not closed (ORDER_CLOSED_STATUSES), counted in SQL. */
+    openOrders: number;
+  } | null;
+}
+
 export interface MailThreadRow {
   /** Who of the house has this thread (r111 mail-gap g2). */
   heldBy?: MailHeldBy | null;
@@ -198,6 +242,14 @@ export interface MailMessage {
   fromAddress: string | null;
   /** To and Cc; empty on a letter stored before they were kept. */
   toAddresses: string[];
+  /**
+   * r114 mail-r113-8: who was copied, kept apart from To. Null when it is not
+   * known (a letter stored before Mail kept it, mail that came by the address
+   * webhook) and for a caller whose house letters are withheld (staff), who
+   * reads the house's addresses only as To and Cc together. Empty when the
+   * letter copied nobody. `toAddresses` still holds To and Cc together.
+   */
+  ccAddresses: string[] | null;
   /**
    * Mail a machine wrote — an auto-reply or a bounce. Shown on the thread,
    * never counted as a letter, never the reason anyone is waiting (M-5).
@@ -276,6 +328,35 @@ export interface MailAttachment {
   sizeBytes: number | null;
   /** When the file itself was removed under the retention rule; its name stays. */
   removedAt: string | null;
+  /**
+   * What Receipts did with a file that arrived (r115 mail-gap g5), as the
+   * intake sweep stored it. Null on a file the house sent or forwarded, whose
+   * row waits for nobody, and when no outcome is stored.
+   */
+  fate: MailFileFate | null;
+}
+
+/** `conversation_attachments.ingest_state`, migration 20270729100800. */
+export const MAIL_FILE_STATES = [
+  "pending",
+  "ingested",
+  "duplicate",
+  "failed",
+  "not_a_document",
+  "backlog",
+] as const;
+
+export interface MailFileFate {
+  state: (typeof MAIL_FILE_STATES)[number];
+  /**
+   * The paper in Receipts it became, or the one already on file that holds
+   * it. Null when there is none, or when it is not this house's.
+   */
+  documentId: string | null;
+  /** False when that paper could not be read just now: no id, and not "none". */
+  documentRead: boolean;
+  /** Why it was not filed, in the intake's words; only when `state` is failed. */
+  reason: string | null;
 }
 
 /** The answer to GET /mail/attachments/:id/link: a short-lived address. */
@@ -288,8 +369,12 @@ export interface MailAttachmentLink {
   expiresInSeconds: number;
 }
 
-/** One file on a person's Files list (GET /mail/person/files, r113 g2). */
-export interface MailPersonFile extends MailAttachment {
+/**
+ * One file on a person's Files list (GET /mail/person/files, r113 g2). It
+ * carries no `fate`: what Receipts did with a file (r115 mail-gap g5) is said
+ * on the letter's thread page, and this read does not fetch it.
+ */
+export interface MailPersonFile extends Omit<MailAttachment, "fate"> {
   /** When the file was stored, else its letter's time: the list's order. */
   at: string | null;
   /** The letter that carried it: its thread is one tap away. */

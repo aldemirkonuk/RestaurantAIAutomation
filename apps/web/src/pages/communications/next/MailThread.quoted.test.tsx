@@ -81,7 +81,10 @@ describe('a reply folds the earlier letters it quotes', () => {
     const letters = await screen.findAllByTestId('mail-letter');
     const reply = letters.find((li) => li.textContent?.includes('Yes, 40 cases on Tuesday.'))!;
     expect(reply).toBeTruthy();
-    expect(reply.textContent).not.toContain('Can you do 40 cases?');
+    // Words held for the browser's find (hidden=until-found) are not drawn words.
+    const drawn = reply.cloneNode(true) as HTMLElement;
+    drawn.querySelectorAll('[hidden]').forEach((e) => e.remove());
+    expect(drawn.textContent).not.toContain('Can you do 40 cases?');
     expect(within(reply).queryByTestId('letter-quoted')).toBeNull();
 
     const toggle = within(reply).getByRole('button', { name: 'Show the earlier letters it quotes (3 lines)' });

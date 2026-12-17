@@ -1,0 +1,42 @@
+{
+ "what": "Lift over the crowd favourite when each person's scores are scrambled across the four coffees. Questions are left as answered. A method that invents nothing gives about zero.",
+ "people": 3744,
+ "n_perm": 100,
+ "cases": {
+  "pop+stated@0": {
+   "null_mean": -0.001057692307692305,
+   "null_sd": 0.006007402083626839,
+   "null_q975": 0.010149572649572725,
+   "null_max": 0.011217948717948678,
+   "n_perm": 100
+  },
+  "pop+habits@0": {
+   "null_mean": -0.0009642094017093983,
+   "null_sd": 0.005900531118719623,
+   "null_q975": 0.010443376068376075,
+   "null_max": 0.01602564102564108,
+   "n_perm": 100
+  },
+  "pop+demo@0": {
+   "null_mean": -0.0007932692307692313,
+   "null_sd": 0.005544880086159204,
+   "null_q975": 0.011258012820512878,
+   "null_max": 0.014155982905982856,
+   "n_perm": 100
+  },
+  "pop+stated+habits+demo@0": {
+   "null_mean": -0.0019604700854700865,
+   "null_sd": 0.005856072202081882,
+   "null_q975": 0.009107905982906053,
+   "null_max": 0.017094017094017144,
+   "n_perm": 100
+  },
+  "cf+stated@2": {
+   "null_mean": -0.0014236111111111138,
+   "null_sd": 0.005870554062023839,
+   "null_q975": 0.009628739316239277,
+   "null_max": 0.010683760683760646,
+   "n_perm": 100
+  }
+ }
+}

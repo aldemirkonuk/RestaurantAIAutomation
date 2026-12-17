@@ -12,11 +12,13 @@ No menu entry uses `linear` or `ease-in-out`.
 | id | token | curve · ms | job | reduced motion |
 |---|---|---|---|---|
 | `mdv-row-ink` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | a line that arrived after the list was shown (`.mdv-row[data-new='true']`) fades 0 to 1, opacity only. The MenuChanges list (feat/r111-menu-changed-web) reuses it with `data-new` and has no CSS of its own. | none |
+| `mdv-till-cover` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | r113 menu-g1: the list of "What the till says about this menu" (`MenuTillCoverage.tsx`) arrives opacity only through `.mdv-row[data-new='true']` (no CSS of its own). The fold itself opens at once: no height moves and it has no exit. | none |
 | `mdv-row-dim` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | a line with a discard pending (`.mdv-row[data-state='pending']`) dims to 0.5 and takes no taps, and a line sold out today (`.mdv-row[data-sold-out='true']`, from r112 menu-g1) dims to 0.55 and stays usable. Both dim through `.mdv-row`'s own 160ms opacity transition, not a transition of their own. A discarded line leaves at once. | none |
 | `mdv-settle` | `settle` | `cubic-bezier(0.16, 1, 0.3, 1)` · 320ms | the sentence that says what choosing a menu did (`.mdv-settle`) rises 6 px and fades in. | none |
 | `mdv-rsrc-ink` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the review's source fold content (`.mdv-rsrc__fold-in`) and the "more look good" list (`.mdv-rink`) arrive opacity only. The fold itself opens at once: detents do not animate, no height or grid row moves. | none |
 | `mdv-rsrc-chev` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the fold's chevron (`.mdv-rsrc__chev`) turns; at 900 px and wider it does not turn at all. | none |
 | `mdv-rchev` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the "more look good" chevron (`.mdv-rchev`) turns a quarter. | none |
+| `mdv-drop-pages` | `settle` | `cubic-bezier(0.16, 1, 0.3, 1)` · 240ms | a long file's background read (r113 menu-g6): once the server says its page count, the drop zone's kept stage says "Read pages 1-12 of 40" over a 3 px track (`.mdv-drop__bar--pages`, in `components/mudavym/drop-zone.css`, registered there too) whose fill steps by `transform: scaleX(done/total)`, transform only. The kept stage's three dots are not drawn once a number exists; while the count is unknown there is no bar and the dots stay. | none |
 
 ## Deliberate non-motions
 

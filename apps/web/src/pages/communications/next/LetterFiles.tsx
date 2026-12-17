@@ -9,14 +9,19 @@
  * a browser's pop-up blocker allows it; it is pointed at the file once the
  * gateway answers, or closed if it does not. When the browser blocks it
  * anyway, the address is shown as a link to click.
+ *
+ * A file that arrived also says where it went (r115 mail-gap g5): the outcome
+ * Receipts stored, and the paper to open. Filing stays an act of Receipts'
+ * own, and Receipts applies its own rules to who sees what. Motion: none.
  */
 
 import { useState } from 'react';
 import { FilePreviewSheet, mayPreview } from './FilePreview';
+import { Link as PageLink } from 'react-router-dom';
 import { Paperclip } from 'lucide-react';
 import { apiClient } from '../../../services/api/client';
 import { fmtWhen } from './cm-format';
-import { fileKindWords, fileOpenFailWords, fileSizeWords, type MailAttachment } from './mail-format';
+import { fileFateWords, fileKindWords, fileOpenFailWords, fileSizeWords, type MailAttachment } from './mail-format';
 
 const QUIET = { fontSize: 11, color: 'var(--ink-4, #665D50)' } as const;
 
@@ -30,6 +35,8 @@ export function FileRow({ f, onPreview }: { f: MailAttachment; onPreview?: () =>
   const [failed, setFailed] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<Link | null>(null);
   const facts = [fileKindWords(f.mimeType), fileSizeWords(f.sizeBytes)].filter(Boolean).join(', ');
+
+  const fate = fileFateWords(f.fate);
 
   const open = async () => {
     if (onPreview) {
@@ -79,6 +86,22 @@ export function FileRow({ f, onPreview }: { f: MailAttachment; onPreview?: () =>
           </button>
         )}
       </span>
+      {fate && (
+        <span data-testid="letter-file-fate" className="flex flex-wrap items-center gap-x-2" style={{ ...QUIET, overflowWrap: 'anywhere' }}>
+          <span>{fate.words}</span>
+          {fate.paper && (
+            <PageLink
+              to={`/receipts?doc=${encodeURIComponent(fate.paper)}`}
+              data-testid="letter-file-paper"
+              aria-label={`Open the paper of ${f.filename} in Receipts`}
+              className="inline-flex min-h-[24px] items-center max-md:min-h-[44px]"
+              style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+            >
+              Open the paper
+            </PageLink>
+          )}
+        </span>
+      )}
       {failed && (
         <span role="alert" data-testid="letter-file-failed" style={{ fontSize: 11.5, color: 'var(--alarm-deep, #8C3322)' }}>
           {failed}

@@ -133,7 +133,9 @@ describe('rows that entered stop being marked as entering', () => {
 describe('the quiet motion rules', () => {
   it('every motion is opacity or colour only, and reduced motion turns each off', () => {
     expect(MAIL_MOTION_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*\.mail-fade-in[\s\S]*\.mail-fade-out[\s\S]*\.mail-arrive[\s\S]*animation: none/);
-    expect(MAIL_MOTION_CSS).not.toMatch(/translate|scale|width|height|margin|infinite/);
+    // The .mail-act rules size a hit area (r113 g7); they are not motion.
+    const motionRules = MAIL_MOTION_CSS.split('\n').filter((l) => !l.includes('.mail-act')).join('\n');
+    expect(motionRules).not.toMatch(/translate|scale|width|height|margin|infinite/);
     expect(MAIL_MOTION_CSS).toMatch(/mail-arrive \{ animation: mail-fade-in 320ms[^;]*mail-ink-step 160ms/);
   });
 

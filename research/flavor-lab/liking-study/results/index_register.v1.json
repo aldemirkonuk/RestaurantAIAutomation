@@ -1,0 +1,2819 @@
+{
+ "what": "Index register for the liking study. Generated; do not edit.",
+ "counts": {
+  "indexes": 22,
+  "literature_entries_on_file": 192,
+  "claims_rechecked_by_adversary": 43,
+  "recheck_outcomes": {
+   "confirmed": 29,
+   "corrected": 7,
+   "refuted": 1,
+   "unverifiable": 6
+  },
+  "studies_cited_here": 94,
+  "cited_and_rechecked": 37
+ },
+ "labels": {
+  "coffee4": "Coffee: 4 very different styles",
+  "coffee27": "Coffee: 27 brews of one coffee",
+  "wine": "Red wine: 2 Bordeaux, 2 Rioja",
+  "beer": "Beer: 6",
+  "spirits": "Spirits: 4",
+  "rtd": "Canned lemon cocktail: 5",
+  "cocktail": "Fruit-juice blends: 16",
+  "multicat:IceTea": "Iced tea: 4",
+  "multicat:Chocolate": "Chocolate: 4",
+  "chocolate": "Chocolate: 6",
+  "multicat:Crisp": "Crisps: 4",
+  "multicat:Guacamole": "Guacamole: 4",
+  "carrot": "Carrots: 12",
+  "apple": "Apples: 12",
+  "bread": "Bread: 6",
+  "multicat:16 products": "16 products across 4 categories",
+  "multicat:categories": "4 categories (average per category)",
+  "cuisine": "40 national cuisines"
+ },
+ "measured_weights": {
+  "A list where guests split: coffee, 4 styles (tasted blind)": {
+   "score_all_indexes": 0.7002373114904693,
+   "shares_of_everything_above_a_coin_flip": {
+    "crowd favourite": 0.2926558856137936,
+    "stated": 0.31560066776261286,
+    "habits": 0.09674274572772099,
+    "demo": 0.040059384995731064,
+    "own tastings": 0.25494131590014146
+   }
+  },
+  "A typical list of similar items: median of 14 tasted sets (shares set from the median lift of zero, not measured as a split)": {
+   "score_all_indexes": 0.6242268128933544,
+   "shares_of_everything_above_a_coin_flip": {
+    "crowd favourite": 1.0,
+    "everything personal": 0.0
+   }
+  },
+  "A wide menu: 40 cuisines (recalled liking, not tasted)": {
+   "score_all_indexes": 0.7416104699203028,
+   "shares_of_everything_above_a_coin_flip": {
+    "crowd favourite": 0.8358982845165204,
+    "demo": 0.006674389100336427,
+    "involvement": 0.038887969551547316,
+    "own tastings": 0.11853935683159582
+   }
+  }
+ },
+ "credit_split": {
+  "coffee4": {
+   "people": 3744,
+   "items": 4,
+   "tastings_used": 2,
+   "crowd_favourite_score": 0.5586006277271683,
+   "all_indexes_score": 0.7002373114904693,
+   "total_lift": {
+    "value": 0.14163668376330096,
+    "range": [
+     0.1288982124625715,
+     0.1550158936636061
+    ]
+   },
+   "credit": {
+    "stated": {
+     "lift_credit": 0.06319502921738243,
+     "range": [
+      0.056128766892685984,
+      0.07058956853162361
+     ],
+     "share_of_total_lift": 0.4461769898749684,
+     "lift_alone": 0.12107479139554467,
+     "lift_when_added_last": 0.027022889076016243,
+     "added_last_range": [
+      0.020945785574282096,
+      0.03340559027732469
+     ]
+    },
+    "habits": {
+     "lift_credit": 0.019371507310724935,
+     "range": [
+      0.014537747955753447,
+      0.02443359226521765
+     ],
+     "share_of_total_lift": 0.13676899794616784,
+     "lift_alone": 0.05816428079307967,
+     "lift_when_added_last": 0.0007808313557375879,
+     "added_last_range": [
+      -0.003270791237497328,
+      0.004714372375587105
+     ]
+    },
+    "demo": {
+     "lift_credit": 0.008021383551506833,
+     "range": [
+      0.00421449034882198,
+      0.011901439914752267
+     ],
+     "share_of_total_lift": 0.056633517097250965,
+     "lift_alone": 0.02768123708183423,
+     "lift_when_added_last": 0.0009339355431371432,
+     "added_last_range": [
+      -0.0020584090201579476,
+      0.003917942215414358
+     ]
+    },
+    "own tastings": {
+     "lift_credit": 0.05104876368368676,
+     "range": [
+      0.044207649194285714,
+      0.05815031838469415
+     ],
+     "share_of_total_lift": 0.3604204950816128,
+     "lift_alone": 0.10256449513894206,
+     "lift_when_added_last": 0.021480517492153406,
+     "added_last_range": [
+      0.01612853117200687,
+      0.027023467832394427
+     ]
+    }
+   },
+   "every_combination": {
+    "crowd favourite only": 0.5586006277271683,
+    "stated": 0.679675419122713,
+    "own tastings": 0.6611651228661104,
+    "habits": 0.616764908520248,
+    "demo": 0.5862818648090026,
+    "stated + own tastings": 0.6995330322284314,
+    "stated + demo": 0.68067059634081,
+    "stated + habits": 0.6791854857230345,
+    "habits + own tastings": 0.6720048993339968,
+    "demo + own tastings": 0.6630789252086045,
+    "habits + demo": 0.6235627344407869,
+    "stated + demo + own tastings": 0.6994564801347317,
+    "stated + habits + own tastings": 0.6993033759473322,
+    "stated + habits + demo": 0.6787567939983159,
+    "habits + demo + own tastings": 0.6732144224144531,
+    "stated + habits + demo + own tastings": 0.7002373114904693
+   }
+  },
+  "wine": {
+   "people": 251,
+   "items": 4,
+   "tastings_used": 2,
+   "crowd_favourite_score": 0.5555316709658928,
+   "all_indexes_score": 0.5623387790197765,
+   "total_lift": {
+    "value": 0.006807108053883626,
+    "range": [
+     -0.02991846790354751,
+     0.0461523414522801
+    ]
+   },
+   "credit": {
+    "expected": {
+     "lift_credit": 0.01921515238368204,
+     "range": [
+      -0.0006526708472731291,
+      0.03945953572227306
+     ],
+     "share_of_total_lift": 2.822807017543862,
+     "lift_alone": 0.024577242762969242,
+     "lift_when_added_last": 0.011464603038119803,
+     "added_last_range": [
+      -0.0062077401468117,
+      0.029521755212578767
+     ]
+    },
+    "involvement": {
+     "lift_credit": -0.007320626731632731,
+     "range": [
+      -0.017052203727915504,
+      0.0021097353083206695
+     ],
+     "share_of_total_lift": -1.0754385964912265,
+     "lift_alone": -0.026870163370593336,
+     "lift_when_added_last": 0.00028661507595306723,
+     "added_last_range": [
+      -0.006614688201375493,
+      0.007219293596070264
+     ]
+    },
+    "habits": {
+     "lift_credit": -0.00010748065348238905,
+     "range": [
+      -0.01372546108198198,
+      0.014236512326584053
+     ],
+     "share_of_total_lift": -0.01578947368421288,
+     "lift_alone": -0.0005015763829178121,
+     "lift_when_added_last": -0.001862997993694493,
+     "added_last_range": [
+      -0.017883049426047775,
+      0.014851344417439256
+     ]
+    },
+    "demo": {
+     "lift_credit": 0.0009195567020158704,
+     "range": [
+      -0.012883243593566443,
+      0.015338900342439366
+     ],
+     "share_of_total_lift": 0.1350877192982474,
+     "lift_alone": 0.002077959300659127,
+     "lift_when_added_last": -0.0010031527658354022,
+     "added_last_range": [
+      -0.019650575912241713,
+      0.018198656031481894
+     ]
+    },
+    "own tastings": {
+     "lift_credit": -0.005899493646699162,
+     "range": [
+      -0.025455566349857586,
+      0.014297425361396778
+     ],
+     "share_of_total_lift": -0.8666666666666695,
+     "lift_alone": -0.008526798509601696,
+     "lift_when_added_last": -0.007308684436801327,
+     "added_last_range": [
+      -0.025698035083046702,
+      0.011338340289675876
+     ]
+    }
+   },
+   "every_combination": {
+    "crowd favourite only": 0.5555316709658928,
+    "expected": 0.5801089137288621,
+    "demo": 0.557609630266552,
+    "habits": 0.555030094582975,
+    "own tastings": 0.5470048724562911,
+    "involvement": 0.5286615075952995,
+    "expected + involvement": 0.5776726855832617,
+    "expected + habits": 0.5709372312983663,
+    "expected + own tastings": 0.5700773860705073,
+    "expected + demo": 0.5676411579249069,
+    "habits + demo": 0.5561765548867871,
+    "demo + own tastings": 0.552737173975351,
+    "habits + own tastings": 0.5503009458297506,
+    "involvement + demo": 0.5491544855259387,
+    "involvement + habits": 0.5465749498423617,
+    "involvement + own tastings": 0.532817426196618,
+    "expected + involvement + habits": 0.5786758383490972,
+    "expected + involvement + own tastings": 0.5715104614502723,
+    "expected + habits + demo": 0.5697907709945543,
+    "expected + demo + own tastings": 0.5662080825451419,
+    "expected + involvement + demo": 0.5639151619375179,
+    "expected + habits + own tastings": 0.5568930925766695,
+    "habits + demo + own tastings": 0.554170249355116,
+    "involvement + habits + demo": 0.5495844081398682,
+    "involvement + demo + own tastings": 0.5492977930639151,
+    "involvement + habits + own tastings": 0.5435654915448552,
+    "expected + involvement + habits + demo": 0.5696474634565778,
+    "expected + involvement + demo + own tastings": 0.564201777013471,
+    "expected + involvement + habits + own tastings": 0.5633419317856119,
+    "expected + habits + demo + own tastings": 0.5620521639438234,
+    "involvement + habits + demo + own tastings": 0.5508741759816567,
+    "expected + involvement + habits + demo + own tastings": 0.5623387790197765
+   }
+  },
+  "beer": {
+   "people": 150,
+   "items": 6,
+   "tastings_used": 3,
+   "crowd_favourite_score": 0.5736966027581567,
+   "all_indexes_score": 0.577665657584931,
+   "total_lift": {
+    "value": 0.003969054826774343,
+    "range": [
+     -0.014869282832671499,
+     0.023531354848622007
+    ]
+   },
+   "credit": {
+    "demo": {
+     "lift_credit": 0.0010875658706133162,
+     "range": [
+      -0.007691345223261824,
+      0.009601419169037343
+     ],
+     "share_of_total_lift": 0.27401129943503016,
+     "lift_alone": -0.0004036326942481461,
+     "lift_when_added_last": 0.0009418096199125259,
+     "added_last_range": [
+      -0.01027059322872225,
+      0.012051247859659095
+     ]
+    },
+    "traits": {
+     "lift_credit": 0.010651418320439513,
+     "range": [
+      0.0028186444316875957,
+      0.018387519659016232
+     ],
+     "share_of_total_lift": 2.6836158192090123,
+     "lift_alone": 0.01553985872855701,
+     "lift_when_added_last": 0.005852674066599395,
+     "added_last_range": [
+      -0.0002004795958297778,
+      0.011683435295070661
+     ]
+    },
+    "involvement": {
+     "lift_credit": -0.003240273573270539,
+     "range": [
+      -0.013587285628689912,
+      0.007606172299959543
+     ],
+     "share_of_total_lift": -0.8163841807909502,
+     "lift_alone": -0.011772620248906795,
+     "lift_when_added_last": 0.0024890682811974374,
+     "added_last_range": [
+      -0.006688736569830813,
+      0.011668312268847169
+     ]
+    },
+    "own tastings": {
+     "lift_credit": -0.004529655791007947,
+     "range": [
+      -0.01662075196329968,
+      0.007546194177964795
+     ],
+     "share_of_total_lift": -1.1412429378530922,
+     "lift_alone": -0.003632694248234092,
+     "lift_when_added_last": -0.0068617558022199265,
+     "added_last_range": [
+      -0.018030903927644917,
+      0.0038630391326026107
+     ]
+    }
+   },
+   "every_combination": {
+    "crowd favourite only": 0.5736966027581567,
+    "traits": 0.5892364614867137,
+    "demo": 0.5732929700639086,
+    "own tastings": 0.5700639085099226,
+    "involvement": 0.5619239825092499,
+    "traits + own tastings": 0.5831819710729902,
+    "demo + traits": 0.5811638076017491,
+    "traits + involvement": 0.5796838210561722,
+    "demo + involvement": 0.5780020181634712,
+    "demo + own tastings": 0.5691893710057181,
+    "involvement + own tastings": 0.5643457786747393,
+    "demo + traits + involvement": 0.584527413387151,
+    "traits + involvement + own tastings": 0.5767238479650185,
+    "demo + traits + own tastings": 0.5751765893037336,
+    "demo + involvement + own tastings": 0.5718129835183317,
+    "demo + traits + involvement + own tastings": 0.577665657584931
+   }
+  },
+  "multicat:16 products": {
+   "people": 422,
+   "items": 16,
+   "tastings_used": 11,
+   "crowd_favourite_score": 0.6530486709149469,
+   "all_indexes_score": 0.6725667998285944,
+   "total_lift": {
+    "value": 0.01951812891364746,
+    "range": [
+     0.01281216315108848,
+     0.026121612876208834
+    ]
+   },
+   "credit": {
+    "habit": {
+     "lift_credit": 0.001901819572499519,
+     "range": [
+      0.0004891387520969071,
+      0.003369156830096259
+     ],
+     "share_of_total_lift": 0.09743862134088732,
+     "lift_alone": 0.003234590768975476,
+     "lift_when_added_last": 0.0012924540038428134,
+     "added_last_range": [
+      -0.0001717355797568737,
+      0.002719077583535287
+     ]
+    },
+    "demo": {
+     "lift_credit": 0.002492754424523902,
+     "range": [
+      0.0003097500429027461,
+      0.0045161986249786425
+     ],
+     "share_of_total_lift": 0.12771482530689296,
+     "lift_alone": 0.004748213372406385,
+     "lift_when_added_last": 0.0009607011044606706,
+     "added_last_range": [
+      -0.0008545403102903082,
+      0.002716119628619356
+     ]
+    },
+    "own tastings": {
+     "lift_credit": 0.015123554916624038,
+     "range": [
+      0.008642998777785198,
+      0.02117341265790245
+     ],
+     "share_of_total_lift": 0.7748465533522197,
+     "lift_alone": 0.01740320418008645,
+     "lift_when_added_last": 0.013567311280980876,
+     "added_last_range": [
+      0.007155335394317447,
+      0.019632491918575516
+     ]
+    }
+   },
+   "every_combination": {
+    "crowd favourite only": 0.6530486709149469,
+    "own tastings": 0.6704518750950333,
+    "demo": 0.6577968842873533,
+    "habit": 0.6562832616839224,
+    "habit + own tastings": 0.6716060987241337,
+    "demo + own tastings": 0.6712743458247515,
+    "habit + demo": 0.6589994885476135,
+    "habit + demo + own tastings": 0.6725667998285944
+   }
+  },
+  "multicat:categories": {
+   "people": 422,
+   "items": 4,
+   "tastings_used": 2,
+   "crowd_favourite_score": 0.5841596665192952,
+   "all_indexes_score": 0.6002021095180952,
+   "total_lift": {
+    "value": 0.016042442998799977,
+    "range": [
+     0.0024059885595036717,
+     0.029747242729513075
+    ]
+   },
+   "credit": {
+    "habit": {
+     "lift_credit": 0.015252952693740919,
+     "range": [
+      0.005730815447804671,
+      0.025316361957696716
+     ],
+     "share_of_total_lift": 0.9507874015748029,
+     "lift_alone": 0.012695004105349517,
+     "lift_when_added_last": 0.017621423608918163,
+     "added_last_range": [
+      0.0069751599254465006,
+      0.02872007945573036
+     ]
+    },
+    "demo": {
+     "lift_credit": 0.0021474136297606563,
+     "range": [
+      -0.004409601060520304,
+      0.00933599894333946
+     ],
+     "share_of_total_lift": 0.13385826771653728,
+     "lift_alone": -0.001452662161308682,
+     "lift_when_added_last": 0.005558011747615832,
+     "added_last_range": [
+      -0.0030066737479011642,
+      0.014428552183865911
+     ]
+    },
+    "own tastings": {
+     "lift_credit": -0.0013579233247016005,
+     "range": [
+      -0.0064039270842244376,
+      0.0037601188903436033
+     ],
+     "share_of_total_lift": -0.0846456692913403,
+     "lift_alone": -0.004168508810711846,
+     "lift_when_added_last": 0.001263184488094482,
+     "added_last_range": [
+      -0.004859770646766537,
+      0.007395245208153054
+     ]
+    }
+   },
+   "every_combination": {
+    "crowd favourite only": 0.5841596665192952,
+    "habit": 0.5968546706246447,
+    "demo": 0.5827070043579865,
+    "own tastings": 0.5799911577085833,
+    "habit + demo": 0.5989389250300007,
+    "habit + own tastings": 0.5946440977704793,
+    "demo + own tastings": 0.582580685909177,
+    "habit + demo + own tastings": 0.6002021095180952
+   }
+  },
+  "multicat:Chocolate": {
+   "people": 424,
+   "items": 4,
+   "tastings_used": 2,
+   "crowd_favourite_score": 0.6222081307686887,
+   "all_indexes_score": 0.6572253927992673,
+   "total_lift": {
+    "value": 0.03501726203057853,
+    "range": [
+     0.013900764619520473,
+     0.05579475461394158
+    ]
+   },
+   "credit": {
+    "habit": {
+     "lift_credit": 0.0035463491392470807,
+     "range": [
+      -0.0018091994161383333,
+      0.008937787348670153
+     ],
+     "share_of_total_lift": 0.10127431254191892,
+     "lift_alone": 0.0038046924540267035,
+     "lift_when_added_last": 0.004791094201366919,
+     "added_last_range": [
+      -0.0023450631156405025,
+      0.011896668637183843
+     ]
+    },
+    "demo": {
+     "lift_credit": -0.0012799736959533774,
+     "range": [
+      -0.005153782195646019,
+      0.002712721604142209
+     ],
+     "share_of_total_lift": -0.036552649228704714,
+     "lift_alone": -0.0011273162826744842,
+     "lift_when_added_last": 7.045726766718996e-05,
+     "added_last_range": [
+      -0.006477233587949857,
+      0.0069469294075877154
+     ]
+    },
+    "own tastings": {
+     "lift_credit": 0.032750886587284825,
+     "range": [
+      0.012892235258416802,
+      0.05181751444233521
+     ],
+     "share_of_total_lift": 0.9352783366867856,
+     "lift_alone": 0.029803424223208697,
+     "lift_when_added_last": 0.03720143732826042,
+     "added_last_range": [
+      0.016401189315763627,
+      0.05760724721887616
+     ]
+    }
+   },
+   "every_combination": {
+    "crowd favourite only": 0.6222081307686887,
+    "own tastings": 0.6520115549918974,
+    "habit": 0.6260128232227155,
+    "demo": 0.6210808144860143,
+    "habit + own tastings": 0.6571549355316001,
+    "demo + own tastings": 0.6524342985979004,
+    "habit + demo": 0.6200239554710069,
+    "habit + demo + own tastings": 0.6572253927992673
+   }
+  },
+  "multicat:Crisp": {
+   "people": 427,
+   "items": 4,
+   "tastings_used": 2,
+   "crowd_favourite_score": 0.7599973647802886,
+   "all_indexes_score": 0.760326767244219,
+   "total_lift": {
+    "value": 0.00032940246393042827,
+    "range": [
+     -0.00574661124933343,
+     0.006247154435777343
+    ]
+   },
+   "credit": {
+    "habit": {
+     "lift_credit": 0.00015372114983421467,
+     "range": [
+      -0.0008163076578025095,
+      0.0011690708397193146
+     ],
+     "share_of_total_lift": 0.46666666666671164,
+     "lift_alone": 0.0,
+     "lift_when_added_last": 6.588049278610786e-05,
+     "added_last_range": [
+      -0.0024836350486466706,
+      0.002745359185532291
+     ]
+    },
+    "demo": {
+     "lift_credit": 0.0007795858313020172,
+     "range": [
+      -0.003278444337431386,
+      0.0048238000756181875
+     ],
+     "share_of_total_lift": 2.366666666666678,
+     "lift_alone": 0.00019764147835821255,
+     "lift_when_added_last": 0.0011199683773635005,
+     "added_last_range": [
+      -0.003706182199086827,
+      0.005777481805789313
+     ]
+    },
+    "own tastings": {
+     "lift_credit": -0.0006039045172058036,
+     "range": [
+      -0.004510043782154743,
+      0.0033287931742111408
+     ],
+     "share_of_total_lift": -1.8333333333333894,
+     "lift_alone": -0.0017128928124382492,
+     "lift_when_added_last": 0.0002635219711443204,
+     "added_last_range": [
+      -0.004810283270756019,
+      0.00526831108665022
+     ]
+    }
+   },
+   "every_combination": {
+    "crowd favourite only": 0.7599973647802886,
+    "demo": 0.7601950062586468,
+    "habit": 0.7599973647802886,
+    "own tastings": 0.7582844719678503,
+    "demo + own tastings": 0.7602608867514329,
+    "habit + demo": 0.7600632452730747,
+    "habit + own tastings": 0.7592067988668555,
+    "habit + demo + own tastings": 0.760326767244219
+   }
+  },
+  "multicat:Guacamole": {
+   "people": 436,
+   "items": 4,
+   "tastings_used": 2,
+   "crowd_favourite_score": 0.6661801777895714,
+   "all_indexes_score": 0.6798460926097917,
+   "total_lift": {
+    "value": 0.013665914820220282,
+    "range": [
+     0.0025994891727202122,
+     0.024856217988913732
+    ]
+   },
+   "credit": {
+    "habit": {
+     "lift_credit": -0.000342753527044363,
+     "range": [
+      -0.0017071845088335873,
+      0.0011853286455684195
+     ],
+     "share_of_total_lift": -0.025080906148867547,
+     "lift_alone": 0.0003980363539870524,
+     "lift_when_added_last": -0.0003980363539870524,
+     "added_last_range": [
+      -0.003404005629950474,
+      0.002931639443340799
+     ]
+    },
+    "demo": {
+     "lift_credit": 0.007949670514351432,
+     "range": [
+      0.0014599902506794605,
+      0.013809214860841334
+     ],
+     "share_of_total_lift": 0.5817152103559863,
+     "lift_alone": 0.013334217858564479,
+     "lift_when_added_last": 0.0032506302242271135,
+     "added_last_range": [
+      -0.0018949687340418713,
+      0.00807643798502259
+     ]
+    },
+    "own tastings": {
+     "lift_credit": 0.0060589978329132115,
+     "range": [
+      -0.00368011858045172,
+      0.015778666738634043
+     ],
+     "share_of_total_lift": 0.44336569579288115,
+     "lift_alone": 0.010415284595993168,
+     "lift_when_added_last": 0.0023882181239219813,
+     "added_last_range": [
+      -0.007475942528238793,
+      0.012490629162389057
+     ]
+    }
+   },
+   "every_combination": {
+    "crowd favourite only": 0.6661801777895714,
+    "demo": 0.6795143956481359,
+    "own tastings": 0.6765954623855646,
+    "habit": 0.6665782141435584,
+    "demo + own tastings": 0.6802441289637787,
+    "habit + demo": 0.6774578744858697,
+    "habit + own tastings": 0.6765954623855646,
+    "habit + demo + own tastings": 0.6798460926097917
+   }
+  },
+  "multicat:IceTea": {
+   "people": 436,
+   "items": 4,
+   "tastings_used": 2,
+   "crowd_favourite_score": 0.6658490931388369,
+   "all_indexes_score": 0.6831472277802879,
+   "total_lift": {
+    "value": 0.017298134641451024,
+    "range": [
+     0.0029456572757370707,
+     0.03086298380308491
+    ]
+   },
+   "credit": {
+    "habit": {
+     "lift_credit": -0.0016243895092407274,
+     "range": [
+      -0.005221518983385816,
+      0.0018900889470655194
+     ],
+     "share_of_total_lift": -0.09390547263681538,
+     "lift_alone": 0.00012909055702581274,
+     "lift_when_added_last": -0.0024527205834893318,
+     "added_last_range": [
+      -0.007398210862558846,
+      0.0024832370175287863
+     ]
+    },
+    "demo": {
+     "lift_credit": -0.0013662083951892128,
+     "range": [
+      -0.00258150755882139,
+      -0.00019212023876187369
+     ],
+     "share_of_total_lift": -0.07898009950248663,
+     "lift_alone": -0.0006454527851287306,
+     "lift_when_added_last": -0.0011618150132317595,
+     "added_last_range": [
+      -0.003444807158348981,
+      0.0011039613685395844
+     ]
+    },
+    "own tastings": {
+     "lift_credit": 0.020288732545880962,
+     "range": [
+      0.007270098537223557,
+      0.03248153933142469
+     ],
+     "share_of_total_lift": 1.172885572139302,
+     "lift_alone": 0.02233266636545539,
+     "lift_when_added_last": 0.019169947718324476,
+     "added_last_range": [
+      0.005781753383265811,
+      0.03178350786982868
+     ]
+    }
+   },
+   "every_combination": {
+    "crowd favourite only": 0.6658490931388369,
+    "own tastings": 0.6881817595042923,
+    "habit": 0.6659781836958627,
+    "demo": 0.6652036403537082,
+    "demo + own tastings": 0.6855999483637772,
+    "habit + own tastings": 0.6843090427935197,
+    "habit + demo": 0.6639772800619634,
+    "habit + demo + own tastings": 0.6831472277802879
+   }
+  },
+  "cuisine": {
+   "people": 1138,
+   "items": 40,
+   "tastings_used": 8,
+   "crowd_favourite_score": 0.7019617773276114,
+   "all_indexes_score": 0.7416104699203028,
+   "total_lift": {
+    "value": 0.039648692592691326,
+    "range": [
+     0.032105512277395415,
+     0.04774836555726964
+    ]
+   },
+   "credit": {
+    "demo": {
+     "lift_credit": 0.001612602286963231,
+     "range": [
+      -0.0012882604004355517,
+      0.004504486755909859
+     ],
+     "share_of_total_lift": 0.0406722689075627,
+     "lift_alone": 0.007210064770637348,
+     "lift_when_added_last": -0.0023722579097475993,
+     "added_last_range": [
+      -0.0059198615401517135,
+      0.001255560925301491
+     ]
+    },
+    "involvement": {
+     "lift_credit": 0.009395740597595773,
+     "range": [
+      0.005707221721721956,
+      0.013248113734210872
+     ],
+     "share_of_total_lift": 0.2369747899159667,
+     "lift_alone": 0.020430738065410403,
+     "lift_when_added_last": -2.6654583255569797e-05,
+     "added_last_range": [
+      -0.003331865938982334,
+      0.003321451768292612
+     ]
+    },
+    "own tastings": {
+     "lift_credit": 0.02864034970813232,
+     "range": [
+      0.022579948923925616,
+      0.03467951841859325
+     ],
+     "share_of_total_lift": 0.7223529411764705,
+     "lift_alone": 0.03820934509688945,
+     "lift_when_added_last": 0.020683956606338483,
+     "added_last_range": [
+      0.014387151262347459,
+      0.02696687424834705
+     ]
+    }
+   },
+   "every_combination": {
+    "crowd favourite only": 0.7019617773276114,
+    "own tastings": 0.7401711224245009,
+    "involvement": 0.7223925153930219,
+    "demo": 0.7091718420982488,
+    "involvement + own tastings": 0.7439827278300504,
+    "demo + own tastings": 0.7416371245035583,
+    "demo + involvement": 0.7209265133139643,
+    "demo + involvement + own tastings": 0.7416104699203028
+   }
+  }
+ },
+ "indexes": [
+  {
+   "tier": 0,
+   "id": "L0",
+   "name": "How repeatable a person's own liking is",
+   "what": "The same person tasting the same thing twice does not give the same score. This is not a predictor; it caps all of them.",
+   "verdict": "Limit. A person's second tasting agrees with their first on about 79% of pairs at best, and far less for near-identical products.",
+   "prior": null,
+   "studies": [
+    {
+     "id": "F3-22",
+     "finding": "Aqueous sucrose: r 0.66 +/- 0.13 (lab), 0.64 +/- 0.11 (home). Vanilla milk: 0.67 +/- 0.16 (lab), 0.72 +/- 0.11 (home). Per-concentration values 0.47-0.88. Participant differences accounted for 51% of variance in optimal sucrose\u2026",
+     "about": "Test-retest correlation of adults' liking ratings of the same stimulus",
+     "n": "21 adults",
+     "source": "Cheung et al. (2022) Characterizing individual differences in sweet taste hedonics: test methods, locations,\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F2-32",
+     "finding": "tasted liking ICC: broccoli 0.85, instant vegetable soup 0.77, Tim Tam 0.73, apple puree 0.72, tom yum soup 0.71, orange Fanta 0.66, chilli sauce 0.65, ice cream 0.64, potato chips 0.59, butter 0.55; questionnaire liking ICC\u2026",
+     "about": "Test-retest reliability of tasted liking (noise ceiling for any predictor)",
+     "n": "70 adults",
+     "source": "Wanich U et al (2018). Nutrients 10(12):1957. doi:10.3390/nu10121957",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F7-26",
+     "finding": "Identical grape-juice samples rated twice: Pearson r = 0.32-0.75 (higher on the labelled affective magnitude scale); children's item liking over two sessions: ICC 0.34 (cookies) to 0.93 (cherry tomatoes); trait-level adult food\u2026",
+     "about": "Test-retest reliability of liking",
+     "n": "60 panelists; 61 children; 522 adults",
+     "source": "Jirangrat W, Wang J, Corredor JAH, Sriwattana S, Prinyawiwatkul W. Massey University poster, 2012; Keller\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F3-23",
+     "finding": "ICC from 0.34 (cookie) to 0.93 (cherry tomatoes); significant for most of 9 items",
+     "about": "Test-retest ICC of liking for individual foods (children)",
+     "n": "61 children aged 4-6 years",
+     "source": "Keller KL, Shehan C, Cravener T, Schlechter H, Hayes JE (2022) Do children really eat what they like?\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F7-25",
+     "finding": "Five clusters in both datasets: two stable (low, high), liked-and-declining (beta -0.11), disliked-and-declining (beta -0.12), disliked-and-rising (beta +0.34) for drinks; snacks reanalysis had one steep decline (beta -0.58),\u2026",
+     "about": "Liking trajectories under repeated exposure split into typical consumer behaviours",
+     "n": "45 and 53 participants; 316 and 212 participant-product\u2026",
+     "source": "Dalenberg JR, Nanetti L, Renken RJ, de Wijk RA, ter Horst GJ. Dealing with consumer differences in liking\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [
+    "Ham tasted twice by 81 people: the second tasting ranks pairs like the first 0.789 [0.746, 0.833] of the time; correlation 0.68.",
+    "Same product tasted twice, correlation of a person's two scores: chocolate 0.52, crisp 0.11, guacamole 0.26, icetea 0.32.",
+    "Share of all score differences that is change from one tasting to the next: chocolate 42%, crisp 60%, guacamole 69%, icetea 65%."
+   ],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 1,
+   "id": "1a",
+   "name": "Crowd favourite",
+   "what": "The average liking of the item among earlier guests.",
+   "verdict": "Use always. It is the base every other index is added to, and on most lists it is all there is.",
+   "prior": {
+    "effect": 2,
+    "evidence": 0.67,
+    "knowable": 1.0,
+    "weight": 1.34
+   },
+   "studies": [
+    {
+     "id": "F3-03",
+     "finding": "Without post-filtering: LDA 0.0395; WRMF 0.0365; association rules 0.0343; SLIM 0.0326; BPR 0.0325; MostPop 0.0294; user-kNN 0.0240; item-kNN 0.0178; Random 0.0029",
+     "about": "Recipe recommendation by collaborative filtering vs popularity (top-N ranking)",
+     "n": "not stated in the page read",
+     "source": "Trattner C, Elsweiler D (2017) Food recommender systems: important contributions, challenges and future\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F3-10",
+     "finding": "Bias-only baseline (global mean + user offset + item offset) for food and drink ratings",
+     "about": "Bias-only baseline (global mean + user offset + item offset) for food and drink ratings",
+     "n": "",
+     "source": "Searched: McAuley & Leskovec 2013 (omits these baselines); RECipe 2023 (binary likes only); Kotonya 2018 (no\u2026",
+     "source_opened": false,
+     "recheck": null
+    },
+    {
+     "id": "F5-27",
+     "finding": "Muchnik: a positive prior vote raised the likelihood of a positive rating by 32% and final ratings by 25% on average (news-comment site, not food). Cai: showing the five most popular dishes raised demand for them by 13-20%, no\u2026",
+     "about": "Others' ratings and popularity information",
+     "n": "Cai 12,895 diners; others not in abstracts",
+     "source": "Muchnik L, Aral S, Taylor SJ (2013) Social influence bias. Science 341(6146):647-651,\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F7-11",
+     "finding": "Average r about 0.40 between Vivino average rating and critic scores; individual critics r = 0.16 (Decanter) to 0.50 (Wine Advocate); critic-to-critic average r about 0.46-0.63",
+     "about": "Crowd ratings vs professional critic scores (Vivino vs Bordeaux critics)",
+     "n": "371 wines; 39,035 matched Vivino ratings",
+     "source": "Kopsacheilis O, et al. Crowdsourcing the assessment of wine quality: Vivino ratings, professional critics\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [
+    "Score across the 17 tasted datasets: lowest 0.527 (Chocolate: 6), highest 0.760 (Crisps: 4); median 0.624 over the 14 separate sets other than the four-style coffee.",
+    "Crowd size (coffee, 4 styles): score with 50 guests 0.514, 100 guests 0.547, 200 guests 0.538, 400 guests 0.559, 800 guests 0.553, 1600 guests 0.556, 3744 guests 0.560."
+   ],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 1,
+   "id": "1b",
+   "name": "What the item is made of or tastes like",
+   "what": "Composition, chemistry or a tasting-panel profile, used to guess the crowd's average for an item nobody has rated.",
+   "verdict": "Use for new items only. It beats a blind guess but is worse than a handful of real ratings.",
+   "prior": {
+    "effect": 2,
+    "evidence": 0.67,
+    "knowable": 0.5,
+    "weight": 0.67
+   },
+   "studies": [
+    {
+     "id": "F3-11",
+     "finding": "Gradient boosting R2 0.67 for RateBeer overall appreciation (Table 1 test R2 by model: GBR 0.69; lasso 0.64; XGBoost 0.62; random forest 0.62; extra trees 0.61; AdaBoost 0.61; SVR 0.59; PLS 0.57; neural net 0.46; linear\u2026",
+     "about": "Beer chemistry (226 measured properties) to consumer overall appreciation",
+     "n": "250 commercial Belgian beers across 22 styles (175 train,\u2026",
+     "source": "Schreurs M, et al. (2024) Predicting and improving complex beer flavor through machine learning. Nature\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F4-02",
+     "finding": "0.09 (gradient boosting) vs 0.67 for the RateBeer crowd mean; combined panel plus RateBeer data 0.26, or 0.42 with a dataset identifier.",
+     "about": "Beer: same chemical profile to a small trained panel's own overall appreciation",
+     "n": "250 beers",
+     "source": "Schreurs M et al. 2024. Nature Communications 15:2368. doi:10.1038/s41467-024-46346-0",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F3-06",
+     "finding": "MLP test R2 0.640, test MSE 0.0469; decision tree test R2 0.608, test MSE 0.0520",
+     "about": "Wine rating from label metadata only (region, country, type, style, food pairings, grapes)",
+     "n": "124,397 wines with at least 75 ratings, from a 1.06M-wine\u2026",
+     "source": "Kotonya N, De Cristofaro P, De Cristofaro E (2018) Of wines and reviews: measuring and modeling the Vivino\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F3-13",
+     "finding": "Across 18 models and attributes, accuracy ranged from 0.46 (overall liking in tomato, linear regression) to 0.87 (sourness in blueberry, XGBoost); volatiles explained 42% (tomato) and 56% (blueberry) of variance in overall\u2026",
+     "about": "Fruit metabolomics (sugars, acids, volatiles) to consumer liking: tomato and blueberry",
+     "n": "Tomato 147 genotypes / 209 samples; blueberry 63\u2026",
+     "source": "Colantonio V, et al. (2022) Metabolomic selection for enhanced fruit flavor. PNAS,\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F4-06",
+     "finding": "Nutritional characteristics explain about 20% of variance in liking (40 to 60% in hedonic overeating). Self-reported food attributes add 6 to 33% for liking. Ultra-processed status adds 0 to 7%; carbohydrate-to-fat ratio adds\u2026",
+     "about": "Food-level nutrient composition (and ultra-processed status) to liking across 436 foods",
+     "n": "1,176 men and 2,188 women (UK) rating subsets of 436 foods",
+     "source": "Finlayson G et al. 2025. Food-level predictors of self-reported liking and hedonic overeating: Putting\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F4-07",
+     "finding": "Up to 66% within portal (chance 50%); 54% when transferred across cultures. Country identification 77% (chance 33.3%).",
+     "about": "Recipe flavour-compound profile to online recipe rating class",
+     "n": "about 25,000 recipes per culture (China, US, Germany)",
+     "source": "Zhang Q et al. 2025. Decoding Global Palates: Unveiling Cross-Cultural Flavor Preferences Through Online\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F3-18",
+     "finding": "Pleasantness: individual-level r 0.41, population-level r 0.71. Intensity: individual 0.56, population 0.78.",
+     "about": "Odor molecule chemistry to pleasantness, individual-level vs population-level",
+     "n": "49 individuals; 476 molecules (338 train, 69 leaderboard,\u2026",
+     "source": "Keller A, Gerkin RC, Guan Y, et al., Vosshall LB, Meyer P (2017) Predicting human olfactory perception from\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [
+    "New item nobody has rated \u2014 score from features alone against the score once the crowd has tasted it: cocktail (compo) 0.558 vs 0.715; cocktail (senso) 0.645 vs 0.715; cocktail (compo+senso) 0.643 vs 0.715; chocolate (senso) 0.528 vs 0.498; carrot (senso) 0.623 vs 0.640; apple (senso) 0.593 vs 0.622; coffee27 (brew measurements) 0.538 vs 0.531.",
+    "Candy (85 items): what it is made of explains 37% of which candy the crowd prefers, held out."
+   ],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 1,
+   "id": "1c",
+   "name": "Price, expert scores, medals",
+   "what": "What the bottle costs and what critics or competitions said.",
+   "verdict": "Do not use as a predictor of enjoyment. Tasted blind, price does not predict liking and judges do not repeat themselves.",
+   "prior": {
+    "effect": 0,
+    "evidence": 1.0,
+    "knowable": 1.0,
+    "weight": 0.0
+   },
+   "studies": [
+    {
+     "id": "F4-24",
+     "finding": "Non-experts rated pricier wines slightly lower: about 4 points lower on a 100-point scale per tenfold price rise. Trained tasters showed a non-negative relation. Result held with individual fixed effects and after trimming the\u2026",
+     "about": "Wine price to blind-tasted liking",
+     "n": "6,175 observations (about 506 participants and 523 wines\u2026",
+     "source": "Goldstein R, Almenberg J, Dreber A, Emerson JW, Herschkowitsch A, Katz J. 2008. Do more expensive wines\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F5-07",
+     "finding": "Higher price raised expected quality and expected liking in all six studies; no consistent effect on perceived quality or liking once people experienced the product. Abstract reports no effect sizes (a search summary mentioned d\u2026",
+     "about": "DISCONFIRMING: price cue raises expectations but not experienced liking (Kurz 2023)",
+     "n": "2,842 combined",
+     "source": "Kurz J, Efendic E, Goukens C (2023) Pricey therefore good? Price affects expectations, but not quality\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F7-13",
+     "finding": "About 10% of judges repeated their score within one medal group; another about 10% sometimes scored the same wine from Bronze to Gold; only about half of panels gave awards reflecting wine quality alone (ANOVA); judges were more\u2026",
+     "about": "Judge repeatability: triplicate pours at a state-fair wine competition",
+     "n": "65-70 judges per year over 4 years",
+     "source": "Hodgson RT. An examination of judge reliability at a major U.S. wine competition. Journal of Wine Economics\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F7-14",
+     "finding": "Of 2,440 wines entered in more than three competitions, 47% won a Gold somewhere and 84% of those same wines received no award at another competition; winning Gold at one venue looked statistically independent of winning at\u2026",
+     "about": "Concordance of medals across 13 US wine competitions",
+     "n": "over 4,000 wines; 2,440 in the multi-competition subset",
+     "source": "Hodgson RT. An analysis of the concordance among 13 U.S. wine competitions. Journal of Wine Economics\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F7-17",
+     "finding": "Grand mean pairwise r = 0.60 for six critics over 2004-2010 vintages versus mean consensus 0.34 for experienced wine professionals in the review literature; r = 0.57 for 2011-2016; wines under EUR 35 rated below average, EUR\u2026",
+     "about": "Agreement among prominent critics (red Bordeaux) and the price link",
+     "n": "six critics, seven vintages (2013); extension to 2011-2016\u2026",
+     "source": "Ashton RH. Is there consensus among wine quality ratings of prominent critics? J Wine Econ\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F7-11",
+     "finding": "Average r about 0.40 between Vivino average rating and critic scores; individual critics r = 0.16 (Decanter) to 0.50 (Wine Advocate); critic-to-critic average r about 0.46-0.63",
+     "about": "Crowd ratings vs professional critic scores (Vivino vs Bordeaux critics)",
+     "n": "371 wines; 39,035 matched Vivino ratings",
+     "source": "Kopsacheilis O, et al. Crowdsourcing the assessment of wine quality: Vivino ratings, professional critics\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [
+    "Candy (85 items, not blind): price explains 6% of crowd preference, held out. No open tasting dataset in this study pairs price with blind liking for wine, beer or spirits."
+   ],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 1,
+   "id": "1d",
+   "name": "Label, brand, origin, menu wording",
+   "what": "What the guest reads before tasting.",
+   "verdict": "Shapes what people choose and expect; moves tasted liking only slightly. Treat as a lever on choice, not a predictor.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.67,
+    "knowable": 1.0,
+    "weight": 0.67
+   },
+   "studies": [
+    {
+     "id": "F5-03",
+     "finding": "r = 0.59 between price cue and reported pleasantness (as reported); high versus low price differed for both wines (P < 0.001); no effect on intensity ratings. Group means and t/F values not reported in text.",
+     "about": "Price cue on identical wine to reported pleasantness (original fMRI study)",
+     "n": "20 analyzed (1 excluded)",
+     "source": "Plassmann H, O'Doherty J, Shiv B, Rangel A (2008) Marketing actions can modulate neural representations of\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F5-04",
+     "finding": "beta = 0.45 (SE 0.03, 95% CI 0.39-0.51) per price step. Mean pleasantness 4.19 under the EUR 3 label versus 5.21 under EUR 18; blind baseline one week later 5.03. EUR 3 versus blind -0.83 (SEM 0.28); EUR 18 versus blind +0.18\u2026",
+     "about": "Price cue replication with graded price steps (Schmidt 2017)",
+     "n": "30 analyzed (54 recruited, 24 excluded)",
+     "source": "Schmidt L, Skvortsova V, Kullen C, Weber B, Plassmann H (2017) Sci Rep 7:8098, doi:10.1038/s41598-017-08080-0",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F5-07",
+     "finding": "Higher price raised expected quality and expected liking in all six studies; no consistent effect on perceived quality or liking once people experienced the product. Abstract reports no effect sizes (a search summary mentioned d\u2026",
+     "about": "DISCONFIRMING: price cue raises expectations but not experienced liking (Kurz 2023)",
+     "n": "2,842 combined",
+     "source": "Kurz J, Efendic E, Goukens C (2023) Pricey therefore good? Price affects expectations, but not quality\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F5-18",
+     "finding": "Taste-focused labels raised vegetable selection 29% versus health-focused labels and 14% versus basic labels; consumption also rose; expected taste mediated; taste-focused labels beat labels using only positive words, fancy\u2026",
+     "about": "Taste-focused menu wording (field effect on selection)",
+     "n": "137,842 diner decisions",
+     "source": "Turnwald BP et al. (2019) Increasing vegetable intake by emphasizing tasty and enjoyable attributes. Psychol\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F5-19",
+     "finding": "Descriptive names: six-week cafeteria study, items with evocative names drew more positive comments and higher appeal (secondary report: about 7% higher taste and 13% higher appeal, unverified). North Dakota wine label: diners\u2026",
+     "about": "FLAGGED SOURCE: descriptive names, wine-origin and ambience field studies from one lab",
+     "n": "140 cafeteria customers; 41 diners (wine study)",
+     "source": "Wansink B, van Ittersum K, Painter JE (2005) How descriptive food names bias sensory perceptions in\u2026",
+     "source_opened": true,
+     "recheck": "refuted"
+    },
+    {
+     "id": "F5-11",
+     "finding": "McClure: blind choices between cola brands about equal; once told a cup was Coke, about 75% chose it (press-reported); no bias when the label was Pepsi; patients with ventromedial prefrontal damage lacked the brand bias (Koenigs\u2026",
+     "about": "Brand label on an identical product (cola; children's foods)",
+     "n": "McClure 67 volunteers (secondary summary); Robinson 63\u2026",
+     "source": "McClure SM et al. (2004) Neural correlates of behavioral preference for culturally familiar drinks. Neuron\u2026",
+     "source_opened": true,
+     "recheck": "unverifiable"
+    },
+    {
+     "id": "F3-28",
+     "finding": "Assimilation t(89) = 5.645, p < 0.0001; contrast t(89) = 3.186, p = 0.002 (or 2.494, p = 0.015, depending on pairing)",
+     "about": "Assimilation and contrast when drinks do not match their label",
+     "n": "90 healthy young men; 10 flavored drinks of rising\u2026",
+     "source": "Davidenko O, Delarue J, Marsset-Baglieri A, Fromentin G, Tome D, Nadkarni N, Darcel N (2015) Assimilation\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [
+    "Ham tasted under two origin labels: the label explains 0.2% of score differences, label-by-ham 0.3%, and a person-specific reaction to the label 4.5%.",
+    "Wine: showing consumer ratings, expert ratings or nothing beforehand left the accuracy of the drinker's own expectation unchanged: consumer rating information 0.559, expert rating information 0.560, no rating information 0.581."
+   ],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 2,
+   "id": "2a",
+   "name": "How generous a scorer the guest is",
+   "what": "Some people score everything high. Known after a few ratings.",
+   "verdict": "Irrelevant for choosing between items: it moves all of a guest's scores together.",
+   "prior": {
+    "effect": 0,
+    "evidence": 1.0,
+    "knowable": 0.5,
+    "weight": 0.0
+   },
+   "studies": [],
+   "measured_rows": [],
+   "measured_notes": [
+    "Share of all score differences that is just how generous the person is: 15% to 69% across datasets. Lift for ranking: exactly zero, by construction."
+   ],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 2,
+   "id": "2b",
+   "name": "Who they are",
+   "what": "Age, gender, income, region, household.",
+   "verdict": "Low priority. Small where it shows at all, and it adds nothing once the guest has said what they like.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.33,
+    "knowable": 0.5,
+    "weight": 0.17
+   },
+   "studies": [
+    {
+     "id": "F1-28",
+     "finding": "Liking of starch- and pectin-based gum candies fell about 0.3 to 0.4 points on a 9-point hedonic scale per 10 years of consumer age (n=147). For wine liking age had the largest eta-squared; PROP and gender effects were similar\u2026",
+     "about": "Age and sex",
+     "n": "147; 329; 1,119; US and Italian adult samples (n not in\u2026",
+     "source": "Izaber-Ludwig M et al. Food Sci Nutr 2026;14(8):e72267, doi:10.1002/fsn3.72267; Pickering GJ, Hayes JE. Aust\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F1-29",
+     "finding": "Individual-participant meta-analysis: sweet-liker phenotype showed no significant difference in body-fat percentage (n=1,836) or waist circumference (n=706); moderate sweet-likers had slightly lower BMI than extreme sweet-likers\u2026",
+     "about": "BMI and adiposity versus liking",
+     "n": "15 studies in the IPD meta-analysis; UK Biobank-scale for MR",
+     "source": "Armitage RM, Iatridi V, Sladekova M, Yeomans MR. Int J Obes 2024;48(6):764-777,\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "coffee4",
+     "label": "Coffee: 4 very different styles",
+     "model": "pop+demo",
+     "score": 0.5862818648090026,
+     "lift": 0.02768123708183423,
+     "lift_range": [
+      0.017819102260529504,
+      0.03793407281131915
+     ],
+     "top_pick": 0.19535572017310654,
+     "verdict": "helps",
+     "size": "modest"
+    },
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "wine",
+     "label": "Red wine: 2 Bordeaux, 2 Rioja",
+     "model": "pop+demo",
+     "score": 0.557609630266552,
+     "lift": 0.002077959300659127,
+     "lift_range": [
+      -0.011998438285514645,
+      0.01615200366130005
+     ],
+     "top_pick": 0.1417222751827137,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "beer",
+     "label": "Beer: 6",
+     "model": "pop+demo",
+     "score": 0.5732929700639086,
+     "lift": -0.0004036326942481461,
+     "lift_range": [
+      -0.008094325258353945,
+      0.007158435178463862
+     ],
+     "top_pick": 0.2488249708753465,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "multicat:IceTea",
+     "label": "Iced tea: 4",
+     "model": "pop+demo",
+     "score": 0.6652036403537082,
+     "lift": -0.0006454527851287306,
+     "lift_range": [
+      -0.001606482478742463,
+      0.00032099948576592145
+     ],
+     "top_pick": 0.4587158052980434,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "multicat:Chocolate",
+     "label": "Chocolate: 4",
+     "model": "pop+demo",
+     "score": 0.6210808144860143,
+     "lift": -0.0011273162826744842,
+     "lift_range": [
+      -0.006089068384174684,
+      0.0036149980287975498
+     ],
+     "top_pick": 0.31723835936359657,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "multicat:Crisp",
+     "label": "Crisps: 4",
+     "model": "pop+demo",
+     "score": 0.7601950062586468,
+     "lift": 0.00019764147835821255,
+     "lift_range": [
+      -0.003985923024754428,
+      0.004572829993968749
+     ],
+     "top_pick": 0.653626354228724,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "multicat:Guacamole",
+     "label": "Guacamole: 4",
+     "model": "pop+demo",
+     "score": 0.6795143956481359,
+     "lift": 0.013334217858564479,
+     "lift_range": [
+      0.004144893765321195,
+      0.022355958390836473
+     ],
+     "top_pick": 0.4637074445699603,
+     "verdict": "helps",
+     "size": "negligible"
+    },
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "carrot",
+     "label": "Carrots: 12",
+     "model": "pop+demo",
+     "score": 0.6382221201332261,
+     "lift": -0.0004881130125187205,
+     "lift_range": [
+      -0.00404214306120341,
+      0.0029721536093852683
+     ],
+     "top_pick": 0.325894111508048,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "multicat:16 products",
+     "label": "16 products across 4 categories",
+     "model": "pop+demo",
+     "score": 0.6577968842873533,
+     "lift": 0.004748213372406385,
+     "lift_range": [
+      0.0015455522232203673,
+      0.007836236872276432
+     ],
+     "top_pick": 0.3788698747013797,
+     "verdict": "helps",
+     "size": "negligible"
+    },
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "multicat:categories",
+     "label": "4 categories (average per category)",
+     "model": "pop+demo",
+     "score": 0.5827070043579865,
+     "lift": -0.001452662161308682,
+     "lift_range": [
+      -0.008066668942619487,
+      0.005581374765194596
+     ],
+     "top_pick": 0.24847858794996744,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "Who they are (age, gender, income...)",
+     "dataset": "cuisine",
+     "label": "40 national cuisines",
+     "model": "pop+demo",
+     "score": 0.7060026492528643,
+     "lift": 0.006286165787455555,
+     "lift_range": [
+      0.002488154197076853,
+      0.010266944053506599
+     ],
+     "top_pick": 0.49524632670700086,
+     "verdict": "helps",
+     "size": "negligible"
+    }
+   ],
+   "measured_notes": [],
+   "datasets_measured": 11,
+   "datasets_where_it_helped": 4,
+   "largest_lift": 0.02768123708183423
+  },
+  {
+   "tier": 2,
+   "id": "2c",
+   "name": "Genetics and biology",
+   "what": "Genotype, taster status, taste-bud density.",
+   "verdict": "Do not pursue. Real but small, measured on questionnaires rather than tastings, and a restaurant cannot know it.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.67,
+    "knowable": 0.0,
+    "weight": 0.0
+   },
+   "studies": [
+    {
+     "id": "F1-01",
+     "finding": "Fruit and Vegetable 0.36 (0.28-0.44); Distinctive Tastes 0.58 (0.52-0.64); Sweet and High Carbohydrate 0.52 (0.45-0.59); Meat 0.44 (0.35-0.51). The four PCA patterns together explain 26% of total variance in item liking.",
+     "about": "Adult twin heritability of food-liking patterns",
+     "n": "2,107 TwinsUK adults",
+     "source": "Pallister T, Sharafi M, Lachance G, Pirastu N, Mohney RP, MacGregor A, Feskens EJ, Duffy V, Spector TD,\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F1-04",
+     "finding": "Mean SNP h2 about 0.08 for liking traits versus about 0.04 for the matching consumption traits (liking roughly double). Exceptions: dried fruit little difference; tea higher for consumption. 1,401 trait-SNP associations at 173\u2026",
+     "about": "SNP heritability of liking (common-variant) versus consumption",
+     "n": "161,625 UK Biobank participants of European ancestry",
+     "source": "May-Wilson S, Matoba N, Wade KH, et al. Large-scale GWAS of food liking reveals genetic determinants and\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F1-06",
+     "finding": "Replication was testable for only 235 of 1,401 associations. 61 of 235 (26%) replicated at one-tailed p<0.05 with the same sign; 194 of 235 (82.5%) matched in direction of effect (binomial p=5e-25). Previously published\u2026",
+     "about": "Replication and shrinkage of food-liking genetic associations",
+     "n": "Replication in up to 26,154 people (median 15,736) across\u2026",
+     "source": "May-Wilson S et al. Nat Commun 2022;13:2743. doi:10.1038/s41467-022-30187-w",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F1-07",
+     "finding": "Secondary summaries report that polygenic scores could explain about 10.5% to 12.5% of variance in taste preferences (another summary gives 10.9% to 12.5%), but only with training samples above 5 million; gains over conventional\u2026",
+     "about": "Polygenic score prediction of taste preferences (bitter, fatty, salty, savory, sour,\u2026",
+     "n": "UK Biobank, about 182,212 people",
+     "source": "Daviet R, Nave G. The value of genetic data in predicting preferences: a study of food taste. J Marketing\u2026",
+     "source_opened": false,
+     "recheck": "unverifiable"
+    },
+    {
+     "id": "F1-12",
+     "finding": "TAS2R38 haplotypes explained about 29% of variance in PROP bitterness ratings (n=243); TAS2R4 diplotypes added about 7-8% independent of TAS2R38. In a smaller sample (n=63) TAS2R38 genotype explained 49.75% of variance in 3.2 mM\u2026",
+     "about": "TAS2R38 (and TAS2R4, gustin) explaining PROP bitterness perception",
+     "n": "243 (Nolden 2024); 63 (Melis 2013)",
+     "source": "Nolden AA, Behrens M, McGeary JE, Meyerhof W, Hayes JE. Nutrients 2024;16(9):1357, doi:10.3390/nu16091357;\u2026",
+     "source_opened": true,
+     "recheck": "corrected"
+    },
+    {
+     "id": "F1-24",
+     "finding": "No significant correlation between PROP bitterness ratings and fungiform papillae density (coefficient not in abstract); papillae density did not change perceived intensity of solutions and affected intensity in foods in only a\u2026",
+     "about": "Fungiform papillae density and general taste sensitivity versus liking (mostly null)",
+     "n": "1,119 Italian adults (Dinnella 2018); 46 adults (Duffy and\u2026",
+     "source": "Dinnella C, Monteleone E, Piochi M, et al. Chem Senses 2018;43(9):697-710, doi:10.1093/chemse/bjy058;\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F1-19",
+     "finding": "OR 0.81 per A allele for soapy-taste detection (p=6.4e-9) and OR 0.92 for cilantro preference; common SNPs tag h2 of about 0.087 for soapy-taste detection; the authors estimate that variants explain only about 10% of preference.\u2026",
+     "about": "Cilantro (coriander) dislike: OR6A2 region SNP rs72921001 and ethnicity",
+     "n": "14,604 discovery and 11,851 replication (European\u2026",
+     "source": "Eriksson N, Wu S, Do CB, et al. A genetic variant near olfactory receptor genes influences cilantro\u2026",
+     "source_opened": true,
+     "recheck": "corrected"
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 2,
+   "id": "2d",
+   "name": "Personality and general traits",
+   "what": "Openness to new food, sensation seeking, interest in food.",
+   "verdict": "Low priority. One small effect in one dataset; published effects shrink on replication.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.67,
+    "knowable": 0.5,
+    "weight": 0.34
+   },
+   "studies": [
+    {
+     "id": "F2-01",
+     "finding": "b ranged from -0.132 (Thai green chicken curry, UK) to -0.002 (Danish pastry, Denmark); 199 of 219 item models significant at p<0.05, of which 197 negative and 2 positive; strongest for other-culture, chilli/strongly flavoured,\u2026",
+     "about": "Food neophobia (Food Neophobia Scale, FNS) -> stated liking of food and beverage names",
+     "n": "8,906 adults, 5 countries; 219 items",
+     "source": "Jaeger SR, Chheang SL, Prescott J (2021). Variations in the strength of association between food neophobia\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F2-09",
+     "finding": "spicy meal liking r = 0.50; spicy Asian food r = 0.45; spicy/BBQ spare ribs r = 0.25; yearly chilli intake r = 0.39; sensitivity to reward r = 0.23 with spicy meal liking and with intake; no relation to liking of non-spicy\u2026",
+     "about": "Sensation seeking (AISS) -> liking of a spicy meal and chilli intake (original study)",
+     "n": "97 adults (24 men)",
+     "source": "Byrnes NK, Hayes JE (2013). Personality factors predict spicy food liking and intake. Food Qual Prefer\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F2-10",
+     "finding": "overall liking of spicy meal r = 0.23; burn of the meal r = 0.24; liking of 12 uM capsaicin jelly tasted in lab r = 0.30; 3 uM jelly not significant; yearly spicy intake r = 0.33; no association with non-spicy foods; sensitivity\u2026",
+     "about": "Sensation seeking (AISS) -> spicy liking: replication with tasted capsaicin (effect\u2026",
+     "n": "103 adults (26 men)",
+     "source": "Byrnes NK, Hayes JE (2016). Behavioral measures of risk tasking, sensation seeking and sensitivity to reward\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F2-06",
+     "finding": "r = -0.23 (Openness vs FNS); rg = -0.39 in women",
+     "about": "Openness to experience -> food neophobia",
+     "n": "1,175 twins aged 20-25 (54.7% women)",
+     "source": "Knaapila A et al (2011). Behav Genet. doi:10.1007/s10519-010-9403-8",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F2-12",
+     "finding": "r = 0.272 with 'strong likes' (selectivity) and r = -0.319 with 'accepts new foods readily' (FDS Spanish version); partial r 0.264 and -0.310 after age and sex; the FDS adds prediction of willingness to eat insects beyond food\u2026",
+     "about": "Food disgust sensitivity (Food Disgust Scale) -> picky eating and acceptance of new foods",
+     "n": "1,149 (Spanish FDS validation); 48 articles (meta-analysis)",
+     "source": "Garcia-Gomez L et al (2020). Food Disgust Scale: Spanish version. Front Psychol 11:165 (with Hartmann C,\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [
+    {
+     "index": "General traits (interest in food, openness to new food)",
+     "dataset": "beer",
+     "label": "Beer: 6",
+     "model": "pop+traits",
+     "score": 0.5892364614867137,
+     "lift": 0.01553985872855701,
+     "lift_range": [
+      0.000821047673439107,
+      0.030191440323945825
+     ],
+     "top_pick": 0.26774595267745954,
+     "verdict": "helps",
+     "size": "negligible"
+    }
+   ],
+   "measured_notes": [],
+   "datasets_measured": 1,
+   "datasets_where_it_helped": 1,
+   "largest_lift": 0.01553985872855701
+  },
+  {
+   "tier": 2,
+   "id": "2e",
+   "name": "Interest in and knowledge of the category",
+   "what": "How much the guest knows or cares about wine, beer, world food.",
+   "verdict": "Low priority. Helped only for recalled liking of cuisines, and there it was fully replaced by a few of the guest's own ratings.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.33,
+    "knowable": 0.5,
+    "weight": 0.17
+   },
+   "studies": [
+    {
+     "id": "F2-28",
+     "finding": "non-experts rated a wine about 4 points lower per tenfold higher price, while experts rated it about 7 points higher; across the whole sample the price-rating correlation was small and negative",
+     "about": "Wine price (and expert-style quality cues) -> blind enjoyment, by expertise",
+     "n": "more than 6,000 blind tastings; 506 participants; 523 wines",
+     "source": "Goldstein R, Almenberg J, Dreber A, Emerson JW, Herschkowitsch A, Katz J (2008). Do more expensive wines\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F2-29",
+     "finding": "Wine experts, trained panels and consumers: do their quality and liking judgments agree?",
+     "about": "Wine experts, trained panels and consumers: do their quality and liking judgments agree?",
+     "n": "27 California Cabernet Sauvignon wines",
+     "source": "Hopfer H, Heymann H (2014). Judging wine quality: do we need experts, consumers or trained panelists? Food\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F2-30",
+     "finding": "about 10% of judges replicated their score within a single medal group on identical wines; another 10% sometimes scored the same wine anywhere from bronze to gold; judges were more consistent on wines they disliked; only about\u2026",
+     "about": "Reliability of expert judgments (ceiling on expert-liking as a predictor)",
+     "n": "65-70 judges per year, 2005-2008",
+     "source": "Hodgson RT (2008). An examination of judge reliability at a major U.S. wine competition. J Wine Econ\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [
+    {
+     "index": "Interest in / knowledge of the category",
+     "dataset": "wine",
+     "label": "Red wine: 2 Bordeaux, 2 Rioja",
+     "model": "pop+involvement",
+     "score": 0.5286615075952995,
+     "lift": -0.026870163370593336,
+     "lift_range": [
+      -0.05195064106547362,
+      -0.0031857170697705112
+     ],
+     "top_pick": 0.08833809977756593,
+     "verdict": "hurts",
+     "size": null
+    },
+    {
+     "index": "Interest in / knowledge of the category",
+     "dataset": "beer",
+     "label": "Beer: 6",
+     "model": "pop+involvement",
+     "score": 0.5619239825092499,
+     "lift": -0.011772620248906795,
+     "lift_range": [
+      -0.02832937597041136,
+      0.004567711797158888
+     ],
+     "top_pick": 0.20158277427389226,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "Interest in / knowledge of the category",
+     "dataset": "cuisine",
+     "label": "40 national cuisines",
+     "model": "pop+involvement",
+     "score": 0.7205038228254049,
+     "lift": 0.020787339359996215,
+     "lift_range": [
+      0.015158443455410366,
+      0.026571719599381434
+     ],
+     "top_pick": 0.5160453899127332,
+     "verdict": "helps",
+     "size": "modest"
+    }
+   ],
+   "measured_notes": [],
+   "datasets_measured": 3,
+   "datasets_where_it_helped": 1,
+   "largest_lift": 0.020787339359996215
+  },
+  {
+   "tier": 2,
+   "id": "2f",
+   "name": "Culture and upbringing",
+   "what": "Cuisine of origin, childhood exposure, family.",
+   "verdict": "Not measured here. Published effects are small or about children.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.33,
+    "knowable": 0.5,
+    "weight": 0.17
+   },
+   "studies": [
+    {
+     "id": "F2-27",
+     "finding": "Cuisine/culture of origin -> hedonic response and optimum levels",
+     "about": "Cuisine/culture of origin -> hedonic response and optimum levels",
+     "n": "Japanese and Australian panels (1997-1998); 310 Chinese\u2026",
+     "source": "Prescott J et al (1997, sweetness) and (1998) Food Qual Prefer 9:53-66; AWRI Chinese sensory preference\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F2-20",
+     "finding": "negative facial responses to carrot cereal lower in carrot-exposed groups (4.0 vs 5.4 plain, p = .01; 3.4 vs 4.7, p = .03) with no change in controls; mothers' enjoyment 7.5 vs 5.3 on a 1-9 scale (p = .005) in the\u2026",
+     "about": "Early flavour exposure (prenatal, breast milk, weaning) -> infant acceptance of the same\u2026",
+     "n": "46 mother-infant pairs (Mennella); 104 toddlers (Hausner)",
+     "source": "Mennella JA, Jagnow CP, Beauchamp GK (2001). Prenatal and postnatal flavor learning by human infants.\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F2-21",
+     "finding": "mean mid-parent-child r = 0.17 for food preferences vs 0.54 for values (the family paradox); childhood preferences measured at 2-3 years remained linked to preferences up to age 22, strongest for cheeses, then animal products,\u2026",
+     "about": "Parent-child resemblance and long-run stability of food preferences",
+     "n": "118 college students and their parents (Rozin); 341\u2026",
+     "source": "Rozin P (1991). Family resemblance in food and other domains: the family paradox and the role of parental\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F2-18",
+     "finding": "Appleton 2018: 43 articles, 117 comparisons; exposure raised liking and intake vs none, conditioning added liking beyond exposure alone, effect sizes small, long-term benefit limited. Nekitsing 2018: 30 articles, 44 arms;\u2026",
+     "about": "Repeated taste exposure -> liking and intake of vegetables in children",
+     "n": "4,017 children (Nekitsing); 159 analysed (Karagiannaki)",
+     "source": "Appleton KM, Hemingway A, Rajska J, Hartwell H (2018). Repeated exposure and conditioning strategies for\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 3,
+   "id": "3a",
+   "name": "What they say they like, on a dimension where people split",
+   "what": "One or two questions: light or dark roast, dry or sweet, mild or strong.",
+   "verdict": "Highest priority among personal indexes \u2014 but only where the list really spans the dimension asked about.",
+   "prior": {
+    "effect": 2,
+    "evidence": 0.67,
+    "knowable": 0.75,
+    "weight": 1.01
+   },
+   "studies": [
+    {
+     "id": "F2-31",
+     "finding": "ICC between questionnaire liking and tasted liking: broccoli 0.82, potato chips 0.73, butter 0.62, soft drink 0.59, vegetable soup 0.56, ice cream 0.51, sweet biscuit 0.43, tom yum soup 0.31, chilli sauce 0.29, apple puree 0.22\u2026",
+     "about": "Food Liking Questionnaire (stated liking of a food category) -> liking after tasting a\u2026",
+     "n": "70 adults (35 Australian, 35 Thai)",
+     "source": "Wanich U, Sayompark D, Riddell L, Cicerale S, Liem DG, Mohebbi M, Macfarlane S, Keast R (2018). Assessing\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F4-11",
+     "finding": "62.3% had liking rising with sweetness (n=1,399 of 2,246); 37.7% were inverted-U or non-rising (9.4% + 9.9% + 18.3%). Panel mean rose with sweetness.",
+     "about": "Sweetness in a real food model (chocolate pudding): liking-intensity segments",
+     "n": "2,258 Italian adults (59% women, 18 to 60)",
+     "source": "Endrizzi I et al. 2021. Relationships between intensity and liking for chemosensory stimuli in food models:\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F4-13",
+     "finding": "Pear juice: 81.2% had liking falling with sourness, 9.1% flat, 9.8% rising. Separate study: three clusters (SWEET, SOUR, inverted-U) for citric acid-sucrose mixtures; cluster sizes not reported.",
+     "about": "Sourness and sweet-sour balance",
+     "n": "2,240 classified (Endrizzi); 172 females (Chen)",
+     "source": "Endrizzi I et al. 2021. Foods 11(1):5. doi:10.3390/foods11010005. Chen J et al. 2026. Consumer heterogeneity\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F4-14",
+     "finding": "Tomato juice: 61.0% had liking falling with heat, 17.2% flat, 21.9% rising. Sensation seeking correlates positively with liking of spicy foods but not non-spicy foods (coefficient not retrieved).",
+     "about": "Pungency (capsaicin heat)",
+     "n": "2,233 classified (Endrizzi); sample size for Byrnes and\u2026",
+     "source": "Endrizzi I et al. 2021. Foods 11(1):5. doi:10.3390/foods11010005. Byrnes NK, Hayes JE. 2013. Personality\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F4-28",
+     "finding": "Spirit-lovers 12%; beer/wine lovers 44%; mild-drink lovers 44% (liked intensely sweet drinks or mixers that soften ethanol; mostly women 18 to 29; higher oral responsiveness).",
+     "about": "Alcoholic-beverage liking segments (spirit-lovers, beer/wine lovers, mild-drink lovers)",
+     "n": "2,388 Italian adults (58.2% women)",
+     "source": "Cravero MC et al. 2020. Profiling individual differences in alcoholic beverage preference and consumption:\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F4-15",
+     "finding": "Maximal liking at 8 g/L; overall preference range 4.8 to 21.9 g/L; three patterns (sweet dislikers, sweet likers, indifferent). No differences by age, gender, personality or experience up to 16 g/L except extraversion at 8 g/L\u2026",
+     "about": "Wine residual sugar: optimum and response patterns",
+     "n": "114 consumers",
+     "source": "Sena-Esteves MM, Mota M, Malfeito-Ferreira M. 2018. Patterns of sweetness preference in red wine according\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F3-08",
+     "finding": "Acceptance 0.725 (SEM 0.030) vs 0.508 (SEM 0.034) for the baseline, a 42.6% relative gain, paired t-test p = 8.6e-10; MAE/RMSE 0.275/0.448 vs 0.492/0.665. In a 227-user field study about half of users exceeded 80% pairwise\u2026",
+     "about": "Visual taste quiz (pairwise food-image comparisons) to cold-start a personal profile",
+     "n": "60 participants in a within-subject user study; 227 users\u2026",
+     "source": "Yang L, et al. (2017) Yum-me: a personalized nutrient-based meal recommender system. ACM Transactions on\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F7-06",
+     "finding": "Wine-club palate quizzes (Firstleaf, Bright Cellars, Winc): quiz + bottle ratings feeding collaborative filtering",
+     "about": "Wine-club palate quizzes (Firstleaf, Bright Cellars, Winc): quiz + bottle ratings\u2026",
+     "n": "Bright Cellars: 17,000 users (company figure); informal\u2026",
+     "source": "Modern Retail, 'Inside Firstleaf's data-driven approach to wine subscriptions', 27 Sep 2021; VinePair,\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [
+    {
+     "index": "What they say they like (stated preference or ideal)",
+     "dataset": "coffee4",
+     "label": "Coffee: 4 very different styles",
+     "model": "pop+stated",
+     "score": 0.679675419122713,
+     "lift": 0.12107479139554467,
+     "lift_range": [
+      0.10796801970518845,
+      0.13525741205938646
+     ],
+     "top_pick": 0.4233883110067195,
+     "verdict": "helps",
+     "size": "large"
+    },
+    {
+     "index": "What they say they like (stated preference or ideal)",
+     "dataset": "bread",
+     "label": "Bread: 6",
+     "model": "pop+stated",
+     "score": 0.7073613445378151,
+     "lift": 0.0012100840336134455,
+     "lift_range": [
+      -6.828397349637194e-05,
+      0.00243661459651298
+     ],
+     "top_pick": 0.5217027215631542,
+     "verdict": "not established",
+     "size": null
+    }
+   ],
+   "measured_notes": [
+    "Coffee, no model: of 1686 people who said they prefer light roast, 72.3% scored the light coffees above the dark one blind; of 385 who said dark, 21.0% did.",
+    "Coffee, credit when combined with habits, demographics and two tastings: +0.063 [+0.056, +0.071]; still adds +0.027 [+0.021, +0.033] when everything else is already known."
+   ],
+   "datasets_measured": 2,
+   "datasets_where_it_helped": 1,
+   "largest_lift": 0.12107479139554467
+  },
+  {
+   "tier": 3,
+   "id": "3b",
+   "name": "How much they expect to like it from the description",
+   "what": "The guest's own guess after reading the label or menu line.",
+   "verdict": "Promising but not established: one wine dataset, small lift, range includes zero.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.67,
+    "knowable": 0.75,
+    "weight": 0.5
+   },
+   "studies": [
+    {
+     "id": "F3-27",
+     "finding": "r = 0.29 (95% CI 0.24 to 0.34) between expectations and satisfaction; no support for contrast effects",
+     "about": "Expectation-satisfaction link (meta-analysis, non-food)",
+     "n": "150 records, N = 58,597",
+     "source": "Schiebler T, Lee N, Brodbeck F (2024/2025) Expectancy-disconfirmation and consumer satisfaction: a\u2026",
+     "source_opened": false,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F2-03",
+     "finding": "liking for products judged similar to the test product explained up to 64% of the variability in expected and actual liking; neophilic subjects rated novel foods higher than neophobic ones; extra sensory input (smell, taste)\u2026",
+     "about": "Liking of the most similar familiar foods -> expected and actual liking of a novel food",
+     "n": "121 subjects",
+     "source": "Tuorila H, Meiselman HL, Bell R, Cardello AV, Johnson W (1994). Role of sensory and cognitive information in\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F3-29",
+     "finding": "Group-level (25 flavor means) liking r 0.84; mean within-person r 0.51 (smokers 0.49, non-smokers 0.54); individual-level range -0.27 to 0.87; flavor-level range -0.33 to 0.81",
+     "about": "Liking after smelling as a predictor of liking after use (e-liquid flavors)",
+     "n": "48 participants (24 smokers, 24 non-smokers) x 25\u2026",
+     "source": "Krusemann EJZ, Wenng FM, Pennings JLA, de Graaf K, Talhout R, Boesveldt S (2020) Sensory evaluation of\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F3-26",
+     "finding": "Self-forecast of how liking will change with repeated consumption",
+     "about": "Self-forecast of how liking will change with repeated consumption",
+     "n": "Kahneman & Snell: ice cream pilot and yogurt/music main\u2026",
+     "source": "Kahneman D, Snell J (1992) Predicting a changing taste: do people know what they will like? J Behav Decis\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F5-38",
+     "finding": "GAP: correlation between expected liking (before tasting) and tasted liking",
+     "about": "GAP: correlation between expected liking (before tasting) and tasted liking",
+     "n": "",
+     "source": "No qualifying study located in this session. One unopened search hit said liking for similar products\u2026",
+     "source_opened": false,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [
+    {
+     "index": "How much they expect to like it from the label",
+     "dataset": "wine",
+     "label": "Red wine: 2 Bordeaux, 2 Rioja",
+     "model": "pop+expected",
+     "score": 0.5801089137288621,
+     "lift": 0.024577242762969242,
+     "lift_range": [
+      -0.009470898540920777,
+      0.06063775038080596
+     ],
+     "top_pick": 0.23355576739752146,
+     "verdict": "not established",
+     "size": null
+    }
+   ],
+   "measured_notes": [
+    "Wine: the drinker's own expectation, used raw, ranks the wines they then tasted 0.569 [0.539, 0.598]; correlation within a person 0.23."
+   ],
+   "datasets_measured": 1,
+   "datasets_where_it_helped": 0,
+   "largest_lift": 0.024577242762969242
+  },
+  {
+   "tier": 3,
+   "id": "3c",
+   "name": "How often they have the category",
+   "what": "Cups a day, how often they drink wine or eat crisps.",
+   "verdict": "Use only to choose between categories. Within a category it adds nothing once stated preference is known.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.33,
+    "knowable": 0.75,
+    "weight": 0.25
+   },
+   "studies": [
+    {
+     "id": "F7-27",
+     "finding": "Preferred sucrose concentration vs habitual added-sugar intake r = 0.49, yet sweet preference not associated with snack choice (n = 65); children's liking associated with intake for 4 of 9 items (potato chips, grapes, cherry\u2026",
+     "about": "Liking as a predictor of intake and choice",
+     "n": "65 adults; 61 children",
+     "source": "Guarneri F, et al. BMC Nutrition 2025. doi:10.1186/s40795-025-01076-4; Keller KL, et al. Appetite\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F2-16",
+     "finding": "r = .26 across 208 experiments (secondary source figure)",
+     "about": "Mere exposure effect on liking (any stimulus), classic meta-analysis",
+     "n": "208 experiments",
+     "source": "Bornstein RF (1989). Exposure and affect: overview and meta-analysis of research, 1968-1987. Psychol Bull\u2026",
+     "source_opened": false,
+     "recheck": "unverifiable"
+    },
+    {
+     "id": "F2-17",
+     "finding": "positive linear slope with a negative quadratic term, i.e. an inverted U, in 268 curve estimates from 81 articles; present for visual but not auditory stimuli, and for exposure durations under 10 seconds and over 1 minute",
+     "about": "Repeated exposure and liking: inverted-U shape (contested)",
+     "n": "81 articles; 268 curve estimates",
+     "source": "Montoya RM, Horton RS, Vevea JL, Citkowicz M, Lauber EA (2017). A re-examination of the mere exposure\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F2-19",
+     "finding": "after 20 in-home exposures liking no longer differed between chicken (initial 81), Quorn (60) and tofu (68); boredom appeared on average for all three, but over half of tofu eaters liked it more over time; weekly dinner sauce\u2026",
+     "about": "Repeated consumption in adults: exposure vs boredom (disconfirming for 'more exposure\u2026",
+     "n": "89 adults (Hoek 2013); 105 adults (Zandstra 2000)",
+     "source": "Hoek AC et al (2013). Are meat substitutes liked better over time? Food Qual Prefer 28(1):253-263.\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [
+    {
+     "index": "How often they consume the category",
+     "dataset": "coffee4",
+     "label": "Coffee: 4 very different styles",
+     "model": "pop+habits",
+     "score": 0.616764908520248,
+     "lift": 0.05816428079307967,
+     "lift_range": [
+      0.046971668339729516,
+      0.07045838351305782
+     ],
+     "top_pick": 0.2632475543969233,
+     "verdict": "helps",
+     "size": "large"
+    },
+    {
+     "index": "How often they consume the category",
+     "dataset": "wine",
+     "label": "Red wine: 2 Bordeaux, 2 Rioja",
+     "model": "pop+habits",
+     "score": 0.555030094582975,
+     "lift": -0.0005015763829178121,
+     "lift_range": [
+      -0.017776857140955147,
+      0.017600946747167067
+     ],
+     "top_pick": 0.1463298379408961,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "How often they consume the category",
+     "dataset": "multicat:IceTea",
+     "label": "Iced tea: 4",
+     "model": "pop+habit",
+     "score": 0.6659781836958627,
+     "lift": 0.00012909055702581274,
+     "lift_range": [
+      -0.004319445958270401,
+      0.004542738885890209
+     ],
+     "top_pick": 0.4561191718105824,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "How often they consume the category",
+     "dataset": "multicat:Chocolate",
+     "label": "Chocolate: 4",
+     "model": "pop+habit",
+     "score": 0.6260128232227155,
+     "lift": 0.0038046924540267035,
+     "lift_range": [
+      -0.0038483599694816377,
+      0.011139854961694116
+     ],
+     "top_pick": 0.32284338052839,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "How often they consume the category",
+     "dataset": "multicat:Crisp",
+     "label": "Crisps: 4",
+     "model": "pop+habit",
+     "score": 0.7599973647802886,
+     "lift": 0.0,
+     "lift_range": [
+      0.0,
+      0.0
+     ],
+     "top_pick": 0.6532291873524415,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "How often they consume the category",
+     "dataset": "multicat:Guacamole",
+     "label": "Guacamole: 4",
+     "model": "pop+habit",
+     "score": 0.6665782141435584,
+     "lift": 0.0003980363539870524,
+     "lift_range": [
+      -0.0014585547545523936,
+      0.0022703193417832127
+     ],
+     "top_pick": 0.43150153941568653,
+     "verdict": "not established",
+     "size": null
+    },
+    {
+     "index": "How often they consume the category",
+     "dataset": "multicat:16 products",
+     "label": "16 products across 4 categories",
+     "model": "pop+habit",
+     "score": 0.6562832616839224,
+     "lift": 0.003234590768975476,
+     "lift_range": [
+      0.0011804125053133136,
+      0.00535374508644723
+     ],
+     "top_pick": 0.37574959777680267,
+     "verdict": "helps",
+     "size": "negligible"
+    },
+    {
+     "index": "How often they consume the category",
+     "dataset": "multicat:categories",
+     "label": "4 categories (average per category)",
+     "model": "pop+habit",
+     "score": 0.5968546706246447,
+     "lift": 0.012695004105349517,
+     "lift_range": [
+      0.0027024779913200707,
+      0.02354161312860979
+     ],
+     "top_pick": 0.28196088118389434,
+     "verdict": "helps",
+     "size": "negligible"
+    }
+   ],
+   "measured_notes": [],
+   "datasets_measured": 8,
+   "datasets_where_it_helped": 3,
+   "largest_lift": 0.05816428079307967
+  },
+  {
+   "tier": 4,
+   "id": "4a",
+   "name": "Their own ratings of other items",
+   "what": "A few things this guest has already tasted and scored, compared with guests who scored alike.",
+   "verdict": "High priority where people split; worthless or harmful on lists where they do not. Check the list first.",
+   "prior": {
+    "effect": 2,
+    "evidence": 0.67,
+    "knowable": 0.5,
+    "weight": 0.67
+   },
+   "studies": [
+    {
+     "id": "F3-01",
+     "finding": "Most-recent-review test: BeerAdvocate overall 0.452; RateBeer overall 0.496; CellarTracker wine 0.055; Amazon Fine Foods 1.582. Random held-out reviews: 0.430; 0.492; 0.049; 1.425.",
+     "about": "Latent-factor model on user x item rating history (beer, wine, packaged food)",
+     "n": "BeerAdvocate 33,387 users / 1,586,259 ratings; RateBeer\u2026",
+     "source": "McAuley J, Leskovec J (2013) From amateurs to connoisseurs: modeling the evolution of user expertise through\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F3-02",
+     "finding": "Experience model, most-recent test: BeerAdvocate 0.400; RateBeer 0.406; CellarTracker 0.045; Amazon Fine Foods 1.475. Random held-out: 0.409; 0.394; 0.039; 1.189. Community model with uniform assignment, most-recent test: 0.427;\u2026",
+     "about": "Personalisation layers on top of latent factors: user-experience trajectory and\u2026",
+     "n": "Same five datasets as F3-01 (about 1.6M to 2.9M ratings\u2026",
+     "source": "McAuley J, Leskovec J (2013) From amateurs to connoisseurs. WWW 2013 (arXiv:1303.4402), Tables 2-3",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F3-03",
+     "finding": "Without post-filtering: LDA 0.0395; WRMF 0.0365; association rules 0.0343; SLIM 0.0326; BPR 0.0325; MostPop 0.0294; user-kNN 0.0240; item-kNN 0.0178; Random 0.0029",
+     "about": "Recipe recommendation by collaborative filtering vs popularity (top-N ranking)",
+     "n": "not stated in the page read",
+     "source": "Trattner C, Elsweiler D (2017) Food recommender systems: important contributions, challenges and future\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F3-07",
+     "finding": "mean accuracy 79.8% (random forest); 71.8% in a 10-country variant",
+     "about": "Per-user preference classifier on Vivino review behaviour",
+     "n": "147.1k users and 771.9k reviews crawled; evaluation subset\u2026",
+     "source": "Kotonya N, De Cristofaro P, De Cristofaro E (2018) ASONAM 2018 (arXiv:1804.10982)",
+     "source_opened": true,
+     "recheck": "corrected"
+    },
+    {
+     "id": "F3-09",
+     "finding": "75% of test baskets (fast-food collaborative-filtering study; provenance of the data unclear). A delivery-platform paper states there is an upper bound on offline next-meal accuracy but gives no number.",
+     "about": "Next-item prediction from order history in restaurant and delivery data",
+     "n": "",
+     "source": "Fast-food made-to-order collaborative filtering study (ICDATA 2023 student paper, as returned by search);\u2026",
+     "source_opened": false,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [
+    {
+     "label": "Coffee: 4 very different styles",
+     "dataset": "coffee4",
+     "model": "2 tastings",
+     "lift": 0.10256449513894206,
+     "lift_range": [
+      0.08891096565029064,
+      0.11595905092614
+     ],
+     "verdict": "helps",
+     "score": 0.6611651228661104
+    },
+    {
+     "label": "Coffee: 27 brews of one coffee",
+     "dataset": "coffee27",
+     "model": "22 tastings",
+     "lift": -0.003402636373379009,
+     "lift_range": [
+      -0.023120779643907036,
+      0.015946038782049254
+     ],
+     "verdict": "not established",
+     "score": 0.5351516450541207
+    },
+    {
+     "label": "Red wine: 2 Bordeaux, 2 Rioja",
+     "dataset": "wine",
+     "model": "2 tastings",
+     "lift": -0.008526798509601696,
+     "lift_range": [
+      -0.03699077041755282,
+      0.02122704765723974
+     ],
+     "verdict": "not established",
+     "score": 0.5470048724562911
+    },
+    {
+     "label": "Beer: 6",
+     "dataset": "beer",
+     "model": "3 tastings",
+     "lift": -0.003632694248234092,
+     "lift_range": [
+      -0.01929208329032755,
+      0.012780805697476277
+     ],
+     "verdict": "not established",
+     "score": 0.5700639085099226
+    },
+    {
+     "label": "Spirits: 4",
+     "dataset": "spirits",
+     "model": "2 tastings",
+     "lift": -0.004074315514993487,
+     "lift_range": [
+      -0.04975782447688947,
+      0.04394035716166425
+     ],
+     "verdict": "not established",
+     "score": 0.5260756192959583
+    },
+    {
+     "label": "Canned lemon cocktail: 5",
+     "dataset": "rtd",
+     "model": "3 tastings",
+     "lift": -0.005288135593220389,
+     "lift_range": [
+      -0.026005001148008425,
+      0.014728755573561654
+     ],
+     "verdict": "not established",
+     "score": 0.5423728813559322
+    },
+    {
+     "label": "Fruit-juice blends: 16",
+     "dataset": "cocktail",
+     "model": "11 tastings",
+     "lift": -0.005160079746686974,
+     "lift_range": [
+      -0.016850145479818772,
+      0.007447255403707549
+     ],
+     "verdict": "not established",
+     "score": 0.7112407646299989
+    },
+    {
+     "label": "Iced tea: 4",
+     "dataset": "multicat:IceTea",
+     "model": "2 tastings",
+     "lift": 0.02233266636545539,
+     "lift_range": [
+      0.008777105792787182,
+      0.035467566569301646
+     ],
+     "verdict": "helps",
+     "score": 0.6881817595042923
+    },
+    {
+     "label": "Chocolate: 4",
+     "dataset": "multicat:Chocolate",
+     "model": "2 tastings",
+     "lift": 0.029803424223208697,
+     "lift_range": [
+      0.009534406193566344,
+      0.04897880514965758
+     ],
+     "verdict": "helps",
+     "score": 0.6520115549918974
+    },
+    {
+     "label": "Chocolate: 6",
+     "dataset": "chocolate",
+     "model": "3 tastings",
+     "lift": 0.01534565603220639,
+     "lift_range": [
+      -0.008195790829295545,
+      0.03917407842326268
+     ],
+     "verdict": "not established",
+     "score": 0.5418813038396606
+    },
+    {
+     "label": "Crisps: 4",
+     "dataset": "multicat:Crisp",
+     "model": "2 tastings",
+     "lift": -0.0017128928124382492,
+     "lift_range": [
+      -0.005599534252371238,
+      0.002117259808314606
+     ],
+     "verdict": "not established",
+     "score": 0.7582844719678503
+    },
+    {
+     "label": "Guacamole: 4",
+     "dataset": "multicat:Guacamole",
+     "model": "2 tastings",
+     "lift": 0.010415284595993168,
+     "lift_range": [
+      -0.0007333863540671642,
+      0.021297316011654608
+     ],
+     "verdict": "not established",
+     "score": 0.6765954623855646
+    },
+    {
+     "label": "Carrots: 12",
+     "dataset": "carrot",
+     "model": "8 tastings",
+     "lift": -0.017945331342597903,
+     "lift_range": [
+      -0.032594605679621434,
+      -0.003417952695902044
+     ],
+     "verdict": "hurts",
+     "score": 0.6207649018031469
+    },
+    {
+     "label": "Apples: 12",
+     "dataset": "apple",
+     "model": "8 tastings",
+     "lift": 0.014839940640237415,
+     "lift_range": [
+      -0.013171995679193726,
+      0.04536637259697829
+     ],
+     "verdict": "not established",
+     "score": 0.6410854356582574
+    },
+    {
+     "label": "Bread: 6",
+     "dataset": "bread",
+     "model": "3 tastings",
+     "lift": 0.0004033613445378892,
+     "lift_range": [
+      -0.011866245492551056,
+      0.012595441041542118
+     ],
+     "verdict": "not established",
+     "score": 0.7065546218487395
+    },
+    {
+     "label": "16 products across 4 categories",
+     "dataset": "multicat:16 products",
+     "model": "11 tastings",
+     "lift": 0.01740320418008645,
+     "lift_range": [
+      0.0105103127792147,
+      0.02367372924467705
+     ],
+     "verdict": "helps",
+     "score": 0.6704518750950333
+    },
+    {
+     "label": "4 categories (average per category)",
+     "dataset": "multicat:categories",
+     "model": "2 tastings",
+     "lift": -0.004168508810711846,
+     "lift_range": [
+      -0.00920684865291779,
+      0.0007572196513918937
+     ],
+     "verdict": "not established",
+     "score": 0.5799911577085833
+    },
+    {
+     "label": "40 national cuisines",
+     "dataset": "cuisine",
+     "model": "8 tastings",
+     "lift": 0.03820934509688945,
+     "lift_range": [
+      0.03064501212677418,
+      0.04574324852171287
+     ],
+     "verdict": "helps",
+     "score": 0.7401711224245009
+    }
+   ],
+   "measured_notes": [],
+   "datasets_measured": 18,
+   "datasets_where_it_helped": 5,
+   "largest_lift": 0.10256449513894206
+  },
+  {
+   "tier": 4,
+   "id": "4b",
+   "name": "Their ratings combined with what the items are",
+   "what": "Learning that this guest likes the acidic ones, the sweet ones.",
+   "verdict": "Secondary. A small lift after many tastings of well-described items.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.33,
+    "knowable": 0.5,
+    "weight": 0.17
+   },
+   "studies": [
+    {
+     "id": "F4-30",
+     "finding": "Per-rating MLP on 3 features (just-about-right acidity, just-about-right flavour intensity, check-all-that-apply sweetness): R2 0.47 (5-fold and holdout), MAE about 1.0 point. Per-consumer random forest: R2 0.28 CV, 0.15\u2026",
+     "about": "Coffee: product sensory features to an individual's liking, and two opposite-liking\u2026",
+     "n": "118 consumers x 27 black drip coffees",
+     "source": "Gunning M et al. 2026. AI-driven prediction of consumer liking of coffee from sensory data. npj Science of\u2026",
+     "source_opened": true,
+     "recheck": "corrected"
+    },
+    {
+     "id": "F3-17",
+     "finding": "can be below 50% of consumers (lager beer study cited in a secondary summary)",
+     "about": "External preference mapping: share of individual consumers whose liking is significantly\u2026",
+     "n": "",
+     "source": "Lager beer preference-mapping study (Food Quality and Preference) as summarised in a search result; not\u2026",
+     "source_opened": false,
+     "recheck": null
+    },
+    {
+     "id": "F3-18",
+     "finding": "Pleasantness: individual-level r 0.41, population-level r 0.71. Intensity: individual 0.56, population 0.78.",
+     "about": "Odor molecule chemistry to pleasantness, individual-level vs population-level",
+     "n": "49 individuals; 476 molecules (338 train, 69 leaderboard,\u2026",
+     "source": "Keller A, Gerkin RC, Guan Y, et al., Vosshall LB, Meyer P (2017) Predicting human olfactory perception from\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [
+    "Lift over the crowd favourite at the most tastings available: Coffee: 27 brews of one coffee: +0.022 [+0.009, +0.036]; Fruit-juice blends: 16: -0.002 [-0.004, +0.001], not established; Chocolate: 6: +0.028 [+0.001, +0.053]; Carrots: 12: -0.001 [-0.008, +0.006], not established; Apples: 12: +0.033 [+0.006, +0.065]."
+   ],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 4,
+   "id": "4c",
+   "name": "A taster sip",
+   "what": "A first sip, before committing to the glass. Strictly this is after tasting.",
+   "verdict": "The fallback when nothing else is known: the strongest single signal measured, at the cost of pouring a taste.",
+   "prior": {
+    "effect": 3,
+    "evidence": 0.67,
+    "knowable": 0.5,
+    "weight": 1.01
+   },
+   "studies": [
+    {
+     "id": "F3-29",
+     "finding": "Group-level (25 flavor means) liking r 0.84; mean within-person r 0.51 (smokers 0.49, non-smokers 0.54); individual-level range -0.27 to 0.87; flavor-level range -0.33 to 0.81",
+     "about": "Liking after smelling as a predictor of liking after use (e-liquid flavors)",
+     "n": "48 participants (24 smokers, 24 non-smokers) x 25\u2026",
+     "source": "Krusemann EJZ, Wenng FM, Pennings JLA, de Graaf K, Talhout R, Boesveldt S (2020) Sensory evaluation of\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [
+    "Canned lemon cocktail: the first sip ranks whole-can satisfaction 0.749 [0.721, 0.775], against 0.548 for the crowd favourite."
+   ],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 4,
+   "id": "4d",
+   "name": "They have had this exact item before",
+   "what": "Their own earlier score for the same item.",
+   "verdict": "Use whenever it exists. It is the ceiling: nothing predicts a guest better than their own earlier tasting.",
+   "prior": {
+    "effect": 3,
+    "evidence": 1.0,
+    "knowable": 0.5,
+    "weight": 1.5
+   },
+   "studies": [
+    {
+     "id": "F3-22",
+     "finding": "Aqueous sucrose: r 0.66 +/- 0.13 (lab), 0.64 +/- 0.11 (home). Vanilla milk: 0.67 +/- 0.16 (lab), 0.72 +/- 0.11 (home). Per-concentration values 0.47-0.88. Participant differences accounted for 51% of variance in optimal sucrose\u2026",
+     "about": "Test-retest correlation of adults' liking ratings of the same stimulus",
+     "n": "21 adults",
+     "source": "Cheung et al. (2022) Characterizing individual differences in sweet taste hedonics: test methods, locations,\u2026",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F2-32",
+     "finding": "tasted liking ICC: broccoli 0.85, instant vegetable soup 0.77, Tim Tam 0.73, apple puree 0.72, tom yum soup 0.71, orange Fanta 0.66, chilli sauce 0.65, ice cream 0.64, potato chips 0.59, butter 0.55; questionnaire liking ICC\u2026",
+     "about": "Test-retest reliability of tasted liking (noise ceiling for any predictor)",
+     "n": "70 adults",
+     "source": "Wanich U et al (2018). Nutrients 10(12):1957. doi:10.3390/nu10121957",
+     "source_opened": true,
+     "recheck": "confirmed"
+    },
+    {
+     "id": "F7-26",
+     "finding": "Identical grape-juice samples rated twice: Pearson r = 0.32-0.75 (higher on the labelled affective magnitude scale); children's item liking over two sessions: ICC 0.34 (cookies) to 0.93 (cherry tomatoes); trait-level adult food\u2026",
+     "about": "Test-retest reliability of liking",
+     "n": "60 panelists; 61 children; 522 adults",
+     "source": "Jirangrat W, Wang J, Corredor JAH, Sriwattana S, Prinyawiwatkul W. Massey University poster, 2012; Keller\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F2-19",
+     "finding": "after 20 in-home exposures liking no longer differed between chicken (initial 81), Quorn (60) and tofu (68); boredom appeared on average for all three, but over half of tofu eaters liked it more over time; weekly dinner sauce\u2026",
+     "about": "Repeated consumption in adults: exposure vs boredom (disconfirming for 'more exposure\u2026",
+     "n": "89 adults (Hoek 2013); 105 adults (Zandstra 2000)",
+     "source": "Hoek AC et al (2013). Are meat substitutes liked better over time? Food Qual Prefer 28(1):253-263.\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [
+    "Ham tasted twice by 81 people: the second tasting ranks pairs like the first 0.789 [0.746, 0.833] of the time; correlation 0.68.",
+    "Same product tasted twice, correlation of a person's two scores: chocolate 0.52, crisp 0.11, guacamole 0.26, icetea 0.32.",
+    "Share of all score differences that is change from one tasting to the next: chocolate 42%, crisp 60%, guacamole 69%, icetea 65%."
+   ],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 5,
+   "id": "5a",
+   "name": "Serving order",
+   "what": "Where in a flight or a meal the item comes.",
+   "verdict": "Negligible for ranking. The first item served scores a little higher.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.33,
+    "knowable": 1.0,
+    "weight": 0.33
+   },
+   "studies": [
+    {
+     "id": "F5-35",
+     "finding": "Mantonakis 2009: strong primacy (first wine favored) in sets of two to five wines; knowledgeable drinkers also showed recency in longer sets. Zellner: after drinking good full-strength juices, diluted juices were rated less\u2026",
+     "about": "Position in a tasting sequence and hedonic contrast",
+     "n": "",
+     "source": "Mantonakis A, Rodero P, Lesschaeve I, Hastie R (2009) Order in choice: effects of serial position on\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [
+    "Coffee, 27 brews: serving position explains 0.7% of what person and brew leave over; the first cup scores +0.33 points higher."
+   ],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 5,
+   "id": "5b",
+   "name": "Where and with whom",
+   "what": "Restaurant or home, alone or in company, lighting, music.",
+   "verdict": "Not measured here. Published effects move every item together by a fraction of a point, so they change ranking little.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.67,
+    "knowable": 1.0,
+    "weight": 0.67
+   },
+   "studies": [
+    {
+     "id": "F5-02",
+     "finding": "+0.41 points (home higher than lab) pooled over 28 subgroup comparisons from six earlier articles. In the authors' own snack-bar study the location main effect was null (F=0.190, p=0.663); product x location interaction F=3.242,\u2026",
+     "about": "Home-use versus central-location (laboratory) offset in hedonic scores",
+     "n": "79 panelists (plus 102 in a 2018 CLT); 28 subgroup\u2026",
+     "source": "Shi M, Stelick A, Licker S, Dando R (2021) J Food Sci 86(10):4668-4677, doi:10.1111/1750-3841.15905",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F5-29",
+     "finding": "Meiselman 2000: identical foods rated restaurant > laboratory > cafeteria. Edwards 2003: one dish across settings from a care home to a 4-star restaurant, location contributed significantly to overall acceptability (P < 0.009),\u2026",
+     "about": "Eating location (restaurant versus laboratory versus cafeteria)",
+     "n": "",
+     "source": "Meiselman HL, Johnson JL, Reeve W, Crouch JE (2000) Demonstrations of the influence of the eating\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F5-28",
+     "finding": "Pleasant chocolate was liked and rated more flavorful when another person tasted it at the same time; unpleasantly bitter chocolate was liked less when tasted simultaneously, supporting amplification rather than a blanket\u2026",
+     "about": "Co-tasting with another person amplifies liking (pleasant and bitter chocolate)",
+     "n": "about 23 undergraduates (press report)",
+     "source": "Boothby EJ, Clark MS, Bargh JA (2014) Shared experiences are amplified. Psychol Sci 25(12):2209-2216,\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F5-26",
+     "finding": "Oberfeld 2009: in blind-glass conditions, white Riesling was rated better under blue or red light than green or white; red light made it sweeter and fruitier (press: nearly 1.5 times sweeter), blue more bitter yet liked more;\u2026",
+     "about": "Ambient lighting colour",
+     "n": "about 500 across experiments (press release; reported\u2026",
+     "source": "Oberfeld D, Hecht H, Allendorf U, Wickelmaier F (2009) Ambient lighting modifies the flavor of wine. J Sens\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F5-30",
+     "finding": "Fiegel 2014: food rated more pleasant under jazz than hip-hop; effect for milk chocolate but not bell peppers; flavor pleasantness differed across genres only for single-performer music. Woods 2011: loud white noise lowered\u2026",
+     "about": "Background music and noise",
+     "n": "not in abstracts",
+     "source": "Fiegel A et al. (2014) Appetite 76:144-152, doi:10.1016/j.appet.2014.01.079; Woods AT et al. (2011) Food\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 5,
+   "id": "5c",
+   "name": "Hunger, mood, time of day, weather",
+   "what": "The guest's state when they taste.",
+   "verdict": "Not measured here: no open tasting data records it. It sits inside the tasting-to-tasting variation that caps every index.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.33,
+    "knowable": 0.5,
+    "weight": 0.17
+   },
+   "studies": [
+    {
+     "id": "F5-31",
+     "finding": "Rolls 1981: after eating one of eight foods for lunch, the pleasantness of the eaten food fell more than for uneaten foods at 2 and 20 minutes. Recent studies surfaced in search suggest hunger raises wanting while liking stays\u2026",
+     "about": "Hunger state and sensory-specific satiety",
+     "n": "32 (Rolls 1981)",
+     "source": "Rolls BJ, Rolls ET, Rowe EA, Sweeney K (1981) Sensory specific satiety in man. Physiol Behav 27(1):137-142",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F5-33",
+     "finding": "Dalenberg: liking plus PrEmo emotion component gave McFadden adjusted R2 = 0.202 and leave-one-out top rank correct 54.5% (chance 14.3%) for choice among seven drinks one week later; adding emotions beat liking alone,\u2026",
+     "about": "Mood/affect and evoked-emotion profiles as add-ons to liking",
+     "n": "Dalenberg 123 participants, 861 observations, 7 drinks;\u2026",
+     "source": "Dalenberg JR et al. (2014) Evoked emotions predict food choice. PLoS One 9(12):e115388,\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F5-32",
+     "finding": "Birch 1984 is cited as showing foods are most acceptable at their customary time of day (paper not opened). Kramer 1992 (three experiments, morning and midday): appropriateness of the serving time had no effect on liking ratings\u2026",
+     "about": "Time-of-day and meal-occasion appropriateness",
+     "n": "",
+     "source": "Birch LL, Billman J, Richards SS (1984) Time of day influences food acceptability. Appetite 5:109-116;\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F5-34",
+     "finding": "Bujisic 2019: across 32 restaurants of one chain, odds of very negative versus very positive comment cards were 2.9 times higher on rainy days; only rain, temperature and barometric pressure of 14 variables related to comments;\u2026",
+     "about": "Weather at time of visit",
+     "n": "32 restaurants; 158 and 107 participants; 1.1 million\u2026",
+     "source": "Bujisic M, Bogicevic V et al. (2019) J Hosp Tour Res (via ScienceDaily release); Bakhshi S, Kanuparthy P,\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  },
+  {
+   "tier": 5,
+   "id": "5d",
+   "name": "What it is paired with",
+   "what": "The dish beside the drink.",
+   "verdict": "Not measured here. The shared-flavour-compound theory holds in some cuisines and reverses in others.",
+   "prior": {
+    "effect": 1,
+    "evidence": 0.33,
+    "knowable": 1.0,
+    "weight": 0.33
+   },
+   "studies": [
+    {
+     "id": "F5-36",
+     "finding": "Madrigal-Galan & Heymann 2006: eating cheese before red wine lowered the intensity of most wine attributes (butter aroma the only one increased), in 11 expert panelists (press coverage). A multi-sip temporal study (J Food Sci\u2026",
+     "about": "Effect of a companion food on drink liking",
+     "n": "11 panelists (2006); consumer n small (2016)",
+     "source": "Madrigal-Galan B, Heymann H (2006) Sensory effects of consuming cheese prior to evaluating wine flavor. Am J\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F4-08",
+     "finding": "Direction only: more shared-compound pairs than chance in North American and Western European recipes; fewer in East Asian and Southern European; negative pairing in all 8 Indian regional cuisines (spices drive it; dairy pushes\u2026",
+     "about": "Shared flavour compounds between ingredients (food-pairing hypothesis) tested on recipes",
+     "n": "56,498 recipes, 381 ingredients, 1,021 flavour compounds\u2026",
+     "source": "Ahn Y-Y et al. 2011. Flavor network and the principles of food pairing. Scientific Reports 1:196.\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F4-09",
+     "finding": "Eschevins: shared-aroma pair preferred in experiment 1; in experiment 2 liking showed no or only marginal effect. Romeo-Arroyo: all tea-cookie pairings liked about equally; harmony linked to higher liking; aroma shifted\u2026",
+     "about": "Aromatic similarity inside a pairing, tested on people",
+     "n": "about 50 participants (Eschevins); 30 semi-trained\u2026",
+     "source": "Eschevins A et al. 2018. The role of aromatic similarity in food and beverage pairing. Food Quality and\u2026",
+     "source_opened": true,
+     "recheck": null
+    },
+    {
+     "id": "F7-12",
+     "finding": "Food-pairing hypothesis (shared flavour compounds predict a good pairing)",
+     "about": "Food-pairing hypothesis (shared flavour compounds predict a good pairing)",
+     "n": "56,498 recipes",
+     "source": "Ahn Y-Y, Ahnert SE, Bagrow JP, Barabasi A-L. Flavor network and the principles of food pairing. Sci Rep\u2026",
+     "source_opened": true,
+     "recheck": null
+    }
+   ],
+   "measured_rows": [],
+   "measured_notes": [],
+   "datasets_measured": 0,
+   "datasets_where_it_helped": 0,
+   "largest_lift": null
+  }
+ ],
+ "prior_art": [
+  {
+   "id": "F7-01",
+   "about": "Tastry: wine chemistry + consumer panels + short food-preference quiz (vendor accuracy claim)",
+   "finding": "92.8% 'accurate' at predicting the aggregate US consumer rating, within +/-0.1 star (founder article); '>92%' for consumer product scores (press release)",
+   "recheck": "unverifiable"
+  },
+  {
+   "id": "F7-07",
+   "about": "Foodpairing 'Digital Twin', Spoonshot, Halla, Diageo 'What's Your Whisky': vendor claims without accuracy\u2026",
+   "finding": "Foodpairing: claims 75-85% accuracy for liking scores and buying intent (seen in a search summary of a vendor page; not confirmed on the page). Diageo\u2026",
+   "recheck": null
+  },
+  {
+   "id": "F7-03",
+   "about": "FlavorPrint (McCormick, later Vivanda): about 20-question taste profile with compatibility rating",
+   "finding": "nothing published",
+   "recheck": null
+  },
+  {
+   "id": "F7-05",
+   "about": "Vivino 'Match for You' score",
+   "finding": "nothing published",
+   "recheck": null
+  },
+  {
+   "id": "F7-08",
+   "about": "Beer: gradient-boosted model of 200+ chemical properties predicting consumer appreciation",
+   "finding": "R2 = 0.67 (text) / 0.69 (Table 1) for gradient boosting on held-out beers predicting mean RateBeer overall appreciation; trained-panel appreciation R2 = 0.09;\u2026",
+   "recheck": "confirmed"
+  },
+  {
+   "id": "F7-09",
+   "about": "Individual-level rating prediction on beer, wine and food review data (latent-factor vs experience-aware\u2026",
+   "finding": "Latent-factor MSE to experience-model MSE, most-recent-review test: BeerAdvocate 0.452 to 0.400; RateBeer 0.496 to 0.406; CellarTracker 0.055 to 0.045; Amazon\u2026",
+   "recheck": "confirmed"
+  },
+  {
+   "id": "F3-20",
+   "about": "Commercial taste-prediction claims (Tastry-style food-question quiz plus chemistry)",
+   "finding": "nothing published",
+   "recheck": null
+  },
+  {
+   "id": "F3-21",
+   "about": "Large language models as predictors of tasted liking",
+   "finding": "nothing published",
+   "recheck": null
+  }
+ ]
+}

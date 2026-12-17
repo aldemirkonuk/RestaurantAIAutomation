@@ -24,6 +24,7 @@ export function RetryRead({
       type="button"
       data-testid={testId}
       aria-disabled={busy || undefined}
+      className="mail-act mail-act-inline"
       onClick={() => {
         if (busy) return;
         onClick?.();

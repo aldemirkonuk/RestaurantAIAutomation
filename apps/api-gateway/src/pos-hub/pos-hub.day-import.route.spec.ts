@@ -17,6 +17,7 @@ describe("POST /pos-hub/import/:restaurantId/day", () => {
       {} as any,
       { importDay } as unknown as PosDayImportService,
       { assertCanManageRestaurant: assert } as unknown as OrganizationsService,
+      {} as any,
     );
 
   it("asks the owner-or-manager check first and stops when it refuses", async () => {

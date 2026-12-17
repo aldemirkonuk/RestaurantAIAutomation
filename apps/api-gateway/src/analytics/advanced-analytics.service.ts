@@ -476,9 +476,9 @@ export class AdvancedAnalyticsService {
         // 0.6 × menu price on the rest.
         margin: `menu price − unit cost — ${costBasisSentence(costCoverage)}`,
         costDerived:
-          "items[].marginPerBottle, items[].marginPct, items[].quadrant, items[].action and medians.marginPerBottle are null for rows with no recorded cost; those rows are counted under counts.unclassified",
+          "Margin per bottle, margin share, the quadrant and the action are left blank for any wine with no recorded cost, and the middle margin is taken over the costed wines only; those wines are counted as not placed",
         unitsDerived:
-          "items[].velocityPerDay, items[].quadrant and items[].action are null for a costed wine with any line that carries no bottle figure; those rows are counted under counts.unmeasured, and medians.velocityPerDay is over the known velocities only",
+          "Bottles per day, the quadrant and the action are left blank for a costed wine with any line that carries no bottle figure; those wines are counted as not measured, and the middle pace is taken over the known paces only",
       },
       costCoverage,
       unitsCoverage,
@@ -709,7 +709,7 @@ export class AdvancedAnalyticsService {
             unread:
               "How concentrated buying is cannot be read while a vendor's spend rests on an order with no recorded cost.",
           },
-      note: "Lead-time stdev feeds the King safety-stock formula (leadTimeStdev param on /inventory-science).",
+      note: "The spread in lead time feeds the King safety-stock formula, and can be set when asking for the inventory science.",
       generatedAt: new Date().toISOString(),
     };
   }
@@ -1057,7 +1057,7 @@ export class AdvancedAnalyticsService {
       basis: {
         demand: `bottles/day over 90d — ${unitsBasisSentence(myUnits)}`,
         unitCost: item
-          ? `${COST_BASIS_LABEL[item.costBasis]}${item.unitCost == null ? " — unitCost and marginPerBottle are null" : ""}`
+          ? `${COST_BASIS_LABEL[item.costBasis]}${item.unitCost == null ? " — so its cost and margin per bottle are left blank" : ""}`
           : "wine not found in active inventory",
         unitPrice: "the price on the menu",
       },

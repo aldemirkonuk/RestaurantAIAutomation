@@ -195,6 +195,10 @@
     "owner",
     "manager"
   ],
+  "POST /auth/invite/batch (AuthController.generateInviteBatch)": [
+    "owner",
+    "manager"
+  ],
   "POST /auth/join (AuthController.joinViaInvite)": "open",
   "POST /auth/verify-email (AuthController.verifyEmail)": "open",
   "POST /auth/resend-verification (AuthController.resendVerification)": "open",
@@ -523,6 +527,15 @@
   "GET /pos-hub/providers (PosHubController.getProviders)": "open",
   "GET /pos-hub/status/:restaurantId (PosHubController.getStatus)": "open",
   "POST /pos-hub/webhook/:provider/:restaurantId (PosHubController.webhook)": "open",
+  "POST /pos-hub/webhook/:provider/:restaurantId/dry-run (PosHubController.webhookDryRun)": "open",
+  "POST /pos-hub/keys/:restaurantId (PosHubController.mintKey)": [
+    "owner",
+    "manager"
+  ],
+  "GET /pos-hub/keys/:restaurantId (PosHubController.describeKey)": [
+    "owner",
+    "manager"
+  ],
   "POST /pos-hub/import/:restaurantId/day (PosHubController.importDay)": "open",
   "POST /pos-hub/import/:restaurantId/day-report/:documentId (PosHubController.importDayReport)": "open",
   "POST /pos-hub/import/:restaurantId (PosHubController.importChecks)": "open",

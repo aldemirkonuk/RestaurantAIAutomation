@@ -26,6 +26,7 @@ import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
 import { PosDayImportService } from "./day-import";
 import { OrganizationsService } from "../organizations/organizations.service";
+import { PosWebhookKeysService } from "./pos-webhook-keys.service";
 
 /**
  * r115 drinks-g1, S5: PATCH /pos-hub/mappings/:restaurantId/:mappingId/serves
@@ -161,6 +162,7 @@ describe("S5: PATCH /pos-hub/mappings/:restaurantId/:mappingId/serves", () => {
         { provide: PosHistoryImportService, useValue: {} },
         { provide: PosDayImportService, useValue: {} },
         { provide: OrganizationsService, useValue: {} },
+        { provide: PosWebhookKeysService, useValue: {} },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

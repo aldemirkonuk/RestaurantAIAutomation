@@ -16,6 +16,7 @@ import type {
   MailAttachment,
   MailAttachmentLink,
   MailPersonFiles,
+  MailFileFate,
   MailFiledFromHeld,
   MailDelivery,
   MailMessage,
@@ -24,6 +25,7 @@ import type {
   MailNotNowAnswer,
   MailOrderRef,
   MailPeoplePage,
+  MailPersonCard,
   MailPersonKind,
   MailPersonRef,
   MailPersonRow,
@@ -35,6 +37,7 @@ import type {
   MailThreadRow,
   MailThreadsPage,
 } from "./mail.types";
+import { MAIL_FILE_STATES } from "./mail.types";
 import { isNotNowChoice, needsHouseClock, notNowUntil } from "./mail.not-now";
 import { readPersonFiles } from "./mail.person-files";
 import { alsoToCandidates, houseOwnAddresses } from "../communications/letters/also-to";
@@ -100,6 +103,14 @@ import {
   writeThreadNote,
 } from "./mail.thread-notes";
 import { refileGuestAsVendor, type RefileResult } from "./mail.refile";
+import { readPersonCard } from "./mail.person";
+import {
+  markPeopleNoReply,
+  unmarkPeopleNoReply,
+  type MailPeopleNoReplyAnswer,
+  type MailPeopleUndoAnswer,
+} from "./mail.people-no-reply";
+import { beatWriting, writersNow, type MailWritersAnswer } from "./mail.writing";
 
 function emptyThread(key: string): MailThreadPage {
   return {
@@ -199,6 +210,20 @@ export function deliveryOf(
   };
 }
 
+/**
+ * Who a stored letter copied (r114 mail-r113-8). The bridge keeps an inbound
+ * letter's Cc as `email_headers.cc`; the composer keeps a house letter's the
+ * same way, and only when it copied someone, so a letter the composer wrote
+ * (`written_by`) with no list copied nobody. Anything else is not known.
+ */
+export function storedCcOf(r: { direction?: unknown; cc?: unknown; written_by?: unknown }): string[] | null {
+  if (Array.isArray(r.cc)) {
+    return r.cc.filter((a): a is string => typeof a === "string" && a.includes("@")).map((a) => a.trim().toLowerCase());
+  }
+  if (r.cc == null && direction(r.direction) === "outbound" && typeof r.written_by === "string") return [];
+  return null;
+}
+
 export function letterDetailsOf(
   m: { direction?: string | null; channel?: string | null; mirrored_by_grant_id?: string | null },
   who: { grant: string | null; auth: unknown; from?: string | null } | undefined,
@@ -228,6 +253,20 @@ export function letterDetailsOf(
     return { mailbox, senderCheck: "passed", signedBy: aligned ? by : null };
   }
   return { mailbox, senderCheck: "failed", signedBy: null };
+}
+
+/** What a stored intake outcome says of one inbound file; null for a state this page does not know. */
+function fileFateOf(r: any, papers: ReadonlySet<string> | null): MailFileFate | null {
+  const state = MAIL_FILE_STATES.find((s) => s === r.ingest_state);
+  if (!state) return null;
+  const paper = typeof r.ingested_document_id === "string" ? r.ingested_document_id : null;
+  const reason = typeof r.last_ingest_reason === "string" ? r.last_ingest_reason.trim() : "";
+  return {
+    state,
+    documentId: paper && papers?.has(paper) ? paper : null,
+    documentRead: !paper || papers !== null,
+    reason: state === "failed" && reason ? reason : null,
+  };
 }
 
 @Injectable()
@@ -777,6 +816,15 @@ export class MailService {
     };
   }
 
+  /** "Who they are" on a person page (r113 mail-gap g1); see mail.person.ts. */
+  personCard(
+    houseId: string,
+    callerRole: string | null | undefined,
+    withKey: unknown,
+  ): Promise<MailPersonCard> {
+    return readPersonCard(this.db, houseId, callerRole, withKey);
+  }
+
   async getThread(
     houseId: string,
     callerRole: string | null | undefined,
@@ -913,7 +961,11 @@ export class MailService {
     // One read of the page's letters says who sent them and who vouched for a
     // filed one; only the vouchers' names are a second, soft read.
     const [files, who] = await Promise.all([
-      this.readAttachments(kept.map((m) => m.id)),
+      this.readAttachments(
+        houseId,
+        kept.map((m) => m.id),
+        new Set(kept.filter((m) => direction(m.direction) === "inbound").map((m) => m.id)),
+      ),
       this.readWho(
         houseId,
         kept.map((m) => m.id),
@@ -993,6 +1045,7 @@ export class MailService {
             kind: who.get(m.id)?.kind ?? "vendor",
             fromAddress: who.get(m.id)?.from ?? null,
             toAddresses: who.get(m.id)?.to ?? [],
+            ccAddresses: withhold ? null : (who.get(m.id)?.cc ?? null),
             automatic: m.automatic === true,
             noReplyMarkedAt:
               typeof m.no_reply_marked_at === "string"
@@ -1162,6 +1215,48 @@ export class MailService {
     return writeThreadNote(this.db, houseId, userId, opts);
   }
 
+  /** "No reply needed" for many chosen people at once (r114 mail-gap g4). */
+  markPeopleNoReply(
+    houseId: string,
+    callerRole: string | null | undefined,
+    userId: string | null | undefined,
+    body: { keys?: unknown },
+  ): Promise<MailPeopleNoReplyAnswer> {
+    return markPeopleNoReply(this.db, houseId, callerRole, userId, body);
+  }
+
+  /** Undo of the above: takes back exactly the marks named, this house's only. */
+  unmarkPeopleNoReply(
+    houseId: string,
+    callerRole: string | null | undefined,
+    body: { ids?: unknown },
+  ): Promise<MailPeopleUndoAnswer> {
+    return unmarkPeopleNoReply(this.db, houseId, callerRole, body);
+  }
+
+  /** "Is writing a reply" (r114 mail-gap g3): the composer's heartbeat, or its end. */
+  writingBeat(
+    houseId: string,
+    role: string | null | undefined,
+    userId: unknown,
+    key: unknown,
+    withKey: unknown,
+    stop: boolean,
+  ): Promise<{ key: string; since: string | null }> {
+    return beatWriting(this.db, houseId, role, userId, key, withKey, stop);
+  }
+
+  /** The others writing a reply on a thread now, named; null when not known. */
+  writers(
+    houseId: string,
+    role: string | null | undefined,
+    userId: unknown,
+    key: unknown,
+    withKey: unknown,
+  ): Promise<MailWritersAnswer> {
+    return writersNow(this.db, houseId, role, userId, key, withKey);
+  }
+
   /**
    * "They are a vendor..." (r112 mail-gap g6): file one guest's letters in this
    * house under a vendor whose book now holds their address. Owners and
@@ -1196,13 +1291,14 @@ export class MailService {
         auth: unknown;
         delivery: unknown;
         filed: unknown;
+        cc: string[] | null;
       }
     >();
     if (!letterIds.length) return out;
     const { data, error } = await this.db
       .from("procurement_conversations")
       .select(
-        "id, kind, from_address, to_addresses, mirrored_by_grant_id, auth:email_headers->auth, delivery:email_headers->delivery, filed:email_headers->filed_from_held",
+        "id, kind, direction, from_address, to_addresses, mirrored_by_grant_id, auth:email_headers->auth, delivery:email_headers->delivery, filed:email_headers->filed_from_held, cc:email_headers->cc, written_by:email_headers->written_by",
       )
       .eq("restaurant_id", houseId)
       .in("id", letterIds);
@@ -1219,6 +1315,7 @@ export class MailService {
         auth: r.auth ?? null,
         delivery: r.delivery ?? null,
         filed: r.filed ?? null,
+        cc: storedCcOf(r),
       });
     }
     return out;
@@ -1319,9 +1416,15 @@ export class MailService {
    * proven are this house's and readable by this caller; a file belongs to
    * its letter (ON DELETE CASCADE). Null when the read failed: the page then
    * says the files could not be read, and still shows the letters.
+   *
+   * A file on an inbound letter also says what Receipts did with it (r115
+   * mail-gap g5). The house's own sent and forwarded files live in this table
+   * too, as `pending` rows nobody promised to read, so they say nothing.
    */
   private async readAttachments(
+    houseId: string,
     letterIds: string[],
+    inbound: ReadonlySet<string>,
   ): Promise<Map<string, MailAttachment[]> | null> {
     const out = new Map<string, MailAttachment[]>();
     if (!letterIds.length) return out;
@@ -1330,7 +1433,7 @@ export class MailService {
       const res = await this.db
         .from("conversation_attachments")
         .select(
-          "id, conversation_id, filename, mime_type, size_bytes, bytes_deleted_at, created_at",
+          "id, conversation_id, filename, mime_type, size_bytes, bytes_deleted_at, created_at, ingest_state, ingested_document_id, last_ingest_reason",
         )
         .in("conversation_id", letterIds)
         .order("created_at", { ascending: true })
@@ -1343,6 +1446,12 @@ export class MailService {
       );
       return null;
     }
+    const papers = await this.readHousePapers(
+      houseId,
+      ((data ?? []) as any[])
+        .filter((r) => inbound.has(r.conversation_id))
+        .map((r) => r.ingested_document_id),
+    );
     for (const r of (data ?? []) as any[]) {
       const list = out.get(r.conversation_id) ?? [];
       list.push({
@@ -1358,10 +1467,29 @@ export class MailService {
             : Number(r.size_bytes),
         removedAt:
           typeof r.bytes_deleted_at === "string" ? r.bytes_deleted_at : null,
+        fate: inbound.has(r.conversation_id) ? fileFateOf(r, papers) : null,
       });
       out.set(r.conversation_id, list);
     }
     return out;
+  }
+
+  /** Which of these papers are this house's; null when the read failed. */
+  private async readHousePapers(houseId: string, ids: unknown[]): Promise<ReadonlySet<string> | null> {
+    const wanted = [...new Set(ids.filter((id): id is string => typeof id === "string" && id !== ""))];
+    if (!wanted.length) return new Set();
+    try {
+      const { data, error } = await this.db
+        .from("procurement_documents")
+        .select("id")
+        .eq("restaurant_id", houseId)
+        .in("id", wanted);
+      if (error) throw new Error(error.message);
+      return new Set(((data ?? []) as any[]).map((d) => d.id as string));
+    } catch (e) {
+      this.logger.error(`mail attachments' papers read failed: ${(e as Error)?.message ?? "unknown"}`);
+      return null;
+    }
   }
 
   /**
