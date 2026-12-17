@@ -170,6 +170,8 @@ describe('r114 words, closing and taps', () => {
     const sheet = await open()
     await within(sheet).findByText('Rioja gl')
     fireEvent.click(within(sheet).getByRole('checkbox', { name: 'Link Rioja gl' }))
+    // r115: #3156 holds the link until the size is answered; a glass item sells by the glass.
+    fireEvent.click(within(sheet).getByRole('button', { name: 'A glass' }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Link the ticked' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByRole('status')).toHaveTextContent('1 linked.')
@@ -183,6 +185,7 @@ describe('r114 words, closing and taps', () => {
     const sheet = await open()
     await within(sheet).findByText('Rioja gl')
     fireEvent.click(within(sheet).getByRole('checkbox', { name: 'Link Rioja gl' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'A glass' }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Link the ticked' }))
     expect(await within(sheet).findByText(/1 linked\. 1 could not be linked just now/)).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
