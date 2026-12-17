@@ -39,6 +39,7 @@ import { Stub } from '@/components/mudavym';
 import { ArrowLeft } from 'lucide-react';
 import { EM, MONO, SANS, SERIF, failedReadWords, fmtWhen, heldBecause } from './cm-format';
 import { CopyThreadLink } from './CopyThreadLink';
+import { PrintThreadAct } from './MailThreadPrint';
 import {
   addressLine,
   answerFor,
@@ -694,6 +695,7 @@ export function MailThread({
                 </Link>
               )}
               <CopyThreadLink threadKey={threadKey} vendorKey={vendorWith} />
+              <PrintThreadAct q={q} title={heading.title} person={vendor} zone={houseZone} />
             </p>
           </header>
           {head.person && mailKindOf(head.person) !== 'vendor' && (

@@ -31,6 +31,7 @@ import {
   likeExactly,
   parseSender,
 } from "../../communications/inbound-headers";
+import { addressesInHeader } from "../../communications/gmail-mime";
 import { senderUnconfirmed } from "../../communications/sender-authentication";
 import { createHash, randomUUID } from "crypto";
 import { PromotionExtractorService } from "./promotion-extractor.service";
@@ -710,6 +711,7 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
     references: string;
     receivedAt: string;
     toAddresses: unknown;
+    cc: string[] | undefined;
     transport: unknown;
     auth: SenderAuth | null;
   }): Promise<void> {
@@ -763,6 +765,7 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
             // "automatic mail never counts" can see a team or guest auto-reply.
             transport: p.transport,
             auth: p.auth,
+            ...(p.cc ? { cc: p.cc } : {}),
           },
           mirrored_by_grant_id: p.mirroredByGrantId,
           kind: p.kind,
@@ -823,6 +826,11 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
     // receiving-server stamp of ours, so its topmost header may be the sender's.
     const senderAuth =
       payload.source === "inbound-domain" ? null : senderAuthOf(rawHeaders, from);
+    // Who was copied (r114 mail-r113-8): to_addresses keeps To and Cc as one
+    // list, so the Cc line is kept apart here. Only from Gmail's own full
+    // header map; the address webhook's map leaves To and Cc out, and its
+    // silence is not "nobody was copied".
+    const ccKept = ccOf(payload.source, rawHeaders);
 
     // The sender is the addr-spec a real RFC 5322 parser finds, never "the
     // first <...>" (QA round 6 N-1): `"Sales <sales@bigdist.com>"
@@ -918,6 +926,7 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
         references,
         receivedAt,
         toAddresses: payload.to_addresses,
+        cc: ccKept,
         transport: transportSignals,
         auth: senderAuth,
       });
@@ -1246,6 +1255,7 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
             gmail_thread_id: gmailThreadId,
             transport: transportSignals,
             ...(threadReadFailed ? { order_match: "thread_read_failed" } : {}),
+            ...(ccKept ? { cc: ccKept } : {}),
           },
           confidence_score: orderId ? 1.0 : null,
           mirrored_by_grant_id: mirroredByGrantId,
@@ -1735,4 +1745,16 @@ function rawFromLabel(from: string): string | null {
     .replace(/\s+/g, " ")
     .trim();
   return s ? s.slice(0, 200) : null;
+}
+
+/**
+ * The Cc line of an inbound letter as a list (r114 mail-r113-8), or undefined
+ * when it cannot be known: the address webhook's header map leaves To and Cc
+ * out, and a map with no From is not a full Gmail header set. An empty list
+ * means the letter copied nobody.
+ */
+export function ccOf(source: unknown, headers: Record<string, unknown>): string[] | undefined {
+  if (source === "inbound-domain") return undefined;
+  if (typeof headers.from !== "string") return undefined;
+  return addressesInHeader(typeof headers.cc === "string" ? headers.cc : "");
 }
