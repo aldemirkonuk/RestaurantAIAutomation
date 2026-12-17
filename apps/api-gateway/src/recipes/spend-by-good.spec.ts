@@ -95,6 +95,14 @@ describe("where the drinks money goes: the rule (r114 drinks g1)", () => {
     expect(out.rows[out.rows.length - 1].priced).toBe(false);
   });
 
+  it("unpriced lines are counted in leftOut, so the total is said to be of priced lines only (r114 drinks)", () => {
+    const out = spendByGood(fixture().drinks, fixture().sales);
+    // Gin Sour's egg: one line, its 4.5 serves named once.
+    expect(out.leftOut.unpriced).toEqual({ lines: 1, serves: 4.5 });
+    const priced = spendByGood(fixture().drinks.filter((d) => d.id !== "d2"), fixture().sales);
+    expect(priced.leftOut.unpriced).toEqual({ lines: 0, serves: 0 });
+  });
+
   it("a made line is one row, its goods named with no money split", () => {
     const out = spendByGood(fixture().drinks, fixture().sales, new Map([["mix", ["Lemon", "Sugar"]]]));
     const mix = out.rows.filter((r) => r.componentId === "mix");

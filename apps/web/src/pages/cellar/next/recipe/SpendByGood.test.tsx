@@ -25,7 +25,7 @@ const READ: DrinkSpend = {
   totalExact: 40,
   givenExact: 4,
   counted: { drinks: 2, serves: 12 },
-  leftOut: { unread: { drinks: 1, serves: 5, lines: 2 }, noRecipe: { drinks: 0, serves: 0 }, untrackedLines: 0 },
+  leftOut: { unread: { drinks: 1, serves: 5, lines: 2 }, noRecipe: { drinks: 0, serves: 0 }, untrackedLines: 0, unpriced: { lines: 1, serves: 2 } },
   rows: [
     {
       key: 'good:g1', kind: 'good', priced: true, inventoryId: 'g1', componentId: null, name: 'Plymouth gin', spendExact: 30, givenExact: 4, serves: 12, givenServes: 2,
@@ -85,6 +85,16 @@ describe('Where the drinks money goes (r114 drinks g1)', () => {
     expect(rows[2].textContent).toContain('2 serves');
     expect(screen.getByTestId('spend-total').textContent).toContain('Shares are rounded.');
     expect(screen.getByTestId('spend-left-out').textContent).toContain('lines with no readable quantity');
+  });
+
+  it('with unpriced lines the total and Share are said to be of priced lines, never of all of them (r114 drinks)', async () => {
+    mount('owner');
+    fireEvent.click(screen.getByTestId('spend-open'));
+    await screen.findAllByTestId('spend-row');
+    expect(screen.getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Good', 'Spend', 'Share of priced spend', 'of which given']);
+    const total = screen.getByTestId('spend-total').textContent ?? '';
+    expect(total).toContain('on priced lines across 2 drinks');
+    expect(total).toContain('1 line (2 serves) have no price yet');
   });
 
   it('a row opens to the drinks that drew it, with serves and spend; a made row names its goods with no split', async () => {
