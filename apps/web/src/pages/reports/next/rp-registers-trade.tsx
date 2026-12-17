@@ -39,6 +39,7 @@ import { halfWords, readStretch, stretchWords } from './rp-stretch';
 import { TRAIL_DAYS, startsLate, trailingAverage, trendTip } from './rp-till-trend';
 import { bucketPrior, bucketTill, grainOf } from './rp-grain';
 import { filterSlots, filteredFigures, weekdaysSaid } from './rp-weekdays';
+import { oddDays, oddTip } from './rp-odd';
 
 /* ───────────────────────────────────────────────────── 1. the reading ──── */
 
@@ -769,14 +770,29 @@ const till = analysis<TillWindow>({
       let built: { v: T } | null = null;
       return () => (built ??= { v: build() }).v;
     };
-    const getCats = once((): CatSeries => (grained ? grainedCats(grained) : {
-        data: slots.map((date, i) => ({
-          label: shortDay(date),
-          value: byDate.get(date) ?? null,
-          ...(slotPrior ? { prior: slotPrior[i] } : {}),
-          full: byDate.has(date) ? shortDay(date) : `${shortDay(date)} · no check`,
-          noCheck: !byDate.has(date),
-        })),
+    const getCats = once((): CatSeries => {
+      if (grained) return grainedCats(grained);
+      // Days out of the ordinary (r115 g2): each judged against its own weekday in this window, by day only.
+      // Judged over every shown day, so a weekday filter (r115 g1) keeps each picked day's own ring: slot i is shown[keep[i]].
+      const odd = oddDays(w.dailySeries, shown, w.to || null);
+      return {
+        data: slots.map((date, i) => {
+          const o = odd[keep ? keep[i] : i];
+          const v = byDate.get(date) ?? null;
+          return {
+            label: shortDay(date),
+            value: v,
+            ...(slotPrior ? { prior: slotPrior[i] } : {}),
+            full: byDate.has(date) ? shortDay(date) : `${shortDay(date)} · no check`,
+            noCheck: !byDate.has(date),
+            ...(o && v != null
+              ? {
+                  odd: o,
+                  note: oddTip(`${WEEKDAY_SHORT[weekdayIndex(date)]} ${shortDay(date)}`, date, money(v, 'compact'), o, (x) => money(x, 'compact')),
+                }
+              : {}),
+          };
+        }),
         ...(slotPrior ? { priorLabel: priorWords } : {}),
         xLabel: 'day',
         yLabel: 'taken',
@@ -792,7 +808,8 @@ const till = analysis<TillWindow>({
           return r ? stretchWords(r, money) : undefined;
         },
         stretchFrom: (a) => halfWords(slots[a] ?? ''),
-      }));
+      };
+    });
     const getMatrix = once((): MatrixSeries => {
       const cols = weekColumns(w.from, w.to);
       const cells: Cell[] = [];
