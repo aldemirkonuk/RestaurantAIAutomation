@@ -131,13 +131,18 @@ export const hours = analysis<HoursRead>({
       );
     notes.push(OVERNIGHT_NOTE);
 
-    const busiest = shape.byHour.reduce<{ hour: number; takings: number } | null>(
-      (b, h) => (h.takings != null && (b === null || h.takings > b.takings) ? { hour: h.hour, takings: h.takings } : b),
+    // Ranked by mean checks, which are always known; takings are only said when the hour is fully priced.
+    const busiest = shape.byHour.reduce<{ hour: number; takings: number | null; checks: number } | null>(
+      (b, h) => (h.checks > 0 && (b === null || h.checks > b.checks) ? h : b),
       null,
     );
     const figures = [
-      { label: 'Busiest hour', value: busiest ? hourLabel(busiest.hour) : EM, note: 'Needs an hour whose checks all carried a total' },
-      { label: 'Taken then, a usual day', value: money(busiest?.takings ?? null, 'table'), note: 'Needs an hour whose checks all carried a total' },
+      { label: 'Busiest hour', value: busiest ? hourLabel(busiest.hour) : EM, note: 'The hour with the most checks on a usual day' },
+      {
+        label: 'Taken then, a usual day',
+        value: money(busiest?.takings ?? null, 'table'),
+        note: busiest && busiest.takings == null ? 'Not known: a check in that hour carried no total' : 'The mean takings of that hour',
+      },
       { label: 'Trading days', value: figure(allDays) },
     ];
     const basis = [

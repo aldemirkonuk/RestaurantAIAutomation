@@ -101,3 +101,16 @@ describe('the cutting', () => {
     expect(hours.view(read({ hourGrid: undefined }), ctx).say).toMatch(/without its hours/);
   });
 });
+
+describe('the busiest hour', () => {
+  it('[REVERT-FAILS] a blind 30-check hour is never beaten by a priced 1-check hour; its takings are said as not known', () => {
+    // 7 Fridays; 19:00 and 22:00 hold 30 checks each (one with no total), 17:00 one $54 check.
+    const grid = [cell(4, 17, 54, 1), cell(4, 19, 900, 30, 29), cell(4, 22, 800, 30, 29)];
+    const v = hours.view(read({ hourGrid: grid, tradingDays: [0, 0, 0, 0, 7, 0, 0] }), ctx);
+    const busiest = v.figures.find((f) => f.label === 'Busiest hour')!;
+    expect(busiest.value).toBe('19:00');
+    const taken = v.figures.find((f) => f.label.startsWith('Taken then'))!;
+    expect(taken.value).toBe('\u2014');
+    expect(taken.note).toMatch(/Not known/);
+  });
+});
