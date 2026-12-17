@@ -28,7 +28,7 @@ describe("compareTillPrices", () => {
   it("reports the till's modal price against one discount, with its count and first ring", () => {
     const out = compare([line()], rings("Kuzu İncik", [220, 220, 220, 220, 220, 198]));
     expect(out).toEqual([
-      { menuItemId: "m1", name: "Kuzu incik", tillMinor: 22000, menuMinor: 21000, sales: 5, of: 6, firstSale: "2026-11-19T20:00:00.000Z", pairedBy: "name" },
+      { menuItemId: "m1", name: "Kuzu incik", tillMinor: 22000, menuMinor: 21000, sales: 5, of: 6, firstSale: "2026-11-19T20:00:00.000Z", pairedBy: "name", tillItems: 1 },
     ]);
   });
 

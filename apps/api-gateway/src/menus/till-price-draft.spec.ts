@@ -2,9 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { MenuVersionsController } from "./menus.controller";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { NOT_COPIED } from "./menu-copy";
-import { SKIP_AGREES, SKIP_GONE, SKIP_SIZES, SKIP_TWO_PRICES, SKIP_UNPAIRED, tillPricesIntoDraft } from "./till-price-draft";
+import { SKIP_AGREES, SKIP_GONE, SKIP_ITEMS, SKIP_SIZES, SKIP_TWO_PRICES, SKIP_UNPAIRED, tillPricesIntoDraft } from "./till-price-draft";
 import { TillPriceDraftDto } from "./dto/till-price-draft.dto";
-import type { TillPriceLine, TillPrices } from "./till-price-check";
+import { compareTillPrices, mappingKey, type TillPriceLine, type TillPrices } from "./till-price-check";
 
 /**
  * r113 menu-g2 (D2): the ticked lines' till prices put into a NEW draft. The
@@ -130,6 +130,26 @@ describe("tillPricesIntoDraft", () => {
       [null, 65],
     ]);
     expect(reply.skipped).toEqual([]);
+  });
+
+  it("skips a one-price line the till rings under more than one item (glass and bottle of one wine map to one good)", async () => {
+    // pos_item_mappings has no serving column: 'Barolo GL' and 'Barolo BT' both depend on good g1.
+    const mappings = new Map([[mappingKey("toast", "GL"), "g1"], [mappingKey("toast", "BT"), "g1"]]);
+    const ringsOf = (ext: string, price: number, n: number) => Array.from({ length: n }, (_, i) => ({ restaurant_id: HOUSE, source: "toast", closed_at: `2026-12-0${1 + (i % 6)}T20:00:00Z`, items: [{ name: ext, qty: 1, price, externalItemId: ext }] }));
+    const checks = [...ringsOf("GL", 4.5, 8), ...ringsOf("BT", 24, 2)];
+    const bottleOnly = { id: id(1), name: "Barolo", inventory_item_id: "g1", by_glass_price: null, bottle_price: 24, printed_sizes: null };
+    const found = compareTillPrices({ house: HOUSE, lines: [bottleOnly], checks, mappings, exponent: 2 });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ pairedBy: "good", tillMinor: 450, tillItems: 2 });
+    const { reply, writes } = await run([line(1, { name: "Barolo", bottle_price: 24 })], found, [id(1)]).catch((e) => ({ reply: e.getResponse(), writes: [] as never[] }));
+    expect((reply as { skipped: Array<{ why: string }> }).skipped).toEqual([{ menuItemId: id(1), name: "Barolo", why: SKIP_ITEMS }]);
+    expect(writes).toEqual([]);
+  });
+
+  it("still plans a good-paired line the till rings under one item", async () => {
+    const one = { ...tillLine(1, 22000), pairedBy: "good" as const, tillItems: 1 };
+    const { reply } = await run([line(1)], [one], [id(1)]);
+    expect(reply.changed).toHaveLength(1);
   });
 
   it("skips a line with two prices, or printed sizes, and says why", async () => {

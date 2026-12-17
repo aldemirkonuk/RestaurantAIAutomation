@@ -19,6 +19,7 @@ export const TILL_DRAFT_MAX_LINES = 200;
 
 export const SKIP_TWO_PRICES = "the till's price fits neither its glass nor its bottle; change it by hand";
 export const SKIP_SIZES = "the line prints sizes, so the till's one price fits none of them; change it by hand";
+export const SKIP_ITEMS = "the till rings this good under more than one item; change it by hand";
 export const SKIP_AGREES = "no longer differs: the till's price is one the menu prints";
 export const SKIP_UNPAIRED = "no longer paired: the till has not rung it at one price often enough to say one";
 export const SKIP_GONE = "no longer on the current menu";
@@ -96,6 +97,10 @@ export function planTillDraft(input: {
     const one = onePriceField(line);
     if ("why" in one) {
       skipped.push({ menuItemId: id, name, why: one.why });
+      continue;
+    }
+    if (hit.pairedBy === "good" && (hit.tillItems ?? 0) > 1) {
+      skipped.push({ menuItemId: id, name, why: SKIP_ITEMS });
       continue;
     }
     const from = toMinor(line[one.field], input.exponent);

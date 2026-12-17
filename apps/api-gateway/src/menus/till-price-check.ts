@@ -43,6 +43,13 @@ export interface TillPriceLine {
   /** The first counted ring's close time. */
   firstSale: string;
   pairedBy: "good" | "name";
+  /**
+   * How many till items (external ids) rang into this line, all rings counted.
+   * Mappings pair by good and carry no serving, so a glass item and a bottle
+   * item of one wine both land on one line: more than one means the mode is
+   * one item's price, not the line's.
+   */
+  tillItems?: number;
 }
 
 export interface TillPrices {
@@ -123,7 +130,7 @@ export function compareTillPrices(input: {
     if (k) byName.set(k, [...(byName.get(k) ?? []), l]);
   }
 
-  type Ring = { minor: number; at: string; line: MenuLineIn; by: "good" | "name" };
+  type Ring = { minor: number; at: string; line: MenuLineIn; by: "good" | "name"; item: string };
   const unmapped: Array<{ name: string; item: string; minor: number; at: string }> = [];
   const rings: Ring[] = [];
   for (const check of input.checks) {
@@ -140,7 +147,7 @@ export function compareTillPrices(input: {
       if (good) {
         // A mapped POS line pairs only by its good, never by name as well.
         const on = byGood.get(good) ?? [];
-        if (on.length === 1) rings.push({ minor, at, line: on[0], by: "good" });
+        if (on.length === 1) rings.push({ minor, at, line: on[0], by: "good", item: ext as string });
         continue;
       }
       const name = foldMenuName(it.name);
@@ -152,7 +159,7 @@ export function compareTillPrices(input: {
   for (const u of unmapped) itemsPerName.set(u.name, (itemsPerName.get(u.name) ?? new Set()).add(u.item));
   for (const u of unmapped) {
     const on = byName.get(u.name) ?? [];
-    if (on.length === 1 && itemsPerName.get(u.name)?.size === 1) rings.push({ minor: u.minor, at: u.at, line: on[0], by: "name" });
+    if (on.length === 1 && itemsPerName.get(u.name)?.size === 1) rings.push({ minor: u.minor, at: u.at, line: on[0], by: "name", item: u.item });
   }
 
   const perLine = new Map<string, Ring[]>();
@@ -171,7 +178,7 @@ export function compareTillPrices(input: {
     if (printed.length === 0 || printed.includes(mode)) continue;
     const nearest = printed.reduce((a, b) => (Math.abs(b - mode) < Math.abs(a - mode) ? b : a));
     const firstSale = got.map((r) => r.at).sort()[0];
-    out.push({ menuItemId: String(line.id), name: String(line.name), tillMinor: mode, menuMinor: nearest, sales: modeCount, of: got.length, firstSale, pairedBy: got[0].by });
+    out.push({ menuItemId: String(line.id), name: String(line.name), tillMinor: mode, menuMinor: nearest, sales: modeCount, of: got.length, firstSale, pairedBy: got[0].by, tillItems: new Set(got.map((r) => r.item)).size });
   }
   return out;
 }
