@@ -1,6 +1,6 @@
 /** r112 drinks-g2: a share of a piece is stored as 1/N and read back as N; nothing else is. */
 import { describe, expect, it } from 'vitest';
-import { costGarnish, garnishUncosted, isPieceShare, pieceAmount, pieceN, pricedShare, readPieceN, wholePieces } from './pieceShare';
+import { PIECE_MAX, costGarnish, garnishUncosted, isPieceShare, pieceAmount, pieceN, pricedShare, readPieceN, wholePieces } from './pieceShare';
 
 describe('pieceShare', () => {
   it('reads 1/12 back as N = 12, and the stored float of it too', () => {
@@ -52,6 +52,23 @@ describe('pieceShare', () => {
     expect(pricedShare(12)).toBe(0.083);
     expect(pricedShare(8)).toBe(0.125);
     expect(pricedShare(100)).toBe(0.01);
+  });
+
+  it('states the real rounding bound: worst +4.5% at N = 95 over 2..100, within 2.0% to 50 and 1.1% to 24, never 0', () => {
+    const err = (n: number) => pricedShare(n) * n - 1;
+    const upTo = (max: number) => Math.max(...Array.from({ length: max - 1 }, (_, i) => Math.abs(err(i + 2))));
+    const all = Array.from({ length: PIECE_MAX - 1 }, (_, i) => i + 2);
+    const worst = all.reduce((a, n) => (Math.abs(err(n)) > Math.abs(err(a)) ? n : a), 2);
+    expect(worst).toBe(95);
+    expect(err(95)).toBeCloseTo(0.045, 3);
+    expect(err(97)).toBeCloseTo(-0.03, 3);
+    expect(err(94)).toBeCloseTo(0.034, 3);
+    expect(PIECE_MAX).toBe(100);
+    expect(upTo(PIECE_MAX)).toBeLessThan(0.0455);
+    expect(upTo(50)).toBeLessThan(0.0205);
+    expect(upTo(24)).toBeLessThan(0.0115);
+    expect(err(12)).toBeCloseTo(-0.004, 3);
+    for (const n of all) expect(pricedShare(n)).toBeGreaterThan(0);
   });
 
   it('a garnish is uncosted unless a counted line carries the whole of it', () => {
