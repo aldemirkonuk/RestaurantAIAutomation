@@ -101,8 +101,8 @@ describe('oddDays', () => {
   });
 
   it('says the tip in the house words', () => {
-    expect(oddTip('Tue Nov 10', '2026-11-10', '$3.1K', { dir: 'high', usual: 1400, n: 12 }, (v) => `$${v / 1000}K`)).toBe(
-      'Tue Nov 10 took $3.1K; a usual Tuesday here is $1.4K (12 Tuesdays).',
+    expect(oddTip('Tue Nov 10', '2026-11-10', '€3.1K', { dir: 'high', usual: 1400, n: 12 }, (v) => `€${v / 1000}K`)).toBe(
+      'Tue Nov 10 took €3.1K; a usual Tuesday here is €1.4K (12 Tuesdays).',
     );
   });
 });

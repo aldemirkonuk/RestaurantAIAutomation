@@ -35,30 +35,30 @@ const FRI_SAT = [4, 5];
 
 describe('the till draws only the picked weekdays', () => {
   it('[REVERT-FAILS] line, bars and area draw 25 of 90 days, each a Friday or Saturday', () => {
-    const view = till.view(read(raw()), { days: 90, currency: 'USD', weekdays: FRI_SAT });
+    const view = till.view(read(raw()), { days: 90, currency: 'EUR', weekdays: FRI_SAT });
     const data = view.cats!.data;
     expect(data).toHaveLength(25);
     const kept = span.filter((d) => FRI_SAT.includes(weekdayIndex(d)));
     expect(data.map((d) => d.value)).toEqual(kept.map((d) => 100 + span.indexOf(d)));
-    expect(view.notes[0]).toMatch(/^Fridays and Saturdays: 25 of 90 days drawn, \$[\d,.]+ taken on them\. The figures above cover every day\.$/);
+    expect(view.notes[0]).toMatch(/^Fridays and Saturdays: 25 of 90 days drawn, €[\d,.]+ taken on them\. The figures above cover every day\.$/);
   });
 
   it('[REVERT-FAILS] the caption figure sums exactly the drawn days', () => {
-    const view = till.view(read(raw()), { days: 90, currency: 'USD', weekdays: FRI_SAT });
+    const view = till.view(read(raw()), { days: 90, currency: 'EUR', weekdays: FRI_SAT });
     const sum = view.cats!.data.reduce((a, d) => a + (d.value ?? 0), 0);
-    expect(view.notes[0]).toContain(`$${sum.toLocaleString('en-US')}`);
+    expect(view.notes[0]).toContain(`€${sum.toLocaleString('en-US')}`);
   });
 
   it('[REVERT-FAILS] hides the 7-day trail while filtering, keeps checks and average', () => {
-    const on = till.view(read(raw()), { days: 90, currency: 'USD', weekdays: FRI_SAT });
+    const on = till.view(read(raw()), { days: 90, currency: 'EUR', weekdays: FRI_SAT });
     expect(on.cats!.measures!.map((m) => m.key)).toEqual(['checks', 'avg']);
     expect(on.cats!.measures![0].values).toHaveLength(25);
-    const off = till.view(read(raw()), { days: 90, currency: 'USD' });
+    const off = till.view(read(raw()), { days: 90, currency: 'EUR' });
     expect(off.cats!.measures!.map((m) => m.key)).toContain('trail7');
   });
 
   it('[REVERT-FAILS] a stretch on the drawing reads those drawn days, mapped back to the window', () => {
-    const view = till.view(read(raw()), { days: 90, currency: 'USD', weekdays: [4] });
+    const view = till.view(read(raw()), { days: 90, currency: 'EUR', weekdays: [4] });
     const s = view.cats!.stretch!(0, 1)!;
     const fridays = span.filter((d) => weekdayIndex(d) === 4);
     const taken = 100 + span.indexOf(fridays[0]) + 100 + span.indexOf(fridays[1]);
@@ -66,12 +66,12 @@ describe('the till draws only the picked weekdays', () => {
   });
 
   it('[REVERT-FAILS] the running total is not offered; the heat map and the table keep the picked days', () => {
-    const view = till.view(read(raw()), { days: 90, currency: 'USD', weekdays: FRI_SAT });
+    const view = till.view(read(raw()), { days: 90, currency: 'EUR', weekdays: FRI_SAT });
     expect(cannotDraw(view, 'running')).toBe(true);
     expect(view.matrix!.rows).toEqual(['Fri', 'Sat']);
     expect(view.matrix!.cells).toHaveLength(25);
     expect(view.table!.rows).toHaveLength(25);
-    const off = till.view(read(raw()), { days: 90, currency: 'USD' });
+    const off = till.view(read(raw()), { days: 90, currency: 'EUR' });
     expect(cannotDraw(off, 'running')).toBe(false);
     expect(off.matrix!.rows).toHaveLength(7);
   });
@@ -80,7 +80,7 @@ describe('the till draws only the picked weekdays', () => {
     const doubled = daysBetween('2026-06-01', '2026-11-27');
     const view = till.view(read(raw({ from: doubled[0], days: 180, dailySeries: series(doubled) })), {
       days: 90,
-      currency: 'USD',
+      currency: 'EUR',
       compare: 'prior',
       weekdays: FRI_SAT,
     });
@@ -96,7 +96,7 @@ describe('the till draws only the picked weekdays', () => {
           prior: { from: lastYear[0], to: lastYear[89], revenue: 1, checkCount: 1, pricedCheckCount: 1, dailySeries: series(lastYear).map((d, i) => ({ ...d, revenue: 5000 + i })) },
         }),
       ),
-      { days: 90, currency: 'USD', compare: 'year', weekdays: [4] },
+      { days: 90, currency: 'EUR', compare: 'year', weekdays: [4] },
     );
     const data = view.cats!.data;
     const keep = span.map((d, i) => [d, i] as const).filter(([d]) => weekdayIndex(d) === 4);
@@ -105,7 +105,7 @@ describe('the till draws only the picked weekdays', () => {
   });
 
   it('[REVERT-FAILS] is not applied by week, nor at 7 days', () => {
-    const week = till.view(read(raw()), { days: 90, currency: 'USD', grain: 'week', weekdays: FRI_SAT });
+    const week = till.view(read(raw()), { days: 90, currency: 'EUR', grain: 'week', weekdays: FRI_SAT });
     expect(week.notes.join(' ')).not.toMatch(/days drawn/);
     expect(week.cats!.data).toHaveLength(14);
   });
@@ -140,7 +140,7 @@ describe('the weekday chips in the till controls', () => {
           id="till"
           graph={graph}
           register={{ data: read(raw()), loading: false, failure: null, refetch: () => {} } as never}
-          ctx={{ days: 90, currency: 'USD', grain: 'day', weekdays }}
+          ctx={{ days: 90, currency: 'EUR', grain: 'day', weekdays }}
           arranging={false}
           swapOptions={[]}
           arrange={{ picked: null } as never}

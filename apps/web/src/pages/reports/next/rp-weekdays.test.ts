@@ -14,7 +14,7 @@ import { weekdayIndex } from './rp-format';
 
 // 90 days, Sun 2026-08-30 .. Fri 2026-11-27: 13 Fridays, 12 Saturdays.
 const shown = daysBetween('2026-08-30', '2026-11-27');
-const money = (v: number) => `$${v}`;
+const money = (v: number) => `€${v}`;
 
 describe('the link and the chips', () => {
   it('reads and writes wd=fri,sat, sorted, and drops none or all seven', () => {
@@ -55,7 +55,7 @@ describe('filterSlots and filteredFigures', () => {
     expect(f.unpriced).toEqual([fri]);
     expect(f).toMatchObject({ drawn: 25, of: 90, idle: [] });
     const said = weekdaysSaid([4, 5], f, money, false);
-    expect(said[0]).toBe(`Fridays and Saturdays: 25 of 90 days drawn, $${expected} taken on them. The figures above cover every day.`);
+    expect(said[0]).toBe(`Fridays and Saturdays: 25 of 90 days drawn, €${expected} taken on them. The figures above cover every day.`);
     expect(said[1]).toMatch(/rang checks that carried no total, so it is left out of that figure, not counted as nothing\.$/);
   });
 

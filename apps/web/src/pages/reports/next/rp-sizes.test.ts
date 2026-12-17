@@ -39,22 +39,22 @@ const raw = (over: object = {}) => ({
   sizes: SIZES,
   ...over,
 });
-const CTX = { days: 30, currency: 'USD' };
+const CTX = { days: 30, currency: 'EUR' };
 const viewOf = (over: object = {}) => sizes.view(sizes.select(raw(over)) as SizesRead, CTX);
 
 describe('the bars and the table', () => {
   it('[REVERT-FAILS] draws the bands in edge order, never ranked, an empty band a true 0', () => {
     const data = viewOf().cats!.data;
-    expect(data.map((d) => d.label)).toEqual(['$0-20', '$20-40', '$40-60', '$60+']);
+    expect(data.map((d) => d.label)).toEqual(['€0-20', '€20-40', '€40-60', '€60+']);
     expect(data.map((d) => d.value)).toEqual([5, 40, 0, 2]);
-    expect(data.map((d) => d.full)).toEqual(['Under $20', '$20 to under $40', '$40 to under $60', '$60 and over']);
-    expect(data[1].note).toBe('80% of checks, $1,200.50 taken on them');
+    expect(data.map((d) => d.full)).toEqual(['Under €20', '€20 to under €40', '€40 to under €60', '€60 and over']);
+    expect(data[1].note).toBe('80% of checks, €1,200.50 taken on them');
     expect(viewOf().cats!.rank).toBeUndefined();
   });
 
   it('[REVERT-FAILS] the table holds every priced check and every priced cent, $0 and refunds apart', () => {
     const t = viewOf().table!;
-    expect(t.rows.map((r) => r.cells[0])).toEqual(['Refunds', 'Came to $0', 'Under $20', '$20 to under $40', '$40 to under $60', '$60 and over']);
+    expect(t.rows.map((r) => r.cells[0])).toEqual(['Refunds', 'Came to €0', 'Under €20', '€20 to under €40', '€40 to under €60', '€60 and over']);
     const sum = (col: number) => t.rows.reduce((n, r) => n + (r.raw![col] as number), 0);
     expect(sum(1)).toBe(50);
     expect(sum(3)).toBe(217050);
@@ -72,15 +72,15 @@ describe('the bars and the table', () => {
 describe('what is said beside them', () => {
   it('[REVERT-FAILS] the median and the p90 are the gateway’s, in money', () => {
     expect(viewOf().figures.map((f) => [f.label, f.value])).toEqual([
-      ['Median check', '$30.50'],
-      ['9 in 10 at or under', '$39.00'],
+      ['Median check', '€30.50'],
+      ['9 in 10 at or under', '€39.00'],
       ['Checks in the bars', '47'],
     ]);
   });
 
   it('[REVERT-FAILS] counts the checks with no total, and the $0 checks and refunds, in words', () => {
     expect(viewOf().notes).toEqual([
-      '2 checks came to $0 and 1 check was a refund (-$40.00). They are in the table, not in the bars or the figures above.',
+      '2 checks came to €0 and 1 check was a refund (-€40.00). They are in the table, not in the bars or the figures above.',
       '3 checks carried no total, so their sizes are not known and they are in no band.',
     ]);
     expect(viewOf({ checkCount: 47, sizes: { ...SIZES, zero: { checks: 0 }, refunds: { checks: 0, revenueCents: 0 } } }).notes).toEqual([]);
@@ -93,7 +93,7 @@ describe('what is said beside them', () => {
     const none = { ...SIZES, stepCents: null, bands: [], zero: { checks: 0 }, refunds: { checks: 0, revenueCents: 0 }, paidChecks: 0, medianCents: null, p90Cents: null };
     expect(viewOf({ checkCount: 0, sizes: none }).say).toMatch(/no check fell inside/);
     expect(viewOf({ checkCount: 4, sizes: none }).say).toBe('4 checks rang and none carried a total, so no size is known.');
-    expect(viewOf({ checkCount: 2, sizes: { ...none, zero: { checks: 2 } } }).say).toBe('No check in this window came to more than $0: 2 checks came to $0.');
+    expect(viewOf({ checkCount: 2, sizes: { ...none, zero: { checks: 2 } } }).say).toBe('No check in this window came to more than €0: 2 checks came to €0.');
     for (const over of [{ posConnected: false }, { sizes: undefined }]) expect(viewOf(over).cats).toBeUndefined();
   });
 

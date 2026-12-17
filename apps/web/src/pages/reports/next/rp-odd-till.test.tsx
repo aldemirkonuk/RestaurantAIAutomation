@@ -42,28 +42,28 @@ const read = (r: unknown) => till.select(r) as TillWindow;
 
 describe('the till marks days out of the ordinary', () => {
   it('[REVERT-FAILS] by day at 90 days, the big Tuesday carries odd and the tip says against what', () => {
-    const view = till.view(read(raw()), { days: 90, currency: 'USD' });
+    const view = till.view(read(raw()), { days: 90, currency: 'EUR' });
     const odd = view.cats!.data.filter((d) => d.odd);
     expect(odd).toHaveLength(1);
     expect(odd[0]).toMatchObject({ value: 3100, odd: { dir: 'high', n: 12 } });
-    expect(odd[0].note).toMatch(/^Tue Oct \d+ took \$3\.1K; a usual Tuesday here is \$1(\.\d)?K \(12 Tuesdays\)\.$/);
+    expect(odd[0].note).toMatch(/^Tue Oct \d+ took €3\.1K; a usual Tuesday here is €1(\.\d)?K \(12 Tuesdays\)\.$/);
   });
 
   it('[REVERT-FAILS] a week or month bar is never judged', () => {
     for (const grain of ['week', 'month'] as const) {
-      const view = till.view(read(raw()), { days: 90, currency: 'USD', grain });
+      const view = till.view(read(raw()), { days: 90, currency: 'EUR', grain });
       expect(view.cats!.data.some((d) => d.odd)).toBe(false);
     }
   });
 
   it('a 30-day window judges nothing: no weekday has six others', () => {
     const thirty = span.slice(-30);
-    const view = till.view(read(raw(30, thirty)), { days: 30, currency: 'USD' });
+    const view = till.view(read(raw(30, thirty)), { days: 30, currency: 'EUR' });
     expect(view.cats!.data.some((d) => d.odd)).toBe(false);
   });
 
   it.each(['bars', 'line', 'area'] as const)('[REVERT-FAILS] %s ring the day, and the caption counts it', (kind) => {
-    const view = till.view(read(raw()), { days: 90, currency: 'USD' });
+    const view = till.view(read(raw()), { days: 90, currency: 'EUR' });
     const { container } = render(<CatPlot series={view.cats!} kind={kind} />);
     const rings = Array.from(container.querySelectorAll('circle.rp-odd'));
     expect(rings).toHaveLength(1);
@@ -73,7 +73,7 @@ describe('the till marks days out of the ordinary', () => {
   });
 
   it('[REVERT-FAILS] the legend hides the rings and stops counting them', () => {
-    const view = till.view(read(raw()), { days: 90, currency: 'USD' });
+    const view = till.view(read(raw()), { days: 90, currency: 'EUR' });
     const { container } = render(<CatPlot series={view.cats!} kind="bars" />);
     fireEvent.click(screen.getByRole('button', { name: 'Hide days out of the ordinary' }));
     expect(container.querySelectorAll('circle.rp-odd')).toHaveLength(0);

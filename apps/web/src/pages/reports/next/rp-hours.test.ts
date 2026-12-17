@@ -53,7 +53,7 @@ describe('the means', () => {
   });
 });
 
-const ctx = { days: 30, currency: 'USD' as const };
+const ctx = { days: 30, currency: 'EUR' as const };
 const read = (over: Record<string, unknown> = {}) =>
   hours.select({
     posConnected: true,
