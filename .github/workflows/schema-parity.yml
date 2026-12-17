@@ -228,6 +228,48 @@ jobs:
             printf '%s\n' "$out" | grep -q ' passed$' || { echo "::error::$t did not say it passed"; exit 1; }
           done
 
+      # Every other database test in supabase/tests/ (2026-12-17). Until now
+      # only the four files above ran in CI and the rest were run by hand, so a
+      # migration could break one and nothing went red. Measured on 2026-12-16:
+      # a CREATE OR REPLACE in #3332 silently dropped the search_path pin that
+      # #3330's DB-03 sweep had just set, and only a hand audit caught it.
+      #
+      # Each .sql file runs on its own psql session with ON_ERROR_STOP. It
+      # passes when psql exits 0 and printed no ERROR line. Every file is run
+      # and every failure listed before the step fails, so one red run names
+      # them all. The four files above are not repeated. The floor (at least
+      # 100 files run) fails a step that quietly found nothing to run. The
+      # two-session .sh test runs too: it commits rows and removes them, which
+      # is safe here because the comparison below rebuilds the database first.
+      - name: Every database test in supabase/tests passes
+        run: |
+          set -uo pipefail
+          db="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          above=" every_column_that_names_a_good_test 20290916100000_a_sheet_can_be_taken_back_test a_house_lists_its_recent_sheets_test 20290916100100_a_taken_back_good_stays_gone_test "
+          ran=0; failed=()
+          for f in supabase/tests/*.sql; do
+            t="$(basename "$f" .sql)"
+            case "$above" in *" $t "*) continue ;; esac
+            ran=$((ran + 1))
+            out="$(psql "$db" -v ON_ERROR_STOP=1 -q -f "$f" 2>&1)"; rc=$?
+            if [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q 'ERROR:'; then
+              echo "ok   $t"
+            else
+              echo "::group::FAIL $t (psql exit $rc)"; printf '%s\n' "$out"; echo "::endgroup::"
+              echo "::error::$t failed"
+              failed+=("$t")
+            fi
+          done
+          echo "ran ${ran} SQL test file(s), ${#failed[@]} failed."
+          [ "$ran" -ge 100 ] || { echo "::error::expected at least 100 SQL test files, ran ${ran}"; exit 1; }
+          if PSQL="psql $db" THROWAWAY=yes bash supabase/tests/a_taken_back_good_two_sessions.sh; then
+            echo "ok   a_taken_back_good_two_sessions"
+          else
+            echo "::error::a_taken_back_good_two_sessions failed"
+            failed+=("a_taken_back_good_two_sessions")
+          fi
+          [ "${#failed[@]}" -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
+
       # ---------------------------------------------------------------------
       # Everything above ran against the FULL migration set, and still does —
       # `supabase db reset` above is what proves this PR's own migrations apply,
