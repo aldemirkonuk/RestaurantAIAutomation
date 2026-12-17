@@ -51,6 +51,7 @@ import MenuDrinksOffer from './MenuDrinksOffer';
 import MenuClassCard from './recipe/MenuClassCard';
 import LooseLines from './recipe/LooseLines';
 import ListKpiCards from './recipe/ListKpiCards';
+import PouredVsCounted from './recipe/PouredVsCounted';
 import SwapGood from './recipe/SwapGood';
 import { goneIn, sayGone } from './recipe/goneGoods';
 import ImportBinder from './recipe/ImportBinder';
@@ -510,6 +511,8 @@ export default function CocktailRegister({
       <MenuClassCard seesCost={seesCost} />
       {/* Every drink's lines with no shelf good, in one queue (r108 drinks-g9); owners and managers. */}
       <LooseLines manages={manages} />
+      {/* What the drinks poured against what was counted, per good (r114 drinks-r114-1); owners and managers. */}
+      <PouredVsCounted manages={manages} />
       {/* "At the bar" (r114 drinks-g2): mounted, from its own file, the first time it is pressed; it stays mounted and closed after. */}
       {barOpen || barMounted.current ? (
         <LoadBoundary onFail={BAR_LOAD_FAILED}>
