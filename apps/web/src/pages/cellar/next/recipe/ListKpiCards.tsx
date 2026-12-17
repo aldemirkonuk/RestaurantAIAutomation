@@ -12,7 +12,7 @@
 import type { DrinkFigureRow } from '../../../../services/api/recipes';
 import { CardFace, type Card } from './DrinkCards';
 import { useSayServes } from './DrinkSold';
-import { NOT_COUNTED_LIST, leftOutSaid, givenSaid, costedCount, weightedFor, type KpiDrink } from './listKpi';
+import { LIST_PRICE_PER_SERVE, NOT_COUNTED_LIST, leftOutSaid, givenSaid, costedCount, weightedFor, type KpiDrink } from './listKpi';
 import { useListSold } from './listSold';
 import { useLooseLines } from './linkLines';
 import type { ListTax } from './listTax';
@@ -128,7 +128,7 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
         const left = leftOutSaid(w.left, say);
         const gave = givenSaid(w.given, say, sayMoney);
         const retired = sold.status === 'read' && sold.data.retiredSold > 0 ? `${say(sold.data.retiredSold)} ${sold.data.retiredSold === 1 ? 'serve' : 'serves'} of retired drinks left out` : '';
-        const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}${retired ? `; ${retired}` : ''}${gave ? `; ${gave}` : ''}.`;
+        const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}${retired ? `; ${retired}` : ''}${gave ? `; ${gave}` : ''}.${w.several ? ` Counted ${LIST_PRICE_PER_SERVE}` : ''}`;
         const drill = left && onLeftOut ? { text: left, onPress: onLeftOut, pressed: leftOn } : undefined;
         pour = { id: 'pour', label: pourLabel, figure: sayPct(w.pct), known: true, said: over, drill };
         margin = {

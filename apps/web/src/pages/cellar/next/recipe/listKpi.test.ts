@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { DrinkFigureRow, ListDrinkSold } from '../../../../services/api/recipes';
-import { weightedFor, leftOutSaid, costedCount, givenSaid, earnedFor, leftOutReason, type Given } from './listKpi';
+import { weightedFor, leftOutSaid, costedCount, givenSaid, earnedFor, leftOutReason, soldBySeveral, type Given } from './listKpi';
 
 const cost = (perServe: number, complete = true) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete, partial: 0 });
 const fig = (id: string, c: ReturnType<typeof cost> | null, hasRecipe = true): DrinkFigureRow =>
@@ -225,5 +225,27 @@ describe('Earned column, left-out list and Not counted agree on every drink (r11
     expect(w.left.noButton).toBe(1);
     expect(w.servesSold).toBe(11); // a 3 + c 2 + d 4 + e 2; n and z add none
     expect(w.margin).toBe(27); // 3 x (10 - 1): the only fully known drink
+  });
+});
+
+/* r115 drinks-r115-2: sold is serves, so a pitcher's serves are valued at the list price and the card says so. */
+describe('a till button that is not 1 serve a sale (r115 drinks-r115-2)', () => {
+  // a: 2 pitchers of 4 = 8 serves, list 10, cost 2, whatever the pitcher button charged; b: 5 single serves, cost 3.
+  const figs = new Map([['a', fig('a', cost(2))], ['b', fig('b', cost(3))]]);
+  const sum = (sold: Record<string, ListDrinkSold>) =>
+    two.reduce((t, d) => { const e = earnedFor(d, figs.get(d.id), sold[d.id], ex); return t + (e.kind === 'known' ? e.earned : 0); }, 0);
+
+  it('INVARIANT: 2 sales of a 4-serve button are 8 serves; Earned still sums to the margin, and the note is due', () => {
+    const sold = { a: { ...s(8), severalServeLines: 1 }, b: s(5) };
+    const w = weightedFor({ drinks: two, figures: figs, figuresUnread: false, tax: ex, sold, truncated: false, buttons: 2 });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    expect(w).toMatchObject({ several: true, servesIn: 13, margin: 99 }); // 8 x (10 - 2) + 5 x (10 - 3)
+    expect(sum(sold)).toBe(w.margin);
+    expect(w.pct).toBe(23.8); // (16 + 15) / 130
+  });
+
+  it('no such button, or an older gateway that does not say: no note; a drink not on the list never raises it', () => {
+    expect(soldBySeveral(two, { a: { ...s(8), severalServeLines: 0 }, b: s(5) })).toBe(false);
+    expect(soldBySeveral(two, { a: s(8), z: { ...s(4), severalServeLines: 1 } })).toBe(false);
   });
 });

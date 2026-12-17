@@ -51,6 +51,17 @@ export interface Given {
 export const NOT_COUNTED_LIST =
   "No till button names any drink on this list, so the till cannot say how many were sold. The till's own lines by name are under What the rest of this house's books say.";
 
+/**
+ * Said beside Earned, the pour cost and the margin when a button in the window was not 1 serve a sale (r115
+ * drinks-r115-2). `sold` is serves, so a pitcher of 4 is valued as 4 serves at the list price, whatever the till charged.
+ */
+export const LIST_PRICE_PER_SERVE = 'at list price per serve; the till price of a button that is not 1 serve a sale is not used.';
+
+/** True when any listed drink has a line in the window from a button that is not 1 serve a sale. */
+export function soldBySeveral(drinks: Array<{ id: string }>, sold: SoldDrinks): boolean {
+  return drinks.some((d) => (sold[d.id]?.severalServeLines ?? 0) > 0);
+}
+
 export type Weighted =
   | { kind: 'reading' }
   /** The list was read only in part: a total over part of it is not the list's. */
@@ -68,6 +79,8 @@ export type Weighted =
       servesSold: number;
       left: LeftOut;
       given: Given;
+      /** A button in the window was not 1 serve a sale: the card says LIST_PRICE_PER_SERVE. */
+      several: boolean;
     }
   /** No serve could be weighed (nothing sold, or the sales were not read): the old unweighted mean, said as such. */
   | { kind: 'average'; pct: number | null; priced: number; why: 'nothingSold' | 'noneWeighed' | 'salesUnread' | 'notCounted'; servesSold: number; left: LeftOut; given: Given };
@@ -203,6 +216,7 @@ export function weightedFor(input: {
     servesSold: r3(servesSold),
     left: tidy,
     given,
+    several: soldBySeveral(drinks, sold),
   };
 }
 

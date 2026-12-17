@@ -78,10 +78,10 @@ beforeEach(() => {
   });
 });
 
-function mount() {
+function mount(at = '/cocktails') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const wrap = ({ children }: { children: ReactNode }) => (
-    <MemoryRouter initialEntries={['/cocktails']}>
+    <MemoryRouter initialEntries={[at]}>
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
     </MemoryRouter>
   );
@@ -117,6 +117,34 @@ describe('Sold and Earned on the cocktail list (r114 drinks g3)', () => {
     await ready();
     expect(screen.getByTestId(`drink-sold-${id(1)}`).textContent).toBe('123 lines unread');
     expect(screen.getByTestId(`drink-sold-partial-${id(1)}`).textContent).toBe('3 lines unread');
+  });
+
+  it('a pitcher in the window: Earned says it is at list price per serve, to owners and managers only (r115 drinks-r115-2)', async () => {
+    const till = (n: number) => () => ({ data: { ...SALES, drinks: { ...SALES.drinks, [id(1)]: { ...sale(12), severalServeLines: n } } } });
+    h.sold = till(3);
+    const one = mount();
+    await ready();
+    expect(await screen.findByTestId('earned-per-serve')).toHaveTextContent('Earned is counted at list price per serve; the till price of a button that is not 1 serve a sale is not used.');
+    expect(screen.getByTestId(`drink-earned-${id(1)}`).textContent).toBe('£96.00');
+    one.unmount();
+    h.role = 'staff';
+    const two = mount();
+    await ready();
+    expect(screen.queryByTestId('earned-per-serve')).toBeNull();
+    two.unmount();
+    h.role = 'manager';
+    h.sold = till(0);
+    mount();
+    await ready();
+    await waitFor(() => expect(screen.getByTestId(`drink-earned-${id(1)}`).textContent).toBe('£96.00'));
+    expect(screen.queryByTestId('earned-per-serve')).toBeNull();
+  });
+
+  it('the left-out list never says "0 serves" for a drink whose only lines are unread', async () => {
+    h.sold = () => ({ data: { ...SALES, drinks: { ...SALES.drinks, [id(5)]: sale(0, 0, 1, 3) } } });
+    mount('/cocktails?left=1');
+    await waitFor(() => expect(screen.getByTestId(`drink-left-${id(5)}`).textContent).toBe('Unread lines'));
+    expect(screen.getByTestId(`drink-left-${id(3)}`).textContent).toBe('No cost · 5 serves');
   });
 
   it("a drink no till button names says Not counted in Sold and Earned, never 0", async () => {
