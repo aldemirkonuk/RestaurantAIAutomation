@@ -10,10 +10,10 @@
 -- and named instead (MarginEdge holds an unmapped category the same way),
 -- because a bill on the wrong account is harder to find than a held one.
 --
--- Who: owner and manager of THIS house read and write (the same roles that
--- hold the house's money in the gateway, ROLE_POLICY sees "money"). The
--- gateway checks the role before it touches the table; the policy below is
--- the same rule said again for a direct read.
+-- Who: only the gateway, as service_role. The gateway checks that the caller is
+-- an owner or manager of THIS house (ROLE_POLICY sees "money") before it reads
+-- or writes, and scopes every query to that house. anon and authenticated get
+-- nothing here, per OD-59 / OD-94 (scripts/check_new_tables_are_locked_down.py).
 
 CREATE TABLE IF NOT EXISTS public.house_account_codes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -32,32 +32,12 @@ CREATE TABLE IF NOT EXISTS public.house_account_codes (
 );
 
 ALTER TABLE public.house_account_codes ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.house_account_codes FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.house_account_codes TO authenticated;
-GRANT ALL ON public.house_account_codes TO service_role;
-
 DROP POLICY IF EXISTS house_account_codes_books_keepers ON public.house_account_codes;
-CREATE POLICY house_account_codes_books_keepers
-  ON public.house_account_codes
-  FOR ALL TO authenticated
-  USING (
-    restaurant_id IN (
-      SELECT ura.restaurant_id
-        FROM public.user_restaurant_access ura
-       WHERE ura.user_id = auth.uid()
-         AND ura.is_active
-         AND ura.role IN ('owner', 'manager')
-    )
-  )
-  WITH CHECK (
-    restaurant_id IN (
-      SELECT ura.restaurant_id
-        FROM public.user_restaurant_access ura
-       WHERE ura.user_id = auth.uid()
-         AND ura.is_active
-         AND ura.role IN ('owner', 'manager')
-    )
-  );
+DROP POLICY IF EXISTS house_account_codes_service_role ON public.house_account_codes;
+CREATE POLICY house_account_codes_service_role ON public.house_account_codes
+  FOR ALL TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON public.house_account_codes FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.house_account_codes TO service_role;
 
 COMMENT ON TABLE public.house_account_codes IS
   'r114 invoices-g1: per house, the account (and Xero tax type) each bill row class posts to. No row = the bill is held by name, never posted to a default.';
