@@ -77,6 +77,11 @@ export interface AnalysisSpec {
   /** True for the one register whose endpoint takes a `days` parameter. */
   takesWindow?: boolean;
   /**
+   * Read over the till's window without a picker of its own (r114 g1, "When
+   * the till rings"): its read is keyed by the window's days, never by compare.
+   */
+  followsWindow?: boolean;
+  /**
    * The house roles the endpoint admits, when it names any (its `@Roles`).
    * Absent means every member of the house may read it. A reader whose role is
    * not listed, or not known yet, is never sent the request: the register is
@@ -107,6 +112,7 @@ export function analysis<T>(spec: {
   graphs: GraphType[];
   graphNote: string;
   takesWindow?: boolean;
+  followsWindow?: boolean;
   readers?: readonly HouseRole[];
   shownPath?: (rid: string, ctx: ViewCtx) => string | null;
   withShown?: (data: T, shown: T | null) => T;

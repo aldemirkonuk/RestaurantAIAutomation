@@ -9,7 +9,7 @@ import { decodeSheet, defaultSheet } from './useReportsNextData';
  * as owner-and-manager registers.
  */
 const MERGED: ReadersOf = (id) =>
-  ['till', 'bench', 'pacing', 'quadrants', 'ledger', 'seats', 'service'].includes(id)
+  ['till', 'hours', 'bench', 'pacing', 'quadrants', 'ledger', 'seats', 'service'].includes(id)
     ? ['owner', 'manager']
     : undefined;
 
