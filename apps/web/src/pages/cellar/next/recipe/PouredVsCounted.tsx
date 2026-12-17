@@ -18,11 +18,16 @@
  * The read happens when the sheet opens, not with the page: nobody pays for
  * it who does not ask.
  *
+ * NARROW (r115 drinks-r115-6). Under 480 px the table is tight (Gap and At
+ * cost nearly touch, the drawn-by line wraps to four lines), so each good is a
+ * stacked row: its name and notes, then its labelled figures. The signed gap
+ * never breaks at its sign. The same figures, the same words.
+ *
  * MOTION (MOTIONS.md, ADR 0112). The sheet opens on the shared Sheet's `tuck`
  * (300 ms). Rows and figures snap: a figure that tweens reads as moving
  * stock. Under reduced motion nothing animates.
  */
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Sheet } from '../../../../components/mudavym/Sheet';
 import { useAuth } from '../../../../contexts/AuthContext';
@@ -79,48 +84,94 @@ export function withheldSentence(g: Pick<PouredGood, 'withheld' | 'dishes' | 'wa
   return g.withheld ? why[g.withheld] : '';
 }
 
-function MeasuredRow({ g, say, zone }: { g: PouredGood; say: SayMoney; zone: string | undefined }) {
-  const gap = g.gap as number;
+const NARROW = '(max-width: 479px)';
+const matchNarrow = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches;
+/** True under 480 px; read at once (no wide first paint that shifts), and followed while the sheet is open. */
+export function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(matchNarrow);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(NARROW);
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return narrow;
+}
+
+function GoodNotes({ g, zone }: { g: PouredGood; zone: string | undefined }) {
   const drawn = g.byDrink.filter((d) => d.qty > 0);
+  return (
+    <>
+      <strong>{g.name}</strong>
+      {g.since && g.until && dayIn(g.since, zone) && dayIn(g.until, zone) ? (
+        <span className="cl-dim" style={{ display: 'block' }} data-testid="poured-counted-days">
+          Counted {dayIn(g.since, zone)} and {dayIn(g.until, zone)}
+        </span>
+      ) : null}
+      {g.byTheGlass ? (
+        <span className="cl-dim" style={{ display: 'block' }} data-testid="poured-by-glass">
+          {byTheGlassNote(g.uom)}
+        </span>
+      ) : null}
+      {drawn.length ? (
+        <span className="cl-dim" style={{ display: 'block' }} data-testid="poured-by-drink">
+          Drawn by{' '}
+          {drawn.map((d, i) => (
+            <span key={d.cocktailId ?? `gone-${i}`}>
+              {i ? ', ' : ''}
+              {d.name ?? 'a drink no longer on the list'} {inUnit(d.qty, g.uom)}
+            </span>
+          ))}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** One measured good's four figures: label, test id, what is said. The gap and the cost never break. */
+function figuresOf(g: PouredGood, say: SayMoney): { label: string; id: string; node: ReactNode; keep?: boolean }[] {
+  return [
+    { label: 'Counted use', id: 'poured-counted', node: inUnit(g.countedUse as number, g.uom) },
+    { label: 'Booked', id: 'poured-booked', node: inUnit(g.booked as number, g.uom) },
+    { label: 'Gap', id: 'poured-gap', node: signed(g.gap as number, (n) => inUnit(n, g.uom)), keep: true },
+    { label: 'At cost', id: 'poured-cost', node: g.gapCost != null ? signed(g.gapCost, (n) => say(n)) : <span className="cl-dim">no price yet</span>, keep: true },
+  ];
+}
+
+function MeasuredRow({ g, say, zone }: { g: PouredGood; say: SayMoney; zone: string | undefined }) {
+  const figs = figuresOf(g, say);
   return (
     <tr data-testid={`poured-row-${g.inventoryId}`}>
       <td style={{ padding: '8px 8px 8px 0', verticalAlign: 'top' }}>
-        <strong>{g.name}</strong>
-        {g.since && g.until && dayIn(g.since, zone) && dayIn(g.until, zone) ? (
-          <span className="cl-dim" style={{ display: 'block' }} data-testid="poured-counted-days">
-            Counted {dayIn(g.since, zone)} and {dayIn(g.until, zone)}
-          </span>
-        ) : null}
-        {g.byTheGlass ? (
-          <span className="cl-dim" style={{ display: 'block' }} data-testid="poured-by-glass">
-            {byTheGlassNote(g.uom)}
-          </span>
-        ) : null}
-        {drawn.length ? (
-          <span className="cl-dim" style={{ display: 'block' }} data-testid="poured-by-drink">
-            Drawn by{' '}
-            {drawn.map((d, i) => (
-              <span key={d.cocktailId ?? `gone-${i}`}>
-                {i ? ', ' : ''}
-                {d.name ?? 'a drink no longer on the list'} {inUnit(d.qty, g.uom)}
-              </span>
-            ))}
-          </span>
-        ) : null}
+        <GoodNotes g={g} zone={zone} />
       </td>
-      <td style={{ padding: '8px 8px 8px 0', verticalAlign: 'top', textAlign: 'right' }} data-testid="poured-counted">
-        {inUnit(g.countedUse as number, g.uom)}
-      </td>
-      <td style={{ padding: '8px 8px 8px 0', verticalAlign: 'top', textAlign: 'right' }} data-testid="poured-booked">
-        {inUnit(g.booked as number, g.uom)}
-      </td>
-      <td style={{ padding: '8px 8px 8px 0', verticalAlign: 'top', textAlign: 'right', whiteSpace: 'nowrap' }} data-testid="poured-gap">
-        {signed(gap, (n) => inUnit(n, g.uom))}
-      </td>
-      <td style={{ padding: '8px 0', verticalAlign: 'top', textAlign: 'right', whiteSpace: 'nowrap' }} data-testid="poured-cost">
-        {g.gapCost != null ? signed(g.gapCost, (n) => say(n)) : <span className="cl-dim">no price yet</span>}
-      </td>
+      {figs.map((f, i) => (
+        <td key={f.id} style={{ padding: i === figs.length - 1 ? '8px 0' : '8px 8px 8px 0', verticalAlign: 'top', textAlign: 'right', ...(f.keep ? { whiteSpace: 'nowrap' } : null) }} data-testid={f.id}>
+          {f.node}
+        </td>
+      ))}
     </tr>
+  );
+}
+
+/** Under 480 px: the good's name and notes, then each figure on a line with its label. */
+function StackedRow({ g, say, zone }: { g: PouredGood; say: SayMoney; zone: string | undefined }) {
+  return (
+    <li data-testid={`poured-row-${g.inventoryId}`} style={{ padding: '8px 0', borderTop: '1px solid var(--rule, currentColor)' }}>
+      <GoodNotes g={g} zone={zone} />
+      <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 12, rowGap: 2, margin: '6px 0 0' }}>
+        {figuresOf(g, say).map((f) => (
+          <div key={f.id} style={{ display: 'contents' }}>
+            <dt className="cl-dim">{f.label}</dt>
+            <dd style={{ margin: 0, textAlign: 'right', ...(f.keep ? { whiteSpace: 'nowrap' } : null) }} data-testid={f.id}>
+              {f.node}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </li>
   );
 }
 
@@ -128,6 +179,7 @@ function PouredSheet({ onClose }: { onClose: () => void }) {
   const { activeRestaurantId } = useAuth();
   const say = useHouseMoney();
   const zone = useHouseZone();
+  const narrow = useNarrow();
   const q = useQuery({
     queryKey: pouredKey(activeRestaurantId),
     queryFn: () => recipesApi.pouredVsCounted(activeRestaurantId as string),
@@ -167,7 +219,13 @@ function PouredSheet({ onClose }: { onClose: () => void }) {
           <p className="cl-dim" data-testid="poured-tally">
             Measured {measured.length} of {goods.length} {goods.length === 1 ? 'good' : 'goods'}.
           </p>
-          {measured.length ? (
+          {measured.length && narrow ? (
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0 }} data-testid="poured-measured">
+              {measured.map((g) => (
+                <StackedRow key={g.inventoryId} g={g} say={say} zone={zone} />
+              ))}
+            </ul>
+          ) : measured.length ? (
             <table style={{ width: '100%', borderCollapse: 'collapse' }} data-testid="poured-measured">
               <thead>
                 <tr className="cl-dim">
