@@ -36,7 +36,7 @@ function payload(over: Record<string, unknown> = {}, prior: Record<string, unkno
 }
 
 const view = (raw: unknown, compare: 'year' | 'prior' | false = 'year') =>
-  till.view(till.select(raw), { days: 30, compare, currency: 'USD' });
+  till.view(till.select(raw), { days: 30, compare, currency: 'EUR' });
 const fig = (raw: unknown, label: string) => view(raw).figures.find((f) => f.label === label);
 
 describe('till: the same weeks last year', () => {
@@ -51,7 +51,7 @@ describe('till: the same weeks last year', () => {
   });
 
   it('[REVERT-FAILS] says last year’s takings and the change over whole days, today and its matching day left out', () => {
-    expect(fig(payload(), 'Same 30 days last year')!.value).toBe('$3,000');
+    expect(fig(payload(), 'Same 30 days last year')!.value).toBe('€3,000');
     // (3,900 - 130) against (3,000 - 100): +30.0%.
     expect(fig(payload(), 'Against the same weeks last year')!.value).toBe('+30.0%');
     expect(tillAnswersCompare(till.select(payload()), { days: 30, compare: 'year' })).toBe(true);
