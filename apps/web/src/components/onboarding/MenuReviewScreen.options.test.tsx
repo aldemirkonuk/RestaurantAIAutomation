@@ -47,4 +47,35 @@ describe('MenuReviewScreen -- the options a line prints', () => {
     expect(within(said[0]).queryByRole('textbox')).toBeNull()
     expect(within(said[0]).queryByRole('button')).toBeNull()
   })
+
+  // r115: ADR 0403 item 5, the rule of the guest page, /menu and /menu/print.
+  const glass = { label: 'extra glass', delta_minor: 900, price_kind: 'add' as const }
+  const saidBy = (over: Partial<MenuImportReviewItem>) => {
+    render(
+      <MenuReviewScreen
+        result={{ menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, items: [item({ name: 'Chianti', rawText: null, printedOptions: [glass], ...over })] }}
+        onConfirm={vi.fn()}
+        onSkip={vi.fn()}
+      />,
+    )
+    return screen.getByTestId('menu-review-options').textContent
+  }
+  const withDelta = `Options: extra glass +${formatMoney(9, 'TRY')}`
+
+  it('a line no price was read for says the option alone, never a delta beside nothing', () => {
+    expect(saidBy({ bottlePrice: null, byGlassPrice: null })).toBe('Options: extra glass')
+    expect(screen.getByTestId('review-line-meta').textContent).toContain('No price was read.')
+  })
+
+  it('one printed size is not shown on the row, so it is not a price beside the option', () => {
+    expect(saidBy({ bottlePrice: null, printedSizes: [{ label: '75 cl', ml: 750, price: 300 }] })).toBe('Options: extra glass')
+  })
+
+  it.each<[string, Partial<MenuImportReviewItem>]>([
+    ['a bottle price', { bottlePrice: 300 }],
+    ['a glass price only', { bottlePrice: null, byGlassPrice: 80 }],
+    ['two printed sizes only', { bottlePrice: null, printedSizes: [{ label: 'Half', ml: null, price: 160 }, { label: 'Full', ml: null, price: 300 }] }],
+  ])('beside %s the delta is said', (_, over) => {
+    expect(saidBy(over)).toBe(withDelta)
+  })
 })
