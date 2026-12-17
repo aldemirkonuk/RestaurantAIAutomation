@@ -2,9 +2,9 @@
 
 - **Status:** Proposed (2026-10-31)
 - **Date:** 2026-10-31
-- **Decider:** the founder's pick 10, *"Punches on /team"*, and pick 3, *"On-break handoff"* (› Context); every rule below that his option texts do not state is the executor's call under the founder's 2026-10-31T16:57:09Z delegation (OD-242 (OPEN-DECISIONS.md:329 on main)), not his pick, and a lock is his. It answers OD-235 with its narrow option and leaves it open.
+- **Decider:** the founder's pick 10, *"Punches on /team"*, and pick 3, *"On-break handoff"* (› Context); every rule below that his option texts do not state is the executor's call under the founder's 2026-10-31T16:57:09Z delegation (OD-242 (OPEN-DECISIONS.md:346 on main)), not his pick, and a lock is his. It answers OD-235 with its narrow option and leaves it open.
 - **Keywords:** punches, day-end sheet, confirmed hours, recorded_break_min, labor_cost, Art. 68
-- **Links:** [ADR 0345](0345-floor-checker-is-ported-into-mudavym.md) (the port; its § Context holds the founder's picks); ADRs 0215 and 0218 (Locked; cited, not edited); ADR 0020. Open: OD-193, OD-235, OD-236, OD-243 (OPEN-DECISIONS.md:330 on main).
+- **Links:** [ADR 0345](0345-floor-checker-is-ported-into-mudavym.md) (the port; its § Context holds the founder's picks); ADRs 0215 and 0218 (Locked; cited, not edited); ADR 0020. Open: OD-193, OD-235, OD-236, OD-243 (OPEN-DECISIONS.md:347 on main).
 
 ## Context
 
@@ -107,7 +107,7 @@ Each rejection here is the executor's call under the founder's 2026-10-31T16:57:
 
 ## Consequences
 
-**Retire-to-write (CLAUDE.md §4).** This file is the one decision record §5 requires. It retires no document, as ADR 0314 did. Whether retire-to-write binds a new ADR is OD-243 (OPEN-DECISIONS.md:330 on main), open.
+**Retire-to-write (CLAUDE.md §4).** This file is the one decision record §5 requires. It retires no document, as ADR 0314 did. Whether retire-to-write binds a new ADR is OD-243 (OPEN-DECISIONS.md:347 on main), open.
 
 - **Easier:** pick 10 and pick 3 ship without settling OD-235; payroll's hours keep ADR 0215's shape.
 - **Harder:** the manager types every change the punches show, and worked time no plan held reaches payroll only once a manager adds its shift on /team.
