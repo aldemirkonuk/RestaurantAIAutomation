@@ -12,7 +12,7 @@
 import type { DrinkFigureRow } from '../../../../services/api/recipes';
 import { CardFace, type Card } from './DrinkCards';
 import { useSayServes } from './DrinkSold';
-import { leftOutSaid, givenSaid, costedCount, weightedFor, type KpiDrink } from './listKpi';
+import { NOT_COUNTED_LIST, leftOutSaid, givenSaid, costedCount, weightedFor, type KpiDrink } from './listKpi';
 import { useListSold } from './listSold';
 import { useLooseLines } from './linkLines';
 import type { ListTax } from './listTax';
@@ -49,7 +49,10 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
       ? reading('sold', 'Serves sold, 30 days')
       : sold.status === 'unread'
         ? { id: 'sold', label: 'Serves sold, 30 days', figure: 'Not read', known: false, said: `The till’s sales could not be read: ${sold.reason}` }
-        : {
+        : sold.data.buttons === 0 && sold.data.totals.sold === 0 && sold.data.totals.given === 0 && sold.data.totals.unreadLines === 0
+          ? // No till button names any drink and the window shows nothing: the till cannot count, so never "0" (r114 drinks g5).
+            { id: 'sold', label: 'Serves sold, 30 days', figure: 'Not counted', known: false, said: NOT_COUNTED_LIST }
+          : {
             id: 'sold',
             label: 'Serves sold, 30 days',
             figure: say(sold.data.totals.sold),
@@ -85,6 +88,7 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
           tax,
           sold: sold.status === 'reading' ? 'reading' : sold.status === 'unread' ? null : sold.data.drinks,
           truncated,
+          buttons: sold.status === 'read' ? sold.data.buttons : undefined,
         })
       : ({ kind: 'reading' } as const);
     const pourLabel = 'Pour cost, 30 days';
@@ -130,7 +134,9 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
         const why =
           w.why === 'salesUnread'
             ? 'The till’s sales could not be read, so each priced drink counts once'
-            : w.why === 'nothingSold'
+            : w.why === 'notCounted'
+              ? 'No till button names any drink, so each priced drink counts once'
+              : w.why === 'nothingSold'
               ? 'Nothing sold in 30 days, so each priced drink counts once'
               : `None of the ${say(w.servesSold)} serves sold could be weighed (${leftOutSaid(w.left, say)}), so each priced drink counts once`;
         pour = {
@@ -143,7 +149,9 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
         const gave = givenSaid(w.given, say, sayMoney);
         // Nothing sold but drinks poured for nothing: the margin is what those cost, never 0.
         margin =
-          w.why === 'nothingSold' && w.given.serves > 0
+          w.why === 'notCounted'
+            ? { id: 'margin', label: marginLabel, figure: 'Not counted', known: false, said: NOT_COUNTED_LIST }
+            : w.why === 'nothingSold' && w.given.serves > 0
             ? { id: 'margin', label: marginLabel, figure: `−${sayMoney(w.given.cost)}`, known: true, warn: true, said: `Nothing sold in 30 days; ${gave}. ${AT_LIST}` }
             : w.why === 'nothingSold' && w.given.left > 0
               ? { id: 'margin', label: marginLabel, figure: 'Not known', known: false, said: `Nothing sold in 30 days; ${gave}.` }

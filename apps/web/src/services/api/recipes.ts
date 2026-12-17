@@ -701,6 +701,8 @@ export interface ListDrinkSold {
   /** The house day the drink was added; null when not known. */
   added: string | null;
   recent: Array<[string, number, number, number]>;
+  /** This house's till buttons that name the drink (r114 drinks g5); 0 means the till cannot count it. */
+  buttons: number;
 }
 
 /** Every drink on the list with its till sales over the last 30 house days; quantities only. */
@@ -715,6 +717,8 @@ export type ListSold =
       totals: { sold: number; given: number; unreadLines: number };
       /** Serves of retired drinks: in `totals`, in no entry of `drinks`. */
       retiredSold: number;
+      /** Till buttons naming a drink on the list; 0 means the till can count none of them (r114 drinks g5). */
+      buttons: number;
       source: string;
     }
   | { readable: false; reason: string };
@@ -778,6 +782,8 @@ export const dishesApi = {
     if (typeof r.data?.readable !== 'boolean') throw new Error('The sales came back in a shape this page does not read.');
     // A read answer without its drinks is unread, never a list that sold nothing.
     if (r.data.readable && (r.data.drinks === null || typeof r.data.drinks !== 'object')) throw new Error('The sales came back without their drinks.');
+    // Without the till buttons a 0 could be "sold none" or "the till cannot count it": unread, never 0 (r114 drinks g5).
+    if (r.data.readable && typeof r.data.buttons !== 'number') throw new Error('The sales came back without their till buttons.');
     return r.data;
   },
 
