@@ -456,6 +456,17 @@ export interface MailAttachment {
   sizeBytes: number | null;
   /** When the file itself was removed under the retention rule; the name stays. */
   removedAt: string | null;
+  /** What Receipts did with it (r115 mail-gap g5). Null on a file the house sent; absent from an older gateway. */
+  fate?: MailFileFate | null;
+}
+
+export interface MailFileFate {
+  /** pending, ingested, duplicate, failed, not_a_document or backlog; a newer gateway may say more. */
+  state: string;
+  documentId: string | null;
+  /** False when the paper could not be read just now. */
+  documentRead: boolean;
+  reason: string | null;
 }
 
 /** The house's own note on a thread (r110 mail-gap g5): never sent, never part of a letter. */
@@ -1418,6 +1429,34 @@ export function fileKindWords(mimeType: string | null | undefined): string | nul
   if (t.includes('spreadsheet') || t.includes('excel') || t === 'text/csv') return 'spreadsheet';
   if (t.includes('word')) return 'document';
   return null;
+}
+
+/**
+ * Where a file that arrived went, in words (r115 mail-gap g5): the outcome Receipts stored, never a
+ * guess. Null for a state this page does not know. `paper` is the paper to open, when there is one.
+ * A file filed once whose paper is no longer this house's to open does not say "In Receipts".
+ */
+export function fileFateWords(fate: MailFileFate | null | undefined): { words: string; paper: string | null } | null {
+  if (!fate) return null;
+  const said = (words: string, paper: string | null = null) => ({ words, paper });
+  switch (fate.state) {
+    case 'ingested':
+    case 'duplicate': {
+      if (fate.documentRead === false) return said('Filed in Receipts. The paper could not be read just now');
+      if (!fate.documentId) return said('Filed before, and the paper is not in Receipts now');
+      return said(fate.state === 'ingested' ? 'In Receipts' : 'Already in Receipts', fate.documentId);
+    }
+    case 'pending':
+      return said('Waiting to be read');
+    case 'not_a_document':
+      return said('Not a paper, so it is not in Receipts');
+    case 'failed':
+      return said(fate.reason?.trim() ? `Not filed: ${fate.reason.trim()}` : 'Not filed');
+    case 'backlog':
+      return said('Older than Receipts reads');
+    default:
+      return null;
+  }
 }
 
 /** Why a file did not open, from GET /mail/attachments/:id/link's answer. */

@@ -170,9 +170,9 @@ describe("GET /mail/thread: each letter's files", () => {
     expect(res.body.attachmentsRead).toBe(true);
     const byId = Object.fromEntries(res.body.messages.map((m: any) => [m.id, m.attachments]));
     expect(byId[L1]).toEqual([
-      { id: F1, filename: "invoice.pdf", mimeType: "application/pdf", sizeBytes: 120000, removedAt: null },
-      { id: F2, filename: "prices.xlsx", mimeType: null, sizeBytes: 2048, removedAt: null },
-      { id: FR, filename: "A file with no name", mimeType: "image/jpeg", sizeBytes: null, removedAt: "2026-11-10T00:00:00Z" },
+      { id: F1, filename: "invoice.pdf", mimeType: "application/pdf", sizeBytes: 120000, removedAt: null, fate: null },
+      { id: F2, filename: "prices.xlsx", mimeType: null, sizeBytes: 2048, removedAt: null, fate: null },
+      { id: FR, filename: "A file with no name", mimeType: "image/jpeg", sizeBytes: null, removedAt: "2026-11-10T00:00:00Z", fate: null },
     ]);
     expect(byId[L2]).toEqual([]);
   });

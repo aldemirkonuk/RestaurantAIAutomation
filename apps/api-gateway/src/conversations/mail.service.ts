@@ -16,6 +16,7 @@ import type {
   MailAttachment,
   MailAttachmentLink,
   MailPersonFiles,
+  MailFileFate,
   MailFiledFromHeld,
   MailDelivery,
   MailMessage,
@@ -36,6 +37,7 @@ import type {
   MailThreadRow,
   MailThreadsPage,
 } from "./mail.types";
+import { MAIL_FILE_STATES } from "./mail.types";
 import { isNotNowChoice, needsHouseClock, notNowUntil } from "./mail.not-now";
 import { readPersonFiles } from "./mail.person-files";
 import { alsoToCandidates, houseOwnAddresses } from "../communications/letters/also-to";
@@ -251,6 +253,20 @@ export function letterDetailsOf(
     return { mailbox, senderCheck: "passed", signedBy: aligned ? by : null };
   }
   return { mailbox, senderCheck: "failed", signedBy: null };
+}
+
+/** What a stored intake outcome says of one inbound file; null for a state this page does not know. */
+function fileFateOf(r: any, papers: ReadonlySet<string> | null): MailFileFate | null {
+  const state = MAIL_FILE_STATES.find((s) => s === r.ingest_state);
+  if (!state) return null;
+  const paper = typeof r.ingested_document_id === "string" ? r.ingested_document_id : null;
+  const reason = typeof r.last_ingest_reason === "string" ? r.last_ingest_reason.trim() : "";
+  return {
+    state,
+    documentId: paper && papers?.has(paper) ? paper : null,
+    documentRead: !paper || papers !== null,
+    reason: state === "failed" && reason ? reason : null,
+  };
 }
 
 @Injectable()
@@ -945,7 +961,11 @@ export class MailService {
     // One read of the page's letters says who sent them and who vouched for a
     // filed one; only the vouchers' names are a second, soft read.
     const [files, who] = await Promise.all([
-      this.readAttachments(kept.map((m) => m.id)),
+      this.readAttachments(
+        houseId,
+        kept.map((m) => m.id),
+        new Set(kept.filter((m) => direction(m.direction) === "inbound").map((m) => m.id)),
+      ),
       this.readWho(
         houseId,
         kept.map((m) => m.id),
@@ -1396,9 +1416,15 @@ export class MailService {
    * proven are this house's and readable by this caller; a file belongs to
    * its letter (ON DELETE CASCADE). Null when the read failed: the page then
    * says the files could not be read, and still shows the letters.
+   *
+   * A file on an inbound letter also says what Receipts did with it (r115
+   * mail-gap g5). The house's own sent and forwarded files live in this table
+   * too, as `pending` rows nobody promised to read, so they say nothing.
    */
   private async readAttachments(
+    houseId: string,
     letterIds: string[],
+    inbound: ReadonlySet<string>,
   ): Promise<Map<string, MailAttachment[]> | null> {
     const out = new Map<string, MailAttachment[]>();
     if (!letterIds.length) return out;
@@ -1407,7 +1433,7 @@ export class MailService {
       const res = await this.db
         .from("conversation_attachments")
         .select(
-          "id, conversation_id, filename, mime_type, size_bytes, bytes_deleted_at, created_at",
+          "id, conversation_id, filename, mime_type, size_bytes, bytes_deleted_at, created_at, ingest_state, ingested_document_id, last_ingest_reason",
         )
         .in("conversation_id", letterIds)
         .order("created_at", { ascending: true })
@@ -1420,6 +1446,12 @@ export class MailService {
       );
       return null;
     }
+    const papers = await this.readHousePapers(
+      houseId,
+      ((data ?? []) as any[])
+        .filter((r) => inbound.has(r.conversation_id))
+        .map((r) => r.ingested_document_id),
+    );
     for (const r of (data ?? []) as any[]) {
       const list = out.get(r.conversation_id) ?? [];
       list.push({
@@ -1435,10 +1467,29 @@ export class MailService {
             : Number(r.size_bytes),
         removedAt:
           typeof r.bytes_deleted_at === "string" ? r.bytes_deleted_at : null,
+        fate: inbound.has(r.conversation_id) ? fileFateOf(r, papers) : null,
       });
       out.set(r.conversation_id, list);
     }
     return out;
+  }
+
+  /** Which of these papers are this house's; null when the read failed. */
+  private async readHousePapers(houseId: string, ids: unknown[]): Promise<ReadonlySet<string> | null> {
+    const wanted = [...new Set(ids.filter((id): id is string => typeof id === "string" && id !== ""))];
+    if (!wanted.length) return new Set();
+    try {
+      const { data, error } = await this.db
+        .from("procurement_documents")
+        .select("id")
+        .eq("restaurant_id", houseId)
+        .in("id", wanted);
+      if (error) throw new Error(error.message);
+      return new Set(((data ?? []) as any[]).map((d) => d.id as string));
+    } catch (e) {
+      this.logger.error(`mail attachments' papers read failed: ${(e as Error)?.message ?? "unknown"}`);
+      return null;
+    }
   }
 
   /**

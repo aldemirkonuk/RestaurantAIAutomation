@@ -328,6 +328,35 @@ export interface MailAttachment {
   sizeBytes: number | null;
   /** When the file itself was removed under the retention rule; its name stays. */
   removedAt: string | null;
+  /**
+   * What Receipts did with a file that arrived (r115 mail-gap g5), as the
+   * intake sweep stored it. Null on a file the house sent or forwarded, whose
+   * row waits for nobody, and when no outcome is stored.
+   */
+  fate: MailFileFate | null;
+}
+
+/** `conversation_attachments.ingest_state`, migration 20270729100800. */
+export const MAIL_FILE_STATES = [
+  "pending",
+  "ingested",
+  "duplicate",
+  "failed",
+  "not_a_document",
+  "backlog",
+] as const;
+
+export interface MailFileFate {
+  state: (typeof MAIL_FILE_STATES)[number];
+  /**
+   * The paper in Receipts it became, or the one already on file that holds
+   * it. Null when there is none, or when it is not this house's.
+   */
+  documentId: string | null;
+  /** False when that paper could not be read just now: no id, and not "none". */
+  documentRead: boolean;
+  /** Why it was not filed, in the intake's words; only when `state` is failed. */
+  reason: string | null;
 }
 
 /** The answer to GET /mail/attachments/:id/link: a short-lived address. */
