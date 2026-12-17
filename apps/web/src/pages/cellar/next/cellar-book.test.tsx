@@ -79,7 +79,7 @@ beforeEach(() => {
 describe('useCellarNextData — the book never asks for more than BOOK_READ_LIMIT in one request', () => {
   it('reads the first page at the fixed limit, offset 0', async () => {
     mockLibraryOf(120);
-    const { result } = renderHook(() => useCellarNextData(), { wrapper });
+    const { result } = renderHook(() => useCellarNextData('wines'), { wrapper });
     await waitFor(() => expect(result.current.bottles).not.toBeNull());
 
     const wineCalls = api.get.mock.calls.filter(([p]) => p === '/wines');
@@ -94,7 +94,7 @@ describe('useCellarNextData — the book never asks for more than BOOK_READ_LIMI
 
   it('a full first page reports truncated, and "load more" pages by OFFSET at the SAME fixed limit — never a widened limit', async () => {
     mockLibraryOf(650); // more than one page of 500
-    const { result } = renderHook(() => useCellarNextData(), { wrapper });
+    const { result } = renderHook(() => useCellarNextData('wines'), { wrapper });
     await waitFor(() => expect(result.current.bottles).not.toBeNull());
 
     expect(result.current.bottles).toHaveLength(BOOK_READ_LIMIT);
@@ -127,7 +127,7 @@ describe('useCellarNextData — the book never asks for more than BOOK_READ_LIMI
 
   it('"loadingMoreBook" is true only while the SECOND page is in flight, never during the first', async () => {
     mockLibraryOf(650);
-    const { result } = renderHook(() => useCellarNextData(), { wrapper });
+    const { result } = renderHook(() => useCellarNextData('wines'), { wrapper });
     await waitFor(() => expect(result.current.bottles).not.toBeNull());
     expect(result.current.loadingMoreBook).toBe(false);
 
@@ -171,7 +171,7 @@ describe('useCellarNextData — the off-the-library count does not depend on how
       // No library link at all: the one row genuinely off the library.
       { id: 'i4', wineId: null },
     ];
-    const { result } = renderHook(() => useCellarNextData(), { wrapper });
+    const { result } = renderHook(() => useCellarNextData('wines'), { wrapper });
     await waitFor(() => expect(result.current.bottles).toHaveLength(BOOK_READ_LIMIT));
     expect(result.current.bookTruncated).toBe(true);
     expect(result.current.building.titles).toBe(4);
@@ -190,7 +190,7 @@ describe('useCellarNextData — the off-the-library count does not depend on how
       { id: 'i1', wineId: 'w1' },
       { id: 'i2', wineId: undefined },
     ];
-    const { result } = renderHook(() => useCellarNextData(), { wrapper });
+    const { result } = renderHook(() => useCellarNextData('wines'), { wrapper });
     expect(result.current.bottles).toBeNull();
     expect(result.current.building.offBook).toBe(1);
   });

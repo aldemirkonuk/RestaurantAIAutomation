@@ -82,6 +82,12 @@ export class WinesController {
     return await this.winesService.getWineCountries();
   }
 
+  @Get("count")
+  @ApiOperation({ summary: "How many titles the wine library holds" })
+  async countWines() {
+    return await this.winesService.countWines();
+  }
+
   @Get("suggestions")
   async getSuggestions(
     @Query() query: WineSuggestionsQueryDto,
