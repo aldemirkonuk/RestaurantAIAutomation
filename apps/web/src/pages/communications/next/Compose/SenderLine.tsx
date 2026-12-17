@@ -26,20 +26,55 @@
  */
 
 import { Ban, KeyRound, Mail, ShieldQuestion } from 'lucide-react';
-import { useLetterSenderStanding, type SenderIdentity } from './useComposeData';
+import { useLetterSenderStanding, type ReplyFrom, type SenderIdentity } from './useComposeData';
 import { Check, ConnectLink, Recheck } from '../LetterRequestsPanel';
 import { EM, MONO, SANS, fmtWindowLength } from './compose-format';
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
 
+/**
+ * Where a reply leaves from, in the house's words (r111 mail-gap g1). Each
+ * reason the house's own address stands instead is said, never left implied.
+ */
+export function replyFromWords(from: ReplyFrom): string {
+  const house = from.address ?? "the house's address";
+  switch (from.reason) {
+    case 'their_letter':
+      return `From ${from.address ?? 'that mailbox'} · where their letter came`;
+    case 'same_person':
+      return `From ${from.address ?? 'the sending mailbox'} of the person who reads where their letter came`;
+    case 'asked':
+      return `From ${house} · as you asked`;
+    case 'shared_mailbox':
+      return `From ${house} · their letter came through the shared address`;
+    case 'mailbox_gone':
+      return `From ${house} · the mailbox their letter came to can no longer send`;
+    case 'ambiguous':
+      return `From ${house} · which mailbox their letter came to is not certain`;
+    case 'unreadable':
+      return `From ${house} · the mailboxes could not be read`;
+  }
+}
+
+export interface SenderReply {
+  /** The gateway's reason; null while it is read. */
+  from: ReplyFrom | null;
+  fromHouseChoice: boolean;
+  onFromHouseChoice: (houseChoice: boolean) => void;
+  busy: boolean;
+}
+
 export function SenderLine({
   sender,
   failed,
   error,
+  reply,
 }: {
   sender: SenderIdentity | null;
   failed: boolean;
   error: string | null;
+  /** Present only on a reply to their letter (r111 mail-gap g1). */
+  reply?: SenderReply;
 }) {
   const mailbox = useLetterSenderStanding();
   // A failed fetch and an unanswered one are not the same thing, and neither is
@@ -124,6 +159,39 @@ export function SenderLine({
         </div>
       ) : (
         <p style={{ margin: '5px 0 0', fontSize: 11.5, lineHeight: 1.45, color: tone }}>{words}</p>
+      )}
+
+      {reply && !failed && (
+        // One line, always present on a reply, so the switch never moves the sheet.
+        <div
+          data-testid="sender-reply-from"
+          className="flex flex-wrap items-center gap-x-2"
+          style={{ marginTop: 5, minHeight: 44, fontSize: 11.5, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}
+        >
+          <span>{reply.from ? replyFromWords(reply.from) : 'Reading where their letter came…'}</span>
+          {reply.from &&
+            (reply.from.reason === 'their_letter' || reply.from.reason === 'same_person' || reply.from.reason === 'asked') && (
+              <button
+                type="button"
+                className="mail-chip"
+                disabled={reply.busy}
+                onClick={() => reply.onFromHouseChoice(!reply.fromHouseChoice)}
+                style={{
+                  minHeight: 44,
+                  padding: '0 4px',
+                  background: 'none',
+                  border: 0,
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  color: 'var(--seal-deep, #14515C)',
+                  textDecoration: 'underline',
+                  cursor: reply.busy ? 'default' : 'pointer',
+                }}
+              >
+                {reply.fromHouseChoice ? 'Send from where their letter came' : "Send from the house's address instead"}
+              </button>
+            )}
+        </div>
       )}
 
       {sender && sender.ceremony === 'undo' && (

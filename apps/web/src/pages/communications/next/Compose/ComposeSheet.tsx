@@ -55,6 +55,7 @@ import {
   errText,
   useComposeData,
   type GuardrailHit,
+  type ReplySenderIdentity,
   type InsightSentence,
   type LetterTemplate,
 } from './useComposeData';
@@ -244,13 +245,19 @@ export interface ComposeSheetProps {
 }
 
 export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDiscarded, onReadNewer, layout = 'overlay', onTyping }: ComposeSheetProps) {
-  const data = useComposeData(open);
+  // A reply to their letter leaves from the mailbox it came to, unless the
+  // writer asks for the house's address (r111 mail-gap g1).
+  const [fromHouseChoice, setFromHouseChoice] = useState(false);
+  const draftId = prefill?.draftId;
+  const data = useComposeData(open, {
+    answers: prefill?.answers && !draftId ? prefill.answers : undefined,
+    fromHouseChoice,
+  });
   const person = prefill?.person ?? null;
   const forward = prefill?.forward ?? null;
   const [to, setTo] = useState<Recipient | null>(
     person ? { providerId: null, providerName: person.name ?? '', email: person.address } : null,
   );
-  const draftId = prefill?.draftId;
   const [discarded, setDiscarded] = useState<string | null>(null);
 
   // A draft's recipient is the book entry it was written to, found once the
@@ -319,7 +326,17 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   // Memoised because `?? []` makes a new array on every render, and the
   // template option list downstream is a `useMemo` keyed on it.
   const templates = useMemo(() => data.templates ?? [], [data.templates]);
-  const sender = data.sender;
+  // Only while the letter still answers their letter: another recipient
+  // makes it a fresh letter, from the house's own choice (g1).
+  const replyAnswers =
+    answers && !draftId && (to === null || (to.providerId ?? null) === (prefill?.providerId ?? null))
+      ? answers
+      : undefined;
+  const reply = replyAnswers ? (data.reply ?? null) : null;
+  const replyOn = reply !== null;
+  const sender: ReplySenderIdentity | null = reply ? reply.sender : data.sender;
+  const senderFailed = reply ? reply.failed : data.senderFailed;
+  const senderError = reply ? reply.error : data.senderError;
   // Put in once read; swapped on a change of address only while the block is as put in.
   const signature = data.signature ?? null;
   useEffect(() => {
@@ -334,7 +351,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   }, [signature, sigBlock, body]);
   // What the person wrote: a letter of the signature alone is not a letter.
   const words = wordsAbove(body, sigBlock);
-  const ceremony = data.senderFailed ? 'none' : (sender?.ceremony ?? 'none');
+  const ceremony = senderFailed ? 'none' : (sender?.ceremony ?? 'none');
   // WHO (ADR 0175 D10, 2026-09-21): the composer is a vendor send, so only an
   // owner, a manager or a grantee may send from it. Said before the hold.
   const standing = sender?.sendOrAsk ?? null;
@@ -358,7 +375,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
     send.kind !== 'queueing' &&
     send.kind !== 'asked';
   const canSend =
-    !data.senderFailed &&
+    !senderFailed &&
     Boolean(sender?.sendable) &&
     maySend &&
     to !== null &&
@@ -465,10 +482,12 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             alsoTo: copyOthers && alsoTo.length ? alsoTo : undefined,
             // A forward names the stored letter; the gateway writes it below these words.
             forwardOf: forward?.letterId,
+            // The writer asked for the house's address instead of where their letter came (g1).
+            fromHouseChoice: replyOn && fromHouseChoice ? true : undefined,
           }
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [to, subject, body, draftId, templateId, chosen, answers, prefill?.providerId, mayAttach, files, forward, copyOthers, alsoTo.join('\n')],
+    [to, subject, body, draftId, templateId, chosen, answers, prefill?.providerId, mayAttach, files, forward, copyOthers, alsoTo.join('\n'), replyOn, fromHouseChoice],
   );
 
   // A preview is of THESE words: any change to the letter takes it down, so it
@@ -661,7 +680,21 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
       `}</style>
 
       <div className="grid gap-4" style={{ fontFamily: SANS }}>
-        <SenderLine sender={sender} failed={data.senderFailed} error={data.senderError} />
+        <SenderLine
+          sender={sender}
+          failed={senderFailed}
+          error={senderError}
+          reply={
+            reply
+              ? {
+                  from: sender?.replyFrom ?? null,
+                  fromHouseChoice,
+                  onFromHouseChoice: setFromHouseChoice,
+                  busy: reply.fetching,
+                }
+              : undefined
+          }
+        />
 
         {isReply && answered && <AnsweredLetterRow letter={answered} />}
 
@@ -1166,7 +1199,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             </button>
           )}
           <p style={{ margin: 0, fontSize: 11, lineHeight: 1.45, color: 'var(--ink-4, #665D50)', maxWidth: '52ch' }}>
-            {data.senderFailed
+            {senderFailed
               ? 'Send is disabled: which mailbox this house sends from could not be read, and a letter is never sent from a mailbox we cannot name.'
               : !sender
                 ? 'Send is disabled until the sender line has answered.'
