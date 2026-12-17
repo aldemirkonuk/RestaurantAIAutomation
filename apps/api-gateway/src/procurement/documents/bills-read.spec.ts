@@ -104,11 +104,12 @@ describe("bills for the books: the routes", () => {
 
   it("staff get a 403 in words and nothing is read", async () => {
     const { c, db } = ctl();
-    for (const call of [
+    const calls: Array<() => Promise<unknown>> = [
       () => c.bills(staff, "xero", "2026-11-01", "2026-11-30"),
       () => c.accountCodes(staff),
       () => c.setAccountCodes(staff, { codes: [{ class: "Wine", accountCode: "500" }] }),
-    ]) {
+    ];
+    for (const call of calls) {
       const e = await Promise.resolve().then(call).catch((x) => x);
       expect(e).toBeInstanceOf(HttpException);
       expect((e as HttpException).getStatus()).toBe(403);

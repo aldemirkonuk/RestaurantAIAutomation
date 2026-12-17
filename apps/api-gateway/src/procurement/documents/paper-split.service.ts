@@ -83,11 +83,13 @@ export class PaperSplitService {
           : `This paper is ${p.verified_at ? "verified" : String(p.status)}, so it stays one paper. Nothing was split.`,
       );
     // The children are made unlinked, so a matched bundle is not split yet.
-    for (const [table, what] of [
-      ["document_deliveries", "delivery"],
-      ["procurement_document_links", "order"],
-    ] as const) {
-      const links = await client.from(table).select("document_id").eq("document_id", documentId).limit(1);
+    // Each table is named as a literal, so the schema guard can check it.
+    const linkReads = [
+      ["delivery", () => client.from("document_deliveries").select("document_id").eq("document_id", documentId).limit(1)],
+      ["order", () => client.from("procurement_document_links").select("document_id").eq("document_id", documentId).limit(1)],
+    ] as const;
+    for (const [what, read] of linkReads) {
+      const links = await read();
       if (links.error) return refuse(502, `The paper's ${what} link could not be read, so nothing was split: ${links.error.message}`);
       if ((links.data ?? []).length > 0)
         return refuse(409, `This paper is matched to ${what === "delivery" ? "a delivery" : "an order"}. Detach it from the ${what} before splitting, so the papers are not priced twice. Nothing was split.`);
