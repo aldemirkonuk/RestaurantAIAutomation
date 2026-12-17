@@ -13,15 +13,17 @@ import * as crypto from "crypto";
 import { DatabaseService } from "../database/database.service";
 import {
   assertCocktailBelongsToRestaurant,
+  assertDishBelongsToRestaurant,
   cocktailIdOf,
   servesPerSaleOf,
+  dishIdOf,
 } from "./cocktail-link";
 import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inventory-belongs-to-restaurant";
 import { LowStockAlertsService } from "../notifications/low-stock-alerts.service";
 import { CanonicalCheck, CheckChannel } from "./pos-types";
 import { ADAPTERS } from "./pos-adapters";
 import { LineIdentity, saleLineKeys, splitQty, fractionMl } from "./sale-line";
-import { sellRecipeLine, supabaseRecipeIo, voidRecipeLine } from "./recipe-sale";
+import { RecipeOwner, sellRecipeLine, supabaseRecipeIo, voidRecipeLine } from "./recipe-sale";
 import {
   COST_PARTS_CAP,
   CostSnapshot,
@@ -1233,6 +1235,7 @@ export class PosHubService {
             // counted with (pos_checks_lines_keep_their_serves), so a check
             // sent again never rewrites what its sale drew or counted.
             serves_per_sale: mapped.servesPerSale,
+            dish_id: mapped.dishId,
             sale_unit: mapped.saleUnit,
             sale_volume_ml: mapped.saleVolumeMl,
           };
@@ -1473,7 +1476,7 @@ export class PosHubService {
       .getClient()
       .from("pos_item_mappings")
       .select(
-        "external_item_id, item_name, category, is_wine, master_wine_id, inventory_id, cocktail_id, serves_per_sale, sale_unit, sale_volume_ml",
+        "external_item_id, item_name, category, is_wine, master_wine_id, inventory_id, cocktail_id, dish_id, serves_per_sale, sale_unit, sale_volume_ml",
       )
       .eq("restaurant_id", restaurantId)
       .in("source", [source, "*"]);
@@ -1552,6 +1555,7 @@ export class PosHubService {
     inventoryId: string | null;
     cocktailId: string | null;
     servesPerSale: number | null;
+    dishId: string | null;
     saleUnit: string | null;
     saleVolumeMl: number | null;
   } {
@@ -1577,6 +1581,7 @@ export class PosHubService {
           byName.cocktail_id && byName.serves_per_sale != null
             ? Number(byName.serves_per_sale)
             : null,
+        dishId: byName.dish_id ?? null,
         saleUnit: (byName.sale_unit as string | null) ?? null,
         saleVolumeMl:
           byName.sale_volume_ml == null ? null : Number(byName.sale_volume_ml),
@@ -1590,6 +1595,7 @@ export class PosHubService {
       inventoryId: null,
       cocktailId: null,
       servesPerSale: null,
+      dishId: null,
       saleUnit: null,
       saleVolumeMl: null,
     };
@@ -1615,6 +1621,7 @@ export class PosHubService {
       inventory_id: string | null;
       cocktail_id?: string | null;
       serves_per_sale?: LineServes;
+      dish_id?: string | null;
       sale_unit: string | null;
       sale_volume_ml: number | null;
     }>,
@@ -1685,13 +1692,21 @@ export class PosHubService {
       // is skipped here. See .planning/BEVERAGE_CATALOGUE_PLAN.md register A11.
       //
       // A button that names a drink recipe (pos_item_mappings.cocktail_id)
-      // draws that recipe's goods, wine or not. A dish has no recipe link yet.
-      if (it.cocktail_id) {
+      // or a dish (dish_id, ADR 0412) draws that recipe's goods, wine or not.
+      // A comped line draws too: the plate left the kitchen. The migration's
+      // CHECK lets a button name at most one of the two.
+      const owner: RecipeOwner | null = it.cocktail_id
+        ? { kind: "cocktail", id: it.cocktail_id }
+        : it.dish_id
+          ? { kind: "dish", id: it.dish_id }
+          : null;
+      if (owner) {
         await this.applyRecipeLine(
           restaurantId,
           source,
           check,
-          it as typeof it & { cocktail_id: string },
+          it,
+          owner,
           lineKeys[lineNo],
           isVoid,
           when.at,
@@ -1980,9 +1995,9 @@ export class PosHubService {
       qty: number;
       price: number | null;
       comped?: boolean;
-      cocktail_id: string;
       serves_per_sale?: LineServes;
     },
+    owner: RecipeOwner,
     saleKey: string,
     isVoid: boolean,
     occurredAt: string,
@@ -2020,7 +2035,7 @@ export class PosHubService {
       }
       const out = await sellRecipeLine(io, {
         restaurantId,
-        cocktailId: it.cocktail_id,
+        owner,
         saleKey,
         serves: it.qty,
         // r115 drinks-g1: a pitcher button draws its serves, not one, and
@@ -2691,6 +2706,8 @@ export class PosHubService {
     // A till button may name its drink recipe instead of a shelf item
     // (inventory r28 gap 1, slice 2): one or the other, never both.
     const cocktailId = cocktailIdOf(mapping);
+    // ...or the dish it sells (ADR 0412): still one thing, never two.
+    const dishId = dishIdOf(mapping);
 
     // r115 drinks-g1: serves_per_sale goes into the row ONLY when the caller
     // sent the key. The catalog auto-map and the sale-unit review come
@@ -2718,6 +2735,7 @@ export class PosHubService {
       inventory_id: mapping.inventory_id ?? null,
       cocktail_id: cocktailId,
       ...serves,
+      dish_id: dishId,
       sale_unit: saleUnit,
       sale_volume_ml: saleVolumeMl,
       updated_at: new Date().toISOString(),
@@ -2746,6 +2764,14 @@ export class PosHubService {
         this.dbService.getClient(),
         restaurantId,
         row.cocktail_id,
+        this.logger,
+      );
+    }
+    if (row.dish_id) {
+      await assertDishBelongsToRestaurant(
+        this.dbService.getClient(),
+        restaurantId,
+        row.dish_id,
         this.logger,
       );
     }
