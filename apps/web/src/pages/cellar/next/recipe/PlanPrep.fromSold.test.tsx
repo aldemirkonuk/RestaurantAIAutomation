@@ -21,13 +21,15 @@ import PlanPrep from './PlanPrep';
 
 // D is Saturday 2026-12-05, the house's today; its last four Saturdays are 11-28, 11-21, 11-14, 11-07.
 const D = '2026-12-05';
-const drink = (o: Partial<ListDrinkSold>): ListDrinkSold => ({ sold: 0, given: 0, unreadLines: 0, added: null, recent: [], ...o });
+const drink = (o: Partial<ListDrinkSold>): ListDrinkSold => ({ sold: 0, given: 0, unreadLines: 0, added: null, recent: [], buttons: 1, ...o });
 const read: Extract<ListSold, { readable: true }> = {
   readable: true,
   zone: 'UTC',
   from: '2026-11-06',
   to: D,
   totals: { sold: 0, given: 0, unreadLines: 0 },
+  retiredSold: 0,
+  buttons: 6,
   source: '',
   drinks: {
     // 11 (10 sold + 1 given), 12, 11, 9: 43 / 4 = 10.75, up to 11. A Friday's 50 is not a Saturday.

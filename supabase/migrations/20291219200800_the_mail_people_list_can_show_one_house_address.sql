@@ -1,5 +1,5 @@
 -- The Mail people list takes the house address the vendor list takes (r115 mail-gap g6; the rule and its
--- reasons are in 20291215100000_a_mail_vendor_list_can_show_one_house_address.sql).
+-- reasons are in 20291219200700_a_mail_vendor_list_can_show_one_house_address.sql).
 --
 -- 20290702100000's body byte for byte, plus p_house_address, its one condition in the page and its pass
 -- to list_mail_vendors. The old signature is dropped, or PostgREST would find two functions for one call;

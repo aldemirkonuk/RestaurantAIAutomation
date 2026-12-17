@@ -81,7 +81,7 @@ describe('the cards', () => {
   it('comped serves are in the cost and said: 100 sold plus 100 given reads 60%, never the same as no comps', async () => {
     h.get.mockImplementation(async (url: string) => {
       if (url === `/recipes/${RID}/cocktails/sold`) {
-        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { b: s(100, 100) }, totals: { sold: 100, given: 100, unreadLines: 0 }, source: '' } };
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { b: s(100, 100) }, totals: { sold: 100, given: 100, unreadLines: 0 }, retiredSold: 0, buttons: 1, source: '' } };
       }
       if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
       throw new Error(`unexpected GET ${url}`);
@@ -95,7 +95,7 @@ describe('the cards', () => {
   it('only comps poured: the margin is minus what they cost, not a flat 0', async () => {
     h.get.mockImplementation(async (url: string) => {
       if (url === `/recipes/${RID}/cocktails/sold`) {
-        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { b: s(0, 50) }, totals: { sold: 0, given: 50, unreadLines: 0 }, source: '' } };
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { b: s(0, 50) }, totals: { sold: 0, given: 50, unreadLines: 0 }, retiredSold: 0, buttons: 1, source: '' } };
       }
       if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
       throw new Error(`unexpected GET ${url}`);
@@ -108,7 +108,7 @@ describe('the cards', () => {
   it('retired drinks\' serves are in the serves card and named as left out of the pour cost', async () => {
     h.get.mockImplementation(async (url: string) => {
       if (url === `/recipes/${RID}/cocktails/sold`) {
-        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { b: s(100) }, totals: { sold: 400, given: 0, unreadLines: 0 }, retiredSold: 300, source: '' } };
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { b: s(100) }, totals: { sold: 400, given: 0, unreadLines: 0 }, retiredSold: 300, buttons: 1, source: '' } };
       }
       if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
       throw new Error(`unexpected GET ${url}`);

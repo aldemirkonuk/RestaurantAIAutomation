@@ -1,5 +1,5 @@
 -- The whole Mail people list, every kind, shows the people who wrote to one of the house's addresses
--- (r115 mail-gap g6). Vendors and the road rules: 20291215100000's test.
+-- (r115 mail-gap g6). Vendors and the road rules: 20291219200700's test.
 -- Run: psql -v ON_ERROR_STOP=1 -f <this file>, against a database built from supabase/migrations.
 -- One transaction, rolled back; synthetic rows only. pgtest.sh: PASS on [fix], FAIL on [ctl].
 begin;
