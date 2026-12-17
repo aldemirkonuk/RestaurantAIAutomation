@@ -122,6 +122,50 @@ export interface MailPersonRef {
   name: string | null;
 }
 
+/** One address on a person page's "Who they are" block (r113 mail-gap g1). */
+export interface MailPersonAddress {
+  /** Lower-cased. */
+  address: string;
+  /** Letters, counted in SQL over every letter (no 1000-row cap). */
+  letters: number;
+  /** The newest of those letters. */
+  lastAt: string | null;
+}
+
+/** A contact in the vendor book, as /vendors shows it. */
+export interface MailPersonContact {
+  name: string;
+  email: string | null;
+  phone: string | null;
+  role: string | null;
+  primary: boolean;
+}
+
+/** The answer to GET /mail/person (r113 mail-gap g1). */
+export interface MailPersonCard {
+  /** The person key asked about, normalised. */
+  key: string;
+  /** The house's zone for the dates; null when it has none (dates then say so). */
+  zone: string | null;
+  /** The addresses their letters came from, most letters first, at most 10. */
+  writesFrom: MailPersonAddress[];
+  /** Their letters stored before sender addresses were kept: counted, never dropped. */
+  lettersWithNoAddress: number;
+  /**
+   * The house's own addresses their letters went to, at most 10. Null for a
+   * caller who is not an owner or a manager: the connected mailboxes are
+   * owners' and managers' own addresses (as a letter's Details withholds them).
+   */
+  writesTo: MailPersonAddress[] | null;
+  /** A vendor only: the book's contacts and the orders still open with them. */
+  vendor: {
+    providerId: string;
+    contacts: MailPersonContact[];
+    /** Orders with this vendor that are not closed (ORDER_CLOSED_STATUSES), counted in SQL. */
+    openOrders: number;
+  } | null;
+}
+
 export interface MailThreadRow {
   /** Who of the house has this thread (r111 mail-gap g2). */
   heldBy?: MailHeldBy | null;

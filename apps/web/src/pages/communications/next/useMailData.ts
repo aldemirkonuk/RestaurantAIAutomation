@@ -273,6 +273,39 @@ export function useMailThreads(withKey: string | null) {
   });
 }
 
+/** One address on the "Who they are" block (r113 mail-gap g1). */
+export interface MailPersonAddress {
+  address: string;
+  letters: number;
+  lastAt: string | null;
+}
+
+/** GET /mail/person: who one person is. `writesTo` is null for staff; `vendor` only for a vendor. */
+export interface MailPersonCard {
+  key: string;
+  zone: string | null;
+  writesFrom: MailPersonAddress[];
+  lettersWithNoAddress: number;
+  writesTo: MailPersonAddress[] | null;
+  vendor: {
+    providerId: string;
+    contacts: Array<{ name: string; email: string | null; phone: string | null; role: string | null; primary: boolean }>;
+    openOrders: number;
+  } | null;
+}
+
+/** GET /mail/person?with=<key> (r113 mail-gap g1). Read once a person page is open; no poll. */
+export function useMailPerson(withKey: string | null) {
+  const house = useHouse();
+  return useQuery<MailPersonCard>({
+    queryKey: ['mail-person', house, withKey ?? ''] as const,
+    queryFn: async () => (await apiClient.get<MailPersonCard>('/mail/person', { params: { with: withKey ?? '' } })).data,
+    enabled: Boolean(house && withKey),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
 /**
  * GET /mail/thread?key=<thread_key>[&with=<person key>]. The first page is the newest 50 letters;
  * "Show earlier letters" asks for the page `before` the oldest one held.
