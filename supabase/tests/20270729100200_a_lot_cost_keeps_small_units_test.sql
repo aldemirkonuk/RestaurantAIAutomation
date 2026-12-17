@@ -116,9 +116,12 @@ begin
     from pg_attribute a where a.attrelid = 'public.inventory_location_breakdown'::regclass and a.attnum > 0 and not a.attisdropped;
   assert got = 'inventory_id uuid, restaurant_id uuid, master_wine_id uuid, location_id uuid, stock_state character varying(10), qty bigint, wac numeric',
     format('T5 FAIL inventory_location_breakdown columns changed: %s', got);
+  -- The four usage_* columns came later, from 20270802100000
+  -- (days_of_stock_from_real_use), on purpose; added here 2026-12-17 when CI
+  -- began running this file on a database with every migration applied.
   select string_agg(a.attname || ' ' || format_type(a.atttypid, a.atttypmod), ', ' order by a.attnum) into got
     from pg_attribute a where a.attrelid = 'public.inventory_analytics'::regclass and a.attnum > 0 and not a.attisdropped;
-  assert got = 'inventory_id uuid, restaurant_id uuid, on_hand bigint, sold_30d bigint, sold_90d bigint, last_sold_at timestamp with time zone, velocity_per_day numeric, days_of_cover numeric, reorder_point numeric, reorder_suggested boolean, abc_class text, dead_stock boolean, days_since_sale integer',
+  assert got = 'inventory_id uuid, restaurant_id uuid, on_hand bigint, sold_30d bigint, sold_90d bigint, last_sold_at timestamp with time zone, velocity_per_day numeric, days_of_cover numeric, reorder_point numeric, reorder_suggested boolean, abc_class text, dead_stock boolean, days_since_sale integer, usage_source text, usage_since timestamp with time zone, usage_until timestamp with time zone, usage_qty numeric',
     format('T5 FAIL inventory_analytics columns changed: %s', got);
   select count(*) into n from public.inventory_analytics
    where inventory_id in (select v from t_fx where k in ('flour', 'salt')) and on_hand > 0;
