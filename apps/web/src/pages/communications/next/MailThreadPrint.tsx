@@ -186,6 +186,7 @@ export function PrintThreadAct({ q, title, person, zone }: { q: ThreadQuery; tit
         type="button"
         onClick={() => void start()}
         disabled={busy}
+        className="max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
         style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
       >
         {busy ? 'Reading the thread to print…' : 'Print'}

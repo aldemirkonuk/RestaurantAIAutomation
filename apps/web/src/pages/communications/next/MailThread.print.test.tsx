@@ -151,4 +151,12 @@ describe('Print a thread', () => {
     expect(root()).toBeNull();
     expect(print).not.toHaveBeenCalled();
   });
+
+  it('keeps the 44 px touch floor on a phone and under a coarse pointer', async () => {
+    pages = { '': () => page([letter('new', '2026-11-06T11:00:00Z')], null) };
+    mount();
+    const b = await screen.findByRole('button', { name: 'Print' });
+    expect(b.className).toContain('max-md:min-h-[44px]');
+    expect(b.className).toContain('[@media(pointer:coarse)]:min-h-[44px]');
+  });
 });
