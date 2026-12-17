@@ -1,69 +1,74 @@
 -- Slice 4 SQL assertions. Every one must FAIL (or error) on the 107-migration
 -- control and PASS on the 108-migration build.
-\set ON_ERROR_STOP 0
+--
+-- Self-asserting since 2026-12-17, when CI started running every file here:
+-- a failed check now RAISEs instead of printing `f` or a FAIL notice, and the
+-- whole file is one transaction, rolled back, so T7's rows are not left behind.
+\set ON_ERROR_STOP on
+begin;
 
 -- T1 the table exists
-select 'T1' id, (to_regclass('public.document_line_mappings') is not null) ok;
+do $$ begin if not coalesce(((to_regclass('public.document_line_mappings') is not null)), false) then raise exception 'T1 FAILED'; end if; end $$;
 
 -- T2 it is append-only by trigger (the same one document_corrections uses)
-select 'T2' id, exists(
+do $$ begin if not coalesce((exists(
   select 1 from pg_trigger
   where tgrelid = 'public.document_line_mappings'::regclass
-    and tgname = 'document_line_mappings_append_only') ok;
+    and tgname = 'document_line_mappings_append_only')), false) then raise exception 'T2 FAILED'; end if; end $$;
 
 -- T3 linked_by points at public.users, NOT auth.users
-select 'T3' id, exists(
+do $$ begin if not coalesce((exists(
   select 1 from information_schema.constraint_column_usage ccu
   join information_schema.table_constraints tc on tc.constraint_name = ccu.constraint_name
   where tc.table_name = 'document_line_mappings' and tc.constraint_type = 'FOREIGN KEY'
     and ccu.table_schema = 'public' and ccu.table_name = 'users'
-    and ccu.column_name = 'user_id') ok;
+    and ccu.column_name = 'user_id')), false) then raise exception 'T3 FAILED'; end if; end $$;
 
 -- T3b no FK from this table reaches auth.users
-select 'T3b' id, not exists(
+do $$ begin if not coalesce((not exists(
   select 1 from pg_constraint
   where conrelid = 'public.document_line_mappings'::regclass and contype = 'f'
-    and confrelid = 'auth.users'::regclass) ok;
+    and confrelid = 'auth.users'::regclass)), false) then raise exception 'T3b FAILED'; end if; end $$;
 
 -- T4 a `linked` act with no shelf is refused
-do $$ begin
+do $$ declare accepted boolean := false; begin
   begin
     insert into public.document_line_mappings
       (restaurant_id, provider_id, key_kind, key_value, action, inventory_id)
     values (gen_random_uuid(), gen_random_uuid(), 'vendor_sku', 'X|2021', 'linked', null);
-    raise notice 'T4 FAIL a linked act with no shelf was accepted';
+    accepted := true;
   exception when check_violation then raise notice 'T4 ok refused by the CHECK';
-            when others then raise notice 'T4 refused, but by % (not the check)', sqlstate;
   end;
+  if accepted then raise exception 'T4 FAILED: a linked act with no shelf was accepted'; end if;
 end $$;
 
 -- T5 an `unlinked` act naming a shelf is refused (an un-link asserts no item)
-do $$ begin
+do $$ declare accepted boolean := false; begin
   begin
     insert into public.document_line_mappings
       (restaurant_id, provider_id, key_kind, key_value, action, inventory_id)
     values (gen_random_uuid(), gen_random_uuid(), 'vendor_sku', 'X|2021', 'unlinked', gen_random_uuid());
-    raise notice 'T5 FAIL an unlinked act naming a shelf was accepted';
+    accepted := true;
   exception when check_violation then raise notice 'T5 ok refused by the CHECK';
-            when others then raise notice 'T5 refused, but by % (not the check)', sqlstate;
   end;
+  if accepted then raise exception 'T5 FAILED: an unlinked act naming a shelf was accepted'; end if;
 end $$;
 
 -- T6 a key_kind outside the two named kinds is refused
-do $$ begin
+do $$ declare accepted boolean := false; begin
   begin
     insert into public.document_line_mappings
       (restaurant_id, provider_id, key_kind, key_value, action, inventory_id)
     values (gen_random_uuid(), gen_random_uuid(), 'guessed', 'X', 'unlinked', null);
-    raise notice 'T6 FAIL an unnamed key_kind was accepted';
+    accepted := true;
   exception when check_violation then raise notice 'T6 ok refused by the CHECK';
-            when others then raise notice 'T6 refused, but by % (not the check)', sqlstate;
   end;
+  if accepted then raise exception 'T6 FAILED: an unnamed key_kind was accepted'; end if;
 end $$;
 
 -- T7/T8/T9 a real row can be written, and cannot then be UPDATEd or DELETEd.
 do $$
-declare r uuid; p uuid; i uuid; m uuid; w uuid;
+declare r uuid; p uuid; i uuid; m uuid; w uuid; changed boolean;
 begin
   select id into r from public.restaurants limit 1;
   if r is null then
@@ -86,25 +91,34 @@ begin
   values (r, p, 'vendor_sku', 'SYN-1|2021', 'linked', i, 'chosen') returning id into m;
   raise notice 'T7 ok a pairing was written';
 
+  changed := false;
   begin
     update public.document_line_mappings set source = 'remembered' where id = m;
-    raise notice 'T8 FAIL the memory was UPDATEd';
+    changed := true;
   exception when others then raise notice 'T8 ok update refused: %', sqlerrm;
   end;
+  if changed then raise exception 'T8 FAILED: the memory was UPDATEd'; end if;
 
+  changed := false;
   begin
     delete from public.document_line_mappings where id = m;
-    raise notice 'T9 FAIL the memory was DELETEd';
+    changed := true;
   exception when others then raise notice 'T9 ok delete refused: %', sqlerrm;
   end;
+  if changed then raise exception 'T9 FAILED: the memory was DELETEd'; end if;
 end $$;
 
 -- T10 the read index the proposal uses exists, tenant-first
-select 'T10' id, exists(
+do $$ begin if not coalesce((exists(
   select 1 from pg_indexes
   where tablename = 'document_line_mappings'
-    and indexdef like '%restaurant_id, provider_id, key_kind, key_value%') ok;
+    and indexdef like '%restaurant_id, provider_id, key_kind, key_value%')), false) then raise exception 'T10 FAILED'; end if; end $$;
 
 -- T11 RLS is on (the new-tables-are-locked-down rule)
-select 'T11' id, relrowsecurity ok
-  from pg_class where oid = 'public.document_line_mappings'::regclass;
+do $$ begin
+  if not coalesce((select relrowsecurity from pg_class where oid = 'public.document_line_mappings'::regclass), false) then
+    raise exception 'T11 FAILED';
+  end if;
+end $$;
+
+rollback;
