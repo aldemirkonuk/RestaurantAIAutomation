@@ -5,7 +5,7 @@
  * The real MailController and MailService run; the guard sets request.user and
  * the database records every RPC. What is marked (the list's own waiting rule,
  * this house only, past the 1000-row cap) is proven in SQL:
- * supabase/tests/20291211120000_many_waiting_people_need_no_reply_at_once_test.sql.
+ * supabase/tests/20291219200400_many_waiting_people_need_no_reply_at_once_test.sql.
  */
 import { ExecutionContext, INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
