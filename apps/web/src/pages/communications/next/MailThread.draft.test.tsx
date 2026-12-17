@@ -124,6 +124,18 @@ describe('Draft a reply', () => {
     );
   });
 
+  it('puts the failure sentence after the action row, so the buttons do not move, and fades nothing', async () => {
+    api.post.mockRejectedValue(Object.assign(new Error('429'), { response: { status: 429 } }));
+    mount();
+    const button = await screen.findByTestId('draft-thread-reply');
+    fireEvent.click(button);
+    const failed = await screen.findByTestId('draft-failed');
+    // Same parent as the row would be wrong: the sentence sits after the whole row of acts.
+    expect(button.compareDocumentPosition(failed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button.parentElement!.contains(failed)).toBe(false);
+    expect(failed.className).not.toMatch(/mail-(fade|arrive|note)/);
+  });
+
   it('is not there for staff', async () => {
     asRole('staff');
     mount();
