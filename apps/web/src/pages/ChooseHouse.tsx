@@ -261,8 +261,8 @@ export function ChooseHouse() {
               onClick={() => window.location.reload()}
               className={
                 on
-                  ? "text-sm font-medium text-seal underline underline-offset-4"
-                  : "text-sm font-medium text-wine-600 underline underline-offset-4"
+                  ? "inline-flex min-h-11 items-center text-sm font-medium text-seal underline underline-offset-4"
+                  : "inline-flex min-h-11 items-center text-sm font-medium text-wine-600 underline underline-offset-4"
               }
             >
               Try again
@@ -292,8 +292,8 @@ export function ChooseHouse() {
               onClick={() => void fetchHouses()}
               className={
                 on
-                  ? "text-sm font-medium text-seal underline underline-offset-4"
-                  : "text-sm font-medium text-wine-600 underline underline-offset-4"
+                  ? "inline-flex min-h-11 items-center text-sm font-medium text-seal underline underline-offset-4"
+                  : "inline-flex min-h-11 items-center text-sm font-medium text-wine-600 underline underline-offset-4"
               }
             >
               Try again
@@ -341,8 +341,8 @@ export function ChooseHouse() {
                     disabled={opening !== null}
                     className={
                       on
-                        ? "mt-3 text-sm font-medium text-seal underline underline-offset-4 disabled:opacity-60"
-                        : "mt-3 text-sm font-medium text-wine-600 underline underline-offset-4 disabled:opacity-60"
+                        ? "inline-flex min-h-11 items-center mt-3 text-sm font-medium text-seal underline underline-offset-4 disabled:opacity-60"
+                        : "inline-flex min-h-11 items-center mt-3 text-sm font-medium text-wine-600 underline underline-offset-4 disabled:opacity-60"
                     }
                   >
                     {opening === house.id
@@ -385,10 +385,10 @@ export function ChooseHouse() {
                     aria-describedby={last ? `last-${house.id}` : undefined}
                     style={{ transition: ROW_TRANSITION }}
                     className={[
-                      "w-full rounded-xl border px-5 py-4 text-left active:scale-[0.99] disabled:opacity-60",
+                      "min-h-11 w-full rounded-xl border px-5 py-4 text-left active:scale-[0.99] disabled:opacity-60",
                       on
                         ? last
-                          ? "border-seal bg-paper-0 hover:bg-seal-tint"
+                          ? "min-h-11 border-seal bg-paper-0 hover:bg-seal-tint"
                           : "border-paper-2 bg-paper-0 hover:border-seal hover:bg-seal-tint"
                         : last
                           ? "border-wine-600 bg-white hover:bg-wine-50"
