@@ -73,6 +73,14 @@ describe("poured vs counted: the read", () => {
     expect(gin.byTheGlass).toBe(false);
   });
 
+  it("withholds a by-the-glass good whose book opened no bottle: no figure, no price, never a gap of the whole count", async () => {
+    const stray = { ...measured(CAMPARI, 4, { uom: "bottle", by_the_glass: true, counted_use: 4, sold: 0, booked: 0 }), withheld: "no_opens" };
+    const { service, priced } = make({ data: { goods: [stray] }, error: null });
+    const [g] = (await service.read(HOUSE)).goods;
+    expect(priced).toEqual([]);
+    expect(g).toMatchObject({ withheld: "no_opens", byTheGlass: true, countedUse: null, booked: null, gap: null, gapCost: null, byDrink: [] });
+  });
+
   it("never asks the cost read when every good is withheld", async () => {
     const { service, priced } = make({ data: { goods: [withheld(RUM, "few_counts")] }, error: null });
     const out = await service.read(HOUSE);

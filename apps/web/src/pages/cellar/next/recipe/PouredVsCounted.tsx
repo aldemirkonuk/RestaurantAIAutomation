@@ -10,6 +10,8 @@
  * kept in whole bottles, and the till books a bottle when a pour opens one, so
  * its row is in bottles: sealed bottles gone against bottles the till opened.
  * The row says so; the sheet says how many goods it measured of how many.
+ * Where the till opened no bottle between the counts the good is not measured:
+ * the house may be pouring without recording it (DD-r115-31).
  *
  * The figure is the database's (drinks_poured_vs_counted); the cost is the
  * inventory list's one unit cost, priced by the gateway. Nothing here adds,
@@ -39,6 +41,10 @@ export const POURED_UNREAD = 'What the drinks poured against what was counted co
 export const POURED_SIGN =
   'A gap above 0 left the shelf without the book (over-pours, spills, drinks not rung up); below 0, the book took off more than the counts show.';
 
+/** Once for the sheet, when a by-the-glass good is measured: what moves its gap without any pour, and what Drawn by is. */
+export const GLASS_LIMIT =
+  'Poured by the glass: count sealed ones only. If the open one was counted at one count and not at the other, the gap moves by one. Drawn by is what the recipes poured, so it need not add up to the bottles opened.';
+
 export const pouredKey = (rid: string | null | undefined) => ['recipes', 'poured-vs-counted', rid ?? null] as const;
 
 const NUM = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
@@ -56,6 +62,8 @@ const WHOLE = new Set(['bottle', 'keg']);
 /** An amount in the good's own unit; a whole container is said in the plural past one ("4 bottles"). */
 export function inUnit(n: number, uom: string | null): string {
   if (!uom) return NUM.format(n);
+  // A splash of a bottle is not "0 bottles".
+  if (WHOLE.has(uom) && n > 0 && n < 0.005) return `under 0.01 ${uom}`;
   return `${NUM.format(n)} ${uom}${WHOLE.has(uom) && n !== 1 ? 's' : ''}`;
 }
 
@@ -80,6 +88,7 @@ export function withheldSentence(g: Pick<PouredGood, 'withheld' | 'dishes' | 'wa
     found_more: 'The counts found more than arrived: a delivery may not be booked.',
     on_a_dish: `Also in ${g.dishes === 1 ? '1 dish' : `${g.dishes} dishes`}, which the till does not draw.`,
     till_waiting: `${g.waiting === 1 ? '1 till line' : `${g.waiting} till lines`} for its drinks ${g.waiting === 1 ? 'is' : 'are'} waiting to be matched.`,
+    no_opens: 'Poured by the glass, but the till opened none between the counts, so there is nothing to set the counts against. Record its glass pours to measure it.',
   };
   return g.withheld ? why[g.withheld] : '';
 }
@@ -189,6 +198,7 @@ function PouredSheet({ onClose }: { onClose: () => void }) {
   const goods = q.data?.goods ?? [];
   const measured = goods.filter((g) => !g.withheld && g.gap != null);
   const held = goods.filter((g) => g.withheld);
+  const unrecorded = held.filter((g) => g.withheld === 'no_opens').length;
   return (
     <Sheet
       open
@@ -217,8 +227,14 @@ function PouredSheet({ onClose }: { onClose: () => void }) {
             {POURED_SIGN}
           </p>
           <p className="cl-dim" data-testid="poured-tally">
-            Measured {measured.length} of {goods.length} {goods.length === 1 ? 'good' : 'goods'}.
+            Measured {measured.length} of {goods.length} {goods.length === 1 ? 'good' : 'goods'}
+            {unrecorded ? `; ${unrecorded} ${unrecorded === 1 ? 'is' : 'are'} poured by the glass and ${unrecorded === 1 ? 'needs its' : 'need their'} glass pours recorded` : ''}.
           </p>
+          {measured.some((g) => g.byTheGlass) ? (
+            <p className="cl-note" data-testid="poured-glass-limit">
+              {GLASS_LIMIT}
+            </p>
+          ) : null}
           {measured.length && narrow ? (
             <ul style={{ listStyle: 'none', padding: 0, margin: 0 }} data-testid="poured-measured">
               {measured.map((g) => (
