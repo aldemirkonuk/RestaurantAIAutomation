@@ -802,6 +802,7 @@ function CuttingBody({
       step={flatStep}
       initialFocus={flatFocus}
       besideOptions={flatBeside}
+      offerBeside={!heldFromReader}
     />
   );
 
