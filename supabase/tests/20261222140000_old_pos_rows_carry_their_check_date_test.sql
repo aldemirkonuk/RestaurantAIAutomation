@@ -109,18 +109,19 @@ begin
   --   trg_a_sale_row_carries_the_weighted_cost  20271210100000  BEFORE INSERT
   --   wine_consumption_cost_after_close         20290406101800  AFTER INSERT/DELETE/UPDATE OF cost_at_sale, recorded_at, restaurant_id
   --   sale_cost_says_its_tax_basis              20291218500300  BEFORE INSERT/UPDATE OF its cost columns
+  --   trg_taken_back_inventory_id               20290916100100  BEFORE INSERT/UPDATE OF inventory_id; the re-date never sets it
   select count(*) into n from pg_trigger t
    where t.tgrelid in ('public.inventory_transactions'::regclass, 'public.wine_consumption_log'::regclass)
      and not t.tgisinternal
      and t.tgname not in ('trg_a_sale_row_carries_the_weighted_cost', 'wine_consumption_cost_after_close',
-                          'sale_cost_says_its_tax_basis');
+                          'sale_cost_says_its_tax_basis', 'trg_taken_back_inventory_id');
   assert n = 0, format('T0 FAIL %s unnamed trigger(s) on the two re-dated tables: %s', n,
     (select string_agg(format('%s on %s (%s)', t.tgname, t.tgrelid::regclass, pg_get_triggerdef(t.oid)), '; ')
        from pg_trigger t
       where t.tgrelid in ('public.inventory_transactions'::regclass, 'public.wine_consumption_log'::regclass)
         and not t.tgisinternal
         and t.tgname not in ('trg_a_sale_row_carries_the_weighted_cost', 'wine_consumption_cost_after_close',
-                             'sale_cost_says_its_tax_basis')));
+                             'sale_cost_says_its_tax_basis', 'trg_taken_back_inventory_id')));
 end $$;
 
 -- ---------------------------------------------------------------------------
