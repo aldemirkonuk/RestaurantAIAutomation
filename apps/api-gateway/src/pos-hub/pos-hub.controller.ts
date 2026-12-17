@@ -45,6 +45,20 @@ import {
 const HOUSE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
+ * Postgres reads a uuid written without hyphens, in braces or in capitals as the same
+ * house. Such a spelling would skip the house-key rung (HOUSE_ID and the key cache are
+ * keyed on the lower-case 8-4-4-4-12 text) yet still write to that house, so the
+ * provider-wide secret could sign for a house that holds its own key. A path id that
+ * Postgres would read as a uuid must be spelled the one canonical way.
+ */
+export function isNonCanonicalHouseId(restaurantId: string): boolean {
+  const bare = restaurantId.replace(/[{}-]/g, "").toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(bare)) return false;
+  const canonical = `${bare.slice(0, 8)}-${bare.slice(8, 12)}-${bare.slice(12, 16)}-${bare.slice(16, 20)}-${bare.slice(20)}`;
+  return restaurantId !== canonical;
+}
+
+/**
  * POS Hub — multi-POS ingestion surface.
  *
  *   GET  /pos-hub/providers                      registry + coverage summary
@@ -155,6 +169,9 @@ export class PosHubController {
     // Cheap refusals first, so an unsigned or malformed request costs no database read. The
     // house's key is read only for the one provider it opens and only for a real house id.
     if (!signature || !request.rawBody) throw unauthorized();
+    // One spelling per house and per provider, so the house-key rung cannot be stepped
+    // around by writing the same house or provider another way.
+    if (isNonCanonicalHouseId(restaurantId) || provider !== provider.trim()) throw unauthorized();
     const house =
       provider === HOUSE_KEY_PROVIDER && HOUSE_ID.test(restaurantId)
         ? await this.webhookKeys.houseKey(restaurantId)

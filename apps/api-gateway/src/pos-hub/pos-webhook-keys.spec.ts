@@ -247,6 +247,17 @@ describe("the house's key is the first rung", () => {
     expect((await post(HOUSE_C, sign("env-secret", HOUSE_C))).status).toBe(201);
   });
 
+  it("[REVERT-FAILS] the same house spelled another way is refused, not signed by the env key", async () => {
+    process.env[ENV] = "env-secret";
+    await mint("owner");
+    const bare = HOUSE_A.replace(/-/g, "");
+    for (const spelled of [bare, `{${HOUSE_A}}`, HOUSE_A.toUpperCase()]) {
+      expect((await post(encodeURIComponent(spelled), sign("env-secret", spelled))).status).toBe(401);
+      expect((await post(`${encodeURIComponent(spelled)}/dry-run`, signDry("env-secret", spelled))).status).toBe(401);
+    }
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
   it("house A's key does not sign house C's door", async () => {
     const { secret } = (await mint("owner")).body;
     expect((await post(HOUSE_C, sign(secret, HOUSE_C))).status).toBe(401);
