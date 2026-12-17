@@ -15,7 +15,7 @@ const OTHER = "22222222-2222-4222-8222-222222222222";
 const DRAFT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const NOW = Date.now();
 
-function fakeDb(seed: Record<string, Row[]>) {
+function fakeDb(seed: Record<string, Row[]>, download?: () => Promise<unknown>) {
   const tables: Record<string, Row[]> = {};
   for (const [k, v] of Object.entries(seed)) tables[k] = v.map((r) => ({ ...r }));
   const db = {
@@ -63,7 +63,7 @@ function fakeDb(seed: Record<string, Row[]>) {
       };
       return q;
     },
-    storage: { from: () => ({ download: async () => ({ data: { arrayBuffer: async () => new Uint8Array([37, 80, 68, 70]).buffer }, error: null }) }) },
+    storage: { from: () => ({ download: download ?? (async () => ({ data: { arrayBuffer: async () => new Uint8Array([37, 80, 68, 70]).buffer }, error: null })) }) },
   };
   return { db, tables };
 }
@@ -86,8 +86,8 @@ const draft = (over: Row = {}): Row => ({
 // A reviewed line: its price was corrected by hand after the read.
 const kept = (n: number, over: Row = {}): Row => ({ id: `line-${n}`, menu_id: DRAFT, restaurant_id: HOUSE, name: `Wine ${n}`, producer: null, vintage: null, bottle_price: 200 + n, by_glass_price: null, status: "approved", line_no: n, ...over });
 
-function setup(opts: { menus?: Row[]; lines?: Row[]; read?: (range: { first: number; last: number }) => Promise<any> } = {}) {
-  const f = fakeDb({ restaurant_menus: opts.menus ?? [draft()], menu_items: opts.lines ?? [kept(1), kept(2, { bottle_price: 250, price_flag: null })] });
+function setup(opts: { menus?: Row[]; lines?: Row[]; read?: (range: { first: number; last: number }) => Promise<any>; download?: () => Promise<unknown> } = {}) {
+  const f = fakeDb({ restaurant_menus: opts.menus ?? [draft()], menu_items: opts.lines ?? [kept(1), kept(2, { bottle_price: 250, price_flag: null })] }, opts.download);
   const parsePagesWithWarnings = jest.fn(
     opts.read ??
       (async () => ({
@@ -153,7 +153,36 @@ describe("rereadMissedPages", () => {
     expect(menu.read_warnings).toEqual(draft().read_warnings);
     expect(menu.reread_started_at).toBeNull();
     expect(menu.reread_outcome).toMatchObject({ state: "failed", added: 0 });
-    expect(menu.reread_outcome.failure).toBe("The missed pages were not read again: model refused. The draft's lines are as they were.");
+    expect(menu.reread_outcome.failure).toBe("The missed pages were not read again: something went wrong just now. The draft's lines are as they were.");
+    expect(menu.reread_outcome.failure).not.toMatch(/model refused/);
+  });
+
+  it("a kept file that cannot be fetched says so in house words; the resolver's text stays in the log", async () => {
+    const { svc, s, f, settle } = setup({ download: async () => ({ data: null, error: { message: "name resolution failed" } }) });
+    const log = jest.spyOn(s.logger, "error").mockImplementation(() => undefined);
+    await svc.rereadMissedPages(HOUSE, "u-1", DRAFT);
+    await settle();
+    const out = f.tables.restaurant_menus[0].reread_outcome;
+    expect(out.state).toBe("failed");
+    expect(out.failure).toBe("The missed pages were not read again: the kept file could not be fetched just now. The draft's lines are as they were.");
+    expect(JSON.stringify(await svc.rereadStatus(HOUSE, DRAFT))).not.toMatch(/name resolution/);
+    expect(log.mock.calls.some((c) => String(c[0]).includes("name resolution failed"))).toBe(true);
+  });
+
+  it("a page range that failed does not put the reader's error in the sentence kept with the partial read", async () => {
+    let n = 0;
+    const { svc, f, settle } = setup({
+      menus: [draft({ read_warnings: [{ kind: "chunk_failed", pages: { first: 7, last: 9 } }, { kind: "chunk_failed", pages: { first: 20, last: 22 } }] })],
+      read: async () => {
+        if (++n === 2) throw new Error("socket hang up 10.0.0.7");
+        return { items: [], warnings: [] };
+      },
+    });
+    await svc.rereadMissedPages(HOUSE, "u-1", DRAFT);
+    await settle();
+    const out = f.tables.restaurant_menus[0].reread_outcome;
+    expect(out.state).toBe("done");
+    expect(out.failure).toBe("Some pages could not be read again just now.");
   });
 
   it("a draft made current while its pages were read loses only the lines the re-read added", async () => {

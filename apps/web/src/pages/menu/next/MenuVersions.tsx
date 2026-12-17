@@ -57,6 +57,7 @@ import { MenuReviewScreen } from '../../../components/onboarding/MenuReviewScree
 import { DropZone, pagesReadWords } from '../../../components/mudavym/DropZone';
 import { MenuSheetButton } from './MenuSheetButton';
 import { MenuLinkRead } from './MenuLinkRead';
+import { MenuRereadPages, hasMissedPages } from './MenuRereadPages';
 import { deviceClockNote, houseDay, houseMoment } from './menu-clock';
 import { versionsPollMs } from './menu-read-poll';
 import { isPhoto, pagesProblem, photoToJpegBase64, photosToPages, type PageTurn } from '../../../lib/menuPhotos';
@@ -787,6 +788,9 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
     refetchInterval: (query) => (query.state.data && query.state.data.state !== 'reading' ? false : 3000),
   });
   const pages = pagesQ.data?.state === 'reading' ? readProgressOf(pagesQ.data.progress) : null;
+  // r114: once offered, the re-read stays on the row, so what it did is still said after its warnings go.
+  const [rereadKept, setRereadKept] = useState(false);
+  if (!rereadKept && canManage && v.status === 'draft' && hasMissedPages(v.readWarnings)) setRereadKept(true);
   const standing = readState === 'reading'
     ? 'being read now'
     : readState === 'failed'
@@ -812,6 +816,7 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
         {v.linesExtracted === null ? EM : `${v.linesExtracted} line${v.linesExtracted === 1 ? '' : 's'}`}
         {v.extractedBy?.name ? `, read by ${v.extractedBy.name}` : ''}
         <ReadWarnings warnings={v.readWarnings} testId="menu-version-warnings" />
+        {canManage && v.status === 'draft' && readState === 'done' && (rereadKept || hasMissedPages(v.readWarnings)) ? <MenuRereadPages menuId={v.menuId} /> : null}
       </td>
       <td className="cl-dim mdv-acts">
         {v.source.kept && canManage ? (
