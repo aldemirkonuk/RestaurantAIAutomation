@@ -48,6 +48,8 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
   const reading = (id: string, label: string): Card => ({ id, label, figure: READING, said: '', known: false });
 
   // (3) Serves sold, every role: the house's own sum of its list, given on its own line.
+  const perDrink = sold.status === 'read' ? Object.values(sold.data.drinks) : [];
+  const refundsNet = perDrink.some((d) => d.sold < 0);
   const servesCard: Card =
     sold.status === 'reading'
       ? reading('sold', 'Serves sold, 30 days')
@@ -59,10 +61,14 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
           : {
             id: 'sold',
             label: 'Serves sold, 30 days',
+            // One rule with the pour and margin cards ("Over X of Y serves sold"): each drink counts at least 0, so a
+            // refund nets within its own drink and never takes a serve off another's (r114 drinks). The gateway's
+            // total already counts each drink so, retired drinks included (the pour card names those as left out).
             figure: say(sold.data.totals.sold),
             known: true,
             said: [
               `${say(sold.data.totals.given)} given`,
+              refundsNet ? 'refunds net within each drink' : null,
               sold.data.totals.unreadLines > 0
                 ? `${sold.data.totals.unreadLines} till ${plural(sold.data.totals.unreadLines, 'line', 'lines')} could not be read`
                 : null,
@@ -144,7 +150,9 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
               ? 'No till button names any drink, so each priced drink counts once'
               : w.why === 'nothingSold'
               ? 'Nothing sold in 30 days, so each priced drink counts once'
-              : `None of the ${say(w.servesSold)} serves sold could be weighed (${avgLeft}), so each priced drink counts once`;
+              : w.servesSold === 0
+                ? `Till lines could not be read, so no serve could be counted (${avgLeft}), and each priced drink counts once`
+                : `None of the ${say(w.servesSold)} serves sold could be weighed (${avgLeft}), so each priced drink counts once`;
         pour = {
           id: 'pour',
           label: 'Average across the list',
@@ -169,7 +177,12 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
                 label: marginLabel,
                 figure: 'Not known',
                 known: false,
-                said: w.why === 'salesUnread' ? 'The till’s sales could not be read.' : 'No serve sold could be weighed.',
+                said:
+                  w.why === 'salesUnread'
+                    ? 'The till’s sales could not be read.'
+                    : w.servesSold === 0
+                      ? 'Till lines could not be read, so what the drinks earned is not known.'
+                      : 'No serve sold could be weighed.',
               };
         break;
       }

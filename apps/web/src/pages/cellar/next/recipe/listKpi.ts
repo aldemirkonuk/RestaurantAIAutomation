@@ -33,6 +33,8 @@ export interface LeftOut {
   unread: number;
   /** DRINKS (not serves: they have none to count) that no till button names and that show nothing in the window (r114 drinks g5). */
   noButton: number;
+  /** DRINKS with till lines that could not be read and no serve above zero to count: "0 sold" would be a guess. */
+  unreadDrinks?: number;
 }
 
 /** The comped serves of the list's drinks: those whose cost is in the sums, and those that could not be costed. */
@@ -82,7 +84,8 @@ export function earnedFor(drink: KpiDrink, f: DrinkFigureRow | undefined, s: Lis
   if (s && s.buttons === 0 && s.sold === 0 && s.given === 0 && s.unreadLines === 0) return { kind: 'notCounted' };
   // A drink with no line (or a net of refunds) above zero has no serve to weigh.
   const n = s && s.sold > 0 ? s.sold : 0;
-  if (n === 0) return { kind: 'known', serves: 0, cost: 0, net: 0, earned: 0 };
+  // Unread lines can hide serves: with none readable above zero the answer is not 0, it is not known (never 0 for unknown).
+  if (n === 0) return s && s.unreadLines > 0 ? { kind: 'left', why: 'unread', serves: 0 } : { kind: 'known', serves: 0, cost: 0, net: 0, earned: 0 };
   const exact = costOf(f);
   if (exact == null) return { kind: 'left', why: 'noCost', serves: n };
   if (costedWithoutPrice(drink, f, tax)) return { kind: 'left', why: 'noPrice', serves: n };
@@ -137,7 +140,7 @@ export function weightedFor(input: {
   if (input.figuresUnread) return { kind: 'figuresUnread' };
   if (!figures || sold === 'reading') return { kind: 'reading' };
 
-  const left: LeftOut = { noCost: 0, noPrice: 0, unread: 0, noButton: 0 };
+  const left: LeftOut = { noCost: 0, noPrice: 0, unread: 0, noButton: 0, unreadDrinks: 0 };
   let shown = false;
   let costSum = 0;
   let netSum = 0;
@@ -171,7 +174,10 @@ export function weightedFor(input: {
       } else givenLeft += g;
     }
     servesSold += e.serves;
-    if (e.kind === 'left') left[e.why] += e.serves;
+    if (e.kind === 'left') {
+      left[e.why] += e.serves;
+      if (e.why === 'unread' && e.serves === 0) left.unreadDrinks = (left.unreadDrinks ?? 0) + 1;
+    }
     else {
       costSum += e.cost;
       netSum += e.net;
@@ -180,11 +186,13 @@ export function weightedFor(input: {
   }
   if (tax.basis === 'prices_include_tax' && tax.ratePct == null && costedNoPrice > 0) return { kind: 'noTaxRate', costed: costedNoPrice };
   const given: Given = { serves: r3(givenServes), cost: r2(givenCost), left: r3(givenLeft) };
-  const tidy = { noCost: r3(left.noCost), noPrice: r3(left.noPrice), unread: r3(left.unread), noButton: left.noButton };
+  const tidy = { noCost: r3(left.noCost), noPrice: r3(left.noPrice), unread: r3(left.unread), noButton: left.noButton, unreadDrinks: left.unreadDrinks ?? 0 };
   if (!sold || servesIn === 0 || !(netSum > 0)) {
     const mean = unweighted(drinks, figures, tax);
     // A house no till button can count, with nothing in the window, is "not counted", never "nothing sold".
-    const why = !sold ? 'salesUnread' : input.buttons === 0 && !shown ? 'notCounted' : servesSold === 0 ? 'nothingSold' : 'noneWeighed';
+    // Unread lines hide serves: with none readable the window is not "nothing sold" and Margin is not 0 (r114 drinks).
+    const unreadAny = tidy.unread > 0 || tidy.unreadDrinks > 0;
+    const why = !sold ? 'salesUnread' : input.buttons === 0 && !shown ? 'notCounted' : servesSold === 0 && !unreadAny ? 'nothingSold' : 'noneWeighed';
     return { kind: 'average', ...mean, why, servesSold: r3(servesSold), left: tidy, given };
   }
   return {
@@ -210,7 +218,9 @@ export function leftOutSaid(left: LeftOut, say: (n: number) => string): string {
   // The fourth reason is counted in drinks: a drink no till button names has no serves to count.
   const b = left.noButton ?? 0;
   const noButton = b > 0 ? `${b} ${b === 1 ? 'drink' : 'drinks'} left out (no till button)` : '';
-  return [serves, noButton].filter(Boolean).join('; ');
+  const u = left.unreadDrinks ?? 0;
+  const unreadDrinks = u > 0 ? `${u} ${u === 1 ? 'drink' : 'drinks'} left out (till lines unread)` : '';
+  return [serves, unreadDrinks, noButton].filter(Boolean).join('; ');
 }
 
 /** "N given, cost X" (plus "M given serves not costed"), or '' when nothing was given. */
