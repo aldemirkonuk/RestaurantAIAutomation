@@ -163,7 +163,8 @@ describe('guest section bar (r113 menu-r113-g4)', () => {
     expect(body('.mdv-gbar')).toMatch(/top:\s*0/);
     expect(body('.mdv-gbar')).toMatch(/height:\s*45px/);
     expect(body('.mdv-gbar')).toMatch(/border-bottom:\s*1px solid/);
-    expect(body('.mdv-gbar')).toMatch(/overflow-x:\s*auto/);
+    expect(body('.mdv-gbar__scroll')).toMatch(/overflow-x:\s*auto/);
+    expect(body('.mdv-gbar')).not.toMatch(/overflow/);
     expect(body('.mdv-gbar__chip')).toMatch(/min-height:\s*44px/);
     expect(body('.mdv-menu-print__section[id]')).toMatch(/scroll-margin-top:\s*45px/);
   });
@@ -174,12 +175,13 @@ describe('guest section bar (r113 menu-r113-g4)', () => {
     expect(body('.mdv-gbar__line', true)).toMatch(/transition:\s*none/);
   });
 
-  it('fades a cut-off edge with a still gradient mask: no transition, no animation, none to turn off (r114 menu-7)', () => {
-    for (const side of ['right', 'left']) {
-      expect(body(`.mdv-gbar[data-fade-${side}='true']`)).toMatch(/mask-image:\s*linear-gradient\(/);
-    }
-    expect(body(".mdv-gbar[data-fade-left='true'][data-fade-right='true']")).toMatch(/mask-image:\s*linear-gradient\(to right, transparent/);
-    expect(css).not.toMatch(/animation\s*:|@keyframes|transition:[^;]*mask/);
+  it('fades a cut-off edge with a still overlay, not a mask on the bar: no transition, no animation, none to turn off (r114 menu-7)', () => {
+    expect(css).not.toMatch(/mask(-image)?\s*:/);
+    expect(css).toMatch(/\.mdv-gbar::before\s*\{\s*left:\s*0;\s*background:\s*linear-gradient\(to right, #f8fafc, rgba\(248, 250, 252, 0\)\)/);
+    expect(css).toMatch(/\.mdv-gbar::after\s*\{\s*right:\s*0;\s*background:\s*linear-gradient\(to left, #f8fafc, rgba\(248, 250, 252, 0\)\)/);
+    expect(body(".mdv-gbar[data-fade-left='true']::before")).toMatch(/display:\s*block/);
+    expect(body(".mdv-gbar[data-fade-right='true']::after")).toMatch(/display:\s*block/);
+    expect(css).not.toMatch(/animation\s*:|@keyframes|transition:[^;]*(mask|opacity)/);
     expect([...css.matchAll(/transition:/g)]).toHaveLength(2);
   });
 

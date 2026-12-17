@@ -7,8 +7,10 @@
  * r114 menu-7: the first chip is the active one until the page is scrolled (an observer's first report
  * would name whichever section sits on the middle line of a page that fits the screen); a tap sets its
  * chip and holds it until the scroll it began has settled (a smooth scroll crosses every section on its
- * way, and a short last section never reaches the middle); and the bar fades, as a still gradient, at
- * the edge where chips are cut off.
+ * way, and a short last section never reaches the middle); and the bar fades, as a still overlay
+ * (the bar's own colour to transparent, over the scroller, so the bar's background and rule stay whole), at
+ * the edge where chips are cut off. The fade and the underline are measured again whenever the track changes
+ * size (the page's web font swaps in after the first measure and moves every chip).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { centreDelta, hiddenEdges, sectionAtMiddle } from './menu-guest-bar-scroll';
@@ -23,7 +25,7 @@ export const sectionAnchor = (prefix: string, index: number) => `${prefix}-${ind
 export function MenuGuestBar({ headings, prefix }: { headings: Array<string | null>; prefix: string }) {
   const chips = headings.flatMap((h, i) => (h ? [{ heading: h, index: i }] : []));
   const [active, setActive] = useState(0);
-  const bar = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLSpanElement>(null);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -94,15 +96,25 @@ export function MenuGuestBar({ headings, prefix }: { headings: Array<string | nu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, key, prefix]);
 
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  // The underline sits under the active chip: its left edge and width, from where the chip is now.
+  const placeRule = () => {
+    const chip = refs.current[activeRef.current];
+    const rule = line.current;
+    if (!chip || !rule) return;
+    rule.style.transform = `translateX(${chip.offsetLeft}px) scaleX(${chip.offsetWidth})`;
+  };
+
   useLayoutEffect(() => {
     const chip = refs.current[active];
-    const rule = line.current;
     const scroller = bar.current;
-    if (!chip || !rule || !scroller) return;
-    rule.style.transform = `translateX(${chip.offsetLeft}px) scaleX(${chip.offsetWidth})`;
+    if (!chip || !scroller) return;
+    placeRule();
     // Bring the active chip into view inside the bar only; the page itself is not scrolled.
     const delta = centreDelta(chip.getBoundingClientRect(), scroller.getBoundingClientRect());
     if (delta !== null) scroller.scrollLeft += delta;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, key]);
 
   useLayoutEffect(() => {
@@ -117,13 +129,33 @@ export function MenuGuestBar({ headings, prefix }: { headings: Array<string | nu
       });
       setEdges((was) => (was.left === next.left && was.right === next.right ? was : next));
     };
+    // Chips change width after the first measure (a web font swaps in): measure again, and move the underline.
+    const remeasure = () => {
+      read();
+      placeRule();
+    };
     read();
     scroller.addEventListener('scroll', read, { passive: true });
     window.addEventListener('resize', read);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(remeasure);
+      ro.observe(scroller);
+      if (scroller.firstElementChild) ro.observe(scroller.firstElementChild);
+    }
+    let gone = false;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!gone) remeasure();
+      });
+    }
     return () => {
+      gone = true;
+      ro?.disconnect();
       scroller.removeEventListener('scroll', read);
       window.removeEventListener('resize', read);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, key, active]);
 
   if (!shown) return null;
@@ -141,24 +173,25 @@ export function MenuGuestBar({ headings, prefix }: { headings: Array<string | nu
       data-testid="menu-guest-bar"
       data-fade-left={edges.left ? 'true' : undefined}
       data-fade-right={edges.right ? 'true' : undefined}
-      ref={bar}
     >
-      <div className="mdv-gbar__track">
-        {chips.map((c, at) => (
-          <button
-            key={c.index}
-            type="button"
-            className="mdv-gbar__chip"
-            ref={(el) => {
-              refs.current[at] = el;
-            }}
-            aria-current={at === active ? 'true' : undefined}
-            onClick={() => go(at, c.index)}
-          >
-            {c.heading}
-          </button>
-        ))}
-        <span className="mdv-gbar__line" ref={line} aria-hidden="true" data-testid="menu-guest-bar-line" />
+      <div className="mdv-gbar__scroll" data-testid="menu-guest-bar-scroll" ref={bar}>
+        <div className="mdv-gbar__track">
+          {chips.map((c, at) => (
+            <button
+              key={c.index}
+              type="button"
+              className="mdv-gbar__chip"
+              ref={(el) => {
+                refs.current[at] = el;
+              }}
+              aria-current={at === active ? 'true' : undefined}
+              onClick={() => go(at, c.index)}
+            >
+              {c.heading}
+            </button>
+          ))}
+          <span className="mdv-gbar__line" ref={line} aria-hidden="true" data-testid="menu-guest-bar-line" />
+        </div>
       </div>
     </nav>
   );
