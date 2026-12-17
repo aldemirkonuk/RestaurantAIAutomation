@@ -39,6 +39,17 @@ async function mock(page: Page, counts: number[], role?: string) {
     const json = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
     if (path.endsWith('/auth/me')) return role ? json({ user: { ...MOCK_USER, role } }) : route.fallback()
+    // Two reads the receipts page gained in the December train: answered in their
+    // own shapes, saying nothing, so neither takes the paper-detail route below.
+    if (path === '/procurement/documents/deposits-held') return json({ vendors: [], papersWithoutCurrency: 0 })
+    if (path.startsWith('/pos-hub/under-cost/')) {
+      const days = Number(url.searchParams.get('days') ?? 7)
+      return json({
+        days, from: '2026-12-10', to: '2026-12-17', currency: 'EUR', buttons: [], linesUnder: 0, underCents: 0,
+        given: { lines: 0, costCents: 0 },
+        apart: { taxWithheld: 0, costNotKept: 0, priceNotKept: 0, voided: 0, notOnACheck: 0 }, checks: 0,
+      })
+    }
     if (path === '/procurement/documents' && req.method() === 'GET') {
       return json({ items: url.searchParams.get('status') === 'needs_review' ? queue : [] })
     }
