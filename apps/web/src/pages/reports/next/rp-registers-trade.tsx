@@ -846,10 +846,12 @@ const till = analysis<TillWindow>({
         format: CatSeries['format'],
         of: (d: Day) => number | null | undefined,
         priorWhy: string | null,
+        stopAtUnknown = false,
       ) => {
         // Only the line drawn is built: offering the drawing reads the keys alone (Cutting.tsx `offered`).
         const built = once(() => {
-          const r = runningOf(shown, (date) => of(nowDays.get(date)), priorWhy ? null : priorSpan, (date) => of(priorDays.get(date)));
+          const r = runningOf(shown, (date) => of(nowDays.get(date)), priorWhy ? null : priorSpan, (date) => of(priorDays.get(date)), stopAtUnknown);
+          const dark = r.now.findIndex((v) => v === null);
           const gap = gapAtLastWholeDay(r);
           const series: CatSeries = {
             data: shown.map((date, i) => ({
@@ -866,7 +868,14 @@ const till = analysis<TillWindow>({
             unit,
             format,
           };
-          return { series, said: [...(priorWhy ? [priorWhy] : []), ...(gap ? [gapWords(gap, format, yearly ? 'the same weeks last year' : undefined)] : [])] };
+          return {
+            series,
+            said: [
+              ...(priorWhy ? [priorWhy] : []),
+              ...(dark >= 0 ? [`The line stops at ${shortDay(shown[dark])}: that day's checks carried no total, so the sum is not known from there on.`] : []),
+              ...(gap ? [gapWords(gap, format, yearly ? 'the same weeks last year' : undefined)] : []),
+            ],
+          };
         });
         return {
           key,
@@ -894,7 +903,7 @@ const till = analysis<TillWindow>({
           : null);
       const lines: NonNullable<AnalysisView['running']> = [];
       if (w.revenue != null)
-        lines.push(line('takings', 'Takings', 'taken so far', (v, d) => money(v, 'compact', d), (d) => d?.revenue, takingsWhy));
+        lines.push(line('takings', 'Takings', 'taken so far', (v, d) => money(v, 'compact', d), (d) => d?.revenue, takingsWhy, true));
       if (counted && w.dailySeries.length > 0)
         lines.push(line('checks', 'Checks', 'checks so far', (v) => figure(v), (d) => d?.checks, checksWhy));
       return lines;

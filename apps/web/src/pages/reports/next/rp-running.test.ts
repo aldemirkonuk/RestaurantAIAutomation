@@ -144,3 +144,24 @@ describe('till: the running total (r114 g3)', () => {
     }
   });
 });
+
+describe('a day whose takings are not known (r114 g3 walk)', () => {
+  it('[REVERT-FAILS] the pure sum is not flat across an unknown day: null from it to the end, a quiet day still adds 0', () => {
+    const r = runningOf(['d1', 'd2', 'd3'], (d) => ({ d1: 1000, d2: null, d3: 1200 })[d], null, null, true);
+    expect(r.now).toEqual([1000, null, null]);
+    const quiet = runningOf(['d1', 'd2', 'd3'], (d) => ({ d1: 1000, d3: 1200 })[d], null, null, true);
+    expect(quiet.now).toEqual([1000, 1000, 2200]);
+    expect(gapAtLastWholeDay({ now: [1, null, 3], prior: [1, 2, 3] })).toBeNull();
+  });
+
+  it('[REVERT-FAILS] the till’s takings line stops at a day whose checks carried no total, and says so; checks keep summing', () => {
+    const raw = payload({}, (d, i) => (i === 10 ? { ...d, revenue: null, pricedChecks: 0 } : d));
+    const t = line(raw, true, 'takings');
+    const day = t.series.data;
+    expect(day[9].value).not.toBeNull();
+    expect(day[10].value).toBeNull();
+    expect(last(day).value).toBeNull();
+    expect(t.said.join(' ')).toMatch(/The line stops at .*: that day's checks carried no total/);
+    expect(last(line(raw, true, 'checks').series.data).value).toBe(90);
+  });
+});
