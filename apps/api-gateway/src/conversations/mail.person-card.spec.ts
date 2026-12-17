@@ -1,7 +1,7 @@
 /**
  * r113 mail-gap g1: GET /mail/person says who one person is. The counts come
  * from one SQL aggregate (mail_person_addresses, proved on real Postgres by
- * supabase/tests/20290406112000_*), so a vendor with more than 1000 letters
+ * supabase/tests/20291219200200_*), so a vendor with more than 1000 letters
  * is counted whole; this spec pins what the gateway asks and passes on, and
  * the 404 that never tells "not yours" from "not there".
  */
