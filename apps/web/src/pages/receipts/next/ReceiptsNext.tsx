@@ -76,6 +76,7 @@ import { DOC_TYPE_LABELS, nameCarriesYear, unitWord } from '../../../components/
 import { qtyUnitWord, takesPackSize } from './lineUnits';
 import { SwipeToConfirm } from './SwipeToConfirm';
 import { ReceiptsSalesReport } from './ReceiptsSalesReport';
+import { SplitPaperAction } from './SplitSheet';
 import { SealedChangesPart } from './ReceiptsSealedChanges';
 import { RecipeImpactNote, recipeImpactKey } from './ReceiptsRecipeImpact';
 import { ReceiptsCoverage } from './ReceiptsCoverage';
@@ -2290,6 +2291,14 @@ function DocView({
             )}
           </div>
         </CardPart>
+      )}
+      {/* r114 invoices-7: one PDF of several papers, cut into its papers before anyone checks it. */}
+      {editable && splitOffered && (
+        <SplitPaperAction
+          docId={doc.id}
+          original={detailQ.data?.document as Parameters<typeof SplitPaperAction>[0]['original']}
+          onDone={() => void qc.invalidateQueries({ queryKey: ['receipts-next'] })}
+        />
       )}
     </div>
   );
