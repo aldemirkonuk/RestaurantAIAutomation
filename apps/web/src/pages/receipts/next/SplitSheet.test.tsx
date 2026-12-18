@@ -110,7 +110,7 @@ describe('the split sheet', () => {
     ]);
     expect(said.getAttribute('aria-live')).toBe('polite');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(onDone).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
   });
 
   it('a refusal is said verbatim, with any part the server reports', async () => {
@@ -125,6 +125,7 @@ describe('the split sheet', () => {
     await screen.findByText(message);
     expect(screen.getByText('Pages 1 to 3: the intake filed no paper')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByTestId('split-sheet')).toBeNull());
     expect(onDone).not.toHaveBeenCalled();
   });
 
@@ -173,16 +174,28 @@ describe('the split sheet', () => {
 });
 
 describe('motion (ADR 0112, rc-split-sheet)', () => {
-  it('enters over 280 ms on the house curve, once; closing has no exit animation', async () => {
+  it('is the shared Sheet: a modal dialog that enters once and leaves on Close', async () => {
     await openSheet();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.contains(screen.getByTestId('split-sheet'))).toBe(true);
+    expect(dialog.getAttribute('aria-label')).toMatch(/^Split into papers\./);
     expect(animate).toHaveBeenCalledTimes(1);
-    expect(animate.mock.calls[0][1]).toMatchObject({ duration: 280 });
-    expect(animate.mock.instances[0]).toBe(screen.getByTestId('split-sheet'));
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    });
-    expect(screen.queryByTestId('split-sheet')).toBeNull();
-    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animate.mock.instances[0]).not.toBe(screen.getByTestId('split-sheet'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByTestId('split-sheet')).toBeNull());
+  });
+
+  it('while a split is being sent, Close and Esc leave the sheet open', async () => {
+    let answer: (v: unknown) => void = () => {};
+    post.mockReturnValue(new Promise((r) => (answer = r)));
+    await openSheet();
+    fireEvent.click(screen.getByRole('button', { name: 'Split into 2 papers' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.getByTestId('split-sheet')).toBeTruthy();
+    await act(async () => answer({ data: { parts: [] } }));
   });
 
   it('under reduced motion nothing animates, not even a fade', async () => {

@@ -15,14 +15,16 @@
  * to look at the list before sending again: a resend after the bundle was
  * replaced is refused.
  *
- * Motion (ADR 0112, MOTIONS.md `rc-split-sheet`): the sheet enters over 280 ms
- * on the house curve; under reduced motion nothing animates, no fade either;
- * closing has no exit animation.
+ * Motion (ADR 0112, MOTIONS.md `rc-split-sheet`): the sheet is the shared
+ * `components/mudavym/Sheet`, so it enters, closes, keeps focus inside, returns
+ * focus and holds the page still exactly as every other sheet does; under
+ * reduced motion nothing animates. While a split is being sent, Close, Esc and
+ * a click outside leave the sheet where it is, so the answer is not lost.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '../../../services/api/client';
-import { useReducedMotion } from '../../../lib/mudavym/motion';
+import { Sheet } from '@/components/mudavym/Sheet';
 import { serverMessage } from './rc2-format';
 
 export interface PageRange {
@@ -38,8 +40,6 @@ interface SplitPart extends PageRange {
 
 /** How long the request may take for each part: one upload's read, with room. */
 export const SPLIT_WAIT_PER_PART_MS = 45_000;
-const ENTRY_MS = 280;
-const HOUSE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 const NUMBER_RE = /\b(?:invoice|inv|fatura|bill|rechnung|facture)\b[^0-9\n]{0,24}?([A-Z]{0,4}[-/]?\d[A-Z0-9\-/]{2,})/i;
 
@@ -90,8 +90,6 @@ const BTN = { minHeight: 44, padding: '0 14px', fontSize: 13 } as const;
 type Pdf = { numPages: number; getPage: (n: number) => Promise<any> };
 
 export function SplitSheet({ docId, url, onClose }: { docId: string; url: string; onClose: (split: boolean) => void }) {
-  const reduced = useReducedMotion();
-  const sheet = useRef<HTMLDivElement>(null);
   const thumbs = useRef<Array<HTMLCanvasElement | null>>([]);
   const [readFailed, setReadFailed] = useState(false);
   const [cuts, setCuts] = useState<Set<number>>(new Set());
@@ -102,21 +100,6 @@ export function SplitSheet({ docId, url, onClose }: { docId: string; url: string
   // A cut the person set before the pages finished reading is theirs: the
   // default cuts never overwrite it.
   const touched = useRef(false);
-
-  // Entry only. Reduced motion: no animation at all, not even the fade.
-  useEffect(() => {
-    const el = sheet.current;
-    if (reduced || !el || typeof el.animate !== 'function') return;
-    el.animate(
-      [
-        { transform: 'translateY(16px)', opacity: 0 },
-        { transform: 'none', opacity: 1 },
-      ],
-      { duration: ENTRY_MS, easing: HOUSE, fill: 'both' },
-    );
-    // The entry runs once, on open; a later change of setting does not replay it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Read the file, then draw and read each page once its canvas is on screen.
   const [pdf, setPdf] = useState<Pdf | null>(null);
@@ -168,9 +151,6 @@ export function SplitSheet({ docId, url, onClose }: { docId: string; url: string
     };
   }, [pdf]);
 
-  useEffect(() => {
-    sheet.current?.focus();
-  }, []);
 
   const ranges = pageCount ? rangesFromCuts(pageCount, cuts) : [];
   const toggle = (k: number) => {
@@ -210,27 +190,16 @@ export function SplitSheet({ docId, url, onClose }: { docId: string; url: string
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(20,16,10,0.32)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-      <div
-        ref={sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="split-sheet-title"
-        tabIndex={-1}
-        data-testid="split-sheet"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && !busy) onClose(split);
-        }}
-        style={{ background: 'var(--paper-0, #FBF8F2)', width: 'min(720px, 100%)', maxHeight: '88vh', overflowY: 'auto', padding: 16, borderRadius: '14px 14px 0 0' }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <h2 id="split-sheet-title" style={{ flex: 1, fontSize: 16, margin: 0 }}>
-            Split into papers
-          </h2>
-          <button type="button" style={BTN} disabled={busy} onClick={() => onClose(split)}>
-            Close
-          </button>
-        </div>
+    <Sheet
+      open
+      onClose={() => {
+        if (!busy) onClose(split);
+      }}
+      label="Split into papers. Each paper you cut out is filed on its own and replaces this one; closing writes nothing."
+      title="Split into papers"
+      closeLabel="Close"
+    >
+      <div data-testid="split-sheet">
         <p style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)', margin: '6px 0 10px' }}>
           Cut between the pages where one paper ends and the next begins. Every page goes to exactly one paper.
         </p>
@@ -288,7 +257,7 @@ export function SplitSheet({ docId, url, onClose }: { docId: string; url: string
           )}
         </div>
       </div>
-    </div>
+    </Sheet>
   );
 }
 
