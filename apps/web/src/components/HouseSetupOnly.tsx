@@ -29,7 +29,7 @@ export function HouseSetupOnly({ children }: { children: ReactNode }) {
         </p>
         <Link
           to="/"
-          className="mt-6 inline-block bg-[#1a5e6b] px-5 py-2.5 text-sm font-medium text-white rounded-lg"
+          className="mt-6 inline-flex min-h-11 items-center bg-[#1a5e6b] px-5 py-2.5 text-sm font-medium text-white rounded-lg"
         >
           Go to the desk
         </Link>

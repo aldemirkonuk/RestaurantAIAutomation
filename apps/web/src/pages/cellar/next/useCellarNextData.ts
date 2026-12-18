@@ -1386,12 +1386,18 @@ export function drawsTheBook(open: RegisterId | null): boolean {
  * used to pay for all three and show none of them (r41 recipes audit, gap 1).
  * The live stock listener follows the same rule, so a sale during service no
  * longer re-renders a register that shows no stock (gap 10, for /cocktails).
+ *
+ * Only the wine register pages the book's rows. The overview needs one figure
+ * from them, "Titles in the book", and takes it from `GET /wines/count` (an
+ * exact head count, no rows) instead of reading 500 wine rows (318 KB) for
+ * `.length` (p16-s3).
  */
 export function useCellarNextData(open: RegisterId | null = null) {
   const { activeRestaurantId, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const registers = useCellarRegisters();
   const book = drawsTheBook(open);
+  const rows = open === 'wines';
   const live = useCellarLive(book);
 
   /**
@@ -1409,7 +1415,7 @@ export function useCellarNextData(open: RegisterId | null = null) {
    */
   const winesQ = useInfiniteQuery({
     queryKey: [...queryKeys.wines.all, 'book', BOOK_READ_LIMIT] as const,
-    enabled: book,
+    enabled: rows,
     initialPageParam: 0,
     queryFn: async ({ pageParam }): Promise<WireWine[]> => {
       const r = await apiClient.get('/wines', {
@@ -1424,6 +1430,17 @@ export function useCellarNextData(open: RegisterId | null = null) {
       lastPage.length < BOOK_READ_LIMIT
         ? undefined
         : allPages.reduce((sum, page) => sum + page.length, 0),
+  });
+  // The overview's one library figure, without the rows. Off where the rows are read.
+  const bookCountQ = useQuery({
+    enabled: open === null && Boolean(activeRestaurantId),
+    queryKey: [...queryKeys.wines.all, 'count'] as const,
+    queryFn: async (): Promise<number> => {
+      const r = await apiClient.get('/wines/count');
+      const total = (r.data as { total?: unknown } | null)?.total;
+      if (typeof total !== 'number' || !Number.isFinite(total)) throw new Error('the library count came back unreadable');
+      return total;
+    },
   });
   const inventoryQ = useInventory({ enabled: book });
   // `useProviders` reads nothing for an empty id (its own `enabled`).
@@ -1540,6 +1557,14 @@ export function useCellarNextData(open: RegisterId | null = null) {
     building,
     providers: (providersQ.data ?? null) as Provider[] | null,
     bookTruncated,
+    /**
+     * How many titles the library holds. Exact from `GET /wines/count` on the
+     * overview; on the register it is the rows read so far (read it beside
+     * `bookTruncated`, which says when that is a floor). Null while unread.
+     */
+    bookTotal: open === null ? (bookCountQ.data ?? null) : bottles === null ? null : bottles.length,
+    /** Why the library count is unread, or null. */
+    bookTotalError: bookCountQ.isError ? errorOf(bookCountQ.error) : null,
 
     /**
      * Which registers this house carries. Null while unread — and the parent
@@ -1582,7 +1607,8 @@ export function useCellarNextData(open: RegisterId | null = null) {
     vendorsError: providersQ.isError ? errorOf(providersQ.error) : null,
 
     refetch: () => {
-      void winesQ.refetch();
+      if (open === null) void bookCountQ.refetch();
+      else void winesQ.refetch();
       void inventoryQ.refetch();
       void providersQ.refetch();
       registers.refetch();

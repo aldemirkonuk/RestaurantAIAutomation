@@ -268,7 +268,7 @@ export default function HouseContents() {
   return (
     <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
       <header className="h-14 border-b border-[#211f1b]/15 bg-white px-5 flex items-center justify-between">
-        <Link to="/" aria-label="Mudavym, the desk">
+        <Link className="inline-flex min-h-11 min-w-11 items-center" to="/" aria-label="Mudavym, the desk">
           <BrandMark size={24} alt="" />
         </Link>
         <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6d685f]">The house</span>
@@ -284,7 +284,7 @@ export default function HouseContents() {
             <button
               type="button"
               onClick={lookAgain}
-              className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4"
+              className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4"
             >
               Look again
             </button>
@@ -326,7 +326,7 @@ export default function HouseContents() {
               <button
                 type="button"
                 onClick={() => navigate('/house/menu')}
-                className="mt-2 block text-left font-serif text-2xl"
+                className="min-h-11 mt-2 block text-left font-serif text-2xl"
               >
                 {standing && proofSaid(standing)}
               </button>
@@ -341,14 +341,14 @@ export default function HouseContents() {
                   <button
                     type="button"
                     onClick={lookAgain}
-                    className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4"
+                    className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4"
                   >
                     Look again
                   </button>
                 </p>
                 <p className="mt-1 text-sm text-[#6d685f]">
                   Or{' '}
-                  <Link to="/menu" className="underline underline-offset-4">
+                  <Link to="/menu" className="inline-flex min-h-11 items-center underline underline-offset-4">
                     open Menu
                   </Link>
                   , which shows the house&apos;s menus.
@@ -357,7 +357,7 @@ export default function HouseContents() {
             ) : menuStanding === 'current' ? (
               <p className="mt-2 font-serif text-2xl">
                 Your menu is the current one.{' '}
-                <Link to="/menu" className="font-sans text-sm underline underline-offset-4">
+                <Link to="/menu" className="inline-flex min-h-11 items-center font-sans text-sm underline underline-offset-4">
                   See it on Menu
                 </Link>
               </p>
@@ -365,7 +365,7 @@ export default function HouseContents() {
               <>
                 <p className="mt-2 font-serif text-2xl">
                   Your menu is read, but it is not the current menu yet.{' '}
-                  <Link to="/menu" className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+                  <Link to="/menu" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
                     Choose it on Menu
                   </Link>
                 </p>
@@ -375,7 +375,7 @@ export default function HouseContents() {
               // An older gateway names no current menu: said as before.
               <p className="mt-2 font-serif text-2xl">
                 Your menu is read and kept.{' '}
-                <Link to="/menu" className="font-sans text-sm underline underline-offset-4">
+                <Link to="/menu" className="inline-flex min-h-11 items-center font-sans text-sm underline underline-offset-4">
                   See it on Menu
                 </Link>
               </p>
@@ -393,7 +393,7 @@ export default function HouseContents() {
           {canSkip && (
             <p className="py-6 font-serif text-2xl" data-testid="house-sheet-row">
               Already keep a list?{' '}
-              <Link to="/house/sheet" className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+              <Link to="/house/sheet" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
                 Bring the sheet
               </Link>
             </p>
@@ -410,7 +410,7 @@ export default function HouseContents() {
               {!savedAs?.email && (
                 <p className="mt-1 text-sm text-[#6d685f]">
                   With no email, orders cannot go to them by mail.{' '}
-                  <Link to="/vendors" className="underline underline-offset-4">
+                  <Link to="/vendors" className="inline-flex min-h-11 items-center underline underline-offset-4">
                     Add it on Vendors
                   </Link>
                 </p>
@@ -427,7 +427,7 @@ export default function HouseContents() {
           ) : vendorRead === 'on-book' ? (
             <p className="py-6 font-serif text-2xl">
               Your vendor is saved.{' '}
-              <Link to="/vendors" className="font-sans text-sm underline underline-offset-4">
+              <Link to="/vendors" className="inline-flex min-h-11 items-center font-sans text-sm underline underline-offset-4">
                 See vendors
               </Link>
             </p>
@@ -529,7 +529,7 @@ export default function HouseContents() {
               {error && (
                 <p role="alert" className="mt-3 text-sm text-red-700">
                   {error}{' '}
-                  <Link to="/vendors" className="underline underline-offset-4">
+                  <Link to="/vendors" className="inline-flex min-h-11 items-center underline underline-offset-4">
                     Open Vendors
                   </Link>
                 </p>
@@ -537,7 +537,7 @@ export default function HouseContents() {
               <button
                 type="submit"
                 disabled={!supplier.trim() || email === null || saving}
-                className="mt-5 bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-40"
+                className="inline-flex min-h-11 items-center mt-5 bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-40"
               >
                 {saving ? 'Adding…' : 'Add this vendor'}
               </button>
@@ -558,7 +558,7 @@ export default function HouseContents() {
               <>
                 <p className="mt-2" role="status">
                   Your last invoice is on Receipts.{' '}
-                  <Link to="/receipts" className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+                  <Link to="/receipts" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
                     See it on Receipts
                   </Link>
                 </p>
@@ -649,7 +649,7 @@ export default function HouseContents() {
               <span className="mt-2 block font-sans text-sm text-[#6d685f]" data-testid="house-money-unset">
                 The house’s money is not set yet. An invoice that names none, and comes with no order, waits for it
                 before its costs go on.{' '}
-                <Link to="/settings?tab=currency" className="text-[#1a5e6b] underline underline-offset-4">
+                <Link to="/settings?tab=currency" className="inline-flex min-h-11 items-center text-[#1a5e6b] underline underline-offset-4">
                   Set the money in Settings
                 </Link>
               </span>
@@ -659,7 +659,7 @@ export default function HouseContents() {
           {hoursUnsaved && (
             <p className="py-6 font-serif text-2xl" role="status" data-testid="house-hours-unsaved">
               Your opening hours from Google were not saved.{' '}
-              <Link to="/settings?tab=hours" className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+              <Link to="/settings?tab=hours" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
                 Set them in Settings
               </Link>
             </p>
@@ -711,7 +711,7 @@ export default function HouseContents() {
         <Link
           to="/"
           data-testid="house-go-to-desk"
-          className={`mt-10 inline-block px-5 py-2.5 ${
+          className={`mt-10 inline-flex min-h-11 items-center px-5 py-2.5 ${
             houseIsSet ? 'bg-[#1a5e6b] text-white' : 'border border-[#211f1b]/25 text-[#211f1b]'
           }`}
         >
