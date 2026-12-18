@@ -21,7 +21,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { getMenu, getMenuPlan, listMenuVersions, type MenuLine, type MenuPlan } from '../../../services/api/menus';
 import { formatMoney } from '@/lib/currency';
 import { useHouseCurrencyRead } from './house-currency';
-import { optionsWords } from './printed-options-words';
+import { optionsBeside } from './printed-options-words';
 import { houseDay } from './menu-clock';
 import { guestHeading } from './menu-heading';
 import './menu-print.css';
@@ -224,15 +224,19 @@ export default function MenuPrint() {
           label="The menu, to print"
           sections={sections.map((section) => ({
             heading: section.heading,
-            lines: section.lines.map((line) => ({
-              key: String(line.id),
-              name: line.name,
-              nameAlt: line.printed_name_alt ?? null,
-              marks: (line.printed_marks ?? []).filter(Boolean),
-              prices: printedPrices(heldLine(line), currency),
-              description: line.description ?? null,
-              options: optionsWords(line.printed_options, currency),
-            })),
+            lines: section.lines.map((line) => {
+              const prices = printedPrices(heldLine(line), currency);
+              return {
+                key: String(line.id),
+                name: line.name,
+                nameAlt: line.printed_name_alt ?? null,
+                marks: (line.printed_marks ?? []).filter(Boolean),
+                prices,
+                description: line.description ?? null,
+                // r115: a delta prints only beside a price this sheet prints for the line (ADR 0403 item 5).
+                options: optionsBeside(line.printed_options, prices.length > 0, currency),
+              };
+            }),
           }))}
           foot={`Menu of ${houseName ?? 'this house'}${since ? `, current since ${since}` : ''}.`}
         />

@@ -159,8 +159,9 @@ export function guestSections(
     const soldOut = soldOutLive(row.sold_out_until, now);
     if (soldOut) line.soldOut = true;
     else if (withPrices) line.prices = guestPrices(row);
-    // r113 menu-g2b: a sold-out line keeps its options' labels, never their prices.
-    const options = guestOptions(row.printed_options, withPrices && !soldOut);
+    // r113 menu-g2b: a sold-out line keeps its options' labels, never their prices. r114: nor
+    // does a line that prints no price of its own (ADR 0403 item 5: no price the line is not showing).
+    const options = guestOptions(row.printed_options, (line.prices?.length ?? 0) > 0);
     if (options) line.options = options;
     section.lines.push(line);
   }

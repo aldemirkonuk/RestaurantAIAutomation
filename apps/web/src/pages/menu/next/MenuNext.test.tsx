@@ -1203,6 +1203,17 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
     expect(screen.queryByTestId('menu-line-options')).toBeNull();
   });
 
+  it('r115: a row that shows no price says its options as labels, never a delta beside no price (ADR 0403 item 5)', async () => {
+    const options = [{ label: 'extra glass', delta_minor: 900, price_kind: 'add' as const }];
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Chianti', bottle_price: null, by_glass_price: null, printed_sizes: null, printed_options: options })] }));
+    mount();
+    expect((await screen.findByTestId('menu-line-options')).textContent).toBe('Options: extra glass');
+    cleanup();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Barolo', printed_options: options })] }));
+    mount();
+    expect((await screen.findByTestId('menu-line-options')).textContent).toMatch(/^Options: extra glass \+.*9/);
+  });
+
   it('the description stays one line: menu-rows.css ellipsises it', () => {
     const css = readFileSync(`${__dirname}/menu-rows.css`, 'utf8');
     expect(css).toMatch(/\.mdv-line-desc\s*\{[^}]*white-space:\s*nowrap[^}]*text-overflow:\s*ellipsis/);

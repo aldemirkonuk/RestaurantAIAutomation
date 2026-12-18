@@ -39,3 +39,19 @@ export function optionsWords(options: PrintedOption[] | null | undefined, curren
     })
   return said.length > 0 ? `${OPTIONS_LEAD}${said.join(', ')}` : null
 }
+
+/**
+ * The options beside one line (ADR 0403 item 5, DD-r114-26, r115): a delta is a
+ * price, so it is said only beside a price the line itself shows. A line that
+ * shows no price (sold out, updating, or never priced) says the labels alone,
+ * never "+$9.00" beside nothing. One rule for the guest page, /menu and
+ * /menu/print. Words only: it reaches no price, carry, plan or menuDiff.
+ */
+export function optionsBeside(
+  options: PrintedOption[] | null | undefined,
+  lineShowsPrice: boolean,
+  currency: string | null | undefined,
+): string | null {
+  if (lineShowsPrice || !Array.isArray(options)) return optionsWords(options, currency)
+  return optionsWords(options.map((o) => (o && typeof o === 'object' ? { ...o, delta_minor: null } : o)), currency)
+}
