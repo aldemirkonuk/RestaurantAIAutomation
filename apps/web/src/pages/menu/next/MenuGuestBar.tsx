@@ -114,7 +114,6 @@ export function MenuGuestBar({ headings, prefix }: { headings: Array<string | nu
     // Bring the active chip into view inside the bar only; the page itself is not scrolled.
     const delta = centreDelta(chip.getBoundingClientRect(), scroller.getBoundingClientRect());
     if (delta !== null) scroller.scrollLeft += delta;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, key]);
 
   useLayoutEffect(() => {
@@ -155,7 +154,6 @@ export function MenuGuestBar({ headings, prefix }: { headings: Array<string | nu
       scroller.removeEventListener('scroll', read);
       window.removeEventListener('resize', read);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, key, active]);
 
   if (!shown) return null;
