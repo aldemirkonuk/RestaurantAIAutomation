@@ -211,12 +211,14 @@ export default function HouseCount() {
   }
 
   const counted = Object.values(marks).filter((m) => m === 'counted').length
-  const progress = goods.length > 0 ? Math.min(index, goods.length) / goods.length : 0
+  // r114 W9: after a reload the walk holds only what is left, so what was counted before still counts toward k of n.
+  const before = load.kind === 'read' ? Math.max(0, load.total - goods.length) : 0
+  const progress = goods.length > 0 ? (before + Math.min(index, goods.length)) / (before + goods.length) : 0
 
   return (
     <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
       <header className="h-14 border-b border-[#211f1b]/15 bg-white px-5 flex items-center justify-between">
-        <Link to="/house" aria-label="Back to your house">
+        <Link className="inline-flex min-h-11 min-w-11 items-center" to="/house" aria-label="Back to your house">
           <BrandMark size={24} alt="" />
         </Link>
         <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6d685f]">
@@ -242,7 +244,7 @@ export default function HouseCount() {
         ) : load.kind === 'foreign' ? (
           <p className="font-serif text-2xl" data-testid="house-count-foreign">
             This shelf is not in your house.{' '}
-            <Link to="/house/count" className="font-sans text-sm underline underline-offset-4">
+            <Link to="/house/count" className="inline-flex min-h-11 items-center font-sans text-sm underline underline-offset-4">
               Count your house
             </Link>
           </p>
@@ -256,7 +258,7 @@ export default function HouseCount() {
                 : shelf === null
                   ? 'Every good is counted.'
                   : 'This shelf is counted.'}{' '}
-              <Link to="/house" className="font-sans text-sm underline underline-offset-4">
+              <Link to="/house" className="inline-flex min-h-11 items-center font-sans text-sm underline underline-offset-4">
                 Back to your house
               </Link>
             </p>
@@ -289,7 +291,7 @@ export default function HouseCount() {
                 <TodaysOrders goods={fresh} queued={queued} />
               </>
             ) : null}
-            <Link to="/house" className="mt-8 inline-block bg-[#1a5e6b] px-5 py-2.5 text-white">
+            <Link to="/house" className="mt-8 inline-flex min-h-11 items-center bg-[#1a5e6b] px-5 py-2.5 text-white">
               Back to your house
             </Link>
           </div>
@@ -298,7 +300,7 @@ export default function HouseCount() {
             {shelf === null ? <ShareCount shelves={shelvesOf(load.all, load.names)} /> : null}
             {/* The counter snaps: a count is a fact. */}
             <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#1a5e6b]" data-testid="house-count-counter">
-              {index + 1} of {goods.length}
+              {before + index + 1} of {before + goods.length}
             </p>
             <div className="mt-2 h-px w-full bg-[#211f1b]/10" aria-hidden="true">
               <div

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { getErrorStatus, isUnconfirmedWrite } from '../../services/api/client'
 import { getHistoryParProposals, importTillHistory, type HistoryParProposals, type TillHistoryAnswer } from '../../services/api/posHub'
 import { TillPars } from './TillPars'
+import { getInventory } from '../../services/api/inventory'
+import { toCountGood } from '../../lib/firstCount'
 
 /** The gateway's limit for a till export (history-import.ts HISTORY_MAX_BYTES). */
 export const TILL_EXPORT_MAX_BYTES = 5 * 1024 * 1024
@@ -41,6 +43,24 @@ export function TillHistory({ houseId }: { houseId: string | null | undefined })
   // does not forget a till that was read. `null` = not read yet.
   const [held, setHeld] = useState<HistoryParProposals | null>(null)
   const [heldFailed, setHeldFailed] = useState(false)
+  // r114 W6: has any good been counted? `null` = not read (the shelf is then not claimed either way).
+  const [anyCounted, setAnyCounted] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    if (!houseId) return
+    let live = true
+    getInventory(houseId).then(
+      (rows) => {
+        if (!live) return
+        const goods = (Array.isArray(rows) ? rows : []).map(toCountGood).filter((g) => g !== null)
+        setAnyCounted(goods.some((g) => g!.lastCountedAt !== null))
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [houseId])
 
   useEffect(() => {
     if (!houseId) return
@@ -188,7 +208,9 @@ export function TillHistory({ houseId }: { houseId: string | null | undefined })
           </label>
           {!answer && (
             <p className="mt-2 font-sans text-sm text-[#6d685f]">
-              Sales are kept by day and item. Stock is not moved: the shelf has not been counted yet.
+              {anyCounted === false
+                ? 'Sales are kept by day and item. Stock is not moved: the shelf has not been counted yet.'
+                : 'Sales are kept by day and item. Stock is not moved.'}
             </p>
           )}
           {state.kind === 'refused' && (

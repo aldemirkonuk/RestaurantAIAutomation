@@ -82,7 +82,7 @@ export function NoProofInThisTab() {
             >
               Look again
             </button>
-            <Link to="/menu" className="ml-6 mt-6 inline-block text-sm text-[#1a5e6b] underline underline-offset-4">
+            <Link to="/menu" className="ml-6 mt-6 inline-flex min-h-11 items-center text-sm text-[#1a5e6b] underline underline-offset-4">
               Open the menu
             </Link>
           </>
@@ -106,7 +106,7 @@ export function NoProofInThisTab() {
           </>
         )}
         {kept !== null && (
-          <Link to="/" className="ml-6 mt-6 inline-block text-sm text-[#1a5e6b] underline underline-offset-4">
+          <Link to="/" className="ml-6 mt-6 inline-flex min-h-11 items-center text-sm text-[#1a5e6b] underline underline-offset-4">
             Go to the desk
           </Link>
         )}

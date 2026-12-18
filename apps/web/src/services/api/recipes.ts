@@ -226,6 +226,41 @@ export interface SaveRecipeLine {
   usablePct?: number | null;
 }
 
+/** Why a good carries no poured-vs-counted figure (drinks_poured_vs_counted). */
+export type PouredWithheld = 'by_the_glass' | 'few_counts' | 'found_more' | 'on_a_dish' | 'till_waiting' | 'no_opens';
+
+/** One good a drink draws, in its own unit (`uom`). Every figure is null when `withheld` is set. */
+export interface PouredGood {
+  inventoryId: string;
+  name: string;
+  uom: string | null;
+  withheld: PouredWithheld | null;
+  /** Poured by the glass, kept in whole sealed bottles (or kegs): every figure is in those, sealed ones gone against the ones the till opened. */
+  byTheGlass: boolean;
+  dishes: number;
+  waiting: number;
+  since: string | null;
+  until: string | null;
+  countedUse: number | null;
+  sold: number | null;
+  voidedBack: number | null;
+  wasted: number | null;
+  comped: number | null;
+  booked: number | null;
+  /** countedUse - booked: above 0, gone without the book. */
+  gap: number | null;
+  unitCost: number | null;
+  costBasis: string | null;
+  /** gap x unitCost, to the cent; null when either is unknown. */
+  gapCost: number | null;
+  byDrink: Array<{ cocktailId: string | null; name: string | null; qty: number }>;
+}
+
+/** GET /recipes/:rid/drinks/poured-vs-counted (owner/manager); writes nothing. */
+export interface PouredVsCounted {
+  goods: PouredGood[];
+}
+
 /** GET /recipes/:rid/drinks/loose-lines (owner/manager): every counted line of a current drink recipe with no shelf good. */
 export interface LooseLineGroup {
   key: string;
@@ -388,6 +423,12 @@ export const recipesApi = {
   /** Prices an unsaved draft at today's prices. The server prices it; nothing is written. */
   async previewCost(restaurantId: string, owner: string | RecipeOwner, body: PreviewCostBody): Promise<CostPreview> {
     const r = await apiClient.post<CostPreview>(`${ownerPath(restaurantId, owner)}/cost-preview`, body);
+    return r.data;
+  },
+
+  /** Per good a drink draws: counted use against what the book took off, and the gap (owner/manager); writes nothing. */
+  async pouredVsCounted(restaurantId: string): Promise<PouredVsCounted> {
+    const r = await apiClient.get<PouredVsCounted>(`${base(restaurantId)}/drinks/poured-vs-counted`);
     return r.data;
   },
 
@@ -746,6 +787,8 @@ export interface ListDrinkSold {
   recent: Array<[string, number, number, number]>;
   /** This house's till buttons that name the drink (r114 drinks g5); 0 means the till cannot count it. */
   buttons: number;
+  /** Lines, not comped, rung on a button that is not 1 serve a sale (r115 drinks-r115-2); absent on an older gateway. */
+  severalServeLines?: number;
 }
 
 /** Every drink on the list with its till sales over the last 30 house days; quantities only. */
