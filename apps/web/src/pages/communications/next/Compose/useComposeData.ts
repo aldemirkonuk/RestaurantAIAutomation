@@ -25,7 +25,7 @@
 
 import type { SendAtChosen } from './SendAtMenu';
 import { useCallback, useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { apiClient } from '../../../../services/api/client';
 import { readSignature, signatureKey, type SignatureRead } from '../MailSignature';
@@ -187,7 +187,7 @@ function useReplySenderQuery(restaurantId: string, answers: string | undefined, 
     },
     staleTime: 60_000,
     // The line keeps what it said while the switch is read again, so it never blanks.
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousData,
     enabled: Boolean(restaurantId && answers),
   });
 }

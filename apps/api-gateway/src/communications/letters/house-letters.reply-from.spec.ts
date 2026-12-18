@@ -14,7 +14,8 @@
  * pinned in house-sender.for-grant.spec.ts.
  */
 import { HouseLettersService, sealFrom } from "./house-letters.service";
-import { HouseSenderService, GMAIL_SEND_SCOPE, GMAIL_READ_SCOPE } from "./house-sender.service";
+import { HouseSenderService, GMAIL_SEND_SCOPE } from "./house-sender.service";
+import { GMAIL_READ_SCOPE } from "../inbox/house-inbox-flag";
 
 const HOUSE = "aaaaaaaa-0000-4000-8000-aaaaaaaaaaaa";
 const PROVIDER = "cccccccc-0000-4000-8000-cccccccccccc";
