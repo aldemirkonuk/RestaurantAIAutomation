@@ -84,8 +84,8 @@ export class WinesController {
 
   @Get("count")
   @ApiOperation({ summary: "How many titles the wine library holds" })
-  async countWines() {
-    return await this.winesService.countWines();
+  async countWines(@CurrentUser() user?: { restaurantId?: string | null }) {
+    return await this.winesService.countWines(user?.restaurantId);
   }
 
   @Get("suggestions")

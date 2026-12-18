@@ -735,15 +735,16 @@ export class WinesService {
   /**
    * How many titles the library holds: a head read with an exact count, no rows
    * on the wire. The cellar overview shows one figure, "Titles in the book", and
-   * used to fetch 500 rows (318 KB) to read `.length`. Same table and no filter,
-   * so it is the size of what `GET /wines` pages over. A failed read is a 503,
-   * never a zero.
+   * used to fetch 500 rows (318 KB) to read `.length`. Same table and the same
+   * house scope as `GET /wines` (ADR 0130): another house's own provisional
+   * titles are not counted. A failed read is a 503, never a zero.
    */
-  async countWines(): Promise<{ total: number }> {
+  async countWines(restaurantId?: string | null): Promise<{ total: number }> {
     const client = this.dbService.getClient();
     const { count, error } = await client
       .from("master_wine_library")
-      .select("id", { count: "exact", head: true });
+      .select("id", { count: "exact", head: true })
+      .or(houseScopeFilter(restaurantId));
     if (error || count === null || count === undefined) {
       this.logger.error(
         `Failed to count wines: ${error ? error.message : "no count returned"}`,
