@@ -31,6 +31,10 @@ export const ANALYSIS_IDS = [
   'service',
   'restock',
   'writing',
+  // r114 g1, last so no list of what is off the sheet reorders; never on a sheet by default.
+  'hours',
+  // r115 g3, after it for the same reason; never on a sheet by default.
+  'sizes',
 ] as const;
 
 export type AnalysisId = (typeof ANALYSIS_IDS)[number];
@@ -138,6 +142,8 @@ export const DEFAULT_SLOTS: Record<AnalysisId, Slot> = {
   service: { x: 8, y: 36, w: 4, h: 8 },
   restock: { x: 0, y: 44, w: 12, h: 8 },
   writing: { x: 0, y: 52, w: 12, h: 3 },
+  hours: { x: 0, y: 55, w: 12, h: 8 },
+  sizes: { x: 0, y: 63, w: 6, h: 8 },
 };
 
 /** Which analyses lie on a sheet nobody has arranged yet. */

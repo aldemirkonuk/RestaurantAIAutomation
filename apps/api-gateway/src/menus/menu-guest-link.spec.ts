@@ -251,6 +251,18 @@ describe("the guest menu link (r111 menu-g1)", () => {
       ]);
       expect(su.options).toBeUndefined();
     });
+
+    it("r114: say labels only on a line that prints no price of its own, on a ready menu (ADR 0403 item 5)", () => {
+      const glass = [{ label: "extra glass", delta_minor: 900, price_kind: "add" }];
+      const rows = [
+        { name: "Chianti", category: "Red", printed_options: glass },
+        { name: "Barolo", category: "Red", bottle_price: 90, printed_options: glass },
+      ];
+      const [chianti, barolo] = guestSections(rows, true, new Date("2026-12-07T12:00:00Z"))[0].lines;
+      expect(chianti.prices).toEqual([]);
+      expect(chianti.options).toEqual([{ label: "extra glass", delta_minor: null, price_kind: null }]);
+      expect(barolo.options).toEqual([{ label: "extra glass", delta_minor: 900, price_kind: "add" }]);
+    });
   });
 
   it("r111 menu-g3: a line's second printed name reaches the guest, never one that is the name again or over 200", () => {
