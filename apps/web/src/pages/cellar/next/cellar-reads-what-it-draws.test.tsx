@@ -26,9 +26,9 @@ vi.mock('../../../services/api/client', () => ({
 import { useCellarNextData } from './useCellarNextData';
 import type { RegisterId } from './cellar-format';
 
-/** The three house-wide reads the cocktail register never shows. */
+/** The house-wide reads the cocktail register never shows (the overview's library count among them, p16-s3). */
 const BOOK = (path: string) =>
-  path === '/wines' || path.startsWith('/inventory/') || path.startsWith('/providers');
+  path === '/wines' || path === '/wines/count' || path.startsWith('/inventory/') || path.startsWith('/providers');
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -61,12 +61,13 @@ describe('the cellar reads the wine book only where it draws it', () => {
     expect(reads.some((p) => p.startsWith('/providers?'))).toBe(true);
   });
 
-  it('the overview, and a caller that names no register, read all three', async () => {
+  it('the overview, and a caller that names no register, read all three, the library as a count (p16-s3)', async () => {
     for (const open of [null, undefined] as const) {
       const reads = await readsFor(open);
       expect(reads.filter(BOOK).map((p) => p.split('?')[0])).toEqual(
-        expect.arrayContaining(['/wines', '/inventory/r1', '/providers']),
+        expect.arrayContaining(['/wines/count', '/inventory/r1', '/providers']),
       );
+      expect(reads).not.toContain('/wines');
     }
   });
 
