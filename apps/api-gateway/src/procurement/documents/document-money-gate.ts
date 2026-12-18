@@ -53,7 +53,8 @@ export type DocumentMoneyAct =
   | "extraction"
   | "match"
   | "line_link"
-  | "line_split";
+  | "line_split"
+  | "paper_split";
 
 const ACT_WORDS: Readonly<Record<DocumentMoneyAct, string>> = {
   field_correct: "Correcting a field on a vendor document",
@@ -64,6 +65,7 @@ const ACT_WORDS: Readonly<Record<DocumentMoneyAct, string>> = {
   match: "Pairing a vendor document's lines with the order",
   line_link: "Confirming or undoing a line pairing on a vendor document",
   line_split: "Splitting a mixed-case line on a vendor document into its goods",
+  paper_split: "Splitting a vendor PDF into the papers it holds",
 };
 
 /**
