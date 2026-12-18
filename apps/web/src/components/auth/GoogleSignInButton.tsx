@@ -58,7 +58,9 @@ function GoogleGlyph({ className }: { className?: string }) {
 /**
  * Google sign-in — Anthropic-style button + optional One Tap for saved accounts.
  * Google's own button lies invisible on top of ours, so a pointer click lands
- * on Google's button itself. Ours keeps the look and the keyboard path.
+ * on Google's button itself; ours is the picture underneath. In Chrome, Google
+ * deletes its in-page button once its frame loads, so from then on the frame is
+ * also the one keyboard stop and ours leaves the tab order.
  * The white Google popup (accounts.google.com) is hosted by Google; we cannot
  * restyle it. One Tap shows saved accounts on the Mudavym page when available.
  */
@@ -92,17 +94,16 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
     return () => observer.disconnect()
   }, [unavailable])
 
-  // The overlay is for pointers only: keep it out of the tab order, so the
-  // keyboard does not stop on an invisible control.
+  // True once Google's frame is all there is to press: our button cannot pass
+  // a key press or a click on to it.
+  const [frameOnly, setFrameOnly] = useState(false)
   useEffect(() => {
     const host = gsiHostRef.current
     if (!host || typeof MutationObserver === 'undefined') return
-    const untab = () =>
-      host.querySelectorAll<HTMLElement>('iframe, [tabindex="0"]').forEach((el) => {
-        el.tabIndex = -1
-      })
-    untab()
-    const observer = new MutationObserver(untab)
+    const look = () =>
+      setFrameOnly(!!host.querySelector('iframe') && !host.querySelector('[role="button"], button'))
+    look()
+    const observer = new MutationObserver(look)
     observer.observe(host, { childList: true, subtree: true })
     return () => observer.disconnect()
   }, [unavailable])
@@ -218,7 +219,9 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
           type="button"
           disabled={disabled || signingIn || !ready}
           onClick={openGoogleChooser}
-          className="flex h-10 w-full items-center justify-center gap-3 rounded-lg border border-[#DADCE0] bg-white px-4 text-[15px] font-medium text-[#3C4043] shadow-none transition-colors group-hover:bg-[#F8F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 focus-visible:ring-offset-1 group-active:bg-[#F1F3F4] disabled:cursor-not-allowed disabled:opacity-50"
+          tabIndex={frameOnly ? -1 : undefined}
+          aria-hidden={frameOnly ? true : undefined}
+          className="flex h-10 w-full items-center justify-center gap-3 rounded-lg border border-[#DADCE0] bg-white px-4 text-[15px] font-medium text-[#3C4043] shadow-none transition-colors group-hover:bg-[#F8F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 focus-visible:ring-offset-1 group-active:bg-[#F1F3F4] group-focus-within:ring-2 group-focus-within:ring-gray-300 group-focus-within:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {signingIn ? (
             <>
@@ -234,7 +237,9 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
         </button>
         <div
           ref={gsiHostRef}
-          aria-hidden
+          aria-hidden={frameOnly ? undefined : true}
+          // Without this a disabled overlay could still be reached by Tab.
+          {...(disabled || signingIn ? { inert: '' } : {})}
           data-testid="google-overlay"
           className={`absolute left-0 top-0 overflow-hidden opacity-[0.001] ${
             disabled || signingIn || !ready ? 'pointer-events-none' : ''
