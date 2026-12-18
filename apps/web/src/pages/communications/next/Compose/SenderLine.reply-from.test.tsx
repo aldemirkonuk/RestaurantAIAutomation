@@ -185,5 +185,8 @@ describe('a reply says where it leaves from (r111 mail-gap g1)', () => {
     );
     expect(replyFromWords({ reason: 'ambiguous', address: 'm@x.test', cameTo: null })).toContain('is not certain');
     expect(replyFromWords({ reason: 'unreadable', address: null, cameTo: null })).toContain('could not be read');
+    expect(replyFromWords({ reason: 'unproven', address: 'mehmet@lokanta.test', cameTo: 'orders@lokanta.test' })).toBe(
+      "From mehmet@lokanta.test · the house's chosen sender, as nothing shows that mailbox is theirs",
+    );
   });
 });

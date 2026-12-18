@@ -162,7 +162,7 @@ export function guardrailsFrom(e: unknown): GuardrailHit[] {
  * letter or a reply to the house's own letter.
  */
 export interface ReplyFrom {
-  reason: 'their_letter' | 'same_person' | 'asked' | 'shared_mailbox' | 'mailbox_gone' | 'ambiguous' | 'unreadable';
+  reason: 'their_letter' | 'same_person' | 'unproven' | 'asked' | 'shared_mailbox' | 'mailbox_gone' | 'ambiguous' | 'unreadable';
   /** The address the reply leaves from, when one is recorded. */
   address: string | null;
   /** The address their letter came to, when the reading mailbox recorded it. */

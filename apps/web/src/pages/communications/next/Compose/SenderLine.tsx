@@ -43,6 +43,8 @@ export function replyFromWords(from: ReplyFrom): string {
       return `From ${from.address ?? 'that mailbox'} · where their letter came`;
     case 'same_person':
       return `From ${from.address ?? 'the sending mailbox'} of the person who reads where their letter came`;
+    case 'unproven':
+      return `From ${house} · the house's chosen sender, as nothing shows that mailbox is theirs`;
     case 'asked':
       return `From ${house} · as you asked`;
     case 'shared_mailbox':
