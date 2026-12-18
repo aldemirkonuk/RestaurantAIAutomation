@@ -25,7 +25,7 @@
 
 import type { SendAtChosen } from './SendAtMenu';
 import { useCallback, useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { apiClient } from '../../../../services/api/client';
 import { readSignature, signatureKey, type SignatureRead } from '../MailSignature';
@@ -157,14 +157,55 @@ export function guardrailsFrom(e: unknown): GuardrailHit[] {
 }
 
 /**
+ * Why a reply leaves from the address it does (r111 mail-gap g1), as
+ * `GET /communications/letters/sender?answers=` reports it. Null on a fresh
+ * letter or a reply to the house's own letter.
+ */
+export interface ReplyFrom {
+  reason: 'their_letter' | 'same_person' | 'unproven' | 'asked' | 'shared_mailbox' | 'mailbox_gone' | 'ambiguous' | 'unreadable';
+  /** The address the reply leaves from, when one is recorded. */
+  address: string | null;
+  /** The address their letter came to, when the reading mailbox recorded it. */
+  cameTo: string | null;
+}
+
+export type ReplySenderIdentity = SenderIdentity & { replyFrom?: ReplyFrom | null };
+
+/**
+ * The sender a reply leaves from (r111 mail-gap g1): the mailbox their letter
+ * came to, or the house's own address when the writer asks for it. Its own
+ * cache entry, so the house's sender readout other panels share is untouched.
+ */
+function useReplySenderQuery(restaurantId: string, answers: string | undefined, fromHouseChoice: boolean) {
+  return useQuery<ReplySenderIdentity>({
+    queryKey: ['house-letter-sender', restaurantId, 'reply', answers ?? null, fromHouseChoice],
+    queryFn: async () => {
+      const { data } = await apiClient.get<ReplySenderIdentity>('/communications/letters/sender', {
+        params: { answers, ...(fromHouseChoice ? { fromHouseChoice: 'true' } : {}) },
+      });
+      return data;
+    },
+    staleTime: 60_000,
+    // The line keeps what it said while the switch is read again, so it never blanks.
+    placeholderData: keepPreviousData,
+    enabled: Boolean(restaurantId && answers),
+  });
+}
+
+/**
  * `enabled` is false while the composer is shut: a page that mounts the sheet
  * closed (Mail does) asks for the sender, the book, the templates and the queue
  * only when someone opens it (r108 mail-r108-2).
  */
-export function useComposeData(enabled = true) {
+export function useComposeData(
+  enabled = true,
+  /** A reply to their letter: which letter, and whether the writer asked for the house's address (g1). */
+  reply?: { answers?: string; fromHouseChoice: boolean },
+) {
   const { user, activeRestaurantId } = useAuth();
   const restaurantId = activeRestaurantId ?? user?.restaurantId ?? '';
   const queryClient = useQueryClient();
+  const replyQ = useReplySenderQuery(restaurantId, enabled ? reply?.answers : undefined, reply?.fromHouseChoice === true);
 
   const senderQ = useQuery<SenderIdentity>({
     queryKey: ['house-letter-sender', restaurantId],
@@ -190,6 +231,27 @@ export function useComposeData(enabled = true) {
     staleTime: 60_000,
     retry: false,
   });
+  // A reply to their letter signs as the mailbox it leaves from (r112 mail-fix):
+  // that address's signature, read under the same key, so the house's own
+  // address shares one read. A pinned mailbox with no recorded address
+  // (same_person) has no signature to read, so the reply carries none.
+  const replySender = replyQ.data?.sendable ? replyQ.data : null;
+  const replySigAddress = replySender ? (replySender.address ?? '').toLowerCase() : '';
+  const replySignatureQ = useQuery<SignatureRead>({
+    queryKey: signatureKey(restaurantId, replySigAddress),
+    queryFn: () => readSignature(replySigAddress),
+    enabled:
+      enabled && Boolean(restaurantId && reply?.answers && replySigAddress) && (standingBasis === 'owner' || standingBasis === 'manager'),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const replySignature: SignatureRead | null = !replySender
+    ? null
+    : !replySigAddress
+      ? { address: '', body: null, updatedAt: null }
+      : replySignatureQ.data && replySignatureQ.data.address.toLowerCase() === replySigAddress
+        ? replySignatureQ.data
+        : null;
 
   const bookQ = useQuery<BookEntry[]>({
     queryKey: ['house-letter-book', restaurantId],
@@ -298,6 +360,17 @@ export function useComposeData(enabled = true) {
     queuedFailed: queuedQ.isError,
     refetchQueued,
     refetchRequests,
+    // The sender a reply to their letter leaves from (g1); null on any other letter.
+    reply: reply?.answers
+      ? {
+          sender: replyQ.data ?? null,
+          failed: replyQ.isError && !replyQ.data,
+          error: replyQ.isError ? errText(replyQ.error) : null,
+          fetching: replyQ.isFetching,
+          /** The signature of the address the reply leaves from; never another address's. */
+          signature: replySignature,
+        }
+      : null,
   };
 }
 
