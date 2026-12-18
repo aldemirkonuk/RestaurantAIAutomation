@@ -68,6 +68,8 @@ async function mock(page: Page, counts: number[], detailDelay: number) {
     // Two reads the receipts page gained in the December train: answered in their
     // own shapes, saying nothing, so neither takes the paper-detail route below.
     if (path === '/procurement/documents/deposits-held') return json({ vendors: [], papersWithoutCurrency: 0 })
+    // The bills row (r115 invoices-r115-5, #3235) reads the house's account codes on the Verified header.
+    if (path === '/procurement/documents/export/account-codes') return json({ classes: [], codes: [] })
     if (path.startsWith('/pos-hub/under-cost/')) {
       const days = Number(url.searchParams.get('days') ?? 7)
       return json({

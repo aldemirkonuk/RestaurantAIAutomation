@@ -32,7 +32,7 @@ const HOUSE_CURVE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 /** Hundredths of a pixel, so 0.3 × 800 is 240 and not 239.99999999999997. */
 const px = (n: number) => Math.round(n * 100) / 100
 
-async function loadPdfjs() {
+export async function loadPdfjs() {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const worker = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default
   pdfjs.GlobalWorkerOptions.workerSrc = worker
