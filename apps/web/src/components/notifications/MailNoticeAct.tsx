@@ -64,7 +64,7 @@ export function MailNoticeAct() {
         data-testid="mail-notice-act"
         aria-pressed={on}
         onClick={() => void press()}
-        className="max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
+        className="mail-act max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
         style={LINK}
       >
         {on ? 'Stop telling me on this computer' : 'Tell me on this computer'}
