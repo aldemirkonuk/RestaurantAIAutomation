@@ -1191,7 +1191,7 @@ export class InventoryService {
         in: "movements onto the shelf: any other positive quantity_change, including deliveries booked at the door (reference_type 'delivery'), manual adjustments and transfers in",
         window: "28 days for the totals, the last 14 house days for the daily series, the last 30 house days for days30",
         days30:
-          "sale = sold (voids net on their own day, so a day may be negative); waste = written off; comp = given away; adjustment, correction and reconciliation = found short or found over by sign; purchase, return, transfer and initial are not drawn",
+          "sold = sales out less voids back (a positive return), the Usage figure's own rule (saleMove), a void on its own day, so a day may be negative; waste = written off; comp = given away; adjustment, correction and reconciliation = found short or found over by sign; a positive sale row is other; returns out, purchase, transfer and initial are not drawn",
         other: b.otherTypes,
       },
     };

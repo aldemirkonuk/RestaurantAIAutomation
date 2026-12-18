@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MenuPrint, { heldPrices, printedHeading, printedPrices, printedSections } from './MenuPrint';
 import { getMenu, getMenuPlan, listMenuVersions, type MenuLine } from '../../../services/api/menus';
 import { settingsApi, type HouseCurrency } from '../../../services/api/settings';
+import { formatMoney } from '@/lib/currency';
 
 vi.mock('../../../contexts/AuthContext', () => ({
   useAuth: () => ({ activeRestaurantId: 'r1', loading: false, activeRole: 'staff', availableRestaurants: [{ id: 'r1', name: 'Meyhouse' }] }),
@@ -110,6 +111,38 @@ describe('the menu printed for the guests', () => {
     expect(within(ayran).queryByTestId('menu-print-price')).toBeNull();
     expect(ayran.textContent).not.toMatch(/0/);
     expect(within(raki).getByTestId('menu-print-price').textContent).toMatch(/1[.,]?250/);
+  });
+
+  it("r113 menu-g2b: prints a line's options under it in the house money, and nothing for a line without", async () => {
+    vi.mocked(getMenu).mockResolvedValue({
+      menuId: 'm1', name: null, status: 'active',
+      items: [
+        line({ id: 'a', name: 'Burger', printed_options: [{ label: 'add cheddar', delta_minor: 4000, price_kind: 'add' }] }),
+        line({ id: 'b', name: 'Rakı' }),
+      ],
+    });
+    mount();
+    await waitFor(() => expect(print).toHaveBeenCalled());
+    const [burger, raki] = screen.getAllByTestId('menu-print-line');
+    expect(within(burger).getByTestId('menu-print-options').textContent).toBe(`Options: add cheddar +${formatMoney(40, 'TRY')}`);
+    expect(within(raki).queryByTestId('menu-print-options')).toBeNull();
+  });
+
+  it('r115: a line the sheet prints no price for prints its options as labels, never a delta beside no price (ADR 0403 item 5)', async () => {
+    const options = [{ label: 'extra glass', delta_minor: 900, price_kind: 'add' as const }];
+    vi.mocked(getMenu).mockResolvedValue({
+      menuId: 'm1', name: null, status: 'active',
+      items: [
+        line({ id: 'a', name: 'Chianti', bottle_price: null, by_glass_price: null, printed_options: options }),
+        line({ id: 'b', name: 'Barolo', printed_options: options }),
+      ],
+    });
+    mount();
+    await waitFor(() => expect(print).toHaveBeenCalled());
+    const [chianti, barolo] = screen.getAllByTestId('menu-print-line');
+    expect(within(chianti).queryByTestId('menu-print-price')).toBeNull();
+    expect(within(chianti).getByTestId('menu-print-options').textContent).toBe('Options: extra glass');
+    expect(within(barolo).getByTestId('menu-print-options').textContent).toBe(`Options: extra glass +${formatMoney(9, 'TRY')}`);
   });
 
   it("r111 menu-g3: prints a line's second printed name as 'Name · Alt', and nothing for a line without one", async () => {

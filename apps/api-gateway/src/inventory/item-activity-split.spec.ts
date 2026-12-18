@@ -14,7 +14,7 @@
  */
 import { DatabaseService } from "../database/database.service";
 import { InventoryService } from "./inventory.service";
-import { pouredBy, splitBySource, type LedgerRow, type SourceSplit } from "./item-activity-days";
+import { bucketActivity, pouredBy, splitBySource, type LedgerRow, type SourceSplit } from "./item-activity-days";
 
 const NOW = new Date("2026-12-07T12:00:00Z");
 const TZ = "Europe/Istanbul";
@@ -46,15 +46,21 @@ const rows: LedgerRow[] = [
 const qty = (s: SourceSplit, kind: string, cocktailId?: string) =>
   s.groups.find((g) => g.kind === kind && (cocktailId === undefined || g.cocktailId === cocktailId))?.qty;
 
+/**
+ * The one rule (r114 inventory-6): the sale groups equal the Usage figure's own
+ * sold_30d formula (20270802100000:81-84: sales out less positive returns),
+ * written out here WITHOUT saleMove, and equal the days30 sold bars of the
+ * same rows (bucketActivity), so the card, its bars and the split agree.
+ */
 function saleInvariant(rs: LedgerRow[], s: SourceSplit) {
-  const sold = rs.filter((r) => r.transaction_type === "sale").reduce((n, r) => n - Number(r.quantity_change), 0);
-  const voidsBack = rs
-    .filter((r) => r.transaction_type === "return" && (r.metadata as { sale_key?: string } | undefined)?.sale_key)
-    .reduce((n, r) => n + Number(r.quantity_change), 0);
+  const q = (r: LedgerRow) => Number(r.quantity_change);
+  const out = rs.filter((r) => r.transaction_type === "sale" && q(r) < 0).reduce((n, r) => n - q(r), 0);
+  const back = rs.filter((r) => r.transaction_type === "return" && q(r) > 0).reduce((n, r) => n + q(r), 0);
   const saleGroups = s.groups
     .filter((g) => ["drink", "dish", "poured", "till", "void_before_window"].includes(g.kind))
     .reduce((n, g) => n + g.qty, 0);
-  expect(saleGroups).toBe(sold - voidsBack);
+  expect(saleGroups).toBe(out - back);
+  expect(bucketActivity(rs, TZ, NOW).days30.reduce((n, d) => n + d.sold, 0)).toBe(saleGroups);
   if (s.total !== null) expect(s.total).toBe(s.groups.reduce((n, g) => n + g.qty, 0));
 }
 
@@ -151,6 +157,24 @@ describe("splitBySource: what took the stock, over the same 30 house days", () =
       { cocktail_id: SPRITZ, units: 90, units_returned: 90 },
     ]);
     expect(by).toEqual([{ cocktailId: NEGRONI, ml: 1900 }, { ml: 300 }]);
+  });
+
+  it("an orphan void, an unkeyed return back and an old positive sale row: the split, the bars and the Usage figure give ONE sold (r114 inventory-6)", () => {
+    const rs: LedgerRow[] = [
+      ...Array.from({ length: 38 }, (_, i): LedgerRow => ({ quantity_change: -1, transaction_type: "sale", ...at(`2026-12-0${1 + (i % 6)}T18:00:00Z`), idempotency_key: `k-${i}` })),
+      // the r113 walk's row: a positive SALE (an old void form). Not a void, so 38 stays 38 on both
+      { quantity_change: 1, transaction_type: "sale", ...at("2026-12-06T19:00:00Z"), idempotency_key: "k-orphan" },
+      // a void whose sale is older than the window, and a return back with no key
+      { quantity_change: 2, transaction_type: "return", ...at("2026-12-02T10:00:00Z"), metadata: { sale_key: "k-gone" } },
+      { quantity_change: 3, transaction_type: "return", ...at("2026-12-03T10:00:00Z") },
+      // a void of one of the 38, the same night
+      { quantity_change: 1, transaction_type: "return", ...at("2026-12-06T23:00:00Z"), metadata: { sale_key: "k-5" } },
+    ];
+    const s = splitBySource(rs, TZ, NOW);
+    expect(qty(s, "till")).toBe(37);
+    expect(qty(s, "void_before_window")).toBe(-5);
+    expect(qty(s, "other")).toBe(-1);
+    saleInvariant(rs, s);
   });
 
   it("a truncated read withholds the total but still lists the groups it read", () => {

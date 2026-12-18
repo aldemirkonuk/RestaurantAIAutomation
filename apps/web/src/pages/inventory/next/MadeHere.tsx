@@ -5,13 +5,12 @@
  * says so in its cell (ADR 0020). A row opens the component's recipe in the
  * stock Sheet: its own entrance, no exit animation, no row stagger.
  */
-import { lazy, Suspense } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { Sheet } from '@/components/mudavym';
 import { dishesApi, type DishFigureRow, type DishListRow, type RowAllergens } from '../../../services/api/recipes';
 import { cellMoney, EM, fmtCount, type HouseCurrency } from './useInventoryNextData';
 
-const RecipeSheet = lazy(() => import('../../cellar/next/recipe/RecipeSheet'));
+import RecipePeek from './RecipePeek';
+import { dishHref } from '../../../services/api/itemDishes';
 
 export const MADE_NOT_COUNTED = 'Not counted on the shelf: what it is made from is';
 export const MADE_LIST_UNREAD = 'The made components could not be read just now. That is not a claim that there are none.';
@@ -146,18 +145,7 @@ export default function MadeHere({
         </table>
       </div>
       {opened ? (
-        <Sheet
-          open
-          onClose={onClose}
-          bodyClassName="iv-sheet-body"
-          label={`The recipe of ${opened.name}, and the recipes that draw it. Leaving changes nothing that was not saved.`}
-          eyebrow="Made here"
-          title={opened.name}
-        >
-          <Suspense fallback={<p className="iv-said">Reading the recipe…</p>}>
-            <RecipeSheet dishId={opened.id} />
-          </Suspense>
-        </Sheet>
+        <RecipePeek target={{ dishId: opened.id }} name={opened.name} eyebrow="Made here" pageHref={dishHref(opened.id)} onClose={onClose} />
       ) : null}
     </div>
   );

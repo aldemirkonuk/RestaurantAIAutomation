@@ -106,6 +106,7 @@ export function bridgeOf(
   w: BridgeInput,
   unpriced: number,
   format: AxisFormat = (v) => v.toFixed(2),
+  yearly = false,
 ): BridgeAnswer {
   if (w.priorBeganAt)
     return {
@@ -113,7 +114,7 @@ export function bridgeOf(
     };
   if (!w.prior) return { refused: 'There is no window to set this one against, so there is no change to break down.' };
   const priorUnpriced = w.prior.unpriced ?? 0;
-  if (unpriced > 0 || priorUnpriced > 0) return { refused: unevenWords(unpriced, priorUnpriced) };
+  if (unpriced > 0 || priorUnpriced > 0) return { refused: unevenWords(unpriced, priorUnpriced, yearly) };
 
   // Whole days only: today and the compared window's matching last day are left out.
   const nowSum = Array(7).fill(0) as number[];
@@ -131,7 +132,7 @@ export function bridgeOf(
   const before = beforeSum.reduce((a, v) => a + v, 0);
   const now = nowSum.reduce((a, v) => a + v, 0);
   const bars: BridgeBar[] = [
-    { key: 'before', label: 'Before', full: spanWords('Before', beforeDays), kind: 'end', base: 0, size: before / 100, value: before / 100 },
+    { key: 'before', label: yearly ? 'Last year' : 'Before', full: spanWords(yearly ? 'Same weeks last year' : 'Before', beforeDays), kind: 'end', base: 0, size: before / 100, value: before / 100 },
   ];
   let level = before;
   for (let k = 0; k < 7; k++) {

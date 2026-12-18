@@ -17,7 +17,8 @@
  * - A drink with an unreadable till line in the window is left out whole, and
  *   its serves are counted as such; so is a drink sold with no recipe.
  * - A line with no price never adds 0: its good gets a 'Not priced' row with
- *   the serves that poured it and no money.
+ *   the serves that poured it and no money, and the total and every share are of
+ *   PRICED lines only: leftOut.unpriced says how many lines and serves that is.
  * - Given serves pour real goods, so they are in the spend, and also shown
  *   as their own figure ('of which given').
  */
@@ -89,11 +90,16 @@ export interface SpendTotals {
     unread: { drinks: number; serves: number; lines: number };
     noRecipe: { drinks: number; serves: number };
     untrackedLines: number;
+    /** Lines of counted drinks with no price: their goods add no money to the total, so the total is of priced lines only. */
+    unpriced: { lines: number; serves: number };
   };
 }
 
-/** Serves a drink poured in the window: a net below zero adds none. */
-export const servesOf = (s: DrinkSales): number => Math.max(0, s.sold) + s.given;
+/** Comped serves in the window: a net below zero (a comped line refunded after close) takes none off a good. */
+export const givenOf = (s: DrinkSales): number => Math.max(0, s.given);
+
+/** Serves a drink poured in the window: a net below zero, sold or given, adds none. */
+export const servesOf = (s: DrinkSales): number => Math.max(0, s.sold) + givenOf(s);
 
 const keyOf = (l: SpendLine): { key: string; kind: SpendRow["kind"] } =>
   l.componentId
@@ -109,7 +115,7 @@ export function spendByGood(drinks: SpendDrink[], sales: Map<string, DrinkSales>
     totalExact: 0,
     givenExact: 0,
     counted: { drinks: 0, serves: 0 },
-    leftOut: { unread: { drinks: 0, serves: 0, lines: 0 }, noRecipe: { drinks: 0, serves: 0 }, untrackedLines: 0 },
+    leftOut: { unread: { drinks: 0, serves: 0, lines: 0 }, noRecipe: { drinks: 0, serves: 0 }, untrackedLines: 0, unpriced: { lines: 0, serves: 0 } },
   };
   for (const d of drinks) {
     const s = sales.get(d.id);
@@ -130,6 +136,7 @@ export function spendByGood(drinks: SpendDrink[], sales: Map<string, DrinkSales>
     out.counted.drinks += 1;
     out.counted.serves += serves;
     const touched = new Set<string>();
+    let unpricedHere = 0;
     for (const l of d.lines) {
       if (l.status === "untracked") {
         out.leftOut.untrackedLines += 1;
@@ -138,6 +145,7 @@ export function spendByGood(drinks: SpendDrink[], sales: Map<string, DrinkSales>
       const { key: base, kind } = keyOf(l);
       const priced = l.status === "priced" && l.exact !== null && Number.isFinite(l.exact);
       const key = priced ? base : `${base}|unpriced`;
+      if (!priced) unpricedHere += 1;
       let row = rows.get(key);
       if (!row) {
         row = {
@@ -160,19 +168,24 @@ export function spendByGood(drinks: SpendDrink[], sales: Map<string, DrinkSales>
       if (!touched.has(key)) {
         touched.add(key);
         row.serves += serves;
-        row.givenServes += s.given;
-        mine = { cocktailId: d.id, name: d.name, serves, given: s.given, spendExact: priced ? 0 : null };
+        row.givenServes += givenOf(s);
+        mine = { cocktailId: d.id, name: d.name, serves, given: givenOf(s), spendExact: priced ? 0 : null };
         row.drinks.push(mine);
       }
       if (priced) {
         const spend = serves * (l.exact as number);
-        const given = s.given * (l.exact as number);
+        const given = givenOf(s) * (l.exact as number);
         row.spendExact = (row.spendExact as number) + spend;
         row.givenExact = (row.givenExact as number) + given;
         mine!.spendExact = (mine!.spendExact as number) + spend;
         out.totalExact += spend;
         out.givenExact += given;
       }
+    }
+    // An unknown cost is never 0 in the total: the drink's serves are named once, whatever its count of unpriced lines.
+    if (unpricedHere > 0) {
+      out.leftOut.unpriced.lines += unpricedHere;
+      out.leftOut.unpriced.serves += serves;
     }
   }
   const byName = (a: SpendRow, b: SpendRow) => a.name.localeCompare(b.name);

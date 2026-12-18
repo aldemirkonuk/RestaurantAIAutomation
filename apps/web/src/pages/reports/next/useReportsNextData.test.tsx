@@ -916,3 +916,42 @@ describe('useReportsNextData — the same weeks last year is its own read (r114 
     await waitFor(() => expect(paths()).toContain('/analytics/pos-revenue/r1?days=60'));
   });
 });
+
+describe('useReportsNextData — the till by hour shares the till’s read (r114 reports-gap g1)', () => {
+  const T = (d: number) => `/analytics/pos-revenue/r1?days=${d}`;
+
+  beforeEach(() => {
+    auth.rid = 'r1';
+    auth.role = 'owner';
+    forgetWarm();
+    api.get.mockReset();
+    api.get.mockImplementation(async (path: string) => {
+      if (path === READING) return { data: { insights: [] } };
+      const m = /^\/analytics\/pos-revenue\/r1\?days=(\d+)$/.exec(path);
+      if (m) return { data: { posConnected: true, days: Number(m[1]), dailySeries: [], hourGrid: [], tradingDays: [0, 0, 0, 0, 0, 0, 0] } };
+      throw new Error(`unexpected GET ${path}`);
+    });
+  });
+
+  it('[REVERT-FAILS] the till and the hours on one sheet cost one GET, and a window switch re-reads the hours', async () => {
+    const { result, rerender } = renderHook(({ d }) => useReportsNextData(d, () => {}, ['till', 'hours']), {
+      wrapper: wrapper(),
+      initialProps: { d: 30 },
+    });
+    await waitFor(() => expect(result.current.registers.hours?.loading).toBe(false));
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    expect(paths().filter((p) => p === T(30))).toHaveLength(1);
+    expect((result.current.registers.hours!.data as { days: number }).days).toBe(30);
+    rerender({ d: 7 });
+    await waitFor(() => expect((result.current.registers.hours!.data as { days: number } | undefined)?.days).toBe(7));
+    expect(paths().filter((p) => p === T(7))).toHaveLength(1);
+  });
+
+  it('[REVERT-FAILS] the till, the hours and the check sizes on one sheet still cost one GET (r115 g3)', async () => {
+    const { result } = renderHook(() => useReportsNextData(30, () => {}, ['till', 'hours', 'sizes']), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.registers.sizes?.loading).toBe(false));
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    expect((result.current.registers.sizes!.data as { days: number }).days).toBe(30);
+    expect(paths().filter((p) => p.includes('/pos-revenue/'))).toEqual([T(30)]);
+  });
+});
