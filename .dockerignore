@@ -1,0 +1,46 @@
+# SC-07: build context for apps/api-gateway/Dockerfile is the repository root.
+# The gateway image needs only the workspace manifests, the lockfile and
+# apps/api-gateway; everything else is kept out of the context so it can never
+# be baked into an image (and so the context stays small).
+.git
+.github
+.claude
+.codex
+.cursor
+.railway
+
+# Credentials and local config
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*service-account*.json
+*serviceaccount*.json
+*-credentials.json
+gcp-*.json
+id_rsa
+id_ed25519
+
+# Dependencies and build output are produced inside the image
+node_modules
+**/node_modules
+**/dist
+**/.turbo
+
+# Not part of the gateway image
+.planning
+datasets
+notebooks
+library
+supabase
+Supabase_SQL_Files
+backend
+docker
+apps/web
+apps/mobile
+packages
+services
+**/__pycache__
+**/*.pyc

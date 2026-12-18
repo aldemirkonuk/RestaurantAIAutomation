@@ -59,6 +59,9 @@ PINNED_DB = re.compile(
 )
 ADVISORY_ID = re.compile(r"^(CVE-\d{4}-\d{4,}|GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4})$")
 SEMVER_TAG = re.compile(r"^v\d+\.\d+\.\d+$")
+# SC-08: third-party actions are pinned to a full commit sha (a tag can be moved);
+# the release it names rides in a trailing `# vX.Y.Z` comment.
+COMMIT_SHA = re.compile(r"^[0-9a-f]{40}$")
 SHELL_OPERATORS = {"||", "&&", ";", "|", "&", ";;", "|&", "(", ")", "<", ">", ">>", "<<", "<<<"}
 # Flags that take no value. Anything else consumes the next token unless that
 # token itself begins with "-".
@@ -292,8 +295,8 @@ def failures_for(ci, ignore_lines, baseline_lines, baseline_sha, config_files_pr
         out.append("expected exactly one aquasecurity/setup-trivy step, found %d" % len(installs))
     else:
         tag = installs[0]["uses"].split("@", 1)[1]
-        if not SEMVER_TAG.match(tag):
-            out.append("setup-trivy is not pinned to a vX.Y.Z tag: @%s" % tag)
+        if not (SEMVER_TAG.match(tag) or COMMIT_SHA.match(tag)):
+            out.append("setup-trivy is not pinned to a vX.Y.Z tag or a full commit sha: @%s" % tag)
         if not SEMVER_TAG.match(installs[0]["with"].get("version", "")):
             out.append("trivy's version is not pinned to vX.Y.Z: %r" % installs[0]["with"].get("version"))
 

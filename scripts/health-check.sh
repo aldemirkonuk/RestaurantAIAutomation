@@ -23,7 +23,11 @@ fi
 
 # Test RabbitMQ
 echo -n "RabbitMQ: "
-RABBIT_RESULT=$(curl -s -u wineops:wineops_secret http://localhost:15672/api/healthchecks/node 2>/dev/null)
+if [ -z "${RABBITMQ_USER:-}" ] || [ -z "${RABBITMQ_PASS:-}" ]; then
+    echo "❌ RABBITMQ_USER and RABBITMQ_PASS must be set in the environment (no default credential is committed)"
+    exit 1
+fi
+RABBIT_RESULT=$(curl -s -u "$RABBITMQ_USER:$RABBITMQ_PASS" http://localhost:15672/api/healthchecks/node 2>/dev/null)
 if echo "$RABBIT_RESULT" | grep -q '"status":"ok"'; then
     echo "✅ Running"
 else
