@@ -23,6 +23,8 @@ vi.mock('../../../services/api/menus', async () => {
     getMenu: vi.fn(),
     reviewMenuItem: vi.fn(),
     listMenuVersions: vi.fn().mockResolvedValue({ current: null, lastUsed: null, versions: [] }),
+    // r115 menu-6 (#3240): a manager's rows wait for the till read, so it is answered here, not sent.
+    getTillPrices: vi.fn().mockResolvedValue({ menuId: null, currency: 'TRY', exponent: 2, since: '', checksRead: 0, said: null, reason: null, lines: [] }),
   };
 });
 vi.mock('../../../services/api/pricing', async () => {
