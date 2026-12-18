@@ -219,8 +219,8 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
           type="button"
           disabled={disabled || signingIn || !ready}
           onClick={openGoogleChooser}
-          tabIndex={frameOnly ? -1 : undefined}
-          aria-hidden={frameOnly ? true : undefined}
+          tabIndex={frameOnly && !(disabled || signingIn) ? -1 : undefined}
+          aria-hidden={frameOnly && !(disabled || signingIn) ? true : undefined}
           className="flex h-10 w-full items-center justify-center gap-3 rounded-lg border border-[#DADCE0] bg-white px-4 text-[15px] font-medium text-[#3C4043] shadow-none transition-colors group-hover:bg-[#F8F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 focus-visible:ring-offset-1 group-active:bg-[#F1F3F4] group-focus-within:ring-2 group-focus-within:ring-gray-300 group-focus-within:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {signingIn ? (
