@@ -522,6 +522,8 @@ function PersonRow({
 function PersonThreads({
   on,
   withKey,
+  search = '',
+  onClearSearch,
   onBack,
   onOpenThread,
   onWriteTo,
@@ -533,6 +535,9 @@ function PersonThreads({
 }: {
   on: WaitingOn;
   withKey: string;
+  /** The search term in the address (r115 mail-r115-4): threads that hold its words lead the list. */
+  search?: string;
+  onClearSearch?: () => void;
   onBack: () => void;
   onOpenThread: (key: string) => void;
   /** Present only for an owner or a manager; a vendor person page then offers "Write to". */
@@ -547,13 +552,29 @@ function PersonThreads({
   showFiles?: boolean;
   onShowFiles?: (on: boolean) => void;
 }) {
-  const q = useMailThreads(withKey);
+  const q = useMailThreads(withKey, search);
   // Asked with the threads, not after them, so "Who they are" is usually there with the h2.
   useMailPerson(withKey);
   const lookAhead = useMailLookAhead();
   const pages = q.data?.pages ?? [];
   const person = pages[0]?.person ?? null;
-  const threads = pages.flatMap((p) => p.threads);
+  const loaded = pages.flatMap((p) => p.threads);
+  // With words: the page names every thread that holds them (null = that read failed, which is not
+  // "none"). Those lead the list, and the list reads on until each of them is in.
+  const hits = search ? pages[0]?.hits : undefined;
+  const hitSet = Array.isArray(hits) ? new Set(hits) : null;
+  const [onlyHits, setOnlyHits] = useState(false);
+  const heldKeys = new Set(loaded.map((t) => t.key));
+  const missingHit = hitSet !== null && [...hitSet].some((k) => !heldKeys.has(k));
+  const readingOn = missingHit && q.hasNextPage;
+  useEffect(() => {
+    if (readingOn && !q.isFetchingNextPage && !q.isFetchNextPageError) void q.fetchNextPage();
+  }, [readingOn, q.isFetchingNextPage, q.isFetchNextPageError, loaded.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const threads = hitSet
+    ? onlyHits
+      ? loaded.filter((t) => hitSet.has(t.key))
+      : [...loaded.filter((t) => hitSet.has(t.key)), ...loaded.filter((t) => !hitSet.has(t.key))]
+    : loaded;
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const again = useReadAgain(q, headingRef, withKey);
   const arrive = useArriveFocus();
@@ -612,6 +633,36 @@ function PersonThreads({
             <PersonFiles withKey={withKey} name={person.name} onOpenThread={onOpenThread} />
           ) : (
           <>
+          {search !== '' && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="threads-search-line" style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+              <span>Words: “{search}”</span>
+              {hits === null ? (
+                <span role="alert" data-testid="threads-hits-unread">
+                  Which threads hold the words could not be read.{' '}
+                  <RetryRead testId="threads-hits-read-again" busy={q.isFetching} onRetry={() => void q.refetch()} />
+                </span>
+              ) : hitSet ? (
+                <Chip on={onlyHits} onClick={() => setOnlyHits((v) => !v)}>
+                  Only threads with the words
+                </Chip>
+              ) : null}
+              {onClearSearch && (
+                <button type="button" data-testid="threads-search-clear" onClick={onClearSearch} className="mail-act" style={LINK_BUTTON}>
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
+          {hitSet && hitSet.size === 0 && (
+            <p role="status" data-testid="threads-no-hits" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+              No thread with this person holds those words.
+            </p>
+          )}
+          {readingOn && !q.isFetchNextPageError && (
+            <p role="status" data-testid="threads-hits-reading" style={{ margin: 0, ...QUIET }}>
+              Reading on for the threads that hold the words…
+            </p>
+          )}
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
             {threads.map((t) => (
               <li key={t.key} style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}>
@@ -648,6 +699,7 @@ function PersonThreads({
                   <span data-testid="mail-thread-count" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
                     {threadCountWords(t) && <>{threadCountWords(t)} · </>}
                     {t.notesOnly ? NOTES_ONLY_WORDS : lastWriterWords(t.lastDirection, person.name, t.messageCount, mailKindOf(person))}
+                    {hitSet?.has(t.key) && <span data-testid="thread-row-hit"> · Holds the words</span>}
                     {t.backFromNotNow ? (
                       <span data-testid="thread-back-from-not-now"> · {BACK_FROM_NOT_NOW}</span>
                     ) : t.notNowUntil ? (
@@ -1077,8 +1129,10 @@ export function MailTab({
   const [kind, setKind] = useState<MailKindFilter>('all');
   const readAll = useReadAllGrants(canReply);
   // r28 mail gap 16: what is typed, and the term sent 300 ms after typing stops.
-  const [typed, setTyped] = useState('');
-  const [search, setSearch] = useState('');
+  // r115 mail-r115-4: the applied term is held in the address (`?q=`, replaced as it changes), so the
+  // person page and an open thread can mark its words, and Back keeps it.
+  const search = mailSearchTerm(params.get('q') ?? '');
+  const [typed, setTyped] = useState(search);
   // r104 mail-4: "Who is writing" sits under the people. A search that matches
   // nobody collapses a 50-row list and the strip below it jumps up (CLS 0.012-
   // 0.021 at 1440). So while a search is applied the people region keeps the
@@ -1091,16 +1145,6 @@ export function MailTab({
     if (search || !peopleRef.current) return;
     setPeopleHeld(peopleRef.current.offsetHeight);
   });
-  useEffect(() => {
-    const term = mailSearchTerm(typed);
-    if (term === search) return;
-    const t = setTimeout(() => setSearch(term), 300);
-    return () => clearTimeout(t);
-  }, [typed, search]);
-  const clearSearch = () => {
-    setTyped('');
-    setSearch('');
-  };
   const [sheet, setSheet] = useState(false);
   // r107 mail-gap g6: "Who is writing" reads its own two lists when it mounts. It mounts once the
   // people list has answered, in an idle moment (a 200 ms timer where there is no idle callback),
@@ -1188,6 +1232,17 @@ export function MailTab({
   const go = (set: Record<string, string | null>, how: 'push' | 'replace' = 'push') => {
     const next = addressWith(set);
     setParams(next, how === 'push' ? { state: { mailFrom: sameAddress(addressWith({})) } } : { replace: true });
+  };
+  const setSearch = (term: string) => go({ q: term === '' ? null : term }, 'replace');
+  useEffect(() => {
+    const term = mailSearchTerm(typed);
+    if (term === search) return;
+    const t = setTimeout(() => setSearch(term), 300);
+    return () => clearTimeout(t);
+  }, [typed, search]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clearSearch = () => {
+    setTyped('');
+    setSearch('');
   };
   useEffect(() => {
     if (!orderParam) return;
@@ -1402,6 +1457,8 @@ export function MailTab({
         <PersonThreads
           on={on}
           withKey={withKey}
+          search={search}
+          onClearSearch={clearSearch}
           onBack={() => back({ with: null, files: null })}
           arrivedKey={arrivedKey}
           onOpenThread={(key) => {
