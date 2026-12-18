@@ -38,6 +38,8 @@ import { gapAtLastWholeDay, gapWords, runningOf } from './rp-running';
 import { halfWords, readStretch, stretchWords } from './rp-stretch';
 import { TRAIL_DAYS, startsLate, trailingAverage, trendTip } from './rp-till-trend';
 import { bucketPrior, bucketTill, grainOf } from './rp-grain';
+import { filterSlots, filteredFigures, weekdaysSaid } from './rp-weekdays';
+import { oddDays, oddTip } from './rp-odd';
 
 /* ───────────────────────────────────────────────────── 1. the reading ──── */
 
@@ -724,6 +726,16 @@ const till = analysis<TillWindow>({
     const grain = grainOf(ctx.grain, ctx.days);
     const priorWords = yearly ? `the same ${w.days} days last year` : `the prior ${w.days} days`;
     const grained = grain !== 'day' && span.length > 0 ? bucketTill(span, w.dailySeries, grain) : null;
+    // "Only these weekdays" (r115 g1): by day, 30 days or more. Slot k of the drawing is shown[keep[k]].
+    const picked = grain === 'day' && ctx.days >= 30 && ctx.weekdays?.length ? ctx.weekdays : null;
+    const keep = picked ? filterSlots(shown, picked) : null;
+    const slots = keep ? keep.map((i) => shown[i]) : shown;
+    // The window before is a window-length back (30 % 7 = 2), so its slot i is another weekday: only the
+    // 364-day year lays a weekday on its own, so only it is drawn while filtering.
+    const priorHeld = picked != null && prior != null && !yearly;
+    const slotPrior = prior && !priorHeld ? (keep ? keep.map((i) => prior[i]) : prior) : null;
+    if (picked && keep)
+      notes.push(...weekdaysSaid(picked, filteredFigures(w.dailySeries, shown, keep, picked), (v) => money(v, 'table'), priorHeld));
     const grainedCats = (b: NonNullable<typeof grained>): CatSeries => {
       const priorB =
         ctx.compare && w.prior ? bucketPrior(b, span, daysBetween(w.prior.from, w.prior.to), w.prior.dailySeries) : null;
@@ -758,28 +770,46 @@ const till = analysis<TillWindow>({
       let built: { v: T } | null = null;
       return () => (built ??= { v: build() }).v;
     };
-    const getCats = once((): CatSeries => (grained ? grainedCats(grained) : {
-        data: shown.map((date, i) => ({
-          label: shortDay(date),
-          value: byDate.get(date) ?? null,
-          ...(prior ? { prior: prior[i] } : {}),
-          full: byDate.has(date) ? shortDay(date) : `${shortDay(date)} · no check`,
-          noCheck: !byDate.has(date),
-        })),
-        ...(prior ? { priorLabel: priorWords } : {}),
+    const getCats = once((): CatSeries => {
+      if (grained) return grainedCats(grained);
+      // Days out of the ordinary (r115 g2): each judged against its own weekday in this window, by day only.
+      // Judged over every shown day, so a weekday filter (r115 g1) keeps each picked day's own ring: slot i is shown[keep[i]].
+      const odd = oddDays(w.dailySeries, shown, w.to || null);
+      return {
+        data: slots.map((date, i) => {
+          const o = odd[keep ? keep[i] : i];
+          const v = byDate.get(date) ?? null;
+          return {
+            label: shortDay(date),
+            value: v,
+            ...(slotPrior ? { prior: slotPrior[i] } : {}),
+            full: byDate.has(date) ? shortDay(date) : `${shortDay(date)} · no check`,
+            noCheck: !byDate.has(date),
+            ...(o && v != null
+              ? {
+                  odd: o,
+                  note: oddTip(`${WEEKDAY_SHORT[weekdayIndex(date)]} ${shortDay(date)}`, date, money(v, 'compact'), o, (x) => money(x, 'compact')),
+                }
+              : {}),
+          };
+        }),
+        ...(slotPrior ? { priorLabel: priorWords } : {}),
         xLabel: 'day',
         yLabel: 'taken',
         unit: 'taken',
         format: (v, d) => money(v, 'compact', d),
         measureLabel: 'Taken',
-        measures: tillMeasures(w, shown, money, read, ctx.days),
-        // Read a stretch (r108 g3): the shown window's own days, as the gateway keyed them.
+        // Filtering hides the 7-day trail (no `read`): its points average every weekday.
+        measures: tillMeasures(w, slots, money, picked ? undefined : read, ctx.days),
+        // Read a stretch (r108 g3): the drawn days, as the gateway keyed them; filtered, the picked ones only.
         stretch: (a, b) => {
-          const r = readStretch(w, shown, a, b, prior && w.prior ? daysBetween(w.prior.from, w.prior.to) : null);
+          const priorDays = slotPrior && w.prior ? daysBetween(w.prior.from, w.prior.to) : null;
+          const r = readStretch(w, slots, a, b, priorDays && keep ? keep.map((i) => priorDays[i]) : priorDays);
           return r ? stretchWords(r, money) : undefined;
         },
-        stretchFrom: (a) => halfWords(shown[a] ?? ''),
-      }));
+        stretchFrom: (a) => halfWords(slots[a] ?? ''),
+      };
+    });
     const getMatrix = once((): MatrixSeries => {
       const cols = weekColumns(w.from, w.to);
       const cells: Cell[] = [];
@@ -808,7 +838,7 @@ const till = analysis<TillWindow>({
           { key: 'taken', label: 'Taken', numeric: true, bar: true as const },
           ...(counted ? [{ key: 'checks', label: 'Checks', numeric: true, bar: true as const }] : []),
         ],
-        rows: w.dailySeries.map((d) => ({
+        rows: (picked ? w.dailySeries.filter((d) => picked.includes(weekdayIndex(d.date))) : w.dailySeries).map((d) => ({
           key: d.date,
           cells: [
             shortDay(d.date),
@@ -820,21 +850,23 @@ const till = analysis<TillWindow>({
         })),
         // Every day that rang up a check: `more` says the rest are absent, not that rows were cut.
         whole: true,
-        more:
-          w.dailySeries.length < w.days
+        more: picked
+          ? undefined
+          : w.dailySeries.length < w.days
             ? `${w.dailySeries.length} of the ${w.days} days in the window rang up a check; the rest are absent rather than zero.`
             : undefined,
       }));
     // "Running total" (r114 g3): by day whatever the grain, and only measures that sum. The prior is
     // laid slot for slot; across uneven coverage its takings would not cover the same checks, so that
     // line is left out and said, as is a prior the till only partly covers (`priorBeganAt`).
+    const notDrawn = yearly ? 'The same weeks last year are not drawn' : 'The window before is not drawn';
     const getRunning = once((): NonNullable<AnalysisView['running']> => {
       const nowDays = new Map(w.dailySeries.map((d) => [d.date, d]));
       const priorDays = new Map((w.prior?.dailySeries ?? []).map((d) => [d.date, d]));
       const priorSpan = ctx.compare && w.prior ? daysBetween(w.prior.from, w.prior.to) : null;
       const began =
         ctx.compare && w.priorBeganAt
-          ? `The window before is not drawn: the till's first check is on ${shortDay(w.priorBeganAt)}, inside it.`
+          ? `${notDrawn}: the till's first check is on ${shortDay(w.priorBeganAt)}, inside it.`
           : null;
       const last = shown.length - 1;
       type Day = { revenue: number | null; checks?: number | null } | undefined;
@@ -845,10 +877,12 @@ const till = analysis<TillWindow>({
         format: CatSeries['format'],
         of: (d: Day) => number | null | undefined,
         priorWhy: string | null,
+        stopAtUnknown = false,
       ) => {
         // Only the line drawn is built: offering the drawing reads the keys alone (Cutting.tsx `offered`).
         const built = once(() => {
-          const r = runningOf(shown, (date) => of(nowDays.get(date)), priorWhy ? null : priorSpan, (date) => of(priorDays.get(date)));
+          const r = runningOf(shown, (date) => of(nowDays.get(date)), priorWhy ? null : priorSpan, (date) => of(priorDays.get(date)), stopAtUnknown);
+          const dark = r.now.findIndex((v) => v === null);
           const gap = gapAtLastWholeDay(r);
           const series: CatSeries = {
             data: shown.map((date, i) => ({
@@ -859,13 +893,20 @@ const till = analysis<TillWindow>({
               // Today is still trading: its point rides the dashed part segment, never the solid line.
               ...(i === last && last > 0 ? { part: true } : {}),
             })),
-            ...(r.prior ? { priorLabel: `the prior ${w.days} days, summed the same way` } : {}),
+            ...(r.prior ? { priorLabel: `${yearly ? `the same ${w.days} days last year` : `the prior ${w.days} days`}, summed the same way` } : {}),
             xLabel: 'day',
             yLabel: unit,
             unit,
             format,
           };
-          return { series, said: [...(priorWhy ? [priorWhy] : []), ...(gap ? [gapWords(gap, format)] : [])] };
+          return {
+            series,
+            said: [
+              ...(priorWhy ? [priorWhy] : []),
+              ...(dark >= 0 ? [`The line stops at ${shortDay(shown[dark])}: that day's checks carried no total, so the sum is not known from there on.`] : []),
+              ...(gap ? [gapWords(gap, format, yearly ? 'the same weeks last year' : undefined)] : []),
+            ],
+          };
         });
         return {
           key,
@@ -882,35 +923,40 @@ const till = analysis<TillWindow>({
       const takingsWhy =
         began ??
         (priorSpan && uneven
-          ? `The window before is not drawn: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(w.prior?.unpriced ?? 0, 'check', 'checks')} in the prior carried no total, so the two lines would not cover the same checks.`
+          ? `${notDrawn}: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(w.prior?.unpriced ?? 0, 'check', 'checks')} in ${yearly ? 'last year’s' : 'the prior'} carried no total, so the two lines would not cover the same checks.`
           : priorSpan && w.prior?.revenue == null
-            ? 'The window before is not drawn: none of its days could be stated.'
+            ? `${notDrawn}: none of its days could be stated.`
             : null);
       const checksWhy =
         began ??
         (priorSpan && [...priorDays.values()].some((d) => d.checks == null)
-          ? 'The window before is not drawn: its days carry no check count.'
+          ? `${notDrawn}: its days carry no check count.`
           : null);
       const lines: NonNullable<AnalysisView['running']> = [];
       if (w.revenue != null)
-        lines.push(line('takings', 'Takings', 'taken so far', (v, d) => money(v, 'compact', d), (d) => d?.revenue, takingsWhy));
+        lines.push(line('takings', 'Takings', 'taken so far', (v, d) => money(v, 'compact', d), (d) => d?.revenue, takingsWhy, true));
       if (counted && w.dailySeries.length > 0)
         lines.push(line('checks', 'Checks', 'checks so far', (v) => figure(v), (d) => d?.checks, checksWhy));
       return lines;
     });
     // "What moved it" (r114 g2): the same whole days and the same refusals as "Against the prior window".
-    const bridge = ctx.compare && compareOffered(ctx.days) ? bridgeOf(w, unpriced, (v, d) => money(v, 'compact', d)) : undefined;
+    const bridge = ctx.compare && compareOffered(ctx.days) ? bridgeOf(w, unpriced, (v, d) => money(v, 'compact', d), yearly) : undefined;
     return {
       get cats() {
         return getCats();
       },
+      // Filtered (r115 g1): the heat map keeps only the picked weekdays' rows; the running total and the
+      // bridge sum every weekday, so they are not offered.
       get matrix() {
-        return getMatrix();
+        const m = getMatrix();
+        if (!picked) return m;
+        const rows = picked.map((i) => WEEKDAY_SHORT[i] as string);
+        return { ...m, rows, cells: m.cells.filter((c) => rows.includes(c.row)) };
       },
       get running() {
-        return getRunning();
+        return picked ? undefined : getRunning();
       },
-      ...(bridge ? { bridge } : {}),
+      ...(bridge && !picked ? { bridge } : {}),
       get table() {
         return getTable();
       },

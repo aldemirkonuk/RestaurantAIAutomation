@@ -2,11 +2,11 @@
 
 - **Status:** Proposed (2026-11-07). Two kinds of content sit in this record, and they are kept apart:
   - **The founder's picks** of 2026-10-12 on F-620 / F-1537 (F1, F2, F3, §Founder picks). They are his, quoted as the ledger records them, and are not reopened here.
-  - **The session's calls** (C1 to C7, §Decision), made under the founder's /goal of 2026-11-07, which the lane brief quotes as: *"Do not ask me any questions I approve you decide them all ... Change UI if needed, do not ask me (bypass rules of one create one retire or any of the ADR's reference them but do not have to stick with them)"*. They were not put to him. How far a standing delegation reaches is OD-242 (OPEN-DECISIONS.md:329 on main), still open; a lock of these calls is his.
+  - **The session's calls** (C1 to C7, §Decision), made under the founder's /goal of 2026-11-07, which the lane brief quotes as: *"Do not ask me any questions I approve you decide them all ... Change UI if needed, do not ask me (bypass rules of one create one retire or any of the ADR's reference them but do not have to stick with them)"*. They were not put to him. How far a standing delegation reaches is OD-242 (OPEN-DECISIONS.md:346 on main), still open; a lock of these calls is his.
 - **Date:** 2026-11-07
 - **Decider:** Aldemir (founder) for F1 to F3. The session (cost-math lane 3.4) for C1 to C7, under the delegation above. Decisions are locked by the founder, never by an agent.
 - **Keywords:** tax basis, KDV, VAT, prices include tax, reclaim input tax, indirim KDV, gross cost, net cost, cost_tax_basis, tax rate bands, margin before KDV, target re-confirm, switch date, F-620, F-1537, G10, F11, Decision 12
-- **Links:** [ADR 0016](0016-ledgers-must-express-unknown.md) (a rate carries its dated source; "unknown" is a value); [ADR 0020](0020-no-fabricated-answers.md); [ADR 0193](0193-a-house-price-follows-its-menu-and-its-manager-and-advice-aims-at-its-own-margin.md) (the margin formula, kept); [ADR 0287](0287-a-passed-days-panel-shows-its-net-takings-the-cell-stays-covers.md) AW17 and Decision 7 "Adapter subtotal" (not edited; bracket owed); ADR 0295 (draft on open PR #615; not edited); [ADR 0298](0298-cost-of-goods-is-what-sold-and-concentration-reads-the-till.md) (cost of goods); ADR 0115 F11 (on open PR #589); OD-243 (OPEN-DECISIONS.md:330 on main); the cost-math proposal `p4-scratch/sw-walk/cost-math/proposal.md` §2f, §3 lane 3.4 (line 152), §4 F4 and §6 (outside the repo); the receipt plan `p4-scratch/sw-menu-receipts/proposal-receipt.md` Decision 12 (outside the repo)
+- **Links:** [ADR 0016](0016-ledgers-must-express-unknown.md) (a rate carries its dated source; "unknown" is a value); [ADR 0020](0020-no-fabricated-answers.md); [ADR 0193](0193-a-house-price-follows-its-menu-and-its-manager-and-advice-aims-at-its-own-margin.md) (the margin formula, kept); [ADR 0287](0287-a-passed-days-panel-shows-its-net-takings-the-cell-stays-covers.md) AW17 and Decision 7 "Adapter subtotal" (not edited; bracket owed); ADR 0295 (draft on open PR #615; not edited); [ADR 0298](0298-cost-of-goods-is-what-sold-and-concentration-reads-the-till.md) (cost of goods); ADR 0115 F11 (on open PR #589); OD-243 (OPEN-DECISIONS.md:347 on main); the cost-math proposal `p4-scratch/sw-walk/cost-math/proposal.md` §2f, §3 lane 3.4 (line 152), §4 F4 and §6 (outside the repo); the receipt plan `p4-scratch/sw-menu-receipts/proposal-receipt.md` Decision 12 (outside the repo)
 
 ## Context
 
@@ -68,7 +68,7 @@ The fork the founder left to the build is F4 of the cost-math plan: what a lot's
 
 **Kill attempt on C4 and C6.** "A house that sets its basis loses its margin advice until it re-confirms its target and its lots are stamped." It does. A margin inflated by the rate (60 % shown as 66.7 %) is worse than a dash with its reason, and the gap closes with one answer and the next delivery. The attempt that did change the plan was against the plan's own F4: its "unset Turkish house gets no margin" failed against F1 and became C6. **C2 to C5 survived.**
 
-**Retire-to-write.** This record names no document to retire. Whether a new ADR must is OD-243 (OPEN-DECISIONS.md:330 on main), open; the founder's /goal of 2026-11-07 waives the rule for this work, in the words quoted under Status.
+**Retire-to-write.** This record names no document to retire. Whether a new ADR must is OD-243 (OPEN-DECISIONS.md:347 on main), open; the founder's /goal of 2026-11-07 waives the rule for this work, in the words quoted under Status.
 
 ## Consequences
 

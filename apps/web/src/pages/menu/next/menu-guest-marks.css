@@ -1,0 +1,28 @@
+/* The guest's filter by printed marks (r114 menu-g4). The guest page's own palette (guest.css,
+   menu-guest-bar.css): slate ground and ink. 44 px chips. No transition or animation in either
+   mode: the guest page has no motion of its own. The chips are not printed; the sentence is, so
+   a filtered page on paper still says what it shows. */
+.mdv-gmarks { margin: 0 0 8px; }
+.mdv-gmarks__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.mdv-gmarks__chip,
+.mdv-gmarks__reset {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #475569;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mdv-gmarks__chip[aria-pressed='true'] { background: #0f172a; border-color: #0f172a; color: #f8fafc; }
+.mdv-gmarks__reset { border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.mdv-gmarks__said { margin: 8px 0 0; color: #475569; font-size: 14px; }
+.mdv-gmarks__said:empty { display: none; }
+@media print {
+  .mdv-gmarks__chips { display: none; }
+}

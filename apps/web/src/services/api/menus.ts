@@ -6,6 +6,7 @@
  */
 
 import { apiClient, getActiveRestaurantId } from './client'
+import type { GuestMenu } from '../../pages/menu/next/MenuGuestView'
 
 export interface WineExtractItem {
   name: string
@@ -26,6 +27,17 @@ export interface PrintedSize {
   price: number
 }
 
+/**
+ * One option or add-on a menu line prints (r112 menu-g2, kept by the gateway;
+ * shown from r113). `delta_minor` is integer minor units of the house money,
+ * null when no price is printed or it was in another money. Never a house price.
+ */
+export interface PrintedOption {
+  label: string
+  delta_minor: number | null
+  price_kind: 'add' | 'replace' | null
+}
+
 export interface MenuImportReviewItem {
   menuItemId: string
   submissionId: string | null
@@ -41,6 +53,8 @@ export interface MenuImportReviewItem {
   bottlePrice: number | null
   /** Every size the line prints, as printed (r109 menu-g3); shown, never carried. */
   printedSizes?: PrintedSize[] | null
+  /** r113 menu-g2b: the options the line prints, as kept; shown, never carried. Absent from an older gateway. */
+  printedOptions?: PrintedOption[] | null
   rawText: string | null
   /** r110 menu-g4: the line's page in the kept file; absent or null when not known. */
   printedPage?: number | null
@@ -579,6 +593,8 @@ export interface MenuLine {
   printed_marks?: string[] | null
   /** Every size the line prints, as printed (r109 menu-g3); never a house price. Absent from an older gateway. */
   printed_sizes?: PrintedSize[] | null
+  /** r113 menu-g2b: the options the line prints, as kept; never a house price. Absent from an older gateway. */
+  printed_options?: PrintedOption[] | null
   /** r112 menu-g1: when the line's "sold out today" mark ends; null or past means not sold out. Absent from an older gateway. */
   sold_out_until?: string | null
   created_at: string
@@ -595,6 +611,10 @@ export interface ActiveMenu {
   name: string | null
   status: string | null
   items: MenuLine[]
+  /** r113 menu-r113-g7: when this menu replaced an older one (the changes cue); null when it replaced none. */
+  changedSince?: string | null
+  /** True when the gateway could not tell: the cue says so in words. */
+  changedSinceUnread?: boolean
 }
 
 /**
@@ -670,6 +690,34 @@ export interface TillCoverage {
 
 export async function getTillCoverage(restaurantId: string): Promise<TillCoverage> {
   const response = await apiClient.get<TillCoverage>(`/menu-versions/${restaurantId}/till-coverage`)
+  return response.data
+}
+
+/** r113 menu-g2: a ticked line the server copied as it is, and why. */
+export interface TillDraftSkip {
+  menuItemId: string
+  name: string | null
+  why: string
+}
+
+/** r113 menu-g2: what `POST /menu-versions/:restaurantId/till-prices/draft` answers. */
+export interface TillPriceDraft {
+  /** The NEW draft; the current menu is not touched. */
+  menuId: string
+  name: string
+  lines: number
+  copiedAt: string
+  timezone: string | null
+  changed: Array<{ menuItemId: string; name: string; field: 'bottle_price' | 'by_glass_price'; from: number; to: number }>
+  skipped: TillDraftSkip[]
+}
+
+/**
+ * r113 menu-g2: the ticked lines' till prices into a new draft. Only ids are
+ * sent: the server reads the till's prices again and never takes one from here.
+ */
+export async function tillPricesIntoDraft(restaurantId: string, body: { menuId: string; lineIds: string[]; deviceZone?: string }): Promise<TillPriceDraft> {
+  const response = await apiClient.post<TillPriceDraft>(`/menu-versions/${restaurantId}/till-prices/draft`, body)
   return response.data
 }
 
@@ -1009,6 +1057,16 @@ export interface MenuPlan {
     /** False when the house deleted or set inactive its row; null with no row. Optional for an older gateway. */
     active?: boolean | null
   }>
+}
+
+/**
+ * r115 menu-g2: a kept menu as a guest would see it once it is made current
+ * (state always 'ready', the house's held locks applied). Any member of the
+ * house. 404 for a menu that is not this house's. Nothing is written.
+ */
+export async function getMenuGuestPreview(menuId: string): Promise<GuestMenu> {
+  const response = await apiClient.get<GuestMenu>(`/menu-versions/${menuId}/guest-preview`)
+  return response.data
 }
 
 /** What choosing this menu would do. Nothing is written. A failed read throws. */
