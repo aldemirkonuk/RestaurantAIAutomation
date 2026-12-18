@@ -27,6 +27,10 @@ export interface GoogleSignInHandle {
   open: () => boolean
 }
 
+/** Google draws its button 40px tall and never wider than 400px. */
+const GSI_HEIGHT = 40
+const GSI_MAX_WIDTH = 400
+
 /** Official multicolor Google "G". */
 function GoogleGlyph({ className }: { className?: string }) {
   return (
@@ -53,6 +57,10 @@ function GoogleGlyph({ className }: { className?: string }) {
 
 /**
  * Google sign-in — Anthropic-style button + optional One Tap for saved accounts.
+ * Google's own button lies invisible on top of ours, so a pointer click lands
+ * on Google's button itself; ours is the picture underneath. In Chrome, Google
+ * deletes its in-page button once its frame loads, so from then on the frame is
+ * also the one keyboard stop and ours leaves the tab order.
  * The white Google popup (accounts.google.com) is hosted by Google; we cannot
  * restyle it. One Tap shows saved accounts on the Mudavym page when available.
  */
@@ -71,6 +79,34 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
   const [signingIn, setSigningIn] = useState(false)
 
   const clientId = getGoogleClientId()
+  const [boxWidth, setBoxWidth] = useState(0)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const gsiWidth = Math.min(boxWidth || 360, GSI_MAX_WIDTH)
+
+  useEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const measure = () => setBoxWidth(box.offsetWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [unavailable])
+
+  // True once Google's frame is all there is to press: our button cannot pass
+  // a key press or a click on to it.
+  const [frameOnly, setFrameOnly] = useState(false)
+  useEffect(() => {
+    const host = gsiHostRef.current
+    if (!host || typeof MutationObserver === 'undefined') return
+    const look = () =>
+      setFrameOnly(!!host.querySelector('iframe') && !host.querySelector('[role="button"], button'))
+    look()
+    const observer = new MutationObserver(look)
+    observer.observe(host, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [unavailable])
 
   const handlersRef = useRef({ onSuccess, onError, loginWithGoogle, registerAccountWithGoogle, mode })
   useEffect(() => {
@@ -122,14 +158,6 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
           itp_support: true,
           use_fedcm_for_prompt: true,
         })
-        window.google.accounts.id.renderButton(gsiHostRef.current, {
-          type: 'standard',
-          theme: 'outline',
-          size: 'large',
-          text: 'signin_with',
-          shape: 'rectangular',
-          width: 360,
-        })
         setReady(true)
         if (enableOneTap) showOneTap()
       })
@@ -140,6 +168,22 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
       window.google?.accounts?.id?.cancel()
     }
   }, [clientId, handleCredential, enableOneTap, showOneTap])
+
+  // Google draws at a fixed width, and Login mounts this inside a zero-width
+  // box before showing it, so draw again whenever the measured width changes.
+  useEffect(() => {
+    const host = gsiHostRef.current
+    if (!ready || !host) return
+    host.replaceChildren()
+    window.google?.accounts?.id?.renderButton(host, {
+      type: 'standard',
+      theme: 'outline',
+      size: 'large',
+      text: 'signin_with',
+      shape: 'rectangular',
+      width: gsiWidth,
+    })
+  }, [ready, gsiWidth])
 
   const openGoogleChooser = useCallback(() => {
     const gsiButton = gsiHostRef.current?.querySelector<HTMLElement>(
@@ -169,31 +213,43 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
 
   return (
     <div>
-      <div
-        ref={gsiHostRef}
-        aria-hidden
-        className="pointer-events-none absolute h-0 w-0 overflow-hidden opacity-0"
-      />
-
-      <button
-        id="google-signin-btn"
-        type="button"
-        disabled={disabled || signingIn || !ready}
-        onClick={openGoogleChooser}
-        className="flex h-11 w-full items-center justify-center gap-3 rounded-lg border border-[#DADCE0] bg-white px-4 text-[15px] font-medium text-[#3C4043] shadow-none transition-colors hover:bg-[#F8F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 focus-visible:ring-offset-1 active:bg-[#F1F3F4] disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {signingIn ? (
-          <>
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-400 border-t-transparent" />
-            Signing in…
-          </>
-        ) : (
-          <>
-            <GoogleGlyph className="h-5 w-5 shrink-0" />
-            {mode === 'register' ? 'Continue with Google' : 'Sign in with Google'}
-          </>
-        )}
-      </button>
+      <div ref={boxRef} className="group relative mx-auto w-full max-w-[400px]">
+        <button
+          id="google-signin-btn"
+          type="button"
+          disabled={disabled || signingIn || !ready}
+          onClick={openGoogleChooser}
+          tabIndex={frameOnly && !(disabled || signingIn) ? -1 : undefined}
+          aria-hidden={frameOnly && !(disabled || signingIn) ? true : undefined}
+          className="flex h-10 w-full items-center justify-center gap-3 rounded-lg border border-[#DADCE0] bg-white px-4 text-[15px] font-medium text-[#3C4043] shadow-none transition-colors group-hover:bg-[#F8F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 focus-visible:ring-offset-1 group-active:bg-[#F1F3F4] group-focus-within:ring-2 group-focus-within:ring-gray-300 group-focus-within:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {signingIn ? (
+            <>
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-400 border-t-transparent" />
+              Signing in…
+            </>
+          ) : (
+            <>
+              <GoogleGlyph className="h-5 w-5 shrink-0" />
+              {mode === 'register' ? 'Continue with Google' : 'Sign in with Google'}
+            </>
+          )}
+        </button>
+        <div
+          ref={gsiHostRef}
+          aria-hidden={frameOnly ? undefined : true}
+          // Without this a disabled overlay could still be reached by Tab.
+          {...(disabled || signingIn ? { inert: '' } : {})}
+          data-testid="google-overlay"
+          className={`absolute left-0 top-0 overflow-hidden opacity-[0.001] ${
+            disabled || signingIn || !ready ? 'pointer-events-none' : ''
+          }`}
+          style={{
+            width: gsiWidth,
+            height: GSI_HEIGHT,
+          }}
+        />
+      </div>
 
       {!ready && !signingIn && (
         <p className="mt-2 text-center text-xs text-gray-400">Loading Google sign-in…</p>
