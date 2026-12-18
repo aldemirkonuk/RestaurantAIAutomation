@@ -2,9 +2,9 @@
 
 - **Status:** Proposed (2026-10-31)
 - **Date:** 2026-10-31
-- **Decider:** the executor's call under the founder's 2026-10-31T16:57:09Z delegation (OD-242 (OPEN-DECISIONS.md:329 on main)), not his pick; how far that delegation reaches is OD-242, open, and a lock is his. It answers OD-236, which stays open in the register with this answer marked.
+- **Decider:** the executor's call under the founder's 2026-10-31T16:57:09Z delegation (OD-242 (OPEN-DECISIONS.md:346 on main)), not his pick; how far that delegation reaches is OD-242, open, and a lock is his. It answers OD-236, which stays open in the register with this answer marked.
 - **Keywords:** floor alerts, absence chain, cover, manager step, Food-up, nudge, quiet hours
-- **Links:** ADR 0345; ADR 0350; ADR 0218 (Locked); ADR 0296; ADR 0020; OD-236, OD-238, OD-193, OD-242, OD-243 (OPEN-DECISIONS.md:330 on main).
+- **Links:** ADR 0345; ADR 0350; ADR 0218 (Locked); ADR 0296; ADR 0020; OD-236, OD-238, OD-193, OD-242, OD-243 (OPEN-DECISIONS.md:347 on main).
 
 ## Context
 
@@ -99,7 +99,7 @@ Absence is known when the alert is sent, so waiting adds nothing; an On break af
 
 ## Consequences
 
-**Retire-to-write (CLAUDE.md §4).** This file is the one decision record §5 requires. It retires no document, as ADRs 0249, 0265, 0273, 0287 and 0314 did. Whether retire-to-write binds a new ADR is OD-243 (OPEN-DECISIONS.md:330 on main), open.
+**Retire-to-write (CLAUDE.md §4).** This file is the one decision record §5 requires. It retires no document, as ADRs 0249, 0265, 0273, 0287 and 0314 did. Whether retire-to-write binds a new ADR is OD-243 (OPEN-DECISIONS.md:347 on main), open.
 
 ### What the build changes
 

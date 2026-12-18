@@ -2,9 +2,9 @@
 
 - **Status:** Proposed (2026-10-31)
 - **Date:** 2026-10-31
-- **Decider:** the executor's call under the founder's 2026-10-31T16:57:09Z delegation (OD-242 (OPEN-DECISIONS.md:329 on main)), not his pick; how far that delegation reaches is OD-242, open, and a lock is his. It answers OD-238, which stays open in the register with this answer marked.
+- **Decider:** the executor's call under the founder's 2026-10-31T16:57:09Z delegation (OD-242 (OPEN-DECISIONS.md:346 on main)), not his pick; how far that delegation reaches is OD-242, open, and a lock is his. It answers OD-238, which stays open in the register with this answer marked.
 - **Keywords:** web push, Expo, sendWebPush, cover offer, Call out
-- **Links:** [ADR 0027](0027-push-recipients-are-not-resolved-here.md); [ADR 0351](0351-a-floor-alert-climbs-past-an-absent-person-at-once.md) § Decision; ADR 0218 (Locked); ADR 0164; ADR 0020; OD-237, OD-238, OD-243 (OPEN-DECISIONS.md:330 on main).
+- **Links:** [ADR 0027](0027-push-recipients-are-not-resolved-here.md); [ADR 0351](0351-a-floor-alert-climbs-past-an-absent-person-at-once.md) § Decision; ADR 0218 (Locked); ADR 0164; ADR 0020; OD-237, OD-238, OD-243 (OPEN-DECISIONS.md:347 on main).
 
 ## Context
 
@@ -64,7 +64,7 @@ Main cites were measured at `ce1ecaaa5`; no file they cite changed up to `origin
 
 ## Consequences
 
-**Retire-to-write (CLAUDE.md §4).** This file is the one decision record §5 requires. It retires no document, as ADRs 0249, 0265, 0273, 0287 and 0314 did. Whether retire-to-write binds a new ADR is OD-243 (OPEN-DECISIONS.md:330 on main), open.
+**Retire-to-write (CLAUDE.md §4).** This file is the one decision record §5 requires. It retires no document, as ADRs 0249, 0265, 0273, 0287 and 0314 did. Whether retire-to-write binds a new ADR is OD-243 (OPEN-DECISIONS.md:347 on main), open.
 
 OD-238 stays open, marked answered here; ADR 0027 stays Proposed. A dated bracket at `0027:154` pointing at § Decision › The push rule is owed and lands in the next part of this series (PR-06b), on its own.
 
