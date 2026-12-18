@@ -342,12 +342,50 @@ export interface ConsumptionCostRow {
   /** Null when no single delivery is named for the line (r102 F2). */
   cost_source_order_id?: string | null;
   notes?: string | null;
-  /** The lot the line was costed from; read for its cost tax basis (F3). */
   cost_source_lot_id?: string | null;
-  /** That lot's cost_tax_basis, when the reader looked it up. */
+  /** The sale's own stamp (20291218500300): net, gross_cost, or null = not stated. */
   cost_tax_basis?: string | null;
+  /** Read only by `soleSettlementOf`, for a sale booked before that stamp. */
+  inventory_id?: string | null;
+  cost_unit_at_sale?: number | string | null;
+  cost_parts?: CostPart[] | null;
   /** A tax rate the till printed on this line, in percent. Absent = not stated. */
   tax_rate_percent?: number | string | null;
+}
+
+/**
+ * The one settlement a sale with no stated tax basis may still read: its order,
+ * and for a bottle priced from its ledger row the unit cost that settlement must
+ * have. Null = the row states no basis and nothing may be read for it.
+ *
+ * For sales booked before 20291218500300 (no backfill, F2). It is the single
+ * order case of that file's `sale_cost_tax_basis_of`, so a row the trigger has
+ * already refused (mixed, partial, typed, voided, capped) is refused here too.
+ */
+export function soleSettlementOf(
+  r: ConsumptionCostRow,
+): { inventoryId: string; orderId: string; unitCost: number | null } | null {
+  if (r.cost_tax_basis != null || !r.inventory_id) return null;
+  if (!((num(r.cost_at_sale) ?? 0) > 0)) return null;
+  const word = r.cost_basis ?? "";
+  // undefined = the caller did not read the parts, so how many there were is not known.
+  if (r.cost_parts === undefined) return null;
+  if (r.cost_parts === null) {
+    if (!r.cost_source_order_id) return null;
+    const unitCost = num(r.cost_unit_at_sale);
+    if (word === DRAWN_BASIS.invoice_lot_wac)
+      return unitCost === null
+        ? null
+        : { inventoryId: r.inventory_id, orderId: r.cost_source_order_id, unitCost };
+    return word === RESTATED_BASIS || word === COSTED_AFTER_SALE_BASIS
+      ? { inventoryId: r.inventory_id, orderId: r.cost_source_order_id, unitCost: null }
+      : null;
+  }
+  const [only, ...more] = r.cost_parts;
+  if (!only?.order_id || more.length > 0 || only.invoiced !== true) return null;
+  return ["invoice_lot_wac", "pour_lot_wac", RESTATED_BASIS, COSTED_AFTER_SALE_BASIS].includes(word)
+    ? { inventoryId: r.inventory_id, orderId: only.order_id, unitCost: null }
+    : null;
 }
 
 /** restaurants.tax_basis (#1459): null when the house has not said. */
@@ -448,8 +486,8 @@ export interface CheckMargin {
  *    only when r is stated, by the till on the line or as the check's tax
  *    (then the split target is S - tax). Otherwise the line's margin is
  *    withheld, 'tax inside the price not known', never at a guessed rate.
- *  - COST is used as stamped. In a house that stated a basis, a line whose
- *    lot never said its cost_tax_basis adds 'cost tax basis not stated'.
+ *  - COST is used as stamped. In a house that stated a basis, a sale whose
+ *    cost says no cost_tax_basis adds 'cost tax basis not stated'.
  * Without facts (older callers) the rung revenue is read as before.
  */
 export function checkMarginFromRows(

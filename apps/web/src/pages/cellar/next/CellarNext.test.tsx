@@ -92,6 +92,7 @@ vi.mock('./recipe/LearnSpecs', () => ({ default: () => null })); // own test: re
 vi.mock('./recipe/PlanPrep', () => ({ default: () => null }));
 vi.mock('./recipe/ListKpiCards', () => ({ default: () => null })); // own test: recipe/ListKpiCards.test.tsx (reads the till through useAuth)
 vi.mock('./recipe/MenuClassCard', () => ({ default: () => null })); // own test: recipe/MenuClassCard.test.tsx (reads the classes through useAuth)
+vi.mock('./recipe/SpendByGood', () => ({ default: () => null })); // own test: recipe/SpendByGood.test.tsx
 // The cocktail list prints through the house's money (`useHouseMoney`), which
 // reads the signed-in house; this page suite mounts no AuthProvider, so the
 // house is a lira one here. Its own behaviour is CocktailRegister.recipe.test.

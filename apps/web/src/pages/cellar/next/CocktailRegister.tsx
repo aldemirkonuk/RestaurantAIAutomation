@@ -46,6 +46,7 @@ import RecipeSheet from './recipe/RecipeSheet';
 import RecipeBook from './recipe/RecipeBook';
 import LearnSpecs from './recipe/LearnSpecs';
 import PlanPrep from './recipe/PlanPrep';
+import SpendByGood from './recipe/SpendByGood';
 import { COPY_CANNOT_CARRY, COPY_RECIPE_FAILED, copyFields, copyRefused, copySaid, type CopySource } from './recipe/copyDrink';
 import MenuDrinksOffer from './MenuDrinksOffer';
 import MenuClassCard from './recipe/MenuClassCard';
@@ -819,6 +820,7 @@ export default function CocktailRegister({
                 <GlassWater size={13} aria-hidden />
                 At the bar
               </button>
+              <SpendByGood />
               <PlanPrep />
             </div>
             <div style={{ marginTop: 12, overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}>
