@@ -7,6 +7,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const FILES = [
   join(here, 'menu-rows.css'),
   join(here, 'menu-settle.css'),
+  join(here, 'menu-guest-bar.css'),
   join(here, '../../../components/onboarding/menu-review-source.css'),
 ];
 const register = readFileSync(join(here, 'MOTIONS.md'), 'utf8');
@@ -149,5 +150,31 @@ describe('row actions cell holds its height (r113 menu-r113-4b)', () => {
   it('lets the stacked card size itself again', () => {
     const cards = /\.mdv-cards \.mdv-acts\s*\{([^}]*)\}/.exec(css);
     expect(cards![1]).toMatch(/height:\s*auto/);
+  });
+});
+
+describe('guest section bar (r113 menu-r113-g4)', () => {
+  const css = readFileSync(join(here, 'menu-guest-bar.css'), 'utf8');
+  const rules = parse(css);
+  const body = (sel: string, reduced = false) => rules.find((r) => r.selectors.includes(sel) && r.reduced === reduced)?.body ?? '';
+
+  it('is sticky at the top, 44 px chips under a 1 px rule, and sections clear it by its height', () => {
+    expect(body('.mdv-gbar')).toMatch(/position:\s*sticky/);
+    expect(body('.mdv-gbar')).toMatch(/top:\s*0/);
+    expect(body('.mdv-gbar')).toMatch(/height:\s*45px/);
+    expect(body('.mdv-gbar')).toMatch(/border-bottom:\s*1px solid/);
+    expect(body('.mdv-gbar')).toMatch(/overflow-x:\s*auto/);
+    expect(body('.mdv-gbar__chip')).toMatch(/min-height:\s*44px/);
+    expect(body('.mdv-menu-print__section[id]')).toMatch(/scroll-margin-top:\s*45px/);
+  });
+
+  it('has one 2 px underline moved by transform alone, and no transition when reduced', () => {
+    expect(body('.mdv-gbar__line')).toMatch(/height:\s*2px/);
+    expect(body('.mdv-gbar__line')).toMatch(/transition:\s*transform 200ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+    expect(body('.mdv-gbar__line', true)).toMatch(/transition:\s*none/);
+  });
+
+  it('is hidden when printed', () => {
+    expect(css).toMatch(/@media print\s*\{\s*\.mdv-gbar\s*\{\s*display:\s*none/);
   });
 });

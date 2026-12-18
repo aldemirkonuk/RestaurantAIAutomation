@@ -1,0 +1,53 @@
+/* The guest's section bar (r113 menu-r113-g4). Sticky at the top of /m/:token when the menu has
+   three or more headed sections. 44 px chips plus a 1 px rule is the bar's height; a section's
+   scroll-margin-top below is the same 45 px, so a tapped section is not left under the bar. */
+.mdv-gbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  height: 45px;
+  margin: 0 -16px 8px;
+  padding: 0 16px;
+  background: #f8fafc;
+  border-bottom: 1px solid #cbd5e1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.mdv-gbar::-webkit-scrollbar { display: none; }
+.mdv-gbar__track { position: relative; display: flex; gap: 4px; width: max-content; min-width: 100%; height: 44px; }
+.mdv-gbar__chip {
+  flex: none;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: #475569;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mdv-gbar__chip[aria-current='true'] { color: #0f172a; }
+/* One underline: 1 px wide, moved by translateX and stretched by scaleX to the active chip. */
+.mdv-gbar__line {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 2px;
+  background: #0f172a;
+  transform-origin: 0 0;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.mdv-menu-print__section[id] { scroll-margin-top: 45px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mdv-gbar__line { transition: none; }
+}
+@media print {
+  .mdv-gbar { display: none; }
+}

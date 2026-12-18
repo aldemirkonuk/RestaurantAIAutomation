@@ -20,11 +20,13 @@ No menu entry uses `linear` or `ease-in-out`.
 | `mdv-rchev` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the "more look good" chevron (`.mdv-rchev`) turns a quarter. | none |
 | `mdv-drop-pages` | `settle` | `cubic-bezier(0.16, 1, 0.3, 1)` · 240ms | a long file's background read (r113 menu-g6): once the server says its page count, the drop zone's kept stage says "Read pages 1-12 of 40" over a 3 px track (`.mdv-drop__bar--pages`, in `components/mudavym/drop-zone.css`, registered there too) whose fill steps by `transform: scaleX(done/total)`, transform only. The kept stage's three dots are not drawn once a number exists; while the count is unknown there is no bar and the dots stay. | none |
 | `mdv-fold-chev` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 220ms | the "What changed since" cue's chevron (`.mdv-fold__chev`, `drop-zone.css`, r113 menu-r113-g7) turns rotate 45deg to 225deg on `aria-expanded`; it replaces the old glyph swap. | none |
+| `mdv-gbar-line` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 200ms | the guest section bar's one underline (`.mdv-gbar__line`, r113 menu-r113-g4, `menu-guest-bar.css`) moves to the active chip by translateX and scaleX. It follows DOM order, so a right-to-left page moves it the reading way. | none |
 
 ## Deliberate non-motions
 
-- The guest page (`/m/:token`), the printed menu, the guest-link box and the sold-out
-  toggle have no motion.
+- The guest page (`/m/:token`) has one motion, the section bar's underline (`mdv-gbar-line`).
+  The printed menu, the guest-link box and the sold-out toggle have no motion, and the bar
+  is hidden when printed.
 - Under 600 px the cards (`.mdv-cards`) are layout only: no animation or transition.
 - The reserved room under the table (`.mdv-reserve`) is a min-height, not an animation.
 - No overlay on this page has an exit animation (ADR 0112).

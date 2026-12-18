@@ -26,11 +26,22 @@ export interface SheetSection {
   lines: SheetLine[];
 }
 
-export function MenuSheetLayout({ sections, foot, label }: { sections: SheetSection[]; foot: string; label: string }) {
+export function MenuSheetLayout({
+  sections,
+  foot,
+  label,
+  anchorPrefix,
+}: {
+  sections: SheetSection[];
+  foot: string;
+  label: string;
+  /** r113 menu-r113-g4 (guest link only): each section gets id `${anchorPrefix}-${index}` for the section bar. */
+  anchorPrefix?: string;
+}) {
   return (
     <article className="mdv-menu-print" aria-label={label}>
       {sections.map((section, si) => (
-        <section key={si} className="mdv-menu-print__section">
+        <section key={si} id={anchorPrefix ? `${anchorPrefix}-${si}` : undefined} className="mdv-menu-print__section">
           {section.heading ? <h2 className="mdv-menu-print__heading">{section.heading}</h2> : null}
           <ul className="mdv-menu-print__lines">
             {section.lines.map((line) => (
