@@ -30,7 +30,6 @@ export interface GoogleSignInHandle {
 /** Google draws its button 40px tall and never wider than 400px. */
 const GSI_HEIGHT = 40
 const GSI_MAX_WIDTH = 400
-const OUR_HEIGHT = 44
 
 /** Official multicolor Google "G". */
 function GoogleGlyph({ className }: { className?: string }) {
@@ -158,14 +157,6 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
           itp_support: true,
           use_fedcm_for_prompt: true,
         })
-        window.google.accounts.id.renderButton(gsiHostRef.current, {
-          type: 'standard',
-          theme: 'outline',
-          size: 'large',
-          text: 'signin_with',
-          shape: 'rectangular',
-          width: Math.min(boxRef.current?.offsetWidth || 360, GSI_MAX_WIDTH),
-        })
         setReady(true)
         if (enableOneTap) showOneTap()
       })
@@ -177,9 +168,25 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
     }
   }, [clientId, handleCredential, enableOneTap, showOneTap])
 
+  // Google draws at a fixed width, and Login mounts this inside a zero-width
+  // box before showing it, so draw again whenever the measured width changes.
+  useEffect(() => {
+    const host = gsiHostRef.current
+    if (!ready || !host) return
+    host.replaceChildren()
+    window.google?.accounts?.id?.renderButton(host, {
+      type: 'standard',
+      theme: 'outline',
+      size: 'large',
+      text: 'signin_with',
+      shape: 'rectangular',
+      width: gsiWidth,
+    })
+  }, [ready, gsiWidth])
+
   const openGoogleChooser = useCallback(() => {
     const gsiButton = gsiHostRef.current?.querySelector<HTMLElement>(
-      'div[role="button"], button, [tabindex]',
+      'div[role="button"], button, [tabindex="0"]',
     )
     gsiButton?.click()
     return !!gsiButton
@@ -205,13 +212,13 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
 
   return (
     <div>
-      <div ref={boxRef} className="group relative">
+      <div ref={boxRef} className="group relative mx-auto w-full max-w-[400px]">
         <button
           id="google-signin-btn"
           type="button"
           disabled={disabled || signingIn || !ready}
           onClick={openGoogleChooser}
-          className="flex h-11 w-full items-center justify-center gap-3 rounded-lg border border-[#DADCE0] bg-white px-4 text-[15px] font-medium text-[#3C4043] shadow-none transition-colors group-hover:bg-[#F8F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 focus-visible:ring-offset-1 group-active:bg-[#F1F3F4] disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex h-10 w-full items-center justify-center gap-3 rounded-lg border border-[#DADCE0] bg-white px-4 text-[15px] font-medium text-[#3C4043] shadow-none transition-colors group-hover:bg-[#F8F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 focus-visible:ring-offset-1 group-active:bg-[#F1F3F4] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {signingIn ? (
             <>
@@ -229,13 +236,12 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
           ref={gsiHostRef}
           aria-hidden
           data-testid="google-overlay"
-          className={`absolute left-0 top-0 origin-top-left overflow-hidden opacity-[0.001] ${
+          className={`absolute left-0 top-0 overflow-hidden opacity-[0.001] ${
             disabled || signingIn || !ready ? 'pointer-events-none' : ''
           }`}
           style={{
             width: gsiWidth,
             height: GSI_HEIGHT,
-            transform: `scale(${(boxWidth || gsiWidth) / gsiWidth}, ${OUR_HEIGHT / GSI_HEIGHT})`,
           }}
         />
       </div>

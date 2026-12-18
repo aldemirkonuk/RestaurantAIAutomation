@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GoogleSignInButton } from '../GoogleSignInButton'
 
@@ -37,5 +37,33 @@ describe('GoogleSignInButton overlay', () => {
     render(<GoogleSignInButton onSuccess={vi.fn()} disabled />)
     await waitFor(() => expect(renderButton).toHaveBeenCalled())
     expect(screen.getByTestId('google-overlay').className).toContain('pointer-events-none')
+  })
+
+  it('draws Google\'s button again when the box gets its real width', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(0)
+    let resize = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          resize = cb
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    render(<GoogleSignInButton onSuccess={vi.fn()} />)
+    await waitFor(() => expect(renderButton).toHaveBeenCalled())
+    width.mockReturnValue(390)
+    act(() => resize())
+    await waitFor(() =>
+      expect(renderButton).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ width: 390 }),
+      ),
+    )
+    expect(screen.getByTestId('google-overlay').querySelectorAll('iframe')).toHaveLength(1)
+    width.mockRestore()
+    vi.unstubAllGlobals()
   })
 })
