@@ -726,9 +726,9 @@ describe('ReportsNext — the subject is the reader’s too', () => {
       'Show instead of Margin against movement',
     ) as HTMLSelectElement;
     const options = Array.from(swap.options);
-    // Thirteen since the fourth pass: the goals desk and the benchmark joined.
-    expect(options).toHaveLength(13);
-    expect(options.map((o) => o.value)).toEqual(expect.arrayContaining(['goals', 'bench']));
+    // Fifteen since r115: the goals desk and the benchmark joined, then the till by hour and by check size.
+    expect(options).toHaveLength(15);
+    expect(options.map((o) => o.value)).toEqual(expect.arrayContaining(['goals', 'bench', 'hours', 'sizes']));
     const already = options.find((o) => o.value === 'till');
     expect(already?.disabled).toBe(false);
     expect(already?.textContent).toBe('Through the till: trade places');
@@ -3553,5 +3553,35 @@ describe('the till grain is kept in the page link (r109 g3)', () => {
     fireEvent.click(within(grainGroup()!).getByRole('button', { name: 'Day' }));
     expect(screen.getByTestId('link').textContent).toBe('?keep=1');
     expect(saveSheet).not.toHaveBeenCalled();
+  });
+});
+
+/* ── r115 g1: the till's picked weekdays are kept in the page link ── */
+describe('the till weekdays are kept in the page link (r115 g1)', () => {
+  beforeEach(() => {
+    hook.current = base();
+    saveSheet.mockClear();
+  });
+  const chip = (name: string) =>
+    within(
+      within(screen.getByRole('region', { name: 'Through the till' })).getByRole('group', { name: 'Only these weekdays' }),
+    ).getByRole('button', { name });
+
+  it('[REVERT-FAILS] a pick writes wd in week order, unpicking the last drops it, and the sheet is never saved', () => {
+    paint('/reports?keep=1');
+    fireEvent.click(chip('Sat'));
+    fireEvent.click(chip('Fri'));
+    expect(new URLSearchParams(screen.getByTestId('link').textContent!).get('wd')).toBe('fri,sat');
+    expect(chip('Sat')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(chip('Fri'));
+    fireEvent.click(chip('Sat'));
+    expect(screen.getByTestId('link').textContent).toBe('?keep=1');
+    expect(saveSheet).not.toHaveBeenCalled();
+  });
+
+  it('[REVERT-FAILS] a link opens filtered, and only the till is', () => {
+    paint('/reports?wd=tue');
+    expect(chip('Tue')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByText(/^Tuesdays: \d+ of 30 days drawn/)).toHaveLength(1);
   });
 });

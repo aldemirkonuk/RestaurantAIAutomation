@@ -2,7 +2,7 @@
  * r111 menu-g1: the guest's menu at /m/:token, and the owner's Guest link fold on /menu.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { formatMoney } from '@/lib/currency';
@@ -57,6 +57,43 @@ describe('the guest menu at /m/:token', () => {
     expect(screen.getAllByTestId('menu-print-alt')).toHaveLength(1);
   });
 
+  it('r113 menu-g2b: prints a line\'s options under it in the house money; labels only while updating or sold out', async () => {
+    const options = [
+      { label: 'add chicken', delta_minor: 400, price_kind: 'add' },
+      { label: 'choice of fries or salad', delta_minor: null, price_kind: null },
+    ];
+    const lines = [
+      { name: 'Burger', description: null, marks: [], prices: [{ label: null, amount: 300 }], options },
+      { name: 'Köfte', description: null, marks: [], soldOut: true, options },
+      { name: 'Pilav', description: null, marks: [], prices: [{ label: null, amount: 120 }] },
+    ];
+    openGuest(200, { ...ready, sections: [{ heading: 'Ana yemek', lines }] });
+    await screen.findByTestId('menu-print-foot');
+    const said = screen.getAllByTestId('menu-print-options').map((p) => p.textContent);
+    expect(said).toEqual([
+      `Options: add chicken +${formatMoney(4, 'TRY')}, choice of fries or salad`,
+      'Options: add chicken, choice of fries or salad',
+    ]);
+    cleanup();
+    vi.unstubAllGlobals();
+    openGuest(200, { ...ready, state: 'updating', sections: [{ heading: 'Ana yemek', lines }] });
+    await screen.findByTestId('menu-guest-updating');
+    expect(screen.getAllByTestId('menu-print-options')[0].textContent).toBe('Options: add chicken, choice of fries or salad');
+    expect(screen.getByTestId('menu-guest')).not.toHaveTextContent(formatMoney(4, 'TRY'));
+  });
+
+  it('r114: a line that prints no price shows its options without a delta (ADR 0403 item 5)', async () => {
+    const options = [{ label: 'extra glass', delta_minor: 900, price_kind: 'add' }];
+    const lines = [
+      { name: 'Chianti', description: null, marks: [], prices: [], options },
+      { name: 'Barolo', description: null, marks: [], options },
+    ];
+    openGuest(200, { ...ready, sections: [{ heading: 'Red', lines }] });
+    await screen.findByTestId('menu-print-foot');
+    expect(screen.getAllByTestId('menu-print-options').map((p) => p.textContent)).toEqual(['Options: extra glass', 'Options: extra glass']);
+    expect(screen.getByTestId('menu-guest')).not.toHaveTextContent(formatMoney(9, 'TRY'));
+  });
+
   it('while the menu updates, says so and prints no price', async () => {
     openGuest(200, { ...ready, state: 'updating', sections: [{ heading: 'Çorbalar', lines: [{ name: 'Mercimek çorbası', description: null, marks: [], prices: [{ label: null, amount: 180 }] }] }] });
     await screen.findByTestId('menu-guest-updating');
@@ -86,6 +123,195 @@ describe('the guest menu at /m/:token', () => {
     expect(screen.getAllByTestId('menu-print-sold-out')).toHaveLength(1);
     expect(pilav.textContent).toContain(formatMoney(120, 'TRY'));
     expect(pilav).not.toHaveTextContent('Sold out');
+  });
+
+  describe('the section bar (r113 menu-r113-g4)', () => {
+    const three = {
+      ...ready,
+      sections: ['Çorbalar', 'Kırmızı', 'Tatlılar'].map((heading) => ({
+        heading,
+        lines: [{ name: `${heading} line`, description: null, marks: [], prices: [{ label: null, amount: 10 }] }],
+      })),
+    };
+    let io: { cb: (e: Array<{ target: Element; isIntersecting: boolean }>) => void; opts: IntersectionObserverInit | undefined };
+    let scrolled: Array<{ id: string; arg: ScrollIntoViewOptions }>;
+    function stubs(reduced: boolean) {
+      scrolled = [];
+      Element.prototype.scrollIntoView = function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
+        scrolled.push({ id: this.id, arg: arg as ScrollIntoViewOptions });
+      };
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduced && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }));
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(cb: typeof io.cb, opts?: IntersectionObserverInit) {
+            io = { cb, opts };
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+    }
+
+    it('shows nothing under three sections and a chip per section from three', async () => {
+      stubs(false);
+      openGuest(200, ready);
+      await screen.findByTestId('menu-print-foot');
+      expect(screen.queryByTestId('menu-guest-bar')).toBeNull();
+      cleanup();
+      openGuest(200, three);
+      await screen.findByTestId('menu-guest-bar');
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Çorbalar', 'Kırmızı', 'Tatlılar']);
+      expect(document.querySelectorAll('.mdv-menu-print__section[id]')).toHaveLength(3);
+    });
+
+    it('a tap scrolls to its section, smooth normally and at once under reduced motion', async () => {
+      stubs(false);
+      openGuest(200, three);
+      fireEvent.click(await screen.findByRole('button', { name: 'Kırmızı' }));
+      expect(scrolled).toEqual([{ id: 'mdv-gsec-1', arg: { behavior: 'smooth', block: 'start' } }]);
+      cleanup();
+      stubs(true);
+      openGuest(200, three);
+      fireEvent.click(await screen.findByRole('button', { name: 'Tatlılar' }));
+      expect(scrolled).toEqual([{ id: 'mdv-gsec-2', arg: { behavior: 'auto', block: 'start' } }]);
+    });
+
+    it('the section crossing the middle marks its chip aria-current, and the observer watches the middle line', async () => {
+      stubs(false);
+      openGuest(200, three);
+      await screen.findByTestId('menu-guest-bar');
+      expect(io.opts?.rootMargin).toBe('-50% 0px -50% 0px');
+      const chips = screen.getAllByRole('button');
+      expect(chips[0]).toHaveAttribute('aria-current', 'true');
+      act(() => {
+        window.dispatchEvent(new Event('scroll'));
+      });
+      act(() => io.cb([{ target: document.getElementById('mdv-gsec-2')!, isIntersecting: true }]));
+      expect(chips[2]).toHaveAttribute('aria-current', 'true');
+      expect(chips[0]).not.toHaveAttribute('aria-current');
+      expect(screen.getByTestId('menu-guest-bar-line').style.transform).toMatch(/^translateX\(.*\) scaleX\(.*\)$/);
+    });
+
+    // r114 menu-7 (a): the observer's first report names the section on the middle line of a page that fits the screen.
+    it('keeps the first chip active until the page is scrolled, whatever the observer first says', async () => {
+      stubs(false);
+      openGuest(200, three);
+      await screen.findByTestId('menu-guest-bar');
+      const chips = screen.getAllByRole('button');
+      act(() => io.cb([{ target: document.getElementById('mdv-gsec-1')!, isIntersecting: true }]));
+      expect(chips[0]).toHaveAttribute('aria-current', 'true');
+      expect(chips[1]).not.toHaveAttribute('aria-current');
+    });
+
+    // r114 menu-7 (b): a smooth scroll crosses every section, and a short last section never reaches the middle.
+    it('a tap holds its chip while the scroll goes on, and lets go once the page has been still', async () => {
+      stubs(false);
+      openGuest(200, three);
+      const tatlilar = await screen.findByRole('button', { name: 'Tatlılar' });
+      vi.useFakeTimers();
+      try {
+        fireEvent.click(tatlilar);
+        const chips = screen.getAllByRole('button');
+        expect(chips[2]).toHaveAttribute('aria-current', 'true');
+        // The scroll passes Kırmızı and, at the end, lands with another section on the middle line.
+        for (const id of ['mdv-gsec-1', 'mdv-gsec-0']) {
+          act(() => {
+            window.dispatchEvent(new Event('scroll'));
+            io.cb([{ target: document.getElementById(id)!, isIntersecting: true }]);
+            vi.advanceTimersByTime(100);
+          });
+          expect(chips[2]).toHaveAttribute('aria-current', 'true');
+        }
+        act(() => {
+          vi.advanceTimersByTime(200);
+        });
+        act(() => io.cb([{ target: document.getElementById('mdv-gsec-1')!, isIntersecting: true }]));
+        expect(chips[1]).toHaveAttribute('aria-current', 'true');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    // r114 menu-7 (c): chips cut off at an edge fade there; nothing fades when they all fit.
+    it('marks the edge that has more chips, from where the bar is scrolled', async () => {
+      stubs(false);
+      const dims = { scrollWidth: 600, clientWidth: 375 };
+      const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => dims.scrollWidth });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => dims.clientWidth });
+      try {
+        openGuest(200, three);
+        const bar = await screen.findByTestId('menu-guest-bar');
+        expect(bar).toHaveAttribute('data-fade-right', 'true');
+        expect(bar).not.toHaveAttribute('data-fade-left');
+        const scroller = screen.getByTestId('menu-guest-bar-scroll');
+        act(() => {
+          scroller.scrollLeft = 225;
+          scroller.dispatchEvent(new Event('scroll'));
+        });
+        expect(bar).toHaveAttribute('data-fade-left', 'true');
+        expect(bar).not.toHaveAttribute('data-fade-right');
+        cleanup();
+        dims.scrollWidth = 375;
+        openGuest(200, three);
+        const fits = await screen.findByTestId('menu-guest-bar');
+        expect(fits).not.toHaveAttribute('data-fade-left');
+        expect(fits).not.toHaveAttribute('data-fade-right');
+      } finally {
+        if (sw) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', sw);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+        if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+      }
+    });
+
+    // r114 menu-7 follow-up: the web font swaps in after the first measure and moves every chip.
+    it('measures the fade and the underline again when the chips change size after the first measure', async () => {
+      stubs(false);
+      let resized: (() => void) | undefined;
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: () => void) {
+            resized = cb;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      const dims = { scrollWidth: 420, clientWidth: 375 };
+      const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      const ow = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+      const width = { chip: 90 };
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => dims.scrollWidth });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => dims.clientWidth });
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => width.chip });
+      try {
+        openGuest(200, three);
+        const bar = await screen.findByTestId('menu-guest-bar');
+        expect(bar).toHaveAttribute('data-fade-right', 'true');
+        expect(screen.getByTestId('menu-guest-bar-line').style.transform).toContain('scaleX(90)');
+        // The font arrives: every chip is narrower, all of them now fit, and the first chip is 84 px.
+        dims.scrollWidth = 371;
+        width.chip = 84;
+        act(() => resized?.());
+        expect(bar).not.toHaveAttribute('data-fade-right');
+        expect(bar).not.toHaveAttribute('data-fade-left');
+        expect(screen.getByTestId('menu-guest-bar-line').style.transform).toContain('scaleX(84)');
+        // And the other way: chips that fit at first and overflow once the font is in.
+        dims.scrollWidth = 460;
+        act(() => resized?.());
+        expect(bar).toHaveAttribute('data-fade-right', 'true');
+      } finally {
+        for (const [k, d] of [['scrollWidth', sw], ['clientWidth', cw], ['offsetWidth', ow]] as const) {
+          if (d) Object.defineProperty(HTMLElement.prototype, k, d);
+          else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+        }
+      }
+    });
   });
 
   it('a link that opens no menu says the one sentence', async () => {

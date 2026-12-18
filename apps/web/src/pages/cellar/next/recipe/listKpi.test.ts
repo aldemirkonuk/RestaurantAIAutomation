@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { DrinkFigureRow, ListDrinkSold } from '../../../../services/api/recipes';
-import { weightedFor, leftOutSaid, costedCount, givenSaid, type Given } from './listKpi';
+import { weightedFor, leftOutSaid, costedCount, givenSaid, earnedFor, leftOutReason, soldBySeveral, type Given } from './listKpi';
 
 const cost = (perServe: number, complete = true) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete, partial: 0 });
 const fig = (id: string, c: ReturnType<typeof cost> | null, hasRecipe = true): DrinkFigureRow =>
@@ -113,5 +113,139 @@ describe('till buttons (r114 drinks g5)', () => {
     if (w.kind !== 'weighted') throw new Error(w.kind);
     expect(w.left.noButton).toBe(1);
     expect(leftOutSaid(w.left, (n) => String(n))).toBe('1 drink left out (no till button)');
+  });
+});
+
+/* r114 drinks g3: the list's Earned column is earnedFor, the Margin earned card's own per-drink term. */
+describe('Earned per drink sums to the card (r114 drinks g3)', () => {
+  // a: cost 1, sold 3 (+1 given); b: cost 3, sold 7; c: no cost; d: no price; e: an unread line; f: sold 0; g: given only.
+  const six = [
+    { id: 'a', price: 10 },
+    { id: 'b', price: 10 },
+    { id: 'c', price: 10 },
+    { id: 'd', price: null },
+    { id: 'e', price: 10 },
+    { id: 'f', price: 10 },
+    { id: 'g', price: 10 },
+  ];
+  const figs = new Map([
+    ['a', fig('a', cost(1))],
+    ['b', fig('b', cost(3))],
+    ['c', fig('c', cost(2, false))],
+    ['d', fig('d', cost(2))],
+    ['e', fig('e', cost(2))],
+    ['f', fig('f', cost(2))],
+    ['g', fig('g', cost(2))],
+  ]);
+  const sold = { a: s(3, 1), b: s(7), c: s(2), d: s(4), e: s(2, 0, 1), f: s(0), g: s(0, 5) };
+
+  it('INVARIANT: the known Earned, less what the given serves cost, sum to the weighted margin', () => {
+    const w = weightedFor({ drinks: six, figures: figs, figuresUnread: false, tax: ex, sold, truncated: false, buttons: 7 });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    const known = six.map((d) => earnedFor(d, figs.get(d.id), sold[d.id as keyof typeof sold], ex)).filter((e) => e.kind === 'known');
+    const sum = known.reduce((a, e) => a + (e.kind === 'known' ? e.earned : 0), 0);
+    // By hand: 3 x (10 - 1) + 7 x (10 - 3) = 76 earned by the drinks sold; a drink's Earned holds no given serve.
+    expect(Math.round(sum * 100) / 100).toBe(76);
+    // The card's margin also pays for what was given (main's comped-serves rule): 1 x 1 (a) + 5 x 2 (g) = 11.
+    expect(w.given.cost).toBe(11);
+    expect(Math.round((sum - w.given.cost) * 100) / 100).toBe(w.margin);
+    expect(w.margin).toBe(65);
+  });
+
+  it('says why an Earned is not known, and a drink that sold 0 earned 0', () => {
+    const e = (id: keyof typeof sold) => earnedFor(six.find((d) => d.id === id)!, figs.get(id), sold[id], ex);
+    expect(e('c')).toEqual({ kind: 'left', why: 'noCost', serves: 2 });
+    expect(e('d')).toEqual({ kind: 'left', why: 'noPrice', serves: 4 });
+    expect(e('e')).toEqual({ kind: 'left', why: 'unread', serves: 2 });
+    expect(e('f')).toEqual({ kind: 'known', serves: 0, cost: 0, net: 0, earned: 0 });
+    expect(earnedFor({ id: 'z', price: 10 }, figs.get('a'), s(0, 0, 0, 0), ex)).toEqual({ kind: 'notCounted' });
+  });
+});
+
+/* r114 drinks g3 fix: a drink whose only till lines are unreadable is not known, never 0. */
+describe('Earned of a drink with only unread lines', () => {
+  const figs = new Map([['u', fig('u', cost(1))]]);
+  const d = { id: 'u', price: 10 };
+  it('is left (unread), not known 0, and the card names the drink', () => {
+    expect(earnedFor(d, figs.get('u'), s(0, 0, 2), ex)).toEqual({ kind: 'left', why: 'unread', serves: 0 });
+    const w = weightedFor({ drinks: [d, { id: 'k', price: 10 }], figures: new Map([...figs, ['k', fig('k', cost(1))]]), figuresUnread: false, tax: ex, sold: { u: s(0, 0, 2), k: s(4) }, truncated: false, buttons: 2 });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    expect(leftOutSaid(w.left, (n) => String(n))).toBe('1 drink left out (till lines unread)');
+  });
+});
+
+/* r114 drinks: unread lines hide serves, so a window with none readable is never "nothing sold". */
+describe('every till line unreadable (r114 drinks)', () => {
+  it('never nothingSold: the unread-only drink makes it noneWeighed', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(0, 0, 3), b: s(0) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'average', why: 'noneWeighed', servesSold: 0, left: { unreadDrinks: 1 } });
+  });
+  it('a window with really nothing sold stays nothingSold', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(0), b: s(0) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'average', why: 'nothingSold' });
+  });
+});
+
+/* r115 drinks walk: the Earned column (g3), the left-out drill (g4) and the "Not counted" rule (g5) came from three PRs.
+ * They must say one thing about a drink, or the card, the column and the list disagree. */
+describe('Earned column, left-out list and Not counted agree on every drink (r115 drinks walk)', () => {
+  const drinks = [
+    { id: 'a', price: 10 }, // known
+    { id: 'c', price: 10 }, // no cost
+    { id: 'd', price: null }, // no price
+    { id: 'e', price: 10 }, // unread line
+    { id: 'n', price: 10 }, // no till button names it, nothing in the window
+    { id: 'z', price: 10 }, // a button names it, sold 0
+  ];
+  const figs = new Map([
+    ['a', fig('a', cost(1))],
+    ['c', fig('c', cost(2, false))],
+    ['d', fig('d', cost(2))],
+    ['e', fig('e', cost(2))],
+    ['n', fig('n', cost(2))],
+    ['z', fig('z', cost(2))],
+  ]);
+  const sold = { a: s(3), c: s(2), d: s(4), e: s(2, 0, 1), n: s(0, 0, 0, 0), z: s(0) };
+
+  it('a left-out serve has the same reason in the list as in the Earned column', () => {
+    for (const d of drinks) {
+      const e = earnedFor(d, figs.get(d.id), sold[d.id as keyof typeof sold], ex);
+      const why = leftOutReason(d, figs, sold, ex);
+      expect(why, d.id).toBe(e.kind === 'left' ? e.why : null);
+    }
+  });
+
+  it('a drink no till button names is "Not counted", never 0, and is not in the left-out list', () => {
+    expect(earnedFor(drinks[4], figs.get('n'), sold.n, ex)).toEqual({ kind: 'notCounted' });
+    expect(leftOutReason(drinks[4], figs, sold, ex)).toBeNull();
+    // ...whereas a drink a button names that sold nothing is a true 0.
+    expect(earnedFor(drinks[5], figs.get('z'), sold.z, ex)).toEqual({ kind: 'known', serves: 0, cost: 0, net: 0, earned: 0 });
+    const w = weightedFor({ drinks, figures: figs, figuresUnread: false, tax: ex, sold, truncated: false, buttons: 5 });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    expect(w.left.noButton).toBe(1);
+    expect(w.servesSold).toBe(11); // a 3 + c 2 + d 4 + e 2; n and z add none
+    expect(w.margin).toBe(27); // 3 x (10 - 1): the only fully known drink
+  });
+});
+
+/* r115 drinks-r115-2: sold is serves, so a pitcher's serves are valued at the list price and the card says so. */
+describe('a till button that is not 1 serve a sale (r115 drinks-r115-2)', () => {
+  // a: 2 pitchers of 4 = 8 serves, list 10, cost 2, whatever the pitcher button charged; b: 5 single serves, cost 3.
+  const figs = new Map([['a', fig('a', cost(2))], ['b', fig('b', cost(3))]]);
+  const sum = (sold: Record<string, ListDrinkSold>) =>
+    two.reduce((t, d) => { const e = earnedFor(d, figs.get(d.id), sold[d.id], ex); return t + (e.kind === 'known' ? e.earned : 0); }, 0);
+
+  it('INVARIANT: 2 sales of a 4-serve button are 8 serves; Earned still sums to the margin, and the note is due', () => {
+    const sold = { a: { ...s(8), severalServeLines: 1 }, b: s(5) };
+    const w = weightedFor({ drinks: two, figures: figs, figuresUnread: false, tax: ex, sold, truncated: false, buttons: 2 });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    expect(w).toMatchObject({ several: true, servesIn: 13, margin: 99 }); // 8 x (10 - 2) + 5 x (10 - 3)
+    expect(sum(sold)).toBe(w.margin);
+    expect(w.pct).toBe(23.8); // (16 + 15) / 130
+  });
+
+  it('no such button, or an older gateway that does not say: no note; a drink not on the list never raises it', () => {
+    expect(soldBySeveral(two, { a: { ...s(8), severalServeLines: 0 }, b: s(5) })).toBe(false);
+    expect(soldBySeveral(two, { a: s(8), z: { ...s(4), severalServeLines: 1 } })).toBe(false);
   });
 });

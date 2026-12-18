@@ -16,6 +16,8 @@ type Read = Extract<ListSold, { readable: true }>;
 
 export const SAME_DAYS = 4;
 export const NOT_READ = 'not suggested: a sale could not be read';
+/** r114 drinks g5 part C: the till stamps a drink's sale only through a button naming it, so with none its 0 is not a count. */
+export const NO_BUTTON = 'not suggested: no till button names it';
 
 export type Suggestion = { serves: number; days: number } | { why: string };
 
@@ -47,6 +49,12 @@ export function suggestServes(ids: string[], read: Read, d: string): Map<string,
     }
     const by = new Map(s.recent.map(([day, sold, given, unread]) => [day, { poured: sold + given, unread }]));
     const kept = days.filter((day) => day >= read.from && (s.added == null || day >= s.added));
+    // No till button names it and its days show nothing: the till could not have counted it, so never a 0 fill. A drink
+    // whose days still hold sales (a button removed since) keeps its suggestion, as the Sold card keeps its figures.
+    if (s.buttons === 0 && !kept.some((day) => by.has(day))) {
+      out.set(id, { why: NO_BUTTON });
+      continue;
+    }
     if (kept.some((day) => (by.get(day)?.unread ?? 0) > 0)) {
       out.set(id, { why: NOT_READ });
       continue;

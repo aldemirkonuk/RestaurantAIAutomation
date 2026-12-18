@@ -447,6 +447,7 @@ function DrawerBody(props: ItemDrawerProps & { row: InvRow; evidence: EvidenceId
         onRetryDrinks={() => void drinksQ.refetch()}
         onLink={canManage && restaurantId ? linkLine : undefined}
         onMapTill={props.onMapTill}
+        onOpenGood={props.steps?.onStep}
         good={{ id, name, kind: house.kind ?? row.kind, uom: house.uom ?? null, bottleSizeMl: null }}
         // r113 g3: out = the book at or below 0, or under a day of cover. Never marked by itself.
         outReach={

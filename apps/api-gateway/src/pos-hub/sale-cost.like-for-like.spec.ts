@@ -278,17 +278,16 @@ describe("GET pos-hub/check-margin reads the check's own facts", () => {
     await expect(bad.svc.getCheckMargin("house-a", "chk-9")).rejects.toThrow(/check could not be read/);
   });
 
-  it("a Turkish house with no tax stated is withheld, and a lot with no basis is named", async () => {
+  it("a Turkish house with no tax stated is withheld, and a sale with no basis is named", async () => {
     const { svc, seen } = svcWith({
-      wine_consumption_log: LOG,
+      wine_consumption_log: { data: [{ ...LOG.data[0], cost_tax_basis: null }], error: null },
       pos_checks: { data: [{ subtotal: 50, voided: false, items: [{ qty: 1, price: 50 }] }], error: null },
       restaurants: { data: [{ tax_basis: "prices_include_tax" }], error: null },
-      inventory_lots: { data: [{ id: "lot-1", cost_tax_basis: null }], error: null },
     });
     const m = await svc.getCheckMargin("house-a", "chk-9");
     expect(m.margin).toBeNull();
     expect(m.lines[0].costNote).toBe(`${TAX_NOT_KNOWN}; ${COST_TAX_BASIS_NOT_STATED}`);
-    expect(seen.inventory_lots).toEqual({ restaurant_id: "house-a" });
+    expect(seen.inventory_lots).toBeUndefined();
   });
 });
 

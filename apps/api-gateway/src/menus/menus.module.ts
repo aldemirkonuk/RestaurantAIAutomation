@@ -5,7 +5,7 @@ import {
   OnboardingController,
 } from "./menus.controller";
 import { MenusService } from "./menus.service";
-import { MenuGuestLinkController, PublicMenuController } from "./menu-guest-link.controller";
+import { MenuGuestLinkController, MenuGuestPreviewController, PublicMenuController } from "./menu-guest-link.controller";
 import { MenuGuestLinkService } from "./menu-guest-link.service";
 import { CsvParserService } from "./parsers/csv-parser.service";
 import { ScanParserService } from "./parsers/scan-parser.service";
@@ -46,6 +46,7 @@ import { SealModule } from "../common/seal/seal.module";
     PublicMenuController,
     MenusController,
     MenuVersionsController,
+    MenuGuestPreviewController,
     OnboardingController,
     ArrivalController,
   ],

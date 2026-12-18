@@ -316,6 +316,9 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
   // When to order (r113 g2): the gateway's sentence from the vendor's STATED
   // terms, cut in the house's zone. No motion; absent from an older gateway.
   const orderBySaid = unsold || row.coverUncounted || !f?.orderBy?.said ? null : f.orderBy.said;
+  // What recipe sales drew below a whole unit (r114 inventory-8): the
+  // gateway's sentence, after On hand's own. Plain text, no motion.
+  const carrySaid = row.stock === null || !f?.carry?.said ? null : f.carry.said;
 
   const onHand =
     row.stock === null ? null : (
@@ -370,7 +373,7 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
         onOpen={onOpen}
         unread={row.stock === null}
         figure={onHand}
-        source="Counted and received stock on the shelf, from the stock ledger."
+        source={`Counted and received stock on the shelf, from the stock ledger.${carrySaid ? ` ${carrySaid}` : ''}`}
       />
       {canManage ? (
         <Card

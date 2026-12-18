@@ -1190,6 +1190,30 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
     expect(screen.queryByTestId('menu-line-name-alt')).toBeNull();
   });
 
+  it('r113 menu-g2b: the options the menu prints sit under the line in one 12 px line; none when it prints none', async () => {
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_options: [{ label: 'add cheddar', delta_minor: 4000, price_kind: 'add' }, { label: 'no onion', delta_minor: null, price_kind: null }] })] }));
+    mount();
+    const said = await screen.findByTestId('menu-line-options');
+    expect(said.textContent).toMatch(/^Options: add cheddar \+.*40.*, no onion$/);
+    expect(said).toHaveClass('mdv-line-desc');
+    cleanup();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_options: null })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    expect(screen.queryByTestId('menu-line-options')).toBeNull();
+  });
+
+  it('r115: a row that shows no price says its options as labels, never a delta beside no price (ADR 0403 item 5)', async () => {
+    const options = [{ label: 'extra glass', delta_minor: 900, price_kind: 'add' as const }];
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Chianti', bottle_price: null, by_glass_price: null, printed_sizes: null, printed_options: options })] }));
+    mount();
+    expect((await screen.findByTestId('menu-line-options')).textContent).toBe('Options: extra glass');
+    cleanup();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Barolo', printed_options: options })] }));
+    mount();
+    expect((await screen.findByTestId('menu-line-options')).textContent).toMatch(/^Options: extra glass \+.*9/);
+  });
+
   it('the description stays one line: menu-rows.css ellipsises it', () => {
     const css = readFileSync(`${__dirname}/menu-rows.css`, 'utf8');
     expect(css).toMatch(/\.mdv-line-desc\s*\{[^}]*white-space:\s*nowrap[^}]*text-overflow:\s*ellipsis/);
@@ -1345,9 +1369,10 @@ describe('MenuNext — what changed (r111 menu-g5)', () => {
       since: '2026-11-28T10:00:00Z',
       diff: { changed: [], added: [{ name: 'Baklava', section: null }], gone: [], notCompared: [] },
     });
-    mockGetMenu.mockResolvedValue(menu({ menuId: 'm1', items: [line({ name: 'Raki' })] }));
+    mockGetMenu.mockResolvedValue({ ...menu({ menuId: 'm1', items: [line({ name: 'Raki' })] }), changedSince: '2026-11-28T10:00:00Z' });
     mount();
     fireEvent.click(await screen.findByRole('button', { name: /What changed since/ }));
+    await screen.findByText('New: Baklava');
     expect(screen.getByText('New: Baklava')).toBeInTheDocument();
     expect(vi.mocked(getMenuChanges)).toHaveBeenCalledWith('m1');
   });
@@ -1433,6 +1458,33 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
     expect(said.textContent).not.toMatch(/wrong/i);
     expect(screen.getAllByTestId('menu-till-price')).toHaveLength(1);
     expect(mockTill).toHaveBeenCalledWith('r1');
+  });
+
+  it('holds the rows until the till read settles, so its sentence never pushes a painted row down (r115 menu-6)', async () => {
+    role = 'manager';
+    mockTill.mockClear();
+    let release: (t: TillPrices) => void = () => {};
+    mockTill.mockReturnValueOnce(new Promise<TillPrices>((r) => { release = r; }));
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 })] }));
+    mount();
+    await waitFor(() => expect(mockTill).toHaveBeenCalledWith('r1'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(mockGetMenu).toHaveBeenCalled();
+    expect(screen.queryAllByTestId('menu-row')).toHaveLength(0);
+    expect(screen.getByText('Reading the menu…')).toBeInTheDocument();
+    release(till());
+    const said = await screen.findByTestId('menu-till-price');
+    expect(screen.getAllByTestId('menu-row')).toHaveLength(1);
+    expect(said).toBeInTheDocument();
+  });
+
+  it('a till read that fails does not hold the rows back', async () => {
+    role = 'manager';
+    mockTill.mockClear();
+    mockTill.mockRejectedValueOnce(new Error('Request failed with status code 500'));
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 })] }));
+    mount();
+    expect(await screen.findAllByTestId('menu-row')).toHaveLength(1);
   });
 
   it('staff are not shown what the till rang and make no till call: it counts the house\'s sales, which staff do not see', async () => {
@@ -1544,5 +1596,42 @@ describe('MenuNext — what the till says about this menu (r113 menu-g1)', () =>
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.queryByTestId('menu-till-coverage')).not.toBeInTheDocument();
     expect(cover).not.toHaveBeenCalled();
+  });
+});
+
+describe('MenuNext — the till prices into a new draft (r113 menu-g2)', () => {
+  const till = (): TillPrices => ({
+    menuId: 'm1', currency: 'TRY', exponent: 2, since: '2026-11-19T00:00:00Z', checksRead: 15, said: null, reason: null,
+    lines: [{ menuItemId: 'a', name: 'Kuzu incik', tillMinor: 22000, menuMinor: 21000, sales: 14, of: 15, firstSale: '2026-11-19T12:00:00Z', pairedBy: 'good' }],
+  });
+  afterEach(() => {
+    role = 'manager';
+  });
+
+  it('offers a tick beside each till sentence with nothing ticked, and the button waits for one', async () => {
+    role = 'owner';
+    mockTill.mockResolvedValue(till());
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 }), line({ id: 'b', name: 'Pilav' })] }));
+    mount();
+    await screen.findByTestId('menu-till-price');
+    const ticks = screen.getAllByTestId('menu-till-pick');
+    expect(ticks).toHaveLength(1);
+    expect(ticks[0]).not.toBeChecked();
+    const go = screen.getByRole('button', { name: 'Make a draft with these till prices' });
+    expect(go).toBeDisabled();
+    fireEvent.click(ticks[0]);
+    expect(ticks[0]).toBeChecked();
+    expect(go).toBeEnabled();
+  });
+
+  it('staff get no tick and no button', async () => {
+    role = 'staff';
+    mockTill.mockResolvedValue(till());
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByTestId('menu-till-pick')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('menu-till-draft')).not.toBeInTheDocument();
   });
 });
