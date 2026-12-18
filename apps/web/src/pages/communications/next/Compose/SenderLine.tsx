@@ -163,7 +163,10 @@ export function SenderLine({
         <p style={{ margin: '5px 0 0', fontSize: 11.5, lineHeight: 1.45, color: tone }}>{words}</p>
       )}
 
-      {reply && !failed && (
+      {/* Only while the read runs, or once it named a reason: a reply whose letter
+          is not one that came in (the house's own, or the Mudavym line) has no
+          line, rather than one that reads forever (ADR 0051). */}
+      {reply && !failed && (reply.from || reply.busy) && (
         // One line, always present on a reply, so the switch never moves the sheet.
         <div
           data-testid="sender-reply-from"

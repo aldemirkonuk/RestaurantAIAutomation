@@ -182,6 +182,13 @@ describe("a reply leaves from the mailbox their letter came to (r111 mail-gap g1
     expect(asked.identity.grant?.connectionId).toBe(SEND_MGR);
     expect(asked.replyFrom?.reason).toBe("asked");
   });
+
+  it("when the answered letter cannot be read, the composer's read fails rather than showing the house's address", async () => {
+    const { svc } = build();
+    const failing = { maybeSingle: async () => ({ data: null, error: { message: "down" } }) };
+    (svc as any).db = { client: { from: () => ({ select: () => ({ eq: () => ({ eq: () => failing }) }) }) } };
+    await expect(svc.replySender(HOUSE, MGR, ANSWERED, false)).rejects.toThrow("could not be read");
+  });
 });
 
 describe("sealFrom", () => {

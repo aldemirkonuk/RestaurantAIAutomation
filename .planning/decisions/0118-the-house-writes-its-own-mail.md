@@ -1673,7 +1673,7 @@ A `gmail_send` grant records no address, so a send grant is called the same mail
 only when it is the reading grant or records the same address. Otherwise it is `same_person`, and the
 address their letter came to is never printed as its From line.
 Unproven never outranks the house (review fix, 2026-12-03): `same_person` pins the reply only when the
-house has chosen no sender. When the house has a valid choice (its grant, chosen by that grant's owner)
+house has no valid choice of another grant. When the house has a valid choice (its grant, chosen by that grant's owner)
 that is a different grant, the choice stands and the composer says `unproven`.
 
 Rejected: a free From picker, which reopens the one-sender rule for every letter; and always the

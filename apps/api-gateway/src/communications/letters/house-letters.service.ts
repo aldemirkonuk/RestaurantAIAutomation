@@ -1909,7 +1909,14 @@ export class HouseLettersService {
       .eq("id", answers)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
-    const row = (error ? null : data) as Record<string, unknown> | null;
+    // A failed read is not "no letter" (ADR 0051): saying the house's address
+    // here while the queue's own read pins the reading person's grant would
+    // send from a mailbox the writer was never shown. The composer's sender
+    // read fails instead, and Send waits for it.
+    if (error) {
+      throw new ServiceUnavailableException(`The letter this answers could not be read (${error.message}).`);
+    }
+    const row = data as Record<string, unknown> | null;
     if (!row || String(row.direction).toLowerCase() !== "inbound") {
       return this.pickSender(restaurantId, userId, null, viewer);
     }

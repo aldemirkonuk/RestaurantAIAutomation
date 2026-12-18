@@ -169,6 +169,14 @@ describe('a reply says where it leaves from (r111 mail-gap g1)', () => {
     expect(line.style.minHeight).toBe('44px');
   });
 
+  it("once read with no reason (the answered letter is the house's own), there is no reply line, not one that reads forever", () => {
+    mockReply.current = () => replyOf({ ...MAILBOX('mehmet@lokanta.test'), replyFrom: null }, false);
+    open(REPLY);
+    expect(screen.queryByTestId('sender-reply-from')).toBeNull();
+    expect(screen.queryByText('Reading where their letter came…')).toBeNull();
+    expect(screen.getByTestId('sender-address')).toHaveTextContent('mehmet@lokanta.test');
+  });
+
   it("a fresh letter asks for no reply sender and shows no reply line", () => {
     open({ providerId: 'p1', subject: 'Order', body: 'Two cases.' });
     expect(mockCalls.at(-1)).toEqual({ answers: undefined, fromHouseChoice: false });
