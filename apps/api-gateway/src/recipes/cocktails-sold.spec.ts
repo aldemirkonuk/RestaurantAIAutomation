@@ -88,6 +88,7 @@ describe("every drink's sales on the list (r113 drinks-g1)", () => {
         ["2026-07-01", 2, 1, 0],
       ],
       buttons: 0,
+      severalServeLines: 0,
     });
     expect(out.drinks[SPRITZ]).toMatchObject({ sold: 0.3, added: null });
   });
@@ -95,7 +96,16 @@ describe("every drink's sales on the list (r113 drinks-g1)", () => {
   it("a drink with no sale is on the answer with 0, because the till was read", async () => {
     const out = await readListSold(run(rows(), { data: {} }).client, HOUSE_A, NOW);
     if (!out.readable) throw new Error(out.reason);
-    expect(out.drinks[SPRITZ]).toEqual({ sold: 0, given: 0, unreadLines: 0, added: null, recent: [], buttons: 0 });
+    expect(out.drinks[SPRITZ]).toEqual({ sold: 0, given: 0, unreadLines: 0, added: null, recent: [], buttons: 0, severalServeLines: 0 });
+  });
+
+  it("says how many lines a button that is not 1 serve a sale rang, in the window only (r115 drinks-r115-2)", async () => {
+    // Two pitchers of 4 on 06-20 (8 serves, 1 line), one sold and refunded on 06-21 (0 serves, 2 lines), one before the window.
+    const data = { [SOUR]: { "2026-06-20": [8, 0, 0, 1], "2026-06-21": [0, 0, 0, 2], "2026-06-01": [4, 0, 0, 1] }, [SPRITZ]: { "2026-06-20": [3, 0, 0] } };
+    const out = await readListSold(run(rows(), { data }).client, HOUSE_A, NOW);
+    if (!out.readable) throw new Error(out.reason);
+    expect(out.drinks[SOUR]).toMatchObject({ sold: 8, severalServeLines: 3, recent: [["2026-06-20", 8, 0, 0]] });
+    expect(out.drinks[SPRITZ]).toMatchObject({ sold: 3, severalServeLines: 0 });
   });
 
   it("a house with no zone, or an unknown one, is unread and the till is never asked in UTC", async () => {
