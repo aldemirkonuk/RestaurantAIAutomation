@@ -2,9 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { MenuVersionsController } from "./menus.controller";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { NOT_COPIED } from "./menu-copy";
-import { SKIP_AGREES, SKIP_GONE, SKIP_SIZES, SKIP_TWO_PRICES, SKIP_UNPAIRED, tillPricesIntoDraft } from "./till-price-draft";
+import { SKIP_AGREES, SKIP_GONE, SKIP_ITEMS, SKIP_SIZES, SKIP_TWO_PRICES, SKIP_UNPAIRED, tillPricesIntoDraft } from "./till-price-draft";
 import { TillPriceDraftDto } from "./dto/till-price-draft.dto";
-import type { TillPriceLine, TillPrices } from "./till-price-check";
+import { compareTillPrices, mappingKey, type TillPriceLine, type TillPrices } from "./till-price-check";
 
 /**
  * r113 menu-g2 (D2): the ticked lines' till prices put into a NEW draft. The
@@ -132,6 +132,26 @@ describe("tillPricesIntoDraft", () => {
     expect(reply.skipped).toEqual([]);
   });
 
+  it("skips a one-price line the till rings under more than one item (glass and bottle of one wine map to one good)", async () => {
+    // pos_item_mappings has no serving column: 'Barolo GL' and 'Barolo BT' both depend on good g1.
+    const mappings = new Map([[mappingKey("toast", "GL"), "g1"], [mappingKey("toast", "BT"), "g1"]]);
+    const ringsOf = (ext: string, price: number, n: number) => Array.from({ length: n }, (_, i) => ({ restaurant_id: HOUSE, source: "toast", closed_at: `2026-12-0${1 + (i % 6)}T20:00:00Z`, items: [{ name: ext, qty: 1, price, externalItemId: ext }] }));
+    const checks = [...ringsOf("GL", 4.5, 8), ...ringsOf("BT", 24, 2)];
+    const bottleOnly = { id: id(1), name: "Barolo", inventory_item_id: "g1", by_glass_price: null, bottle_price: 24, printed_sizes: null };
+    const found = compareTillPrices({ house: HOUSE, lines: [bottleOnly], checks, mappings, exponent: 2 });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ pairedBy: "good", tillMinor: 450, tillItems: 2 });
+    const { reply, writes } = await run([line(1, { name: "Barolo", bottle_price: 24 })], found, [id(1)]).catch((e) => ({ reply: e.getResponse(), writes: [] as never[] }));
+    expect((reply as { skipped: Array<{ why: string }> }).skipped).toEqual([{ menuItemId: id(1), name: "Barolo", why: SKIP_ITEMS }]);
+    expect(writes).toEqual([]);
+  });
+
+  it("still plans a good-paired line the till rings under one item", async () => {
+    const one = { ...tillLine(1, 22000), pairedBy: "good" as const, tillItems: 1 };
+    const { reply } = await run([line(1)], [one], [id(1)]);
+    expect(reply.changed).toHaveLength(1);
+  });
+
   it("skips a line with two prices, or printed sizes, and says why", async () => {
     const { reply } = await run(
       [line(1, { by_glass_price: 60 }), line(2, { printed_sizes: [{ label: "75cl", price: 210 }] }), line(3)],
@@ -155,17 +175,26 @@ describe("tillPricesIntoDraft", () => {
     ]);
   });
 
-  it("copies the current menu byte for byte except the chosen lines, and never copies a sold-out mark", async () => {
+  it("copies the current menu byte for byte except the chosen lines, and copies a live sold-out mark with its line", async () => {
     const seed = [line(1, { sold_out_until: "2026-12-07T23:59:00Z", sold_out_by: "u-2" }), line(2, { name: "Rioja", category: "Red", by_glass_price: 55, bottle_price: 200 }), line(3)];
     const { writes } = await run(seed, [tillLine(1, 22000), tillLine(3, 23000)], [id(1)]);
     const copied = writes.find((w) => w.table === "menu_items")!.rows;
     const strip = (r: Row) => Object.fromEntries(Object.entries(r).filter(([k]) => !NOT_COPIED.has(k) && k !== "menu_id" && k !== "id"));
     expect(copied).toHaveLength(3);
     expect(strip(copied[0])).toEqual({ ...strip(seed[0]), bottle_price: 220 });
-    expect(copied[0].sold_out_until).toBeUndefined();
+    // 19:00 mark, made current the same day: the dish stays 86ed in the draft.
+    expect(copied[0].sold_out_until).toBe("2026-12-07T23:59:00Z");
+    expect(copied[0].sold_out_by).toBe("u-2");
     expect(strip(copied[1])).toEqual(strip(seed[1]));
     // Line 3 differs at the till too, but was not ticked: copied as it is.
     expect(strip(copied[2])).toEqual(strip(seed[2]));
+  });
+
+  it("never copies a sold-out mark that has ended", async () => {
+    const seed = [line(1, { sold_out_until: "2026-12-06T23:59:00Z", sold_out_by: "u-2" }), line(2, { sold_out_until: "not a time", sold_out_by: "u-2" })];
+    const { writes } = await run(seed, [tillLine(1, 22000)], [id(1)]);
+    const copied = writes.find((w) => w.table === "menu_items")!.rows;
+    expect(copied.map((r) => [r.sold_out_until, r.sold_out_by])).toEqual([[undefined, undefined], [undefined, undefined]]);
   });
 
   it("refuses a menu that is not the current one with 409, and makes nothing", async () => {

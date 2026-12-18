@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAuthStore } from '../stores'
 import { houseStanding, type HouseStanding } from '../lib/houseStanding'
 import {
   dropHouseStandingReads,
@@ -30,6 +31,16 @@ export function useHouseStanding({
   const [invoiceRead, setInvoiceRead] = useState<InvoiceRead | 'reading'>(() => (enabled ? (peekInvoiceStanding() ?? 'reading') : 'reading'))
   const [readCount, setReadCount] = useState(0)
 
+  // The header switches house in place (no navigation), so the standing is read again for the new
+  // house and the last house's answer is dropped at once, never shown under the new name.
+  const houseId = useAuthStore((s) => s.activeRestaurantId) ?? null
+  const [seenHouse, setSeenHouse] = useState(houseId)
+  if (seenHouse !== houseId) {
+    setSeenHouse(houseId)
+    setProgress(null)
+    setInvoiceRead('reading')
+  }
+
   useEffect(() => {
     if (!enabled) return
     let live = true
@@ -37,7 +48,7 @@ export function useHouseStanding({
     return () => {
       live = false
     }
-  }, [enabled, readCount])
+  }, [enabled, readCount, houseId])
 
   useEffect(() => {
     if (!enabled) return
@@ -46,7 +57,7 @@ export function useHouseStanding({
     return () => {
       live = false
     }
-  }, [enabled, readCount])
+  }, [enabled, readCount, houseId])
 
   /** Forget what was read, say "reading", and read again. */
   const lookAgain = useCallback(() => {

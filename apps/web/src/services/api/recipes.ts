@@ -693,6 +693,35 @@ export type RecipeSold =
       source: string;
     }
   | { readable: false; reason: string };
+/** One drink's 30 house days on the list (GET .../cocktails/sold; r113 drinks-g1). `recent`: [day, sold, given, unread lines]. */
+export interface ListDrinkSold {
+  sold: number;
+  given: number;
+  unreadLines: number;
+  /** The house day the drink was added; null when not known. */
+  added: string | null;
+  recent: Array<[string, number, number, number]>;
+  /** This house's till buttons that name the drink (r114 drinks g5); 0 means the till cannot count it. */
+  buttons: number;
+}
+
+/** Every drink on the list with its till sales over the last 30 house days; quantities only. */
+export type ListSold =
+  | {
+      readable: true;
+      zone: string;
+      from: string;
+      to: string;
+      drinks: Record<string, ListDrinkSold>;
+      /** Over every drink the house has recorded, retired ones too; a drink netting below zero counts 0. */
+      totals: { sold: number; given: number; unreadLines: number };
+      /** Serves of retired drinks: in `totals`, in no entry of `drinks`. */
+      retiredSold: number;
+      /** Till buttons naming a drink on the list; 0 means the till can count none of them (r114 drinks g5). */
+      buttons: number;
+      source: string;
+    }
+  | { readable: false; reason: string };
 /** One recipe that draws a component: per serve, or per batch when it is itself a component; `why` when the amount is not known. */
 export interface Drawer {
   kind: 'dish' | 'cocktail';
@@ -746,7 +775,43 @@ export interface SoldThrough {
   drawnBy: { component: true } | null;
 }
 
+/** GET .../drinks/menu-class (owner/manager): each till drink's class, or why there is none. */
+export type MenuClassName = 'star' | 'plowhorse' | 'puzzle' | 'dog';
+export type MenuClass =
+  | {
+      readable: true;
+      from: string;
+      to: string;
+      drinks: number;
+      sold: number;
+      popularAt: number;
+      marginAt: number;
+      taxSaid: string;
+      unreadLines: number;
+      rows: Array<{ cocktailId: string; name: string; sold: number; share: number; popular: boolean; margin: number | null; cls: MenuClassName | null; notClassed: string | null }>;
+      source: string;
+    }
+  | { readable: false; reason: string };
+
 export const dishesApi = {
+  /** Every drink on the list with its till sales over the last 30 house days; quantities only (r113 drinks-g1). */
+  async listSold(restaurantId: string): Promise<ListSold> {
+    const r = await apiClient.get<ListSold>(`${base(restaurantId)}/cocktails/sold`);
+    if (typeof r.data?.readable !== 'boolean') throw new Error('The sales came back in a shape this page does not read.');
+    // A read answer without its drinks is unread, never a list that sold nothing.
+    if (r.data.readable && (r.data.drinks === null || typeof r.data.drinks !== 'object')) throw new Error('The sales came back without their drinks.');
+    // Without the till buttons a 0 could be "sold none" or "the till cannot count it": unread, never 0 (r114 drinks g5).
+    if (r.data.readable && typeof r.data.buttons !== 'number') throw new Error('The sales came back without their till buttons.');
+    return r.data;
+  },
+
+  /** Each till drink classed by the house's own 30 days; owner/manager only. */
+  async menuClass(restaurantId: string): Promise<MenuClass> {
+    const r = await apiClient.get<MenuClass>(`${base(restaurantId)}/drinks/menu-class`);
+    if (r.data?.readable === true && !Array.isArray(r.data.rows)) throw new Error('The classes came back without their drinks.');
+    if (typeof r.data?.readable !== 'boolean') throw new Error('The classes came back in a shape this page does not read.');
+    return r.data;
+  },
   /** A drink's till sales over the last 30 house days; quantities only. */
   async drinkSold(restaurantId: string, cocktailId: string): Promise<RecipeSold> {
     const r = await apiClient.get<RecipeSold>(`${base(restaurantId)}/cocktails/${encodeURIComponent(cocktailId)}/sold`);

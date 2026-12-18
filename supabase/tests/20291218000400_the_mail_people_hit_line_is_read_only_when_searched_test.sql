@@ -36,11 +36,11 @@ INSERT INTO public.procurement_conversations
    'Is the lamb on tonight?', 'DELIVERED', 'gm:hitg', now() - interval '30 minutes', NULL, now() - interval '30 minutes', '{}');
 
 -- The function never JIT-compiles: at 12K letters JIT was 1.3-2.5 s of a 1.8-4.0 s call (migration header).
-SELECT pg_temp.ok((SELECT 'jit=off' = ANY (proconfig) FROM pg_proc WHERE oid = 'public.list_mail_people(uuid,boolean,boolean,timestamptz,text,integer,text,text,boolean,uuid)'::regprocedure),
+SELECT pg_temp.ok((SELECT 'jit=off' = ANY (proconfig) FROM pg_proc WHERE oid = 'public.list_mail_people(uuid,boolean,boolean,timestamptz,text,integer,text,text,boolean,uuid,text)'::regprocedure),
                   'the-people-list-never-jit-compiles');
 -- The hit line is not a per-row lateral read any more: the body asks for it under CASE.
 SELECT pg_temp.ok((SELECT prosrc ~ 'CASE WHEN q\.pat IS NULL THEN NULL::text ELSE \(' AND prosrc !~ 'LEFT JOIN LATERAL'
-                   FROM pg_proc WHERE oid = 'public.list_mail_people(uuid,boolean,boolean,timestamptz,text,integer,text,text,boolean,uuid)'::regprocedure), 'the-hit-line-is-asked-only-under-a-search');
+                   FROM pg_proc WHERE oid = 'public.list_mail_people(uuid,boolean,boolean,timestamptz,text,integer,text,text,boolean,uuid,text)'::regprocedure), 'the-hit-line-is-asked-only-under-a-search');
 
 CREATE TEMP TABLE none_ AS SELECT * FROM public.list_mail_people('a1000000-0000-4000-8000-0000000003a6', false, false, NULL, NULL, 50, NULL, NULL, false);
 CREATE TEMP TABLE hit_ AS SELECT * FROM public.list_mail_people('a1000000-0000-4000-8000-0000000003a6', false, false, NULL, NULL, 50, 'lamb', NULL, false);

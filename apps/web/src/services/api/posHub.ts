@@ -391,7 +391,20 @@ export interface HistoryParProposals {
   said: string;
   proposals: HistoryParProposal[];
   unmapped: Array<{ itemName: string; externalItemId: string }>;
-  noFigure: Array<{ name: string; why: string }>;
+  /**
+   * r114 onboarding-r114-g5: when only the till item's sale unit is missing,
+   * the line carries the mapping to answer and the good's sizes (null = not
+   * set on the good).
+   */
+  noFigure: Array<{
+    name: string;
+    why: string;
+    reason?: "sale_unit";
+    mappingId?: string;
+    itemName?: string;
+    bottleMl?: number | null;
+    pourMl?: number | null;
+  }>;
 }
 
 /** Pars from the till's past sales, for the session's own house. Owner or manager only. */
@@ -455,5 +468,52 @@ export async function dryRunTill(
   const { data } = await apiClient.post<TillDryRun>(`${path}/dry-run`, body, {
     headers: { "Content-Type": "application/json", "X-Pos-Hub-Signature": signature },
   });
+  return data;
+}
+
+// ===========================================================================
+// RUNG UNDER COST (r115 invoices-r115-6, gateway #3177/#3231)
+// ===========================================================================
+
+/** One till button that took less than it cost, as the gateway folded it. */
+export interface UnderCostButton {
+  button: string;
+  lines: number;
+  /** Cost minus revenue over this button's under-cost lines, in cents. */
+  underCents: number;
+  worst: { checkId: string; underCents: number };
+}
+
+/** GET /pos-hub/under-cost/:restaurantId?days=7|30, verbatim. */
+export interface UnderCostResponse {
+  days: 7 | 30;
+  from: string;
+  to: string;
+  currency: string | null;
+  buttons: UnderCostButton[];
+  linesUnder: number;
+  underCents: number;
+  given: { lines: number; costCents: number };
+  apart: {
+    taxWithheld: number;
+    costNotKept: number;
+    priceNotKept: number;
+    voided: number;
+    notOnACheck: number;
+    /** #3231: rung at or above cost, but the check's discount was not stated. */
+    discountNotStated?: number;
+  };
+  checks: number;
+}
+
+export async function getUnderCost(
+  days: 7 | 30,
+  restaurantId?: string,
+): Promise<UnderCostResponse> {
+  const id = requireRestaurant(restaurantId);
+  const { data } = await apiClient.get<UnderCostResponse>(
+    `/pos-hub/under-cost/${encodeURIComponent(id)}`,
+    { params: { days } },
+  );
   return data;
 }

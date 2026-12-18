@@ -6,8 +6,9 @@ import { toMinor, type MenuLineIn, type TillPriceLine, type TillPrices } from ".
  * "Put the till's prices into a new draft" (r113 menu-g2, decision D2 of
  * GAP-menu-gap-r113). The client names the current menu and the lines it
  * ticked; it never sends a price. The server reads the till again (tillPrices)
- * and copies the current menu into a NEW draft (copyIntoDraft, so a sold-out
- * mark is not copied), named "Till prices, <house day>", where a chosen line
+ * and copies the current menu into a NEW draft (copyIntoDraft; a sold-out mark
+ * still live is copied, because the plan opens inline for a same-day Make
+ * current and must not put an 86ed dish back on sale), named "Till prices, <house day>", where a chosen line
  * takes the till's modal price only when the line has exactly one price (a
  * bottle or a glass, no printed sizes). Every other chosen line is copied as
  * it is and said in `skipped`. Nothing else in the copy changes, and nothing
@@ -19,6 +20,7 @@ export const TILL_DRAFT_MAX_LINES = 200;
 
 export const SKIP_TWO_PRICES = "the till's price fits neither its glass nor its bottle; change it by hand";
 export const SKIP_SIZES = "the line prints sizes, so the till's one price fits none of them; change it by hand";
+export const SKIP_ITEMS = "the till rings this good under more than one item; change it by hand";
 export const SKIP_AGREES = "no longer differs: the till's price is one the menu prints";
 export const SKIP_UNPAIRED = "no longer paired: the till has not rung it at one price often enough to say one";
 export const SKIP_GONE = "no longer on the current menu";
@@ -98,6 +100,10 @@ export function planTillDraft(input: {
       skipped.push({ menuItemId: id, name, why: one.why });
       continue;
     }
+    if (hit.pairedBy === "good" && (hit.tillItems ?? 0) > 1) {
+      skipped.push({ menuItemId: id, name, why: SKIP_ITEMS });
+      continue;
+    }
     const from = toMinor(line[one.field], input.exponent);
     updates.set(id, { field: one.field, from: (from ?? 0) / 10 ** input.exponent, to: hit.tillMinor / 10 ** input.exponent, name });
   }
@@ -156,6 +162,7 @@ export async function tillPricesIntoDraft(
       userId: input.userId,
       name: () => `Till prices, ${day}`,
       notCurrent: "This is no longer the current menu, so nothing was made. Read the page again to see the till against the current menu.",
+      keepLiveSoldOut: input.now ?? new Date(),
     },
     (line) => {
       const id = String(line.id);

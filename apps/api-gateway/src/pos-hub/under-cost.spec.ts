@@ -34,6 +34,27 @@ describe("rung under cost: one line at a time", () => {
     expect(underCost([line("c9", "Malbec", 40, 35)], new Map(), null).linesUnder).toBe(0);
   });
 
+  it("a check whose discount is not stated is counted apart, never dropped", () => {
+    const wine = line("c1", "Malbec", 40, 35);
+    const items = [{ qty: 1, price: 40 }];
+    // subtotal not sent
+    const noSubtotal = underCost([wine], new Map([check("c1", null, items)]), null);
+    expect(noSubtotal.linesUnder).toBe(0);
+    expect(noSubtotal.apart.discountNotStated).toBe(1);
+    // two till rows share the check id
+    const twoRows = underCost([wine], new Map([["c1", [check("c1", 30, items)[1][0], check("c1", 30, items)[1][0]]]]), null);
+    expect(twoRows.apart.discountNotStated).toBe(1);
+    // wine above the check's lines
+    const above = underCost([wine], new Map([check("c1", 30, [{ qty: 1, price: 20 }])]), null);
+    expect(above.apart.discountNotStated).toBe(1);
+    // rung already below cost: listed, even with the discount unknown
+    const under = underCost([line("c1", "Malbec", 30, 35)], new Map([check("c1", null, [{ qty: 1, price: 30 }])]), null);
+    expect(under.linesUnder).toBe(1);
+    expect(under.apart.discountNotStated).toBe(0);
+    // stated discount: unchanged, listed 5.00 under
+    expect(underCost([wine], new Map([check("c1", 30, items)]), null).underCents).toBe(500);
+  });
+
   it("equal is not under; one cent below is", () => {
     const r = underCost(
       [line("c1", "Rosé", 20, 20), line("c1", "Rosé", 19.99, 20)],
@@ -113,12 +134,12 @@ function fakeDb(tables: Record<string, Row[]>, timezone: string | null = "Europe
   const calls: Array<{ table: string; eq: Array<[string, unknown]>; pages: number }> = [];
   const client = {
     from(table: string) {
-      const st = { eq: [] as Array<[string, unknown]>, or: "", at: "", rec: { table, eq: [] as Array<[string, unknown]>, pages: 0 } };
+      const st = { eq: [] as Array<[string, unknown]>, or: "", at: "", rules: [] as Array<(x: Row) => boolean>, rec: { table, eq: [] as Array<[string, unknown]>, pages: 0 } };
       st.rec.eq = st.eq;
       calls.push(st.rec);
       const rows = () => {
         if (table === "restaurants") return [{ timezone, country: null, tax_basis: null, currency: "TRY" }];
-        let r = (tables[table] ?? []).filter((x) => st.eq.every(([k, v]) => x[k] === v));
+        let r = (tables[table] ?? []).filter((x) => st.eq.every(([k, v]) => x[k] === v) && st.rules.every((f) => f(x)));
         if (st.at) {
           r = r.slice().sort((a, b) => String(a[st.at]).localeCompare(String(b[st.at])) || String(a.id).localeCompare(String(b.id)));
           const k = new RegExp(`${st.at}\\.gt\\."([^"]+)",and\\(${st.at}\\.eq\\."[^"]+",id\\.gt\\."([^"]+)"\\)`).exec(st.or);
@@ -129,9 +150,9 @@ function fakeDb(tables: Record<string, Row[]>, timezone: string | null = "Europe
       const q: any = {
         select: () => q,
         eq: (k: string, v: unknown) => (st.eq.push([k, v]), q),
-        in: () => q,
-        gte: () => q,
-        lt: () => q,
+        in: (k: string, vs: unknown[]) => (st.rules.push((x) => vs.includes(x[k])), q),
+        gte: (k: string, v: string) => (st.rules.push((x) => Date.parse(String(x[k])) >= Date.parse(v)), q),
+        lt: (k: string, v: string) => (st.rules.push((x) => Date.parse(String(x[k])) < Date.parse(v)), q),
         order: (k: string) => ((st.at = st.at || k), q),
         or: (s: string) => ((st.or = s), q),
         limit: (n: number) => (st.rec.pages++, Promise.resolve({ data: rows().slice(0, n), error: null })),
@@ -164,8 +185,8 @@ describe("rung under cost: the read", () => {
     const r = await svc.getUnderCost(HOUSE, 7, NOW);
     expect(r.buttons).toEqual([{ button: "House red", lines: 1001, underCents: 1001 * 100, worst: expect.any(Object) }]);
     expect([r.from, r.to, r.currency, r.checks]).toEqual(["2026-11-14", "2026-11-20", "TRY", 1001]);
-    // One read per page of 1000, never one per check.
-    expect(calls.filter((c) => c.table === "pos_checks")).toHaveLength(2);
+    // One read per page of 1000, then the checks' facts per 100 ids (r115-6), never one per check.
+    expect(calls.filter((c) => c.table === "pos_checks")).toHaveLength(2 + 11);
     expect(calls.filter((c) => c.table === "wine_consumption_log")).toHaveLength(2);
     for (const c of calls.filter((x) => x.table !== "restaurants")) expect(c.eq).toContainEqual(["restaurant_id", HOUSE]);
   });
@@ -174,6 +195,23 @@ describe("rung under cost: the read", () => {
     const { svc } = fakeDb(busyHouse(3, OTHER));
     const r = await svc.getUnderCost(HOUSE, 30, NOW);
     expect([r.linesUnder, r.checks]).toEqual([0, 0]);
+  });
+
+  it("a check id two tills share is read from every row, as its margin reads it, not only the one closed in the window (r115-6)", async () => {
+    const at = "2026-11-19T18:00:00+00:00";
+    const { svc } = fakeDb({
+      pos_checks: [
+        // 20% off: alone, this row would make the line 8.00 against a 9.00 cost.
+        { id: "pc1", restaurant_id: HOUSE, source: "square", external_check_id: "k1", subtotal: 8, items: [{ qty: 1, price: 10 }], voided: false, closed_at: at },
+        { id: "pc2", restaurant_id: HOUSE, source: "toast", external_check_id: "k1", subtotal: 10, items: [{ qty: 1, price: 10 }], voided: false, closed_at: "2026-10-01T18:00:00+00:00" },
+      ],
+      wine_consumption_log: [
+        { id: "wl1", restaurant_id: HOUSE, source: "pos", wine_name: "House red", quantity: 1, volume_ml: 150, total_revenue: 10, cost_at_sale: 9, cost_source_order_id: "o", notes: "pos:square:k1:a|1:#0", created_at: at },
+      ],
+    });
+    const r = await svc.getUnderCost(HOUSE, 7, NOW);
+    expect(r.buttons).toEqual([]);
+    expect(r.apart.discountNotStated).toBe(1);
   });
 
   it("a house with no time zone is refused before any line is read", async () => {

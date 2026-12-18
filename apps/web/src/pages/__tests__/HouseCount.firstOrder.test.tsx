@@ -82,6 +82,8 @@ async function walk() {
   await waitFor(() => expect(screen.getByTestId('house-count-end')).toBeTruthy())
 }
 
+const useTheOne = () => press('Use The one vendor for these 1')
+
 const posted = () => apiPost.mock.calls.map((c) => c[1] as Record<string, unknown>)
 
 beforeEach(() => {
@@ -106,14 +108,84 @@ describe('the first count end screen drafts the first orders', () => {
   it('posts one draftOnly order per good, from this walk, with no price', async () => {
     page('manager')
     await walk()
+    await useTheOne()
     await press('Draft the orders')
-    await waitFor(() => expect(screen.getByText('2 drafted.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('2 drafted: 1 to the vendor on file, 1 to The one vendor.')).toBeTruthy())
     expect(posted()).toEqual([
       { inventoryId: 'g-a', providerId: 'p-own', quantity: 4, draftOnly: true },
       { inventoryId: 'g-b', providerId: 'v-only', quantity: 3, draftOnly: true },
     ])
     expect(apiPost.mock.calls.every((c) => c[0] === '/procurement/orders')).toBe(true)
     expect(screen.getByRole('link', { name: 'Open Orders' }).getAttribute('href')).toBe('/orders')
+  })
+
+  it('[REVERT-FAILS] r115 F3: focus lands on the outcome when every order is drafted and the button is gone', async () => {
+    page('manager')
+    await walk()
+    await useTheOne()
+    await press('Draft the orders')
+    await waitFor(() => expect(screen.getByText('2 drafted: 1 to the vendor on file, 1 to The one vendor.')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: /Draft the/ })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByTestId('first-orders-outcome'))
+  })
+
+  it('r115 F3: focus is not taken from "Draft the rest" while that button stays', async () => {
+    apiPost.mockImplementation(async (_url: string, body: { inventoryId: string }) => {
+      if (body.inventoryId === 'g-a') throw new Error('503')
+      return { data: {} }
+    })
+    page('owner')
+    await walk()
+    await useTheOne()
+    await press('Draft the orders')
+    await waitFor(() => expect(screen.getByText('Alpha did not draft.')).toBeTruthy())
+    expect(screen.getByRole('button', { name: 'Draft the rest' })).toBeTruthy()
+    expect(document.activeElement).not.toBe(screen.getByTestId('first-orders-outcome'))
+  })
+
+  it('never fills a vendor by guess: with one vendor on the book, Draft alone leaves the good for Orders', async () => {
+    page('owner')
+    await walk()
+    await press('Draft the orders')
+    await waitFor(() => expect(screen.getByText('Pick a vendor on Orders for Bravo.')).toBeTruthy())
+    expect(posted()).toEqual([{ inventoryId: 'g-a', providerId: 'p-own', quantity: 4, draftOnly: true }])
+  })
+
+  it('lists a good with no vendor with a 44 px select, empty by default', async () => {
+    page('owner')
+    await walk()
+    const pick = screen.getByRole('combobox', { name: 'Vendor for Bravo' }) as HTMLSelectElement
+    expect(pick.value).toBe('')
+    expect(pick.className).toContain('min-h-[44px]')
+    expect(screen.getByRole('button', { name: 'Use The one vendor for these 1' }).className).toContain('min-h-[44px]')
+    expect(screen.queryByRole('combobox', { name: 'Vendor for Alpha' })).toBeNull()
+  })
+
+  it('names each vendor in the outcome, and offers no one-vendor button on a book of two', async () => {
+    fetchProviders.mockResolvedValue([
+      { id: 'p-own', name: 'Ege Supply' },
+      { id: 'v2', name: 'Kavak' },
+    ])
+    page('owner')
+    await walk()
+    expect(screen.queryByRole('button', { name: /^Use .* for these/ })).toBeNull()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Vendor for Bravo' }), { target: { value: 'v2' } })
+    await press('Draft the orders')
+    await waitFor(() => expect(screen.getByText('2 drafted: 1 to Ege Supply, 1 to Kavak.')).toBeTruthy())
+    expect(posted()).toEqual([
+      { inventoryId: 'g-a', providerId: 'p-own', quantity: 4, draftOnly: true },
+      { inventoryId: 'g-b', providerId: 'v2', quantity: 3, draftOnly: true },
+    ])
+  })
+
+  it('a book that cannot be read says so and drafts nothing for the good with no vendor', async () => {
+    fetchProviders.mockRejectedValue(new Error('503'))
+    page('owner')
+    await walk()
+    expect(await screen.findByText('We could not read your vendors, so pick them on Orders.')).toBeTruthy()
+    await press('Draft the orders')
+    await waitFor(() => expect(screen.getByText('Pick a vendor on Orders for Bravo.')).toBeTruthy())
+    expect(posted()).toHaveLength(1)
   })
 
   it('staff never see the line', async () => {
@@ -138,13 +210,14 @@ describe('the first count end screen drafts the first orders', () => {
     })
     page('owner')
     await walk()
+    await useTheOne()
     await press('Draft the orders')
     await waitFor(() => expect(screen.getByText('Alpha did not draft.')).toBeTruthy())
-    expect(screen.getByText('1 drafted.')).toBeTruthy()
+    expect(screen.getByText('1 drafted: 1 to The one vendor.')).toBeTruthy()
     apiPost.mockResolvedValue({ data: {} })
     apiPost.mockClear()
     await press('Draft the rest')
-    await waitFor(() => expect(screen.getByText('2 drafted.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('2 drafted: 1 to The one vendor, 1 to the vendor on file.')).toBeTruthy())
     expect(posted().map((b) => b.inventoryId)).toEqual(['g-a'])
     expect(screen.queryByRole('button', { name: /Draft/ })).toBeNull()
   })
@@ -154,12 +227,13 @@ describe('the first count end screen drafts the first orders', () => {
     apiPost.mockImplementationOnce(() => new Promise((r) => (release = () => r({ data: {} }))))
     page('owner')
     await walk()
+    await useTheOne()
     await press('Draft the orders')
     const busy = screen.getByRole('button', { name: 'Drafting the orders…' }) as HTMLButtonElement
     expect(busy.disabled).toBe(true)
     fireEvent.click(busy)
     await act(async () => release())
-    await waitFor(() => expect(screen.getByText('2 drafted.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/^2 drafted: /)).toBeTruthy())
     expect(apiPost).toHaveBeenCalledTimes(2)
   })
 })
@@ -174,8 +248,9 @@ describe('a count the outbox is still holding', () => {
     await walk()
     expect(screen.getByTestId('house-count-queued').textContent).toContain('1 count is saved on this phone and has not reached Mudavym yet.')
     expect(screen.getByText("2 goods are under par from today's counts.")).toBeTruthy()
+    await useTheOne()
     await press('Draft the orders')
-    await waitFor(() => expect(screen.getByText('2 drafted.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/^2 drafted: /)).toBeTruthy())
     expect(posted().map((b) => [b.inventoryId, b.quantity])).toEqual([['g-a', 4], ['g-b', 3]])
   })
 
@@ -195,8 +270,9 @@ describe('pars the house never chose draft nothing', () => {
     // Alpha (par 6) is a system par; Bravo (par 4) is not one of the defaults.
     expect(await screen.findByText("1 good is under par from today's counts.")).toBeTruthy()
     expect(screen.getByTestId('first-orders-unchosen').textContent).toContain('1 good has a par set by Mudavym, not by you')
+    await useTheOne()
     await press('Draft the orders')
-    await waitFor(() => expect(screen.getByText('1 drafted.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('1 drafted: 1 to The one vendor.')).toBeTruthy())
     expect(posted()).toEqual([{ inventoryId: 'g-b', providerId: 'v-only', quantity: 3, draftOnly: true }])
   })
 

@@ -90,6 +90,8 @@ vi.mock('./recipe/RecipeSheet', () => ({
 vi.mock('./recipe/RecipeBook', () => ({ default: () => null }));
 vi.mock('./recipe/LearnSpecs', () => ({ default: () => null })); // own test: recipe/LearnSpecs.test.tsx
 vi.mock('./recipe/PlanPrep', () => ({ default: () => null }));
+vi.mock('./recipe/ListKpiCards', () => ({ default: () => null })); // own test: recipe/ListKpiCards.test.tsx (reads the till through useAuth)
+vi.mock('./recipe/MenuClassCard', () => ({ default: () => null })); // own test: recipe/MenuClassCard.test.tsx (reads the classes through useAuth)
 // The cocktail list prints through the house's money (`useHouseMoney`), which
 // reads the signed-in house; this page suite mounts no AuthProvider, so the
 // house is a lira one here. Its own behaviour is CocktailRegister.recipe.test.
@@ -2055,6 +2057,14 @@ describe('what this house’s book is called', () => {
     draw();
     expect(screen.getAllByTestId('register-held')).toHaveLength(2);
     expect(screen.getByTestId('registers-grid')).toBeInTheDocument();
+  });
+
+  it('holds the settled 406 px, not 397: the last frame carries the missing 9 px (p16-3)', () => {
+    mock.current = { ...base, registers: null, registersLoading: true };
+    draw();
+    const [wine, catalogue] = screen.getAllByTestId('register-held');
+    expect(wine.style.paddingBottom).toBe('');
+    expect(catalogue.style.paddingBottom).toBe('9px');
   });
 
   it('mounts the lower sections only after the registers read settles (CLS)', () => {

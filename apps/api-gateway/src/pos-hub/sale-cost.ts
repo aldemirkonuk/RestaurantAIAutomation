@@ -410,6 +410,8 @@ export interface CheckMarginLine {
   rungRevenue?: number | null;
   /** The margin is withheld: the tax inside the price is not known. */
   taxWithheld?: boolean;
+  /** The check's discount is not stated: `revenue` is the price rung, an upper bound. */
+  discountUnknown?: boolean;
 }
 
 export interface CheckMargin {
@@ -540,6 +542,9 @@ export function checkMarginFromRows(
       }
     }
   }
+
+  if (discountWords !== null)
+    for (const l of work) if (l.revenue !== null) l.discountUnknown = true;
 
   // TAX inside the price — only a stated rate takes it out.
   if (includeTax && !checkTaxTaken) {

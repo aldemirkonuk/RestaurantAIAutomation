@@ -97,16 +97,6 @@ export function stripFor(all: DrinkNumbers[], tax?: ListTax): Strip {
   };
 }
 
-/** The strip's one line. "Not priced" counts only drinks with no cost; a costed drink is never called unpriced. */
-export function stripSaid(s: Strip, sayPct: (n: number) => string): string {
-  const drinks = `${s.priced} priced ${s.priced === 1 ? 'drink' : 'drinks'}`;
-  const head = s.noTaxRate
-    ? `Pour cost not known: no tax rate recorded for your list prices (${s.noShare} costed ${s.noShare === 1 ? 'drink' : 'drinks'})`
-    : `${s.averageShare == null ? 'Average pour cost: not known' : `Average pour cost ${sayPct(s.averageShare)}`} over ${drinks}`;
-  const noPrice = !s.noTaxRate && s.noShare > 0 ? ` · ${s.noShare} costed with no usable list price` : '';
-  return `${head} · ${s.unpriced} not priced${noPrice} · ${s.noRecipe} with no recipe`;
-}
-
 interface ExportRow {
   name: string;
   display_name?: string | null;

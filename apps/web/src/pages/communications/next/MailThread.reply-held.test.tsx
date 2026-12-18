@@ -150,3 +150,24 @@ describe('the person row says Draft', () => {
     expect(within(row).queryByTestId('mail-person-draft')).toBeNull();
   });
 });
+
+describe('Draft a reply while words are kept on the thread', () => {
+  it('offers no draft (it would spend a model call and be dropped), and says to resume or discard first', async () => {
+    held();
+    mount('/communications?thread=gm%3At1');
+    await screen.findByText(/Six cases, and the Rioja\./);
+    expect(screen.queryByTestId('draft-thread-reply')).toBeNull();
+    expect(screen.getByTestId('draft-held-note').textContent).toBe('Resume or discard your kept words to draft a reply.');
+    expect(screen.getByTestId('write-thread-reply')).toBeTruthy();
+    expect(api.post.mock.calls.some((c) => c[0] === '/mail/thread/draft')).toBe(false);
+  });
+
+  it('offers the draft again once the kept words are discarded', async () => {
+    held();
+    mount('/communications?thread=gm%3At1');
+    await screen.findByText(/Six cases, and the Rioja\./);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.getByTestId('draft-thread-reply')).toBeTruthy());
+    expect(screen.queryByTestId('draft-held-note')).toBeNull();
+  });
+});

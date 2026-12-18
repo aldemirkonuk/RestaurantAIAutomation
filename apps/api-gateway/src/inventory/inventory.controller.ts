@@ -296,6 +296,8 @@ export class InventoryController {
     try {
       return await this.inventoryService.getItemActivity(restaurantId, itemId);
     } catch (error) {
+      // A refusal the service already made (a house with no time zone is a 422) keeps its status.
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to fetch item activity",
         HttpStatus.INTERNAL_SERVER_ERROR,

@@ -37,7 +37,7 @@ const MAX_SALE_ML = 30000;
 export class ApproveProposalDto {
   @ApiPropertyOptional({
     description:
-      "An open human label for what one sale is — 'glass', 'bottle', 'half_bottle', 'carafe', 'taster'… Reporting only; the arithmetic reads sale_volume_ml (ADR 0011). Omit when the approver does not know: the mapping is written with null and the next sale queues rather than guessing.",
+      "An open human label for what one sale is — 'glass', 'bottle', 'half_bottle', 'carafe', 'taster'… Reporting only; the arithmetic reads sale_volume_ml (ADR 0011). For a good counted in bottles, send this or sale_volume_ml: with neither the approval is refused (r115). For a good counted in another unit it may be omitted, and the mapping is written with null rather than a guess.",
   })
   @IsOptional()
   @IsString()

@@ -291,16 +291,32 @@ export const documentsApi = {
    * gateway names: filed, already on file (with the earlier paper), or a link
    * it refused to make.
    */
-  async upload(params: {
-    contentBase64: string
-    filename?: string
-    mimeType?: string
-    source?: 'upload' | 'photo'
-  }): Promise<DeskUploadReply & Pick<UploadedPaper, 'storageError'>> {
-    const { data } = await apiClient.post('/procurement/documents', {
-      ...params,
-      source: params.source ?? 'upload',
-    })
+  async upload(
+    params: {
+      /** One file's bytes; OR `pages`, never both. */
+      contentBase64?: string
+      /** 2 to 10 photos of one paper, base64 JPEG/PNG in page order; the gateway composes one PDF. */
+      pages?: string[]
+      filename?: string
+      mimeType?: string
+      source?: 'upload' | 'photo'
+    },
+    /** 0..1 of the bytes sent so far; the read that follows is not part of it. */
+    onProgress?: (sent: number) => void,
+  ): Promise<DeskUploadReply & Pick<UploadedPaper, 'storageError'>> {
+    // 150 s covers the gateway's 120 s read (document-extractor.service.ts)
+    // with margin: the intake reads before it files, so the client's default
+    // 30 s reported a long invoice as "not filed" when it was.
+    const { data } = await apiClient.post(
+      '/procurement/documents',
+      { ...params, source: params.source ?? 'upload' },
+      {
+        timeout: 150_000,
+        onUploadProgress: (e) => {
+          if (onProgress && e.total) onProgress(Math.min(1, e.loaded / e.total))
+        },
+      },
+    )
     return data
   },
 
@@ -489,6 +505,20 @@ export const documentsApi = {
       const { data } = await apiClient.get<PurchasesByCategory>('/procurement/documents/purchases-by-category', {
         params: { from, to },
       })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * The deposits each vendor holds for the house, one figure per money (r113
+   * g5, gateway `deposits-held.ts`). Owner and manager only; a refusal arrives
+   * in the gateway's own words. Amounts are integer cents.
+   */
+  async depositsHeld(): Promise<DepositsHeld> {
+    try {
+      const { data } = await apiClient.get<DepositsHeld>('/procurement/documents/deposits-held')
       return data
     } catch (error) {
       return rethrowSpoken(error)
@@ -1066,6 +1096,23 @@ export interface StatementTieout {
   /** Papers left out of notOnStatement because their money is another or not known. */
   notOnStatementOtherMoney?: number
   paymentsIgnored: number
+}
+
+/** What one vendor holds in one money (gateway `deposits-held.ts`). Cents. */
+export interface VendorDeposits {
+  vendorId: string | null
+  /** null when the papers name no vendor. */
+  vendor: string | null
+  currency: string
+  /** Deposits paid less deposits credited back. */
+  held: number
+  /** CRV paid: back only if the house redeems the containers. */
+  crv: number
+  papers: number
+}
+export interface DepositsHeld {
+  vendors: VendorDeposits[]
+  papersWithoutCurrency: number
 }
 
 /** One money's purchases (gateway `purchases-by-category.ts`). Cents. */

@@ -1,4 +1,5 @@
 import { ConflictException, InternalServerErrorException, NotFoundException } from "@nestjs/common";
+import { soldOutLive } from "./menu-sold-out";
 
 /**
  * Copies the house's CURRENT menu into a new draft (r108 menu-g9's copy, made
@@ -56,6 +57,14 @@ export interface CopyInput {
    * silently (r111 menu-g4). It can only list more prices, never fewer.
    */
   readAt?: string | null;
+  /**
+   * For a draft the caller opens at once to make current the same day (the
+   * till-price draft): a sold-out mark still live at this moment is copied
+   * with its line, so making the draft current does not put an 86ed dish back
+   * on sale. Unset, no mark is copied (a draft is a menu for another day).
+   * An expired mark is never copied.
+   */
+  keepLiveSoldOut?: Date;
 }
 
 export async function copyIntoDraft(
@@ -103,7 +112,10 @@ export async function copyIntoDraft(
     // The transform's fields first, then the strip: an identity transform
     // hands the line back whole, and its id, menu and birth must still go.
     const copy: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries({ ...line, ...transform(line) })) if (!NOT_COPIED.has(k)) copy[k] = v;
+    const keepMark = input.keepLiveSoldOut !== undefined && soldOutLive(line.sold_out_until, input.keepLiveSoldOut);
+    for (const [k, v] of Object.entries({ ...line, ...transform(line) })) {
+      if (!NOT_COPIED.has(k) || (keepMark && (k === "sold_out_until" || k === "sold_out_by"))) copy[k] = v;
+    }
     return { ...copy, restaurant_id: restaurantId };
   });
 

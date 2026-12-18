@@ -133,6 +133,10 @@ ALLOWLIST: dict[str, str] = {
     "apps/web/src/pages/reports/next/rp-bridge-cutting.test.tsx": "a view context that states the house's currency, plus a test-local formatter the bridge figure takes from its caller (r114 reports-g2, landed 2026-12-16)",
     "apps/web/src/pages/reports/next/rp-running.test.ts": "a view context that states the house's currency, plus a test-local formatter the running-total sentence takes from its caller (r114 reports-g3, landed 2026-12-16)",
     "apps/web/src/pages/reports/next/rp-zoom.test.ts": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    # The December orphan train (2026-12-17).
+    "apps/web/src/pages/cellar/next/recipe/MenuClassCard.test.tsx": "mocks the house currency as USD and passes the card a test-local formatter, so the class sentence can be asserted with a stated currency",
+    "apps/web/src/pages/receipts/next/ReceiptsDepositsHeld.test.tsx": "fixtures state each vendor's own currency (TRY, EUR, USD) so the per-currency deposit sentences have a premise",
+    "apps/web/src/pages/receipts/next/ReceiptsUnderCost.test.tsx": "the fixture answer states the house currency, so the under-cost sentences can be asserted to print it",
     "apps/web/src/pages/reports/next/useReportsNextData.test.tsx": "the mocked /settings/currency answer: the house states its currency, so the hook's stated branch is exercised",
     # The inventory and invoices lanes' receipts tests (merge-train B4,
     # 2026-12-05). Each fixture is a paper, a coverage answer or a movers

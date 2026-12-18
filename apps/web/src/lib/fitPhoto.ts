@@ -119,7 +119,13 @@ const browserCodec: PhotoCodec = {
 }
 
 /** Never throws: any failure here sends the photo as it came. */
-export async function fitPhotoForReading(input: string, codec: PhotoCodec = browserCodec): Promise<FittedPhoto> {
+export async function fitPhotoForReading(
+  input: string,
+  codec: PhotoCodec = browserCodec,
+  /** longEdge: a smaller long edge (a page of one paper). jpegPngOnly: the compose step refuses WebP and GIF. */
+  opts: { longEdge?: number; jpegPngOnly?: boolean } = {},
+): Promise<FittedPhoto> {
+  const longEdge = opts.longEdge ?? READ_LONG_EDGE
   const { mime, base64 } = splitPhoto(input)
   const asIs: FittedPhoto = {
     base64,
@@ -130,9 +136,10 @@ export async function fitPhotoForReading(input: string, codec: PhotoCodec = brow
   if (mime === 'application/pdf' || !codec.canDraw()) return asIs
   try {
     const { width, height, source } = await codec.decode(asIs.dataUrl as string)
-    const tooLarge = Math.max(width, height) > READ_LONG_EDGE || base64Bytes(base64) > READ_MAX_BYTES
-    if (!tooLarge && READER_TAKES.has(mime)) return asIs
-    const size = fittedSize(width, height)
+    const tooLarge = Math.max(width, height) > longEdge || base64Bytes(base64) > READ_MAX_BYTES
+    const taken = opts.jpegPngOnly ? mime === 'image/jpeg' || mime === 'image/png' : READER_TAKES.has(mime)
+    if (!tooLarge && taken) return asIs
+    const size = fittedSize(width, height, longEdge)
     let drawn = codec.encode(source, size.width, size.height, READ_QUALITY)
     let out = splitPhoto(drawn)
     if (base64Bytes(out.base64) > READ_MAX_BYTES) {

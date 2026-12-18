@@ -211,7 +211,7 @@ describe('request.url never carries a credential (founder ruling 2026-09-21)', (
     ['https://gw/api/v1/recommendations/digest/unsubscribe/TOK', 'https://gw/api/v1/recommendations/digest/unsubscribe/<redacted>'],
     // merge train B2: the setup-reminder opt-out, the menu's guest link, and the page it opens
     ['https://gw/api/v1/house/setup-reminder/unsubscribe/TOK', 'https://gw/api/v1/house/setup-reminder/unsubscribe/<redacted>'],
-    // the guest menu's token rides the REAL public route MenuGuest.tsx fetches,
+    // the guest menu's token rides the REAL public route MenuGuestView.tsx fetches,
     // `${API}/public/menus/<token>`; the owner's /menus/guest-link takes no token
     // and stays legible, as does an ordinary /menus/<house id>
     ['https://gw/api/v1/public/menus/TOK', 'https://gw/api/v1/public/menus/<redacted>'],

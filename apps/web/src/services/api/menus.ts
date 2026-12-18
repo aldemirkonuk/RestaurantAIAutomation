@@ -803,6 +803,8 @@ export interface MenuVersion {
   retiredAt: string | null
   retiredBy: MenuPerson | null
   createdAt: string | null
+  /** The host of the link it was read from (r114 menu-g1); null or absent = not read from a link. */
+  sourceHost?: string | null
 }
 
 export interface MenuVersions {
@@ -1033,6 +1035,28 @@ export async function listMenuVersions(): Promise<MenuVersions> {
   return response.data
 }
 
+/** Where the re-read of a draft's missed pages stands (r114, `GET /menu-versions/:menuId/read-pages`). */
+export interface MenuReread {
+  menuId: string
+  state: 'reading' | 'done' | 'failed' | 'none'
+  /** The page ranges a re-read would read now. */
+  missed: Array<{ first: number; last: number }>
+  /** Missed-page warnings that name no page, so cannot be re-read by page. */
+  unranged: number
+  outcome: { at: string | null; pages: Array<{ first: number; last: number }>; added: number; same: number; failure: string | null } | null
+}
+
+/** Read a draft's missed pages again, into the same draft (owner or manager). Runs on the server; poll `getMenuReread`. */
+export async function rereadMenuPages(menuId: string): Promise<MenuReread> {
+  const response = await apiClient.post<MenuReread>(`/menu-versions/${menuId}/read-pages`)
+  return response.data
+}
+
+export async function getMenuReread(menuId: string): Promise<MenuReread> {
+  const response = await apiClient.get<MenuReread>(`/menu-versions/${menuId}/read-pages`)
+  return response.data
+}
+
 /** A five-minute link to a kept menu's source file. 404 (with why) when none was kept. */
 export async function getMenuSourceUrl(
   menuId: string
@@ -1139,6 +1163,16 @@ export async function replaceSections(menuId: string, sections: string[]): Promi
  */
 export async function removeFailedRead(menuId: string): Promise<{ menuId: string; removed: true }> {
   const response = await apiClient.post<{ menuId: string; removed: true }>(`/menu-versions/${menuId}/remove`)
+  return response.data
+}
+
+/**
+ * Check a kept menu's page again (r114 menu-g1, owner or manager). The gateway fetches the link the menu
+ * remembers; the same text answers `reopened` (nothing new kept, nothing billed), a changed page answers
+ * `reading` with the new draft's id. 409 = the menu was not read from a link.
+ */
+export async function readLinkAgain(menuId: string): Promise<MenuImportResult & { reading?: true }> {
+  const response = await apiClient.post<MenuImportResult & { reading?: true }>(`/menu-versions/${menuId}/read-link-again`)
   return response.data
 }
 

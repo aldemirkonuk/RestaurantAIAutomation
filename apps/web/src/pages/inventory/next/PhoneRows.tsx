@@ -206,6 +206,11 @@ export default function PhoneRows(props: PhoneRowsProps) {
                 onClick={() => onToggle(row.id)}
               >
                 <span className="ivc-name">{name}</span>
+                {row.recipeNote ? (
+                  <span className="iv-producer" data-testid="inv-recipe-note">
+                    {row.recipeNote}
+                  </span>
+                ) : null}
                 <span className="ivc-line ivc-sub">
                   <span className="iv-num">
                     {liveWords(row)} live · par {listFigure(row.par, row.uom)}

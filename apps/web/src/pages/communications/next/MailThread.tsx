@@ -45,6 +45,7 @@ import {
   addressLine,
   answerFor,
   deliveryLine,
+  draftFailWords,
   personWords,
   letterAt,
   filedFromHeldWords,
@@ -76,7 +77,7 @@ import { FindableWords } from './FindableWords';
 import { FadeAway, MailMotionStyles, prefersReducedMotion, useArriveFocus, useEnteringKeys } from './mail-motion';
 import { QueuedPullBack } from './QueuedPullBack';
 import { SeenByLine } from './SeenByLine';
-import { mailKeys, useHouse, useMailThread, useMarkThreadSeen, useMarkThreadUnseen, useNoReplyMark, useNotNow } from './useMailData';
+import { mailKeys, useHouse, useMailThread, useMarkThreadSeen, useMarkThreadUnseen, useNoReplyMark, useNotNow, useThreadDraft } from './useMailData';
 import { hasModifier, inOverlay, isTypingTarget, nextWaiting, threadKey as threadKeyOf } from './mail-keys';
 import { RetryRead, useReadAgain } from './MailRetry';
 import { NoteItem, NoteWriter, noteFailWords, useAddNote, useDeleteNote, withNotes } from './MailThreadNotes';
@@ -491,8 +492,13 @@ export function MailThread({
   // r109 mail-gap g2: a reply torn on this thread stays here, on the Stub.
   const replies = useContext(ReplyHoldsContext);
   const heldReply = canReply ? replies?.get(threadKey) : undefined;
+  // Discarded words are not taken by the page (`take` skips them), so only live kept words stand in the way of a draft.
+  const keptWords = Boolean(heldReply && !heldReply.discarded);
   const writeReplyRef = useRef<HTMLButtonElement | null>(null);
   const at = { threadKey, personKey: head?.person?.key ?? null };
+  // "Draft a reply" (r113, DD-r112-19): the words come back and the composer opens holding them.
+  // Nothing moves while it works; the label says "Drafting…" (ADR 0112).
+  const drafting = useThreadDraft();
   // Earlier letters fold (r108 mail g9). The reader's unfolds are kept for this thread only.
   const [opened, setOpened] = useState<{ key: string; ids: ReadonlySet<string> }>({ key: threadKey, ids: new Set() });
   const unfoldedIds = opened.key === threadKey ? opened.ids : new Set<string>();
@@ -980,6 +986,40 @@ export function MailThread({
                   Write a reply
                 </button>
               )}
+              {answer && keptWords && (
+                // Kept words open the composer in place of a draft (the page takes them), so a draft would
+                // spend an allowance-gated model call and then be dropped. Say what to do first instead.
+                <span data-testid="draft-held-note" style={{ ...QUIET, alignSelf: 'center' }}>
+                  Resume or discard your kept words to draft a reply.
+                </span>
+              )}
+              {answer && !keptWords && (
+                <button
+                  type="button"
+                  data-testid="draft-thread-reply"
+                  className="max-sm:min-h-[44px]"
+                  disabled={drafting.isPending}
+                  aria-busy={drafting.isPending || undefined}
+                  onClick={() =>
+                    drafting.mutate(
+                      { key: threadKey, with: withKey ?? head?.person?.key ?? null },
+                      { onSuccess: (drafted) => onAnswer?.({ ...answer, drafted }, at) },
+                    )
+                  }
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: '1px solid var(--rule, rgba(33,28,22,.14))',
+                    background: 'transparent',
+                    color: 'var(--seal-deep, #14515C)',
+                    cursor: drafting.isPending ? 'default' : 'pointer',
+                  }}
+                >
+                  {drafting.isPending ? 'Drafting\u2026' : 'Draft a reply'}
+                </button>
+              )}
               {settleId && (
                 <button
                   type="button"
@@ -1048,6 +1088,14 @@ export function MailThread({
                 </button>
               )}
             </div>
+          )}
+
+          {/* Below the action row, not above it: a failure arriving above would push the buttons 32 px
+              down under the cursor (r113 walk F-B). No fade: nothing moves, nothing animates. */}
+          {drafting.isError && (
+            <p role="alert" data-testid="draft-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+              {draftFailWords(drafting.error)}
+            </p>
           )}
 
           {canPutOff && choosing && vendorWith && head && (

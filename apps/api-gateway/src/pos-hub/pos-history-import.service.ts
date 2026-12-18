@@ -256,7 +256,7 @@ export class PosHistoryImportService {
     for (let from = 0; ; from += PAGE) {
       const { data, error: mapError } = await client
         .from("pos_item_mappings")
-        .select("source, external_item_id, item_name, inventory_id, sale_unit, sale_volume_ml")
+        .select("id, source, external_item_id, item_name, inventory_id, sale_unit, sale_volume_ml")
         .eq("restaurant_id", restaurantId)
         .not("inventory_id", "is", null)
         .order("id", { ascending: true })
