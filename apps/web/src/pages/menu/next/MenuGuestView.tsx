@@ -1,0 +1,100 @@
+/**
+ * The guest's menu view, with no router in it (r113 menu-r113-5): the light entry
+ * (guest.html -> guest-main.tsx) mounts it so a diner downloads no router or app shell.
+ * The in-app route (MenuGuest.tsx) wraps the same view. Original note:
+ *
+ * The guest's menu (r111 menu-g1, ADR 0403): what a QR on a table opens. Outside the app
+ * shell and with no sign-in: it reads `GET /public/menus/:token` with a plain fetch that
+ * sends no cookie and no token, and shows the house's current menu through the same layout
+ * the printed menu uses. While the house is still carrying prices the gateway sends none,
+ * and the page says the menu is being updated. No motion.
+ */
+import { useEffect, useState } from 'react';
+import { formatMoney } from '@/lib/currency';
+import { MenuSheetLayout, type SheetSection } from './MenuSheetLayout';
+import { guestHeading } from './menu-heading';
+
+const API = `${import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:4000'}/api/v1`;
+
+export { guestHeading };
+
+export const NOT_AVAILABLE = 'This menu is not available right now.';
+
+interface GuestMenu {
+  state: 'ready' | 'updating';
+  house: { name: string | null };
+  currency: string | null;
+  sections: Array<{
+    heading: string | null;
+    lines: Array<{ name: string; nameAlt?: string | null; description: string | null; marks: string[]; prices?: Array<{ label: string | null; amount: number }>; soldOut?: boolean }>;
+  }>;
+}
+
+type Read = { kind: 'loading' } | { kind: 'gone' } | { kind: 'failed' } | { kind: 'menu'; menu: GuestMenu };
+
+export function sheetOf(menu: GuestMenu): SheetSection[] {
+  return menu.sections.map((section, si) => ({
+    heading: guestHeading(section.heading, menu.currency),
+    lines: section.lines.map((line, li) => ({
+      key: `${si}-${li}`,
+      name: line.name,
+      nameAlt: line.nameAlt ?? null,
+      marks: line.marks,
+      // r112 menu-g1: a line sold out today stays on the menu and says so in place of its prices.
+      soldOut: line.soldOut === true,
+      prices:
+        menu.state === 'ready' && line.soldOut !== true
+          ? (line.prices ?? []).map((p) => `${p.label ? `${p.label} ` : ''}${formatMoney(p.amount, menu.currency)}`)
+          : [],
+      description: line.description,
+    })),
+  }));
+}
+
+export function MenuGuestView({ token }: { token: string | undefined }) {
+  const [read, setRead] = useState<Read>({ kind: 'loading' });
+
+  useEffect(() => {
+    let live = true;
+    setRead({ kind: 'loading' });
+    fetch(`${API}/public/menus/${encodeURIComponent(token ?? '')}`, { credentials: 'omit' })
+      .then(async (res) => {
+        if (!live) return;
+        if (res.status === 404) return setRead({ kind: 'gone' });
+        if (!res.ok) return setRead({ kind: 'failed' });
+        setRead({ kind: 'menu', menu: (await res.json()) as GuestMenu });
+      })
+      .catch(() => live && setRead({ kind: 'failed' }));
+    return () => {
+      live = false;
+    };
+  }, [token]);
+
+  return (
+    <main className="mdv-menu-print-page" data-testid="menu-guest">
+      {read.kind === 'loading' ? (
+        <p role="status" className="cl-said">Getting the menu…</p>
+      ) : read.kind === 'gone' ? (
+        <p role="alert" className="cl-said" data-testid="menu-guest-gone">{NOT_AVAILABLE}</p>
+      ) : read.kind === 'failed' ? (
+        <p role="alert" className="cl-said" data-testid="menu-guest-failed">
+          The menu could not be reached just now. Try again in a moment.
+        </p>
+      ) : (
+        <>
+          {read.menu.house.name ? <h1 className="mdv-menu-print__heading">{read.menu.house.name}</h1> : null}
+          {read.menu.state === 'updating' ? (
+            <p role="status" className="cl-said" data-testid="menu-guest-updating">
+              The menu is being updated, so prices are not shown just now. Ask your server for a price.
+            </p>
+          ) : null}
+          <MenuSheetLayout
+            label="The menu"
+            sections={sheetOf(read.menu)}
+            foot={`Menu of ${read.menu.house.name ?? 'this house'}. It is the house's current menu.`}
+          />
+        </>
+      )}
+    </main>
+  );
+}

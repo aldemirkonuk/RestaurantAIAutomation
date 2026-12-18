@@ -46,7 +46,7 @@ const ALLOWLIST: Array<{ path: string; why: string }> = [
     why: '/api/v1/onboarding/* is the Python agent-orchestrator, not the gateway.',
   },
   {
-    path: 'pages/menu/next/MenuGuest.tsx',
+    path: 'pages/menu/next/MenuGuestView.tsx',
     why: 'the guest menu (GET /public/menus/:token, r111) is read by a stranger holding a link: anonymous on purpose (credentials omit, no bearer, so a signed-in owner opening their own link reads what a guest reads), and a refusal is the page saying the link is gone, never the 401 refresh-and-redirect to /login.',
   },
 ]

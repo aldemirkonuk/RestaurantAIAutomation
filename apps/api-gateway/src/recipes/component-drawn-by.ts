@@ -64,7 +64,11 @@ function add(a: Amount | null, b: Amount): Amount {
   return { qty: a.qty + b.qty, unit: a.unit };
 }
 
-/** The drawers, shallowest first; a drawer reached two ways is listed once, at its shallowest level. Pure. */
+/**
+ * The drawers, shallowest first; a drawer reached two ways is listed once, at its
+ * shallowest level, and what it draws through the deeper way is added to its amount
+ * (a Negroni that takes syrup itself AND through a mix draws both). Pure.
+ */
 export function drawnByOf(g: DrawnGraph): { drawers: Drawer[]; cycle: boolean } {
   let cycle = false;
   const seen = new Set<string>([`dish:${g.target}`]);
@@ -72,10 +76,12 @@ export function drawnByOf(g: DrawnGraph): { drawers: Drawer[]; cycle: boolean } 
   // Each frontier node carries the path it was reached by, so a drawer already on that path is a loop.
   type At = { inBatch: Amount | null; name: string | null; path: Set<string> };
   let frontier = new Map<string, At>([[g.target, { inBatch: null, name: null, path: new Set([g.target]) }]]);
-  const drawers: Drawer[] = [];
+  type Found = { kind: "dish" | "cocktail"; id: string; version: string; batch: Amount | null; through: string | null; path: Set<string>; level: number; name: string };
+  const entries = new Map<string, Found>();
 
   for (let level = 1; level <= DRAWN_BY_DEPTH && frontier.size > 0; level++) {
-    const found = new Map<string, { kind: "dish" | "cocktail"; id: string; version: string; batch: Amount | null; through: string | null; path: Set<string> }>();
+    const found = new Map<string, Omit<Found, "level" | "name">>();
+    const again = new Map<string, At>(); // drawers listed at a shallower level, reached again by this one
     for (const [node, at] of frontier) {
       const info = node === g.target ? null : g.dishes.get(node);
       for (const l of g.drawing.get(node) ?? []) {
@@ -86,7 +92,7 @@ export function drawnByOf(g: DrawnGraph): { drawers: Drawer[]; cycle: boolean } 
           cycle = true; // A draws B and B draws A: never walked twice
           continue;
         }
-        if (seen.has(k) && !found.has(k)) continue; // already listed at a shallower level
+        if (seen.has(k) && !found.has(k) && !entries.has(k)) continue; // unlisted (off the list)
         let part: Amount;
         if (level === 1) {
           part = { qty: Number(l.qty_base), unit: l.base_unit as BaseUnit };
@@ -99,17 +105,35 @@ export function drawnByOf(g: DrawnGraph): { drawers: Drawer[]; cycle: boolean } 
         } else {
           part = { qty: (Number(l.qty_base) / info.yieldQtyBase) * at.inBatch.qty, unit: at.inBatch.unit };
         }
+        const prior = entries.get(k);
+        if (prior) {
+          // Listed at a shallower level: keep it there, add this way's share, and walk this way on.
+          prior.batch = add(prior.batch, part);
+          if (o.kind === "dish") {
+            const was = again.get(o.id);
+            again.set(o.id, { inBatch: was?.inBatch ? add(was.inBatch, part) : part, name: prior.name, path: new Set([...at.path, node, o.id]) });
+          }
+          continue;
+        }
         const cur = found.get(k) ?? { ...o, version: l.version_id, batch: null, through: level === 1 ? null : at.name, path: new Set([...at.path, node]) };
         cur.batch = add(cur.batch, part);
         found.set(k, cur);
       }
     }
-    const next = new Map<string, At>();
-    const listed: Drawer[] = [];
+    const next = new Map<string, At>(again);
     for (const [k, f] of found) {
       seen.add(k);
       const name = f.kind === "dish" ? g.dishes.get(f.id)?.name : g.drinks.get(f.id);
       if (!name) continue; // taken off the list, or another house's
+      entries.set(k, { ...f, level, name });
+      if (f.kind === "dish") next.set(f.id, { inBatch: f.batch, name, path: new Set([...f.path, f.id]) });
+    }
+    frontier = next;
+  }
+
+  const drawers: Drawer[] = [...entries.values()]
+    .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
+    .map((f) => {
       const dish = f.kind === "dish" ? g.dishes.get(f.id) : undefined;
       const isComponent = !!dish && dish.yieldQtyBase !== null && dish.yieldQtyBase > 0;
       let amount: Amount | null = f.batch;
@@ -119,23 +143,18 @@ export function drawnByOf(g: DrawnGraph): { drawers: Drawer[]; cycle: boolean } 
         amount = serves !== null && serves > 0 ? { qty: amount.qty / serves, unit: amount.unit } : { why: "no_serves" };
       }
       if (amount && "why" in amount) per = null;
-      listed.push({
+      return {
         kind: f.kind,
         id: f.id,
-        name,
-        level,
+        name: f.name,
+        level: f.level,
         through: f.through,
         amount: amount && !("why" in amount) ? round2(amount.qty) : null,
         unit: amount && !("why" in amount) ? amount.unit : null,
         per,
         why: amount && "why" in amount ? amount.why : amount === null ? "no_serves" : null,
-      });
-      if (f.kind === "dish") next.set(f.id, { inBatch: f.batch, name, path: new Set([...f.path, f.id]) });
-    }
-    listed.sort((a, b) => a.name.localeCompare(b.name));
-    drawers.push(...listed);
-    frontier = next;
-  }
+      };
+    });
   return { drawers, cycle };
 }
 

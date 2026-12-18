@@ -24,10 +24,13 @@ import { CommunicationsModule } from "../communications/communications.module";
 import { WebsocketModule } from "../websocket/websocket.module";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { DocumentsController } from "./documents/documents.controller";
+import { BillsExportController } from "./documents/bills-export.controller";
 import { CostPeriodsController } from "./documents/cost-periods.controller";
 import { DocumentIntakeService } from "./documents/document-intake.service";
 import { MemberForwardIntakeService } from "./documents/member-forward-intake.service";
 import { LinePartsController } from "./documents/line-parts.controller";
+import { PaperSplitController } from "./documents/paper-split.controller";
+import { PaperSplitService } from "./documents/paper-split.service";
 import { LinePartsService } from "./documents/line-parts.service";
 import { DocumentExtractorService } from "./documents/document-extractor.service";
 import { ReceivingController } from "./receiving.controller";
@@ -96,9 +99,13 @@ import { RecipesModule } from "../recipes/recipes.module";
     ProcurementController,
     RecurringOrdersController,
     OrderRecurrenceController,
+    // r114 invoices-g1: bills for the books; before DocumentsController so
+    // export/* is never read as a paper id.
+    BillsExportController,
     DocumentsController,
     // r111 invoices-r111-g5: a mixed-case line split into its goods.
     LinePartsController,
+    PaperSplitController,
     ReceivingController,
     CreditsController,
     // r111 invoices-r111-g1: the owner closes a month (#2761).
@@ -116,6 +123,7 @@ import { RecipesModule } from "../recipes/recipes.module";
     // onboarding-r110-g1: a house lead's forwarded invoice reaches intake.
     MemberForwardIntakeService,
     LinePartsService,
+    PaperSplitService,
     DocumentExtractorService,
     ReceivingService,
     // ADR 0104 D12 slice 2. Slice 1 shipped these unregistered — the class
