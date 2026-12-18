@@ -54,12 +54,14 @@ import { MenuSourcePane } from './MenuSourcePane';
 import { LockedPrices } from './LockedPrices';
 import { MenuReprice } from './MenuReprice';
 import { MenuTillCoverage } from './MenuTillCoverage';
+import { MenuTillDraft } from './MenuTillDraft';
 import { MenuEditDraft } from './MenuEditDraft';
 import { useHouseCurrency } from './house-currency';
 import { MenuChanges } from './MenuChanges';
 import { formatMoney } from '@/lib/currency';
 import { PrintedSizes } from './PrintedSizes';
 import { zoneUsable } from './menu-clock';
+import { optionsBeside } from './printed-options-words';
 import { housePriceHint } from '@/lib/house-number';
 import { Wordmark } from '@/components/mudavym';
 import { isKitchenLine } from '../../../lib/firstProof';
@@ -402,12 +404,14 @@ interface PriceDraft {
   bottle: string
 }
 
-function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct, soldOut, till }: {
+function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct, soldOut, till, tillPick }: {
   line: MenuLine
   /** False when a sub-heading above the rows already says the section: the Section column would repeat it (r111 menu-r111-7). */
   showSection?: boolean
   /** r112 menu-g3: the sentence of what the till rang, when it differs from every printed price. */
   till?: string | null
+  /** r113 menu-g2: the tick that puts this line's till price into a new draft; absent for staff. */
+  tillPick?: { checked: boolean; onToggle: () => void } | null
   /** The line was discarded and is fading out before it is removed. */
   /** The line arrived after the list was first shown: it inks in (160 ms, no wash). */
   isNew?: boolean
@@ -469,6 +473,12 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
     }
   };
   const cplan = correcting ? planCorrection(line, cdraft, isKitchenMenuLine(line)) : null;
+  // r115: the row shows a price in its Glass or Bottle cell, or in its printed sizes (two or more).
+  const showsPrice =
+    (line.by_glass_price !== null && line.by_glass_price !== undefined) ||
+    (line.bottle_price !== null && line.bottle_price !== undefined) ||
+    (line.printed_sizes?.length ?? 0) >= 2;
+  const options = optionsBeside(line.printed_options, showsPrice, currency);
   const firstBox = useRef<HTMLInputElement>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(editing);
@@ -542,6 +552,12 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
                 {till}
               </span>
             ) : null}
+            {till && tillPick ? (
+              <label className="cl-note" style={{ display: 'flex', gap: 6, alignItems: 'center', minHeight: 44, fontSize: 12 }}>
+                <input type="checkbox" checked={tillPick.checked} onChange={tillPick.onToggle} data-testid="menu-till-pick" />
+                Use the till&apos;s price in a new draft
+              </label>
+            ) : null}
             {/* r111 menu-g3: the name in the menu's second printed language, at 12 px. */}
             {line.printed_name_alt ? (
               <span className="cl-note mdv-line-desc" title={line.printed_name_alt} data-testid="menu-line-name-alt">
@@ -552,6 +568,13 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
         {line.description ? (
           <span className="cl-note mdv-line-desc" title={line.description} data-testid="menu-line-description">
             {line.description}
+          </span>
+        ) : null}
+        {/* r113 menu-g2b: the options the menu prints, read-only, in one line. r115: a delta only
+            beside a price this row shows (ADR 0403 item 5), else the labels alone. */}
+        {options ? (
+          <span className="cl-note mdv-line-desc" data-testid="menu-line-options">
+            {options}
           </span>
         ) : null}
         {line.printed_marks && line.printed_marks.length > 0 ? (
@@ -745,6 +768,15 @@ export default function MenuNext() {
     retry: false,
   });
   const queryClient = useQueryClient();
+  // r113 menu-g2: the lines ticked to take the till's price in a new draft. Nothing is pre-ticked.
+  const [tillPicked, setTillPicked] = useState<Set<string>>(() => new Set());
+  const toggleTillPick = (id: string) =>
+    setTillPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   // Lines already shown. A line that turns up later is new: it enters and
   // inks in, and stays marked so a later render does not cancel the animation.
   // The first list, and a change of house, animate nothing.
@@ -925,6 +957,7 @@ export default function MenuNext() {
     <MenuRow
       line={line}
       till={tillWords(tillQ.data, line.id)}
+      tillPick={canManage ? { checked: tillPicked.has(line.id), onToggle: () => toggleTillPick(line.id) } : null}
       currency={currency}
       testId={testId}
       showSection={showSection}
@@ -1029,7 +1062,11 @@ export default function MenuNext() {
       </tr>
     </thead>
   );
-  const settled = !(authLoading || q.isLoading);
+  // r115 menu-6: an owner's or a manager's rows wait for the till read too. Its sentence and tick arrive
+  // inside a row, so rows that painted first grew by ~82 px when it landed (CLS 0.019 at 1440). A till
+  // read that fails settles as well (retry is off), and its words show as before. No motion: the rows
+  // simply appear once, the same under reduced motion.
+  const settled = !(authLoading || q.isLoading || tillQ.isLoading);
 
   return (
     <div
@@ -1101,7 +1138,7 @@ export default function MenuNext() {
               </button>
             </p>
 
-            {q.data?.menuId ? <MenuChanges menuId={q.data.menuId} currency={currency} /> : null}
+            {q.data?.menuId ? <MenuChanges menuId={q.data.menuId} currency={currency} since={q.data.changedSince ?? null} unread={q.data.changedSinceUnread === true} /> : null}
 
             <div style={{ marginTop: 16 }}>
               <AddItemForm
@@ -1216,6 +1253,15 @@ export default function MenuNext() {
             ) : null}
             {/* r113 menu-g1: the till's names no line has, and the lines it has not rung. Sales: managers only. */}
             {canManage && activeRestaurantId && q.data?.menuId ? <MenuTillCoverage restaurantId={activeRestaurantId} /> : null}
+            {/* r113 menu-g2: the ticked lines' till prices into a new draft, made current only through its plan. */}
+            {canManage && activeRestaurantId && q.data?.menuId && (tillQ.data?.lines.length ?? 0) > 0 ? (
+              <MenuTillDraft
+                restaurantId={activeRestaurantId}
+                menuId={q.data.menuId}
+                picked={(tillQ.data?.lines ?? []).map((l) => l.menuItemId).filter((id) => tillPicked.has(id))}
+                onMade={() => setTillPicked(new Set())}
+              />
+            ) : null}
             {kitchen.length > 0 ? (
               <section aria-labelledby="menu-kitchen-h" style={{ marginTop: 20 }} data-testid="menu-kitchen">
                 <h2 id="menu-kitchen-h" className="cl-crumb">
