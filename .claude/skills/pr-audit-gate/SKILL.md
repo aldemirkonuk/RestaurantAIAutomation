@@ -12,10 +12,6 @@ judgment-class agent in the repo; see ADR 0090 §"Options considered" note on
 
 ## Trigger
 
-**Depth (ADR 0433):** run this while CI runs. Screen-and-text-only change: no
-audit. Other changes: one reviewer. Database migrations, money, stock, sign-in
-or the pipeline itself: the full audit below. Unsure: full.
-
 - Manually: `/pr-audit-gate [pr-number]` (defaults to the PR for the current branch).
 - Automatically: the `require_pr_audit` `PreToolUse` hook
   (`scripts/hooks/require_pr_audit.py`) blocks any Bash call shaped like
