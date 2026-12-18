@@ -87,6 +87,8 @@ const MenuNext = lazyWithRefresh(() => import('./pages/menu/next/MenuNext'))
 const MenuPrint = lazyWithRefresh(() => import('./pages/menu/next/MenuPrint'))
 // r114 menu-g3: what the current menu changed, to print (prices for the till, new, taken off).
 const MenuChangesPrint = lazyWithRefresh(() => import('./pages/menu/next/MenuChangesPrint'))
+// r115 menu-g2: a kept menu as guests will see it, in a new tab; signed in, outside the guest closure.
+const MenuGuestPreview = lazyWithRefresh(() => import('./pages/menu/next/MenuGuestPreview'))
 // The guest's menu (r111 menu-g1, ADR 0403): public, outside the app shell, no sign-in.
 const MenuGuest = lazyWithRefresh(() => import('./pages/menu/next/MenuGuest'))
 const CanonicalDocumentPage = lazyWithRefresh(() => import('./pages/documents/next/CanonicalDocumentPage'))
@@ -458,6 +460,7 @@ function App() {
                   <Route path="/menu" element={<PageGate page="menu" next={<MenuNext />} />} />
                   <Route path="/menu/print" element={<PageGate page="menu" next={<MenuPrint />} />} />
                   <Route path="/menu/changes/print" element={<PageGate page="menu" next={<MenuChangesPrint />} />} />
+                  <Route path="/menu/preview/:menuId" element={<PageGate page="menu" next={<MenuGuestPreview />} />} />
                   <Route path="/reports" element={<PageGate page="reports" next={<ReportsNext />} />} />
                   <Route path="/recommendations" element={<PageGate page="recommendations" next={<RecommendationsNext />} />} />
                   <Route
