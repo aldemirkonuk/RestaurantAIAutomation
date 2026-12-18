@@ -16,6 +16,7 @@ import { MenuPlan } from '../../pages/menu/next/MenuPlan'
 import { MenuSourcePane } from '../../pages/menu/next/MenuSourcePane'
 import './menu-review-source.css'
 import { PrintedSizes } from '../../pages/menu/next/PrintedSizes'
+import { optionsBeside } from '../../pages/menu/next/printed-options-words'
 import '../../pages/menu/next/menu-settle.css'
 import { Pending } from '@/components/onboarding/Pending'
 import { useHouseCurrencyCode } from '../../hooks/queries/useHouseCurrencyCode'
@@ -352,6 +353,9 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
       item.bottlePrice !== null ? `${wineLike ? 'Bottle ' : ''}${formatMoney(item.bottlePrice, currency)}` : null,
       item.byGlassPrice !== null ? `Glass ${formatMoney(item.byGlassPrice, currency)}` : null,
     ].filter((p): p is string => p !== null)
+    // r115: an option's delta only beside a price this row shows (ADR 0403 item 5): its Bottle or
+    // Glass, or its printed sizes. Words only; nothing here reaches what is confirmed.
+    const options = optionsBeside(item.printedOptions, prices.length > 0 || (item.printedSizes?.length ?? 0) > 1, currency)
     const section = (item.category ?? '').trim()
     return (
       <div
@@ -448,6 +452,11 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
         {item.rawText ? (
           <p className="px-2 text-xs text-inkm-4 mt-0.5" data-testid="review-line-raw">
             Read as: {item.rawText}
+          </p>
+        ) : null}
+        {options ? (
+          <p className="px-2 text-xs text-inkm-3 mt-0.5 cl-note" data-testid="menu-review-options">
+            {options}
           </p>
         ) : null}
         {item.printedSizes && item.printedSizes.length > 1 ? (
@@ -576,6 +585,18 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
           <button onClick={onSkip} className="text-sm text-inkm-3 hover:text-inkm-2 max-sm:min-h-[44px]">
             Skip review
           </button>
+          {/* r115 menu-g2: a new tab, so this review keeps its state. Any reader; never once it is current. */}
+          {!madeNote ? (
+            <a
+              href={`/menu/preview/${result.menuId}`}
+              target="_blank"
+              rel="noopener"
+              className="inline-flex items-center min-h-[44px] text-sm text-seal hover:text-seal-deep font-medium"
+              data-testid="menu-review-preview"
+            >
+              See it as guests will
+            </a>
+          ) : null}
           {madeNote ? (
             <Button onClick={() => onConfirm(true)} className="bg-seal hover:bg-seal-deep text-white">
               Continue

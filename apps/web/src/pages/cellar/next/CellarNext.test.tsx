@@ -90,8 +90,11 @@ vi.mock('./recipe/RecipeSheet', () => ({
 vi.mock('./recipe/RecipeBook', () => ({ default: () => null }));
 vi.mock('./recipe/LearnSpecs', () => ({ default: () => null })); // own test: recipe/LearnSpecs.test.tsx
 vi.mock('./recipe/PlanPrep', () => ({ default: () => null }));
+vi.mock('./recipe/DrinkSold', async (orig) => ({ ...(await orig<typeof import('./recipe/DrinkSold')>()), useSayServes: () => (n: number) => String(n) }));
+vi.mock('./recipe/listSold', () => ({ useListSold: () => ({ status: 'reading' }) })); // the left-out list reads the till too (r114 drinks-g4)
 vi.mock('./recipe/ListKpiCards', () => ({ default: () => null })); // own test: recipe/ListKpiCards.test.tsx (reads the till through useAuth)
 vi.mock('./recipe/MenuClassCard', () => ({ default: () => null })); // own test: recipe/MenuClassCard.test.tsx (reads the classes through useAuth)
+vi.mock('./recipe/SpendByGood', () => ({ default: () => null })); // own test: recipe/SpendByGood.test.tsx
 // The cocktail list prints through the house's money (`useHouseMoney`), which
 // reads the signed-in house; this page suite mounts no AuthProvider, so the
 // house is a lira one here. Its own behaviour is CocktailRegister.recipe.test.
@@ -268,6 +271,8 @@ const base = {
   building: { titles: 0, bottles: 0, belowPar: 0, offBook: 0, parUnset: 0 },
   providers: [],
   bookTruncated: false,
+  bookTotal: null as number | null,
+  bookTotalError: null as string | null,
   bookLimit: 500,
   loadingMoreBook: false,
   loadMoreBook: vi.fn(),
@@ -460,6 +465,30 @@ describe('CellarNext — the parent surface', () => {
     fireEvent.click(within(notice).getByRole('button', { name: /Dismiss/ }));
     expect(screen.queryByTestId('needs-items-whiskey')).not.toBeInTheDocument();
     expect(screen.getByTestId('register-whiskey')).toBeInTheDocument();
+  });
+
+  it('asks for the book rows only when the wine register is open (p16-s3)', () => {
+    // The hook pages the rows only for 'wines' (cellar-book-count.test.tsx);
+    // here, the page names the overview as null and the wine register as 'wines'.
+    mock.current = { ...base, bottles: null, bookTotal: 5, registers: readout() };
+    const { unmount } = draw();
+    expect(mock.openSeen).toBeNull();
+    unmount();
+    draw({ category: 'wines' }, '/wines');
+    expect(mock.openSeen).toBe('wines');
+  });
+
+  it('shows the exact library count from the count read, with no rows and no cap, and says when it cannot be read (p16-s3)', () => {
+    mock.current = { ...base, bottles: null, bookTotal: 1843, registers: readout() };
+    const { unmount } = draw();
+    const wines = screen.getByTestId('register-wines');
+    expect(within(wines).getByText('Titles in the book')).toBeInTheDocument();
+    expect(within(wines).getByText('1,843')).toBeInTheDocument();
+    expect(screen.queryByText(/is a floor, not the size of the library/)).not.toBeInTheDocument();
+    unmount();
+    mock.current = { ...base, bottles: null, bookTotal: null, bookTotalError: 'HTTP 503', registers: readout() };
+    draw();
+    expect(screen.getByTestId('book-count-unread')).toHaveTextContent('could not be read (HTTP 503)');
   });
 
   it('says "titles read (capped)" when the catalogue read came back full', () => {

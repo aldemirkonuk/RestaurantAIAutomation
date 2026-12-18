@@ -168,7 +168,7 @@ describe('/house/count walks the shelf', () => {
     expect(readTypedCount('3000000000')).toEqual({ kind: 'unreadable' })
   })
 
-  it('a resumed walk leaves out what is counted: the counter reads what is left', async () => {
+  it('a resumed walk leaves out what is counted: the counter still counts it (r114 W9)', async () => {
     getInventory.mockResolvedValue([
       good('a', 'Ayran', { lastCountedAt: '2026-11-27T09:00:00Z' }),
       good('b', 'Bira'),
@@ -177,7 +177,7 @@ describe('/house/count walks the shelf', () => {
     page()
     await screen.findByTestId('house-count-card')
     expect(cardName()).toBe('Bira')
-    expect(screen.getByTestId('house-count-counter')).toHaveTextContent('1 of 2')
+    expect(screen.getByTestId('house-count-counter')).toHaveTextContent('2 of 3')
     type('3')
     await press('Next')
     await press('Skip')
@@ -216,7 +216,8 @@ describe('/house/count walks the shelf', () => {
     const hairline = screen.getByTestId('house-count-hairline')
     expect(hairline.className).toMatch(/motion-reduce:transition-none/)
     expect(hairline.className).not.toMatch(/(^|\s)transition-transform/)
-    expect(hairline.style.transform).toBe('scaleX(0.2)')
+    // one good was counted before this walk: 2 of 6 (r114 W9)
+    expect(parseFloat(hairline.style.transform.replace('scaleX(', ''))).toBeCloseTo(2 / 6, 5)
     expect(document.activeElement).toBe(field())
   })
 

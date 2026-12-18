@@ -460,6 +460,13 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   animation: rp-grow-x 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
   animation-delay: calc(var(--rp-i, 0) * min(40ms, 160ms / max(var(--rp-n, 5) - 1, 1)));
 }
+/* r115 g2: the ring waits for the bars as their figures do; 'settled' and 'still' paint it at once. */
+.rp-plot[data-draw='pending'] .rp-odd {
+  opacity: 0;
+}
+.rp-plot[data-draw='drawn'] .rp-odd {
+  animation: rp-value-in 160ms ease-out 360ms both;
+}
 .rp-tip__head {
   font-family: var(--rp-mono);
   font-size: 9px;
@@ -828,6 +835,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   .rp-tip,
   .rp-plot .recharts-bar-rectangle > path,
   .rp-plot .recharts-bar-rectangle > path.rp-bar--x,
+  .rp-plot .rp-odd,
   .rp-plot .rp-bar-value {
     animation: none !important;
     transform: none !important;
@@ -1827,6 +1835,12 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-legend__swatch[data-swatch='dash'] {
   height: 0;
   border-top: 2px dashed var(--ink-3);
+}
+.rp-legend__swatch[data-swatch='ring'] {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--ink-1);
+  border-radius: 50%;
 }
 .rp-legend__swatch[data-swatch='hollow'] {
   border: 1px dashed var(--seal-deep);

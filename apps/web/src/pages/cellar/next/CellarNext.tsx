@@ -95,6 +95,8 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
   const open: RegisterId | null = category ?? fromQuery;
   // The register shown decides what is read: the wine book, the inventory and
   // the vendors only where they are drawn (r41 recipes audit, gap 1).
+  // Only the wine register reads the book's rows. The overview takes its one
+  // library figure from a count (p16-s3), and the other registers read their own.
   const data = useCellarNextData(open);
 
   // Only the registers this house carries appear in the spine. While the

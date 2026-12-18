@@ -1,0 +1,40 @@
+/* The guest's find on a long menu (r115 menu-r115-g3). The guest page's own palette (guest.css,
+   menu-guest-marks.css). The input is 44 px tall and 16 px type, which keeps iOS from zooming on
+   focus. No transition or animation in either mode: the guest page has no motion of its own. The
+   box and the button are not printed; the sentence is, so a found page on paper still says what
+   it shows. */
+.mdv-gfind { margin: 0 0 8px; }
+.mdv-gfind__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mdv-gfind__label { flex: 0 0 100%; color: #475569; font-size: 14px; font-weight: 600; }
+.mdv-gfind__input {
+  box-sizing: border-box;
+  flex: 1 1 200px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 16px;
+}
+.mdv-gfind__reset {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.mdv-gfind__said { margin: 8px 0 0; color: #475569; font-size: 14px; }
+.mdv-gfind__said:empty { display: none; }
+@media print {
+  .mdv-gfind__row { display: none; }
+}

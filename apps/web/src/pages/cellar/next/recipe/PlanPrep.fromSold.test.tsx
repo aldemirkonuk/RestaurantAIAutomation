@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { DrinkCard, ListDrinkSold, ListSold } from '../../../../services/api/recipes';
-import { NOT_READ, filledSaid, sameDays, suggestServes } from './prepFromSold';
+import { NOT_READ, NO_BUTTON, filledSaid, sameDays, suggestServes } from './prepFromSold';
 import { planKey } from './prepPlan';
 
 const RID = '11111111-1111-4111-8111-111111111111';
@@ -165,5 +165,27 @@ describe('Fill from what sold', () => {
     expect(screen.getByTestId('prep-fill')).toBeDisabled();
     await waitFor(() => expect(screen.getByTestId('prep-fill-said')).toHaveTextContent('What sold could not be read: This house has no time zone set.'));
     expect(screen.getByTestId('prep-fill')).toBeDisabled();
+  });
+});
+
+/* r114 drinks g5 part C: a drink no till button names is never filled with 0. */
+describe('no till button names the drink (r114 drinks g5)', () => {
+  const nb: Extract<ListSold, { readable: true }> = {
+    ...read,
+    buttons: 1,
+    drinks: {
+      // No button and nothing on its Saturdays: the till could not count it.
+      nb: drink({ buttons: 0 }),
+      // No button now, but its Saturdays still hold sales from a button removed since: (3 + 5) / 4 = 2.
+      was: drink({ buttons: 0, recent: [['2026-11-21', 3, 0, 0], ['2026-11-28', 5, 0, 0]] }),
+      // A button and nothing sold: 0 is honest.
+      z: drink({}),
+    },
+  };
+  it('says no till button names it, never a 0 fill; a drink whose days hold sales keeps its suggestion', () => {
+    const got = suggestServes(['nb', 'was', 'z'], nb, D);
+    expect(got.get('nb')).toEqual({ why: NO_BUTTON });
+    expect(got.get('was')).toEqual({ serves: 2, days: 4 });
+    expect(got.get('z')).toEqual({ serves: 0, days: 4 });
   });
 });

@@ -46,11 +46,13 @@ import RecipeSheet from './recipe/RecipeSheet';
 import RecipeBook from './recipe/RecipeBook';
 import LearnSpecs from './recipe/LearnSpecs';
 import PlanPrep from './recipe/PlanPrep';
+import SpendByGood from './recipe/SpendByGood';
 import { COPY_CANNOT_CARRY, COPY_RECIPE_FAILED, copyFields, copyRefused, copySaid, type CopySource } from './recipe/copyDrink';
 import MenuDrinksOffer from './MenuDrinksOffer';
 import MenuClassCard from './recipe/MenuClassCard';
 import LooseLines from './recipe/LooseLines';
 import ListKpiCards from './recipe/ListKpiCards';
+import PouredVsCounted from './recipe/PouredVsCounted';
 import SwapGood from './recipe/SwapGood';
 import { goneIn, sayGone } from './recipe/goneGoods';
 import ImportBinder from './recipe/ImportBinder';
@@ -65,7 +67,10 @@ import type { ListTax } from './recipe/listTax';
 import { useCanEditRecipe, useDrinkFigures, useHouseMoney, useMenuPrices } from './recipe/useRecipe';
 import { AllergenCell, AllergenCheck, keptFor } from './recipe/ListAllergens';
 import AllergenChartButton from './recipe/AllergenChart';
-import { CostWaits, NoCostYet, NoRecipeYet, costNotKnown } from './recipe/ListCostWaits';
+import { CostWaits, NoCostYet, NoPriceYet, NoRecipeYet, costNotKnown } from './recipe/ListCostWaits';
+import { LIST_PRICE_PER_SERVE, NOT_COUNTED_LIST, costedWithoutPrice, earnedFor, leftOutReason, soldBySeveral, type Earned, type LeftOutReason } from './recipe/listKpi';
+import { useListSold } from './recipe/listSold';
+import { useSayServes } from './recipe/DrinkSold';
 import { MENU_PRICES_UNREAD, MenuPriceCell } from './recipe/MenuPriceCell';
 import UseMenuPrice from './recipe/UseMenuPrice';
 import { useHousePercent, type SayPercent } from './recipe/useHousePercent';
@@ -82,6 +87,7 @@ import {
 // "At the bar" (r114 drinks-g2): its code is fetched the first time it is pressed, not with the list.
 const AtTheBar = lazyWithRefresh(() => import('./recipe/AtTheBar'));
 export const BAR_LOAD_FAILED = 'The bar view could not be opened. Reload the page and try again.';
+const LEFT_WORDS: Record<LeftOutReason, string> = { noCost: 'No cost', noPrice: 'No price', unread: 'Unread lines' };
 
 interface Draft extends Omit<CocktailInput, 'price'> {
   name?: string;
@@ -278,6 +284,7 @@ export default function CocktailRegister({
   if (barOpen) barMounted.current = true;
   const [onlyBare, setOnlyBare] = useState(false);
   const [onlyUncosted, setOnlyUncosted] = useState(false);
+  const [onlyNoPrice, setOnlyNoPrice] = useState(false);
 
   // A link to a drink this house's list does not hold is said, not ignored.
   const linkedRow = openParam ? (data?.rows ?? []).find((c) => c.id === openParam) ?? null : null;
@@ -319,15 +326,86 @@ export default function CocktailRegister({
   // A switch narrows the list only while what it narrows by is read: unread, the list stays whole and the switch says so.
   const listFiguresRead = Boolean(figures.byId);
   const costsRead = listFiguresRead && !figures.costsUnread;
+  // Costed but no usable list price: said only once the costs are read.
+  const unpricedIds = costsRead ? (data?.rows ?? []).filter((c) => costedWithoutPrice({ id: c.id, price: c.price ?? null }, figures.byId?.get(c.id), tax)).map((c) => c.id) : [];
+  // /cocktails?left=1, owners and managers: only the drinks the pour-cost card leaves serves out of, each with its reason. Unread, the list stays whole.
+  // The one till read behind that list and the Sold and Earned columns (r114 drinks g3); staff read Sold too.
+  const sold = useListSold(true);
+  const sayServes = useSayServes();
+  const leftAsked = seesCost && params.get('left') === '1';
+  const leftRead = costsRead && sold.status === 'read';
+  const leftReasons = new Map<string, { why: LeftOutReason; serves: number }>();
+  if (leftAsked && leftRead && figures.byId && sold.status === 'read') {
+    for (const c of data?.rows ?? []) {
+      const why = leftOutReason({ id: c.id, price: c.price ?? null }, figures.byId, sold.data.drinks, tax);
+      if (why) leftReasons.set(c.id, { why, serves: sold.data.drinks[c.id].sold });
+    }
+  }
+  const leftOn = leftAsked && leftRead;
+  const byLeft = leftOn ? byAllergen.filter((c) => leftReasons.has(c.id)) : byAllergen;
   const rows = !seesCost
     ? byAllergen
     : onlyBare && listFiguresRead
-      ? byAllergen.filter((c) => bareIds.includes(c.id))
+      ? byLeft.filter((c) => bareIds.includes(c.id))
       : onlyUncosted && !onlyBare && costsRead
-        ? byAllergen.filter((c) => uncostedIds.includes(c.id))
-        : byAllergen;
+        ? byLeft.filter((c) => uncostedIds.includes(c.id))
+        : onlyNoPrice && !onlyBare && !onlyUncosted && costsRead
+          ? byLeft.filter((c) => unpricedIds.includes(c.id))
+          : byLeft;
   const figuresRead = Boolean(figures.byId) && !figures.costsUnread;
-  const numbersOf = (c: (typeof rows)[number]) => drinkNumbers(c.price ?? null, figures.byId?.get(c.id), figuresRead, tax);
+  const soldOf = (cid: string) => (sold.status === 'read' ? sold.data.drinks[cid] : undefined);
+  const earnedOf = (c: { id: string; price?: number | null }): Earned | null =>
+    sold.status === 'read' && figuresRead ? earnedFor({ id: c.id, price: c.price ?? null }, figures.byId?.get(c.id), soldOf(c.id), tax) : null;
+  const countedSold = (cid: string): number | null => {
+    const s = soldOf(cid);
+    if (!s || (s.buttons === 0 && s.sold === 0 && s.given === 0 && s.unreadLines === 0)) return null;
+    // Unread lines and nothing readable above zero: "0 sold" would be a guess (listKpi earnedFor).
+    return s.sold <= 0 && s.unreadLines > 0 ? null : s.sold;
+  };
+  const numbersOf = (c: (typeof rows)[number]) => {
+    const e = seesCost ? earnedOf(c) : null;
+    return {
+      ...drinkNumbers(c.price ?? null, figures.byId?.get(c.id), figuresRead, tax),
+      sold: countedSold(c.id),
+      unread: (soldOf(c.id)?.unreadLines ?? 0) > 0 ? (soldOf(c.id)?.unreadLines as number) : null,
+      earned: e && e.kind === 'known' ? e.earned : null,
+    };
+  };
+  const LEFT_WHY = { noCost: 'the cost is not complete', noPrice: 'no usable price', unread: 'a till line could not be read' } as const;
+  const soldCell = (cid: string) => {
+    if (sold.status === 'reading') return <span className="cl-dim">Reading…</span>;
+    if (sold.status === 'unread') return <span className="cl-dim" title={sold.reason}>Not read</span>;
+    const s = soldOf(cid);
+    if (!s) return <span className="cl-dim">Not read</span>;
+    if (s.sold <= 0 && s.unreadLines > 0) {
+      return (
+        <>
+          <span className="cl-dim" data-testid={`drink-sold-unread-${cid}`}>Not known</span>
+          <span className="cl-dim cl-sub">{s.unreadLines} {s.unreadLines === 1 ? 'line' : 'lines'} unread</span>
+        </>
+      );
+    }
+    if (countedSold(cid) === null) return <span className="cl-dim" title={NOT_COUNTED_LIST} data-testid={`drink-not-counted-${cid}`}>Not counted</span>;
+    return (
+      <>
+        {sayServes(s.sold)}
+        {/* Readable serves with unread lines beside them: the figure is a floor, and the cell says so (r114 drinks). */}
+        {s.unreadLines > 0 ? <span className="cl-dim cl-sub" data-testid={`drink-sold-partial-${cid}`}>{s.unreadLines} {s.unreadLines === 1 ? 'line' : 'lines'} unread</span> : null}
+        {s.given > 0 ? <span className="cl-dim cl-sub">+{sayServes(s.given)} given</span> : null}
+      </>
+    );
+  };
+  const earnedCell = (c: { id: string; price?: number | null }) => {
+    if (sold.status === 'unread') return <span className="cl-dim" title={sold.reason}>Not read</span>;
+    if (figures.error || figures.costsUnread) return <span className="cl-dim">Not read</span>;
+    const e = earnedOf(c);
+    if (!e) return <span className="cl-dim">Reading…</span>;
+    if (e.kind === 'notCounted') return <span className="cl-dim" title={NOT_COUNTED_LIST}>Not counted</span>;
+    if (e.kind === 'left') return <><span className="cl-dim">Not known</span><span className="cl-dim cl-sub">{LEFT_WHY[e.why]}</span></>;
+    // Rounded only here, at display.
+    const v = Math.round(e.earned * 100) / 100;
+    return v < 0 ? `−${money(-v)}` : money(v);
+  };
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
   const bodyRef = useRef<HTMLTableSectionElement | null>(null);
   // Rows that stay slide when a filter or the search changes the row set, as they do for a sort (r108 DD-r108-33):
@@ -342,7 +420,8 @@ export default function CocktailRegister({
       return null;
     });
   };
-  const shown = sortDrinks(rows, sort?.key ?? null, sort?.dir ?? 'asc', numbersOf);
+  // Opened from the card, the list runs from the most serves left out down until a sort is chosen.
+  const shown = leftOn && !sort ? [...rows].sort((a, b) => (leftReasons.get(b.id)?.serves ?? 0) - (leftReasons.get(a.id)?.serves ?? 0)) : sortDrinks(rows, sort?.key ?? null, sort?.dir ?? 'asc', numbersOf);
   const sortHead = (key: SortKey, label: string) => (
     <th scope="col" style={{ textAlign: 'right' }} aria-sort={sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="cl-sort cl-focus" onClick={() => pressSort(key)} data-testid={`sort-${key}`}>
@@ -510,6 +589,8 @@ export default function CocktailRegister({
       <MenuClassCard seesCost={seesCost} />
       {/* Every drink's lines with no shelf good, in one queue (r108 drinks-g9); owners and managers. */}
       <LooseLines manages={manages} />
+      {/* What the drinks poured against what was counted, per good (r114 drinks-r114-1); owners and managers. */}
+      <PouredVsCounted manages={manages} />
       {/* "At the bar" (r114 drinks-g2): mounted, from its own file, the first time it is pressed; it stays mounted and closed after. */}
       {barOpen || barMounted.current ? (
         <LoadBoundary onFail={BAR_LOAD_FAILED}>
@@ -599,6 +680,8 @@ export default function CocktailRegister({
           seesMoney={seesCost}
           sayPct={sayPct}
           sayMoney={money}
+          onLeftOut={seesCost ? () => { flip.before(); setParams((prev) => { const next = new URLSearchParams(prev); next.set('left', '1'); return next; }); } : undefined}
+          leftOn={leftOn}
         />
       ) : null}
 
@@ -696,13 +779,18 @@ export default function CocktailRegister({
                 // The line lands when the figures do (about 225 ms in), so its room is held from the first paint:
                 // empty while they load and for a house where every drink has a recipe, never given back (r104 FAIL 14).
                 <div className="cl-said cl-norecipe-room" data-testid="no-recipe-room">
-                  <NoRecipeYet bare={bareIds.length} of={data.rows.length} noun="drinks" only={onlyBare} read={listFiguresRead} onOnly={(v) => { flip.before(); setOnlyBare(v); if (v) setOnlyUncosted(false); }} />
+                  <NoRecipeYet bare={bareIds.length} of={data.rows.length} noun="drinks" only={onlyBare} read={listFiguresRead} onOnly={(v) => { flip.before(); setOnlyBare(v); if (v) { setOnlyUncosted(false); setOnlyNoPrice(false); } }} />
                 </div>
               ) : null}
               {seesCost ? (
                 // Lands with the figures like the no-recipe line, so its room is held the same way (r107 walk F2: 31 px table shift at 1440).
                 <div className="cl-norecipe-room" data-testid="no-cost-room">
-                  <NoCostYet unknown={uncostedIds.length} of={data.rows.length} noun="drinks" only={onlyUncosted} read={costsRead} onOnly={(v) => { flip.before(); setOnlyUncosted(v); if (v) setOnlyBare(false); }} />
+                  <NoCostYet unknown={uncostedIds.length} of={data.rows.length} noun="drinks" only={onlyUncosted} read={costsRead} onOnly={(v) => { flip.before(); setOnlyUncosted(v); if (v) { setOnlyBare(false); setOnlyNoPrice(false); } }} />
+                </div>
+              ) : null}
+              {seesCost ? (
+                <div className="cl-norecipe-room" data-testid="no-price-room">
+                  <NoPriceYet unpriced={unpricedIds.length} of={data.rows.length} only={onlyNoPrice} read={costsRead} onOnly={(v) => { flip.before(); setOnlyNoPrice(v); if (v) { setOnlyBare(false); setOnlyUncosted(false); } }} />
                 </div>
               ) : null}
               <AllergenCheck value={allergen} onChange={slid(setAllergen)} hidden={byGone.length - byAllergen.length} noun="drinks" />
@@ -744,6 +832,37 @@ export default function CocktailRegister({
                     : !goodName
                       ? 'That good is in no drink here.'
                       : ''}
+              </span>
+            </div>
+          ) : null}
+
+          {leftAsked ? (
+            <div className="cl-said" style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-left">
+              <button
+                type="button"
+                className="cl-btn cl-focus"
+                style={{ minHeight: 44 }}
+                data-testid="cocktails-left-clear"
+                aria-label="Remove the filter: drinks with serves left out of the pour cost"
+                onClick={() => {
+                  flip.before();
+                  setParams((prev) => {
+                    const kept = new URLSearchParams(prev);
+                    kept.delete('left');
+                    return kept;
+                  });
+                }}
+              >
+                Clear
+              </button>
+              <span data-testid="cocktails-left-note">
+                {!leftRead
+                  ? sold.status === 'reading' || (!figures.byId && !figures.error)
+                    ? 'Reading which drinks are left out.'
+                    : 'Which drinks are left out of the pour cost could not be read just now, so every drink is shown.'
+                  : leftReasons.size === 0
+                    ? 'No serves are left out of the pour cost.'
+                    : `${leftReasons.size} ${leftReasons.size === 1 ? 'drink has' : 'drinks have'} serves left out of the pour cost, the most first.`}
               </span>
             </div>
           ) : null}
@@ -819,6 +938,7 @@ export default function CocktailRegister({
                 <GlassWater size={13} aria-hidden />
                 At the bar
               </button>
+              <SpendByGood />
               <PlanPrep />
             </div>
             <div style={{ marginTop: 12, overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}>
@@ -832,9 +952,11 @@ export default function CocktailRegister({
                     <th scope="col">Garnish</th>
                     {sortHead('price', 'Price')}
                     {showMenu ? <th scope="col" style={{ textAlign: 'right' }}>Menu</th> : null}
+                    {sortHead('sold', 'Sold, 30 days')}
                     {seesCost ? sortHead('cost', 'Cost per serve') : null}
                     {seesCost ? sortHead('share', 'Pour cost') : null}
                     {seesCost ? sortHead('margin', 'Margin') : null}
+                    {seesCost ? sortHead('earned', 'Earned, 30 days') : null}
                     <th scope="col" className="cl-col-allergens">Allergens</th>
                     <th scope="col" style={{ textAlign: 'right' }}>Kept</th>
                   </tr>
@@ -867,6 +989,13 @@ export default function CocktailRegister({
                             {sayPour(matchedGoods(c.id))}
                           </span>
                         ) : null}
+                        {leftReasons.get(c.id) ? (
+                          <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-left-${c.id}`}>
+                            {LEFT_WORDS[leftReasons.get(c.id)!.why]}
+                            {/* Only unread lines: how many serves is not known, so no "0 serves". */}
+                            {leftReasons.get(c.id)!.serves > 0 ? <> · {sayServes(leftReasons.get(c.id)!.serves)} {leftReasons.get(c.id)!.serves === 1 ? 'serve' : 'serves'}</> : null}
+                          </span>
+                        ) : null}
                         {goneOn && goneIn(goodsOf(c.id)).length ? (
                           <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-gone-${c.id}`}>
                             {sayGone(goneIn(goodsOf(c.id)))}
@@ -883,6 +1012,7 @@ export default function CocktailRegister({
                           <MenuPriceCell id={c.id} menu={menu.byId?.get(c.id)} say={money} />
                         </td>
                       ) : null}
+                      <td className="cl-num cl-col-sold" style={{ textAlign: 'right' }} data-testid={`drink-sold-${c.id}`}>{soldCell(c.id)}</td>
                       {fc ? (
                         <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-cost-${c.id}`}>{fc.cost}</td>
                       ) : null}
@@ -891,6 +1021,9 @@ export default function CocktailRegister({
                       ) : null}
                       {fc ? (
                         <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-margin-${c.id}`}>{fc.margin}</td>
+                      ) : null}
+                      {fc ? (
+                        <td className="cl-num cl-col-earned" style={{ textAlign: 'right' }} data-testid={`drink-earned-${c.id}`}>{earnedCell(c)}</td>
                       ) : null}
                       <AllergenCell id={c.id} a={figures.byId?.get(c.id)?.allergens} />
                       <td className="cl-num cl-dim" style={{ textAlign: 'right' }}>
@@ -903,6 +1036,9 @@ export default function CocktailRegister({
               </table>
             </div>
             {seesCost ? <ShareBasisCaption tax={tax} /> : null}
+            {seesCost && figuresRead && sold.status === 'read' && soldBySeveral(data.rows, sold.data.drinks) ? (
+              <p className="cl-note" data-testid="earned-per-serve">Earned is counted {LIST_PRICE_PER_SERVE}</p>
+            ) : null}
             </>
           )}
 

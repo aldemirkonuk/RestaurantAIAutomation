@@ -156,6 +156,33 @@ describe('a shelf walk', () => {
   })
 })
 
+describe('r114 W9: a walk resumed after a reload counts what was already counted', () => {
+  const five = [
+    good('g-1', 'One', 's-bar', { lastCountedAt: TODAY }),
+    good('g-2', 'Two', 's-bar', { lastCountedAt: TODAY }),
+    good('g-3', 'Three', 's-bar', { lastCountedAt: TODAY }),
+    good('g-4', 'Four', 's-bar'),
+    good('g-5', 'Five', 's-bar'),
+  ]
+
+  it('reads "4 of 5" on the first card left after 3 of 5, then "5 of 5"', async () => {
+    getInventory.mockResolvedValue(five)
+    page('/house/count')
+    await waitFor(() => expect(card()).toBe('g-5'))
+    expect(screen.getByTestId('house-count-counter').textContent).toBe('4 of 5')
+    expect(screen.getByTestId('house-count-hairline').style.transform).toBe('scaleX(0.6)')
+    await count('2')
+    await waitFor(() => expect(screen.getByTestId('house-count-counter').textContent).toBe('5 of 5'))
+  })
+
+  it('a shelf resumed halfway reads k of n of that shelf', async () => {
+    getInventory.mockResolvedValue(five)
+    page('/house/count?shelf=s-bar')
+    await waitFor(() => expect(card()).toBe('g-5'))
+    expect(screen.getByTestId('house-count-counter').textContent).toBe('4 of 5')
+  })
+})
+
 describe('the whole-house end', () => {
   it("drafts from the server's on-hand of today's counts, not from this walk's numbers", async () => {
     // The walk counts Alpha 1, Charlie 1, Delta 1; meanwhile someone on the

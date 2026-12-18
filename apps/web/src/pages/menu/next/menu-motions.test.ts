@@ -7,6 +7,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const FILES = [
   join(here, 'menu-rows.css'),
   join(here, 'menu-settle.css'),
+  join(here, 'menu-guest-bar.css'),
   join(here, '../../../components/onboarding/menu-review-source.css'),
 ];
 const register = readFileSync(join(here, 'MOTIONS.md'), 'utf8');
@@ -149,5 +150,42 @@ describe('row actions cell holds its height (r113 menu-r113-4b)', () => {
   it('lets the stacked card size itself again', () => {
     const cards = /\.mdv-cards \.mdv-acts\s*\{([^}]*)\}/.exec(css);
     expect(cards![1]).toMatch(/height:\s*auto/);
+  });
+});
+
+describe('guest section bar (r113 menu-r113-g4)', () => {
+  const css = readFileSync(join(here, 'menu-guest-bar.css'), 'utf8');
+  const rules = parse(css);
+  const body = (sel: string, reduced = false) => rules.find((r) => r.selectors.includes(sel) && r.reduced === reduced)?.body ?? '';
+
+  it('is sticky at the top, 44 px chips under a 1 px rule, and sections clear it by its height', () => {
+    expect(body('.mdv-gbar')).toMatch(/position:\s*sticky/);
+    expect(body('.mdv-gbar')).toMatch(/top:\s*0/);
+    expect(body('.mdv-gbar')).toMatch(/height:\s*45px/);
+    expect(body('.mdv-gbar')).toMatch(/border-bottom:\s*1px solid/);
+    expect(body('.mdv-gbar__scroll')).toMatch(/overflow-x:\s*auto/);
+    expect(body('.mdv-gbar')).not.toMatch(/overflow/);
+    expect(body('.mdv-gbar__chip')).toMatch(/min-height:\s*44px/);
+    expect(body('.mdv-menu-print__section[id]')).toMatch(/scroll-margin-top:\s*45px/);
+  });
+
+  it('has one 2 px underline moved by transform alone, and no transition when reduced', () => {
+    expect(body('.mdv-gbar__line')).toMatch(/height:\s*2px/);
+    expect(body('.mdv-gbar__line')).toMatch(/transition:\s*transform 200ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+    expect(body('.mdv-gbar__line', true)).toMatch(/transition:\s*none/);
+  });
+
+  it('fades a cut-off edge with a still overlay, not a mask on the bar: no transition, no animation, none to turn off (r114 menu-7)', () => {
+    expect(css).not.toMatch(/mask(-image)?\s*:/);
+    expect(css).toMatch(/\.mdv-gbar::before\s*\{\s*left:\s*0;\s*background:\s*linear-gradient\(to right, #f8fafc, rgba\(248, 250, 252, 0\)\)/);
+    expect(css).toMatch(/\.mdv-gbar::after\s*\{\s*right:\s*0;\s*background:\s*linear-gradient\(to left, #f8fafc, rgba\(248, 250, 252, 0\)\)/);
+    expect(body(".mdv-gbar[data-fade-left='true']::before")).toMatch(/display:\s*block/);
+    expect(body(".mdv-gbar[data-fade-right='true']::after")).toMatch(/display:\s*block/);
+    expect(css).not.toMatch(/animation\s*:|@keyframes|transition:[^;]*(mask|opacity)/);
+    expect([...css.matchAll(/transition:/g)]).toHaveLength(2);
+  });
+
+  it('is hidden when printed', () => {
+    expect(css).toMatch(/@media print\s*\{\s*\.mdv-gbar\s*\{\s*display:\s*none/);
   });
 });

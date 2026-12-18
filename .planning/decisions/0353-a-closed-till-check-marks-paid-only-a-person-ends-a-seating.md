@@ -2,9 +2,9 @@
 
 - **Status:** Proposed (2026-10-31)
 - **Date:** 2026-10-31
-- **Decider:** The founder, for the rule: his pick *"Auto-Paid, never auto-leave (Recommended)"* (AskUserQuestion asked 2026-10-31T03:46:17Z, Q4). The seven conditions, what Paid does and the undo are the executor's design, made before the delegation. *Voids* is the executor's call under the founder's 2026-10-31T16:57:09Z delegation (OD-242 (OPEN-DECISIONS.md:329 on main)), not his pick; how far that delegation reaches is OD-242, open. A lock is his.
+- **Decider:** The founder, for the rule: his pick *"Auto-Paid, never auto-leave (Recommended)"* (AskUserQuestion asked 2026-10-31T03:46:17Z, Q4). The seven conditions, what Paid does and the undo are the executor's design, made before the delegation. *Voids* is the executor's call under the founder's 2026-10-31T16:57:09Z delegation (OD-242 (OPEN-DECISIONS.md:346 on main)), not his pick; how far that delegation reaches is OD-242, open. A lock is his.
 - **Keywords:** Paid, never auto-leave, undo, split bill, closed_at, voided, csv_import, booth_event, emitToHouseRoles
-- **Links:** [ADR 0303](0303-tables-learned-from-the-pos.md) (Proposed; its trigger sets `table_id`); [ADR 0302](0302-booth-and-event-checks-keep-their-own-row.md) (booth checks); [ADR 0345](0345-floor-checker-is-ported-into-mudavym.md) § Decision (the port); [ADR 0346](0346-waiter-scores-and-rankings-ship-to-managers.md) § Decision › D3 (figures reach owners and managers only); OD-64; OD-243 (OPEN-DECISIONS.md:330 on main).
+- **Links:** [ADR 0303](0303-tables-learned-from-the-pos.md) (Proposed; its trigger sets `table_id`); [ADR 0302](0302-booth-and-event-checks-keep-their-own-row.md) (booth checks); [ADR 0345](0345-floor-checker-is-ported-into-mudavym.md) § Decision (the port); [ADR 0346](0346-waiter-scores-and-rankings-ship-to-managers.md) § Decision › D3 (figures reach owners and managers only); OD-64; OD-243 (OPEN-DECISIONS.md:347 on main).
 
 ## Context
 
@@ -50,7 +50,7 @@ Rejected: letting a later void clear Paid, because that makes a void act on the 
 
 ## Consequences
 
-**Retire-to-write (CLAUDE.md §4).** This file is the one decision record §5 requires. It retires no document, as ADRs 0249, 0265, 0273, 0287 and 0314 did. Whether retire-to-write binds a new ADR is OD-243 (OPEN-DECISIONS.md:330 on main), open.
+**Retire-to-write (CLAUDE.md §4).** This file is the one decision record §5 requires. It retires no document, as ADRs 0249, 0265, 0273, 0287 and 0314 did. Whether retire-to-write binds a new ADR is OD-243 (OPEN-DECISIONS.md:347 on main), open.
 
 - **Easier.** A paid table stops nagging without a tap; a split bill or a wrong mark is one tap to undo.
 - **Harder.** The build adds the hook, its stored-row read, a record of each (seating, check) pair that marked, an undo record, and pos-hub's first socket emit.
