@@ -28,6 +28,7 @@ import { apiClient } from '../../../services/api/client';
 import { integrationsApi } from '../../../services/api/integrations';
 import type { SenderIdentity } from './Compose/useComposeData';
 import type {
+  MailAttachment,
   IntakeRead,
   MailKindFilter,
   MailIntakeResponse,
@@ -62,7 +63,7 @@ export const mailKeys = {
   summary: (house: string) => ['mail-summary', house] as const,
   people: (house: string, waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false, mine = false) =>
     ['mail-people', house, waitingOnly, search, kind, awaiting, mine] as const,
-  threads: (house: string, withKey: string) => ['mail-threads', house, withKey] as const,
+  threads: (house: string, withKey: string, q = '') => ['mail-threads', house, withKey, q] as const,
   thread: (house: string, key: string, withKey: string) => ['mail-thread', house, key, withKey] as const,
 };
 
@@ -99,9 +100,10 @@ async function fetchPeoplePage(
   return (await apiClient.get<MailPeoplePage>('/mail/people', { params })).data;
 }
 
-async function fetchThreadsPage(withKey: string, after: string | null) {
+async function fetchThreadsPage(withKey: string, after: string | null, q = '') {
   const params: Record<string, string> = { with: withKey };
   if (after) params.after = after;
+  if (q) params.q = q;
   return (await apiClient.get<MailThreadsPage>('/mail/threads', { params })).data;
 }
 
@@ -131,6 +133,8 @@ async function refreshHead(qc: QueryClient, queryKey: readonly unknown[]): Promi
     if (headWentBack(cur as InfiniteData<MailPeoplePage, string | null>, fresh)) return stale();
     qc.setQueryData<InfiniteData<MailPeoplePage, string | null>>(queryKey, (now) => (now ? mergePeopleHead(now, fresh) : now));
   } else if (root === 'mail-threads') {
+    // A page 1 read with words in it cannot be folded into the list: a thread that stopped holding them stays.
+    if (b !== '' && b !== undefined) return stale();
     const fresh = await fetchThreadsPage(a as string, null);
     if (headWentBack(cur as InfiniteData<MailThreadsPage, string | null>, fresh)) return stale();
     qc.setQueryData<InfiniteData<MailThreadsPage, string | null>>(queryKey, (now) => (now ? mergeThreadsHead(now, fresh) : now));
@@ -259,13 +263,13 @@ export function useMailLookAhead() {
   };
 }
 
-/** GET /mail/threads?with=<kind>:<id>, newest first. */
-export function useMailThreads(withKey: string | null) {
+/** GET /mail/threads?with=<kind>:<id>[&q=<words>], newest first. With `q`, rows say `hit` and the page names every hit thread. */
+export function useMailThreads(withKey: string | null, q = '') {
   const house = useHouse();
   return useInfiniteQuery<MailThreadsPage>({
-    queryKey: mailKeys.threads(house, withKey ?? ''),
+    queryKey: mailKeys.threads(house, withKey ?? '', q),
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => fetchThreadsPage(withKey ?? '', pageParam ? String(pageParam) : null),
+    queryFn: ({ pageParam }) => fetchThreadsPage(withKey ?? '', pageParam ? String(pageParam) : null, q),
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: Boolean(house && withKey),
     staleTime: 15_000,
@@ -300,6 +304,40 @@ export function useMailPerson(withKey: string | null) {
   return useQuery<MailPersonCard>({
     queryKey: ['mail-person', house, withKey ?? ''] as const,
     queryFn: async () => (await apiClient.get<MailPersonCard>('/mail/person', { params: { with: withKey ?? '' } })).data,
+    enabled: Boolean(house && withKey),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+/** One file on a person's Files list (GET /mail/person/files, r113 mail-gap g2). */
+export interface MailPersonFile extends MailAttachment {
+  at: string | null;
+  letter: { id: string; at: string | null; direction: 'inbound' | 'outbound'; threadKey: string | null };
+}
+export interface MailPersonFilesPage {
+  key: string;
+  zone: string | null;
+  files: MailPersonFile[];
+  next: string | null;
+}
+
+/**
+ * GET /mail/person/files?with=<key>[&before=<next>] (r113 mail-gap g2): 50 files a page, newest
+ * first. Read only once the Files view is open; no poll.
+ */
+export function useMailPersonFiles(withKey: string | null) {
+  const house = useHouse();
+  return useInfiniteQuery<MailPersonFilesPage>({
+    queryKey: ['mail-person-files', house, withKey ?? ''] as const,
+    initialPageParam: null as string | null,
+    queryFn: async ({ pageParam }) =>
+      (
+        await apiClient.get<MailPersonFilesPage>('/mail/person/files', {
+          params: pageParam ? { with: withKey ?? '', before: String(pageParam) } : { with: withKey ?? '' },
+        })
+      ).data,
+    getNextPageParam: (last) => last.next ?? undefined,
     enabled: Boolean(house && withKey),
     staleTime: 60_000,
     retry: false,
