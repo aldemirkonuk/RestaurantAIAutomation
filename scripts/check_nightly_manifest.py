@@ -282,10 +282,14 @@ def check(root: Path) -> list[str]:
     # 4. public pages
     reads_switch = re.compile(r"\b(usePublicDesign|isPublicDesignOn)\b")
     for e in manifest.get("public_pages") or []:
-        route_decl = re.sub(r"/nightly-not-[a-z-]+$", "", e["route"])
+        # A query string picks which view the route renders (/register?type=new
+        # is the form; bare /register is the landing), so the route declared in
+        # App.tsx is the path before it.
+        route_path = e["route"].split("?", 1)[0]
+        route_decl = re.sub(r"/nightly-not-[a-z-]+$", "", route_path)
         declared = [m.group(1) for m in re.finditer(r'path="([^"]+)"', app)]
         if not any(
-            d == e["route"] or d.rsplit("/:", 1)[0] == route_decl for d in declared
+            d == route_path or d.rsplit("/:", 1)[0] == route_decl for d in declared
         ):
             problems.append(
                 f"[4] public {e['slug']}: route {e['route']} is not declared in {APP_TSX}"

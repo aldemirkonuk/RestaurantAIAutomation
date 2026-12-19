@@ -84,16 +84,21 @@ either it broke, or production is behind main.
 - **23 gated pages** (`manifest.pages`). These are exactly `MUDAVYM_PAGES` in
   `apps/web/src/lib/mudavym/useMudavymDesign.ts`, including `/logs`, the first
   page of the new-pages wave, and `/admin` (ADR 0143 desk).
-- **11 signed-out doors** (`manifest.public_pages`). On main, only `/login` and
+- **9 signed-out doors** (`manifest.public_pages`). On main, only `/login` and
   `/register` read the public switch (`VITE_MUDAVYM_PUBLIC`, overridden per
-  browser by `localStorage["mudavym.design.public"]`). The other nine report
+  browser by `localStorage["mudavym.design.public"]`). The others report
   `absent` until they are rebuilt. `/reset-password`, `/invite/:code` and
   `/v/:slug` are opened with a harmless invalid value and must say so in words.
+  `/register` is opened as `/register?type=new`: the bare route is the marketing
+  landing, which wears the house design whatever the switch says.
 - **4 pending routes** (`manifest.pending_pages`): `/promotions`,
   `/vendor-prices`, `/recommendations/catalog`, and `/ask`. They are held by
   ADR 0143's open forks and ADR 0145. The walk measures that no Mudavym root
   renders on each one; it does not take the manifest's word for it.
-- `/authorize/:integrationId` must send a signed-out visitor to `/login`.
+- `/authorize/:integrationId`, `/get-started` and `/onboarding` must send a
+  signed-out visitor to `/login` (`manifest.signed_out_redirects`). The last
+  two were public doors until 2026-12-19; the walk measured the `/login` they
+  land on and failed them for rendering a Mudavym root.
 
 **First full run against production** (2026-09-17, from a laptop as the Sim
 Bistro owner, not yet from CI): **100 pass · 2 fail · 20 absent · 0

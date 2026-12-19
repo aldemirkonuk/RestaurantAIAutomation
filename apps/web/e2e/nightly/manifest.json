@@ -170,7 +170,7 @@
         "The linked order could not be read",
         "This document could not be read",
         "What is below is the last answer, not the present.",
-        "The paper trail is unknown — nothing below is claimed."
+        "The paper trail is unknown \u2014 nothing below is claimed."
       ]
     },
     {
@@ -533,9 +533,10 @@
     },
     {
       "slug": "register",
-      "route": "/register",
+      "route": "/register?type=new",
       "file": "apps/web/src/pages/Register.tsx",
-      "switch": "public"
+      "switch": "public",
+      "$comment": "Bare /register is the marketing landing (RegisterDoor, App.tsx), which wears the house design whatever the switch says; the form this entry tests opens with ?type=new. Changed 2026-12-19: the bare route read as 2 Mudavym roots with the switch forced off."
     },
     {
       "slug": "forgot_password",
@@ -589,18 +590,6 @@
         "This vendor page does not exist or has not been published yet",
         "Could not load this catalogue"
       ]
-    },
-    {
-      "slug": "get_started",
-      "route": "/get-started",
-      "file": "apps/web/src/pages/GetStarted.tsx",
-      "switch": "none"
-    },
-    {
-      "slug": "onboarding",
-      "route": "/onboarding",
-      "file": "apps/web/src/pages/Onboarding.tsx",
-      "switch": "none"
     }
   ],
   "signed_out_redirects": [
@@ -608,6 +597,16 @@
       "route": "/authorize/nightly-not-an-integration",
       "to": "/login",
       "$comment": "ProtectedRoute-wrapped (App.tsx), not a public door"
+    },
+    {
+      "route": "/get-started",
+      "to": "/login",
+      "$comment": "GetStarted sends a signed-out visitor to /login with a redirect back (its entryFor). Moved here from public_pages 2026-12-19: the walk measured the /login it landed on and read it as /get-started rendering a Mudavym root."
+    },
+    {
+      "route": "/onboarding",
+      "to": "/login",
+      "$comment": "App.tsx sends /onboarding to /get-started, which sends a signed-out visitor to /login. Moved here from public_pages 2026-12-19, as /get-started."
     }
   ],
   "pending_pages": []
