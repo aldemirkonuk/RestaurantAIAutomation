@@ -521,10 +521,10 @@ test('public: the signed-out doors, with the one switch as built and forced each
         } else if (r.roots === 0) {
           record({ id, state: 'absent', reason: `${entry.route} is not rebuilt on this build — ${entry.file} reads no switch (ADR 0133's public wave)`, evidence: { landed: r.landed } })
         } else {
-          recordAndAssert({ id, state: 'fail', reason: `${entry.route} rendered ${r.roots} Mudavym root(s) but the manifest says its file reads no switch — update public_pages`, evidence: { landed: r.landed, roots: r.roots } })
+          recordAndAssert({ id, state: 'fail', reason: `${entry.route} rendered ${r.roots} Mudavym root(s), landing on ${r.landed}, but the manifest says its file reads no switch — update public_pages (a route that sends a signed-out visitor elsewhere belongs in signed_out_redirects)`, evidence: { landed: r.landed, roots: r.roots } })
         }
       } else if (entry.switch === 'public') {
-        recordAndAssert({ id, state: r.roots === 0 ? 'pass' : 'fail', reason: r.roots === 0 ? `${entry.route} rendered its legacy design with the switch forced off` : `${entry.route} rendered ${r.roots} Mudavym root(s) with the switch forced off`, evidence: { landed: r.landed, roots: r.roots } })
+        recordAndAssert({ id, state: r.roots === 0 ? 'pass' : 'fail', reason: r.roots === 0 ? `${entry.route} rendered its legacy design with the switch forced off` : `${entry.route} rendered ${r.roots} Mudavym root(s) with the switch forced off, landing on ${r.landed}`, evidence: { landed: r.landed, roots: r.roots } })
       }
       if (entry.honest?.length && pass === 'off') {
         const said = entry.honest.find((h) => r.body.includes(h.replace(/[‘’]/g, "'").toLowerCase()))
