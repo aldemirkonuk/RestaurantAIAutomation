@@ -84,10 +84,10 @@ either it broke, or production is behind main.
 - **23 gated pages** (`manifest.pages`). These are exactly `MUDAVYM_PAGES` in
   `apps/web/src/lib/mudavym/useMudavymDesign.ts`, including `/logs`, the first
   page of the new-pages wave, and `/admin` (ADR 0143 desk).
-- **9 signed-out doors** (`manifest.public_pages`). On main, only `/login` and
-  `/register` read the public switch (`VITE_MUDAVYM_PUBLIC`, overridden per
-  browser by `localStorage["mudavym.design.public"]`). The others report
-  `absent` until they are rebuilt. `/reset-password`, `/invite/:code` and
+- **9 signed-out doors** (`manifest.public_pages`). On main, all nine read the
+  public switch (`VITE_MUDAVYM_PUBLIC`, overridden per browser by
+  `localStorage["mudavym.design.public"]`); a door whose file stops reading it
+  is marked `switch: "none"` and reports `absent`. `/reset-password`, `/invite/:code` and
   `/v/:slug` are opened with a harmless invalid value and must say so in words.
   `/register` is opened as `/register?type=new`: the bare route is the marketing
   landing, which wears the house design whatever the switch says.
