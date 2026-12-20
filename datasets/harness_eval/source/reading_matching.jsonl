@@ -1,0 +1,480 @@
+{"set": "vendor_name", "difficulty": "easy", "kind": "legal_suffix_punct", "a": "Harbor Fresh Seafood LLC", "b": "Harbor Fresh Seafood, L.L.C.", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_expanded", "a": "Bluebird Produce Inc.", "b": "Bluebird Produce Incorporated", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "ampersand", "a": "Kestrel & Vane Provisions", "b": "Kestrel and Vane Provisions", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "umlaut_transliteration_suffix_dropped", "a": "Müller Weinhandel GmbH", "b": "Mueller Weinhandel", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "accent_dropped", "a": "Café Olmeda Imports", "b": "Cafe Olmeda Imports", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_expanded", "a": "Redwood Ridge Meats Co.", "b": "Redwood Ridge Meats Company", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_expanded", "a": "Tidewater Dairy Ltd", "b": "Tidewater Dairy Limited", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "abbrev_road", "a": "Saffron Road Spice Trading", "b": "Saffron Rd Spice Trading", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "abbrev_saint", "a": "St. Clement Bakery Supply", "b": "Saint Clement Bakery Supply", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "abbrev_service", "a": "Pacific Northern Linen Service", "b": "Pacific Northern Linen Svc", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "turkish_chars_suffix", "a": "Anadolu Gıda Ticaret A.Ş.", "b": "Anadolu Gida Ticaret AS", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "ampersand_plus_suffix", "a": "Delmar Wine & Spirits", "b": "Delmar Wine and Spirits Inc", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "abbrev_lane_suffix_added", "a": "Orchard Lane Farms", "b": "Orchard Ln Farms LLC", "label": true}
+{"set": "vendor_name", "difficulty": "hard", "kind": "word_order", "a": "Vasquez Hermanos Distribuidora", "b": "Distribuidora Vasquez Hermanos", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "typo_dropped_letter", "a": "Copperline Restaurant Equipment", "b": "Coperline Restaurant Equipment", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "case_and_suffix", "a": "Northgate Ice Co", "b": "NorthGate Ice Company", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "all_caps", "a": "GREEN VALLEY PRODUCE", "b": "Green Valley Produce", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_added", "a": "Maison Delacroix Fromages", "b": "Maison Delacroix Fromages SARL", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_dropped", "a": "Summit Janitorial Supply, Inc.", "b": "Summit Janitorial Supply", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "ampersand_plus_suffix", "a": "Aldous & Pryce Coffee Roasters", "b": "Aldous and Pryce Coffee Roasters Ltd", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "abbrev_importers", "a": "Ferrante Olive Oil Importers", "b": "Ferrante Olive Oil Imp.", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "abbrev_beverage", "a": "Lakeshore Beverage Distributors", "b": "Lakeshore Bev. Distributors", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "abbrev_market_initial_dot", "a": "J. Okafor Fish Market", "b": "J Okafor Fish Mkt", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "hyphen_dropped", "a": "Tri-County Paper Goods", "b": "Tri County Paper Goods", "label": true}
+{"set": "vendor_name", "difficulty": "hard", "kind": "turkish_chars_long_suffix_expanded", "a": "ÇamlıBel Süt Ürünleri San. ve Tic. Ltd. Şti.", "b": "Camlibel Sut Urunleri Sanayi ve Ticaret Limited Sirketi", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "leading_article", "a": "The Brass Kettle Supply Co.", "b": "Brass Kettle Supply Co", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "abbrev_brothers", "a": "Whitfield Brothers Poultry", "b": "Whitfield Bros. Poultry", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "word_form_variant", "a": "Alpine Crest Cheese Imports", "b": "Alpine Crest Cheese Importers", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "case_and_suffix_punct", "a": "Oakmont Produce LLC", "b": "OAKMONT PRODUCE L.L.C.", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "accent_dropped", "a": "Rivière Noire Vins", "b": "Riviere Noire Vins", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "abbrev_boulevard", "a": "Sunset Boulevard Tortilleria", "b": "Sunset Blvd Tortilleria", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "word_split", "a": "Pinnacle Foodservice Group", "b": "Pinnacle Food Service Group", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_added", "a": "Quill & Anchor Spirits", "b": "Quill & Anchor Spirits Co.", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "plural_singular", "a": "Bright Harvest Organics", "b": "Bright Harvest Organic", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_dropped", "a": "Dunmore Cleaning Services Pty Ltd", "b": "Dunmore Cleaning Services", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "typo_transposition", "a": "Ocean Pearl Oysters", "b": "Ocean Perl Oysters", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "turkish_suffix_added", "a": "Zeynep Baharat Evi", "b": "Zeynep Baharat Evi Ltd. Şti.", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "abbrev_state", "a": "Granite State Linen", "b": "Granite St. Linen", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "ampersand", "a": "Hartley & Sons Butchers", "b": "Hartley and Sons Butchers", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "abbrev_corporation", "a": "Marlow Fine Foods Corporation", "b": "Marlow Fine Foods Corp.", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_added", "a": "Evergreen Wholesale Grocers", "b": "Evergreen Wholesale Grocers Inc", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "accent_and_case", "a": "SOLÉ Pasta Fresca", "b": "Sole Pasta Fresca", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "word_split", "a": "Brightwater Kitchen Supply", "b": "Bright Water Kitchen Supply", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "word_split", "a": "Kingsbridge Meat Packers", "b": "Kings Bridge Meat Packers", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_dropped", "a": "Nordic Tide Seafoods AS", "b": "Nordic Tide Seafoods", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "abbrev_equipment", "a": "Ironwood Grill Equipment", "b": "Ironwood Grill Equip.", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "abbrev_mountain", "a": "Cascade Mountain Water Co.", "b": "Cascade Mtn Water Co.", "label": true}
+{"set": "vendor_name", "difficulty": "hard", "kind": "word_order_suffix_punct", "a": "Fratelli Benedetti S.r.l.", "b": "Benedetti Fratelli Srl", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_added", "a": "Sweet Meadow Honey", "b": "Sweet Meadow Honey Co", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "spacing_ampersand", "a": "A&B Restaurant Supply", "b": "A & B Restaurant Supply", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "accent_added", "a": "Dos Rios Produce", "b": "Dos Ríos Produce", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_added", "a": "Peak Performance Pest Control", "b": "Peak Performance Pest Control LLC", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_added", "a": "Wellington Tea Merchants", "b": "Wellington Tea Merchants Ltd.", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "word_split_suffix", "a": "Halcyon Bay Shellfish", "b": "Halcyon Bay Shell Fish Inc", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "ampersand", "a": "Metro Cash & Carry Wholesale", "b": "Metro Cash and Carry Wholesale", "label": true}
+{"set": "vendor_name", "difficulty": "easy", "kind": "suffix_dropped", "a": "Lindqvist Bageri AB", "b": "Lindqvist Bageri", "label": true}
+{"set": "vendor_name", "difficulty": "hard", "kind": "ordinal_numeral", "a": "First Light Coffee Roasters", "b": "1st Light Coffee Roasters", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "plural_singular", "a": "Ostrander Farm Eggs", "b": "Ostrander Farms Eggs", "label": true}
+{"set": "vendor_name", "difficulty": "medium", "kind": "camelcase_split", "a": "NovaChill Refrigeration Services", "b": "Nova Chill Refrigeration Services", "label": true}
+{"set": "vendor_name", "difficulty": "hard", "kind": "spelling_variant", "a": "Bosphorus Olive Trading Co.", "b": "Bosporus Olive Trading Co.", "label": true}
+{"set": "vendor_name", "difficulty": "hard", "kind": "near_miss_one_word", "a": "Golden State Wine Co", "b": "Golden Gate Wine Co", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "shared_prefix_different_trade", "a": "Harbor Fresh Seafood LLC", "b": "Harbor Fresh Produce LLC", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_one_word", "a": "Bluebird Produce Inc", "b": "Bluebird Provisions Inc", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_place", "a": "Redwood Ridge Meats", "b": "Redwood Valley Meats", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "similar_sound_different_name", "a": "Tidewater Dairy", "b": "Tidal Water Dairy", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "near_miss_one_word", "a": "Pacific Northern Linen", "b": "Pacific Northwest Linen", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "shared_words_different_trade", "a": "Summit Janitorial Supply", "b": "Summit Packaging Supply", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "near_miss_one_word", "a": "Pinnacle Foodservice Group", "b": "Pinnacle Food Equipment Group", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "near_miss_one_word", "a": "Lakeshore Beverage Distributors", "b": "Lakeview Beverage Distributors", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_place", "a": "Green Valley Produce", "b": "Green Hill Produce", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "shared_prefix_different_trade", "a": "Northgate Ice Co", "b": "Northgate Linen Co", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "near_miss_one_word", "a": "Alpine Crest Cheese Imports", "b": "Alpine Ridge Cheese Imports", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_place", "a": "Oakmont Produce LLC", "b": "Oakdale Produce LLC", "label": false}
+{"set": "vendor_name", "difficulty": "easy", "kind": "same_name_different_trade", "a": "Whitfield Brothers Poultry", "b": "Whitfield Brothers Plumbing", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "one_letter_different_name", "a": "Delmar Wine & Spirits", "b": "Delmore Wine & Spirits", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "antonym_word", "a": "Sunset Tortilleria", "b": "Sunrise Tortilleria", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "similar_place_name", "a": "Kingsbridge Meat Packers", "b": "Kingsbury Meat Packers", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_one_word", "a": "Nordic Tide Seafoods", "b": "Nordic Star Seafoods", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "name_variant_and_trade_differ", "a": "Marlow Fine Foods", "b": "Marlowe Fine Wines", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "near_miss_one_word", "a": "First Light Coffee Roasters", "b": "First Leaf Coffee Roasters", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "turkish_shared_prefix", "a": "Anadolu Gıda Ticaret", "b": "Anadolu Gıda Pazarlama", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "similar_surname", "a": "Ferrante Olive Oil Importers", "b": "Ferrara Olive Oil Importers", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_one_word", "a": "Dunmore Cleaning Services", "b": "Dunmore Catering Services", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "same_farm_prefix_different_product", "a": "Ostrander Farm Eggs", "b": "Ostrander Farm Dairy", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_one_word", "a": "Wellington Tea Merchants", "b": "Wellington Wine Merchants", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "one_letter_different", "a": "A&B Restaurant Supply", "b": "A&C Restaurant Supply", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "same_brand_different_business", "a": "Quill & Anchor Spirits", "b": "Quill & Anchor Brewing", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "similar_prefix", "a": "Copperline Restaurant Equipment", "b": "Copperfield Restaurant Equipment", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_one_word", "a": "Hartley & Sons Butchers", "b": "Hartley & Daughters Butchers", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "one_letter_different", "a": "Evergreen Wholesale Grocers", "b": "Evergreen Wholesale Growers", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_one_word", "a": "Bright Harvest Organics", "b": "Bright Horizon Organics", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_one_word", "a": "Brass Kettle Supply Co", "b": "Brass Key Supply Co", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "similar_surname", "a": "Maison Delacroix Fromages", "b": "Maison Delacour Fromages", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_one_word", "a": "Ocean Pearl Oysters", "b": "Ocean Point Oysters", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_one_word", "a": "Tri-County Paper Goods", "b": "Tri-City Paper Goods", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "umlaut_changes_surname", "a": "Müller Weinhandel", "b": "Möller Weinhandel", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_place", "a": "Granite State Linen", "b": "Granite Peak Linen", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "shared_words_different_trade", "a": "Sweet Meadow Honey", "b": "Sweet Meadows Dairy", "label": false}
+{"set": "vendor_name", "difficulty": "easy", "kind": "shared_prefix_different_trade", "a": "Peak Performance Pest Control", "b": "Peak Performance Fitness Supply", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_place", "a": "Halcyon Bay Shellfish", "b": "Halcyon Cove Shellfish", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "turkish_similar_given_name", "a": "Zeynep Baharat Evi", "b": "Zehra Baharat Evi", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "similar_surname", "a": "Lindqvist Bageri", "b": "Lindgren Bageri", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "shared_prefix_different_name", "a": "NovaChill Refrigeration", "b": "NovaTherm Refrigeration", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "shared_words_different_trade", "a": "Bosphorus Olive Trading", "b": "Bosphorus Textile Trading", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_place", "a": "Orchard Lane Farms", "b": "Orchard Hill Farms", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "near_miss_one_word", "a": "Saffron Road Spice Trading", "b": "Saffron Road Rice Trading", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "similar_saint_name", "a": "St. Clement Bakery Supply", "b": "St. Clair Bakery Supply", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "similar_surname", "a": "Café Olmeda Imports", "b": "Café Olmos Imports", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_place", "a": "Cascade Mountain Water", "b": "Cascade Valley Water", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "similar_prefix", "a": "Ironwood Grill Equipment", "b": "Ironside Grill Equipment", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "one_letter_different_surname", "a": "Fratelli Benedetti Srl", "b": "Fratelli Benedetto Srl", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "antonym_word", "a": "Rivière Noire Vins", "b": "Rivière Blanche Vins", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "near_miss_one_word", "a": "Metro Cash & Carry Wholesale", "b": "Metro Fresh & Carry Wholesale", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "one_letter_different", "a": "Kestrel & Vane Provisions", "b": "Kestrel & Vale Provisions", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "different_surname_same_initial", "a": "J. Okafor Fish Market", "b": "J. Okonkwo Fish Market", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "same_name_different_trade", "a": "Aldous & Pryce Coffee Roasters", "b": "Aldous & Pryce Tea Importers", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "shared_prefix_different_product", "a": "Solé Pasta Fresca", "b": "Solé Pesce Fresco", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "turkish_similar_place", "a": "Çamlıbel Süt Ürünleri", "b": "Çamlıca Süt Ürünleri", "label": false}
+{"set": "vendor_name", "difficulty": "hard", "kind": "similar_surname", "a": "Vasquez Hermanos Distribuidora", "b": "Velasquez Hermanos Distribuidora", "label": false}
+{"set": "vendor_name", "difficulty": "medium", "kind": "near_miss_one_word", "a": "Dos Rios Produce", "b": "Dos Santos Produce", "label": false}
+{"set": "wine_name", "difficulty": "easy", "kind": "accent_and_unit_form", "a": "Château Margaux 2015 750ml", "b": "Chateau Margaux 2015 0.75L", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "word_order_unit_cl", "a": "Barolo Cannubi, Marchesi di Barolo 2016 750ml", "b": "Marchesi di Barolo Barolo Cannubi 2016 75cl", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "abbrev_varietal", "a": "Cloudy Bay Sauvignon Blanc 2022 750ml", "b": "Cloudy Bay Sauv Blanc 2022 750 ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "domaine_dropped_hyphen", "a": "Domaine Leflaive Puligny-Montrachet 2019 750ml", "b": "Leflaive Puligny Montrachet 2019 (750ml)", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "size_name_vs_litres", "a": "Opus One 2018 1.5L", "b": "Opus One 2018 Magnum", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "accent_unit_vintage_word", "a": "Dom Pérignon 2012 750ml", "b": "Dom Perignon Vintage 2012 75cl", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "producer_long_form", "a": "Ridge Monte Bello 2017 750ml", "b": "Ridge Vineyards Monte Bello 2017 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "word_order", "a": "Penfolds Grange 2016 750ml", "b": "Grange, Penfolds 2016 750 ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "abbrev_varietal_region", "a": "Caymus Cabernet Sauvignon Napa 2021 750ml", "b": "Caymus Cab Sauv Napa Valley 2021 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "producer_full_name", "a": "Gaja Barbaresco 2018 750ml", "b": "Angelo Gaja Barbaresco 2018 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "word_order_unit", "a": "Tignanello Antinori 2019 750ml", "b": "Antinori Tignanello 2019 0.75 L", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "spacing_word_order", "a": "La Crema Pinot Noir Sonoma Coast 2021 750ml", "b": "LaCrema Sonoma Coast Pinot Noir 2021 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "word_order_bodegas", "a": "Rioja Reserva Muga 2018 750ml", "b": "Bodegas Muga Reserva Rioja 2018 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "umlaut_word_order", "a": "Egon Müller Scharzhofberger Riesling Kabinett 2020 750ml", "b": "Egon Muller Scharzhofberger Kabinett Riesling 2020 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "producer_prefix_accent", "a": "Whispering Angel Rosé 2023 750ml", "b": "Chateau d'Esclans Whispering Angel Rose 2023 750ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "word_order", "a": "Kumeu River Chardonnay Estate 2021 750ml", "b": "Kumeu River Estate Chardonnay 2021 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "accents_half_bottle_wording", "a": "Château Léoville-Barton 2016 375ml", "b": "Chateau Leoville Barton 2016 half bottle 375ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "hyphen_quotes_accent", "a": "Vega Sicilia Unico 2011 750ml", "b": "Vega-Sicilia 'Único' 2011 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "turkish_chars_unit", "a": "Kavaklıdere Ancyra Kalecik Karası 2021 750ml", "b": "Kavaklidere Ancyra Kalecik Karasi 2021 75cl", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "turkish_chars_word_order", "a": "Vinkara Kalecik Karası Reserve 2019 750ml", "b": "Vinkara Reserve Kalecik Karasi 2019 750 ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "producer_added", "a": "Sassicaia 2019 750ml", "b": "Tenuta San Guido Sassicaia 2019 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "article_dropped_accent", "a": "Bollinger La Grande Année 2014 750ml", "b": "Bollinger Grande Annee 2014 75cl", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "word_order", "a": "Duckhorn Merlot Napa Valley 2019 750ml", "b": "Duckhorn Napa Valley Merlot 2019 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "abbrev_domaine_accent", "a": "Domaine Tempier Bandol Rosé 2023 750ml", "b": "Dom. Tempier Bandol Rose 2023 750ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "word_order", "a": "Mission Hill Reserve Pinot Noir 2020 750ml", "b": "Mission Hill Pinot Noir Reserve 2020 750ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "abbrev_chateau", "a": "Cheval Blanc 2010 750ml", "b": "Ch. Cheval Blanc 2010 750ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "word_order", "a": "Pol Roger Brut Vintage 2015 750ml", "b": "Pol Roger Vintage Brut 2015 750 ml", "label": true}
+{"set": "wine_name", "difficulty": "hard", "kind": "abbrev_saint_producer_initials", "a": "Trimbach Riesling Clos Sainte Hune 2015 750ml", "b": "F.E. Trimbach Clos Ste Hune Riesling 2015 750ml", "label": true}
+{"set": "wine_name", "difficulty": "hard", "kind": "long_form_name", "a": "Château Pichon Baron 2014 750ml", "b": "Chateau Pichon-Longueville Baron 2014 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "producer_long_form", "a": "Cakebread Chardonnay Napa 2022 750ml", "b": "Cakebread Cellars Napa Valley Chardonnay 2022 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "abbrev_given_name", "a": "Jean-Louis Chave Hermitage Rouge 2017 750ml", "b": "J-L Chave Hermitage Rouge 2017 750ml", "label": true}
+{"set": "wine_name", "difficulty": "hard", "kind": "shortened_appellation_word_order", "a": "Allegrini Amarone della Valpolicella Classico 2017 750ml", "b": "Amarone Classico Allegrini 2017 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "extra_style_word", "a": "Krug Vintage 2008 750ml", "b": "Krug 2008 Vintage Brut 750ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "abbrev_varietal", "a": "Far Niente Cabernet Sauvignon 2019 750ml", "b": "Far Niente Cab Sauv 2019 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "quotes_accent", "a": "Peter Michael Belle Côte Chardonnay 2019 750ml", "b": "Peter Michael 'Belle Cote' Chardonnay 2019 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "apostrophe_region_added", "a": "Château d'Yquem 2015 375ml", "b": "Chateau d Yquem Sauternes 2015 375 ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "producer_long_form", "a": "Rombauer Zinfandel 2021 750ml", "b": "Rombauer Vineyards Zinfandel 2021 750ml", "label": true}
+{"set": "wine_name", "difficulty": "hard", "kind": "producer_acronym", "a": "Domaine de la Romanée-Conti La Tâche 2018 750ml", "b": "DRC La Tache 2018 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "umlaut_dot_word_order", "a": "Dr. Loosen Erdener Prälat Riesling Auslese 2019 750ml", "b": "Dr Loosen Erdener Pralat Auslese Riesling 2019 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "shortened_varietal_order", "a": "Jordan Cabernet Sauvignon Alexander Valley 2018 750ml", "b": "Jordan Alexander Valley Cabernet 2018 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "size_wording", "a": "Château Lynch-Bages 2016 1.5L", "b": "Chateau Lynch Bages 2016 Magnum 1500ml", "label": true}
+{"set": "wine_name", "difficulty": "hard", "kind": "abbrev_producer_region_added", "a": "Santa Margherita Pinot Grigio 2023 750ml", "b": "S. Margherita Pinot Grigio Valdadige 2023 750ml", "label": true}
+{"set": "wine_name", "difficulty": "hard", "kind": "spelling_variant_ermitage", "a": "Chapoutier Ermitage Le Pavillon 2016 750ml", "b": "M. Chapoutier Hermitage Le Pavillon 2016 750ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "unit_form", "a": "Doluca Nirvana 2019 750ml", "b": "Doluca Nirvana 2019 75 cl", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "accent_region_added", "a": "Château Montelena Chardonnay 2019 750ml", "b": "Chateau Montelena Napa Chardonnay 2019 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "producer_dropped", "a": "Tenuta dell'Ornellaia Ornellaia 2019 750ml", "b": "Ornellaia 2019 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "umlaut_transliteration", "a": "Bründlmayer Grüner Veltliner Kamptaler Terrassen 2022 750ml", "b": "Bruendlmayer Gruener Veltliner Kamptaler Terrassen 2022 750ml", "label": true}
+{"set": "wine_name", "difficulty": "hard", "kind": "acronym_bdb", "a": "Taittinger Comtes de Champagne Blanc de Blancs 2012 750ml", "b": "Taittinger Comtes de Champagne BdB 2012 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "colour_word_added_default_red", "a": "Château Musar 2015 750ml", "b": "Chateau Musar Rouge 2015 750ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "word_order", "a": "Henschke Hill of Grace 2016 750ml", "b": "Hill of Grace Henschke 2016 750ml", "label": true}
+{"set": "wine_name", "difficulty": "hard", "kind": "dropped_word_order", "a": "Catena Zapata Adrianna Vineyard Malbec 2019 750ml", "b": "Catena Zapata Malbec Adrianna 2019 750ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "word_order", "a": "Beronia Rioja Crianza 2020 750ml", "b": "Beronia Crianza Rioja 2020 750 ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "domaine_dropped_hyphen", "a": "Domaine Zind-Humbrecht Riesling Clos Hauserer 2019 750ml", "b": "Zind Humbrecht Clos Hauserer Riesling 2019 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "word_order_unit", "a": "Sancerre Blanc Domaine Vacheron 2022 750ml", "b": "Vacheron Sancerre Blanc 2022 75cl", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "word_order", "a": "Ruffino Chianti Classico Riserva Ducale 2019 750ml", "b": "Ruffino Riserva Ducale Chianti Classico 2019 750ml", "label": true}
+{"set": "wine_name", "difficulty": "hard", "kind": "cuvee_alias_expanded", "a": "Casa Madero 3V 2020 750ml", "b": "Casa Madero Tres Uvas 3V 2020 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "ampersand_et_accent", "a": "Moët & Chandon Grand Vintage 2015 750ml", "b": "Moet et Chandon Grand Vintage 2015 750ml", "label": true}
+{"set": "wine_name", "difficulty": "easy", "kind": "accent_hyphen", "a": "Louis Jadot Pouilly-Fuissé 2021 750ml", "b": "Louis Jadot Pouilly Fuisse 2021 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "extra_word_hyphen", "a": "Tapanappa Whalebone Cabernet Shiraz 2017 750ml", "b": "Tapanappa Whalebone Vineyard Cabernet-Shiraz 2017 750ml", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "word_order_unit", "a": "Cantina Terlano Pinot Bianco 2022 750ml", "b": "Terlano Cantina Pinot Bianco 2022 0.75l", "label": true}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_vintage", "a": "Château Margaux 2015 750ml", "b": "Château Margaux 2016 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_size", "a": "Opus One 2018 750ml", "b": "Opus One 2018 1.5L", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_varietal_same_producer", "a": "Cloudy Bay Sauvignon Blanc 2022 750ml", "b": "Cloudy Bay Chardonnay 2022 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_vintage", "a": "Whispering Angel Rosé 2023 750ml", "b": "Whispering Angel Rosé 2022 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_vintage", "a": "Tignanello 2019 750ml", "b": "Tignanello 2018 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_cuvee", "a": "Penfolds Grange 2016 750ml", "b": "Penfolds Bin 389 2016 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_cuvee_same_producer", "a": "Caymus Cabernet Sauvignon Napa 2021 750ml", "b": "Caymus Special Selection Cabernet Sauvignon 2021 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_colour", "a": "Domaine Tempier Bandol Rosé 2023 750ml", "b": "Domaine Tempier Bandol Rouge 2023 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_vineyard_cuvee", "a": "Marchesi di Barolo Barolo Cannubi 2016 750ml", "b": "Marchesi di Barolo Barolo Brunate 2016 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "half_vs_full_bottle", "a": "Château d'Yquem 2015 375ml", "b": "Château d'Yquem 2015 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_cuvee_colour", "a": "Dom Pérignon 2012 750ml", "b": "Dom Pérignon Rosé 2012 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_cuvee", "a": "Krug Vintage 2008 750ml", "b": "Krug Clos du Mesnil 2008 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_cuvee", "a": "Ridge Monte Bello 2017 750ml", "b": "Ridge Lytton Springs 2017 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_vintage", "a": "Sassicaia 2019 750ml", "b": "Sassicaia 2018 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_vineyard_cuvee", "a": "Duckhorn Merlot Napa Valley 2019 750ml", "b": "Duckhorn Three Palms Merlot 2019 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_prädikat", "a": "Egon Müller Scharzhofberger Kabinett 2020 750ml", "b": "Egon Müller Scharzhofberger Spätlese 2020 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_varietal_colour", "a": "Rombauer Zinfandel 2021 750ml", "b": "Rombauer Chardonnay 2021 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_size", "a": "Château Lynch-Bages 2016 750ml", "b": "Château Lynch-Bages 2016 1.5L", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_colour", "a": "Sancerre Blanc Domaine Vacheron 2022 750ml", "b": "Sancerre Rouge Domaine Vacheron 2022 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_grape_same_producer", "a": "Kavaklıdere Ancyra Kalecik Karası 2021 750ml", "b": "Kavaklıdere Ancyra Öküzgözü 2021 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_vintage", "a": "Doluca Nirvana 2019 750ml", "b": "Doluca Nirvana 2018 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_vintage_turkish", "a": "Vinkara Kalecik Karası Reserve 2019 750ml", "b": "Vinkara Kalecik Karası Reserve 2020 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_colour_cuvee", "a": "Bollinger La Grande Année 2014 750ml", "b": "Bollinger La Grande Année Rosé 2014 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_wine_same_producer", "a": "Allegrini Amarone della Valpolicella 2017 750ml", "b": "Allegrini Palazzo della Torre 2017 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_varietal", "a": "Far Niente Cabernet Sauvignon 2019 750ml", "b": "Far Niente Chardonnay 2019 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_cuvee", "a": "Pol Roger Brut Vintage 2015 750ml", "b": "Pol Roger Blanc de Blancs 2015 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_cuvee", "a": "Henschke Hill of Grace 2016 750ml", "b": "Henschke Mount Edelstone 2016 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_colour", "a": "Château Musar Rouge 2015 750ml", "b": "Château Musar Blanc 2015 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_varietal", "a": "Jordan Cabernet Sauvignon 2018 750ml", "b": "Jordan Chardonnay 2018 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_vintage", "a": "Santa Margherita Pinot Grigio 2023 750ml", "b": "Santa Margherita Pinot Grigio 2022 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "second_wine", "a": "Ornellaia 2019 750ml", "b": "Le Serre Nuove dell'Ornellaia 2019 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_vintage", "a": "Cheval Blanc 2010 750ml", "b": "Cheval Blanc 2009 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_varietal", "a": "Mission Hill Reserve Pinot Noir 2020 750ml", "b": "Mission Hill Reserve Pinot Gris 2020 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_size", "a": "Cakebread Chardonnay 2022 750ml", "b": "Cakebread Chardonnay 2022 375ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_cuvee", "a": "Muga Reserva 2018 750ml", "b": "Muga Reserva Selección Especial 2018 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_cuvee", "a": "Chapoutier Hermitage Le Pavillon 2016 750ml", "b": "Chapoutier Hermitage L'Ermite 2016 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_vineyard_cuvee", "a": "Kumeu River Estate Chardonnay 2021 750ml", "b": "Kumeu River Mate's Vineyard Chardonnay 2021 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_vineyard", "a": "Dr. Loosen Erdener Prälat Auslese 2019 750ml", "b": "Dr. Loosen Wehlener Sonnenuhr Auslese 2019 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_colour", "a": "Taittinger Comtes de Champagne Blanc de Blancs 2012 750ml", "b": "Taittinger Comtes de Champagne Rosé 2012 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_vineyard_cuvee", "a": "Catena Zapata Malbec Adrianna 2019 750ml", "b": "Catena Zapata Malbec Nicasia 2019 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_ageing_tier", "a": "Beronia Crianza 2020 750ml", "b": "Beronia Reserva 2020 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_cuvee", "a": "Trimbach Clos Sainte Hune 2015 750ml", "b": "Trimbach Cuvée Frédéric Émile 2015 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_cuvee_same_producer", "a": "Cloudy Bay Te Koko 2020 750ml", "b": "Cloudy Bay Sauvignon Blanc 2020 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "village_vs_premier_cru", "a": "Leflaive Puligny-Montrachet 2019 750ml", "b": "Leflaive Puligny-Montrachet Les Pucelles 2019 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_wine_same_producer", "a": "Gaja Barbaresco 2018 750ml", "b": "Gaja Sperss 2018 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_region", "a": "La Crema Pinot Noir Sonoma Coast 2021 750ml", "b": "La Crema Pinot Noir Russian River Valley 2021 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_colour", "a": "Villa Antinori Rosso 2020 750ml", "b": "Villa Antinori Bianco 2020 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_size", "a": "Dom Pérignon 2012 750ml", "b": "Dom Pérignon 2012 1.5L", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "sister_chateau", "a": "Château Pichon Baron 2014 750ml", "b": "Château Pichon Comtesse 2014 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_vineyard_cuvee", "a": "Peter Michael Belle Côte Chardonnay 2019 750ml", "b": "Peter Michael Ma Belle-Fille Chardonnay 2019 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_colour", "a": "Jean-Louis Chave Hermitage Rouge 2017 750ml", "b": "Jean-Louis Chave Hermitage Blanc 2017 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_wine_same_producer", "a": "Vega Sicilia Unico 2011 750ml", "b": "Vega Sicilia Valbuena 5 2011 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_varietal", "a": "Bründlmayer Grüner Veltliner Kamptaler Terrassen 2022 750ml", "b": "Bründlmayer Riesling Kamptaler Terrassen 2022 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_vintage", "a": "Louis Jadot Beaune 1er Cru Boucherottes 2018 750ml", "b": "Louis Jadot Beaune 1er Cru Boucherottes 2019 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_vintage", "a": "Domaine Drouhin Pinot Noir Willamette Valley 2020 750ml", "b": "Domaine Drouhin Pinot Noir Willamette Valley 2021 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_tier_oro", "a": "Ruffino Chianti Classico Riserva Ducale 2019 750ml", "b": "Ruffino Chianti Classico Riserva Ducale Oro 2019 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_size", "a": "Cantina Terlano Pinot Bianco 2022 750ml", "b": "Cantina Terlano Pinot Bianco 2022 1.5L", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_colour", "a": "Moët & Chandon Grand Vintage 2015 750ml", "b": "Moët & Chandon Grand Vintage Rosé 2015 750ml", "label": false}
+{"set": "wine_name", "difficulty": "medium", "kind": "different_wine_same_producer", "a": "Tapanappa Whalebone Cabernet Shiraz 2017 750ml", "b": "Tapanappa Tiers Chardonnay 2017 750ml", "label": false}
+{"set": "wine_name", "difficulty": "hard", "kind": "different_vineyard", "a": "Zind-Humbrecht Riesling Clos Hauserer 2019 750ml", "b": "Zind-Humbrecht Riesling Heimbourg 2019 750ml", "label": false}
+{"set": "date_in_text", "difficulty": "easy", "kind": "full_date_month_name", "text": "Delivery confirmed for March 14, 2026.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-14"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "iso_date", "text": "We can drop it off on 2026-03-20 before noon.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-20"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "month_day_no_year", "text": "Next price list takes effect April 1.", "lang": "en", "today": "2026-03-10", "expected": ["2026-04-01"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "us_numeric_unambiguous", "text": "Please pay by 03/25/2026.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-25"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "two_dates_day_first", "text": "Invoice dated 14 Feb 2026, due 15 March 2026.", "lang": "en", "today": "2026-03-10", "expected": ["2026-02-14", "2026-03-15"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "relative_tomorrow", "text": "We'll deliver tomorrow morning.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-11"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "false_trigger_vintage_price", "text": "Our 2019 Barolo is back in stock at $48 a bottle.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "easy", "kind": "false_trigger_phone", "text": "Call us on 555-0142 or 555-0187.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "medium", "kind": "false_trigger_fraction", "text": "Order 3/4 case of the Chablis.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "easy", "kind": "relative_day_after_tomorrow", "text": "The truck arrives the day after tomorrow.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-12"]}
+{"set": "date_in_text", "difficulty": "hard", "kind": "no_year_next_occurrence_year_rollover", "text": "Closed December 25 and January 1.", "lang": "en", "today": "2026-03-10", "expected": ["2026-12-25", "2027-01-01"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "ordinal_with_weekday", "text": "Tasting event on Thursday, March 19th at 6pm.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-19"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "relative_yesterday", "text": "We shipped it yesterday, tracking below.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-09"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "abbrev_month_ordinal", "text": "Sept 9th delivery slot is open.", "lang": "en", "today": "2026-03-10", "expected": ["2026-09-09"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "dotted_numeric_unambiguous", "text": "Prices valid through 31.03.2026.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-31"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "relative_two_weeks", "text": "Next harvest report due in two weeks.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-24"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "false_trigger_vintage_numbers", "text": "Case of 12 x 750ml, 2021 vintage, 14.5% abv.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "hard", "kind": "no_year_past_date_rolls_to_next_year", "text": "Offer expires 5 March.", "lang": "en", "today": "2026-03-10", "expected": ["2027-03-05"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "relative_n_days", "text": "Your order will arrive in 3 days.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-13"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "month_day_no_year", "text": "Window available July 8.", "lang": "en", "today": "2026-03-10", "expected": ["2026-07-08"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "two_iso_dates", "text": "Please send the signed contract by 2026-04-30 and the deposit by 2026-05-15.", "lang": "en", "today": "2026-03-10", "expected": ["2026-04-30", "2026-05-15"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "ordinal_of_month", "text": "Back on the 1st of April with new stock.", "lang": "en", "today": "2026-03-10", "expected": ["2026-04-01"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "two_dates_shared_month", "text": "Rep visit on 17 March and 24 March.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-17", "2026-03-24"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "false_trigger_vintage_list", "text": "Barolo 2016, 2017 and 2018 allocations are open.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "medium", "kind": "false_trigger_year_and_price", "text": "Total: 1,250.00 for the 2026 season.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "medium", "kind": "recurring_weekday_no_date", "text": "We deliver every Tuesday.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "easy", "kind": "weekday_and_date", "text": "Fri 13 March works for us.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-13"]}
+{"set": "date_in_text", "difficulty": "hard", "kind": "month_year_only_not_a_day", "text": "The 12/2025 statement is attached.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "easy", "kind": "full_date_month_name", "text": "Our fiscal year ends June 30, 2026.", "lang": "en", "today": "2026-03-10", "expected": ["2026-06-30"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "relative_today", "text": "Expect it today by 4pm.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-10"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "terms_not_a_date", "text": "Payment due Net 30.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "medium", "kind": "abbrev_month_dot", "text": "Sale ends Oct. 31!", "lang": "en", "today": "2026-03-10", "expected": ["2026-10-31"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "slash_iso_order", "text": "Ship date: 2026/04/08", "lang": "en", "today": "2026-03-10", "expected": ["2026-04-08"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "false_trigger_numbers_time", "text": "Reserve table 12 for the party of 8 at 7:30.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "medium", "kind": "duration_range_not_a_date", "text": "Lead time is 10-14 business days.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "hard", "kind": "weekday_plus_day_no_month", "text": "Tuesday the 17th is fine.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-17"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "two_dates_no_year", "text": "Let's move the tasting from May 2 to May 9.", "lang": "en", "today": "2026-03-10", "expected": ["2026-05-02", "2026-05-09"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "relative_one_week", "text": "In 1 week we'll have the new vintage.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-17"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "past_full_date", "text": "Dec 3, 2025 credit memo still unapplied.", "lang": "en", "today": "2026-03-10", "expected": ["2025-12-03"]}
+{"set": "date_in_text", "difficulty": "hard", "kind": "false_trigger_item_numbering", "text": "Item 4/12 is on backorder.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "easy", "kind": "day_month_no_year", "text": "Our new hours start 1 June.", "lang": "en", "today": "2026-03-10", "expected": ["2026-06-01"]}
+{"set": "date_in_text", "difficulty": "hard", "kind": "false_trigger_invoice_number", "text": "Invoice 2026-0412 attached.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "medium", "kind": "weekday_date_plus_times", "text": "We'll be there Wednesday 11 March between 9 and 11.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-11"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "us_numeric_unambiguous", "text": "Price increase effective 07/31/2026.", "lang": "en", "today": "2026-03-10", "expected": ["2026-07-31"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "ordinal_of_month_year", "text": "Valid until the 20th of March 2026.", "lang": "en", "today": "2026-03-10", "expected": ["2026-03-20"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "false_trigger_vintage", "text": "A 1990 Port is available, 6 bottles left.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "hard", "kind": "false_trigger_fraction", "text": "Delivered 2/3 of the order already.", "lang": "en", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "hard", "kind": "range_shared_month", "text": "Tell the driver to come on August 4 or 5.", "lang": "en", "today": "2026-03-10", "expected": ["2026-08-04", "2026-08-05"]}
+{"set": "date_in_text", "difficulty": "hard", "kind": "vintages_plus_no_year_date", "text": "The 2020 and 2021 Rieslings ship on February 12.", "lang": "en", "today": "2026-03-10", "expected": ["2027-02-12"]}
+{"set": "date_in_text", "difficulty": "hard", "kind": "month_year_plus_iso", "text": "Bottled 03/2024, release date 2026-09-01.", "lang": "en", "today": "2026-03-10", "expected": ["2026-09-01"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "tr_full_date", "text": "Teslimat 14 Mart 2026 tarihinde yapılacak.", "lang": "tr", "today": "2026-03-10", "expected": ["2026-03-14"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "tr_suffix_no_year", "text": "Fiyat listesi 1 Nisan'dan itibaren geçerli.", "lang": "tr", "today": "2026-03-10", "expected": ["2026-04-01"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "tr_tomorrow", "text": "Siparişiniz yarın sabah teslim edilir.", "lang": "tr", "today": "2026-03-10", "expected": ["2026-03-11"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "tr_dotted_numeric", "text": "Ödeme son tarihi 25.03.2026.", "lang": "tr", "today": "2026-03-10", "expected": ["2026-03-25"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "tr_false_trigger_vintage_price", "text": "2019 Barolo şarabımız stokta, şişesi 48 TL.", "lang": "tr", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "easy", "kind": "tr_false_trigger_phone", "text": "Bizi 0212 555 01 42 numarasından arayın.", "lang": "tr", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "hard", "kind": "tr_two_dates_one_no_year", "text": "Fatura 15 Şubat 2026 tarihli, vadesi 15 Mart.", "lang": "tr", "today": "2026-03-10", "expected": ["2026-02-15", "2026-03-15"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "tr_yesterday", "text": "Dün gönderdik, takip kodu ektedir.", "lang": "tr", "today": "2026-03-10", "expected": ["2026-03-09"]}
+{"set": "date_in_text", "difficulty": "hard", "kind": "tr_this_friday", "text": "Bu cuma günü teslim edebiliriz.", "lang": "tr", "today": "2026-03-10", "expected": ["2026-03-13"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "tr_suffix_no_year", "text": "Kampanya 31 Aralık'ta bitiyor.", "lang": "tr", "today": "2026-03-10", "expected": ["2026-12-31"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "tr_two_weeks", "text": "Teslimat iki hafta içinde yapılır.", "lang": "tr", "today": "2026-03-10", "expected": ["2026-03-24"]}
+{"set": "date_in_text", "difficulty": "hard", "kind": "tr_false_trigger_fraction", "text": "Siparişin 3/4'ü hazır.", "lang": "tr", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "hard", "kind": "tr_past_date_next_year", "text": "5 Mart'ta teslim edebiliriz.", "lang": "tr", "today": "2026-03-10", "expected": ["2027-03-05"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "tr_iso_with_time", "text": "Etkinlik 2026-04-18 saat 19:00'da.", "lang": "tr", "today": "2026-03-10", "expected": ["2026-04-18"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "tr_false_trigger_vintage_counts", "text": "12 kasa x 6 şişe, 2021 hasadı.", "lang": "tr", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "easy", "kind": "fr_full_date", "text": "Livraison prévue le 14 mars 2026.", "lang": "fr", "today": "2026-03-10", "expected": ["2026-03-14"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "fr_tomorrow", "text": "Nous livrons demain matin.", "lang": "fr", "today": "2026-03-10", "expected": ["2026-03-11"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "fr_false_trigger_vintage_price", "text": "Le Barolo 2019 est de nouveau disponible à 48 €.", "lang": "fr", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "medium", "kind": "fr_two_dates", "text": "Facture du 3 février 2026, échéance le 5 avril.", "lang": "fr", "today": "2026-03-10", "expected": ["2026-02-03", "2026-04-05"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "fr_ordinal_1er", "text": "Fermé le 1er mai.", "lang": "fr", "today": "2026-03-10", "expected": ["2026-05-01"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "es_full_date", "text": "La entrega será el 20 de marzo de 2026.", "lang": "es", "today": "2026-03-10", "expected": ["2026-03-20"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "es_day_after_tomorrow", "text": "Se la enviamos pasado mañana.", "lang": "es", "today": "2026-03-10", "expected": ["2026-03-12"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "es_false_trigger_vintage_size", "text": "Rioja Reserva 2016, 6 botellas de 75 cl.", "lang": "es", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "medium", "kind": "es_numeric_unambiguous", "text": "Oferta válida hasta el 15/04/2026.", "lang": "es", "today": "2026-03-10", "expected": ["2026-04-15"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "es_no_year", "text": "Cerramos el 25 de diciembre.", "lang": "es", "today": "2026-03-10", "expected": ["2026-12-25"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "de_full_date", "text": "Lieferung am 14. März 2026.", "lang": "de", "today": "2026-03-10", "expected": ["2026-03-14"]}
+{"set": "date_in_text", "difficulty": "easy", "kind": "de_tomorrow", "text": "Wir liefern morgen früh.", "lang": "de", "today": "2026-03-10", "expected": ["2026-03-11"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "de_false_trigger_vintage_price", "text": "Der Riesling 2020 kostet 24,50 €.", "lang": "de", "today": "2026-03-10", "expected": []}
+{"set": "date_in_text", "difficulty": "medium", "kind": "de_dotted_numeric", "text": "Zahlbar bis 31.03.2026.", "lang": "de", "today": "2026-03-10", "expected": ["2026-03-31"]}
+{"set": "date_in_text", "difficulty": "medium", "kind": "de_two_dates_no_year", "text": "Geschlossen am 24. Dezember und 31. Dezember.", "lang": "de", "today": "2026-03-10", "expected": ["2026-12-24", "2026-12-31"]}
+{"set": "price_in_text", "difficulty": "easy", "kind": "symbol_before_distractors", "text": "Barolo 2016, case of 6 x 750ml, $312.00 per case.", "expected_amount": 312.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "eu_decimal_symbol_before", "text": "Unit price: €14,90 per bottle (12 x 0.75L).", "expected_amount": 14.9, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "eu_thousands_decimal_symbol_after", "text": "Total 1.234,50 € incl. VAT", "expected_amount": 1234.5, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "tr_thousands_dot_TL", "text": "Fiyat: 1.250 TL", "expected_amount": 1250.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "lira_sign_decimal_comma", "text": "₺845,00 / kasa", "expected_amount": 845.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "thousands_comma_vintage_distractor", "text": "£2,450 for the 2019 vintage lot of 24.", "expected_amount": 2450.0, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "iso_code_before", "text": "Price is USD 89.99 each", "expected_amount": 89.99, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "iso_code_after", "text": "Quote: 1,299.00 EUR for 3 pallets", "expected_amount": 1299.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "vintage_and_qty_distractors", "text": "12 bottles of 2020 Chablis at 28.50 GBP a bottle", "expected_amount": 28.5, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "tr_total_qty_distractor", "text": "Toplam 4.250,00 TL (24 kasa)", "expected_amount": 4250.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "integer_price", "text": "Special: $9 per 750ml bottle, min 6", "expected_amount": 9.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "terms_distractor", "text": "Net 30. Invoice total $1,087.45.", "expected_amount": 1087.45, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "per_unit_slash", "text": "We can do the 2018 Rioja for €21.50/btl", "expected_amount": 21.5, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "lira_sign_after", "text": "Şişe başı 185 ₺ olarak veriyoruz.", "expected_amount": 185.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "per_kg_min_qty", "text": "£14.75 per kg, minimum order 20kg", "expected_amount": 14.75, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "eu_format_many_distractors", "text": "Case price 3.180,00 € (6 x 1.5L, vintage 2015)", "expected_amount": 3180.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "one_decimal", "text": "Only $4.5 a lb for the 2 lb pack", "expected_amount": 4.5, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "tr_prefix_TL_vat_distractors", "text": "TL 12.400 + KDV, 2021 hasadı 36 şişe", "expected_amount": 12400.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "iso_before_pallet_distractor", "text": "USD 1,200 per pallet, 40 cases/pallet", "expected_amount": 1200.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "eu_decimal_with_volume", "text": "price: 7,50 € (0,75 l)", "expected_amount": 7.5, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "fee_with_threshold_distractor", "text": "Delivery fee is GBP 45 for orders under 10 cases.", "expected_amount": 45.0, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "vintage_pack_distractors", "text": "The Brunello 2015 is $89 a bottle in the 12-pack.", "expected_amount": 89.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "tr_thousands_decimal_lira", "text": "Birim fiyat 1.075,50 ₺ + KDV", "expected_amount": 1075.5, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "comma_thousands_euro_vintage", "text": "Cost: €3,200 for the magnum lot of 6 (2010).", "expected_amount": 3200.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "big_amount_iso_after", "text": "Subtotal 12,345.67 USD, tax not included.", "expected_amount": 12345.67, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "pound_sign_far_from_number", "text": "We're charging 0.85 per portion in £, 200 portions.", "expected_amount": 0.85, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "tr_per_kg", "text": "Fiyat 950 TL/kg, en az 5 kg.", "expected_amount": 950.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "per_case_vintage_qty", "text": "Offer: 2 cases of 2019 Chianti, $198 each.", "expected_amount": 198.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "eu_round_thousands", "text": "Invoice amount due: 5.000,00 € by transfer", "expected_amount": 5000.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "es_style_no_space", "text": "Stock price 3,50€ la botella de 75cl", "expected_amount": 3.5, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "fr_price_vintage_size", "text": "Prix: 18,90 € la bouteille (2020, 75 cl)", "expected_amount": 18.9, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "de_price_vintage", "text": "Preis: 24,50 € pro Flasche, Jahrgang 2021", "expected_amount": 24.5, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "distractor_large_dollar_amount", "text": "$1,000,000 liability insurance is required; delivery fee $35.", "expected_amount": 35.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "sub_dollar", "text": "Order 100 units at $0.42 each.", "expected_amount": 0.42, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "thousands_comma_pound", "text": "Your total comes to £1,089.00 including carriage.", "expected_amount": 1089.0, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "lira_before_tr_format", "text": "Rate: ₺2.499,90 per case of 12", "expected_amount": 2499.9, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "euro_integer_distractors", "text": "Bottle price is €45 (750ml, vintage 2016).", "expected_amount": 45.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "iso_after_wording", "text": "The magnum goes for 129 USD this week.", "expected_amount": 129.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "iso_before_period_decimal", "text": "EUR 7.80 per kg for the 2 kg trays", "expected_amount": 7.8, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "tr_suffix_apostrophe", "text": "fiyatı 69,90 TL'dir", "expected_amount": 69.9, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "flat_with_qty_distractor", "text": "It's $15 flat, no matter how many of the 6 you take.", "expected_amount": 15.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "iso_after_pack_distractors", "text": "Unit cost 1.99 GBP, pack size 24, 2 packs per case", "expected_amount": 1.99, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "colon_price", "text": "Case of 12: €156.00", "expected_amount": 156.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "lira_space_tr_format", "text": "Ücret: ₺ 3.750,00", "expected_amount": 3750.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "eu_format_with_usd", "text": "Full pallet for 18.900,00 USD delivered", "expected_amount": 18900.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "bold_marketing_distractors", "text": "Special offer – 6 × 75cl – only £62!", "expected_amount": 62.0, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "lot_number_distractor", "text": "USD 450.00 per 2.5 kg tin, lot 2024-11", "expected_amount": 450.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "trailing_punct_decimal_comma", "text": "Cost per cover is €12,50.", "expected_amount": 12.5, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "vintage_before_price", "text": "A 2012 Dom Pérignon for $225.", "expected_amount": 225.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "item_number_distractor", "text": "Item 4471: Seabass, 10 kg box, $118.40", "expected_amount": 118.4, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "tr_terms_distractor", "text": "Tedarik fiyatı 15.000 TL, ödeme 30 gün vadeli.", "expected_amount": 15000.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "eu_format_pound_iso", "text": "They quoted us 1.100,00 GBP for the 2017 case.", "expected_amount": 1100.0, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "drop_wording_total", "text": "Price drop! 5 cases for €1,745.50 total.", "expected_amount": 1745.5, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "per_lb", "text": "$7.25/lb, 40 lb minimum, delivery Thursday", "expected_amount": 7.25, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "tr_pack_in_parens", "text": "Fiyat: 2.350 ₺ (12'li koli)", "expected_amount": 2350.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "eu_decimal_iso_after", "text": "Offer valid for 2018 Rioja only: 19,95 EUR/bottle.", "expected_amount": 19.95, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "size_decimal_distractor", "text": "Magnum 2009, 1.5 L, price £380", "expected_amount": 380.0, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "eu_decimal_with_qty", "text": "Quoted at 9,40 € per kg, 3 kg bags, 12 bags", "expected_amount": 9.4, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "order_number_distractor_tr", "text": "Sipariş no 5521, tutar 8.760,25 TL", "expected_amount": 8760.25, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "euro_no_space", "text": "Price check: 14€ per bottle ex VAT", "expected_amount": 14.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "words_and_iso", "text": "cost is just 3 pounds sterling—GBP 3.00 per unit", "expected_amount": 3.0, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "sub_pound_big_qty", "text": "Bill me £0.5 per cup for 2000 cups", "expected_amount": 0.5, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "lira_before_big", "text": "Toplam tutar ₺19.999,99 (KDV dahil)", "expected_amount": 19999.99, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "usd_with_comma_decimal", "text": "Fee of USD 2,50 per hundred bags", "expected_amount": 2.5, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "invoice_number_distractor", "text": "Invoice 2021-0099, total $5,402.10", "expected_amount": 5402.1, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "monthly_fee", "text": "Rent for the walk-in is $850 a month.", "expected_amount": 850.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "de_text_eu_format", "text": "Das Fass kostet 1.450,00 € zzgl. MwSt.", "expected_amount": 1450.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "es_text_vintage_mention", "text": "La caja sale a 96 € + IVA, añada de 2021.", "expected_amount": 96.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "qty_then_unit_price", "text": "Order of 15 cases at £92.00 per case.", "expected_amount": 92.0, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "lira_space_volume_distractor", "text": "Currently ₺ 625 per 20 L bidon.", "expected_amount": 625.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "size_before_price", "text": "Special 750 ml - $11 each", "expected_amount": 11.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "easy", "kind": "tr_per_box", "text": "Pazartesi fiyatı kutu başı 420 TL olacak.", "expected_amount": 420.0, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "waiver_threshold_distractor", "text": "Corkage is $25 per bottle, waived for orders over 12 bottles.", "expected_amount": 25.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "de_deposit_eu_format", "text": "Anzahlung von 2.000,00 € erforderlich.", "expected_amount": 2000.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "fr_carton_qty", "text": "Le carton de 6 est à 74,40 € HT.", "expected_amount": 74.4, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "vintage_halfcase_distractor", "text": "Quoted £1,150.00 for the 2014 half-case.", "expected_amount": 1150.0, "expected_currency": "GBP"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "es_pallet_qty", "text": "El precio es de 1.980 € por palé (48 cajas).", "expected_amount": 1980.0, "expected_currency": "EUR"}
+{"set": "price_in_text", "difficulty": "hard", "kind": "lira_period_decimal", "text": "Only ₺99.90 per kilo this week.", "expected_amount": 99.9, "expected_currency": "TRY"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "year_distractor", "text": "Holiday tasting menu: $65 per head, 2026 edition.", "expected_amount": 65.0, "expected_currency": "USD"}
+{"set": "price_in_text", "difficulty": "medium", "kind": "iso_after_limit_distractor", "text": "Shipping runs 12.50 USD per case, 4 case limit.", "expected_amount": 12.5, "expected_currency": "USD"}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "clear_deal", "text": "Spring promo: 15% off all Sancerre through April.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "clear_unavailable", "text": "Sorry, the 2019 Barolo is sold out and will not be restocked.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "clear_limited", "text": "Only 6 cases left of the Chablis, first come first served.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "neutral", "text": "Attached is our updated price list.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "misleading_great_deal_of", "text": "We had a great deal of rain this harvest, yields are down.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "misleading_last_week", "text": "Last week we delivered your order of olive oil.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "negated_discount", "text": "We no longer discount orders under 5 cases.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "misleading_back_in_stock", "text": "Good news: the Rioja Reserva is back in stock.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "clear_unavailable", "text": "The Vermentino is currently out of stock; expected back in May.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "bogo_deal", "text": "Buy 5 cases, get 1 free on all house reds.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "discontinued", "text": "Discontinued: Domaine Aubrac Rosé 2021. Please substitute.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "allocation_limited", "text": "Allocation: we only received 12 bottles of the Gaja.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "neutral", "text": "Thanks for your order, it ships Friday.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "deal_and_limited", "text": "Final clearance, everything 30% off while stocks last.", "deal": true, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "unavailable_reason", "text": "Unfortunately the halibut is unavailable this week due to weather.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "limited_release", "text": "Limited release, only 48 bottles produced.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "deal_word", "text": "We're running a deal on napkins and paper cups this month.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "negated_deal", "text": "No deals this month, prices are firm.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "unavailable_in_context", "text": "Out of stock items have been removed from your order.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "misleading_back_in_stock", "text": "Back in stock: heirloom tomatoes!", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "last_chance_not_discount", "text": "Last chance for the lamb at $12/lb, 20 cases remain.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "clear_deal", "text": "Truffle season special: 10% off pre-orders placed by Friday.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "discontinued_phrased", "text": "We can't get the 2020 vintage anymore, the producer stopped bottling it.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "backorder_unavailable", "text": "Backordered until June.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "promo_while_supplies_last", "text": "While supplies last: free delivery on orders over $500.", "deal": true, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "neutral", "text": "Please find the invoice attached.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "misleading_deal_agreement", "text": "The deal is done, contract signed and filed.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "ran_out", "text": "Ran out of lemons; we'll send limes instead.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "few_remain", "text": "Few cases remain of the 2017 Brunello.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "intro_price", "text": "Introductory price $18 (regular $24) for new customers.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "price_increase", "text": "The price has gone up 4% effective next month.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "past_sellout_not_current", "text": "Reserve early, last season's Pinot sold out in two days.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "promo_code", "text": "Promo code SPRING10 gets you 10% off your next order.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "format_unavailable", "text": "Not available in 750ml; magnums only.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "limited_time_not_quantity", "text": "Limited time: 2 for 1 on oysters every Tuesday.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "last_few", "text": "Last few bottles of the 2015 Pichon.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "negated_discount", "text": "We don't have a discount for that item.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "neutral_sample", "text": "Samples available on request.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "temporarily_unavailable", "text": "Item temporarily unavailable, check back Monday.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "deal_and_discontinued", "text": "Clearance: closeout on discontinued glassware, 40% off.", "deal": true, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "restricted_not_limited_qty", "text": "Only available to members, sign up on our site.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "metric_not_item", "text": "The out-of-stock rate improved to 2% this quarter.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "reduced_to_clear", "text": "Reduced to clear: $60 off per case on the 2020 Zinfandel.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "per_customer_cap", "text": "Allocated wine: maximum 2 bottles per customer.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "special", "text": "Seasonal special on asparagus, 20% below last year.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "discount_applied", "text": "Discount applied to invoice 4471 as discussed.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "sold_out_event", "text": "We're sold out of everything for Saturday, can't take more orders.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "misleading_last_week_ended", "text": "Last week's special has ended.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "no_longer_carry", "text": "We no longer carry that brand.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "rare_limited", "text": "Rare find: single barrel, 24 bottles only.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "volume_discount", "text": "Volume pricing: 3% off at 10 cases, 5% off at 20.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "rebate_as_deal", "text": "Loyalty rebate of 2% paid quarterly.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "neutral", "text": "Please confirm the delivery address by Wednesday.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "running_low", "text": "Stock is running low on sea bass, order soon.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "shortage_allocation", "text": "Shortage of butter nationwide; allocations only this month.", "deal": false, "unavailable": true, "limited": true}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "neutral_back", "text": "Welcome back, we've missed you!", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "replaced_unavailable", "text": "The 2021 has been replaced by the 2022 and is no longer available.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "promo_free_shipping", "text": "Free shipping this week only.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "great_deal", "text": "Great deal: case of Prosecco for $96.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "misleading_great_deal_of", "text": "It would be a great deal of work to relabel them all.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "per_customer_cap", "text": "Limited to 3 cases per restaurant.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "closure_not_stock", "text": "Closed for the holiday, deliveries resume Monday.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "markdown", "text": "Everything's marked down, final sale.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "zero_stock", "text": "Zero stock on tarragon, substituting parsley.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "expired_promo", "text": "This promotion ended yesterday.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "one_pallet_left", "text": "Only one pallet left at this price: $8.20/lb.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "early_bird", "text": "Last call for holiday pre-orders, 10% early bird discount.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "out_of", "text": "We are out of ice because the machine broke.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "misleading_stock_word", "text": "A restocking fee applies to returned cases.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "bundle_deal", "text": "Bundle: buy the glassware set and get 15% off the linens.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "in_stock_no_signal", "text": "Fully stocked on all your regular items.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "recall_unavailable", "text": "Product recalled and withdrawn from sale.", "deal": false, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "promo", "text": "Free tasting and 8% off for first orders.", "deal": true, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "easy", "kind": "quantities_limited", "text": "Quantities are limited so confirm by Wednesday.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "negated_deal_implicit", "text": "Prices are non-negotiable.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "misleading_backorder_resolved", "text": "Backorder cleared; your 20 cases have arrived.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "medium", "kind": "few_remain", "text": "A few magnums remain from the cellar release.", "deal": false, "unavailable": false, "limited": true}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "limited_schedule_not_stock", "text": "Shipments are limited to Tuesday and Thursday.", "deal": false, "unavailable": false, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "unavailable_plus_deal", "text": "The 2016 is gone, but we have the 2017 on special at $5 off.", "deal": true, "unavailable": true, "limited": false}
+{"set": "vendor_signal", "difficulty": "hard", "kind": "all_three", "text": "Dropped from the catalog; last 3 bottles go at half price.", "deal": true, "unavailable": true, "limited": true}
