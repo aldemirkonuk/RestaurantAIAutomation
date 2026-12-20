@@ -1040,6 +1040,7 @@ export default function CommunicationsNext() {
         }}
         onSent={() => data.refetch()}
         onDiscarded={() => data.refetch()}
+        onRewritten={() => data.refetch()}
       />
     </div>
   );
