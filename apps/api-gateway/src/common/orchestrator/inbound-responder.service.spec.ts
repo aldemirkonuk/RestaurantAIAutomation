@@ -60,6 +60,35 @@ describe("InboundResponderService (deterministic core)", () => {
   });
 
   describe("computeGuardrails — real GULLIT offer", () => {
+    it("holds a promise the older phrase list misses, and payment details (ADR 0438)", () => {
+      const run = (reply_body: string) =>
+        svc().computeGuardrails(
+          baseAnalysis({ reply_body, vendor_offers: [] }),
+          1090,
+          6,
+          0,
+        );
+      expect(run("Thanks, I will check and write back.").needs_approval).toBe(
+        false,
+      );
+      expect(run("On prend les 6 caisses, merci.")).toMatchObject({
+        needs_approval: true,
+        reasons: ["commitment_language"],
+        commitment_language: true,
+        payment_details: false,
+      });
+      expect(
+        run("Could you use card 4111 1111 1111 1111 this time?"),
+      ).toMatchObject({
+        needs_approval: true,
+        reasons: ["payment_details"],
+        payment_details: true,
+      });
+      expect(svc().humanReason("payment_details")).toBe(
+        "contains payment or login details",
+      );
+    });
+
     it("trips price_above_target and qty_or_budget_change, not commitment/max_rounds", () => {
       const flags = svc().computeGuardrails(baseAnalysis(), 1090, 6, 1);
 

@@ -14,6 +14,7 @@ Run: cd services/agent-orchestrator && python -m pytest tests/test_one_letter_pe
 
 from __future__ import annotations
 
+import json
 import asyncio
 import pathlib
 import re
@@ -193,12 +194,12 @@ ORDER = {
 }
 
 
-async def _run_create_time(agent, *, auto_send=False):
+async def _run_create_time(
+    agent, *, auto_send=False, body="We are interested in 4 cases of wine."
+):
     reply = MagicMock()
     reply.content = [
-        MagicMock(
-            text='{"subject": "Price Inquiry: Pommard", "body": "We are interested in 4 cases of wine."}'
-        )
+        MagicMock(text=json.dumps({"subject": "Price Inquiry: Pommard", "body": body}))
     ]
     reply.usage = MagicMock(input_tokens=400, output_tokens=80)
     with patch(
@@ -243,6 +244,36 @@ class TestCreateTimeLetter:
         kinds = [c.kwargs.get("notification_type") for c in notify.call_args_list]
         assert "draft_ready" not in kinds
         assert _letter_inserts(comm_agent.database.supabase) == []
+
+    @pytest.mark.parametrize(
+        "body, holds",
+        [
+            ("We are interested in 4 cases of wine.", None),
+            (
+                "Parfait, on prend les 4 caisses (Pommard wine).",
+                ["commitment_language"],
+            ),
+            ("For the wine: our portal password is Merlot2024.", ["payment_details"]),
+        ],
+    )
+    async def test_a_promise_or_payment_details_wait_for_a_manager(
+        self, comm_agent, body, holds
+    ):
+        """ADR 0438: the house sends automatically, this draft still waits."""
+        comm_agent.database.supabase.rpc.return_value.execute.return_value = MagicMock(
+            data={"id": "conv-1", "staged": True}
+        )
+        notify = await _run_create_time(comm_agent, auto_send=True, body=body)
+        row = comm_agent.database.supabase.rpc.call_args.args[1]["p_row"]
+        sent = [
+            c.kwargs.get("routing_key")
+            for c in comm_agent.message_bus.publish.call_args_list
+        ]
+        kinds = [c.kwargs.get("notification_type") for c in notify.call_args_list]
+        assert row["constraint_flags"].get("held_for_review") == holds
+        assert row["status"] == ("PENDING_APPROVAL" if holds else "AUTO_SENT")
+        assert ("provider.draft.auto_approved" in sent) is (holds is None)
+        assert ("draft_ready" in kinds) is (holds is not None)
 
     async def test_a_letter_already_there_means_no_auto_send(self, comm_agent):
         comm_agent.database.supabase.rpc.return_value.execute.return_value = MagicMock(

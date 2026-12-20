@@ -107,14 +107,16 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Guard against the two runtimes' guardrails diverging
-        run: python3 scripts/sync_commitment_patterns.py --check
+        run: |
+          python3 scripts/sync_commitment_patterns.py --check
+          python3 scripts/sync_auto_send_guard.py --check
 
       - name: Explain a failure
         if: failure()
         run: |
           echo "::notice::The commitment-language guardrail differs between the TypeScript gateway and the Python orchestrator."
           echo "::notice::Canon is apps/api-gateway/src/common/orchestrator/commitment-patterns.ts — edit it there, never the generated Python module."
-          echo "::notice::Then run 'python3 scripts/sync_commitment_patterns.py' and commit both files."
+          echo "::notice::Then run 'python3 scripts/sync_commitment_patterns.py' and commit both files. For auto-send-guard.ts, run 'python3 scripts/sync_auto_send_guard.py'."
           echo "::notice::Weakening the list to make this pass is a legal-guardrail regression, not a fix."
 
   # Sentry is a subprocessor, so the question is never "did we redact it before
