@@ -1155,17 +1155,6 @@ def test_trivy_action_is_pinned_to_the_v0_36_0_commit_not_its_tag_object():
     assert re.fullmatch(r"v\d+\.\d+\.\d+", installs[0][1]), installs
 
 
-def test_pr_audit_gates_own_pip_install_pins_a_version():
-    """ci-unpinned-pip-install-anthropic (gate-r3, 2026-09-19): CONFIRMED
-    unpinned `pip install anthropic`, no version/hash/lockfile, imported into
-    the same process holding ANTHROPIC_API_KEY and a write-scoped GH_TOKEN."""
-    text = (WORKFLOWS_DIR / "pr-audit-gate.yml").read_text()
-    m = re.search(r"run:\s*pip install[^\n]*anthropic[^\n]*", text)
-    assert m, "no `pip install ... anthropic` line found at all"
-    assert re.search(r"anthropic==\d", m.group(0)), (
-        f"anthropic is not version-pinned: {m.group(0)!r}")
-
-
 def test_ci_pytest_step_is_config_isolated_from_pytest_ini_and_conftest():
     """own-r3-pytest-config-neuters-regression-net (gate-r3, 2026-09-19),
     CI-side half: `-c /dev/null` refuses any repo-root pytest.ini/

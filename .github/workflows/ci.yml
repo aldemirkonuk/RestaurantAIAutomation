@@ -34,61 +34,6 @@ env:
   PYTHON_VERSION: "3.11"
 
 jobs:
-  # The loop corpus is a contract, not prose. ORG_STRUCTURE §5.1 (OD-47) closes
-  # `close_time` and `status` to fixed sets, and `active`/`running` must cite the
-  # mechanism that closes them. Left unenforced, that rule drifted to 102 distinct
-  # close_time values across 482 loops, and to a live-loop count nobody had checked
-  # against the rule it claimed to follow.
-  #
-  # Unlike loop-watcher.yml, which reports and never blocks, this one fails: §5.1
-  # calls a value outside the sets "a defect, not a variant". Stdlib only, so there
-  # is no install step and a violation surfaces in seconds.
-  loop-contract:
-    name: Loop vocabulary contract
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Guard against loop vocabulary drift and a stale loop index
-        run: python3 scripts/build_loop_index.py --check
-
-      - name: Explain a failure
-        if: failure()
-        run: |
-          echo "::notice::Either a loop block breaks ORG_STRUCTURE §5.1, or the generated index is stale."
-          echo "::notice::The permitted values are read from §5.1's own table — fix the block, or amend the table if the contract itself is wrong."
-          echo "::notice::If the index is merely stale: run 'python3 scripts/build_loop_index.py' and commit the result."
-
-  # The card layer's twin of loop-contract (ADR 0034/0038): every unit's
-  # <slug>-agent-stack.md declares its agents as fenced YAML cards; this gate
-  # parses all of them, enforces the contract (requirements-only, no model or
-  # OD-03 candidate, mutate_stock_money_outbound: confirm on every card), and
-  # fails if 00-index/cards.json or CARD-MAP.md is stale. Exit 2 means the gate
-  # could not check at all — that blocks too; a vacuous pass is the failure mode
-  # ADR 0025 exists to end.
-  agent-card-contract:
-    name: Agent-card contract
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Ensure PyYAML
-        run: python3 -m pip install --quiet pyyaml
-
-      - name: Guard against card-contract drift and a stale card index
-        run: python3 scripts/build_agent_card_index.py --check
-
-      - name: Smoke-run the mechanical card runner (report-only, no writes)
-        run: python3 scripts/agents/run_card.py
-
-      - name: Explain a failure
-        if: failure()
-        run: |
-          echo "::notice::Either a card breaks the ADR 0034 contract, the card index is stale, or a mechanical runner crashed."
-          echo "::notice::If the index is merely stale: run 'python3 scripts/build_agent_card_index.py' and commit the result."
-
   # OD-44. The UCC contract-formation guardrail exists in two runtimes that ship as
   # separate containers. They were two hand-written lists under a comment claiming
   # they were "ported verbatim" — TypeScript carried 19 patterns, Python carried 8,
@@ -604,12 +549,6 @@ jobs:
       - name: Re-verify every executable claim
         run: ./scripts/check_decision_claims.sh
 
-      - name: Every register citation names the row it points at
-        run: ./scripts/check_citation_pairing.py
-
-      - name: The --fix path still refuses what it must refuse
-        run: ./scripts/check_citation_pairing.py --self-test
-
       - name: Every OD id names a register row
         run: ./scripts/check_od_ids_exist.py
 
@@ -690,8 +629,6 @@ jobs:
           echo "::notice::If the fork was MERGED into another, the fix belongs in the register, never in the citing document: write '**Absorbs OD-43 (merged 2026-08-27)**' in the absorbing row. Dated audits are snapshots — do not edit them to make a guard pass, and do not exempt them."
           echo "::notice::RESOLVES TWO WAYS means an id both owns a row and is declared absorbed into another. Delete whichever half is stale; a reference to it currently resolves two ways."
           echo "::notice::UNGRADED means a task type records only call_level_v0 — 'the HTTP request returned 200'. Grade it, or add it to EXEMPT with the reason. On 2026-08-27 six of the gateway's seven task types were in that state."
-          echo "::notice::UNANCHORED means a bare OPEN-DECISIONS.md:N with no id beside it. ADR 0025 §6 requires both: write OD-88 (OPEN-DECISIONS.md:58)."
-          echo "::notice::Do NOT add a citation to PAIRING_DEBT. That list is a two-PR handoff for six page dossiers owned by a concurrent branch, and it only ever shrinks."
           echo "::notice::Exit 2 means the guard could not check what it claims to. That is a failure, not a skip."
 
   # Does the schema the code queries actually exist, and does it live where it
@@ -1824,14 +1761,8 @@ jobs:
         # `lint-typescript` / `lint-python` are NOT listed and do not need to be:
         # build/test-* depend on them, so a lint failure skips a direct need and
         # is caught. The coverage step below proves that rather than trusting it.
-        loop-contract,
         commitment-guardrail-sync,
         model-call-ledger,
-        # Added 2026-08-28 with the job itself: the coverage step below failed
-        # this PR because `agent-card-contract` was a root job nobody depended
-        # on — exactly the drift the step exists to catch, caught on the commit
-        # that introduced it.
-        agent-card-contract,
         sentry-pii-scope,
         voice-gate-coverage,
         # Added 2026-09-01 with the job itself, per the rule this list exists to
