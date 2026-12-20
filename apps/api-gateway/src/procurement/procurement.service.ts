@@ -805,14 +805,32 @@ export class ProcurementService {
     }
 
     // Regenerate: clear any waiting/scheduled draft so the responder writes a fresh one.
+    let cleared: string[] = [];
     if (opts?.regenerate) {
-      await this.databaseService.supabase
+      const { data: old } = await this.databaseService.supabase
         .from("procurement_conversations")
         .update({ status: "DISCARDED", scheduled_send_at: null })
         .eq("restaurant_id", restaurantId)
         .eq("order_id", orderId)
-        .in("status", ["PENDING_APPROVAL", "AUTO_SEND_SCHEDULED"]);
+        .in("status", ["PENDING_APPROVAL", "AUTO_SEND_SCHEDULED"])
+        .select("id");
+      cleared = ((old ?? []) as Array<{ id: string }>).map((d) => d.id);
     }
+    // No new letter came: the old one goes back to waiting for a person, so
+    // asking for a rewrite can never lose the draft. Never back to auto-send.
+    const putBack = async () => {
+      if (!cleared.length) return;
+      const { error } = await this.databaseService.supabase
+        .from("procurement_conversations")
+        .update({ status: "PENDING_APPROVAL" })
+        .eq("restaurant_id", restaurantId)
+        .eq("status", "DISCARDED")
+        .in("id", cleared);
+      if (error)
+        this.logger.error(
+          `generateAiReply: the old draft could not be put back — ${error.message}`,
+        );
+    };
 
     // Find the most recent inbound vendor reply for this order — this house's.
     // `order_id` is a plain FK with nothing tying a message's house to the
@@ -829,6 +847,7 @@ export class ProcurementService {
       .maybeSingle();
 
     if (!inbound) {
+      await putBack();
       return {
         triggered: false,
         reason: "No inbound vendor reply found for this order",
@@ -861,6 +880,7 @@ export class ProcurementService {
       instruction: opts?.instruction,
       forceReply: opts?.force,
     });
+    if (!result.drafted) await putBack();
 
     return {
       triggered: result.drafted,

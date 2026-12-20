@@ -59,11 +59,13 @@ import {
   draftKeys,
   requestDraftSend,
   useDraftStanding,
+  useRegenerateDraft,
 } from '@/hooks/queries/useDraftEmailQueries';
 import { SendStandingNote, holdAct } from '@/components/orders/SendStanding';
 import { MONO, SANS, SERIF } from './cm-format';
 import { useLetterSenderStanding } from './Compose/useComposeData';
 import { Check, ConnectLink, Recheck } from './LetterRequestsPanel';
+import { LetterTrailCard, RewriteBox, holdWords, trailOf } from './LetterTrailCard';
 
 export interface ConstraintWarning {
   code: string;
@@ -121,6 +123,13 @@ export function kindWords(emailType: string | null | undefined): string {
 
 /** The engine's flags on this letter, whatever shape they arrived in. */
 export function warningsOf(flags: unknown): ConstraintWarning[] {
+  // The vendor-reply writer saves codes: `{ reasons: ['price_above_target'] }`.
+  const codes = (flags as { reasons?: unknown } | null | undefined)?.reasons;
+  if (Array.isArray(codes)) {
+    return codes
+      .filter((c): c is string => typeof c === 'string')
+      .map((code) => ({ code, message: holdWords(code) }));
+  }
   const raw = Array.isArray(flags)
     ? flags
     : Array.isArray((flags as { warnings?: unknown })?.warnings)
@@ -173,6 +182,8 @@ export interface DraftedReplyPanelProps {
   onClose: () => void;
   /** Called after the letter really went. */
   onSent?: () => void;
+  /** Called after a new draft replaced this one. */
+  onRewritten?: () => void;
   /** Called after the draft was discarded. */
   onDiscarded?: () => void;
   /** Substituted into `[Manager Name]`, as the legacy panel did. */
@@ -185,6 +196,7 @@ export function DraftedReplyPanel({
   onClose,
   onSent,
   onDiscarded,
+  onRewritten,
   managerName,
 }: DraftedReplyPanelProps) {
   const queryClient = useQueryClient();
@@ -244,6 +256,8 @@ export function DraftedReplyPanel({
   }, [reply, request]);
 
   const warnings = useMemo(() => warningsOf(reply?.constraintFlags), [reply?.constraintFlags]);
+  const trail = useMemo(() => trailOf(reply?.constraintFlags), [reply?.constraintFlags]);
+  const regenerate = useRegenerateDraft();
   const edited = reply !== null && body !== engineWords;
   const empty = body.trim() === '';
 
@@ -355,6 +369,23 @@ export function DraftedReplyPanel({
     }
   };
 
+  /** Ask for another letter, in the manager's own words. Sends nothing. */
+  const rewrite = async (note: string): Promise<string | null> => {
+    setBusy(true);
+    try {
+      const out = await regenerate.mutateAsync({ orderId: reply.orderId, instruction: note });
+      if (!out?.triggered) {
+        return `No new letter was written${out?.reason ? `: ${out.reason.replace(/\.$/, '')}` : ''}. This one is still waiting.`;
+      }
+      onRewritten?.();
+      return null;
+    } catch (e) {
+      return `No new letter was written (${getErrorMessage(e)}).`;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const discard = async () => {
     setBusy(true);
     setFailure(null);
@@ -433,6 +464,8 @@ export function DraftedReplyPanel({
           Subject: {reply.subject}
         </p>
 
+        {trail && <LetterTrailCard trail={trail} />}
+
         {/* ── the engine's flags, each naming its rule ─────────────────── */}
         {warnings.length > 0 && (
           <ul
@@ -484,6 +517,8 @@ export function DraftedReplyPanel({
             An empty letter cannot be sent.
           </p>
         )}
+
+        <RewriteBox key={reply.id} busy={busy} edited={edited} onAsk={rewrite} />
 
         {/* ── copies ───────────────────────────────────────────────────── */}
         <label style={{ ...legend, marginTop: 12 }} htmlFor="draft-cc">
