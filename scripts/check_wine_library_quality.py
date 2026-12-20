@@ -155,8 +155,12 @@ def self_test() -> int:
             fails.append("gate refused the wrong rows")
         if len(out.read_text().splitlines()) != 30: fails.append("refused file is incomplete")
         try:
-            gate([GOOD] * 60, varied[:40] + [varied[0]] * 20, out); fails.append("template load was accepted")
-        except TemplateBatch: pass
+            gate([GOOD] * 60, varied[:40] + [varied[0]] * 20, out)
+        except TemplateBatch:
+            stopped = True
+        else:
+            stopped = False
+        if not stopped: fails.append("template load was accepted")
     print("\n".join("FAIL: " + f for f in fails) or f"PASS: {len(BAD)} rules and the template check all fire")
     return 1 if fails else 0
 
