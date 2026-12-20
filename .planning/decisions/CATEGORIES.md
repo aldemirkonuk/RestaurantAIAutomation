@@ -1,0 +1,253 @@
+# Decisions by category
+
+Grouped from titles on 2026-12-19. The status of each is in its own file and in [README.md](README.md).
+
+## Self-improvement, AI and models (18)
+
+- [0006](0006-neural-footprint-architecture.md) Neural Footprint: split production and research stores
+- [0008](0008-nf-column-contract.md) Neural Footprint column contract: full ADR 0006 shape now (Path C)
+- [0016](0016-ledgers-must-express-unknown.md) Ledgers express "unknown"; rates carry a dated source
+- [0017](0017-doneability-verdicts-are-sidecar-claims.md) Doneability verdicts are sidecar claims, never edits to the event
+- [0064](0064-a-fitted-value-is-a-prediction-not-a-memory.md) A fitted value is a prediction, not a memory
+- [0113](0113-the-assistant-proposes-the-seal-applies.md) The assistant proposes the house's configuration; the seal applies it
+- [0120](0120-a-goal-comes-from-a-book-a-model-comes-from-the-task.md) A goal is chosen from a book of scenarios; a model is chosen by the task
+- [0132](0132-mudavym-answers-mcp.md) Mudavym answers MCP: a house-scoped key, ten reads, eight declared refusals
+- [0145](0145-mudavym-answers-out-of-a-reading.md) Mudavym answers out of a reading, and only the query that ran may mint one
+- [0146](0146-asking-costs-money-so-asking-is-bounded.md) Asking costs money, so asking is bounded
+- [0182](0182-jev-annotates-every-coding-agent-prompt-never-blocks.md) Jev annotates every coding-agent prompt, never blocks
+- [0231](0231-opus-as-much-as-the-work-needs-sonnet-where-it-is-fast-and-direct.md) Opus as much as the work needs; Sonnet where the task is fast and direct
+- [0237](0237-effort-per-task-medium-by-default-high-where-costly.md) Effort per task: medium by default, high where a mistake is costly or a verdict is final
+- [0272](0272-a-ranking-or-a-pairing-is-printed-only-when-the-data-can-tell-it-apart.md) A ranking or a pairing is printed only when the data can tell it apart
+- [0291](0291-a-recommendation-says-when-and-what-it-measured.md) A recommendation says when it is for and what its rule measured
+- [0435](0435-the-system-improves-itself-and-ships-it-behind-tests-and-rollback.md) The system improves itself, and ships it behind tests and rollback
+- [0436](0436-every-capability-is-ai-native-by-the-same-contract.md) Every capability is AI-native by the same contract
+- [0437](0437-the-harness-process-that-keeps-self-change-safe.md) The harness process that keeps self-change safe
+
+## Process, CI, delivery and records (32)
+
+- [0001](0001-mudavym-single-entity.md) Mudavym is one entity; modules are internal softwares
+- [0002](0002-documentation-first-operating-mode.md) Documentation-first operating mode + ADR discipline
+- [0003](0003-session-output-discipline.md) Low per-session output footprint; branch-per-operation
+- [0004](0004-obsidian-as-backlink-layer.md) Obsidian adopted as the documentation backlink layer
+- [0026](0026-schema-has-one-home.md) Schema has one home, and CI compares it against the code
+- [0029](0029-p3-plan-of-record.md) P3 plan of record: grade before you scale, and parallel only where nothing is assumed
+- [0032](0032-vault-cleanup-cut-line.md) Delete closed build artifacts; a tombstone index replaces the archive tree
+- [0033](0033-design-map-zoomable-atlas.md) The design map is a zoomable atlas over one generated graph
+- [0039](0039-activation-plan-of-record.md) Activation plan of record: harden the spine, and every department writes its own agenda
+- [0044](0044-mudavym-implementation-kickoff.md) Mudavym design implementation kickoff
+- [0045](0045-rivet-m-and-full-go.md) The mark is the Rivet M; the rebuild goes to full go
+- [0049](0049-ecosystem-division-layer.md) The ecosystem is layered into eight divisions
+- [0050](0050-agent-dispatch-hardness-threshold.md) Session agents are dispatched on a hardness score: below the line Sonnet, at or above it Opus
+- [0052](0052-software-catalog-layer.md) The product is catalogued as small softwares, one note each
+- [0090](0090-pr-audit-gate-autonomous-merge.md) An Opus audit gate reviews every PR before it merges to main, and an approval merges + deploys with no human click
+- [0092](0092-parity-compares-against-what-was-merged.md) Schema parity compares production against what was MERGED, not against what a PR proposes
+- [0095](0095-queried-relations-check-is-merge-aware.md) `Code queries only relations production has` is merge-aware, and both required contexts go back on `main`
+- [0097](0097-the-gateway-says-which-build-it-is.md) The gateway says which build it is, and the audit proves presence rather than observing an absence of complaint
+- [0106](0106-every-dependabot-pr-resolved-by-measurement.md) Resolve every Dependabot PR by measurement, and never by the PR's own diff
+- [0135](0135-the-nightly-reports-four-states-and-walks-the-gated-pages.md) The nightly reports four states and walks the gated pages
+- [0149](0149-mudavym-is-the-only-design-finish-every-page-then-delete-legacy-once.md) Mudavym is the only design: finish every page, then delete legacy once
+- [0158](0158-machines-read-mudavym-from-what-the-host-serves.md) Machines read mudavym.com from what the host serves
+- [0160](0160-the-founders-sketch-review-what-he-valued-and-what-each-page-becomes.md) The founder's sketch review: what he valued, and what each page becomes
+- [0178](0178-phase-0-then-phase-1-no-parallel-pitch.md) Phase 0 is all of it, then Phase 1; the tap is never the pitch
+- [0219](0219-a-merge-to-main-reaches-mudavym-com-and-we-can-prove-it-did.md) A merge to main reaches mudavym.com, and we can prove it did
+- [0235](0235-a-migration-is-numbered-at-merge-and-cited-by-its-slug.md) A migration is numbered at merge, and cited by its slug
+- [0240](0240-register-entries-are-fragments.md) New register entries go in their own files; the two hot registers are frozen in place
+- [0243](0243-a-house-is-named-by-one-string-and-cross-house-runs-are-operators-only.md) A house is named by one string, and two runs across every house are an operator's
+- [0265](0265-a-google-place-id-is-text-bounded-in-bytes.md) A Google place id is text, bounded in bytes below what its index can hold
+- [0407](0407-only-main-deploys-on-vercel.md) Only main deploys on Vercel; branches build no preview
+- [0433](0433-small-changes-reach-production-fast.md) The TypeScript tests run as eight legs
+- [0441](0441-retire-process-decisions-and-tooling-that-no-longer-pay.md) Retire process decisions and tooling that no longer pay for themselves
+
+## Security, auth, privacy and tenancy (25)
+
+- [0021](0021-studio-invites-are-self-service.md) The invitee redeems the invite, and the invited address is what authorizes it
+- [0023](0023-email-verification-is-enforced.md) Email verification is enforced, and enforced on the server
+- [0024](0024-identity-first-signin.md) Sign-in reveals the methods an identity actually has
+- [0037](0037-nfb-erasure-is-crypto-shredding.md) NF-B erasure is crypto-shredding
+- [0040](0040-error-tracker-receives-no-identity.md) The error tracker receives no identity
+- [0096](0096-a-route-declares-its-own-exposure.md) A route declares its own exposure
+- [0098](0098-a-preference-is-read-from-the-column-it-lives-in.md) A notification preference is read from the column it lives in, and the switch a user toggles is the one that decides
+- [0099](0099-vendor-email-had-no-caller-identity.md) The vendor-email route had no caller identity, and no caller either
+- [0139](0139-an-oauth-sign-in-binds-to-a-linked-account.md) An OAuth sign-in binds to a linked account, and a provider token is a credential only when it was minted for us
+- [0141](0141-a-stock-write-names-the-house-it-is-for.md) A stock write names the house it is for, and the primitive refuses a mismatch
+- [0147](0147-the-pages-endpoints-answer-only-for-the-callers-house-and-person.md) The pages' endpoints answer only for the caller's house and person
+- [0159](0159-a-roles-revoke-leaves-public-grant-standing.md) A role's own REVOKE leaves PUBLIC's grant standing; revoke PUBLIC too
+- [0162](0162-managers-grant-manager-or-staff-on-both-doors.md) Managers grant manager or staff, on both doors
+- [0164](0164-sessions-follow-membership-and-several-houses-choose.md) Sessions follow membership, and a person with several houses chooses one
+- [0167](0167-the-receiving-queue-and-credit-ledger-refuse-staff.md) The receiving queue and the credit ledger refuse staff
+- [0221](0221-each-house-owns-its-vendors-now-a-shared-vendor-layer-comes-later-the-word-is-vendors.md) Each house owns its vendors now; a shared vendor layer comes later; the word is "vendors"
+- [0222](0222-passkeys-are-verified-by-the-gateway-and-consents-gather-on-one-panel.md) Passkeys are verified by the gateway, and consents gather on one panel
+- [0224](0224-every-host-the-code-can-send-to-is-named-or-excused.md) Every host the code can send to is named in the data terms, or excused in writing
+- [0225](0225-a-password-change-ends-every-other-session-by-a-session-version.md) A password change ends every other session, by a session version
+- [0227](0227-the-door-record-is-append-only-in-the-database.md) The door record is append-only in the database
+- [0229](0229-a-passkey-or-an-emailed-code-signs-you-in-and-a-recent-sign-in-guards-enrolment.md) A passkey or an emailed code signs you in, and a recent sign-in guards enrolment
+- [0242](0242-one-removal-path-and-leaving-is-that-removal.md) One removal path, and leaving on your own is that same removal
+- [0348](0348-staff-are-refused-the-table-and-server-takings-and-the-rest-is-withheld-after-617.md) Staff are refused the table and server takings now; the rest is withheld after #617
+- [0390](0390-an-unverified-account-may-move-its-address.md) An unverified account may move its address, and only that
+- [0403](0403-a-guest-menu-link-is-the-first-unauthenticated-read-of-house-data.md) A guest menu link is the first unauthenticated read of house data
+
+## Money, stock, orders and vendors (52)
+
+- [0013](0013-one-commitment-guardrail.md) The UCC commitment guardrail has one canon; every other copy is generated and CI-checked
+- [0014](0014-proposal-candidate-set-null.md) A proposal keeps its question when it loses its candidate
+- [0053](0053-analytics-cost-unknown-not-invented.md) An unmeasured bottle cost is unknown, not 0.6 × the menu price
+- [0059](0059-receiving-preserves-the-pair.md) Receiving preserves the pair
+- [0061](0061-recurring-reminder-reads-the-recurrence-table.md) The recurring-order reminder reads the recurrence table, behind an off-by-default flag
+- [0062](0062-a-quantity-declares-its-unit.md) A quantity crossing the wire declares its unit, and the door accumulates
+- [0063](0063-a-certification-screen-shows-the-thing-being-certified.md) A certification screen shows the thing being certified
+- [0070](0070-a-quantity-states-its-own-unit.md) A quantity states its own unit, and stays an integer
+- [0073](0073-a-delivery-event-is-closed-by-its-order-id.md) A delivery event is closed by its order id, in the calendar's own words, once
+- [0078](0078-a-count-is-a-record-in-its-own-right.md) A count is a record in its own right
+- [0079](0079-a-price-says-what-kind-of-price-it-is.md) A price says what kind of price it is, and a correction corrects
+- [0086](0086-a-count-confesses-what-it-could-not-count.md) A count confesses what it could not count, and a sum without a unit is not a figure
+- [0103](0103-a-delivery-is-agreed-before-it-is-verified.md) A delivery is agreed before it is verified
+- [0105](0105-a-pos-connection-is-a-row-not-an-env-var.md) A POS connection is a row, not an env var
+- [0108](0108-a-register-is-the-houses-own-books-first.md) A register is the house's own books first, and the catalogue second
+- [0110](0110-a-card-on-file-is-the-providers-record-not-ours.md) A card on file is the provider's record, not ours: Stripe by SetupIntent, no SDK, no charge
+- [0115](0115-the-house-item-is-the-ledgers-key.md) The house item is the ledger's key, and it is the row the house already has
+- [0116](0116-a-threshold-stops-an-order-and-a-default-is-not-an-answer.md) A threshold stops an order, and a default is not an answer
+- [0117](0117-a-price-sighting-names-its-source-its-date-and-its-unit.md) A price sighting names its source, its date and its unit
+- [0119](0119-an-agreed-price-states-its-unit.md) An agreed price states its unit
+- [0124](0124-a-bottle-has-one-identity-and-every-price-names-it.md) A bottle has one identity, and every price names it
+- [0125](0125-an-order-changes-state-through-a-sealed-transition.md) An order changes state through a sealed transition
+- [0126](0126-a-price-behind-a-licence-is-not-a-posting.md) A price behind a licence is not a posting
+- [0127](0127-a-house-sees-one-arm-and-the-arm-it-saw-is-written-down.md) A house sees one arm, and the arm it saw is written down
+- [0128](0128-an-approval-fits-the-decision.md) An approval fits the decision
+- [0130](0130-a-generic-name-stays-the-venues-own-wine.md) A generic name stays the venue's own wine
+- [0165](0165-a-box-is-sized-only-by-a-worth-the-house-is-shown-to-qualify-for.md) A box is sized only by a worth the house is shown to qualify for
+- [0192](0192-received-is-the-shelf-count-from-the-ledger.md) What an order received is the shelf count from the ledger
+- [0193](0193-a-house-price-follows-its-menu-and-its-manager-and-advice-aims-at-its-own-margin.md) A house's price follows its menu and its manager, and advice aims at its own margin
+- [0207](0207-a-vendor-is-scored-on-what-it-did-from-the-houses-own-records.md) A vendor is scored on what it did, from the house's own records
+- [0230](0230-asking-a-vendor-for-a-credit-drafts-the-letter-and-sends-nothing.md) Asking a vendor for a credit drafts the letter, and sends nothing
+- [0249](0249-a-recurring-schedule-names-only-its-own-houses-item-and-vendor.md) A recurring schedule names only its own house's item and vendor
+- [0255](0255-orders-walk-through-r5-rulings.md) Orders: the walk-through rulings of 2026-10-01 (R5)
+- [0261](0261-receipts-walk-through-r3-rulings.md) Receipts: the walk-through rulings of 2026-10-01 (R3)
+- [0266](0266-an-orders-vendor-letter-is-staged-once.md) An order's vendor letter is staged once, and a replaced draft stays closed
+- [0267](0267-a-door-receipt-lets-go-of-the-accepted-share-of-its-reservation.md) A door receipt lets go of the accepted share of its order's reservation (and the R3 sim rulings W53–W58)
+- [0273](0273-an-own-paper-price-is-dated-by-the-invoice-it-was-read-from.md) An own-paper price is dated by the invoice it was read from
+- [0281](0281-a-pos-sale-is-dated-by-its-check-and-the-import-says-what-it-did.md) A POS sale is dated by its check, and the import says what it did
+- [0285](0285-a-short-pour-opens-the-next-bottle.md) A short pour finishes the open bottle and opens the next, from any lot
+- [0297](0297-a-glass-is-not-a-bottle.md) A glass is not a bottle: demand counts each consumption line by its own mode
+- [0298](0298-cost-of-goods-is-what-sold-and-concentration-reads-the-till.md) Cost of goods is what sold, and concentration reads the till
+- [0301](0301-the-cellar-reads-the-tills-record-and-counts-the-door-checked-price.md) The cellar reads the till's own record, and counts the door-checked price
+- [0359](0359-a-house-states-its-tax-basis-and-cost-carries-it.md) A house states its tax basis, and cost carries it
+- [0360](0360-a-recipe-is-a-versioned-list-of-house-items-in-base-units.md) A recipe is a versioned list of house items in base units, built on restaurant_inventory now
+- [0366](0366-a-dish-has-a-recipe-on-the-drinks-recipe-engine.md) A dish has a recipe on the drinks' recipe engine; a good says which dishes use it
+- [0372](0372-a-good-added-without-a-par-takes-the-houses-par.md) A good added without a par takes the house's par, from one reader
+- [0381](0381-a-sale-row-carries-the-weighted-cost-of-the-lots-it-drew.md) A sale's ledger row carries the weighted cost of the lots it drew
+- [0382](0382-a-dish-sale-draws-its-foods-off-the-shelf.md) A dish sale draws its foods off the shelf, once per check line, and its void gives them back
+- [0383](0383-an-unset-house-keeps-its-taxed-papers-costed-as-printed.md) A house that never answered its tax basis keeps its taxed papers costed as printed
+- [0397](0397-a-drink-can-use-something-the-house-makes.md) A drink can use something the house makes (syrup, infusion, batch mix, cordial)
+- [0405](0405-a-sheets-cost-is-kept-on-the-good-and-the-first-count-books-it.md) A sheet's cost is kept on the good, and the good's first count books it
+- [0412](0412-a-dish-sale-draws-its-foods.md) A dish sale draws its foods
+
+## Mail, communications and notifications (18)
+
+- [0022](0022-scheduled-jobs-serve-opted-in-tenants.md) Scheduled jobs iterate opted-in tenants, and never borrow another tenant's recipients
+- [0027](0027-push-recipients-are-not-resolved-here.md) Delete the resolver's push branch; push recipients are user ids, not devices
+- [0084](0084-the-communications-gateway-says-what-it-did.md) The communications gateway says what it did, and the ledger sees its own rows
+- [0109](0109-a-reminder-is-the-houses-job-not-the-browsers.md) A reminder is the house's job, not the browser's
+- [0118](0118-the-house-writes-its-own-mail.md) The house writes its own mail
+- [0121](0121-the-houses-text-sender.md) The house's text sender
+- [0173](0173-communications-is-a-catalogue-with-slot-editing.md) /communications is a catalogue first, then slot editing per restaurant
+- [0174](0174-email-is-a-paper-sheet-and-the-house-signs-it.md) Email is a paper sheet, and the house signs it
+- [0175](0175-one-tap-from-the-notification-is-staged.md) One tap from the notification is staged: seal sheet first, the shade later, and nothing sends itself
+- [0176](0176-amend-0112-swipe-is-the-phone-intent-gesture.md) Amend ADR 0112: on the phone the swipe is the intent, and the shade may hold the seal
+- [0180](0180-house-mail-is-a-composition-grammar.md) House mail is a typed composition grammar (amends 0173 D2)
+- [0218](0218-an-alert-finds-its-area-first-a-lead-acts-on-cards-only-and-away-is-dates.md) An alert finds its area first, a lead acts on cards only, and Away is dates
+- [0260](0260-communications-walk-through-r2-rulings.md) Communications: the walk-through rulings of 2026-10-01 and 2026-10-02 (R2)
+- [0264](0264-event-prep-mail-is-off-until-the-founder-arms-it.md) Event-prep mail is off until the founder arms it
+- [0357](0357-letter-bench-v4-is-the-house-mail-terminal.md) Letter Bench v4 is the house mail terminal
+- [0396](0396-a-person-who-wrote-to-the-house-can-be-answered-at-that-address.md) A person who wrote to the house can be answered, at the address that wrote
+- [0399](0399-a-letter-can-carry-three-files-kept-in-a-bucket-not-in-the-row.md) A letter can carry up to three files; the files live in a bucket, not in the row
+- [0432](0432-an-outlook-mailbox-is-read-through-graph-delegated-vendor-only-first.md) An Outlook mailbox is read through Graph, delegated, vendor-only first
+
+## Design and public site (16)
+
+- [0042](0042-iznik-seal-and-warm-charcoal.md) İznik is the seal; Warm Charcoal is the dark ground
+- [0043](0043-wordmark-interim-logo-search.md) Ship a Fraunces text wordmark now; run the logo search in the open
+- [0047](0047-am-interlock-supersedes-rivet-m.md) The mark is the trued A+M interlock; the Rivet M is withdrawn the same day
+- [0112](0112-one-modal-policy-three-shapes-one-primitive.md) One modal policy: three shapes, one primitive, and the overlay wears the page's ground
+- [0133](0133-a-public-page-has-no-house-so-the-public-door-has-one-switch.md) A public page has no house, so the public door has one switch
+- [0138](0138-the-mudavym-ground-is-not-a-theme-and-the-rollout-starts-at-one-house.md) The Mudavym ground is not a theme, and the rollout starts at one house
+- [0143](0143-the-arrival-the-desk-the-sommelier-and-the-two-rooms.md) The arrival, the desk, the sommelier, and the two rooms nobody visits
+- [0144](0144-the-book-opens-on-evidence-and-three-pages-get-a-job.md) The book opens on evidence, and three pages are given a job
+- [0169](0169-the-ground-is-white-by-default-and-each-person-chooses.md) The ground is white by default, and each person chooses
+- [0262](0262-a-toast-is-for-your-own-act-newest-on-top-on-the-house-settle.md) A toast is for your own act, newest on top, on the house settle
+- [0320](0320-the-root-is-a-landing-page-for-a-stranger.md) The root is a landing page for a stranger
+- [0344](0344-register-is-the-landing-door-and-story-tells-one-night.md) /register is the landing's door, and /story tells the platform as one night
+- [0349](0349-the-leaf-turn-gets-its-own-house-token.md) The leaf turn gets its own house token
+- [0354](0354-six-landing-designs-are-static-pages-one-per-audience.md) Six landing designs are served as fixed static pages, one per audience
+- [0356](0356-notes-pages-are-public-but-unlisted.md) /notes/* pages are public but unlisted
+- [0431](0431-what-is-mudavym.md) What Mudavym is: one statement, used everywhere
+
+## Product pages and house operations (68)
+
+- [0012](0012-reports-through-the-gateway.md) The browser stops reading `generated_reports`; the gateway that owns it answers instead
+- [0020](0020-no-fabricated-answers.md) A surface with no data says so; it never invents one
+- [0031](0031-migration-ledger-reconciliation.md) Reconcile the migration ledger in both directions, and check it that way
+- [0048](0048-domain-quant-under-research-math.md) "Food into math" folds into Research & Math; the keystone is transformation, and the program runs both-sequenced
+- [0051](0051-rebuilt-pages-show-live-data-only.md) A rebuilt page shows live data or says it does not know
+- [0054](0054-order-capture-and-unit-arithmetic.md) An order writes down what was ordered: line rows, honest units, and a price series
+- [0060](0060-a-window-is-a-floor-and-an-unknown-is-not-a-zero.md) A window is a floor, an unknown is not a zero, and a refusal is not an outage
+- [0066](0066-order-delivery-event-vocabulary.md) An order's calendar event uses the calendar's vocabulary, and its failure is loud
+- [0068](0068-calendar-events-recurring-order-link.md) A calendar event names its schedule in a column, and says only what the table can hold
+- [0077](0077-there-is-no-payment-due-reminder.md) There is no payment-due reminder, because there is nothing in the schema to remind about
+- [0080](0080-the-app-does-not-invent-cellar-zones.md) The app does not invent cellar zones, and a default is not a measurement
+- [0083](0083-a-page-may-not-claim-a-write-it-never-makes.md) A rebuilt page may not claim a write it never makes, nor call a failure a wait
+- [0088](0088-a-team-change-is-recorded-and-a-wage-is-not-invented.md) A team change is recorded, and a wage is not invented
+- [0089](0089-a-page-can-start-the-engine-it-reports-on.md) A page can start the engine it reports on
+- [0093](0093-a-scenario-is-replayed-and-verified-against-its-own-expectation.md) A scenario is replayed into the product and verified against its own expectation
+- [0104](0104-every-incoming-document-renders-as-one-canonical-mudavym-document.md) Every incoming document renders as one canonical Mudavym document
+- [0107](0107-a-declared-server-is-not-a-reachable-one.md) A declared model-context server is not a reachable one
+- [0111](0111-the-calendar-is-the-houses-day-book.md) The calendar is the house's day-book of events, deadlines and the world outside
+- [0114](0114-connections-are-the-houses-profile-is-the-persons.md) Connections are the house's, profile is the person's
+- [0129](0129-below-par-is-strictly-below-par.md) Below par is strictly below par
+- [0131](0131-the-new-house-goes-live-dark-then-one-house-at-a-time.md) The new house goes live: dark on merge, then one house at a time
+- [0140](0140-the-door-outbox-keeps-the-receipt-and-claims-nothing-it-cannot-prove.md) The door outbox keeps the receipt and claims nothing it cannot prove
+- [0163](0163-the-wine-library-is-a-ledger-of-cited-or-labelled-statements.md) The wine library is a ledger of cited or labelled statements
+- [0181](0181-guests-are-reserved-in-the-tree-not-built.md) Guests, reservations and waitlist are reserved in the tree, not built
+- [0186](0186-a-menu-upload-classifies-every-drink-not-only-the-wine.md) A menu upload classifies every drink, not only the wine
+- [0191](0191-the-recommendations-catalogue-is-actionable-not-a-read-only-leaf.md) The recommendations catalogue is actionable, not a read-only leaf
+- [0213](0213-get-started-is-account-then-house-then-first-proof.md) Get-started is account, then house, then the first proof
+- [0215](0215-money-on-team-is-the-owners-and-hours-are-worked-hours.md) Money on /team is the owner's, and hours are worked hours
+- [0238](0238-zone-setup-is-owners-managers-and-the-people-they-assign.md) Zone setup is for owners, managers and the people they assign
+- [0241](0241-an-offline-change-belongs-to-its-person-and-house-and-is-never-dropped-for-failing.md) An offline change belongs to its person and house, is never dropped for failing, and ends with its person's sign-out
+- [0251](0251-tips-are-a-margin-note-and-the-rail-says-what-each-room-is-for.md) Tips are a margin note, tours ring the real thing, and the rail says what each room is for
+- [0252](0252-all-houses-is-one-total-with-the-ledger-one-tap-away-for-owners-of-two-or-more.md) "All houses" is one total with the ledger one tap away, for owners of two or more houses
+- [0253](0253-a-job-and-the-right-to-do-it-are-given-in-one-step-and-staff-get-a-jobs-first-screen.md) A job and the right to do it are given in one step, and staff get a jobs-first screen
+- [0256](0256-waiting-on-you-is-flagged-first-then-oldest-by-the-houses-own-rules.md) "Waiting on you" is flagged first, then oldest, by the house's own rules
+- [0257](0257-dashboard-walk-through-r1-rulings.md) Dashboard: the walk-through rulings of 2026-10-01 (R1)
+- [0277](0277-logs-reads-back-from-a-day.md) /logs reads back from a day the reader names
+- [0284](0284-a-delivery-event-follows-its-order.md) A delivery event follows its order, and the table keeps it so
+- [0286](0286-a-sent-time-is-the-facts-time-for-72-hours-older-needs-a-manager.md) A sent time is the fact's time for 72 hours; older needs a manager
+- [0287](0287-a-passed-days-panel-shows-its-net-takings-the-cell-stays-covers.md) A passed day's panel shows its net takings; the cell stays covers
+- [0288](0288-a-recommendation-is-filed-by-what-acting-on-it-changes.md) A recommendation is filed by what acting on it changes
+- [0289](0289-house-state-and-country-in-the-location-editor.md) An owner sets the house's state and country in the location editor
+- [0290](0290-the-dashboard-tells-the-houses-day-true.md) The dashboard tells the house's day true
+- [0292](0292-analytics-reads-the-whole-window-or-refuses.md) Analytics reads the whole window, page by page, or refuses
+- [0293](0293-the-off-library-tile-names-the-wine-library-and-a-draft-menu-is-not-current.md) The cellar's off-library tile names the wine library, and a draft menu is not the current menu
+- [0294](0294-the-team-performance-card-prints-every-figure-with-its-unit.md) The /team Performance card prints every figure with its unit, and its median says what it covers
+- [0296](0296-a-sale-belongs-to-the-houses-day.md) A sale belongs to the house's day
+- [0302](0302-booth-and-event-checks-keep-their-own-row.md) Booth and event checks keep their own row, and the POS names the channel
+- [0303](0303-tables-learned-from-the-pos.md) A table is learned from a till word with a number in it; the owner renames or hides it
+- [0304](0304-a-house-zone-comes-from-its-address.md) A house's time zone comes from its address, and says where it came from
+- [0305](0305-a-state-is-read-inside-its-house-country.md) A house's state is read inside its own country, and a house with no country is asked for one
+- [0306](0306-who-takes-an-entry-is-anyone-on-this-houses-roster.md) Who takes an entry is anyone on this house's roster, whatever their status
+- [0314](0314-the-add-wine-photo-path-invents-no-wine.md) The add-wine photo path invents no wine
+- [0315](0315-inventory-is-rebuilt-as-inventorynext-on-makeover-b.md) /inventory is rebuilt as InventoryNext on makeover B, and goes live only by the mount line
+- [0317](0317-only-an-owner-or-manager-rules-a-day-out.md) Only an owner or manager of the house rules a day out of the analysis
+- [0318](0318-a-guessed-order-does-not-name-the-thread-or-link-the-paper.md) A guessed order does not name the thread or link the paper
+- [0345](0345-floor-checker-is-ported-into-mudavym.md) Floor Checker is ported into Mudavym
+- [0346](0346-waiter-scores-and-rankings-ship-to-managers.md) Per-waiter scores, rankings and exports ship, to owners and managers only
+- [0347](0347-the-floor-builder-draws-tables-the-till-also-teaches.md) The floor builder draws and adds tables, and the till still teaches them
+- [0350](0350-punches-show-beside-the-plan-and-a-manager-marks-every-shift.md) Punches pre-fill what /team shows, not the hours payroll pays on, and a manager marks every shift
+- [0351](0351-a-floor-alert-climbs-past-an-absent-person-at-once.md) A floor alert climbs past an absent person at once
+- [0352](0352-floor-pushes-use-only-the-existing-device-stores.md) Floor pushes use only the existing device stores; ADR 0027 stays Proposed
+- [0353](0353-a-closed-till-check-marks-paid-only-a-person-ends-a-seating.md) A closed till check marks Paid; only a person ends a seating
+- [0358](0358-menu-upload-walk-founder-rulings-2026-11-07.md) Menu upload walk: founder rulings 2026-11-07
+- [0363](0363-the-flavor-lab-is-reopened-whole-and-the-liking-study-downloads-under-one-manifest.md) The flavor lab is reopened whole; the liking study downloads public data under one manifest
+- [0364](0364-the-lab-runs-its-no-house-work-first-and-a-guest-tasting-waits-on-four-founder-answers.md) The lab runs its no-house work first; a guest tasting waits on four founder answers
+- [0365](0365-the-lab-predicts-a-liking-score-as-a-sum-of-named-measured-reasons.md) The lab predicts a liking score as a sum of named, measured reasons
+- [0398](0398-the-till-compares-by-reading-twice-the-window-on-the-web.md) The till compares by reading twice the window, split on the web
+- [0413](0413-the-lab-harness-makes-floors-comparable-stamps-results-and-opens-tasting-data-once.md) The lab harness makes floors comparable, stamps results, and opens tasting data once

@@ -24,7 +24,7 @@ import { normalizeUom, Uom } from "./documents/document-types";
  *
  * THE RULE, WHICH IS ADR 0011's RULE
  *
- * ADR 0011 (`0011-pos-sale-volume-contract.md`, locked) decided this exact class
+ * ADR 0011 (retired 2026-12-19; recover from commit 94aa4c45a) decided this exact class
  * of error for POS depletion: a unit that cannot be resolved is never guessed,
  * because "a wrong number that nobody can see is worse than a missing number
  * that everybody can". The same asymmetry applies here, with one refinement that

@@ -398,7 +398,7 @@ jobs:
       # would re-arm a real write. This step states the reason in the log.
       - name: Waves D, E, G — retired
         run: |
-          echo "::notice::Waves D (Toast), E (Gmail), G (Calendar) retired 2026-09-12 (ADR 0137) -- see .planning/decisions/0137-legacy-e2e-waves-d-e-g-are-retired-not-repointed.md"
+          echo "::notice::Waves D (Toast), E (Gmail), G (Calendar) retired 2026-09-12 (ADR 0137, itself retired; recover it from git commit 94aa4c45a)"
 
       # -----------------------------------------------------------------------
       # 5. BACKTESTS — offline, this checkout. The canned day (ADR 0093, bistro /
