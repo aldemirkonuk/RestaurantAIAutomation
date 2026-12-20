@@ -242,7 +242,7 @@ def date_in_text(c):
                 x = dt.date(int(y) + (2000 if int(y) < 100 else 0), int(m), int(d))
             out.add(x.isoformat())
         except ValueError:
-            pass
+            pass  # Digits that form no real date (31 February, month 13) are not a date in the text.
 
     def eat(pattern, use):
         nonlocal t
