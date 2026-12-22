@@ -49,6 +49,8 @@ update, or already there when nothing it says has changed, is kept.
 - Wines the clean-up leaves alone keep the old order. To bring them over, run
   `update master_wine_library set display_name = null` for them, as part of that
   write and on its yes, not here.
+- The old five-argument `wine_display_name()` stays in the database with no
+  caller. Removing it is a separate step on the founder's word.
 - Search indexes appellation and sub-region too, so "Napa" still finds an
   Oakville wine whose region says California.
 - **Not covered:** a Bordeaux estate whose name equals its producer is still

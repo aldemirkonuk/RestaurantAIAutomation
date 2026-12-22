@@ -19,9 +19,9 @@
 --
 -- `name` is still never rewritten and display_name is still never a match key.
 
--- The argument list changes, so the old function is dropped, not replaced. Its
--- one caller is the trigger function below.
-DROP FUNCTION IF EXISTS public.wine_display_name(integer, text, text, text, text);
+-- wine_display_name() gains two arguments, so this is a second function beside
+-- the five-argument one, not a replacement. The old one stays, with no caller:
+-- removing it is a separate step for the founder.
 
 -- A place as a title may print it, or NULL. The quality mark is not part of the
 -- place ("Napa Valley AVA" -> "Napa Valley"), 'Unknown' (and a bare 'Wine') is the word
