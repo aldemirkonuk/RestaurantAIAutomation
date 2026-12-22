@@ -158,9 +158,9 @@ interface WineRow {
   abv_percent?: number | string | null;
   created_at?: string | null;
   updated_at?: string | null;
-  // Plan §1: derived full descriptive name ("2016 Gravner Ribolla
-  // Friuli-Venezia Giulia"), computed in SQL by wine_display_name() via
-  // trigger. Never a match key — name/normalized_name still are. Optional
+  // The wine's title (ADR 0442): "Gravner Ribolla, Friuli-Venezia Giulia
+  // 2016", built in SQL by wine_display_name() via trigger unless one was set
+  // on purpose. Never a match key — name/normalized_name still are. Optional
   // for the same reason the provenance fields below are: present only when
   // the query actually selected it.
   display_name?: string | null;
