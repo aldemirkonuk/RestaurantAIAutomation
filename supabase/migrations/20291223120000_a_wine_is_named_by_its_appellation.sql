@@ -3,18 +3,21 @@
 -- Why: the 2026-12-22 library review (wine_repair_log.repaired_by =
 -- 'wine-library-review-2026-12-22') made region one level everywhere -- the
 -- state for US wines -- and moved finer places (Napa Valley, Russian River
--- Valley, Puligny-Montrachet) into appellation. Built from region, 2,943 of
--- 3,808 live names would read "... California" / "... Burgundy" where the
--- label says the appellation. Founder ruling 2026-12-23: "Show appellation".
+-- Valley, Puligny-Montrachet) into appellation. Built from region, many live
+-- names read "... California" / "... Burgundy" where the label says the
+-- appellation (counts in ADR 0434). Founder ruling 2026-12-23: "Show appellation".
 --
 -- Rules (measured against production before writing, see the ADR):
 --   * place = appellation when it is usable, else region; 'Unknown' = absent.
---   * an appellation is NOT usable when it reads like a researcher's note
---     (contains ? ; or " or ", or is longer than 60 characters) -- 73 live
---     rows carried such text on 2026-12-23; they fall back to region.
---   * a trailing parenthetical and the quality-class word are dropped for
---     display: "Napa Valley AVA" -> "Napa Valley", "Champagne Grand Cru AOC
---     (Ambonnay)" -> "Champagne Grand Cru".
+--   * an appellation is NOT usable when it reads like a note or scraper
+--     leftover: pattern characters ([ ] { } + | \ * ^ $ ? ;), a hedge or
+--     filler word (or, depending, likely, possibly, probably, perhaps, maybe,
+--     unknown, appellation, regional, equivalent), or over 60 characters.
+--     Such rows fall back to region (PR #3365 audit: 21 live rows held raw
+--     regex like "USA Appellation[: ]+([A-Z][a-zA-Z ]+)").
+--   * every parenthetical and a quality-class word at either end are dropped
+--     for display: "Napa Valley AVA" -> "Napa Valley". If nothing usable is
+--     left, region is used.
 --   * the place is left out when the wine's name already says it, ignoring
 --     class words -- "Travaglini Gattinara" + "Gattinara DOCG" prints
 --     Gattinara once.
@@ -34,17 +37,37 @@ AS $function$
   WITH app AS (
     SELECT btrim(coalesce(p_appellation, '')) AS a
   ),
+  -- An appellation is usable only when it reads like a place, not like a
+  -- note or leftover scraper text: no pattern characters, no hedge words,
+  -- no "Appellation"/"Unknown"/"Regional" filler, at most 60 characters.
+  usable AS (
+    SELECT CASE
+      WHEN a.a <> ''
+           AND length(a.a) <= 60
+           AND a.a !~ '[][?;{}+|\\*^$]'
+           AND a.a !~* '(^|[\s(])or\s'
+           AND a.a !~* '\m(depending|likely|possibly|probably|perhaps|maybe|unknown|appellation|regional|equivalent)\M'
+        THEN a.a
+    END AS a
+    FROM app a
+  ),
+  -- Drop every parenthetical, then a class word at either end.
+  stripped AS (
+    SELECT btrim(regexp_replace(regexp_replace(regexp_replace(
+             coalesce(u.a, ''),
+             '\s*\([^)]*\)', '', 'g'),
+             '(?i)(^|\s+)(AOC|AOP|AC|DOCG|DOCa|DOQ|DOC|DOP|DO|DOK|IGP|IGT|PGI|PDO|AVA|DAC|VQA|GI|WO)\s*$', ''),
+             '(?i)^(AOC|AOP|DOCG|DOC|IGP|IGT|AVA)\s+', '')) AS a
+    FROM usable u
+  ),
   place AS (
     SELECT CASE
-      WHEN a.a <> '' AND lower(a.a) <> 'unknown'
-           AND a.a !~ '[?;]' AND a.a !~* '\sor\s' AND length(a.a) <= 60
-        THEN btrim(regexp_replace(
-               regexp_replace(a.a, '\s*\(.*\)\s*$', ''),
-               '(?i)\s+(AOC|AOP|AC|DOCG|DOCa|DOQ|DOC|DOP|DO|DOK|IGP|IGT|PGI|PDO|AVA|DAC|VQA|GI|WO)\s*$', ''))
+      WHEN s.a <> '' AND s.a ~ '[[:alpha:]]'
+        THEN s.a
       WHEN lower(btrim(coalesce(p_region, ''))) NOT IN ('', 'unknown')
         THEN btrim(p_region)
     END AS place
-    FROM app a
+    FROM stripped s
   ),
   cleaned AS (
     SELECT regexp_replace(
@@ -109,7 +132,11 @@ BEGIN
 END;
 $function$;
 
--- Backfill: touch only rows whose name changes; the trigger recomputes
+COMMENT ON FUNCTION public.wine_display_name(integer, text, text, text, text, text) IS
+  'Display name: vintage, producer (unless the name says it), name, place. Place = a usable appellation (class word and parentheticals dropped), else region. ADR 0434.';
+
+-- Backfill: touch only rows whose name changes (soft-deleted rows included,
+-- so a restored row already carries the new name); the trigger recomputes
 -- display_name and search_vector from the row itself.
 UPDATE public.master_wine_library
    SET display_name = public.wine_display_name(vintage, producer, name, region, country, appellation)
