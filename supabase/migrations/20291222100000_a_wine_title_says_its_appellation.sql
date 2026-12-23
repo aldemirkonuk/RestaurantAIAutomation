@@ -14,8 +14,8 @@
 -- Measured on production 2026-12-22, reading only: 137 of 137 wines whose
 -- region names Napa say Napa in the title; 24 would after the region change.
 --
--- This migration writes NO row. A title changes only when its wine is next
--- given a new title or has a fact in the title changed.
+-- This migration writes NO row; 20291222100100 rebuilds the titles that are
+-- already there. That write happened on 2026-12-23, before this was merged.
 --
 -- `name` is still never rewritten and display_name is still never a match key.
 

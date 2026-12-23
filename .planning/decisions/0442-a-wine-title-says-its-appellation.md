@@ -14,15 +14,21 @@ On 2026-12-20 the founder picked one format for the wine library, *"Parts once +
 full name"*: each fact in one column, and a full name built as **Producer + Wine
 name, Appellation + Vintage** ("Aldo Conterno Il Favot, Langhe Nebbiolo 2019").
 In it `region` is one fixed level per country, so Napa Valley becomes California.
-A reviewed change to 3,072 wines waits for his yes. Asked on 2026-12-22 whether
-to fix the titles before that write, he answered *"Prepare the fix"*.
+Asked on 2026-12-22 whether to fix the titles before the reviewed library change
+was written, he answered *"Prepare the fix"*. Later that day he approved the
+library change itself, and it reached production first (2026-12-23 04:28 UTC).
 
 The database would have undone that format. `master_wine_library_set_search_vector()`
 rebuilt `display_name` on every update as vintage, producer, name, region, so it
 replaced any title written with the row. Measured on production, reading only:
 140 live wines have a region that names Napa and all 140 titles say Napa. After
 the region change alone, 27 would. With this change 133 keep a Napa place, and
-the other 7 have no usable finer place in their row today.
+the other 7 had no usable finer place in their row.
+
+Measured again after the write, reading only: 2,955 wines were written and all of
+them carry a title built from the region. 794 of those titles named their
+appellation before and no longer do. Of 164 wines with a Napa appellation, 29 say
+Napa in the title; after the rebuild 162 would.
 
 ## Options considered
 
@@ -44,19 +50,20 @@ update, or already there when nothing it says has changed, is kept.
 
 ## Consequences
 
-- The migration writes no row, so no title changes when it merges. Each wine
-  takes the new format when the clean-up, or an edit, next touches its facts.
-- Wines the clean-up leaves alone keep the old order. To bring them over, run
-  `update master_wine_library set display_name = null` for them, as part of that
-  write and on its yes, not here.
+- `20291222100000` writes no row. `20291222100100` rebuilds titles with
+  `rebuild_wine_titles()`: 3,556 of 3,569 live wines in the 2026-12-23 run. It
+  touches only a title the old rule built, changes `display_name` alone, and logs
+  old and new to `wine_repair_log` under `wine-titles-adr-0442`.
+- It covers the wines the review left alone too, so the library reads one way.
+- 177 titles get back a grape the label said and the review moved out of the name.
 - The old five-argument `wine_display_name()` stays in the database with no
   caller. Removing it is a separate step on the founder's word.
 - Search indexes appellation and sub-region too, so "Napa" still finds an
   Oakville wine whose region says California.
-- **Not covered:** a Bordeaux estate whose name equals its producer is still
-  marked `under_identified` and left out of name matching
-  (`set_wine_identity_status`), and the menu reader still files Napa Valley as a
-  region (`scan-parser.service.ts`).
+- **Not covered:** the review gave 70 wines (42 from Bordeaux) a name equal to
+  their producer, so `set_wine_identity_status` marks them `under_identified` and
+  name matching skips them; 87 others stopped being marked. Also, the menu
+  reader still files Napa Valley as a region (`scan-parser.service.ts`).
 - Revisit if a title is found that disagrees with its own facts: that is the cost
   of keeping a title set on purpose.
 
@@ -65,3 +72,4 @@ update, or already there when nothing it says has changed, is kept.
 | Date | Reviewer | Outcome |
 |---|---|---|
 | 2026-12-22 | — | Created |
+| 2026-12-23 | — | Title rebuild added after the library write landed first |
