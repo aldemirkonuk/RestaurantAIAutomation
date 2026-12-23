@@ -48,9 +48,12 @@ Napa in the title; after the rebuild 162 would.
 Option 1. The place is the appellation, else the sub-region, the region, the
 country. When the name already says the appellation, the region is used. Text
 that is a pattern, a guess or a choice of places ("Arneis di Alba or Roero",
-"Unknown/Regional") is skipped for the next place down. A title
-is built on insert and when a fact in it changes; a title written in the same
-update, or already there when nothing it says has changed, is kept.
+"Unknown/Regional") is skipped for the next place down. A sub-region beside raw
+scraper text is not used either: nine such California and Bordeaux wines said
+"Treviso". A title is built on insert and when its facts would build a different
+one; a title written in the same update, or already there when they would not,
+is kept. The founder chose the format; these place and keep rules are the
+session's.
 
 ## Consequences
 
@@ -61,7 +64,7 @@ update, or already there when nothing it says has changed, is kept.
 - It covers the wines the review left alone too, so the library reads one way.
 - 177 titles get back a grape the label said and the review moved out of the name.
 - The old five-argument `wine_display_name()` stays in the database with no
-  caller. Removing it is a separate step on the founder's word.
+  app caller; `rebuild_wine_titles()` uses it to recognise an old title. Removing it is a separate step on the founder's word.
 - Search indexes appellation and sub-region too, so "Napa" still finds an
   Oakville wine whose region says California.
 - **Not covered:** the review gave 70 wines (42 from Bordeaux) a name equal to
@@ -79,3 +82,4 @@ update, or already there when nothing it says has changed, is kept.
 | 2026-12-23 | — | Title rebuild added after the library write landed first |
 | 2026-12-23 | Founder | Locked; #3365 closed in favour of this |
 | 2026-12-23 | — | Place filter widened to guesses and choices of places (about 9 live titles); rebuild re-previewed on production, reading only: 3,556 of 3,569 change, none empty |
+| 2026-12-23 | pr-audit-gate | BLOCK at c9614d3, both reviewers: false places on 24 live titles. 9 ("Treviso") fixed in the rule; the other 15 store a wrong appellation (13 "Burgundy", 2 "Champagne") and need a data repair before the merge |

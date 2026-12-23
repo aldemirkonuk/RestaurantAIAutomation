@@ -33,7 +33,7 @@ begin
     -- a mark is dropped only as a whole word
     (2020, 'Acme', 'Tinto', 'Dominio DO', null, 'Rioja', 'Spain', 'Acme Tinto, Dominio 2020'),
     -- text that is not a place name is never printed; the next place down is
-    (2017, 'Acme', 'Hill', 'Stags Leap District ([A-Z][a-zA-Z ]+) +', 'Napa Valley', 'California', 'United States', 'Acme Hill, Napa Valley 2017'),
+    (2017, 'Acme', 'Hill', 'Stags Leap District ([A-Z][a-zA-Z ]+) +', 'Napa Valley', 'California', 'United States', 'Acme Hill, California 2017'),
     (2022, 'Acme', 'Hill', 'blend; incorrectly classified as ''red'' and Unknown grape in the input data', null, 'Sonoma', 'United States', 'Acme Hill, Sonoma 2022'),
     (2023, 'Acme', 'Hill', 'St. Helena (older vines), Napa Valley', null, 'California', 'United States', 'Acme Hill, St. Helena, Napa Valley 2023'),
     -- raw scraper text and a guess or choice of places (all read on production)
@@ -44,6 +44,13 @@ begin
     (2022, 'Acme', 'Hill', 'Unknown/Regional', null, 'Aegean Coast', 'Turkey', 'Acme Hill, Aegean Coast 2022'),
     (2015, 'Acme', 'Hill', 'Regional/PGI (Specifically the Güney/Denizli area)', null, 'Aegean', 'Turkey', 'Acme Hill, Aegean 2015'),
     (2020, 'Acme', 'Hill', 'Likely Central Coast AVA', null, 'California', 'United States', 'Acme Hill, California 2020'),
+    -- the sub-region beside raw scraper text came from the same bad read
+    (2010, 'Château Montrose', 'Château Montrose', 'Colli Orientali del Friuli ([A-Z][a-zA-Z ]+) +DOC', 'Treviso', 'Bordeaux', 'France', 'Château Montrose, Bordeaux 2010'),
+    -- but a sub-region beside a note is a real reading
+    (2022, 'Acme', 'Hill', 'Vino da Tavola or IGT', 'Val d''Orcia', 'Tuscany', 'Italy', 'Acme Hill, Val d''Orcia 2022'),
+    (2019, 'Acme', 'Hill', 'an emerging quality subzone', null, 'Tikveš', 'North Macedonia', 'Acme Hill, Tikveš 2019'),
+    (2023, 'Acme', 'Hill', 'Napa County / Sonoma County', null, 'California', 'United States', 'Acme Hill, California 2023'),
+    (null, 'Acme', 'Hill', 'N/A', null, 'California', 'United States', 'Acme Hill, California'),
     -- real places those rules must not catch
     (2019, 'Acme', 'Hill', 'Bourgogne Côte d''Or AOC', null, 'Burgundy', 'France', 'Acme Hill, Bourgogne Côte d''Or 2019'),
     (2020, 'Acme', 'Hill', 'Vinho Regional Lisboa', null, 'Lisboa', 'Portugal', 'Acme Hill, Vinho Regional Lisboa 2020'),
@@ -86,6 +93,11 @@ begin
   update public.master_wine_library set price_reference = 40 where id = wine;
   select display_name into t from public.master_wine_library where id = wine;
   assert t = 'Zq Turley Juvenile Zinfandel, Oakville 2021', format('T2e FAIL a price change gave %s', t);
+
+  -- nor does a change to a place the title does not print
+  update public.master_wine_library set region = 'North Coast', country = 'USA' where id = wine;
+  select display_name into t from public.master_wine_library where id = wine;
+  assert t = 'Zq Turley Juvenile Zinfandel, Oakville 2021', format('T2h FAIL a region behind the appellation gave %s', t);
 
   -- a changed fact with no new title builds it again; so does clearing it
   update public.master_wine_library set vintage = 2022 where id = wine;

@@ -59,6 +59,8 @@ BEGIN
        SET display_name = t.new_title
       FROM todo t
      WHERE m.id = t.id AND t.new_title IS NOT NULL AND t.new_title <> t.old_title
+       -- not a row somebody edited while this ran
+       AND m.display_name = t.old_title
     RETURNING m.id
   )
   -- Old and new title of every wine, so any of them can be put back.

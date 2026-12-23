@@ -20,7 +20,8 @@
 -- `name` is still never rewritten and display_name is still never a match key.
 
 -- wine_display_name() gains two arguments, so this is a second function beside
--- the five-argument one, not a replacement. The old one stays, with no caller:
+-- the five-argument one, not a replacement. The old one stays: the
+-- rebuild in 20291222100100 uses it to recognise an old title, and
 -- removing it is a separate step for the founder.
 
 -- A place as a title may print it, or NULL. The quality mark is not part of the
@@ -37,12 +38,12 @@ PARALLEL SAFE
 SET search_path TO 'public', 'extensions', 'pg_temp'
 AS $function$
   SELECT CASE
-           WHEN lower(c.place) IN ('unknown', 'wine') OR length(c.place) > 60
-             OR c.place ~ '[][(){};*+?]'
+           WHEN lower(c.place) IN ('unknown', 'wine', 'vermouth', 'n/a', 'none') OR length(c.place) > 60
+             OR c.place ~ '[][(){};*+?|:]'
              -- a guess or a choice of places is a note, not a place. " or "
              -- needs its spaces ("Côte d'Or"), and only a leading "Regional"
              -- is filler ("Vinho Regional Lisboa" is a real one).
-             OR c.place ~* '\sor(\s|$)|^regional\M|\m(unknown|likely|possibly|probably|depending|various)\M'
+             OR c.place ~* '\sor(\s|$)|\s/\s|^(regional|an?)\M|\m(unknown|likely|possibly|probably|depending|various|appellation)\M'
              THEN NULL
            ELSE c.place
          END
@@ -92,7 +93,11 @@ AS $function$
       ), ' ,;') AS nm,
       nullif(btrim(p_producer), '')          AS producer,
       public.wine_title_place(p_appellation) AS appellation,
-      public.wine_title_place(p_sub_region)  AS sub_region,
+      -- A row whose appellation is raw scraper text had its sub-region filled
+      -- by the same bad read: 9 such wines from California and Bordeaux say
+      -- "Treviso" (read on 2026-12-23). Theirs is not used.
+      CASE WHEN coalesce(p_appellation, '') !~ '[][{}+*|\\]'
+           THEN public.wine_title_place(p_sub_region) END AS sub_region,
       public.wine_title_place(p_region)      AS region,
       public.wine_title_place(p_country)     AS country
   ),
@@ -162,13 +167,17 @@ BEGIN
         END IF;
     ELSIF nullif(btrim(NEW.display_name), '') IS NULL
        OR (NEW.display_name IS NOT DISTINCT FROM OLD.display_name
-           AND (NEW.vintage, NEW.producer, NEW.name, NEW.appellation,
+           AND public.wine_display_name(
+                NEW.vintage, NEW.producer, NEW.name, NEW.appellation,
                 NEW.sub_region, NEW.region, NEW.country)
                IS DISTINCT FROM
-               (OLD.vintage, OLD.producer, OLD.name, OLD.appellation,
+               public.wine_display_name(
+                OLD.vintage, OLD.producer, OLD.name, OLD.appellation,
                 OLD.sub_region, OLD.region, OLD.country)) THEN
-        -- A fact in the title changed and no title came with it (or the title
-        -- was cleared): build it again. Any other update leaves it alone.
+        -- The facts now build a different title and no title came with them (or
+        -- the title was cleared): build it again. Any other update leaves it
+        -- alone, so a region tidied behind an appellation the title already
+        -- prints does not take a reviewed title away.
         NEW.display_name := public.wine_display_name(
             NEW.vintage, NEW.producer, NEW.name, NEW.appellation,
             NEW.sub_region, NEW.region, NEW.country);
