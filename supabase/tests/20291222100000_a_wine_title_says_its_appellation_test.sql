@@ -36,6 +36,17 @@ begin
     (2017, 'Acme', 'Hill', 'Stags Leap District ([A-Z][a-zA-Z ]+) +', 'Napa Valley', 'California', 'United States', 'Acme Hill, Napa Valley 2017'),
     (2022, 'Acme', 'Hill', 'blend; incorrectly classified as ''red'' and Unknown grape in the input data', null, 'Sonoma', 'United States', 'Acme Hill, Sonoma 2022'),
     (2023, 'Acme', 'Hill', 'St. Helena (older vines), Napa Valley', null, 'California', 'United States', 'Acme Hill, St. Helena, Napa Valley 2023'),
+    -- raw scraper text and a guess or choice of places (all read on production)
+    (2021, 'Acme', 'Hill', 'USA Appellation[: ]+([A-Z][a-zA-Z ]+)', null, 'California', 'United States', 'Acme Hill, California 2021'),
+    (2021, 'Acme', 'Hill', 'Appellation ([A-Z][a-zA-Z ]+) +DO', null, 'Rioja', 'Spain', 'Acme Hill, Rioja 2021'),
+    (2023, 'Acme', 'Hill', 'Arneis di Alba or Roero', null, 'Piedmont', 'Italy', 'Acme Hill, Piedmont 2023'),
+    (2022, 'Acme', 'Hill', 'Vino da Tavola or IGT', null, 'Tuscany', 'Italy', 'Acme Hill, Tuscany 2022'),
+    (2022, 'Acme', 'Hill', 'Unknown/Regional', null, 'Aegean Coast', 'Turkey', 'Acme Hill, Aegean Coast 2022'),
+    (2015, 'Acme', 'Hill', 'Regional/PGI (Specifically the Güney/Denizli area)', null, 'Aegean', 'Turkey', 'Acme Hill, Aegean 2015'),
+    (2020, 'Acme', 'Hill', 'Likely Central Coast AVA', null, 'California', 'United States', 'Acme Hill, California 2020'),
+    -- real places those rules must not catch
+    (2019, 'Acme', 'Hill', 'Bourgogne Côte d''Or AOC', null, 'Burgundy', 'France', 'Acme Hill, Bourgogne Côte d''Or 2019'),
+    (2020, 'Acme', 'Hill', 'Vinho Regional Lisboa', null, 'Lisboa', 'Portugal', 'Acme Hill, Vinho Regional Lisboa 2020'),
     -- cutting the country off the name leaves no stray comma
     (2023, 'Acme', 'Riesling, Mosel, Germany', null, 'Mosel', 'Mosel', 'Germany', 'Acme Riesling, Mosel 2023'),
     (null, null, null, null, null, null, null, null)

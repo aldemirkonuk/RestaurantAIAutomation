@@ -27,7 +27,8 @@
 -- place ("Napa Valley AVA" -> "Napa Valley"), 'Unknown' (and a bare 'Wine') is the word
 -- for "not filled in", and text that is not a place name is not printed: live
 -- appellations include "Stags Leap District ([A-Z][a-zA-Z ]+) +" and whole
--- sentences about a blend (read on 2026-12-22).
+-- sentences about a blend (read on 2026-12-22), and "Arneis di Alba or Roero"
+-- or "Unknown/Regional" (read on 2026-12-23).
 CREATE FUNCTION public.wine_title_place(p_place text)
 RETURNS text
 LANGUAGE sql
@@ -37,7 +38,12 @@ SET search_path TO 'public', 'extensions', 'pg_temp'
 AS $function$
   SELECT CASE
            WHEN lower(c.place) IN ('unknown', 'wine') OR length(c.place) > 60
-             OR c.place ~ '[][(){};*+]' THEN NULL
+             OR c.place ~ '[][(){};*+?]'
+             -- a guess or a choice of places is a note, not a place. " or "
+             -- needs its spaces ("Côte d'Or"), and only a leading "Regional"
+             -- is filler ("Vinho Regional Lisboa" is a real one).
+             OR c.place ~* '\sor(\s|$)|^regional\M|\m(unknown|likely|possibly|probably|depending|various)\M'
+             THEN NULL
            ELSE c.place
          END
   FROM (

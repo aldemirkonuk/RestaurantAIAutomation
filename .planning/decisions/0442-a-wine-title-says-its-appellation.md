@@ -1,6 +1,6 @@
 # 0442 — A wine's title says its appellation, and a reviewed title stays
 
-- **Status:** Proposed 2026-12-22. The founder locks it.
+- **Status:** Locked 2026-12-23 (founder: "Yes, close #3365 and merge #3363 if it passes", answering a question that asked to approve this naming decision as his)
 - **Date:** 2026-12-22
 - **Decider:** Aldemir (founder) — decisions are locked by the founder, never by an agent
 - **Keywords:** wine, library, title, display_name, appellation, region, Napa, clean-up, trigger
@@ -39,12 +39,16 @@ Napa in the title; after the rebuild 162 would.
    format moves the grape out of the name, so a rebuilt title would lose it.
 3. **Stop building titles.** The write would then hold, but a new wine from a
    menu would have none.
-4. *(Doing nothing.)* The clean-up puts California on nearly every Napa wine.
+4. **Vintage first, region swapped for appellation** (PR #3365, closed
+   2026-12-23). Its order is not the format picked on 2026-12-20.
+5. *(Doing nothing.)* The clean-up puts California on nearly every Napa wine.
 
 ## Decision
 
 Option 1. The place is the appellation, else the sub-region, the region, the
-country. When the name already says the appellation, the region is used. A title
+country. When the name already says the appellation, the region is used. Text
+that is a pattern, a guess or a choice of places ("Arneis di Alba or Roero",
+"Unknown/Regional") is skipped for the next place down. A title
 is built on insert and when a fact in it changes; a title written in the same
 update, or already there when nothing it says has changed, is kept.
 
@@ -73,3 +77,5 @@ update, or already there when nothing it says has changed, is kept.
 |---|---|---|
 | 2026-12-22 | — | Created |
 | 2026-12-23 | — | Title rebuild added after the library write landed first |
+| 2026-12-23 | Founder | Locked; #3365 closed in favour of this |
+| 2026-12-23 | — | Place filter widened to guesses and choices of places (about 9 live titles); rebuild re-previewed on production, reading only: 3,556 of 3,569 change, none empty |
