@@ -59,7 +59,8 @@ session's.
 ## Consequences
 
 - `20291222100000` writes no row. `20291222100100` rebuilds titles with
-  `rebuild_wine_titles()`: 3,556 of 3,569 live wines in the 2026-12-23 run. It
+  `rebuild_wine_titles()`: 3,645 of 3,658 live wines in the last 2026-12-23
+  preview (89 more than the first, all from a voice count that night). It
   touches only a title the old rule built, changes `display_name` (and so the
   search text and `updated_at`), and logs
   old and new to `wine_repair_log` under `wine-titles-adr-0442`.
@@ -89,3 +90,4 @@ session's.
 | 2026-12-23 | pr-audit-gate | BLOCK at c9614d3, both reviewers: false places on 24 live titles. 9 ("Treviso") fixed in the rule; the other 15 store a wrong appellation (13 "Burgundy", 2 "Champagne") and need a data repair before the merge |
 | 2026-12-23 | Founder | Approved blanking those 15 appellations; written to production, logged as `wrong-appellation-blanked-2026-12-23` |
 | 2026-12-23 | pr-audit-gate | BLOCK at 2fda9d7, both reviewers: 10 blends named after one grape, and doubtful places (Quintessa, Sinegal, two "Vino da Tavola"). Fixed in the rule. A few wines still store a doubtful place and need the founder's word |
+| 2026-12-23 | Founder | Approved blanking the wrong place on six more wines (appellation on Coffele Soave and Yquem Y; sub-region on two Cocchi, Decoy Merlot and Unshackled); written to production, logged as `wrong-place-blanked-2026-12-23`. Re-previewed: 3,645 of 3,658 change, none empty |
