@@ -209,5 +209,5 @@ $function$;
 
 COMMENT ON COLUMN public.master_wine_library.display_name IS
   'The wine''s title (ADR 0442). Built by wine_display_name() on insert and '
-  'when a fact in it changes; a title set on purpose is kept until then. NEVER '
+  'when its facts would build another; a title set on purpose is kept until then. NEVER '
   'a match key -- name/normalized_name still are.';
