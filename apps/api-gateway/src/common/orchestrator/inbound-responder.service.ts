@@ -23,7 +23,8 @@ import { SETTINGS_ROW_FLAG_NAME } from "../../settings/feature-flag-registry";
 // AI-SPEC §6 UCC contract-formation guardrail. Single source of truth for both
 // runtimes (OD-44) — the Python orchestrator's copy is generated from it by
 // scripts/sync_commitment_patterns.py. Edit commitment-patterns.ts, never a copy.
-import { COMMITMENT_PATTERNS } from "./commitment-patterns";
+// auto-send-guard.ts runs that list plus the promise and payment checks (ADR 0438).
+import { autoSendHolds } from "./auto-send-guard";
 import {
   houseMembersInRoles,
   type HouseRoleName,
@@ -946,6 +947,7 @@ Return ONLY a JSON object (no markdown, no prose) with exactly these keys:
     needs_approval: boolean;
     reasons: string[];
     commitment_language: boolean;
+    payment_details: boolean;
     price_above_target: boolean;
     qty_or_budget_change: boolean;
     max_rounds: boolean;
@@ -956,10 +958,8 @@ Return ONLY a JSON object (no markdown, no prose) with exactly these keys:
   } {
     const reasons: string[] = [];
 
-    const commitment = COMMITMENT_PATTERNS.some((p) =>
-      p.test(analysis.reply_body),
-    );
-    if (commitment) reasons.push("commitment_language");
+    const holds = autoSendHolds(analysis.reply_body);
+    reasons.push(...holds);
 
     const offeredPrices = analysis.vendor_offers
       .map((v) => this.toNum(v.price_per_bottle))
@@ -1014,7 +1014,8 @@ Return ONLY a JSON object (no markdown, no prose) with exactly these keys:
     return {
       needs_approval: reasons.length > 0,
       reasons,
-      commitment_language: commitment,
+      commitment_language: holds.includes("commitment_language"),
+      payment_details: holds.includes("payment_details"),
       price_above_target: priceAboveTarget,
       qty_or_budget_change: qtyOrBudgetChange,
       max_rounds: maxRounds,
@@ -1494,6 +1495,8 @@ Return ONLY a JSON object (no markdown, no prose) with exactly these keys:
     switch (reason) {
       case "commitment_language":
         return "contains commitment language";
+      case "payment_details":
+        return "contains payment or login details";
       case "price_above_target":
         return "price above target";
       case "qty_or_budget_change":
