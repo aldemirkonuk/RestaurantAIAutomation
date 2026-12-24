@@ -496,6 +496,10 @@ PACKAGES: dict[str, tuple[str, str]] = {
     "py:httpx": (LOCAL, "generic HTTP client"),
     "py:aiohttp": (LOCAL, "generic HTTP client"),
     "py:requests": (LOCAL, "generic HTTP client"),
+    "py:check_wine_library_quality": (
+        LOCAL,
+        "this repo's scripts/check_wine_library_quality.py; standard library only, no network",
+    ),
     "py:playwright": (
         LOCAL,
         "a headless browser; it opens the URL literals the host scan classifies",

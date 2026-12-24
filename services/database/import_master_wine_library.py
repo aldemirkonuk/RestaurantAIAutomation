@@ -21,6 +21,10 @@ Only inserts these columns (others NULL):
   - source
   - data_enrichment
 
+Every row passes scripts/check_wine_library_quality.py first. A row that breaks
+a rule is not imported; it is listed with its reason in
+library/wineops_basic_v1.refused.jsonl. Exit code 2 means rows were refused.
+
 Usage:
   python3 services/database/import_master_wine_library.py
 """
@@ -29,6 +33,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Tuple
 
@@ -44,6 +49,10 @@ except ImportError as exc:
 
 ROOT = Path(__file__).resolve().parents[2]
 JSONL_PATH = ROOT / "library" / "wineops_basic_v1.jsonl"
+REFUSED_PATH = ROOT / "library" / "wineops_basic_v1.refused.jsonl"
+
+sys.path.insert(0, str(ROOT / "scripts"))
+from check_wine_library_quality import TemplateBatch, gate  # noqa: E402
 
 
 def _get_db_url() -> str:
@@ -123,17 +132,37 @@ def _map_row(raw: Dict[str, Any]) -> Tuple[Any, ...]:
     )
 
 
-def main() -> None:
+def _gate_row(raw: Dict[str, Any]) -> Dict[str, Any]:
+    c = raw.get("classification") or {}
+    return {
+        "name": raw.get("name"), "producer": raw.get("producer"),
+        "type": c.get("primary_type"), "grape": c.get("grape_variety"),
+        "country": c.get("country"), "region": c.get("region"),
+        "appellation": c.get("appellation"),
+    }
+
+
+def main() -> int:
     if not JSONL_PATH.exists():
         raise SystemExit(f"JSONL not found: {JSONL_PATH}")
 
-    rows: List[Tuple[Any, ...]] = []
-    for raw in _iter_rows(JSONL_PATH):
-        rows.append(_map_row(raw))
-
-    if not rows:
+    raws = list(_iter_rows(JSONL_PATH))
+    if not raws:
         print("No rows found in JSONL.")
-        return
+        return 0
+
+    # Before _map_row, which cuts long values and could hide a commentary.
+    try:
+        refused = gate([_gate_row(r) for r in raws],
+                       [r.get("wine_structure") or {} for r in raws], REFUSED_PATH)
+    except TemplateBatch as exc:
+        raise SystemExit(f"REFUSED: {exc}")
+    rows: List[Tuple[Any, ...]] = [
+        _map_row(r) for i, r in enumerate(raws) if i not in refused
+    ]
+    if not rows:
+        print("Every row was refused; nothing imported.")
+        return 2
 
     db_url = _get_db_url()
     conn = psycopg2.connect(db_url)
@@ -181,9 +210,10 @@ def main() -> None:
             execute_values(cur, sql, rows, page_size=200)
         conn.commit()
         print(f"Imported {len(rows)} rows into master_wine_library.")
+        return 2 if refused else 0
     finally:
         conn.close()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
