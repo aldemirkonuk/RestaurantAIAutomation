@@ -80,7 +80,9 @@ session's.
   name matching skips them; 87 others stopped being marked. Also, the menu
   reader still files Napa Valley as a region (`scan-parser.service.ts`).
 - **Not covered:** a wine the review searched for and did not find keeps its stored
-  place, and so does one whose place no source stated but none contradicted. 71 wines
+  place, and so does one whose place no source stated. The places research was seen
+  to contradict or dispute were listed by wine id and read one by one; about 100
+  wines have no research record, so theirs were not checked. 71 wines
   keep an uncorrected producer, name, grape or region because the correction would
   make them the same wine as another row.
 - Revisit if a title is found that disagrees with its own facts: that is the cost
@@ -99,4 +101,4 @@ session's.
 | 2026-12-23 | pr-audit-gate | BLOCK at 2fda9d7, both reviewers: 10 blends named after one grape, and doubtful places (Quintessa, Sinegal, two "Vino da Tavola"). Fixed in the rule. A few wines still store a doubtful place and need the founder's word |
 | 2026-12-23 | Founder | Approved blanking the wrong place on six more wines (appellation on Coffele Soave and Yquem Y; sub-region on two Cocchi, Decoy Merlot and Unshackled); written to production, logged as `wrong-place-blanked-2026-12-23`. Re-previewed: 3,645 of 3,658 change, none empty |
 | 2026-12-23 | pr-audit-gate | BLOCK at f8a5023 (correctness approved, security blocked): the rebuild printed places the library's own research contradicts. Cause: the review's change sheet was compared with a copy that already held the first typo fixes, so those corrections were never listed or written |
-| 2026-12-23 | Founder | Approved all 1,779 missing corrections on 1,312 wines ("Write all corrections"); written to production, logged as `wine-library-missing-corrections-2026-12-23`. 58 of them blank a place research did not support. Re-previewed: 3,649 of 3,661 change, none empty |
+| 2026-12-23 | Founder | Approved all 1,779 missing corrections on 1,312 wines ("Write all corrections"); written to production, logged as `wine-library-missing-corrections-2026-12-23`. 58 appellation, 71 sub-region and 2 region cells were blanked because research did not support them. Re-previewed: 3,649 of 3,661 change, none empty |
