@@ -67,10 +67,18 @@
     "overrides": {
       "typescript": "5.3.3",
       "@types/react": "18.2.47",
-      "@types/react-dom": "18.2.18"
+      "@types/react-dom": "18.2.18",
+      "body-parser": "1.20.9",
+      "socket.io-parser": "4.2.7",
+      "socket.io-adapter": "2.5.9",
+      "engine.io": "6.6.13",
+      "ws@~8.18.3": "8.23.1",
+      "node-forge": "1.4.4"
     },
-    "neverBuiltDependencies": [
-      "dtrace-provider"
+    "onlyBuiltDependencies": [
+      "@swc/core",
+      "bcrypt",
+      "esbuild"
     ]
   }
 }

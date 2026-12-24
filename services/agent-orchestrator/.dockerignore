@@ -1,0 +1,35 @@
+# SC-07: the Dockerfile does `COPY . .`, so anything not listed here is baked
+# into the production image. Secrets and test material must never be.
+.git
+.gitignore
+
+# Credentials and local config. .env.example is a placeholder file, kept.
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*service-account*.json
+*serviceaccount*.json
+*-credentials.json
+gcp-*.json
+id_rsa
+id_ed25519
+
+# Tests and their output
+tests
+test-results
+test_*.py
+pytest.ini
+.pytest_cache
+.coverage
+htmlcov
+
+# Python and tooling caches, local virtualenvs
+__pycache__
+*.pyc
+.venv
+venv
+.mypy_cache
+.ruff_cache

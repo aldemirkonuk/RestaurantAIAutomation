@@ -395,7 +395,7 @@ def _self_test(verbose: bool = False) -> int:
     if problems(base):
         print("SELF-TEST CANNOT RUN: the real deploy.yml does not hold:", problems(base))
         return 2
-    WF_ENV = 'env:\n  NODE_VERSION: "20.x"\n'
+    WF_ENV = 'env:\n  NODE_VERSION: "22.x"\n'
     GATE_PERMS = "    permissions: {}\n"
     GATE_STEPS = "    permissions: {}\n    steps:\n"
     KEY_STEP_ENV = "        env:\n" + KEY_LINE + "\n"
@@ -532,7 +532,7 @@ def _self_test(verbose: bool = False) -> int:
         "K28 ci-gate secret split by an escaped line break": (GATE_STEPS, GATE_STEPS + "      - run: echo ok\n        env:\n          T: \"${{ sec\\\n            rets.GITHUB_TOKEN }}\"\n"),
         "K29 the key split by an escaped line break in another step": ("          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n", "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n          K: \"${{ secrets.ADMIN_\\\n            API_KEY }}\"\n"),
         "K30 ci-gate uses key split by an escaped line break": (GATE_STEPS, GATE_STEPS + "      - \"us\\\n         es\": actions/cache@v4\n"),
-        "K31 ci-gate step copied by an alias": [("      - uses: actions/checkout@v7\n", "      - &co\n        uses: actions/checkout@v7\n"), (GATE_STEPS, GATE_STEPS + "      - *co\n")],
+        "K31 ci-gate step copied by an alias": [("      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n", "      - &co\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"), (GATE_STEPS, GATE_STEPS + "      - *co\n")],
         # round-2 planner of #546: other escapes, and anchors on their own line:
         "K32 the key behind an escaped space": ("          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n", "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n          K: \"${{ secrets\\ .ADMIN_API_KEY }}\"\n"),
         "K33 uses anchored in the workflow env, aliased as a ci-gate key": [(WF_ENV, WF_ENV + "  X:\n    &u uses\n"), (GATE_STEPS, GATE_STEPS + "      - name: n\n        *u : actions/cache@v4\n")],

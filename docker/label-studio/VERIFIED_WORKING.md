@@ -12,7 +12,7 @@
 
 **Login Credentials:**
 - Username: `admin@wineops.ai`
-- Password: `wineops2026`
+- Password: the `LABEL_STUDIO_PASSWORD` you set (none is committed)
 
 ---
 
@@ -68,7 +68,7 @@ docker-compose down
 - POSTGRE_HOST=postgres
 - POSTGRE_PORT=5432
 - POSTGRE_USER=labelstudio
-- POSTGRE_PASSWORD=labelstudio_pass
+- POSTGRE_PASSWORD=${LS_POSTGRES_PASSWORD}
 - POSTGRE_NAME=labelstudio
 ```
 

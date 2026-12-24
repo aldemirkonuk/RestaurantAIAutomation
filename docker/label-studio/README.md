@@ -17,7 +17,10 @@ docker-compose up -d
 
 - URL: http://localhost:8080
 - Username: `admin@wineops.ai`
-- Password: `wineops2026`
+- Password: the `LABEL_STUDIO_PASSWORD` you set (no password is committed)
+
+First run: `cp .env.example .env` in this folder and fill in both values.
+The port is bound to `127.0.0.1` only.
 
 ### Stop
 
@@ -161,7 +164,7 @@ environment:
   - POSTGRE_HOST=postgres  # Not POSTGRESQL_HOST
   - POSTGRE_PORT=5432
   - POSTGRE_USER=labelstudio
-  - POSTGRE_PASSWORD=labelstudio_pass
+  - POSTGRE_PASSWORD=${LS_POSTGRES_PASSWORD}
   - POSTGRE_NAME=labelstudio
 ```
 

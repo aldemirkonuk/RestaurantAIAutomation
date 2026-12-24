@@ -27,11 +27,34 @@ updates:
       - "dependencies"
       - "python"
 
-  # GitHub Actions
+  # GitHub Actions. Every action is pinned to a full commit sha (SC-08), so a
+  # new release only arrives as a Dependabot PR; weekly keeps security fixes in
+  # actions from waiting a month.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "monthly"
+      interval: "weekly"
+      day: "monday"
     labels:
       - "dependencies"
       - "github-actions"
+
+  # Container base images, which are pinned by digest (SC-07): without this
+  # ecosystem a digest never moves and the image goes stale unnoticed.
+  - package-ecosystem: "docker"
+    directory: "/apps/api-gateway"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+      - "docker"
+
+  - package-ecosystem: "docker"
+    directory: "/services/agent-orchestrator"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+      - "docker"
