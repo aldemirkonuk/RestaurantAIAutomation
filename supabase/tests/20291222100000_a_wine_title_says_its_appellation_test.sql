@@ -51,6 +51,7 @@ begin
     (2021, 'Acme', 'Hill', 'Vino da Tavola', 'Chianti Classico', 'Tuscany', 'Italy', 'Acme Hill, Tuscany 2021'),
     (2023, 'Acme', 'Hill', 'AVA Napa County / Sonoma County (The blend is from both counties)', 'Napa Valley', 'California', 'United States', 'Acme Hill, California 2023'),
     (2021, 'Acme', 'Hill', 'Napa Valley AVA (The blend uses fruit from multiple counties, ~60% Sonoma)', 'Napa Valley', 'California', 'United States', 'Acme Hill, California 2021'),
+    (2022, 'Acme', 'Hill', 'AVA Napa Valley (Although sourcing includes Sonoma, the primary appellation often listed is Napa Valley)', 'Napa Valley', 'California', 'United States', 'Acme Hill, California 2022'),
     (2024, 'Acme', 'Hill', 'Napa Valley AVA (or California AVA, depending on the blend)', 'Napa Valley', 'California', 'United States', 'Acme Hill, California 2024'),
     -- a note that does not take the place back leaves it alone, and a sub-region
     -- stands in for an appellation nobody filled in

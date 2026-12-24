@@ -11,8 +11,8 @@
 -- level per country (US: the state), so its first write would have turned
 -- "2021 Post & Beam Cabernet Sauvignon Napa Valley" into "... California", and
 -- would have thrown away the reviewed title the same write was setting.
--- Measured on production 2026-12-22, reading only: 137 of 137 wines whose
--- region names Napa say Napa in the title; 24 would after the region change.
+-- Measured on production 2026-12-22, reading only: 140 of 140 wines whose
+-- region names Napa say Napa in the title; 27 would after the region change.
 --
 -- This migration writes NO row; 20291222100100 rebuilds the titles that are
 -- already there when it is merged. (The library clean-up itself was written on
@@ -46,8 +46,9 @@ AS $function$
              -- is filler ("Vinho Regional Lisboa" is a real one).
              OR c.place ~* '\sor(\s|$)|\s/\s|^(regional|an?)\M|\m(unknown|likely|possibly|probably|depending|various|appellation)\M'
              -- nor is a place whose own bracketed note takes it back: "Napa
-             -- Valley AVA (... ~60% Sonoma, ~40% Napa)"
-             OR p_place ~* '\([^()]*\m(or|blend|both|multiple|depending|likely)\M'
+             -- Valley AVA (... ~60% Sonoma, ~40% Napa)",
+             -- "AVA Napa Valley (Although sourcing includes Sonoma, ...)"
+             OR p_place ~* '\([^()]*\m(or|blend|both|multiple|depending|likely|although)\M'
              THEN NULL
            ELSE c.place
          END

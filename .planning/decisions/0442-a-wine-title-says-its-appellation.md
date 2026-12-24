@@ -28,7 +28,8 @@ the other 7 had no usable finer place in their row.
 Measured again after the write, reading only: 2,955 wines were written and all of
 them carry a title built from the region. 794 of those titles named their
 appellation before and no longer do. Of 164 wines with a Napa appellation, 29 say
-Napa in the title; after the rebuild 162 would.
+Napa in the title; after the rebuild 162 would (all 167 after the missing
+corrections below).
 
 ## Options considered
 
@@ -49,23 +50,25 @@ Option 1. The place is the appellation, else the sub-region, the region, the
 country. When the name already says the appellation, the region is used. Text
 that is a pattern, a guess or a choice of places ("Arneis di Alba or Roero",
 "Unknown/Regional") is skipped for the next place down. So is a place whose own note takes it
-back ("Napa Valley AVA (... ~60% Sonoma)"). The sub-region stands in only for an
+back ("Napa Valley AVA (... ~60% Sonoma)", "(Although sourcing includes Sonoma ...)"). The sub-region stands in only for an
 appellation nobody filled in; beside a note, scraper text or table wine it is not
 used, because nine such California and Bordeaux wines said "Treviso". A title is built on insert and when its facts would build a different
-one; a title written in the same update, or already there when they would not,
-is kept. The founder chose the format; these place and keep rules are the
+one; a title supplied on insert, written in the same update, or already there
+when they would not, is kept. The founder chose the format; these place and keep rules are the
 session's.
 
 ## Consequences
 
 - `20291222100000` writes no row. `20291222100100` rebuilds titles with
-  `rebuild_wine_titles()`: 3,645 of 3,658 live wines in the last 2026-12-23
-  preview (89 more than the first, all from a voice count that night). It
+  `rebuild_wine_titles()`: 3,649 of 3,661 live wines in the last 2026-12-23
+  preview (92 more than the first, added that night by other work). It
   touches only a title the old rule built, changes `display_name` (and so the
   search text and `updated_at`), and logs
   old and new to `wine_repair_log` under `wine-titles-adr-0442`.
 - It covers the wines the review left alone too, so the library reads one way.
-- 167 titles get back a grape the label said and the review moved out of the name.
+- 245 titles get back a grape the label said and the review moved out of the name
+  (167 before the missing corrections below filled in more grapes). Where the name
+  has the grape in another language the title says both ("Pinot Nero Pinot Noir", 4).
   Ten more labels named two or three grapes; those titles name none. The next
   change to a title's facts builds it without the grape: it is not stored.
 - The old five-argument `wine_display_name()` stays in the database with no
@@ -76,6 +79,10 @@ session's.
   their producer, so `set_wine_identity_status` marks them `under_identified` and
   name matching skips them; 87 others stopped being marked. Also, the menu
   reader still files Napa Valley as a region (`scan-parser.service.ts`).
+- **Not covered:** a wine the review searched for and did not find keeps its stored
+  place, and so does one whose place no source stated but none contradicted. 71 wines
+  keep an uncorrected producer, name, grape or region because the correction would
+  make them the same wine as another row.
 - Revisit if a title is found that disagrees with its own facts: that is the cost
   of keeping a title set on purpose.
 
@@ -91,3 +98,5 @@ session's.
 | 2026-12-23 | Founder | Approved blanking those 15 appellations; written to production, logged as `wrong-appellation-blanked-2026-12-23` |
 | 2026-12-23 | pr-audit-gate | BLOCK at 2fda9d7, both reviewers: 10 blends named after one grape, and doubtful places (Quintessa, Sinegal, two "Vino da Tavola"). Fixed in the rule. A few wines still store a doubtful place and need the founder's word |
 | 2026-12-23 | Founder | Approved blanking the wrong place on six more wines (appellation on Coffele Soave and Yquem Y; sub-region on two Cocchi, Decoy Merlot and Unshackled); written to production, logged as `wrong-place-blanked-2026-12-23`. Re-previewed: 3,645 of 3,658 change, none empty |
+| 2026-12-23 | pr-audit-gate | BLOCK at f8a5023 (correctness approved, security blocked): the rebuild printed places the library's own research contradicts. Cause: the review's change sheet was compared with a copy that already held the first typo fixes, so those corrections were never listed or written |
+| 2026-12-23 | Founder | Approved all 1,779 missing corrections on 1,312 wines ("Write all corrections"); written to production, logged as `wine-library-missing-corrections-2026-12-23`. 58 of them blank a place research did not support. Re-previewed: 3,649 of 3,661 change, none empty |
