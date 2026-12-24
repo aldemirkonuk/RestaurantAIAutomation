@@ -20,11 +20,12 @@ values
   -- a title set on purpose
   ('04420000-0000-4000-8000-000000000014', 'T0442-14', 'Zq Hill', 'Zq Acme', 2020, 'red', 'United States', 'California', 'Napa Valley AVA', 'Merlot', 'The house''s own words');
 -- not wine, or deleted: not this function's to change
+-- (a trigger works out beverage_kind from primary_type and the menu's section)
 insert into public.master_wine_library
-  (id, wine_id, name, producer, vintage, primary_type, country, region, appellation, display_name, beverage_kind, deleted_at)
+  (id, wine_id, name, producer, vintage, primary_type, country, region, appellation, display_name, data_enrichment, deleted_at)
 values
-  ('04420000-0000-4000-8000-000000000021', 'T0442-21', 'Zq Lager', 'Zq Brewer', 2020, 'red', 'United States', 'California', 'Napa Valley AVA', '2020 Zq Brewer Zq Lager California', 'beer', null),
-  ('04420000-0000-4000-8000-000000000022', 'T0442-22', 'Zq Gone', 'Zq Acme', 2020, 'red', 'United States', 'California', 'Napa Valley AVA', '2020 Zq Acme Zq Gone California', 'wine', now());
+  ('04420000-0000-4000-8000-000000000021', 'T0442-21', 'Zq Lager', 'Zq Brewer', 2020, 'unknown', 'United States', 'California', 'Napa Valley AVA', '2020 Zq Brewer Zq Lager California', '{"menu_category": "Beer"}', null),
+  ('04420000-0000-4000-8000-000000000022', 'T0442-22', 'Zq Gone', 'Zq Acme', 2020, 'red', 'United States', 'California', 'Napa Valley AVA', '2020 Zq Acme Zq Gone California', null, now());
 insert into public.wine_repair_log (wine_id, field_changes, repaired_by) values
   ('04420000-0000-4000-8000-000000000015', '{"name": {"old": "Obaideh/Merwah", "new": "Zq Musar"}}', 'wine-library-review-2026-12-22'),
   ('04420000-0000-4000-8000-000000000012', '{"name": {"old": "Zq Juvenile Zinfandel", "new": "Zq Juvenile"}}', 'wine-library-review-2026-12-22'),
@@ -37,6 +38,9 @@ declare
   facts text;
   again integer;
 begin
+  assert (select beverage_kind from public.master_wine_library where wine_id = 'T0442-21') = 'beer',
+    'T0 FAIL the lager is not a beer, so T2 proves nothing about it';
+
   select string_agg(concat_ws('|', wine_id, name, producer, vintage, region, appellation, grape_variety), ';' order by wine_id)
     into facts from public.master_wine_library where wine_id like 'T0442-1_';
 
