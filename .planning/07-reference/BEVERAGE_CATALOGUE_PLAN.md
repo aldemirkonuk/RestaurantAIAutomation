@@ -62,8 +62,8 @@ and matching is currently at recall 1.000 / precision 1.000 — and add a
 **derived `display_name`** carrying the full descriptive string.
 
 ```
-display_name = <vintage> <producer> <cuvée> <region>
-             = "2016 Gravner Ribolla Friuli-Venezia Giulia"
+display_name = <producer> <cuvée>, <appellation> <vintage>   (ADR 0442; was <vintage> <producer> <cuvée> <region>)
+             = "Gravner Ribolla, Friuli-Venezia Giulia 2016"
 ```
 
 **Why not rewrite `name` itself.** `name` feeds `normalized_name`, which is a
