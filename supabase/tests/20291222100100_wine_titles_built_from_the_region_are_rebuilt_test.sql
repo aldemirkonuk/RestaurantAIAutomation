@@ -15,9 +15,18 @@ values
   ('04420000-0000-4000-8000-000000000012', 'T0442-12', 'Zq Juvenile', 'Zq Turley', 2021, 'red', 'United States', 'California', null, 'Zinfandel', '2021 Zq Turley Zq Juvenile California'),
   -- the label never said the grape, so neither does the title
   ('04420000-0000-4000-8000-000000000013', 'T0442-13', 'Zq Les Clos', 'Zq Dauvissat', 2020, 'white', 'France', 'Burgundy', 'Chablis Grand Cru AOC', 'Chardonnay', '2020 Zq Dauvissat Zq Les Clos Burgundy'),
+  -- the label named two grapes, so naming one of them would be false
+  ('04420000-0000-4000-8000-000000000015', 'T0442-15', 'Zq Musar', 'Zq Musar', 2010, 'white', 'Lebanon', 'Bekaa Valley', null, 'Obaideh, Merwah', '2010 Zq Musar Bekaa Valley'),
   -- a title set on purpose
   ('04420000-0000-4000-8000-000000000014', 'T0442-14', 'Zq Hill', 'Zq Acme', 2020, 'red', 'United States', 'California', 'Napa Valley AVA', 'Merlot', 'The house''s own words');
+-- not wine, or deleted: not this function's to change
+insert into public.master_wine_library
+  (id, wine_id, name, producer, vintage, primary_type, country, region, appellation, display_name, beverage_kind, deleted_at)
+values
+  ('04420000-0000-4000-8000-000000000021', 'T0442-21', 'Zq Lager', 'Zq Brewer', 2020, 'red', 'United States', 'California', 'Napa Valley AVA', '2020 Zq Brewer Zq Lager California', 'beer', null),
+  ('04420000-0000-4000-8000-000000000022', 'T0442-22', 'Zq Gone', 'Zq Acme', 2020, 'red', 'United States', 'California', 'Napa Valley AVA', '2020 Zq Acme Zq Gone California', 'wine', now());
 insert into public.wine_repair_log (wine_id, field_changes, repaired_by) values
+  ('04420000-0000-4000-8000-000000000015', '{"name": {"old": "Obaideh/Merwah", "new": "Zq Musar"}}', 'wine-library-review-2026-12-22'),
   ('04420000-0000-4000-8000-000000000012', '{"name": {"old": "Zq Juvenile Zinfandel", "new": "Zq Juvenile"}}', 'wine-library-review-2026-12-22'),
   ('04420000-0000-4000-8000-000000000013', '{"name": {"old": "2020 Zq Les Clos", "new": "Zq Les Clos"}}', 'wine-library-review-2026-12-22');
 
@@ -37,6 +46,9 @@ begin
     ('T0442-11', 'Zq Rochioli Zq Estate, Russian River Valley 2020'),
     ('T0442-12', 'Zq Turley Zq Juvenile Zinfandel, California 2021'),
     ('T0442-13', 'Zq Dauvissat Zq Les Clos, Chablis Grand Cru 2020'),
+    ('T0442-15', 'Zq Musar, Bekaa Valley 2010'),
+    ('T0442-21', '2020 Zq Brewer Zq Lager California'),
+    ('T0442-22', '2020 Zq Acme Zq Gone California'),
     ('T0442-14', 'The house''s own words')) as v(wine, want)
   loop
     select display_name into got from public.master_wine_library where wine_id = r.wine;

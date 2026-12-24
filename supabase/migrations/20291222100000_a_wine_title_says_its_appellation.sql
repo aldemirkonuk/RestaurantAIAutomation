@@ -15,7 +15,8 @@
 -- region names Napa say Napa in the title; 24 would after the region change.
 --
 -- This migration writes NO row; 20291222100100 rebuilds the titles that are
--- already there. That write happened on 2026-12-23, before this was merged.
+-- already there when it is merged. (The library clean-up itself was written on
+-- 2026-12-23, before this was merged.)
 --
 -- `name` is still never rewritten and display_name is still never a match key.
 
@@ -38,12 +39,15 @@ PARALLEL SAFE
 SET search_path TO 'public', 'extensions', 'pg_temp'
 AS $function$
   SELECT CASE
-           WHEN lower(c.place) IN ('unknown', 'wine', 'vermouth', 'n/a', 'none') OR length(c.place) > 60
+           WHEN lower(c.place) IN ('unknown', 'wine', 'vermouth', 'n/a', 'none', 'not specified', 'table wine', 'vino da tavola') OR length(c.place) > 60
              OR c.place ~ '[][(){};*+?|:]'
              -- a guess or a choice of places is a note, not a place. " or "
              -- needs its spaces ("Côte d'Or"), and only a leading "Regional"
              -- is filler ("Vinho Regional Lisboa" is a real one).
              OR c.place ~* '\sor(\s|$)|\s/\s|^(regional|an?)\M|\m(unknown|likely|possibly|probably|depending|various|appellation)\M'
+             -- nor is a place whose own bracketed note takes it back: "Napa
+             -- Valley AVA (... ~60% Sonoma, ~40% Napa)"
+             OR p_place ~* '\([^()]*\m(or|blend|both|multiple|depending|likely)\M'
              THEN NULL
            ELSE c.place
          END
@@ -93,10 +97,13 @@ AS $function$
       ), ' ,;') AS nm,
       nullif(btrim(p_producer), '')          AS producer,
       public.wine_title_place(p_appellation) AS appellation,
-      -- A row whose appellation is raw scraper text had its sub-region filled
-      -- by the same bad read: 9 such wines from California and Bordeaux say
-      -- "Treviso" (read on 2026-12-23). Theirs is not used.
-      CASE WHEN coalesce(p_appellation, '') !~ '[][{}+*|\\]'
+      -- The sub-region stands in for an appellation that is not filled in. When
+      -- one is there but is a note, scraper text or table wine, the sub-region
+      -- cannot be trusted either: 9 such wines from California and Bordeaux say
+      -- "Treviso", and a Napa and Sonoma blend says "Napa Valley" (read on
+      -- 2026-12-23). The region is used.
+      CASE WHEN public.wine_title_place(p_appellation) IS NOT NULL
+             OR lower(btrim(coalesce(p_appellation, ''))) IN ('', 'unknown', 'wine', 'n/a', 'none', 'not specified')
            THEN public.wine_title_place(p_sub_region) END AS sub_region,
       public.wine_title_place(p_region)      AS region,
       public.wine_title_place(p_country)     AS country

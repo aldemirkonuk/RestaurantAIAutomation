@@ -48,9 +48,10 @@ Napa in the title; after the rebuild 162 would.
 Option 1. The place is the appellation, else the sub-region, the region, the
 country. When the name already says the appellation, the region is used. Text
 that is a pattern, a guess or a choice of places ("Arneis di Alba or Roero",
-"Unknown/Regional") is skipped for the next place down. A sub-region beside raw
-scraper text is not used either: nine such California and Bordeaux wines said
-"Treviso". A title is built on insert and when its facts would build a different
+"Unknown/Regional") is skipped for the next place down. So is a place whose own note takes it
+back ("Napa Valley AVA (... ~60% Sonoma)"). The sub-region stands in only for an
+appellation nobody filled in; beside a note, scraper text or table wine it is not
+used, because nine such California and Bordeaux wines said "Treviso". A title is built on insert and when its facts would build a different
 one; a title written in the same update, or already there when they would not,
 is kept. The founder chose the format; these place and keep rules are the
 session's.
@@ -59,10 +60,13 @@ session's.
 
 - `20291222100000` writes no row. `20291222100100` rebuilds titles with
   `rebuild_wine_titles()`: 3,556 of 3,569 live wines in the 2026-12-23 run. It
-  touches only a title the old rule built, changes `display_name` alone, and logs
+  touches only a title the old rule built, changes `display_name` (and so the
+  search text and `updated_at`), and logs
   old and new to `wine_repair_log` under `wine-titles-adr-0442`.
 - It covers the wines the review left alone too, so the library reads one way.
-- 177 titles get back a grape the label said and the review moved out of the name.
+- 167 titles get back a grape the label said and the review moved out of the name.
+  Ten more labels named two or three grapes; those titles name none. The next
+  change to a title's facts builds it without the grape: it is not stored.
 - The old five-argument `wine_display_name()` stays in the database with no
   app caller; `rebuild_wine_titles()` uses it to recognise an old title. Removing it is a separate step on the founder's word.
 - Search indexes appellation and sub-region too, so "Napa" still finds an
@@ -83,3 +87,5 @@ session's.
 | 2026-12-23 | Founder | Locked; #3365 closed in favour of this |
 | 2026-12-23 | — | Place filter widened to guesses and choices of places (about 9 live titles); rebuild re-previewed on production, reading only: 3,556 of 3,569 change, none empty |
 | 2026-12-23 | pr-audit-gate | BLOCK at c9614d3, both reviewers: false places on 24 live titles. 9 ("Treviso") fixed in the rule; the other 15 store a wrong appellation (13 "Burgundy", 2 "Champagne") and need a data repair before the merge |
+| 2026-12-23 | Founder | Approved blanking those 15 appellations; written to production, logged as `wrong-appellation-blanked-2026-12-23` |
+| 2026-12-23 | pr-audit-gate | BLOCK at 2fda9d7, both reviewers: 10 blends named after one grape, and doubtful places (Quintessa, Sinegal, two "Vino da Tavola"). Fixed in the rule. A few wines still store a doubtful place and need the founder's word |

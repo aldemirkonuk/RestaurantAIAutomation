@@ -46,8 +46,16 @@ begin
     (2020, 'Acme', 'Hill', 'Likely Central Coast AVA', null, 'California', 'United States', 'Acme Hill, California 2020'),
     -- the sub-region beside raw scraper text came from the same bad read
     (2010, 'Château Montrose', 'Château Montrose', 'Colli Orientali del Friuli ([A-Z][a-zA-Z ]+) +DOC', 'Treviso', 'Bordeaux', 'France', 'Château Montrose, Bordeaux 2010'),
-    -- but a sub-region beside a note is a real reading
-    (2022, 'Acme', 'Hill', 'Vino da Tavola or IGT', 'Val d''Orcia', 'Tuscany', 'Italy', 'Acme Hill, Val d''Orcia 2022'),
+    -- nor is one beside a note or table wine used
+    (2022, 'Acme', 'Hill', 'Vino da Tavola or IGT', 'Val d''Orcia', 'Tuscany', 'Italy', 'Acme Hill, Tuscany 2022'),
+    (2021, 'Acme', 'Hill', 'Vino da Tavola', 'Chianti Classico', 'Tuscany', 'Italy', 'Acme Hill, Tuscany 2021'),
+    (2023, 'Acme', 'Hill', 'AVA Napa County / Sonoma County (The blend is from both counties)', 'Napa Valley', 'California', 'United States', 'Acme Hill, California 2023'),
+    (2021, 'Acme', 'Hill', 'Napa Valley AVA (The blend uses fruit from multiple counties, ~60% Sonoma)', 'Napa Valley', 'California', 'United States', 'Acme Hill, California 2021'),
+    (2024, 'Acme', 'Hill', 'Napa Valley AVA (or California AVA, depending on the blend)', 'Napa Valley', 'California', 'United States', 'Acme Hill, California 2024'),
+    -- a note that does not take the place back leaves it alone, and a sub-region
+    -- stands in for an appellation nobody filled in
+    (2021, 'Acme', 'Hill', 'Anderson Valley AVA (A cool, fog-influenced valley)', null, 'California', 'United States', 'Acme Hill, Anderson Valley 2021'),
+    (2020, 'Acme', 'Hill', 'Unknown', 'Oakville', 'California', 'United States', 'Acme Hill, Oakville 2020'),
     (2019, 'Acme', 'Hill', 'an emerging quality subzone', null, 'Tikveš', 'North Macedonia', 'Acme Hill, Tikveš 2019'),
     (2023, 'Acme', 'Hill', 'Napa County / Sonoma County', null, 'California', 'United States', 'Acme Hill, California 2023'),
     (null, 'Acme', 'Hill', 'N/A', null, 'California', 'United States', 'Acme Hill, California'),

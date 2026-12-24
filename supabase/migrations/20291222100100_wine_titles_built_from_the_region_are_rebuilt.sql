@@ -7,7 +7,7 @@
 -- 794 of those titles named their appellation before the write and no longer do.
 --
 -- 20291222100000 on its own repairs none of them, because it builds a title only
--- when a fact in it changes. This rebuilds the rest, once.
+-- when its facts would build a different one. This rebuilds the rest, once.
 
 CREATE FUNCTION public.rebuild_wine_titles(p_tag text)
 RETURNS integer
@@ -22,19 +22,20 @@ BEGIN
            m.region, m.country, m.display_name AS old_title,
            -- The review took the grape out of a name that has its own ("Juvenile
            -- Zinfandel" -> "Juvenile"). The agreed title still says it when the
-           -- label did, so read what the label said from the repair log.
-           (SELECT btrim(g.grape)
+           -- label did, so read what the label said from the repair log. Only
+           -- when it named ONE grape: "Obaideh/Merwah" is not an Obaideh.
+           (SELECT min(btrim(g.grape))
               FROM (SELECT l.field_changes -> 'name' ->> 'old' AS label
                       FROM public.wine_repair_log l
                      WHERE l.wine_id = m.id
                        AND l.repaired_by = 'wine-library-review-2026-12-22'
                      ORDER BY l.repaired_at DESC LIMIT 1) was,
-                   string_to_table(m.grape_variety, ',') WITH ORDINALITY AS g(grape, ord)
+                   string_to_table(m.grape_variety, ',') AS g(grape)
              WHERE m.grape_variety !~ ',.*,'
                AND public.wine_normalize_text(g.grape) <> ''
                AND string_to_array(public.wine_normalize_text(g.grape), ' ')
                    <@ string_to_array(public.wine_normalize_text(was.label), ' ')
-             ORDER BY g.ord LIMIT 1) AS sold_as
+             HAVING count(*) = 1) AS sold_as
       FROM public.master_wine_library m
      WHERE m.deleted_at IS NULL
        AND m.superseded_by IS NULL
@@ -78,7 +79,8 @@ $function$;
 COMMENT ON FUNCTION public.rebuild_wine_titles(text) IS
   'Rebuilds the title of every live wine whose title is still the one the old '
   'region rule built (ADR 0442). Logs old and new to wine_repair_log under '
-  'p_tag. Changes display_name only; a second run changes nothing.';
+  'p_tag. Changes display_name, and so the search text and updated_at; a second '
+  'run changes nothing.';
 
 REVOKE ALL ON FUNCTION public.rebuild_wine_titles(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rebuild_wine_titles(text) TO service_role;
