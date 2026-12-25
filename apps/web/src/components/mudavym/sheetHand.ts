@@ -29,6 +29,22 @@ export interface SheetHand {
   onPointerCancel: () => void;
 }
 
+/**
+ * A tap that makes the sheet shorter is followed by a click where the finger
+ * was: by then that is the scrim, and the scrim closes the sheet.
+ */
+function eatClick(): void {
+  const eat = (c: MouseEvent) => {
+    if (c.detail === 0) return; // a keyboard's click
+    c.stopPropagation();
+    c.preventDefault();
+    done();
+  };
+  const done = () => window.removeEventListener('click', eat, true);
+  window.addEventListener('click', eat, true);
+  setTimeout(done, 300);
+}
+
 /** Where the panel is drawn now, in px below its resting place. */
 function offsetNow(panel: HTMLElement): number {
   if (!panel.style.transform && !panel.getAnimations?.().length) return 0;
@@ -153,7 +169,10 @@ export function useSheetHand({
       const dy = e.clientY - g.y;
       if (Math.abs(dy) < TAP_PX) {
         place(0);
-        if (!g.head) onTap();
+        if (!g.head) {
+          eatClick();
+          onTap();
+        }
         return;
       }
       const speed = e.timeStamp - g.lastT > 80 ? 0 : g.speed;

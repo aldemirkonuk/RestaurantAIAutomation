@@ -406,6 +406,18 @@ describe('the phone form — detents and one breadcrumb (F9)', () => {
     expect(root()).toHaveAttribute('data-detent', 'half');
   });
 
+  it('a tap on the grabber changes the height and never closes: its click lands on the scrim', () => {
+    render(<Spindle levels={1} />);
+    const grab = screen.getByRole('button', { name: /Sheet height/ });
+    fireEvent.pointerDown(grab, { pointerId: 1, clientY: 300 });
+    fireEvent.pointerUp(grab, { pointerId: 1, clientY: 300 });
+    fireEvent.click(document.querySelector('.mdv-ovl__scrim')!, { detail: 1 });
+    expect(document.querySelector('.mdv-ovl--sheet')).toHaveAttribute('data-detent', 'peek');
+    // Only that click: the next one on the scrim is a person's own.
+    fireEvent.click(document.querySelector('.mdv-ovl__scrim')!, { detail: 1 });
+    expect(document.querySelector('.mdv-ovl--sheet')).toBeNull();
+  });
+
   it('steps with the arrow keys, and snaps a drag to the next height', () => {
     render(<Spindle levels={1} />);
     const grab = screen.getByRole('button', { name: /Sheet height/ });
