@@ -2,7 +2,8 @@
  * `/promotions`: which offers are worth taking (ADR 0160 §113, ADR 0165).
  *
  * The offer worth the most comes first with its worth and its one act; the
- * others that gain something follow as rows; the rest fold under them. A row
+ * others that gain something follow as rows, then the ones that are cheaper but
+ * carry no worth, with the reason. The rest fold under them. A row
  * opens the offer's sheet, which holds every fact the row leaves out.
  *
  * RANK ONCE, THEN HIDE. `rankOffers` runs over every offer on the table; a
@@ -28,12 +29,14 @@ import {
   bandsOf,
   failureOf,
   failureSentence,
+  gainOf,
   onTheTable,
   putAwayOffers,
   rankOffers,
   standingLine,
   ungradableOffers,
   type OfferDto,
+  type OfferGain,
   type PromotionsReadDto,
   type RankedOffer,
 } from './promotions-format';
@@ -182,9 +185,12 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
   const selected = offers.find((o) => o.id === selectedId) ?? null;
   const busy = dismiss.isPending || restore.isPending;
 
-  const gains = bands.compact.filter((r) => (r.rankWorth ?? 0) > 0);
-  const flat = bands.compact.filter((r) => (r.rankWorth ?? 0) <= 0);
-  const anyGain = Boolean(bands.hero) || bands.large.length + gains.length > 0;
+  const compact = (g: OfferGain) => bands.compact.filter((r) => gainOf(r) === g);
+  const gains = compact('gain');
+  const cheaper = compact('cheaper');
+  const unknown = compact('unknown');
+  const flat = compact('none');
+  const better = Boolean(bands.hero) || bands.large.length + gains.length + cheaper.length > 0;
 
   const arrive = useArrive<HTMLDivElement>(Boolean(data));
 
@@ -283,14 +289,39 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
                     )}
                     {rows(bands.large, 'pn-row-large', 'The next offers by worth')}
                     {rows(gains, 'pn-row-compact', 'Every other offer that gains, in rank order')}
+                    {cheaper.length > 0 && (
+                      <>
+                        <h2 className="pn-group">
+                          Cheaper, worth not known <span>{cheaper.length}</span>
+                        </h2>
+                        {rows(cheaper, 'pn-row-compact', 'Offers cheaper than your lowest other vendor, with no worth to rank by')}
+                      </>
+                    )}
+                    {unknown.length > 0 &&
+                      (better ? (
+                        <Fold label="Worth not known" count={unknown.length} open={Boolean(folds.unknown)} onToggle={() => flip('unknown')}>
+                          {rows(unknown, 'pn-row-compact', 'Offers that could not be compared')}
+                        </Fold>
+                      ) : (
+                        <>
+                          <h2 className="pn-group">
+                            Worth not known <span>{unknown.length}</span>
+                          </h2>
+                          {rows(unknown, 'pn-row-compact', 'Offers that could not be compared')}
+                        </>
+                      ))}
                     {flat.length > 0 &&
-                      (anyGain ? (
+                      (better || unknown.length > 0 ? (
                         <Fold label="No gain shown" count={flat.length} open={Boolean(folds.flat)} onToggle={() => flip('flat')}>
                           {rows(flat, 'pn-row-compact', 'Offers with no gain shown')}
                         </Fold>
                       ) : (
                         <>
-                          <p className="pn-note">No offer here beats what you pay now.</p>
+                          <p className="pn-note">
+                            {ungradable.length > 0
+                              ? 'No offer that could be graded beats what you pay now.'
+                              : 'No offer here beats what you pay now.'}
+                          </p>
                           {rows(flat, 'pn-row-compact', 'Offers with no gain shown')}
                         </>
                       ))}

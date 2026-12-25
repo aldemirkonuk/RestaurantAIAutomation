@@ -14,14 +14,17 @@ import { Popover } from '../../../components/mudavym';
 import {
   bundleWorthReason,
   claimSentence,
+  comparisonFooting,
   conditionsOf,
   discountOf,
   fmtEstimateFigure,
   fmtPrice,
   fmtSignedPercent,
-  headlineWineOf,
+  gainOf,
   isBundleOffer,
+  leadWineOf,
   offerStateWord,
+  rankWorthOf,
   verdictTone,
   verdictWord,
   worthReasonFor,
@@ -112,28 +115,33 @@ function figureOf(offer: OfferDto): { figure: ReactNode; tone: 'beats' | 'above'
   if (isBundleOffer(offer)) {
     const total = offer.bundle;
     if (!total) return { figure: 'worth withheld', tone: 'none', against: null, brief: null, reason: bundleWorthReason(wines) };
+    const unchecked = wines.filter((w) => w.bestElsewhere && !comparisonFooting(w.bestElsewhere).landed).length;
     return {
       figure: `about ${fmtEstimateFigure(total.amount, total.currency)}`,
       tone: total.amount > 0 ? 'beats' : total.amount < 0 ? 'above' : 'none',
-      against: null,
+      against: unchecked > 0 ? `${unchecked} of ${wines.length} compared prices never checked against an invoice` : null,
       brief: null,
       reason: '',
     };
   }
-  const w = headlineWineOf(wines);
+  const w = leadWineOf(wines);
   if (!w) return { figure: 'not a price', tone: 'none', against: null, brief: null, reason: 'the mail states neither a percentage nor an amount off' };
   const percent = w.deltaPct != null && w.bestElsewhere ? <span>{fmtSignedPercent(w.deltaPct)}</span> : null;
+  const footing = w.bestElsewhere && comparisonFooting(w.bestElsewhere);
+  const unlanded = footing && !footing.landed ? `, ${footing.word}` : '';
   const against = percent && w.bestElsewhere && (
     <>
       {percent} against{' '}
       <b>
         {w.bestElsewhere.providerName ?? 'another vendor'}, {fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)}
       </b>
+      {footing && !footing.landed && <span className="pn-quiet"> ({footing.explained})</span>}
     </>
   );
   const brief = percent && w.bestElsewhere && (
     <>
       {percent} against {fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)}
+      {unlanded}
     </>
   );
   if (w.worth) {
@@ -149,7 +157,7 @@ function figureOf(offer: OfferDto): { figure: ReactNode; tone: 'beats' | 'above'
     figure: percent ?? verdictWord(w.verdict),
     tone: percent ? (verdictTone(w.verdict) ?? 'none') : 'none',
     against,
-    brief: w.bestElsewhere && percent && <>against {fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)}</>,
+    brief: w.bestElsewhere && percent && <>against {fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)}{unlanded}</>,
     reason: worthReasonFor(w),
   };
 }
@@ -238,9 +246,11 @@ export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onResto
   const state = offerStateWord(offer, today);
   const bundle = isBundleOffer(offer);
   const vendor = offer.provider_name ?? 'Unnamed vendor';
-  const lead = bundle ? null : headlineWineOf(wines);
+  const lead = bundle ? null : leadWineOf(wines);
   const what = lead ? (lead.matchedAs ?? lead.wine) : offer.name;
   const more = bundle ? 0 : Math.max(0, wines.length - 1);
+  const dearer = bundle ? 0 : wines.filter((w) => w !== lead && w.verdict === 'above').length;
+  const moreWords = ` and ${more} more${dearer > 0 ? `, ${dearer} costing more` : ''}`;
   const { figure, tone, against, brief, reason } = figureOf(offer);
   const ends = <span className={state.soon ? 'pn-soon' : undefined}>{state.word}</span>;
   const bottles = `${wines.length} bottle${wines.length === 1 ? '' : 's'}`;
@@ -251,6 +261,9 @@ export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onResto
     'data-testid': `offer-card-${offer.id}`,
     'aria-label': `${vendor}: ${offer.name}${bundle ? ', bundle' : ''}`,
   };
+  // Only these two groups are read for their reason; a known loss speaks by its figure.
+  const gain = gainOf({ offer, rankWorth: rankWorthOf(offer) });
+  const said = reason !== '' && (gain === 'cheaper' || gain === 'unknown');
   const open = () => onOpenDetail(offer.id);
 
   if (tier !== 'hero') {
@@ -259,7 +272,7 @@ export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onResto
         <div className="pn-card__what">
           <span className="pn-card__name">
             {what}
-            {more > 0 && <span className="pn-quiet"> and {more} more</span>}
+            {more > 0 && <span className="pn-quiet">{moreWords}</span>}
           </span>
           <span className="pn-card__sub">
             <span>{vendor}</span>
@@ -267,6 +280,7 @@ export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onResto
             {ends}
             <LowTag offer={offer} />
           </span>
+          {said && <span className="pn-card__why">{reason}</span>}
         </div>
         <div className="pn-card__fig" title={reason || (lead?.bestElsewhere?.providerName ? `Lowest other vendor: ${lead.bestElsewhere.providerName}` : undefined)}>
           <div className={`pn-num pn-num--${tone}`}>{figure}</div>
@@ -285,7 +299,7 @@ export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onResto
         <div className={`pn-num pn-num--${tone}`}>{figure}</div>
         <span className="pn-hero__what">
           {what}
-          {more > 0 && <span className="pn-quiet"> and {more} more</span>}
+          {more > 0 && <span className="pn-quiet">{moreWords}</span>}
         </span>
         <span className="pn-card__sub">
           <span>{vendor}</span>

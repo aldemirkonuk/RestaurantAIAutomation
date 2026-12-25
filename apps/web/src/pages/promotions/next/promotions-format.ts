@@ -368,6 +368,33 @@ export function headlineWineOf(wines: WineGrade[]): WineGrade | null {
 }
 
 /**
+ * The bottle a card names: the one whose worth ranks the offer, else the one
+ * cheapest against the other vendors, else `headlineWineOf`. A withheld worth
+ * never hands the card to a bottle that loses.
+ */
+export function leadWineOf(wines: WineGrade[]): WineGrade | null {
+  const gains = wines.filter((w) => (w.worth?.amount ?? 0) > 0);
+  if (gains.length > 0) return gains.reduce((a, b) => (b.worth!.amount > a.worth!.amount ? b : a));
+  const cheaper = wines.filter((w) => w.verdict === 'beats');
+  if (cheaper.length > 0) return cheaper.reduce((a, b) => ((b.deltaPct ?? 0) < (a.deltaPct ?? 0) ? b : a));
+  return headlineWineOf(wines);
+}
+
+/**
+ * How firm the other vendor's price is: `landed` is a receipt checked against
+ * an invoice; every other word means nobody checked it.
+ */
+export function comparisonFooting(line: LedgerLine): { word: string; explained: string; landed: boolean } {
+  if (line.source === 'receipt_verified') return { word: 'landed', explained: 'landed: an accepted invoice', landed: true };
+  if (line.kind === 'paid') return { word: 'agreed', explained: 'agreed: never checked against an invoice', landed: false };
+  if (line.source === 'quote') return { word: 'quoted', explained: 'quoted: not a price you paid', landed: false };
+  if (line.source === 'invoice') return { word: 'invoiced', explained: 'read from an invoice, receipt not verified', landed: false };
+  if (line.source === 'api_catalog' || line.source === 'website_scrape')
+    return { word: 'listed', explained: 'seen on a list: not a price you paid', landed: false };
+  return { word: 'noted', explained: 'written down, never checked against an invoice', landed: false };
+}
+
+/**
  * Why a line's worth is withheld — stated, never left as a bare "worth —".
  * `offer-grade.ts`'s own rule: a worth needs a `bestElsewhere` in the SAME
  * currency as `offered`, and a non-zero purchase quantity for the wine in the
@@ -515,6 +542,29 @@ export interface Bands {
   hero: RankedOffer | null;
   large: RankedOffer[];
   compact: RankedOffer[];
+}
+
+export type OfferGain = 'gain' | 'cheaper' | 'unknown' | 'none';
+
+/**
+ * What is known about an offer's gain. A withheld worth is not a zero worth:
+ * `cheaper` beats the lowest other vendor with no figure to put on it,
+ * `unknown` could not be compared, and only `none` is known to gain nothing.
+ */
+export function gainOf({ offer, rankWorth }: Pick<RankedOffer, 'offer' | 'rankWorth'>): OfferGain {
+  if (rankWorth != null && rankWorth > 0) return 'gain';
+  const { wines } = offer.grade;
+  const noBetter = (w: WineGrade) => w.verdict === 'above' || w.verdict === 'matches';
+  if (isBundleOffer(offer)) {
+    if (rankWorth != null) return 'none';
+    if (wines.length > 0 && wines.every(noBetter)) return 'none';
+    // A bundle is bought whole, so one cheaper bottle does not make it cheaper.
+    return wines.some((w) => w.verdict === 'beats') && wines.every((w) => w.verdict === 'beats' || w.verdict === 'matches')
+      ? 'cheaper'
+      : 'unknown';
+  }
+  if (wines.some((w) => w.verdict === 'beats' && w.worth == null)) return 'cheaper';
+  return wines.every((w) => w.worth != null || noBetter(w)) ? 'none' : 'unknown';
 }
 
 export function bandsOf(ranked: RankedOffer[]): Bands {

@@ -9,6 +9,7 @@ import { Sheet } from '../../../components/mudavym';
 import {
   bundleWorthReason,
   claimSentence,
+  comparisonFooting,
   conditionsOf,
   discountOf,
   fmtEstimate,
@@ -159,7 +160,8 @@ export function OfferSheet({ offer, today, onClose, onDismiss, onRestore, busy }
               {w.bestElsewhere && (
                 <p>
                   Your lowest other vendor: {w.bestElsewhere.providerName ?? 'unnamed'} at{' '}
-                  {fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)}
+                  {fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)} (
+                  {comparisonFooting(w.bestElsewhere).explained})
                   {w.bestElsewhere.date ? `, ${w.bestElsewhere.date}` : ''}.
                 </p>
               )}

@@ -300,6 +300,77 @@ describe('PromotionsNext — the band and the tray (sketch 124 direction A, foun
     expect(screen.getByTestId('pn-sheet-bundle')).toHaveTextContent(reason);
   });
 
+  const MIN_NO_UNIT = 'the offer states a minimum of 12 without saying bottles or cases';
+  const withWine = (id: string, over: Parameters<typeof wine>[0], more: ReturnType<typeof wine>[] = []) =>
+    offer({ id, name: `offer ${id}`, grade: { ...offer().grade, wines: [wine(over), ...more] } });
+  const withheldBeat = () => withWine('beat', { deltaPct: -20, worth: null, worthWithheld: MIN_NO_UNIT });
+
+  it('an offer that beats with its worth withheld is shown with its reason, and nothing claims that none beats', () => {
+    load([withheldBeat()]);
+    renderPage();
+    const card = screen.getByTestId('offer-card-beat');
+    expect(within(card).getByText('-20.0%')).toBeInTheDocument();
+    expect(within(card).getByText(MIN_NO_UNIT)).toBeInTheDocument();
+    expect(card.closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByRole('heading', { name: /^Cheaper, worth not known/ })).toBeInTheDocument();
+    expect(screen.queryByText(/beats what you pay now/)).toBeNull();
+    expect(screen.queryByText('No gain shown')).toBeNull();
+  });
+
+  it('beside a sized offer, the withheld beat stays visible and only a known loss folds under "No gain shown"', () => {
+    load([single('sized', 60), withheldBeat(), withWine('loss', { deltaPct: 8, verdict: 'above', worth: worthOf(-40) })]);
+    renderPage();
+    expect(screen.getByTestId('offer-card-beat').closest('[aria-hidden="true"]')).toBeNull();
+    const fold = screen.getByRole('button', { name: /^No gain shown/ });
+    expect(fold).toHaveTextContent('1');
+    expect(fold.parentElement).toContainElement(screen.getByTestId('offer-card-loss'));
+    expect(fold.parentElement).not.toContainElement(screen.getByTestId('offer-card-beat'));
+  });
+
+  it('an offer that could not be compared is "Worth not known", never "No gain shown"', () => {
+    load([single('sized', 60), withWine('alone', { bestElsewhere: null, deltaPct: null, verdict: 'no_elsewhere', worth: null })]);
+    renderPage();
+    const fold = screen.getByRole('button', { name: /^Worth not known/ });
+    expect(fold.parentElement).toContainElement(screen.getByTestId('offer-card-alone'));
+    expect(screen.queryByText('No gain shown')).toBeNull();
+    expect(screen.queryByText(/beats what you pay now/)).toBeNull();
+  });
+
+  it('says no offer beats only when every offer in view is known not to', () => {
+    load([withWine('loss', { deltaPct: 8, verdict: 'above', worth: worthOf(-40) }), withWine('dear', { deltaPct: 3, verdict: 'above', worth: null })]);
+    renderPage();
+    expect(screen.getByText('No offer here beats what you pay now.')).toBeInTheDocument();
+  });
+
+  it('a card is named by the bottle that ranks it, and says how many others cost more', () => {
+    const loss = wine({ wine: 'Dear one', matchedAs: 'Dear one', deltaPct: 9, verdict: 'above', worth: worthOf(-500) });
+    load([withWine('mixed', { worth: worthOf(50) }, [loss])]);
+    renderPage();
+    const card = screen.getByTestId('offer-card-mixed');
+    expect(card.querySelector('.pn-num')!.textContent).toBe('about $50');
+    expect(card).toHaveTextContent('Ch. de Sours Rosé 2024 and 1 more, 1 costing more');
+  });
+
+  it('says when the other vendor’s price was only agreed, on the hero, a row and the sheet', () => {
+    const agreed = { ...wine().bestElsewhere!, source: 'order_confirmed' };
+    load([withWine('top', { bestElsewhere: agreed, worth: worthOf(90) }), withWine('next', { bestElsewhere: agreed, worth: worthOf(40) }), single('landed', 20)]);
+    renderPage();
+    expect(screen.getByTestId('offer-card-top')).toHaveTextContent(/Winebow, \$13\.10 \(agreed: never checked against an invoice\)/);
+    expect(screen.getByTestId('offer-card-next')).toHaveTextContent('against $13.10, agreed');
+    expect(screen.getByTestId('offer-card-landed')).not.toHaveTextContent('agreed');
+    fireEvent.click(screen.getByRole('button', { name: /^Details.*offer top/ }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'Your lowest other vendor: Winebow at $13.10 (agreed: never checked against an invoice), 2026-06-02.',
+    );
+  });
+
+  it('the sheet says a landed comparison is landed', () => {
+    load([offer()]);
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Winebow at $13.10 (landed: an accepted invoice), 2026-06-02.');
+  });
+
   it("an undated offer stays on the table, labelled 'no end date' (sketch 113 Q6)", () => {
     load([single('d', 40, { end_date: null, state: 'undated' })]);
     renderPage();

@@ -8,7 +8,7 @@ meter, so nothing counts up: `about $31` appears at its value (ADR 0020).
 | the page body | `useArrive` | once, when the read answers |
 | offer rows | `useReflow` | a scope, a filter or a put-away changes the list: rows slide to their new places |
 | the scope pill | `SlidingPill` | the choice changes |
-| Filters, "No gain shown", "Cannot be graded", "Put away for the house", the worth's explanation | `Collapse`, `Why` | opened or closed by hand |
+| Filters, "Worth not known", "No gain shown", "Cannot be graded", "Put away for the house", the worth's explanation | `Collapse`, `Why` | opened or closed by hand |
 | row hover and focus | 160 ms ground tint | |
 | the offer's sheet, the hero's menu | built into `Sheet` and `Popover` | |
 
