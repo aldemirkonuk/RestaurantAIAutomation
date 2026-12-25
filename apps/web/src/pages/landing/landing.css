@@ -14,9 +14,9 @@
   --ld-serif: 'Fraunces', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --ld-sans: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
   --ld-mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
-  --ld-house: cubic-bezier(0.16, 1, 0.3, 1);
-  --ld-settle: 320ms;
-  --ld-ink: 160ms;
+  --ld-house: var(--ease-house);
+  --ld-settle: var(--dur-settle);
+  --ld-ink: var(--dur-hover);
   --ld-hair: color-mix(in srgb, var(--ink-1) 12%, transparent);
   --ld-hair-2: color-mix(in srgb, var(--ink-1) 20%, transparent);
   --ld-shadow: 0 24px 60px -32px rgba(33, 28, 22, 0.38), 0 2px 8px -3px rgba(33, 28, 22, 0.14);
@@ -287,6 +287,8 @@ html[data-mudavym-ground="charcoal"] .mdv-landing .mudavym:not([data-ground]) {
 .ld-approve-row .ld-btn { padding: 16px 24px; font-size: 15px; }
 .ld-approve-row .ld-btn-ghost { padding: 12px 16px; font-size: 15px; }
 .ld-approve-hint { font-size: 13px; color: var(--ink-4); }
+/* on a phone the hint takes a second line: the room stays once it is sent */
+@media (max-width: 479px) { .ld-approve-row { min-height: 80px; align-content: start; } }
 .ld-approve-done { display: inline-flex; align-items: center; gap: 8px; font: 600 15px/1 var(--ld-sans); padding: 12px 16px; border-radius: 999px; color: var(--seal); background: var(--seal-tint); }
 .ld-approve-done svg { width: 15px; height: 15px; }
 .ld-approve-log { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--ld-hair-2); font: 13px/1.5 var(--ld-mono); color: var(--ink-4); opacity: 0; }
@@ -501,64 +503,66 @@ html[data-mudavym-ground="charcoal"] .mdv-landing .mudavym:not([data-ground]) {
   html:has(.mdv-landing) { scroll-behavior: auto; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* Hero: the headline a word at a time, then the rest. */
-  .ld-enter { opacity: 0; transform: translateY(16px); animation: ld-arrive 760ms var(--ld-house) forwards; animation-delay: calc(80ms + var(--d, 0) * 95ms); }
+  /* Words that arrive (the story's opening) rise into place and are never hidden. */
+  .ld-enter { animation: ld-rise-in var(--ld-settle) var(--ld-house) both; animation-delay: calc(var(--d, 0) * 40ms); }
+  /* The hero's one picture comes up beside the words, once. */
+  .ld-hero-feed.ld-enter { animation: ld-arrive var(--dur-draw) var(--ld-house) both; animation-delay: 80ms; }
   /* The headline is readable at first paint (it is the LCP): it never starts at
-     opacity 0. Each word rises 10px out of a 6px blur, 500ms, 40ms apart, so the
-     whole line has landed 700ms after the first word. Filter is compositor-only. */
-  .ld-h1w { animation: ld-word-in 500ms var(--ld-house) both; animation-delay: calc(var(--d, 0) * 40ms); }
+     opacity 0. Each word rises 10px, 40ms after the last, and the whole line has
+     landed within half a second. */
+  .ld-h1w { animation: ld-word-in var(--ld-settle) var(--ld-house) both; animation-delay: calc(var(--d, 0) * 40ms); }
   /* The eyebrow, the sentence and the buttons rise without ever being hidden. */
-  .ld-hrise { animation: ld-rise-in 500ms var(--ld-house) both; animation-delay: calc(120ms + var(--d, 0) * 60ms); }
+  .ld-hrise { animation: ld-rise-in var(--ld-settle) var(--ld-house) both; animation-delay: calc(var(--d, 0) * 60ms); }
 
   /* A new event drops in at the top; the rest step down. */
-  .ld-ev { transition: transform 620ms var(--ld-house), opacity 420ms ease; }
-  .ld-ev:first-child:not(.is-out) { animation: ld-ev-in 620ms var(--ld-house); }
+  .ld-ev { transition: transform var(--ld-settle) var(--ld-house), opacity var(--ld-settle) var(--ld-house); }
+  .ld-ev:first-child:not(.is-out) { animation: ld-ev-in var(--ld-settle) var(--ld-house); }
   .ld-ev-ask { transition: transform var(--ld-settle) var(--ld-house); }
-  .ld-ev-ask.is-done { animation: ld-pop 360ms var(--ld-house); }
-  .ld-feed-foot b { animation: ld-pop 360ms var(--ld-house); }
+  .ld-ev-ask.is-done { animation: ld-pop var(--ld-settle) var(--ld-house); }
+  .ld-feed-foot b { animation: ld-pop var(--ld-settle) var(--ld-house); }
 
   /* A block rises once, when first seen. */
-  [data-reveal] { transition: opacity 500ms var(--ld-house), transform 500ms var(--ld-house); }
-  [data-reveal]:not(.is-in) { opacity: 0; transform: translateY(16px); }
-  .ld-parts summary, .ld-parts summary svg, .ld-beats button, .ld-beat-n, .ld-faq-item summary { transition: transform var(--ld-ink) var(--ld-house), background-color var(--ld-ink) ease, color var(--ld-ink) ease; }
-  .ld-part-body { animation: ld-drop 320ms var(--ld-house); }
+  [data-reveal] { transition: opacity var(--ld-settle) var(--ld-house), transform var(--ld-settle) var(--ld-house); }
+  [data-reveal]:not(.is-in) { opacity: 0; transform: translateY(12px); }
+  .ld-parts summary, .ld-parts summary svg, .ld-beats button, .ld-beat-n, .ld-faq-item summary { transition: transform var(--ld-ink) var(--ld-house), background-color var(--ld-ink) var(--ld-house), color var(--ld-ink) var(--ld-house); }
+  .ld-part-body { animation: ld-drop var(--ld-settle) var(--ld-house); }
 
   /* The delivery: each state arrives as its beat is read. */
-  .ld-stage-doc li { transition: opacity 360ms ease; transition-delay: calc(var(--i) * 90ms); }
-  .ld-stage-doc li::before { transition: opacity 400ms ease; }
-  .ld-stage-doc li em { transform: translateY(-4px); transition: opacity 360ms ease 200ms, transform 420ms var(--ld-house) 200ms; }
-  .ld-stage-cellar { transform: translateY(6px); transition: opacity 400ms ease, transform 500ms var(--ld-house); }
-  .ld-stage-draft { transform: translateY(14px); transition: opacity 420ms ease, transform 560ms var(--ld-house); }
-  .ld-stage-yes { transform: scale(0.9); transition: opacity 300ms ease 150ms, transform 420ms var(--ld-house) 150ms; }
-  .ld-stage-result p { transform: translateY(6px); transition: opacity 320ms ease, transform 420ms var(--ld-house); }
+  .ld-stage-doc li { transition: opacity var(--ld-settle) var(--ld-house); transition-delay: calc(var(--i) * 60ms); }
+  .ld-stage-doc li::before { transition: opacity var(--ld-settle) var(--ld-house); }
+  .ld-stage-doc li em { transform: translateY(-4px); transition: opacity var(--ld-settle) var(--ld-house) 200ms, transform var(--ld-settle) var(--ld-house) 200ms; }
+  .ld-stage-cellar { transform: translateY(6px); transition: opacity var(--ld-settle) var(--ld-house), transform var(--ld-settle) var(--ld-house); }
+  .ld-stage-draft { transform: translateY(14px); transition: opacity var(--ld-settle) var(--ld-house), transform var(--ld-settle) var(--ld-house); }
+  .ld-stage-yes { transform: scale(0.9); transition: opacity var(--ld-settle) var(--ld-house) 150ms, transform var(--ld-settle) var(--ld-house) 150ms; }
+  .ld-stage-result p { transform: translateY(6px); transition: opacity var(--ld-settle) var(--ld-house), transform var(--ld-settle) var(--ld-house); }
   .ld-stage-result p.is-now { transform: none; }
   /* A yes, and what it leaves behind. */
-  .ld-approve-done { animation: ld-pop 420ms var(--ld-house); }
-  .ld-approve-log { transform: translateY(6px); transition: opacity 400ms ease 120ms, transform 500ms var(--ld-house) 120ms; }
+  .ld-approve-done { animation: ld-pop var(--ld-settle) var(--ld-house); }
+  .ld-approve-log { transform: translateY(6px); transition: opacity var(--ld-settle) var(--ld-house) 120ms, transform var(--ld-settle) var(--ld-house) 120ms; }
   .ld-approve[data-sent] .ld-approve-log { transform: none; }
 
   /* The evening: each hour flips from the old way to the new one, a beat apart. */
   .ld-eve-thumb,
-  .ld-eve-thumb::after { transition: transform 460ms var(--ld-house), opacity 320ms ease; }
-  .ld-eve-switch button { transition: color var(--ld-settle) ease; }
+  .ld-eve-thumb::after { transition: transform var(--dur-pill) var(--ld-house), opacity var(--dur-pill) var(--ld-house); }
+  .ld-eve-switch button { transition: color var(--ld-settle) var(--ld-house); }
   .ld-eve-swap > p,
-  .ld-eve-tag i { transition: opacity 380ms ease, transform 520ms var(--ld-house); transition-delay: calc(var(--i, 0) * 120ms); }
+  .ld-eve-tag i { transition: opacity var(--ld-settle) var(--ld-house), transform var(--ld-settle) var(--ld-house); transition-delay: calc(var(--i, 0) * 60ms); }
   .ld-eve .ld-eve-now { transform: translateY(10px); }
   .ld-eve[data-on] .ld-eve-now { transform: none; }
   .ld-eve[data-on] .ld-eve-was { transform: translateY(-10px); }
 
   /* Your numbers: the bars fill when first seen, then follow the sliders. */
-  .ld-calc-track i { transition: transform 460ms var(--ld-house); }
+  .ld-calc-track i { transition: transform var(--ld-settle) var(--ld-house); }
     .ld-dial input::-webkit-slider-thumb { transition: transform var(--ld-ink) var(--ld-house); }
   .ld-dial input:active::-webkit-slider-thumb { transform: scale(1.12); }
 
   /* Questions: the answer settles under its question, so the eye follows it down. */
   .ld-faq-item summary svg { transition: transform var(--ld-settle) var(--ld-house); }
-  .ld-faq-item[open] > p { animation: ld-drop 420ms var(--ld-house); }
+  .ld-faq-item[open] > p { animation: ld-drop var(--ld-settle) var(--ld-house); }
 }
 
-@keyframes ld-arrive { to { opacity: 1; transform: none; } }
-@keyframes ld-word-in { from { transform: translateY(10px); filter: blur(6px); } to { transform: none; filter: blur(0); } }
+@keyframes ld-arrive { from { opacity: 0; transform: translateY(16px); } }
+@keyframes ld-word-in { from { transform: translateY(10px); } to { transform: none; } }
 @keyframes ld-rise-in { from { transform: translateY(8px); } to { transform: none; } }
 @keyframes ld-ev-in { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes ld-pop { 0% { transform: scale(0.88); } 60% { transform: scale(1.05); } 100% { transform: scale(1); } }

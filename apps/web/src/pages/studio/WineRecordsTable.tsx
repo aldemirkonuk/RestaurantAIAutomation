@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { ArrowUpRight, CheckCircle2, Loader2 } from 'lucide-react'
+import { ArrowUpRight, CheckCircle2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { WineRecord, useStudioSessionStore } from '../../stores/useStudioSessionStore'
+import { ActButton } from '../../components/mudavym'
 import { Skeleton } from '../../components/ui/loading-skeleton'
 import { FieldCell } from './FieldCell'
 import { canPromote } from '../../lib/wine-format-mapper'
@@ -40,8 +41,7 @@ export function WineRecordsTable({ records, isLoading }: WineRecordsTableProps) 
     setPromoteStates((prev) => ({ ...prev, [id]: 'loading' }))
     const fail = (message: string) => {
       setPromoteStates((prev) => ({ ...prev, [id]: 'error' }))
-      setTimeout(() => setPromoteStates((prev) => ({ ...prev, [id]: 'idle' })), 3000)
-      // The row-level "Failed" pill says nothing about why. Surface the server's reason
+      // The button only says that it was refused. Surface the server's reason
       // — a 401/403 from the studio role gate reads very differently from a 503.
       toast.error('Promote failed', { description: message.slice(0, 160) })
     }
@@ -109,7 +109,7 @@ export function WineRecordsTable({ records, isLoading }: WineRecordsTableProps) 
               <th
                 key={col.key}
                 style={{ minWidth: col.minWidth }}
-                className={`px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 text-left ${
+                className={`px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600 text-left ${
                   col.key === 'wine_name' ? 'sticky left-0 bg-[#F1F3F5] z-20' : ''
                 }`}
               >
@@ -118,7 +118,7 @@ export function WineRecordsTable({ records, isLoading }: WineRecordsTableProps) 
             ))}
             <th
               style={{ minWidth: 110 }}
-              className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 text-left"
+              className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600 text-left"
             >
               Action
             </th>
@@ -174,28 +174,22 @@ export function WineRecordsTable({ records, isLoading }: WineRecordsTableProps) 
                     <span className="text-xs font-medium text-amber-700 bg-amber-100 px-2 py-1 rounded-full">
                       Already in library
                     </span>
-                  ) : promoteState === 'error' ? (
-                    <span className="text-xs font-medium text-red-600 bg-red-100 px-2 py-1 rounded-full">
-                      Failed
-                    </span>
                   ) : (
-                    <button
+                    <ActButton
+                      tone="none"
+                      state={promoteState === 'loading' ? 'busy' : promoteState === 'error' ? 'failed' : 'idle'}
+                      failedLabel="Not promoted"
                       onClick={() => handlePromote(record)}
-                      disabled={!promotable || promoteState === 'loading'}
-                      className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full transition-colors ${
+                      disabled={!promotable}
+                      className={`studio-btn mdv-press min-h-11 items-center text-xs font-medium px-3 rounded-full ${
                         promotable
-                          ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 cursor-pointer'
-                          : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                          ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 cursor-pointer'
+                          : 'bg-gray-100 text-gray-600 cursor-not-allowed'
                       }`}
                       title={promotable ? 'Promote to Wine Library' : saved ? 'Wine name required to promote' : 'Not saved, so it can’t be promoted'}
                     >
-                      {promoteState === 'loading' ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                      ) : (
-                        <ArrowUpRight className="w-3 h-3" />
-                      )}
-                      Promote
-                    </button>
+                      <span className="inline-flex items-center gap-1"><ArrowUpRight className="w-3 h-3" /> Promote</span>
+                    </ActButton>
                   )}
                 </td>
               </tr>

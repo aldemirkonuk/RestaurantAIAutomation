@@ -25,6 +25,7 @@ import { getMenu, replaceSections, type ReplaceSectionsResult } from '../../../s
 import { useAuthStore } from '../../../stores';
 import { MenuPlan } from './MenuPlan';
 import '../../../components/mudavym/drop-zone.css';
+import { MenuAct } from './MenuAct';
 
 /** apps/api-gateway/src/menus/menus.service.ts `foldMenuName`, letter for letter. */
 export function foldSection(name: unknown): string {
@@ -215,15 +216,14 @@ export function MenuReplaceSections({
                   </p>
                 ) : (
                   <div>
-                    <button
+                    <MenuAct busy={busy} failed={refused !== null} done="Made"
                       type="submit"
-                      className="cl-btn cl-focus"
                       style={{ minHeight: 44 }}
-                      disabled={busy || ticked.length === 0}
+                      disabled={ticked.length === 0}
                       data-testid="menu-replace-go"
                     >
-                      {busy ? 'Making the draft…' : 'Make the new draft'}
-                    </button>
+                      Make the new draft
+                    </MenuAct>
                     {ticked.length === 0 ? (
                       <p className="cl-note" style={{ margin: '4px 0 0' }}>Tick at least one section to replace.</p>
                     ) : null}

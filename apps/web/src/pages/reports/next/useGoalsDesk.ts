@@ -96,11 +96,17 @@ export interface GoalsDesk {
   readOnlyReason: string | null;
   /** The id being written, `'new'` while creating, or null. */
   busy: string | null;
-  error: string | null;
-  clearError: () => void;
-  create: (input: NewGoal) => void;
-  update: (goalId: string, patch: GoalPatch) => void;
-  archive: (goalId: string) => void;
+  /**
+   * Why each refused act did not go through, by its key: `new`, `edit:<goal>`,
+   * `archive:<goal>`, `ask:<goal>`. Acts can be out together, so one answer
+   * never takes the words of another; trying the same act again clears its own.
+   */
+  refusals: Record<string, string>;
+  dismissRefusal: (key: string) => void;
+  /** Each answers whether it went through; `refusals` says why it did not. */
+  create: (input: NewGoal) => Promise<boolean>;
+  update: (goalId: string, patch: GoalPatch) => Promise<boolean>;
+  archive: (goalId: string) => Promise<boolean>;
   /** Ask the book which catalogued analysis shows this goal. */
   ask: (goalId: string, goalName: string) => void;
   asking: string | null;
@@ -145,7 +151,7 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [refusals, setRefusals] = useState<Record<string, string>>({});
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const scenarios = useGoalScenarios();
 
@@ -161,31 +167,40 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
     void qc.invalidateQueries({ queryKey: [queryRoot, 'bench'] });
   }, [qc, queryRoot]);
 
+  const dismissRefusal = useCallback((key: string) => {
+    setRefusals(({ [key]: _gone, ...rest }) => rest);
+  }, []);
+  const refuse = useCallback((key: string, said: string) => {
+    setRefusals((all) => ({ ...all, [key]: said }));
+  }, []);
+
   /** One shape for every write: name what failed, never swallow it. */
   const run = useCallback(
-    async (key: string, what: string, fn: () => Promise<unknown>) => {
-      if (!activeRestaurantId) return;
-      setBusy(key);
-      setError(null);
+    async (key: string, busyAs: string, what: string, fn: () => Promise<unknown>): Promise<boolean> => {
+      if (!activeRestaurantId) return false;
+      setBusy(busyAs);
+      dismissRefusal(key);
       try {
         await fn();
         refresh();
+        return true;
       } catch (err: unknown) {
         const detail =
           (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
           (err as { message?: string })?.message ??
           'the request failed';
-        setError(`${what} did not go through: ${detail}`);
+        refuse(key, `${what} did not go through: ${detail}`);
+        return false;
       } finally {
-        setBusy(null);
+        setBusy((cur) => (cur === busyAs ? null : cur));
       }
     },
-    [activeRestaurantId, refresh],
+    [activeRestaurantId, dismissRefusal, refresh, refuse],
   );
 
   const create = useCallback(
     (input: NewGoal) => {
-      void run('new', 'Setting the goal', () =>
+      return run('new', 'new', 'Setting the goal', () =>
         apiClient.post(`/analytics/goals/${activeRestaurantId}`, {
           name: input.name,
           metricKey: input.metricKey,
@@ -201,7 +216,7 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
 
   const update = useCallback(
     (goalId: string, patch: GoalPatch) => {
-      void run(goalId, 'The edit', () =>
+      return run(`edit:${goalId}`, goalId, 'The edit', () =>
         apiClient.patch(`/analytics/goals/${activeRestaurantId}/${goalId}`, patch),
       );
     },
@@ -210,7 +225,7 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
 
   const archive = useCallback(
     (goalId: string) => {
-      void run(goalId, 'Archiving the goal', () =>
+      return run(`archive:${goalId}`, goalId, 'Archiving the goal', () =>
         apiClient.put(`/analytics/goals/${activeRestaurantId}/${goalId}/status`, {
           status: 'archived',
         }),
@@ -229,7 +244,7 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
     (goalId: string, goalName: string) => {
       if (!activeRestaurantId) return;
       setAsking(goalId);
-      setError(null);
+      dismissRefusal(`ask:${goalId}`);
       setProposal(null);
       void (async () => {
         try {
@@ -310,17 +325,16 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
             (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
             (err as { message?: string })?.message ??
             'the request failed';
-          setError(`Asking the book did not go through: ${detail}`);
+          refuse(`ask:${goalId}`, `Asking the book did not go through: ${detail}`);
         } finally {
           setAsking(null);
         }
       })();
     },
-    [activeRestaurantId],
+    [activeRestaurantId, dismissRefusal, refuse],
   );
 
   const dismiss = useCallback(() => setProposal(null), []);
-  const clearError = useCallback(() => setError(null), []);
 
   /**
    * Ask Mudavym for a scenario the book does not carry.
@@ -396,8 +410,8 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
       canWrite,
       readOnlyReason,
       busy,
-      error,
-      clearError,
+      refusals,
+      dismissRefusal,
       create,
       update,
       archive,
@@ -415,13 +429,13 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
       asking,
       busy,
       canWrite,
-      clearError,
       create,
       dismiss,
-      error,
+      dismissRefusal,
       place,
       proposal,
       readOnlyReason,
+      refusals,
       scenarioRequest,
       scenarios,
       update,

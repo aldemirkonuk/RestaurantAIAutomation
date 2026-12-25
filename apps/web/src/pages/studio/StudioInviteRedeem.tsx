@@ -10,7 +10,7 @@
  */
 import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { Wine, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react'
+import { Wine, ShieldCheck, AlertCircle } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { Button } from '../../components/ui/button'
 
@@ -149,17 +149,12 @@ export function StudioInviteRedeem() {
             )}
             <Button
               onClick={handleAccept}
-              disabled={status === 'working' || !token}
+              disabled={!token}
+              state={status === 'working' ? 'busy' : 'idle'}
+              aria-label={status === 'working' ? 'Accepting…' : undefined}
               className="w-full justify-center bg-wine-600 text-white hover:bg-wine-700"
             >
-              {status === 'working' ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Accepting...
-                </>
-              ) : (
-                'Accept invite'
-              )}
+              Accept invite
             </Button>
           </>
         )}

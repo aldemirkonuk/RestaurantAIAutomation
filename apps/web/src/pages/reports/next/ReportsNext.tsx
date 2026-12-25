@@ -27,7 +27,7 @@ import { Why } from '@/components/mudavym/Why';
 import { openStack } from '@/components/mudavym/overlayState';
 import { animate, settle } from '@/lib/mudavym';
 import AskTheBook from './AskTheBook';
-import Overview from './Overview';
+import Overview, { LeadHold } from './Overview';
 import { compareOffered, tillAnswersCompare, yearOffered, type TillWindow } from './rp-registers-trade';
 import { compareMode, type Compare } from './rp-spec';
 import { GRAIN_PARAM, grainOf, type Grain } from './rp-grain';
@@ -944,7 +944,8 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
             title="Reports"
             status={
               <>
-                {status}
+                {/* The line keeps its height while there is nothing to say yet. */}
+                {status ?? (data.warmAt == null ? '\u00a0' : null)}
                 {data.warmAt != null && (
                   <span data-testid="rp-warm">
                     {status ? ' · ' : ''}
@@ -1128,9 +1129,9 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
           <div className="rp-ov" role="status">
             <span className="sr-only">Reading how you arranged this sheet…</span>
             <div className="rp-ov-top" aria-hidden="true">
-              <div className="rp-ov-lead rp-ov-hold">
-                <span className="rp-skel" style={{ height: 32, width: '45%' }} />
-                <span className="rp-skel" style={{ height: 160, width: '100%' }} />
+              <div className="rp-ov-lead">
+                <div className="rp-ov-lead__head" />
+                <LeadHold />
               </div>
             </div>
           </div>

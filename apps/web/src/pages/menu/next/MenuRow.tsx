@@ -13,6 +13,7 @@ import { PrintedSizes } from './PrintedSizes';
 import { optionsBeside } from './printed-options-words';
 import { lineStatusWords } from './menu-line-status';
 import { CorrectBox, CorrectNote, correctDraftOf, planCorrection, type CorrectDraft } from './MenuLineCorrect';
+import { MenuAct } from './MenuAct';
 
 export interface PriceColumns {
   glass: boolean
@@ -260,6 +261,7 @@ export function MenuRow({ line, currency, onDiscard, discarding, isNew = false, 
       ) : null}
     </div>
   ) : null;
+  const refused = (testId: string) => notes.some((n) => n.testId === testId && n.tone === 'alert');
   return (
     <li
       data-testid={testId}
@@ -330,9 +332,9 @@ export function MenuRow({ line, currency, onDiscard, discarding, isNew = false, 
                 </label>
                 {cplan ? <CorrectNote plan={cplan} /> : null}
                 <div className="menu-acts">
-                  <button type="button" className="cl-btn cl-focus" data-main="true" disabled={correct.saving} onClick={() => correct.onSave(cdraft)} data-testid="menu-correct-save">
-                    {correct.saving ? 'Saving…' : 'Save'}
-                  </button>
+                  <MenuAct busy={correct.saving} failed={refused('menu-correct-note')} done="Saved" data-main="true" onClick={() => correct.onSave(cdraft)} data-testid="menu-correct-save">
+                    Save
+                  </MenuAct>
                   <button type="button" className="cl-btn cl-focus" disabled={correct.saving} onClick={cancelCorrect}>
                     Cancel
                   </button>
@@ -343,9 +345,9 @@ export function MenuRow({ line, currency, onDiscard, discarding, isNew = false, 
                 {box('glass')}
                 {box('bottle')}
                 <div className="menu-acts">
-                  <button type="button" className="cl-btn cl-focus" data-main="true" disabled={edit.saving} onClick={() => edit.onSave(draft)} data-testid="menu-price-save">
-                    {edit.saving ? 'Saving…' : 'Save price'}
-                  </button>
+                  <MenuAct busy={edit.saving} failed={refused('menu-price-note')} done="Saved" data-main="true" onClick={() => edit.onSave(draft)} data-testid="menu-price-save">
+                    Save price
+                  </MenuAct>
                   <button type="button" className="cl-btn cl-focus" disabled={edit.saving} onClick={cancel}>
                     Cancel
                   </button>
@@ -369,18 +371,15 @@ export function MenuRow({ line, currency, onDiscard, discarding, isNew = false, 
                   </button>
                 ) : null}
                 {soldOut ? (
-                  <button
-                    type="button"
+                  <MenuAct busy={soldOut.saving} failed={refused('menu-sold-out-note')} done="Saved"
                     className="cl-btn cl-focus mdv-sold-out"
                     aria-pressed={soldOut.live}
-                    disabled={soldOut.saving}
-                    aria-busy={soldOut.saving}
                     onClick={soldOut.onToggle}
                     aria-label={soldOut.live ? `Put ${line.name} back on today` : `Mark ${line.name} sold out today`}
                     data-testid="menu-sold-out-toggle"
                   >
                     {soldOut.live ? 'Back on' : 'Sold out today'}
-                  </button>
+                  </MenuAct>
                 ) : null}
                 {correct ? (
                   <button
@@ -398,9 +397,9 @@ export function MenuRow({ line, currency, onDiscard, discarding, isNew = false, 
                   </button>
                 ) : null}
                 {onDiscard ? (
-                  <button type="button" className="cl-btn cl-focus" disabled={discarding} onClick={onDiscard} aria-label={`Discard ${line.name}`} data-testid="menu-discard-button">
-                    {discarding ? 'Discarding…' : 'Discard'}
-                  </button>
+                  <MenuAct busy={discarding} done="Taken off" onClick={onDiscard} aria-label={`Discard ${line.name}`} data-testid="menu-discard-button">
+                    Discard
+                  </MenuAct>
                 ) : null}
               </div>
             )}

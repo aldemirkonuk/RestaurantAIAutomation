@@ -147,8 +147,8 @@ const deskStub = {
   canWrite: true,
   readOnlyReason: null as string | null,
   busy: null as string | null,
-  error: null as string | null,
-  clearError: vi.fn(),
+  refusals: {} as Record<string, string>,
+  dismissRefusal: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   archive: vi.fn(),
@@ -509,7 +509,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   deskStub.canWrite = true;
   deskStub.readOnlyReason = null;
-  deskStub.error = null;
+  deskStub.refusals = {};
   deskStub.busy = null;
   deskStub.asking = null;
   deskStub.proposal = null;
@@ -2895,7 +2895,7 @@ describe('r61 c2 — the opening, the strips and the till window', () => {
   it('[REVERT-FAILS] the stylesheet draws the strip drawing by opacity and transform only, and stills it for reduced motion', () => {
     const css = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8');
     const block = css.slice(css.indexOf('r73 c3 need 11'));
-    expect(block).toMatch(/\.rp-ruled\s*{[^}]*animation:\s*rp-ruled-in 320ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+    expect(block).toMatch(/\.rp-ruled\s*{[^}]*animation:\s*rp-ruled-in var\(--dur-settle\) var\(--ease-house\)/);
     const frames = block.slice(block.indexOf('@keyframes rp-ruled-in'), block.indexOf('@media'));
     expect(frames).toMatch(/opacity/);
     expect(frames).toMatch(/transform/);
@@ -2979,7 +2979,7 @@ describe('r61 c2 — the opening, the strips and the till window', () => {
     const css = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8');
     const block = css.slice(css.indexOf('r61 c2'));
     expect(block).toMatch(/\.rp-seg__btn\s*{[^}]*min-height:\s*44px/);
-    expect(block).toMatch(/\.rp-seg__thumb\s*{[^}]*transition:\s*transform 260ms/);
+    expect(block).toMatch(/\.rp-seg__thumb\s*{[^}]*transition:\s*transform var\(--dur-pill\)/);
     expect(block).not.toMatch(/transition:\s*all/);
     expect(block).toMatch(/prefers-reduced-motion: reduce\)\s*{[\s\S]*\.rp-seg__thumb[\s\S]*transition:\s*none/);
     expect(block).toMatch(/\.rp-cut\[data-strip\]\s*{[^}]*height:\s*72px/);

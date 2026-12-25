@@ -10,11 +10,13 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Maximize2 } from 'lucide-react';
+import { SkeletonChart } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { SlidingPill } from '@/components/mudavym/SlidingPill';
 import { Why } from '@/components/mudavym/Why';
 import { useArrive } from '@/lib/mudavym/pageMotion';
 import { Drawing, TILL_WINDOWS, TillGrainPicker, TillWeekdayPicker } from './Cutting';
+import { Act, readAgain } from './rp-act';
 import { CATALOGUE, graphOrDefault } from './rp-catalogue';
 import type { ComboPick } from './rp-combo';
 import { DrawKey } from './rp-draw';
@@ -189,6 +191,25 @@ function TillFilters({ till, words }: { till: TillControls; words: string }) {
 
 const DELTA = /^([+-−])?(.+)$/;
 
+/** The lead while its register is read: the answer, the drawing and the figures, each at its own height. */
+export function LeadHold() {
+  return (
+    <div className="rp-ov-hold" role="status" aria-label="Reading the register">
+      <div className="rp-ov-hold__answer">
+        <span className="rp-skel" />
+      </div>
+      <div className="rp-ov-draw">
+        <SkeletonChart bars={14} />
+      </div>
+      <div className="rp-ov-figs">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="rp-skel" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Lead({ id, graph, combo, register, data, ctx, standIn, till, onOpen }: {
   id: AnalysisId;
   graph: GraphType;
@@ -247,16 +268,13 @@ function Lead({ id, graph, combo, register, data, ctx, standIn, till, onOpen }: 
         <div className="rp-ov-hold" role="status" data-failed>
           <p>{failureLine(spec.register, register.failure)}</p>
           {!register.failure.forbidden && (
-            <button type="button" className="rp-btn rp-focus" onClick={() => register.refetch()}>
+            <Act className="rp-btn rp-focus" run={() => readAgain(register.refetch)} done="Read">
               Read it again
-            </button>
+            </Act>
           )}
         </div>
       ) : !view ? (
-        <div className="rp-ov-hold" role="status" aria-label="Reading the register">
-          <span className="rp-skel" style={{ height: 32, width: '45%' }} />
-          <span className="rp-skel" style={{ height: 160, width: '100%' }} />
-        </div>
+        <LeadHold />
       ) : (
         <>
           {!view.say && first && (
@@ -278,9 +296,9 @@ function Lead({ id, graph, combo, register, data, ctx, standIn, till, onOpen }: 
             </p>
           )}
           {view.glance === 'unread' && register && (
-            <button type="button" className="rp-btn rp-focus rp-ov-again" onClick={() => register.refetch()}>
+            <Act className="rp-btn rp-focus rp-ov-again" run={() => readAgain(register.refetch)} done="Read">
               Read it again
-            </button>
+            </Act>
           )}
           <div className="rp-ov-draw rp-standin" data-stale={standIn ? '' : undefined}>
             <DrawKey.Provider value={`lead:${id}:${shown}`}>
@@ -320,6 +338,7 @@ function Lead({ id, graph, combo, register, data, ctx, standIn, till, onOpen }: 
         </div>
       )}
 
+      {!view && !register?.failure && <div className="rp-ov-lead__foot" aria-hidden="true" />}
       {(notes.length > 0 || basis.length > 0) && (
         <Why label={notes.length > 0 ? `About these figures, ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}` : 'About these figures'}>
           {against && against.value === EM && against.note && <p>{against.note}.</p>}
@@ -346,13 +365,13 @@ function Changed({ reading, onOpen }: { reading: Register<unknown>; onOpen: (id:
         <div className="rp-ov-hold" role="status">
           <p>{failureLine('insight register', reading.failure)}</p>
           {!reading.failure.forbidden && (
-            <button type="button" className="rp-btn rp-focus" onClick={() => reading.refetch()}>
+            <Act className="rp-btn rp-focus" run={() => readAgain(reading.refetch)} done="Read">
               Read it again
-            </button>
+            </Act>
           )}
         </div>
       ) : !rows ? (
-        <div className="rp-ov-said" role="status" aria-label="Reading the registers">
+        <div className="rp-ov-said" role="status" aria-label="Reading the registers" data-wait>
           {[92, 78, 85].map((w) => (
             <span key={w} className="rp-skel" style={{ height: 14, width: `${w}%` }} />
           ))}
@@ -433,9 +452,14 @@ export default function Overview({ cuttings, registers, ctxFor, tillRead, till, 
                   <span className="rp-ov-chev" data-side="true" aria-hidden="true" />
                 </button>
                 {(state.kind === 'failed' || (state.kind === 'figure' && state.part)) && (
-                  <button type="button" className="rp-btn rp-focus" aria-label={`Read ${CATALOGUE[id].title} again`} onClick={() => registers[id]?.refetch()}>
+                  <Act
+                    className="rp-btn rp-focus"
+                    aria-label={`Read ${CATALOGUE[id].title} again`}
+                    run={() => readAgain(() => registers[id]?.refetch())}
+                    done="Read"
+                  >
                     Read again
-                  </button>
+                  </Act>
                 )}
               </li>
             ))}

@@ -55,7 +55,7 @@
   /* Arrives on the house settle (MOTIONS.md `rp-flat-in`): runs once, when the
      layer mounts from the sheet; a step mounts the next card's layer, marked
      `data-stepped`, which lands still. Exit is instant. */
-  animation: rp-flat-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rp-flat-in var(--dur-settle) var(--ease-house) both;
 }
 /* A step lays the next cutting flat as a new dialog: it does not replay the
    arrival (MOTIONS.md: a subject change inside full screen is not animated). */

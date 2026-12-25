@@ -170,7 +170,7 @@ describe('rp-grow-x', () => {
     expect(rule('.rp-plot .recharts-bar-rectangle > path.rp-bar--x')).toContain('transform-origin: 0% 50%');
     expect(rule('.rp-plot .recharts-bar-rectangle > path.rp-bar--x.rp-bar--neg')).toContain('transform-origin: 100% 50%');
     expect(rule(".rp-plot[data-draw='drawn'] .recharts-bar-rectangle > path.rp-bar--x")).toMatch(
-      /animation:\s*rp-grow-x 360ms cubic-bezier\(0\.16, 1, 0\.3, 1\) both;[\s\S]*animation-delay:\s*calc\(var\(--rp-i, 0\) \* min\(40ms, 160ms/,
+      /animation:\s*rp-grow-x var\(--dur-settle\) var\(--ease-house\) both;[\s\S]*animation-delay:\s*calc\(var\(--rp-i, 0\) \* min\(36ms, var\(--dur-hover\)/,
     );
   });
 
@@ -182,10 +182,10 @@ describe('rp-grow-x', () => {
     expect(block.slice(sel)).toMatch(/^[^{]*\{\s*animation:\s*none !important;\s*transform:\s*none !important/);
   });
 
-  it('[REVERT-FAILS] MOTIONS lists rp-grow-x, with 360ms and the right-end origin', () => {
+  it('[REVERT-FAILS] MOTIONS lists rp-grow-x, with 320ms and the right-end origin', () => {
     const row = md.split('\n').filter((l) => l.startsWith('| `rp-grow-x`'));
     expect(row).toHaveLength(1);
-    expect(row[0]).toContain('360ms');
+    expect(row[0]).toContain('320ms');
     expect(row[0]).toContain('100% 50%');
   });
 });

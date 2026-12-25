@@ -16,7 +16,7 @@ const rule = (selector: string): string => {
 describe('the cutting shadow is not tweened by entering Arrange', () => {
   it('[REVERT-FAILS] the resting cutting transitions border and ground only', () => {
     const base = rule('.rp-cut');
-    expect(base).toMatch(/transition:\s*border-color 160ms[^;]*background-color 160ms[^;]*;/);
+    expect(base).toMatch(/transition:\s*border-color var\(--dur-hover\)[^;]*background-color var\(--dur-hover\)[^;]*;/);
     expect(base).not.toMatch(/transition:[^;]*box-shadow/);
   });
 

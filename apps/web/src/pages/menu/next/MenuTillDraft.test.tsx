@@ -52,8 +52,8 @@ describe('MenuTillDraft', () => {
     const onMade = renderIt(['a', 'b']);
     const go = screen.getByRole('button', { name: 'Make a draft with these till prices' });
     fireEvent.click(go);
-    // Disabled while the draft is made: a second click makes no second draft.
-    expect(screen.getByTestId('menu-till-draft-go')).toBeDisabled();
+    // Busy where it was pressed while the draft is made: a second click makes no second draft.
+    expect(screen.getByTestId('menu-till-draft-go')).toHaveAttribute('aria-busy', 'true');
     fireEvent.click(screen.getByTestId('menu-till-draft-go'));
     expect(tillPricesIntoDraft).toHaveBeenCalledTimes(1);
     // r114: the device's zone goes along, so a house with no zone gets a draft named on the page's clock.

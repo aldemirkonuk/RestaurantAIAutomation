@@ -60,6 +60,7 @@ import { useHouseCurrency } from './house-currency';
 import { MenuChanges } from './MenuChanges';
 import { formatMoney } from '@/lib/currency';
 import { zoneUsable } from './menu-clock';
+import { SkeletonRows } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { Sheet } from '@/components/mudavym/Sheet';
@@ -72,6 +73,8 @@ import '../../cellar/next/cellar-next.css';
 import './menu-rows.css';
 import './menu-page.css';
 import { MenuGuestLink } from './MenuGuestLink';
+import { MenuAct } from './MenuAct';
+import { MenuFold } from './MenuFold';
 
 export { isKitchenMenuLine } from './MenuRow';
 
@@ -289,9 +292,9 @@ function AddItemForm({ onAdd, adding, error, canPrice }: {
           </label>
         </>
       ) : null}
-      <button type="submit" className="cl-btn cl-focus mdv-touch" data-main="true" disabled={adding || !name.trim()} aria-busy={adding}>
-        {adding ? 'Adding…' : 'Add to menu'}
-      </button>
+      <MenuAct busy={adding} failed={Boolean(error)} done="Added" type="submit" className="cl-btn cl-focus mdv-touch" data-main="true" disabled={!name.trim()}>
+        Add to menu
+      </MenuAct>
       {error ? (
         <p role="alert" className="cl-said menu-add__said">
           {error}
@@ -744,9 +747,9 @@ export default function MenuNext() {
         <>
           Taken off the list.{' '}
           {canManage ? (
-            <button type="button" className="cl-btn cl-focus mdv-touch" disabled={putting || discard.isPending} onClick={() => void putBack(offHere)}>
-              {putting ? 'Putting back…' : `Put ${offHere.name} back`}
-            </button>
+            <MenuAct busy={putting} failed={backSaid?.tone === 'alert'} done="Back on" className="cl-btn cl-focus mdv-touch" disabled={discard.isPending} onClick={() => void putBack(offHere)}>
+              {`Put ${offHere.name} back`}
+            </MenuAct>
           ) : null}{' '}
         </>
       ) : null}
@@ -755,7 +758,7 @@ export default function MenuNext() {
   );
 
   return (
-    <div className="mudavym menu-page min-h-full">
+    <div className="menu-page mudavym min-h-full">
       <div className="menu-page__in">
         <PageHead
           title={<span data-testid="menu-headline">Menu</span>}
@@ -805,6 +808,12 @@ export default function MenuNext() {
           )}
         </PageHead>
 
+        {!settled ? (
+          <div className="menu-wait" aria-hidden="true" data-testid="menu-wait">
+            <SkeletonRows rows={8} rowHeight={57} />
+          </div>
+        ) : null}
+
         {q.isError ? (
           <div role="alert" data-testid="menu-error" className="menu-alert">
             <p className="cl-said">
@@ -812,14 +821,14 @@ export default function MenuNext() {
                 `The menu could not be read${q.error instanceof Error ? ` (${failWords(q.error, '')})` : ''}.`}{' '}
               Nothing here is a real count of what this house lists.
             </p>
-            <button type="button" className="cl-btn cl-focus" data-main="true" disabled={q.isFetching} onClick={() => {
+            <MenuAct busy={q.isFetching} failed={q.isError} done="Read" data-main="true" onClick={() => {
                 void q.refetch();
                 // The kept menus read from the same gateway: when they too could
                 // not be read, their sentence clears with this one.
                 void queryClient.invalidateQueries({ queryKey: ['menu', 'versions'] });
               }}>
-              {q.isFetching ? 'Reading…' : 'Retry'}
-            </button>
+              Retry
+            </MenuAct>
           </div>
         ) : null}
 
@@ -1039,10 +1048,7 @@ export default function MenuNext() {
               {/* r113 menu-g1: the till's names no line has, and the lines it has not rung. Sales: managers only. */}
               <MenuTillCoverage restaurantId={activeRestaurantId} />
               {taken.isError || (taken.data && taken.data.lines.length > 0) ? (
-                <details data-testid="menu-discarded-fold" className="menu-fold">
-                  <summary className="cl-focus">
-                    {taken.isError ? 'Lines taken off the menu' : `Lines taken off the menu (${taken.data?.lines.length}${taken.data?.truncated ? '+' : ''})`}
-                  </summary>
+                <MenuFold testId="menu-discarded-fold" label={<>{taken.isError ? 'Lines taken off the menu' : `Lines taken off the menu (${taken.data?.lines.length}${taken.data?.truncated ? '+' : ''})`}</>}>
                   {taken.isError ? (
                     <p role="alert" className="cl-said" data-testid="menu-discarded-error">
                       {gatewaySaid(taken.error) ?? 'The lines taken off the menu could not be read just now. Reload to try again.'}
@@ -1052,20 +1058,17 @@ export default function MenuNext() {
                       {taken.data?.lines.map((l) => (
                         <li key={l.id} className="cl-said" data-testid="menu-discarded-row">
                           <span>{l.name}</span>
-                          <button
-                            type="button"
-                            className="cl-btn cl-focus"
-                            disabled={putting}
+                          <MenuAct busy={putting} failed={backSaid?.tone === 'alert'} done="Back on"
                             aria-label={`Put ${l.name} back`}
                             onClick={() => void putBack({ id: l.id, name: l.name, house: activeRestaurantId })}
                           >
-                            {putting ? 'Putting back…' : 'Put back'}
-                          </button>
+                            Put back
+                          </MenuAct>
                         </li>
                       ))}
                     </ul>
                   )}
-                </details>
+                </MenuFold>
               ) : null}
               {backSaid ? (
                 <p role={backSaid.tone === 'alert' ? 'alert' : 'status'} className="cl-said mdv-settle" data-testid="menu-off-list-said">

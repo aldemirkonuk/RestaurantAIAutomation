@@ -133,7 +133,7 @@ describe('MenuChanges', () => {
     expect(body.className).toContain('mdv-row');
     expect(body.getAttribute('data-new')).toBe('true');
     const css = readFileSync(join(__dirname, 'menu-rows.css'), 'utf8');
-    expect(css).toMatch(/\.mdv-row\[data-new='true'\]\s*\{\s*animation: mdv-row-ink 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+    expect(css).toMatch(/\.mdv-row\[data-new='true'\]\s*\{\s*animation: mdv-row-ink var\(--dur-hover\) var\(--ease-house\)/);
     expect(css).toMatch(/prefers-reduced-motion: reduce\)[\s\S]*\.mdv-row\[data-new='true'\]\s*\{\s*animation: none/);
     const src = readFileSync(join(__dirname, 'MenuChanges.tsx'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(src).not.toMatch(/height|grid-template-rows|transition|\.animate\(/);

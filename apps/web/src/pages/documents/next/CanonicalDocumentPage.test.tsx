@@ -369,6 +369,29 @@ it('keys every read by the house, so a house switch reads afresh (ADR 0051, RECE
     expect(screen.queryByTestId('sheet-line')).toBeNull()
   })
 
+  it('waits in the shape of a document, and says it is reading', () => {
+    documentMock.mockReturnValue(new Promise(() => {}))
+    mount()
+    const wait = screen.getByTestId('document-wait')
+    expect(wait.textContent).toBe('Reading the document…')
+    expect(wait.children.length).toBe(3)
+  })
+
+  it('a retry that is refused says so on the button, and one that is read opens the paper', async () => {
+    documentMock.mockRejectedValue(new Error('502 from the gateway'))
+    mount()
+    const again = await screen.findByRole('button', { name: /Try again/ })
+    fireEvent.click(again)
+    await waitFor(() => expect(again.dataset.state).toBe('busy'))
+    expect(screen.getByTestId('canonical-error').textContent).toMatch(/502 from the gateway/)
+    await waitFor(() => expect(again.dataset.state).toBe('failed'))
+    expect(screen.getByTestId('canonical-error').textContent).toMatch(/502 from the gateway/)
+    documentMock.mockResolvedValue(response())
+    fireEvent.click(again)
+    await waitFor(() => expect(screen.getByTestId('received-cell')).toBeTruthy())
+    expect(screen.queryByTestId('canonical-error')).toBeNull()
+  })
+
   it('raises the NOT EXTRACTED banner for an empty layer 1', async () => {
     const r = response()
     ;(r.canonical.layer1 as { lines: unknown[] }).lines = []

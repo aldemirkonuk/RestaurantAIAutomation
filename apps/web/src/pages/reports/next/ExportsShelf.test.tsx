@@ -131,7 +131,7 @@ describe('ExportsShelf — every status looks like what it is (OD-81)', () => {
 
   it('while the list is in flight it says it is reading, not that there is nothing', () => {
     shelf(desk({ exports: undefined, total: null, loading: true }));
-    expect(screen.getByRole('status')).toHaveTextContent('Reading this house’s exports…');
+    expect(screen.getByText('Reading this house’s exports…')).toHaveAttribute('role', 'status');
     expect(screen.queryByText('Nothing has been written up for this house yet.')).toBeNull();
   });
 

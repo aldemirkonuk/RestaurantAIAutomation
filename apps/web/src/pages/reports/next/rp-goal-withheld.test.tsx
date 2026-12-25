@@ -58,7 +58,7 @@ const desk = {
   canWrite: false,
   readOnlyReason: null,
   busy: null,
-  error: null,
+  refusals: {},
   asking: null,
   proposal: null,
 } as unknown as GoalsDesk;

@@ -16,6 +16,7 @@ import { tillPricesIntoDraft, type TillDraftSkip, type TillPriceDraft } from '..
 import { MenuPlan } from './MenuPlan';
 import { deviceZone } from './menu-clock';
 import './menu-settle.css';
+import { MenuAct } from './MenuAct';
 
 function refusal(err: unknown): { words: string; skipped: TillDraftSkip[] } {
   const d = (err as { response?: { data?: { message?: unknown; skipped?: unknown } } })?.response?.data;
@@ -66,17 +67,14 @@ export function MenuTillDraft({ restaurantId, menuId, picked, onMade }: { restau
   const skippedSaid = made ? skippedWords(made.skipped) : refused ? skippedWords(refused.skipped) : null;
   return (
     <section style={{ marginTop: 8 }} data-testid="menu-till-draft">
-      <button
-        type="button"
-        className="cl-btn cl-focus"
+      <MenuAct busy={busy} failed={refused !== null} done="Made"
         style={{ minHeight: 44 }}
-        disabled={busy || picked.length === 0}
-        aria-busy={busy}
+        disabled={picked.length === 0}
         onClick={go}
         data-testid="menu-till-draft-go"
       >
-        {busy ? 'Making the draft…' : 'Make a draft with these till prices'}
-      </button>
+        Make a draft with these till prices
+      </MenuAct>
       {refused ? (
         <p role="alert" className="cl-said" style={{ marginTop: 6 }} data-testid="menu-till-draft-refused">
           {refused.words}

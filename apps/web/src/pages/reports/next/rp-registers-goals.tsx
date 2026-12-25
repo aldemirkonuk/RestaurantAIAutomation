@@ -34,9 +34,11 @@
  * would read "nothing done yet" for a goal that is half met.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, MessageSquarePlus, Pencil, Plus, Sparkles, Target, X } from 'lucide-react';
+import { ActButton, useAct } from '@/components/mudavym';
+import { Act, mustHold } from './rp-act';
 import { EM, countOf, figure, inParens, money, num, ratioPct, shortLabels, type MoneyIn } from './rp-format';
 import { analysis, arr, obj, str } from './rp-spec';
 import type { GoalScenario, GoalScenarios } from '@/hooks/useGoalScenarios';
@@ -394,15 +396,16 @@ function ScenarioAsk({ request }: { request: ScenarioRequest }) {
             />
           </label>
           <div className="rp-row" style={{ gap: 6 }}>
-            <button
-              type="button"
+            <ActButton
+              tone="none"
               className="rp-mini rp-ink rp-focus"
               data-strong="true"
-              disabled={!ready || request.busy}
+              state={request.busy ? 'busy' : request.error ? 'failed' : 'idle'}
+              disabled={!ready}
               onClick={() => request.send(words)}
             >
-              {request.busy ? 'Sending…' : 'Send it to Mudavym'}
-            </button>
+              Send it to Mudavym
+            </ActButton>
             <button
               type="button"
               className="rp-mini rp-ink rp-focus"
@@ -544,6 +547,7 @@ export function GoalForm({
   initial,
   submitLabel,
   busy,
+  refusal,
   onSubmit,
   onCancel,
 }: {
@@ -553,6 +557,8 @@ export function GoalForm({
   initial: Partial<GoalRow> | null;
   submitLabel: string;
   busy: boolean;
+  /** Why the last try did not go through. The form stays, with what was typed. */
+  refusal?: string | null;
   onSubmit: (v: {
     name: string;
     metricKey: string;
@@ -560,7 +566,7 @@ export function GoalForm({
     deadline: string | null;
     direction: 'at_least' | 'at_most';
     period: string;
-  }) => void;
+  }) => unknown;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? '');
@@ -573,6 +579,7 @@ export function GoalForm({
   const [period, setPeriod] = useState(initial?.period ?? 'month');
   const [scenarioId, setScenarioId] = useState('');
   const editing = !!initial?.id;
+  const act = useAct(async (v: Parameters<typeof onSubmit>[0]) => mustHold(onSubmit(v)));
 
   const unit = metrics.find((m) => m.key === metricKey)?.unit;
   const percent = unit === 'percent';
@@ -606,7 +613,7 @@ export function GoalForm({
       onSubmit={(e) => {
         e.preventDefault();
         if (!ready || targetValue === null) return;
-        onSubmit({
+        void act.go({
           name: name.trim(),
           metricKey,
           targetValue,
@@ -692,13 +699,25 @@ export function GoalForm({
         </select>
       </Field>
       <div className="rp-row" style={{ gap: 6 }}>
-        <button type="submit" className="rp-mini rp-ink rp-focus" data-strong="true" disabled={!ready || busy}>
-          {busy ? 'Writing…' : submitLabel}
-        </button>
+        <ActButton
+          type="submit"
+          tone="none"
+          className="rp-mini rp-ink rp-focus"
+          data-strong="true"
+          state={busy ? 'busy' : act.state === 'done' ? 'idle' : act.state}
+          disabled={!ready}
+        >
+          {submitLabel}
+        </ActButton>
         <button type="button" className="rp-mini rp-ink rp-focus" onClick={onCancel}>
           Cancel
         </button>
       </div>
+      {act.state === 'failed' && refusal && (
+        <p className="rp-cap rp-goals__error" role="alert">
+          {refusal}
+        </p>
+      )}
       {editing && (
         <p className="rp-cap">
           The measure cannot change: this goal’s baseline was taken against it when it was set, and
@@ -758,6 +777,9 @@ function ProposalCard({ desk }: { desk: GoalsDesk }) {
   );
 }
 
+/** The key of a goal being set, which has no id yet. */
+const NEW_GOAL = 'new';
+
 function Desk({
   reg,
   desk,
@@ -767,19 +789,38 @@ function Desk({
   desk: GoalsDesk;
   currency?: MoneyIn;
 }) {
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
+  // An opened form is its own object: an answer that lands late closes, or is
+  // said in, the form that was sent, never one opened since (the same goal's too).
+  const [adding, setAdding] = useState<object | null>(null);
+  const [editing, setEditing] = useState<{ id: string } | null>(null);
+  const [refusedForm, setRefusedForm] = useState<object | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  useEffect(() => {
+    if (saved === null) return;
+    const t = setTimeout(() => setSaved(null), 1600);
+    return () => clearTimeout(t);
+  }, [saved]);
 
-  return (
-    <div className="rp-goals">
-      {desk.error && (
-        <p className="rp-cap rp-goals__error" role="status">
-          {desk.error}{' '}
-          <button type="button" className="rp-mini rp-ink rp-focus" onClick={desk.clearError}>
+  const saidInForm = [
+    editing && refusedForm === editing ? `edit:${editing.id}` : null,
+    adding && refusedForm === adding ? NEW_GOAL : null,
+  ];
+  /** Why an act was refused, where it was pressed: at its goal, or by "Set a goal". */
+  const refused = (goalId: string | null) =>
+    Object.entries(desk.refusals)
+      .filter(([key]) => !saidInForm.includes(key))
+      .filter(([key]) => (reg.goals.find((g) => key.endsWith(`:${g.id}`))?.id ?? null) === goalId)
+      .map(([key, said]) => (
+        <p key={key} className="rp-cap rp-goals__error" role="status">
+          {said}{' '}
+          <button type="button" className="rp-mini rp-ink rp-focus rp-no-drag" onClick={() => desk.dismissRefusal(key)}>
             Dismiss
           </button>
         </p>
-      )}
+      ));
+
+  return (
+    <div className="rp-goals">
       {desk.readOnlyReason && (
         <p className="rp-cap" role="status">
           {desk.readOnlyReason}
@@ -796,64 +837,75 @@ function Desk({
       <ul className="rp-goals__list">
         {reg.goals.map((g) => (
           <li key={g.id} className="rp-goal">
-            {editing === g.id ? (
-              <GoalForm
-                metrics={reg.metrics}
-                scenarios={desk.scenarios}
-                scenarioRequest={desk.scenarioRequest}
-                initial={g}
-                submitLabel="Save the change"
-                busy={desk.busy === g.id}
-                onCancel={() => setEditing(null)}
-                onSubmit={(v) => {
-                  desk.update(g.id, {
-                    name: v.name,
-                    targetValue: v.targetValue,
-                    deadline: v.deadline,
-                    direction: v.direction,
-                    period: v.period,
-                  });
-                  setEditing(null);
-                }}
-              />
+            {editing?.id === g.id ? (
+              <>
+                {refused(g.id)}
+                <GoalForm
+                  metrics={reg.metrics}
+                  scenarios={desk.scenarios}
+                  scenarioRequest={desk.scenarioRequest}
+                  initial={g}
+                  submitLabel="Save the change"
+                  busy={desk.busy === g.id}
+                  onCancel={() => setEditing(null)}
+                  refusal={desk.refusals[`edit:${g.id}`]}
+                  onSubmit={async (v) => {
+                    const went = await desk.update(g.id, {
+                      name: v.name,
+                      targetValue: v.targetValue,
+                      deadline: v.deadline,
+                      direction: v.direction,
+                      period: v.period,
+                    });
+                    if (went === false) {
+                      setRefusedForm(editing);
+                      return false;
+                    }
+                    setEditing((cur) => (cur === editing ? null : cur));
+                    setSaved(g.id);
+                  }}
+                />
+              </>
             ) : (
               <>
                 <div className="rp-goal__head">
                   <h3 className="rp-goal__name">{g.name}</h3>
                   {desk.canWrite && (
                     <div className="rp-row" style={{ gap: 4 }}>
-                      <button
-                        type="button"
+                      <ActButton
+                        tone="none"
                         className="rp-mini rp-ink rp-focus rp-no-drag"
                         aria-label={`Ask the book which analysis shows ${g.name}`}
-                        disabled={desk.asking === g.id}
+                        state={desk.asking === g.id ? 'busy' : 'idle'}
                         onClick={() => desk.ask(g.id, g.name)}
                       >
                         <Sparkles size={12} strokeWidth={1.6} aria-hidden />
-                        {desk.asking === g.id ? 'Asking…' : 'Ask the book'}
-                      </button>
-                      <button
-                        type="button"
+                        Ask the book
+                      </ActButton>
+                      <ActButton
+                        tone="none"
                         className="rp-mini rp-ink rp-focus rp-no-drag"
                         aria-label={`Edit ${g.name}`}
-                        onClick={() => setEditing(g.id)}
+                        state={saved === g.id ? 'done' : desk.refusals[`edit:${g.id}`] ? 'failed' : 'idle'}
+                        doneLabel="Saved"
+                        onClick={() => setEditing({ id: g.id })}
                       >
                         <Pencil size={12} strokeWidth={1.6} aria-hidden />
                         Edit
-                      </button>
-                      <button
-                        type="button"
+                      </ActButton>
+                      <Act
                         className="rp-mini rp-ink rp-focus rp-no-drag"
                         aria-label={`Archive ${g.name}`}
-                        disabled={desk.busy === g.id}
-                        onClick={() => desk.archive(g.id)}
+                        run={() => mustHold(desk.archive(g.id))}
+                        done="Archived"
                       >
                         <X size={12} strokeWidth={1.6} aria-hidden />
                         Archive
-                      </button>
+                      </Act>
                     </div>
                   )}
                 </div>
+                {refused(g.id)}
 
                 {g.withheld ? (
                   <>
@@ -927,30 +979,38 @@ function Desk({
 
       <ProposalCard desk={desk} />
 
+      {refused(null)}
       {desk.canWrite &&
         (adding ? (
           <GoalForm
             metrics={reg.metrics}
             scenarios={desk.scenarios}
-                scenarioRequest={desk.scenarioRequest}
+            scenarioRequest={desk.scenarioRequest}
             initial={null}
             submitLabel="Set the goal"
-            busy={desk.busy === 'new'}
-            onCancel={() => setAdding(false)}
-            onSubmit={(v) => {
-              desk.create(v);
-              setAdding(false);
+            busy={desk.busy === NEW_GOAL}
+            onCancel={() => setAdding(null)}
+            refusal={desk.refusals[NEW_GOAL]}
+            onSubmit={async (v) => {
+              if ((await desk.create(v)) === false) {
+                setRefusedForm(adding);
+                return false;
+              }
+              setAdding((cur) => (cur === adding ? null : cur));
+              setSaved(NEW_GOAL);
             }}
           />
         ) : (
-          <button
-            type="button"
+          <ActButton
+            tone="none"
             className="rp-mini rp-ink rp-focus rp-no-drag"
-            onClick={() => setAdding(true)}
+            state={saved === NEW_GOAL ? 'done' : 'idle'}
+            doneLabel="Goal set"
+            onClick={() => setAdding({})}
           >
             <Plus size={12} strokeWidth={1.6} aria-hidden />
             Set a goal
-          </button>
+          </ActButton>
         ))}
 
       {reg.truncated && (

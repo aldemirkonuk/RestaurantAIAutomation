@@ -6,6 +6,7 @@ import { QueueTable } from './queue/QueueTable'
 import { QueueItem } from './queue/QueueRow'
 import { Badge } from '../../components/ui/badge'
 import { EmptyState } from '../../components/ui/empty-state'
+import { ActButton, useAct } from '../../components/mudavym'
 import { Skeleton } from '../../components/ui/loading-skeleton'
 import { studioRequest, studioJsonRequest, studioErrorMessage, libraryNotice, type LibraryReport } from './studioApi'
 
@@ -24,7 +25,7 @@ function decideOverride(id: string, decision: 'approved' | 'rejected', note?: st
 
 export default function StudioApprovalQueue() {
   const queryClient = useQueryClient()
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['studio-queue'],
     queryFn: fetchQueue,
     refetchInterval: 30_000,
@@ -46,17 +47,20 @@ export default function StudioApprovalQueue() {
     onError: (err) => toast.error('Decision failed', { description: studioErrorMessage(err).slice(0, 160) }),
   })
 
-  const handleDecide = async (id: string, decision: 'approved' | 'rejected', note?: string) => {
-    // Swallow the rejection after onError has toasted: QueueRow awaits this and has no
-    // catch of its own, so re-throwing would only surface as an unhandled rejection.
-    await mutation.mutateAsync({ id, decision, note }).catch(() => undefined)
-  }
+  // It rejects on a refusal: the row's button answers it, onError says why.
+  const handleDecide = (id: string, decision: 'approved' | 'rejected', note?: string) =>
+    mutation.mutateAsync({ id, decision, note })
+
+  const again = useAct(async () => {
+    const read = await refetch()
+    if (read.isError) throw read.error
+  })
 
   const pending = data?.total ?? 0
 
   return (
     <StudioLayout>
-      <div className="px-6 py-8">
+      <div className="px-4 py-8 md:px-6">
         <div className="mb-6">
           <div className="flex items-center gap-3">
             <h1 className="text-xl font-semibold text-slate-900">Override Approval Queue</h1>
@@ -73,7 +77,7 @@ export default function StudioApprovalQueue() {
               <Badge variant="success">All clear</Badge>
             )}
           </div>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Review and approve field overrides submitted by certified contributors.
           </p>
         </div>
@@ -83,10 +87,10 @@ export default function StudioApprovalQueue() {
             {[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
           </div>
         ) : isError ? (
-          <div className="text-center py-16 text-sm text-red-600">
+          <div className="text-center py-16 text-sm text-red-700">
             Could not load the approval queue — {studioErrorMessage(error)}{' '}
-            <button onClick={() => queryClient.invalidateQueries({ queryKey: ['studio-queue'] })}
-                    className="underline hover:no-underline">Refresh</button>
+            <ActButton tone="none" state={again.state} doneLabel="Read" failedLabel="Not read" onClick={() => void again.go()}
+                    className="studio-btn min-h-11 items-center px-3 underline hover:no-underline">Refresh</ActButton>
           </div>
         ) : (data?.queue ?? []).length === 0 ? (
           <div className="flex items-center justify-center py-24">

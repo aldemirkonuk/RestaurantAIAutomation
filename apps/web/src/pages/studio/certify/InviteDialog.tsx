@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { motion } from 'framer-motion'
 import { AlertTriangle, Check, Copy, Mail, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { format, addDays } from 'date-fns'
@@ -106,13 +105,8 @@ export function InviteDialog({ open, onClose }: InviteDialogProps) {
         <Dialog.Overlay className="fixed inset-0 bg-black/30 z-50"
           onClick={handleClose} />
         <Dialog.Content asChild>
-          <motion.div
-            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 bg-white rounded-2xl shadow-xl p-6 w-full max-w-md"
-            initial={{ opacity: 0, scale: 0.97, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 8 }}
-            transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
-          >
+          {/* Centred by its margins: the arrival owns the transform. */}
+          <div className="mdv-arrive fixed inset-0 z-50 m-auto h-fit max-h-dvh w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <Dialog.Title className="text-lg font-semibold text-slate-900">
                 {sentTo
@@ -121,14 +115,14 @@ export function InviteDialog({ open, onClose }: InviteDialogProps) {
                     : 'Invite sent'
                   : 'Invite a Certified Contributor'}
               </Dialog.Title>
-              <button onClick={handleClose} className="text-slate-400 hover:text-slate-600">
+              <button onClick={handleClose} aria-label="Close" className="-m-3 inline-flex h-11 w-11 flex-none items-center justify-center text-slate-600 hover:text-slate-900">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {!sentTo ? (
               <>
-                <Dialog.Description className="text-sm text-slate-500 mb-5">
+                <Dialog.Description className="text-sm text-slate-600 mb-5">
                   We'll email a single-use invite to the address below. It expires in 7 days
                   and can only be accepted by the account registered to that address.
                 </Dialog.Description>
@@ -142,7 +136,7 @@ export function InviteDialog({ open, onClose }: InviteDialogProps) {
                       placeholder="contributor@example.com"
                       required
                     />
-                    <p className="text-xs text-slate-400 mt-1">
+                    <p className="text-xs text-slate-600 mt-1">
                       Must match an existing Mudavym account — the invite grants a studio role, it
                       does not create an account.
                     </p>
@@ -159,17 +153,17 @@ export function InviteDialog({ open, onClose }: InviteDialogProps) {
                       <option value="review_admin">Review Admin</option>
                     </select>
                   </div>
-                  <p className="text-xs text-slate-400">Expiry: 7 days (standard)</p>
+                  <p className="text-xs text-slate-600">Expiry: 7 days (standard)</p>
                 </div>
                 <div className="flex items-center justify-end gap-3 mt-6">
                   <Button variant="ghost" onClick={handleClose}>Cancel</Button>
                   <Button
                     onClick={handleSend}
-                    disabled={isSending || !emailIsValid}
+                    disabled={!emailIsValid}
+                    state={isSending ? 'busy' : 'idle'}
                     className="bg-wine-600 text-white hover:bg-wine-700"
                   >
-                    <Mail className="w-4 h-4" />
-                    {isSending ? 'Sending...' : 'Send invite'}
+                    <span className="inline-flex items-center gap-2"><Mail className="w-4 h-4" /> Send invite</span>
                   </Button>
                 </div>
               </>
@@ -202,7 +196,7 @@ export function InviteDialog({ open, onClose }: InviteDialogProps) {
                 <div className="w-14 h-14 mb-5 bg-emerald-100 rounded-2xl flex items-center justify-center">
                   <Check className="w-7 h-7 text-emerald-600" />
                 </div>
-                <p className="text-sm text-slate-500 mb-6">
+                <p className="text-sm text-slate-600 mb-6">
                   We emailed the invite to{' '}
                   <span className="font-medium text-slate-700">{sentTo}</span>. It expires{' '}
                   {expiryLabel} and can only be accepted from that account.
@@ -212,7 +206,7 @@ export function InviteDialog({ open, onClose }: InviteDialogProps) {
                 </div>
               </>
             )}
-          </motion.div>
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

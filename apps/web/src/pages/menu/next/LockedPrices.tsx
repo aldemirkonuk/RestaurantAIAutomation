@@ -34,6 +34,7 @@ import { useAuthStore } from '../../../stores';
 import { formatMoney } from '../../../lib/currency';
 import { formatHousePercent } from '../../../lib/house-number';
 import { useHouseCurrencyCode } from '../../../hooks/queries/useHouseCurrencyCode';
+import { MenuAct } from './MenuAct';
 
 const EM = '—';
 
@@ -230,15 +231,13 @@ function LockRow({ l, canManage, onSaid }: { l: PriceLock; canManage: boolean; o
               Move to another wine
             </button>
           ) : null}
-          <button
-            type="button"
-            className="cl-btn cl-focus"
-            disabled={busy}
+          <MenuAct busy={release.isPending} failed={release.isError} done="Released"
+            disabled={busy && !release.isPending}
             onClick={() => release.mutate()}
             aria-label={`Release the ${l.kind} lock on ${l.wine.name ?? 'this wine'}`}
           >
-            {release.isPending ? 'Releasing…' : 'Release'}
-          </button>
+            Release
+          </MenuAct>
         </div>
       ) : null}
       {mode === 'change' ? (
@@ -247,9 +246,9 @@ function LockRow({ l, canManage, onSaid }: { l: PriceLock; canManage: boolean; o
             New {l.kind} price
             <input ref={priceBox} className="cl-field" inputMode="decimal" enterKeyHint="done" aria-label={`New ${l.kind} price for ${l.wine.name ?? 'this wine'}`} value={price} onChange={(e) => setPrice(e.target.value)} />
           </label>
-          <button type="submit" className="cl-btn cl-focus" data-main="true" disabled={busy}>
-            {change.isPending ? 'Saving…' : 'Save, keep locked'}
-          </button>
+          <MenuAct busy={change.isPending} failed={change.isError} done="Saved" type="submit" data-main="true" disabled={busy && !change.isPending}>
+            Save, keep locked
+          </MenuAct>
         </form>
       ) : null}
       {mode === 'move' ? (
@@ -277,9 +276,9 @@ function LockRow({ l, canManage, onSaid }: { l: PriceLock; canManage: boolean; o
             At
             <input className="cl-field" inputMode="decimal" enterKeyHint="done" aria-label="Price the moved lock holds" value={price} onChange={(e) => setPrice(e.target.value)} />
           </label>
-          <button type="submit" className="cl-btn cl-focus" data-main="true" disabled={busy || wines.isLoading}>
-            {move.isPending ? 'Moving…' : 'Move the lock'}
-          </button>
+          <MenuAct busy={move.isPending} failed={move.isError} done="Moved" type="submit" data-main="true" disabled={(busy && !move.isPending) || wines.isLoading}>
+            Move the lock
+          </MenuAct>
         </form>
       ) : null}
       {formError ? (

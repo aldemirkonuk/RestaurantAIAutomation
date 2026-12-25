@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react'
-import { motion } from 'framer-motion'
-import { Link2, FileText, Globe, Loader2, Upload } from 'lucide-react'
+import { Link2, FileText, Globe, Upload } from 'lucide-react'
 import { toast } from 'sonner'
+import { ActButton } from '../../components/mudavym'
 import { useAuth } from '../../contexts/AuthContext'
 import { useStudioSessionStore, WineRecord } from '../../stores/useStudioSessionStore'
 import { SCAN_ACCEPT, isScannable, isPdfFile, resetFileInput } from '../../lib/uploadAccept'
@@ -180,15 +180,10 @@ export function CommandBar() {
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
-      className="w-full"
-    >
+    <div className="w-full">
       <div
-        className={`flex items-center gap-3 h-16 px-4 rounded-xl border transition-all duration-150 bg-white cursor-pointer
-          ${dragActive ? 'border-wine-500 bg-wine-50 border-dashed scale-[1.002]' : 'border-slate-200'}
+        className={`flex items-center gap-3 h-16 px-4 rounded-xl border bg-white cursor-pointer
+          ${dragActive ? 'border-wine-500 bg-wine-50 border-dashed' : 'border-slate-200'}
           ${isExtracting ? 'opacity-80 cursor-wait' : ''}
           shadow-[0_1px_3px_rgb(0_0_0/0.04),0_4px_12px_rgb(0_0_0/0.06)]
           focus-within:shadow-[0_12px_40px_rgb(0_0_0/0.12)] focus-within:border-wine-500
@@ -228,13 +223,16 @@ export function CommandBar() {
             resetFileInput(e.target)
           }}
         />
-        <button
+        <ActButton
+          tone="none"
+          state={isExtracting ? 'busy' : 'idle'}
+          busyLabel="Reading"
           onClick={handleIngest}
-          disabled={!canIngest}
-          className="flex-shrink-0 px-6 py-3 bg-wine-600 text-white text-sm font-semibold rounded-lg hover:bg-wine-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+          disabled={!isExtracting && !canIngest}
+          className="studio-btn mdv-press min-h-11 flex-shrink-0 items-center px-6 bg-wine-600 text-white text-sm font-semibold rounded-lg hover:bg-wine-700 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {isExtracting ? <><Loader2 className="w-4 h-4 animate-spin" /> Ingesting...</> : 'Ingest'}
-        </button>
+          Ingest
+        </ActButton>
       </div>
 
       <div className="mt-2 h-5 flex items-center gap-2">
@@ -262,6 +260,6 @@ export function CommandBar() {
           </button>
         )}
       </div>
-    </motion.div>
+    </div>
   )
 }

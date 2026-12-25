@@ -13,6 +13,13 @@ const strip = (f: string) => readFileSync(resolve(__dirname, f), 'utf8').replace
 const flatCss = strip('reports-flat.css');
 const css = `${strip('reports-next.css')}\n${flatCss}`;
 const md = readFileSync(resolve(__dirname, 'MOTIONS.md'), 'utf8');
+/** The house tokens, read from the sheet that defines them: a token is held to the ms it stands for. */
+const tokens = readFileSync(resolve(__dirname, '../../../styles/motion.css'), 'utf8');
+const tokenMs = (name: string): number => {
+  const m = new RegExp(`${name}:\\s*(\\d+)ms`).exec(tokens);
+  if (!m) throw new Error(`${name} is not in motion.css`);
+  return Number(m[1]);
+};
 const rows = md.split('\n').filter((l) => l.startsWith('| `'));
 
 interface Rule {
@@ -127,7 +134,7 @@ const guards = (text: string) => {
 
 /** Durations and delays a declaration names, in ms (`1.9s` reads as 1900). */
 function times(value: string): number[] {
-  return [...value.matchAll(/(?<![\w.-])(\d+(?:\.\d+)?)(ms|s)\b/g)].map((m) =>
+  return [...value.replace(/var\((--dur-[\w-]+)\)/g, (_, n: string) => `${tokenMs(n)}ms`).matchAll(/(?<![\w.-])(\d+(?:\.\d+)?)(ms|s)\b/g)].map((m) =>
     m[2] === 's' ? Math.round(Number(m[1]) * 1000) : Number(m[1]),
   );
 }
@@ -155,6 +162,13 @@ describe('MOTIONS.md covers every motion the stylesheet runs', () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it('writes no curve or length of its own: every one is a house token', () => {
+    const own = moving
+      .flatMap((r) => decls(r.body).map((d) => `${r.selector} ${d.value.trim()}`))
+      .filter((d) => /cubic-bezier\(|\d+ms\b/.test(d));
+    expect(own).toEqual([]);
   });
 
   it('switches every one off under prefers-reduced-motion, opacity fades included', () => {
@@ -198,7 +212,7 @@ describe('rp-flat-in: full screen arrives on the house settle', () => {
     const rule = rules.filter((r) => !r.reduced && r.selector === '.rp-flat');
     const anim = rule.flatMap((r) => decls(r.body)).filter((d) => d.kind === 'animation');
     expect(anim).toHaveLength(1);
-    expect(anim[0].value).toMatch(/rp-flat-in\s+320ms\s+cubic-bezier\(0?\.16,\s*1,\s*0?\.3,\s*1\)/);
+    expect(anim[0].value).toMatch(/rp-flat-in\s+var\(--dur-settle\)\s+var\(--ease-house\)/);
     expect(rule.flatMap((r) => decls(r.body)).filter((d) => d.kind === 'transition')).toEqual([]);
     const kf = flatCss.match(/@keyframes rp-flat-in\s*\{([\s\S]*?\})\s*\}/);
     const props = [...(kf?.[1] ?? '').matchAll(/([\w-]+)\s*:/g)].map((m) => m[1]);

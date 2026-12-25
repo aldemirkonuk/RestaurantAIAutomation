@@ -43,7 +43,7 @@ import {
   type ResponsiveLayouts,
 } from 'react-grid-layout/legacy';
 import 'react-grid-layout/css/styles.css';
-import { animate, tuck, type MotionToken } from '@/lib/mudavym';
+import { animate, settle, tuck, type MotionToken } from '@/lib/mudavym';
 import { reducedMotion, useAfterPaint } from './rp-draw';
 import {
   colsForWidth,
@@ -199,8 +199,8 @@ export interface SheetProps {
   ghost?: Slot | null;
 }
 
-/** r113-6: a card the order moved glides to its new place: 280 ms ease-in-out, a transform only. */
-export const GLIDE: MotionToken = { easing: 'cubic-bezier(0.4, 0, 0.2, 1)', ms: 280 };
+/** r113-6: a card the order moved travels to its new place on the house settle, a transform only. */
+export const GLIDE: MotionToken = settle;
 
 export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: SheetProps) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);

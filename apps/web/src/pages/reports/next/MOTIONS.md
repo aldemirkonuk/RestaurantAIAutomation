@@ -31,23 +31,24 @@ to those would put a moving cutting somewhere the announcement says it is not.
 |---|---|---|---|
 | `rp-arrive` | `settle` | `useArrive`, `lib/mudavym/pageMotion.ts` | "At a glance" arriving, once on mount |
 | `rp-rule` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | the twelve-column ruling fading up when Arrange is entered and back down when the sheet is ruled off (`.rp-sheet::before` opacity) |
-| `rp-lift` | `tuck` | sampled spring 380/32, `linear(…)` · 300ms | a cutting's shadow rising while it is dragged under the finger, **or held from the keyboard** (the `box-shadow` transition lives on those two states only: entering Arrange puts the resting hairline on at once, and letting go snaps it off) (`.rp-cut[data-held='true']` takes the same shadow as `.react-draggable-dragging`). The duration and easing are injected as `--rp-tuck` from the token itself, so the curve on screen IS `tuck` rather than a hand-copied approximation |
+| `rp-lift` | `tuck` | sampled spring 380/32, `linear(…)` · 300ms (without the injected token, the house settle, 320ms) | a cutting's shadow rising while it is dragged under the finger, **or held from the keyboard** (the `box-shadow` transition lives on those two states only: entering Arrange puts the resting hairline on at once, and letting go snaps it off) (`.rp-cut[data-held='true']` takes the same shadow as `.react-draggable-dragging`). The duration and easing are injected as `--rp-tuck` from the token itself, so the curve on screen IS `tuck` rather than a hand-copied approximation |
 | `rp-ink` | `ink` | `cubic-bezier(.16,1,.3,1)` · 160ms | hover/focus micro-states on cuttings (`.rp-cut` border and ground), chips, buttons and links — border, ground and colour only; nothing translates or scales. Also the till's last drawing dimming to 55% opacity while a newly picked window is read (`.rp-standin[data-stale]`); none under reduced motion |
 | `rp-working` | `turn` | `cubic-bezier(.32,.72,0,1)`, the shared `Collapse` | "Show the working": the server's own `basis` sentences and, on a card, the figures' notes, opening in place. The folds on "At a glance" and "Compare and filter" are the same component |
 | `rp-flat-open` | `ink` | `cubic-bezier(.16,1,.3,1)` · 160ms | every pressable thing (`.rp-btn`, `.rp-mini`, `.rp-chip`, `.rp-step`, `.rp-ov-icon`, `.rp-ov-row`, `.rp-flat-open`): colour, and `scale(.97)` while pressed; no transition and no scale under reduced motion |
 | `rp-ov-chev` | `ink` | `cubic-bezier(.16,1,.3,1)` · 160ms | the arrow on a row or a fold of "At a glance" turning as it opens; none under reduced motion |
 | `rp-ask` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | the ⌘K palette panel arriving; opacity + 6px from above. **Since 2026-09-04 this is the house `Panel`'s own `settle`** (`components/mudavym/Sheet.tsx`, ADR 0112) — same token, same 6px, run by the primitive rather than by this page's `animate()` call |
-| `rp-grow` | `settle` | `cubic-bezier(.16,1,.3,1)` · 360ms, stagger swept inside 160ms (`min(40ms, 160ms / (N-1))` a bar) | a bar chart's bars rising from the baseline, **once per cutting and drawing** per page session (`rp-draw.ts`: `pending` → `drawn` → `settled`), so the last bar is in by 520ms for any N. A resize, rotate, remount, or switch back to the same drawing paints `settled`, with no animation; `still` under reduced motion. transform only |
-| `rp-grow-x` | `settle` | `cubic-bezier(.16,1,.3,1)` · 360ms, stagger swept inside 160ms (`min(40ms, 160ms / (N-1))` a bar) | ranked bars drawn **across** (r112 g1: `kind` bars, a `rank`, 30 rows or fewer; `.rp-bar--x`) growing from the zero line along x: `scaleX` from `transform-origin: 0% 50%`, or `100% 50%` for a bar below zero, so it runs left from zero. The same `rp-draw` state as `rp-grow` (once per cutting and drawing per page session; a resize or remount paints `settled`), the last bar in by 520ms; `still` and none under reduced motion. transform only |
-| `rp-sheen` | — (not a `motion.ts` token) | `cubic-bezier(.45,0,.55,1)` · 1.9s loop | skeleton bars while a register is genuinely in flight — including the moment after a cutting is swapped to another analysis and its first read is on the wire. Same treatment and timing as the dashboard's `skel-sheen`; kept identical on purpose so "in flight" looks the same everywhere. **Never** shown for an unknown — that is the static em dash |
-| `rp-tip-in` | — (ease-out, not a token) | `ease-out` · 120ms | the hover detail (`.rp-tip`) arriving beside the pointer; opacity only. Kept short and off the house curve on purpose: it follows the pointer, so a longer settle would trail it. Nothing under reduced motion |
-| `rp-value-in` | — (ease-out, not a token) | `ease-out` · 160ms, delay 360ms | a bar's value label (`.rp-bar-value`), and a day out of the ordinary's ring (`.rp-odd`, r115 g2), (on "At a glance", the lead figure, with no delay) appearing once its bar has risen (after `rp-grow`'s 360ms); opacity only; shown at once on a settled drawing and under reduced motion |
+| `rp-grow` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms, stagger swept inside 160ms (`min(36ms, 160ms / (N-1))` a bar) | a bar chart's bars rising from the baseline, **once per cutting and drawing** per page session (`rp-draw.ts`: `pending` → `drawn` → `settled`), so the last bar is in by 480ms for any N. A resize, rotate, remount, or switch back to the same drawing paints `settled`, with no animation; `still` under reduced motion. transform only |
+| `rp-grow-x` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms, stagger swept inside 160ms (`min(36ms, 160ms / (N-1))` a bar) | ranked bars drawn **across** (r112 g1: `kind` bars, a `rank`, 30 rows or fewer; `.rp-bar--x`) growing from the zero line along x: `scaleX` from `transform-origin: 0% 50%`, or `100% 50%` for a bar below zero, so it runs left from zero. The same `rp-draw` state as `rp-grow` (once per cutting and drawing per page session; a resize or remount paints `settled`), the last bar in by 480ms; `still` and none under reduced motion. transform only |
+| `mdv-skel-pulse` | the house wait | `ease-in-out` · 1.6s, repeating | skeleton bars (`.rp-skel`) while a register is genuinely in flight, on the one keyframe every waiting page of the house uses. **Never** shown for an unknown. Still under reduced motion |
+| `rp-tip-in` | `--dur-fade` | `cubic-bezier(.16,1,.3,1)` · 120ms | the hover detail (`.rp-tip`) arriving beside the pointer; opacity only. Kept short on purpose: it follows the pointer, so a longer settle would trail it. Nothing under reduced motion |
+| `rp-value-in` | `--dur-hover` | `cubic-bezier(.16,1,.3,1)` · 160ms, delay 320ms | a bar's value label (`.rp-bar-value`), and a day out of the ordinary's ring (`.rp-odd`, r115 g2), (on "At a glance", the lead figure, with no delay) appearing once its bar has risen (after `rp-grow`'s 320ms); opacity only; shown at once on a settled drawing and under reduced motion |
 | `rp-ruled-in` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | a folded strip's "Ruled off." mark (`.rp-ruled`) arriving at the left of the 72px strip; opacity and transform |
-| `rp-seg-thumb` | `settle` | `cubic-bezier(.16,1,.3,1)` · 260ms | the window pill's thumb (`.rp-seg__thumb`) sliding to the picked window; transform only |
-| `rp-prior-draw` | `settle` | `cubic-bezier(.16,1,.3,1)` · 360ms | the compare's prior line (`.rp-prior`, dashed) drawing left to right once when compare is switched on, `clip-path: inset(0 100% 0 0)` to `inset(0)`. A refetch or a window re-read keeps the line in place and does not replay it; shown at once under reduced motion |
+| `rp-seg-thumb` | `settle` | `cubic-bezier(.16,1,.3,1)` · 220ms | the window pill's thumb (`.rp-seg__thumb`) sliding to the picked window; transform only |
+| `rp-prior-draw` | `settle` | `cubic-bezier(.16,1,.3,1)` · 480ms | the compare's prior line (`.rp-prior`, dashed) drawing left to right once when compare is switched on, `clip-path: inset(0 100% 0 0)` to `inset(0)`. A refetch or a window re-read keeps the line in place and does not replay it; shown at once under reduced motion |
+| `rp-line-draw` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | the measured line or area (`.rp-line`) drawn left to right, `clip-path: inset(0 100% 0 0)` to `inset(0)`, **once per cutting and drawing** per page session on the same `rp-draw` state as `rp-grow`. The dashed part day (`.rp-part`) and a projection (`.rp-proj`) are never drawn: they fade in by `rp-value-in` after it (160ms, delay 320ms). A re-read, resize or remount paints settled; none under reduced motion |
 | *(none)* `rp-stack__item` | - | - | the phone till card taking the compare answer's 66px row: **no transition** since r115 (a `height` tween re-laid the page every frame; transform/opacity only). The card snaps to its hold once, on the reader's own press |
 | `rp-flat-in` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | full screen (`.rp-flat`, `CuttingFlat.tsx`) arriving over the sheet; opacity + 6px rise, transform and opacity only, once on mount from the sheet (a step mounts the neighbour's layer with `data-stepped`, which does not replay it). Never blocks input; focus is placed at once. Exit is instant (ADR 0112); none under reduced motion, the fade included. Rejected: a View Transition card-to-flat morph (large-area zoom, two charts cross-fading) |
-| `rp-glide` | own curve `cubic-bezier(.4,0,.2,1)` · 280ms | a card of the phone stack that a sort or a trade of places moved (r113-6, `Sheet.tsx`, WAAPI via `animate()`): `translateY` from where it stood to `none`, a transform only. Only when the ORDER changed (a hold, a resize or a same-order re-render moves nothing). Under reduced motion it is not run at all: the instant swap, no opacity fade in its place. No overlay or exit animation |
+| `rp-glide` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | a card of the phone stack that a sort or a trade of places moved (r113-6, `Sheet.tsx`, WAAPI via `animate()`): `translateY` from where it stood to `none`, a transform only. Only when the ORDER changed (a hold, a resize or a same-order re-render moves nothing). Under reduced motion it is not run at all: the instant swap, no opacity fade in its place. No overlay or exit animation |
 
 ## Deliberate non-motions
 
@@ -101,11 +102,11 @@ to those would put a moving cutting somewhere the announcement says it is not.
 - **Figures of record do not count up.** No `tally` on this page. A figure of
   record is read, not watched — and half the figures in "Figures of record" are
   em dashes, so a ticker would be animating an absence.
-- **recharts' own series animation stays off, and the CSS bar rise is the one
-  exception.** Every recharts series carries
-  `isAnimationActive={false}`. A line that draws itself makes a *projection*
-  look like something happening, which is exactly the confusion the dashed
-  forecast run exists to prevent.
+- **recharts' own series animation stays off.** Every recharts series carries
+  `isAnimationActive={false}`; bars rise and lines draw by CSS, once. Only what
+  was measured is drawn: a *projection* that draws itself looks like something
+  happening, which is exactly the confusion the dashed forecast run exists to
+  prevent, so it only fades in after the line.
 - **The heat map does not ramp in.** Its cells are painted at their final
   opacity; a wave across the calendar would read as time passing.
 - **The heat map's tip is the plot's tip; its key and focus are still** (r113
@@ -169,16 +170,15 @@ to those would put a moving cutting somewhere the announcement says it is not.
   nothing to remove.
 - **Cards that trade places glide; a table's rows do not.** On the phone stack a
   sort or a trade of places (r113-6) moves each displaced card from where it
-  stood over 280 ms (`rp-glide`), because a card that jumps 48 px reads as a
+  stood on the house settle (`rp-glide`), because a card that jumps 48 px reads as a
   different card. A table's own rows (the sort above) still re-order at once. A
   cell's bar is a 4 px strip under its figure on a zero-based scale.
 - **A cell's bar does not grow.** Bars inside a table's numeric cells (r112 g4)
   are marks on the paper, painted at their final width from the first frame, like
   a goal's schedule tick: no `rp-grow`, and a sort moves the row, bar and figure
   together at once. Reduced motion: nothing to remove.
-- **A running total paints settled.** The till's "Running total" (r114 g3) is
-  a line, so by the house line rule it is drawn at its final shape from the first
-  frame: no `rp-grow`, no sweep. Its compared prior is the same `.rp-prior` dashed
+- **A running total draws once.** The till's "Running total" (r114 g3) is
+  a line, so it is drawn once by `rp-line-draw`: no `rp-grow`, no sweep. Its compared prior is the same `.rp-prior` dashed
   line and draws once by `rp-prior-draw` when compare is switched on; a re-read
   does not replay it. Switching Takings and Checks swaps the line outright, and so
   does today's dashed part point. Reduced motion: the prior is shown at once.
@@ -188,6 +188,6 @@ to those would put a moving cutting somewhere the announcement says it is not.
   two, and the keyboard walk (Up and Down, or Left and Right) moves the tip as
   the pointer does, with `rp-tip-in` only.
 - **Reduced motion**: the ruling, the lift, the ink states and the working
-  expansion have their transitions removed outright; the skeleton sheen stops
+  expansion have their transitions removed outright; the skeleton pulse stops
   and the static bar remains; the two WAAPI motions land on their end state
   with zero duration.

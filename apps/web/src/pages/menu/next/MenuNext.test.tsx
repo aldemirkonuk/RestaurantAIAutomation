@@ -614,8 +614,8 @@ describe('MenuNext — rows move, they do not jump (r102 menu-motion-4)', () => 
     const { join } = await import('node:path');
     const css = readFileSync(join(__dirname, 'menu-rows.css'), 'utf8');
     const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(code).toMatch(/\.mdv-row\s*\{[^}]*opacity 160ms/);
-    expect(code).toMatch(/mdv-row-ink 160ms/);
+    expect(code).toMatch(/\.mdv-row\s*\{[^}]*opacity var\(--dur-hover\)/);
+    expect(code).toMatch(/mdv-row-ink var\(--dur-hover\)/);
     expect(code).not.toMatch(/mdv-row-enter|mdv-row-wash|seal-tint|240ms|600ms|data-state='leaving'/);
     // Each rule is pinned by its selector inside the reduce block: the [data-new]
     // rule alone used to satisfy a loose match while the dim kept running.
@@ -1153,7 +1153,7 @@ describe('MenuNext — the taken-off sentence is in view, and the controls are 4
   it('puts the controls on the 44 px rule, and the rule is static', () => {
     const next = readFileSync('src/pages/menu/next/MenuNext.tsx', 'utf8');
     // Put back may also wait on another action in flight (#2609 adds `|| discard.isPending`): the 44 px class is what is pinned.
-    expect(next).toMatch(/className="cl-btn cl-focus mdv-touch" disabled=\{putting(?: \|\| [\w.]+)*\}/);
+    expect(next).toMatch(/busy=\{putting\}[^>]*className="cl-btn cl-focus mdv-touch"/);
     expect(next).toMatch(/type="submit" className="cl-btn cl-focus mdv-touch"/);
     expect(readFileSync('src/pages/menu/next/MenuSheetButton.tsx', 'utf8')).toMatch(/className="mdv-link cl-focus mdv-touch"/);
     const css = readFileSync('src/pages/menu/next/menu-rows.css', 'utf8');
@@ -1447,7 +1447,7 @@ describe('MenuNext — "Sold out today" on a current line, for every role (r112 
 
   it('a sold-out line keeps its ink (the name is struck through, never dimmed below reading), and the toggle is 44 px', () => {
     const css = readFileSync(join(__dirname, 'menu-rows.css'), 'utf8');
-    expect(css).toMatch(/\.mdv-row \{\s*transition: opacity 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
+    expect(css).toMatch(/\.mdv-row \{\s*transition: opacity var\(--dur-hover\) var\(--ease-house\);/);
     expect(css).not.toMatch(/data-sold-out/);
     expect(readFileSync(join(__dirname, 'menu-page.css'), 'utf8')).toMatch(/\.menu-line\[data-sold-out='true'\] \.menu-line__title \{ text-decoration: line-through/);
     expect(css).toMatch(/\.mdv-sold-out \{\s*min-height: 44px;\s*min-width: 44px;/);
@@ -1574,7 +1574,7 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
 
   it('the sentence arrives on menu-settle (320 ms, 6 px, house curve) and does not animate under reduced motion', () => {
     const css = readFileSync(join(__dirname, 'menu-settle.css'), 'utf8');
-    expect(css).toMatch(/\.mdv-settle \{\s*animation: mdv-settle 320ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
+    expect(css).toMatch(/\.mdv-settle \{\s*animation: mdv-settle var\(--dur-settle\) var\(--ease-house\);/);
     expect(css).toMatch(/translateY\(6px\)/);
     expect(css.slice(css.indexOf('prefers-reduced-motion: reduce'))).toMatch(/\.mdv-settle \{\s*animation: none;/);
   });

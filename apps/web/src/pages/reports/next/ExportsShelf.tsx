@@ -21,6 +21,7 @@
  * count says there is no next page (or, when the count could not be read, once
  * a page comes back short of 20).
  */
+import { Act, mustHold, readAgain } from './rp-act';
 import { CATALOGUE } from './rp-catalogue';
 import type { AnalysisId } from './rp-sheet';
 import { failureLine } from './rp-format';
@@ -109,35 +110,18 @@ function Row({ exp, desk }: { exp: ReportExport; desk: ExportDesk }) {
         </span>
         {exp.status === 'ready' && (
           <>
-            <button
-              type="button"
-              className="rp-mini rp-ink rp-focus"
-              disabled={desk.busy === `csv:${exp.id}`}
-              onClick={() => desk.download(exp, 'csv')}
-              aria-label={`Download ${exp.title} as CSV`}
-            >
+            <Act run={() => mustHold(desk.download(exp, 'csv'))} done="Saved" aria-label={`Download ${exp.title} as CSV`}>
               CSV {size(exp.csvBytes)}
-            </button>
-            <button
-              type="button"
-              className="rp-mini rp-ink rp-focus"
-              disabled={desk.busy === `html:${exp.id}`}
-              onClick={() => desk.download(exp, 'html')}
-              aria-label={`Download ${exp.title} as a print page`}
-            >
+            </Act>
+            <Act run={() => mustHold(desk.download(exp, 'html'))} done="Saved" aria-label={`Download ${exp.title} as a print page`}>
               Print page {size(exp.htmlBytes)}
-            </button>
+            </Act>
           </>
         )}
         {exp.status === 'failed' && (
-          <button
-            type="button"
-            className="rp-mini rp-ink rp-focus"
-            disabled={desk.busy === `retry:${exp.id}`}
-            onClick={() => desk.retry(exp.id)}
-          >
-            {desk.busy === `retry:${exp.id}` ? 'Asking…' : 'Try again'}
-          </button>
+          <Act run={() => mustHold(desk.retry(exp.id))} done="Asked">
+            Try again
+          </Act>
         )}
       </div>
     </li>
@@ -184,15 +168,15 @@ export default function ExportsShelf({ desk, onSheet, tillDays, embedded = false
                 </select>
               </label>
               {takesWindow && <span className="rp-cap">over the last {tillDays} days, as the till is set</span>}
-              <button
-                type="button"
+              <Act
+                run={() => mustHold(chosen !== null && desk.request(chosen, takesWindow ? tillDays : null))}
+                done="Asked"
                 className="rp-btn rp-ink rp-focus"
                 data-strong="true"
-                disabled={chosen === null || desk.busy === 'new'}
-                onClick={() => chosen && desk.request(chosen, takesWindow ? tillDays : null)}
+                disabled={chosen === null}
               >
-                {desk.busy === 'new' ? 'Asking…' : 'Write it up'}
-              </button>
+                Write it up
+              </Act>
             </div>
           )
         ) : (
@@ -215,9 +199,9 @@ export default function ExportsShelf({ desk, onSheet, tillDays, embedded = false
         (desk.listFailure ? (
           <p className="rp-note" role="alert">
             {failureLine('list of exports', desk.listFailure)}{' '}
-            <button type="button" className="rp-mini rp-ink rp-focus" onClick={desk.refetch}>
+            <Act run={() => readAgain(desk.refetch)} done="Read">
               Read again
-            </button>
+            </Act>
           </p>
         ) : desk.exports === undefined ? (
           <p className="rp-cap" role="status">

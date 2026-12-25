@@ -30,14 +30,14 @@ export function tipMotion(): { isAnimationActive: boolean; animationDuration: nu
 }
 
 /**
- * Bars hold flat (`pending`) until in view, then rise once (`drawn`), then rest
+ * Bars hold flat and lines unseen (`pending`) until in view, then rise or draw once (`drawn`), then rest
  * (`settled`: painted where they are, nothing animates). `still` never moves:
  * reduced motion, or no way to tell what is in view.
  */
 export type DrawState = 'still' | 'pending' | 'drawn' | 'settled';
 
-/** The rise, in ms: the longest stagger sweep (160) plus one bar's own 360. The stylesheet's numbers, kept in step by a test. */
-export const RISE_MS = 520;
+/** The rise, in ms: the longest stagger sweep (160) plus one bar's own rise (320). The stylesheet's numbers, kept in step by a test. */
+export const RISE_MS = 480;
 
 /**
  * Which cutting and drawing a plot belongs to (`<cutting id>:<graph>`). A plot
@@ -75,7 +75,7 @@ export function useDrawIn() {
   useEffect(() => {
     if (state !== 'drawn') return;
     if (key != null) risen.add(key);
-    // Not `animationend`: an area or a line has no bars and would never fire it.
+    // Not `animationend`: a stacked or folded drawing may have nothing that fires it.
     const t = setTimeout(() => setState('settled'), RISE_MS);
     return () => clearTimeout(t);
   }, [state, key]);

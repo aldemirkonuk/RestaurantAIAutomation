@@ -1,12 +1,11 @@
 # /menu motions, canonical
 
-Values are recorded here, not changed: this register was written from the CSS as
-`feat/r111-menu-review-motion` (#2812) leaves it. `menu-motions.test.ts` reads the three
-CSS files and fails if a duration, a curve or a reduced-motion block drifts from it.
+The page's own CSS spells every value as a house token (`styles/motion.css`); this register
+says what each stands for. `menu-motions.test.ts` reads the CSS files and fails if a duration, a curve or a reduced-motion block drifts from it.
 Every row below is **none under `prefers-reduced-motion: reduce`** (ADR 0112: no
 animation, no opacity fade). No row has an exit animation.
 
-The curve is the house `ink`/`settle` curve, `cubic-bezier(0.16, 1, 0.3, 1)`, in every row.
+The curve is the house `ink`/`settle` curve, `cubic-bezier(0.16, 1, 0.3, 1)`, in every row but the fold's own room, which opens on the collapse curve.
 No menu entry uses `linear` or `ease-in-out`.
 
 | id | token | curve · ms | job | reduced motion |
@@ -20,7 +19,11 @@ No menu entry uses `linear` or `ease-in-out`.
 | `mdv-rchev` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the "more look good" chevron (`.mdv-rchev`) turns a quarter. | none |
 | `mdv-drop-pages` | `settle` | `cubic-bezier(0.16, 1, 0.3, 1)` · 240ms | a long file's background read (r113 menu-g6): once the server says its page count, the drop zone's kept stage says "Read pages 1-12 of 40" over a 3 px track (`.mdv-drop__bar--pages`, in `components/mudavym/drop-zone.css`, registered there too) whose fill steps by `transform: scaleX(done/total)`, transform only. The kept stage's three dots are not drawn once a number exists; while the count is unknown there is no bar and the dots stay. | none |
 | `mdv-fold-chev` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 220ms | the "What changed since" cue's chevron (`.mdv-fold__chev`, `drop-zone.css`, r113 menu-r113-g7) turns rotate 45deg to 225deg on `aria-expanded`; it replaces the old glyph swap. | none |
-| `mdv-gbar-line` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 200ms | the guest section bar's one underline (`.mdv-gbar__line`, r113 menu-r113-g4, `menu-guest-bar.css`) moves to the active chip by translateX and scaleX. It follows DOM order, so a right-to-left page moves it the reading way. | none |
+| `mdv-gbar-line` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 220ms | the guest section bar's one underline (`.mdv-gbar__line`, r113 menu-r113-g4, `menu-guest-bar.css`) moves to the active chip by translateX and scaleX. It follows DOM order, so a right-to-left page moves it the reading way. | none |
+| `mdv-page-ink` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | hover and press on `.menu-page .cl-btn`, `.menu-filter` and a line (`.menu-line__sum`): ground, edge and ink; the arrow of a line or a fold turns (`.menu-chev`, `.menu-fold summary::after`). | none |
+| `mdv-fold-room` | the collapse | `cubic-bezier(0.32, 0.72, 0, 1)` · 280ms | a fold (`MenuFold.tsx`, `.menu-fold`) opening: its row grows from 0fr to 1fr. It closes at once and stays a native details, so a jump to a line inside it still opens it. | none |
+| `mdv-fold-in` | the collapse | `cubic-bezier(0.16, 1, 0.3, 1)` · 280ms | the words inside that fold (`.menu-fold__in`) fading in with it, opacity only. | none |
+| `mdv-act` | `ActButton` | `cubic-bezier(0.16, 1, 0.3, 1)` · 280ms | every button that asks the server (`MenuAct.tsx`): busy, a tick once it answered, one short shake when it was refused. The shared layer's own motion (`styles/motion.css`). | none |
 
 ## Deliberate non-motions
 
