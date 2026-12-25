@@ -836,7 +836,7 @@ function MarkTicks(props: {
  * Days out of the ordinary (r115 g2): a 2 px ring on the bar's top or the
  * line's point, from the chart's own scales. Like the tick it is a mark on the
  * paper, so it never rises; on a drawing that rises it waits for the bars
- * (`rp-value-in`, 360 ms in) and shows at once on a settled or still one.
+ * (`rp-value-in`, once its bar has risen) and shows at once on a settled or still one.
  */
 function OddRings(props: {
   xAxisMap?: Record<string, { scale?: ((v: unknown) => number) & { bandwidth?: () => number } }>;
@@ -1502,6 +1502,7 @@ export function CatPlot({
             <Area
               type="monotone"
               dataKey="value"
+              className="rp-line"
               stroke="var(--seal)"
               strokeWidth={1.6}
               fill="var(--seal-tint)"
@@ -1528,6 +1529,7 @@ export function CatPlot({
             <Area
               type="monotone"
               dataKey="projected"
+              className="rp-proj"
               stroke="var(--seal-deep)"
               strokeWidth={1.4}
               strokeDasharray="4 3"
@@ -1565,6 +1567,7 @@ export function CatPlot({
           <Line
             type="monotone"
             dataKey="value"
+            className="rp-line"
             stroke="var(--seal)"
             strokeWidth={1.6}
             dot={false}
@@ -1589,6 +1592,7 @@ export function CatPlot({
           <Line
             type="monotone"
             dataKey="projected"
+            className="rp-proj"
             stroke="var(--seal-deep)"
             strokeWidth={1.4}
             strokeDasharray="4 3"
@@ -1807,6 +1811,7 @@ export function ComboPlot({
           <Line
             yAxisId={split ? 'line' : 'bars'}
             dataKey="line"
+            className="rp-line"
             name={line.label}
             type="monotone"
             stroke="var(--ink-2)"

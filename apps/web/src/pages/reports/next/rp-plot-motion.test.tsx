@@ -110,9 +110,9 @@ describe('bars rise once, when 40% of the plot is in view', () => {
     expect(ci).toEqual(['0', '1', '2']);
   });
 
-  it('[REVERT-FAILS] the stylesheet draws from the baseline over 360 ms on the settle curve, the stagger capped to one 160 ms sweep, transform and opacity only', () => {
-    expect(css).toMatch(/\[data-draw='drawn'\] \.recharts-bar-rectangle > path \{[^}]*rp-grow 360ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
-    expect(css).toMatch(/animation-delay:\s*calc\(var\(--rp-i, 0\) \* min\(40ms, 160ms \/ max\(var\(--rp-n, 5\) - 1, 1\)\)\)/);
+  it('[REVERT-FAILS] the stylesheet draws from the baseline on the settle curve, the stagger capped to one 160 ms sweep, transform and opacity only', () => {
+    expect(css).toMatch(/\[data-draw='drawn'\] \.recharts-bar-rectangle > path \{[^}]*rp-grow var\(--dur-settle\) var\(--ease-house\)/);
+    expect(css).toMatch(/animation-delay:\s*calc\(var\(--rp-i, 0\) \* min\(36ms, var\(--dur-hover\) \/ max\(var\(--rp-n, 5\) - 1, 1\)\)\)/);
     expect(css).toMatch(/transform-origin:\s*50% 100%/);
     expect(css).toMatch(/@keyframes rp-grow \{\s*from \{\s*transform: scaleY\(0\);/);
     expect(css).not.toMatch(/rp-plot[^{]*\{[^}]*transition:\s*all/);
@@ -188,7 +188,7 @@ describe('the hover detail', () => {
     const rule = /\.rp-tip \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(rule).toMatch(/border-radius:\s*10px/);
     expect(rule).toMatch(/box-shadow:\s*0 14px 28px -18px rgba\(33, 28, 22, 0\.35\)/);
-    expect(rule).toMatch(/animation:\s*rp-tip-in 120ms/);
+    expect(rule).toMatch(/animation:\s*rp-tip-in var\(--dur-fade\)/);
   });
 
   it('[REVERT-FAILS] keeps a visible shadow on charcoal, where the warm one falls on a lighter colour', () => {

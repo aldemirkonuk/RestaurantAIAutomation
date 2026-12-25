@@ -36,7 +36,7 @@
   inset: -4px -2px;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity var(--dur-settle) var(--ease-house);
   /* Twelve hairlines, one per column. No `background-size` on purpose: the
      repeating gradient's own period is already 1/12 of the sheet, and tiling
      it as well would draw 144 lines. */
@@ -107,8 +107,8 @@
   /* No box-shadow here: entering Arrange gave every cutting its hairline, and ten shadows tweened at once on a
      compositor-free property. The lift is animated only where it is the lift (below). */
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house);
 }
 .rp-cut:hover {
   border-color: var(--seal-ring);
@@ -141,9 +141,9 @@
   box-shadow: 0 6px 18px -8px var(--seal-ring);
   /* The lift rises on the `tuck` token; letting go snaps back, as the grid item itself does. */
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow var(--rp-tuck, 300ms cubic-bezier(0.16, 1, 0.3, 1));
+    border-color var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house),
+    box-shadow var(--rp-tuck, var(--dur-settle) var(--ease-house));
 }
 .rp-cut__head {
   display: flex;
@@ -236,7 +236,7 @@
   min-height: 0;
 }
 .rp-standin > * {
-  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity var(--dur-hover) var(--ease-house);
 }
 .rp-standin[data-stale] > * {
   opacity: 0.55;
@@ -346,7 +346,7 @@
    with its unit spelled out. A number with no unit is a number the reader has
    to guess at. */
 .rp-tip {
-  animation: rp-tip-in 120ms ease-out both;
+  animation: rp-tip-in var(--dur-fade) var(--ease-house) both;
   display: grid;
   gap: 1px;
   /* Bounded by the tooltip wrapper (rp-plot.tsx TIP_WRAPPER): a long name
@@ -372,10 +372,10 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 }
 
 /* ── a plot arrives (N-15) ─────────────────────────────────────────────────
-   Bars rise from the baseline over 360 ms on the settle curve, ONCE, when 40%
+   Bars rise from the baseline on the settle curve, ONCE, when 40%
    of the plot is in view (rp-draw.ts sets data-draw). The stagger sweeps the
-   whole series inside 160 ms (40 ms a bar, less when there are many), so the
-   last bar lands by 520 ms for any count. Only transform and opacity move.
+   whole series inside 160 ms (36 ms a bar, less when there are many), so the
+   last bar lands by 480 ms for any count. Only transform and opacity move.
    'still' (reduced motion, or no way to tell what is in view) and 'settled'
    (it has risen once; recharts has since made new bars on a resize) draw them
    where they are with no animation at all: no rule below names either. */
@@ -409,15 +409,15 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   opacity: 0;
 }
 .rp-plot[data-draw='drawn'] .recharts-bar-rectangle > path {
-  animation: rp-grow 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(var(--rp-i, 0) * min(40ms, 160ms / max(var(--rp-n, 5) - 1, 1)));
+  animation: rp-grow var(--dur-settle) var(--ease-house) both;
+  animation-delay: calc(var(--rp-i, 0) * min(36ms, var(--dur-hover) / max(var(--rp-n, 5) - 1, 1)));
 }
 .rp-plot[data-draw='drawn'] .rp-bar-value {
-  animation: rp-value-in 160ms ease-out 360ms both;
+  animation: rp-value-in var(--dur-hover) var(--ease-house) var(--dur-settle) both;
 }
 /* Ranked bars drawn across (r112 g1) grow from the zero line along x: a bar
    above zero from its left end, a bar below zero from its right end (the zero
-   line is its box's right edge). Same 360 ms settle, same 160 ms sweep, same
+   line is its box's right edge). Same settle, same 160 ms sweep, same
    once-per-session state as rp-grow; nothing under reduced motion. */
 @keyframes rp-grow-x {
   from {
@@ -434,15 +434,37 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   transform: scaleX(0);
 }
 .rp-plot[data-draw='drawn'] .recharts-bar-rectangle > path.rp-bar--x {
-  animation: rp-grow-x 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(var(--rp-i, 0) * min(40ms, 160ms / max(var(--rp-n, 5) - 1, 1)));
+  animation: rp-grow-x var(--dur-settle) var(--ease-house) both;
+  animation-delay: calc(var(--rp-i, 0) * min(36ms, var(--dur-hover) / max(var(--rp-n, 5) - 1, 1)));
 }
 /* r115 g2: the ring waits for the bars as their figures do; 'settled' and 'still' paint it at once. */
 .rp-plot[data-draw='pending'] .rp-odd {
   opacity: 0;
 }
 .rp-plot[data-draw='drawn'] .rp-odd {
-  animation: rp-value-in 160ms ease-out 360ms both;
+  animation: rp-value-in var(--dur-hover) var(--ease-house) var(--dur-settle) both;
+}
+/* What was measured is drawn left to right, once; a part day, a projection and
+   the rings are not part of that line, so they only fade in behind it. */
+@keyframes rp-line-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.rp-plot[data-draw='pending'] :is(.rp-line, .rp-part, .rp-proj) {
+  opacity: 0;
+}
+.rp-plot[data-draw='drawn'] .rp-line {
+  animation: rp-line-draw var(--dur-settle) var(--ease-house) both;
+}
+.rp-plot[data-draw='drawn'] .rp-part {
+  animation: rp-value-in var(--dur-hover) var(--ease-house) var(--dur-settle) both;
+}
+.rp-plot[data-draw='drawn'] .rp-proj {
+  animation: rp-value-in var(--dur-hover) var(--ease-house) var(--dur-settle) both;
 }
 .rp-tip__head {
   font-variant-numeric: tabular-nums;
@@ -688,9 +710,9 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 /* ── micro-states: nothing moves more than 2px, 160ms house curve ──────── */
 .rp-ink {
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house),
+    color var(--dur-hover) var(--ease-house);
 }
 
 /* ── "show the working": the basis line the SERVER wrote ──────────────── */
@@ -727,23 +749,9 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 
 /* ── skeletons: a register in flight. NEVER shown for an unknown. ─────── */
 .rp-skel {
-  position: relative;
-  overflow: hidden;
   background: var(--paper-2);
-  border-radius: 3px;
-}
-.rp-skel::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, var(--paper-1), transparent);
-  animation: rp-sheen 1.9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-@keyframes rp-sheen {
-  to {
-    transform: translateX(100%);
-  }
+  border-radius: 4px;
+  animation: mdv-skel-pulse 1.6s ease-in-out infinite;
 }
 
 /* ── focus rings land on paper, never on the seal fill (1.00:1) ───────── */
@@ -781,13 +789,16 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   .rp-ink {
     transition: none !important;
   }
-  .rp-skel::after {
+  .rp-skel {
     animation: none !important;
   }
   .rp-tip,
   .rp-plot .recharts-bar-rectangle > path,
   .rp-plot .recharts-bar-rectangle > path.rp-bar--x,
   .rp-plot .rp-odd,
+  .rp-plot .rp-line,
+  .rp-plot .rp-part,
+  .rp-plot .rp-proj,
   .rp-plot .rp-bar-value {
     animation: none !important;
     transform: none !important;
@@ -1034,9 +1045,9 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   border-color: var(--seal);
   box-shadow: 0 6px 18px -8px var(--seal-ring);
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow var(--rp-tuck, 300ms cubic-bezier(0.16, 1, 0.3, 1));
+    border-color var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house),
+    box-shadow var(--rp-tuck, var(--dur-settle) var(--ease-house));
 }
 
 /* ── the placing bar: the single-pointer path (WCAG 2.2 SC 2.5.7) ───────── */
@@ -1098,6 +1109,16 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 }
 /* ── small button states the page had not needed until now ─────────────── */
 .rp-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* An act's label, arc and tick share one cell (motion.css `.mdv-act`). */
+.rp-btn.mdv-act,
+.rp-mini.mdv-act {
+  display: inline-grid;
+}
+.rp-mini .mdv-act__label {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1362,7 +1383,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 }
 /* The prior's dashed line draws left to right once, when compare is switched on (a refetch keeps it). */
 .rp-prior {
-  animation: rp-prior-draw 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rp-prior-draw var(--dur-draw) var(--ease-house) both;
 }
 @keyframes rp-prior-draw {
   from {
@@ -1457,7 +1478,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   left: 14px;
   top: 16px;
   color: var(--ink-4);
-  animation: rp-ruled-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rp-ruled-in var(--dur-settle) var(--ease-house) both;
 }
 .rp-cut[data-strip] .rp-cut__head,
 .rp-cut[data-strip] .rp-cut__body {
@@ -1521,7 +1542,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   border: 1px solid var(--seal-ring);
   background: var(--seal-tint);
   transform: translateX(calc(var(--rp-i, 0) * 100%));
-  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-pill) var(--ease-house);
   pointer-events: none;
 }
 .rp-seg__btn {
@@ -1728,7 +1749,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 }
 /* A new window's figure lands where the old one was: it fades up, nothing moves. */
 .rp-ov-answer > * {
-  animation: rp-value-in 160ms ease-out both;
+  animation: rp-value-in var(--dur-hover) var(--ease-house) both;
 }
 .rp-ov-draw {
   position: relative;
@@ -1755,16 +1776,48 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 }
 .rp-ov-hold {
   display: grid;
-  align-content: start;
+  gap: 12px;
+}
+/* A failed read is a sentence and a button: it holds no drawing's room. */
+.rp-ov-sec > .rp-ov-hold,
+.rp-ov-hold[data-failed] {
   justify-items: start;
   gap: 16px;
 }
-.rp-ov-lead .rp-ov-hold {
-  min-height: 292px;
+/* The hold is the lead's own three lines, so nothing under it moves when they land. */
+.rp-ov-hold__answer {
+  height: 35px;
 }
-/* A failed read is a sentence and a button: it holds no drawing's room. */
-.rp-ov-lead .rp-ov-hold[data-failed] {
-  min-height: 0;
+.rp-ov-hold__answer .rp-skel {
+  display: block;
+  width: 45%;
+  height: 32px;
+}
+.rp-ov-hold .mdv-sk__chart {
+  height: 220px;
+}
+.rp-ov-hold .rp-ov-figs .rp-skel {
+  height: 38px;
+}
+.rp-ov-lead__head {
+  min-height: 20px;
+}
+.rp-ov-lead__foot {
+  height: 44px;
+}
+.rp-ov-said[data-wait] {
+  align-content: start;
+  min-height: 228px;
+}
+@media (max-width: 1023px) {
+  .rp-ov-hold__answer {
+    height: 62px;
+  }
+}
+@media (max-width: 767px) {
+  .rp-ov-hold .mdv-sk__chart {
+    height: 180px;
+  }
 }
 .rp-ov-figs {
   margin: 0;
@@ -1956,7 +2009,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   border: solid var(--ink-4);
   border-width: 0 1.5px 1.5px 0;
   transform: translateY(-2px) rotate(45deg);
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-hover) var(--ease-house);
 }
 .rp-ov-chev[data-open='true'] {
   transform: translateY(2px) rotate(-135deg);
@@ -1996,10 +2049,10 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 :is(.rp-page, .rp-flat) .rp-ov-row,
 :is(.rp-page, .rp-flat) .rp-flat-open {
   transition:
-    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    transform var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house),
+    border-color var(--dur-hover) var(--ease-house),
+    color var(--dur-hover) var(--ease-house);
 }
 .rp-btn:not([disabled]):hover,
 .rp-btn[aria-expanded='true'] {

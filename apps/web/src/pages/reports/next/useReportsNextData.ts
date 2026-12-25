@@ -70,7 +70,8 @@ export interface Register<T> {
   data: T | undefined;
   loading: boolean;
   failure: Failure | null;
-  refetch: () => void;
+  /** Answers with the read itself, so a control can say how it went. */
+  refetch: () => unknown;
   /**
    * Set while a till window just picked is still being read (r41 gap 4): the
    * figures in `data` are the window read before it, for this house, kept on
@@ -703,7 +704,7 @@ export function useReportsNextData(
               data: kept.data,
               loading: false,
               failure: null,
-              refetch: () => void q.refetch(),
+              refetch: () => q.refetch(),
               standIn: { shownDays: kept.days, readingDays: tillDays, compare: kept.compare },
             };
             return;
@@ -728,7 +729,7 @@ export function useReportsNextData(
           data: undefined,
           loading: false,
           failure: heldBackFailure(readers ?? GATEWAY_READERS, activeRole ?? 'staff'),
-          refetch: () => void q.refetch(),
+          refetch: () => q.refetch(),
         }));
         return;
       }
@@ -741,7 +742,7 @@ export function useReportsNextData(
             data: warm.data,
             loading: false,
             failure: null,
-            refetch: () => void q.refetch(),
+            refetch: () => q.refetch(),
             kept: { at: warm.at },
           }));
           return;
@@ -751,7 +752,7 @@ export function useReportsNextData(
         data: q.data,
         loading: q.isPending,
         failure: q.isError ? failureOf(q.error) : null,
-        refetch: () => void q.refetch(),
+        refetch: () => q.refetch(),
       }));
     });
     return map;

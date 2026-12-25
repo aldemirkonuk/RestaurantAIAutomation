@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Collapse } from '@/components/mudavym/Collapse';
+import { Act, readAgain } from './rp-act';
 import { EM, failureLine, type Failure } from './rp-format';
 import { workingLines } from './rp-working-words';
 import type { Fig, MatrixSeries, TableSpec } from './rp-view';
@@ -51,15 +52,15 @@ export function Refused({
 }: {
   register: string;
   failure: Failure;
-  onRetry: () => void;
+  onRetry: () => unknown;
 }) {
   return (
     <div role="status" style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>
       <p className="rp-note">{failureLine(register, failure)}</p>
       {!failure.forbidden && (
-        <button type="button" className="rp-mini rp-ink rp-focus" onClick={onRetry}>
+        <Act run={() => readAgain(onRetry)} done="Read">
           Read it again
-        </button>
+        </Act>
       )}
     </div>
   );

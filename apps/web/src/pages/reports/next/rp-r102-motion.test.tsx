@@ -133,8 +133,8 @@ describe('one sweep for any count', () => {
       p.style.getPropertyValue('--rp-n'),
     );
     expect(new Set(n)).toEqual(new Set(['30']));
-    expect(RISE_MS).toBe(160 + 360);
-    expect(css).toMatch(/\.rp-plot\[data-draw='drawn'\] \.rp-bar-value \{\s*animation: rp-value-in 160ms ease-out 360ms both;/);
+    expect(RISE_MS).toBe(160 + 320);
+    expect(css).toMatch(/\.rp-plot\[data-draw='drawn'\] \.rp-bar-value \{\s*animation: rp-value-in var\(--dur-hover\) var\(--ease-house\) var\(--dur-settle\) both;/);
   });
 
   it('MOTIONS.md names the rise and no longer says no chart animates in', () => {

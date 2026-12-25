@@ -2,7 +2,7 @@
  * r107 g5: the compare answer stays on the phone card, and the prior line draws once.
  * jsdom has no layout, so the seams are pinned: the sheet adds the answer row's 66 px to the
  * till's stack slot (taken at once, no height transition), the prior's line carries the
- * class the stylesheet draws with a clip-path over 360 ms, and a re-read keeps that line's node.
+ * class the stylesheet draws with a clip-path, once, and a re-read keeps that line's node.
  */
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { readFileSync } from 'node:fs';
@@ -277,8 +277,8 @@ describe('the prior line draws once', () => {
     expect(render(plot(1, 'bars')).container.querySelectorAll('.rp-prior')).toHaveLength(0);
   });
 
-  it('[REVERT-FAILS] draws left to right over 360 ms by clip-path, and shows at once when motion is reduced', () => {
-    expect(css).toMatch(/\.rp-prior\s*\{[^}]*animation:\s*rp-prior-draw 360ms cubic-bezier\(0\.16, 1, 0\.3, 1\) both/);
+  it('[REVERT-FAILS] draws left to right on the drawing token by clip-path, and shows at once when motion is reduced', () => {
+    expect(css).toMatch(/\.rp-prior\s*\{[^}]*animation:\s*rp-prior-draw var\(--dur-draw\) var\(--ease-house\) both/);
     expect(css).toMatch(/@keyframes rp-prior-draw\s*\{\s*from\s*\{\s*clip-path:\s*inset\(0 100% 0 0\);\s*\}\s*to\s*\{\s*clip-path:\s*inset\(0\);/);
     const reduced = css.split('@media (prefers-reduced-motion: reduce)').slice(1).join('\n');
     expect(reduced).toMatch(/\.rp-prior\s*\{\s*animation:\s*none/);

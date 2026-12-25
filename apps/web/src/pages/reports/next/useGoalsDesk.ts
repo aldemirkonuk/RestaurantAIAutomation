@@ -98,9 +98,10 @@ export interface GoalsDesk {
   busy: string | null;
   error: string | null;
   clearError: () => void;
-  create: (input: NewGoal) => void;
-  update: (goalId: string, patch: GoalPatch) => void;
-  archive: (goalId: string) => void;
+  /** Each answers whether it went through; `error` says why it did not. */
+  create: (input: NewGoal) => Promise<boolean>;
+  update: (goalId: string, patch: GoalPatch) => Promise<boolean>;
+  archive: (goalId: string) => Promise<boolean>;
   /** Ask the book which catalogued analysis shows this goal. */
   ask: (goalId: string, goalName: string) => void;
   asking: string | null;
@@ -163,19 +164,21 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
 
   /** One shape for every write: name what failed, never swallow it. */
   const run = useCallback(
-    async (key: string, what: string, fn: () => Promise<unknown>) => {
-      if (!activeRestaurantId) return;
+    async (key: string, what: string, fn: () => Promise<unknown>): Promise<boolean> => {
+      if (!activeRestaurantId) return false;
       setBusy(key);
       setError(null);
       try {
         await fn();
         refresh();
+        return true;
       } catch (err: unknown) {
         const detail =
           (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
           (err as { message?: string })?.message ??
           'the request failed';
         setError(`${what} did not go through: ${detail}`);
+        return false;
       } finally {
         setBusy(null);
       }
@@ -185,7 +188,7 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
 
   const create = useCallback(
     (input: NewGoal) => {
-      void run('new', 'Setting the goal', () =>
+      return run('new', 'Setting the goal', () =>
         apiClient.post(`/analytics/goals/${activeRestaurantId}`, {
           name: input.name,
           metricKey: input.metricKey,
@@ -201,7 +204,7 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
 
   const update = useCallback(
     (goalId: string, patch: GoalPatch) => {
-      void run(goalId, 'The edit', () =>
+      return run(goalId, 'The edit', () =>
         apiClient.patch(`/analytics/goals/${activeRestaurantId}/${goalId}`, patch),
       );
     },
@@ -210,7 +213,7 @@ export function useGoalsDesk({ place, queryRoot }: GoalsDeskOptions): GoalsDesk 
 
   const archive = useCallback(
     (goalId: string) => {
-      void run(goalId, 'Archiving the goal', () =>
+      return run(goalId, 'Archiving the goal', () =>
         apiClient.put(`/analytics/goals/${activeRestaurantId}/${goalId}/status`, {
           status: 'archived',
         }),

@@ -89,7 +89,7 @@ describe('the till marks days out of the ordinary', () => {
 
   it('[REVERT-FAILS] the ring waits for the bars on a rising drawing, and no rule names a settled or still one', () => {
     const css = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8');
-    expect(css).toMatch(/\.rp-plot\[data-draw='drawn'\] \.rp-odd \{\s*animation: rp-value-in 160ms ease-out 360ms both;/);
+    expect(css).toMatch(/\.rp-plot\[data-draw='drawn'\] \.rp-odd \{\s*animation: rp-value-in var\(--dur-hover\) var\(--ease-house\) var\(--dur-settle\) both;/);
     expect(css).toMatch(/\.rp-plot\[data-draw='pending'\] \.rp-odd \{\s*opacity: 0;/);
     expect(css).not.toMatch(/data-draw='(settled|still)'\] \.rp-odd/);
     const reduced = /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}\n/.exec(css)?.[0] ?? '';

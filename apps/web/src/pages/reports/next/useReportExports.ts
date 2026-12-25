@@ -60,15 +60,16 @@ export interface ExportDesk {
   nextPage: () => void;
   loading: boolean;
   listFailure: Failure | null;
-  refetch: () => void;
+  refetch: () => unknown;
   /** The key of the act in flight: `new`, `retry:<id>` or `<format>:<id>`. */
   busy: string | null;
   /** The last act that did not go through, in the gateway's own words. */
   error: string | null;
   clearError: () => void;
-  request: (cutting: string, days: number | null) => void;
-  retry: (id: string) => void;
-  download: (exp: ReportExport, format: ReportExportFormat) => void;
+  /** Each answers whether it went through; `error` says why it did not. */
+  request: (cutting: string, days: number | null) => Promise<boolean>;
+  retry: (id: string) => Promise<boolean>;
+  download: (exp: ReportExport, format: ReportExportFormat) => Promise<boolean>;
 }
 
 /** The gateway's sentence for a refusal, whether the body arrived parsed or as text. */
@@ -153,16 +154,18 @@ export function useReportExports({ queryRoot }: { queryRoot: string }): ExportDe
   }, [qc, queryRoot]);
 
   const run = useCallback(
-    async (actKey: string, what: string, fn: () => Promise<unknown>, after = true) => {
-      if (!activeRestaurantId) return;
+    async (actKey: string, what: string, fn: () => Promise<unknown>, after = true): Promise<boolean> => {
+      if (!activeRestaurantId) return false;
       setBusy(actKey);
       setError(null);
       try {
         await fn();
         if (after) refresh();
+        return true;
       } catch (err: unknown) {
         setError(`${what} did not go through: ${reasonOf(err)}`);
         refresh();
+        return false;
       } finally {
         setBusy(null);
       }
@@ -175,7 +178,7 @@ export function useReportExports({ queryRoot }: { queryRoot: string }): ExportDe
       // A new export is always the newest — page 1 — regardless of where the
       // reader was paging when they asked for it.
       setPage(1);
-      void run('new', 'The export', () =>
+      return run('new', 'The export', () =>
         requestReportExport(days == null ? { cutting } : { cutting, days }),
       );
     },
@@ -189,14 +192,14 @@ export function useReportExports({ queryRoot }: { queryRoot: string }): ExportDe
 
   const retry = useCallback(
     (id: string) => {
-      void run(`retry:${id}`, 'The retry', () => retryReportExport(id));
+      return run(`retry:${id}`, 'The retry', () => retryReportExport(id));
     },
     [run],
   );
 
   const download = useCallback(
     (exp: ReportExport, format: ReportExportFormat) => {
-      void run(
+      return run(
         `${format}:${exp.id}`,
         format === 'csv' ? 'The CSV download' : 'The print page download',
         async () => {
@@ -227,7 +230,7 @@ export function useReportExports({ queryRoot }: { queryRoot: string }): ExportDe
     listFailure: list.error
       ? { ...(failureOf(list.error) as Failure), said: undefined, message: reasonOf(list.error) }
       : null,
-    refetch: () => void list.refetch(),
+    refetch: () => list.refetch(),
     busy,
     error,
     clearError: () => setError(null),

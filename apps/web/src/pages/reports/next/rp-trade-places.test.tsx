@@ -1,6 +1,6 @@
 /**
  * r113-6: on the phone stack a sort or a trade of places moves cards. Each card
- * that moved glides from where it stood (a 280 ms ease-in-out transform); a
+ * that moved glides from where it stood (a on the house settle transform); a
  * reorder under reduced motion is the instant swap, with no animation at all.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { render } from '@testing-library/react';
 
 vi.mock('react-grid-layout/legacy', () => ({ Responsive: () => null }));
 
+import { settle } from '@/lib/mudavym/motion';
 import Sheet, { GLIDE } from './Sheet';
 
 const a = { id: 'week' as const, slot: { x: 0, y: 0, w: 4, h: 8 }, body: <p>the week</p> };
@@ -43,16 +44,16 @@ afterEach(() => {
 });
 
 describe('the phone stack glides a reorder', () => {
-  it('[REVERT-FAILS] a swap glides each moved card from its old place, 280 ms ease-in-out', () => {
-    expect(GLIDE.ms).toBe(280);
+  it('[REVERT-FAILS] a swap glides each moved card from its old place, on the house settle', () => {
+    expect(GLIDE).toBe(settle);
     const { rerender } = render(<Sheet cuttings={[a, b]} arranging={false} onMove={() => {}} />);
     expect(calls).toHaveLength(0);
     rerender(<Sheet cuttings={[b, a]} arranging={false} onMove={() => {}} />);
     const by = Object.fromEntries(calls.map((c) => [c.text, c]));
     expect(by['through the till'].frames[0]).toEqual({ transform: 'translateY(400px)' });
     expect(by['the week'].frames[0]).toEqual({ transform: 'translateY(-400px)' });
-    expect(by['the week'].opts.duration).toBe(280);
-    expect(by['the week'].opts.easing).toBe('cubic-bezier(0.4, 0, 0.2, 1)');
+    expect(by['the week'].opts.duration).toBe(320);
+    expect(by['the week'].opts.easing).toBe(settle.easing);
     // A transform only: no opacity anywhere.
     expect(JSON.stringify(calls.map((c) => c.frames))).not.toContain('opacity');
   });
