@@ -88,9 +88,9 @@ button.dn-line { cursor: pointer; }
 .dn-btn--soft { background: var(--seal-tint); border-color: transparent; color: var(--seal-deep); }
 .dn-btn--soft:hover { background: var(--seal-tint); border-color: var(--seal-ring); }
 .dn-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-.dn-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; text-underline-offset: 3px; }
-.dn-link:hover { color: var(--ink-1); text-decoration: underline; }
-.dn-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 18px; color: var(--ink-2); cursor: pointer; transition: background-color 160ms, color 160ms; }
+.dn-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-1); cursor: pointer; }
+.dn-link:hover { color: var(--seal); }
+.dn-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid var(--paper-2); border-radius: 8px; background: none; font: inherit; font-size: 18px; color: var(--ink-1); cursor: pointer; transition: background-color 160ms, color 160ms; }
 .dn-icon:hover { background: var(--paper-1); color: var(--ink-1); }
 :is(.dn-btn, .dn-link, .dn-icon, .dn-line, .dn-fig):focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 

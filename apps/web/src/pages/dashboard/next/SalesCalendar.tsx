@@ -41,6 +41,7 @@ import {
   useMonthLedger,
   type DayLedger,
   type MonthLedger,
+  type MonthLedgerState,
 } from './useDashboardNextData';
 import { DASH, dateIn, figure, longDay, money, monthName } from './format';
 import DayDetail from './DayDetail';
@@ -86,8 +87,8 @@ export interface SalesCalendarProps {
    * their shade measures deliveries; no dollar figure is drawn.
    */
   seesAmounts?: boolean;
-  /** Today's net sales in words, each time a month holding today answers; null when none may be said. */
-  onToday?: (sales: { figure: string; note: string | null } | null) => void;
+  /** Today's net sales in words, each time today's month answers: a null figure when that read failed, null when none may be said. */
+  onToday?: (sales: { figure: string | null; note: string | null } | null) => void;
 }
 
 const MONO_FIG = { fontWeight: 600, fontVariantNumeric: 'tabular-nums' } as const;
@@ -197,6 +198,28 @@ function monthSalesSaid(ledger: MonthLedger | null): { figure: string; from: str
   return { figure: money(ledger.monthlyNetSales), from };
 }
 
+/** Today's net sales as its month said them: undefined while read, a null figure when the read failed, null when none may be said. */
+function todaySalesSaid(
+  month: MonthLedgerState,
+  clockToday: string,
+): { figure: string | null; note: string | null } | null | undefined {
+  if (month.state === 'loading') return undefined;
+  if (month.state === 'unknown') return { figure: null, note: null };
+  const l = month.ledger;
+  const row = l.daily.find((d) => d.date === (l.today ?? clockToday));
+  if (!row || l.zoneUnset || l.amounts === 'withheld' || l.sales !== 'shown') return null;
+  if (row.checks == null) return { figure: null, note: null };
+  if (row.checks > 0 && row.net_sales == null) return { figure: NOT_RECORDED, note: checksSaid(row) };
+  return { figure: money(row.net_sales), note: checksSaid(row) };
+}
+
+function checksSaid(day: DayLedger): string | null {
+  return (
+    fromChecks(day.net_checks, day.checks) ??
+    (day.checks ? `${day.checks} ${day.checks === 1 ? 'check' : 'checks'}` : null)
+  );
+}
+
 /**
  * DASH-W35: the square is named in words — the day, then what it holds — and
  * says which day is today. The figures follow ADR 0290: sales when shown,
@@ -268,6 +291,11 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
     );
   const { month, refetch: refetchMonth } = useMonthLedger(restaurantId, cursor.year, cursor.month);
   const ledger = month.state === 'ready' ? month.ledger : null;
+  // With another month on show, today's own is still read, so the Today card
+  // is neither missing on a linked day nor left stale by a live refresh.
+  const onTodaysMonth = cursor.year === todayYear && cursor.month === todayMonth;
+  const { month: apart } = useMonthLedger(onTodaysMonth || !onToday ? null : restaurantId, todayYear, todayMonth);
+  const todaysMonth = onTodaysMonth ? month : apart;
   useEffect(() => {
     if (ledger && ledger.today !== undefined) setSaidToday(ledger.today);
   }, [ledger]);
@@ -290,22 +318,14 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
   // gates sales and amounts on the same roles (owner, manager).
   const salesShown = seesAmounts && ledger?.sales === 'shown';
   const zoneUnset = ledger?.zoneUnset === true;
-  const todayRow = daily.find((d) => d.date === todayStr);
-  const todayFigure =
-    ledger && todayRow
-      ? !salesShown || zoneUnset
-        ? null
-        : todayRow.checks != null && todayRow.checks > 0 && todayRow.net_sales == null
-          ? NOT_RECORDED
-          : money(todayRow.checks == null ? null : todayRow.net_sales)
-      : undefined;
-  const todayNote = todayRow
-    ? (fromChecks(todayRow.net_checks, todayRow.checks) ??
-      (todayRow.checks ? `${todayRow.checks} ${todayRow.checks === 1 ? 'check' : 'checks'}` : null))
-    : null;
+  // undefined = still being read: what was said stands until this read answers.
+  const sales = mayShow ? todaySalesSaid(todaysMonth, clockToday) : null;
+  const said = sales !== undefined;
+  const todayFigure = sales?.figure;
+  const todayNote = sales?.note ?? null;
   useEffect(() => {
-    if (todayFigure !== undefined) onToday?.(todayFigure === null ? null : { figure: todayFigure, note: todayNote });
-  }, [todayFigure, todayNote, onToday]);
+    if (said) onToday?.(todayFigure === undefined ? null : { figure: todayFigure, note: todayNote });
+  }, [said, todayFigure, todayNote, onToday]);
   const monthSales = monthSalesSaid(ledger);
   const headline = (d: DayLedger | undefined): number | null =>
     d ? (salesShown ? d.net_sales : seesAmounts ? d.procurement_spend : d.order_count) : null;

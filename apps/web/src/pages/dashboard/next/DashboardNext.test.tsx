@@ -42,7 +42,7 @@ vi.mock('@/services/api/client', () => ({
 }));
 
 // DASH-W22: the role the page is signed in as; tests flip it to staff.
-const auth = vi.hoisted(() => ({ role: 'owner' as 'owner' | 'manager' | 'staff' | null }));
+const auth = vi.hoisted(() => ({ role: 'owner' as 'owner' | 'manager' | 'staff' | null, house: 'rest-A' }));
 
 vi.mock('@/contexts/AuthContext', async () => {
   const React = await import('react');
@@ -52,7 +52,7 @@ vi.mock('@/contexts/AuthContext', async () => {
     AuthContext: React.createContext(null),
     useAuth: () => ({
       user: { userId: 'user-1', name: 'Ada Konuk', email: 'ada@sim.test', role: 'owner' },
-      activeRestaurantId: 'rest-A',
+      activeRestaurantId: auth.house,
       activeRole: auth.role,
       isAuthenticated: true,
     }),
@@ -142,6 +142,7 @@ function onUnhandled(reason: unknown) {
 beforeEach(() => {
   vi.clearAllMocks();
   auth.role = 'owner';
+  auth.house = 'rest-A';
   unhandled = [];
   process.on('unhandledRejection', onUnhandled);
 });
@@ -1054,6 +1055,81 @@ describe('DashboardNext — the month calendar (ADR 0290)', () => {
 });
 
 /* ── Count and say (netsales F1) and the month's N of M days (2026-10-05) ── */
+
+describe('DashboardNext — today’s net sales belong to the house on screen', () => {
+  const todaySales = () => screen.queryByTestId('dn-today-sales')?.textContent;
+  const sold = (net_sales: number, checks: number) =>
+    houseMonth({ days: { '2026-10-03': { net_sales, checks } } });
+  const page = () => (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <DashboardNext />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  /** House A answers every read with its own figures; house B answers as told. */
+  function twoHouses(b: (url: string) => Promise<unknown>) {
+    routeMonth(() => sold(4321, 9), {
+      '/dashboard/stats/': { totalWines: 3, totalBottles: 77, todayProcurementSpend: 654, monthProcurementSpend: 987 },
+    });
+    const a = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string, config?: unknown) =>
+      auth.house === 'rest-B' && url.includes('/dashboard/') ? b(url) : a(url, config),
+    );
+  }
+
+  beforeEach(() => browserAt('2026-10-03T19:00:00Z'));
+
+  it('shows nothing of the last house while the next one is still being read', async () => {
+    twoHouses(() => new Promise(() => {}));
+    const { rerender } = render(page());
+    await waitFor(() => expect(todaySales()).toBe('Net sales · today9 checks$4,321'));
+    await waitFor(() => expect(document.body.textContent).toContain('$654'));
+    auth.house = 'rest-B';
+    rerender(page());
+    expect(todaySales()).toBeUndefined();
+    expect(document.body.textContent).not.toMatch(/4,321|\$654|\$987|across 3/);
+  });
+
+  it('says the next house’s sales could not be read, never the last house’s figure', async () => {
+    twoHouses(() => Promise.reject(new Error('503')));
+    const { rerender } = render(page());
+    await waitFor(() => expect(todaySales()).toContain('$4,321'));
+    auth.house = 'rest-B';
+    rerender(page());
+    await waitFor(() => expect(todaySales()).toBe('Net sales · todayCouldn’t be read just now—'));
+    expect(document.body.textContent).not.toMatch(/4,321|\$654|\$987/);
+  });
+
+  it('draws no line for a next house with no register', async () => {
+    twoHouses((url) =>
+      Promise.resolve({ data: url.includes('calendar-revenue') ? houseMonth({ pos_connected: false }) : [] }),
+    );
+    const { rerender } = render(page());
+    await waitFor(() => expect(todaySales()).toContain('$4,321'));
+    auth.house = 'rest-B';
+    rerender(page());
+    expect(todaySales()).toBeUndefined();
+    await waitFor(() => expect(screen.getByRole('region', { name: /^Month calendar/ })).toBeInTheDocument());
+    await waitFor(() => expect(cellFig('2026-10-02')).toBe('·'));
+    expect(todaySales()).toBeUndefined();
+  });
+
+  it('gives up the figure when a live refresh of the month fails', async () => {
+    routeMonth(() => sold(4321, 9));
+    render(page());
+    await waitFor(() => expect(todaySales()).toContain('$4,321'));
+    api.get.mockImplementation(() => Promise.reject(new Error('503')));
+    act(() => void window.dispatchEvent(new Event('ws:dashboard-invalidate')));
+    await waitFor(() => expect(todaySales()).toBe('Net sales · todayCouldn’t be read just now—'));
+  });
+
+  it('keeps reading today when the page opens on another month', async () => {
+    routeMonth((_y, m) => (m === 10 ? sold(4321, 9) : houseMonth({ month: m })));
+    mount('/?month=2026-09');
+    await waitFor(() => expect(todaySales()).toContain('$4,321'));
+  });
+});
 
 describe('DashboardNext — the month counts and says (ADR 0290 §2, §4)', () => {
   it("says 'from N of M checks' under a day whose checks did not all carry a subtotal", async () => {

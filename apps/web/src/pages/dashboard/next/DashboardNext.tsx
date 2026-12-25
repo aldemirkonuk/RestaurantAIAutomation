@@ -70,19 +70,25 @@ const tabCount = (n: number | null | undefined) => (n === null ? DASH : n === un
  * there on the way back; they are shut with `visibility`, not `display`, so
  * their rows keep their places and nothing flies in when one is reopened.
  */
-function TabPanel({ on, children }: { on: boolean; children: ReactNode }) {
+function TabPanel({ on, label, children }: { on: boolean; label: string; children: ReactNode }) {
   return (
-    <div role="tabpanel" style={on ? { position: 'relative' } : { position: 'relative', height: 0, overflow: 'hidden', visibility: 'hidden' }}>
+    <div role="tabpanel" aria-label={label} style={on ? { position: 'relative' } : { position: 'relative', height: 0, overflow: 'hidden', visibility: 'hidden' }}>
       {children}
     </div>
   );
 }
 
 export default function DashboardNext(props: DashboardNextProps) {
-  const { activeRole } = useAuth();
+  const { activeRole, activeRestaurantId } = useAuth();
   const [params] = useSearchParams();
   const wantsDay = params.get('view') === 'day' || params.has('day') || params.has('month');
-  return activeRole === 'staff' && !wantsDay ? <StaffHome /> : <Desk {...props} />;
+  // Keyed by the house: a restaurant switch happens in place, and no figure,
+  // list or half-made decision of the last house may outlive it.
+  return activeRole === 'staff' && !wantsDay ? (
+    <StaffHome key={activeRestaurantId} />
+  ) : (
+    <Desk key={activeRestaurantId} {...props} />
+  );
 }
 
 function Desk({ ground }: DashboardNextProps) {
@@ -156,9 +162,10 @@ function Desk({ ground }: DashboardNextProps) {
   }, [settled, first]);
   const tab = picked ?? first;
 
-  const [todaySales, setTodaySales] = useState<TodaySales | null>(null);
+  const [todaySales, setTodaySales] = useState<TodaySales | null | undefined>(undefined);
   const onToday = useCallback((s: TodaySales | null) => {
-    setTodaySales((was) => (was?.figure === s?.figure && was?.note === s?.note ? was : s));
+    // A failed read replaces the figure, but never invents the line for a house already known to have no sales to say.
+    setTodaySales((was) => (s?.figure === null && was === null ? null : s));
   }, []);
   const shellOn = useMudavymDesign('shell');
   const arrive = useArrive<HTMLDivElement>();
@@ -228,7 +235,7 @@ function Desk({ ground }: DashboardNextProps) {
                 ]}
               />
             </div>
-            <TabPanel on={tab === 'orders'}>
+            <TabPanel on={tab === 'orders'} label="Orders">
               <WaitingOnYou
                 pending={spine.pending}
                 onChanged={spine.refetch}
@@ -236,17 +243,17 @@ function Desk({ ground }: DashboardNextProps) {
                 seesAmounts={seesAmounts}
               />
             </TabPanel>
-            <TabPanel on={tab === 'tasks'}>
+            <TabPanel on={tab === 'tasks'} label="Tasks">
               <OneTapPanel restaurantId={activeRestaurantId} active={tab === 'tasks'} onCount={setTasks} />
             </TabPanel>
-            <TabPanel on={tab === 'low'}>
+            <TabPanel on={tab === 'low'} label="Running low">
               <LowStockPanel items={spine.lowStock} onRetry={spine.refetch} />
             </TabPanel>
           </div>
 
           <section className="dn-card" aria-label="Today">
             <h2 className="dn-h2">Today</h2>
-            <KpiRow stats={spine.stats} seesAmounts={seesAmounts} todaySales={todaySales} />
+            <KpiRow stats={spine.stats} seesAmounts={seesAmounts} todaySales={seesAmounts ? todaySales : null} />
             {shellOn && (
               <Why label="Hour by hour">
                 <DayLine />

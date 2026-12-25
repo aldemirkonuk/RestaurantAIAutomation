@@ -13,6 +13,7 @@ import { Link } from 'react-router-dom';
 import type { DashboardStats } from '@/services/api/types';
 import { formatMoney, formatNumber } from '@/lib/utils';
 import CountUp from './CountUp';
+import { DASH } from './format';
 
 interface KpiTileProps {
   label: string;
@@ -49,9 +50,9 @@ function KpiTile({ label, value, format, sub, to, loading }: KpiTileProps) {
   );
 }
 
-/** Today's net sales as the month's own ledger said them, already in words. */
+/** Today's net sales as the month's own ledger said them, already in words; a null figure is a read that failed. */
 export interface TodaySales {
-  figure: string;
+  figure: string | null;
   note: string | null;
 }
 
@@ -110,9 +111,13 @@ export function KpiRow({ stats, seesAmounts = true, todaySales }: KpiRowProps) {
         <div className="dn-line" data-testid="dn-today-sales">
           <span className="min-w-0">
             <span className="dn-line__name">Net sales · today</span>
-            {todaySales.note && <span className="dn-line__sub">{todaySales.note}</span>}
+            {todaySales.figure === null ? (
+              <span className="dn-line__sub">Couldn’t be read just now</span>
+            ) : (
+              todaySales.note && <span className="dn-line__sub">{todaySales.note}</span>
+            )}
           </span>
-          <span className="dn-line__num text-[18px] font-semibold">{todaySales.figure}</span>
+          <span className="dn-line__num text-[18px] font-semibold">{todaySales.figure ?? DASH}</span>
         </div>
       )}
       {seesAmounts ? (

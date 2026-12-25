@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const auth = vi.hoisted(() => ({ role: 'staff' as string }));
-const spine = vi.hoisted(() => ({ lowStock: undefined as unknown }));
+const spine = vi.hoisted(() => ({ lowStock: undefined as unknown, stats: undefined as unknown }));
 const askOpen = vi.hoisted(() => vi.fn());
 
 vi.mock('@/contexts/AuthContext', async () => {
@@ -28,7 +28,7 @@ vi.mock('@/contexts/AuthContext', async () => {
 });
 vi.mock('./useDashboardNextData', () => ({
   useDashboardSpine: () => ({
-    stats: undefined,
+    stats: spine.stats,
     pending: undefined,
     lowStock: spine.lowStock,
     activity: undefined,
@@ -80,6 +80,7 @@ function reduced(on: boolean) {
 beforeEach(() => {
   auth.role = 'staff';
   spine.lowStock = [item('1', 'Barolo Cannubi', 1, 4), item('2', 'Etna Rosso', 0, 3)];
+  spine.stats = undefined;
   askOpen.mockClear();
   reduced(false);
 });
@@ -115,6 +116,21 @@ describe('StaffHome', () => {
     spine.lowStock = [];
     mount();
     expect(screen.getByText('Nothing is running low.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Running low' })).toBeNull();
+  });
+
+  it('says a house with no items has nothing to count, not that its counts are fine', () => {
+    spine.lowStock = [];
+    spine.stats = { totalWines: 0 };
+    mount();
+    expect(screen.getByText('No items to count yet.')).toBeTruthy();
+    expect(screen.queryByText('Nothing is running low.')).toBeNull();
+  });
+
+  it('says where the tasks are', () => {
+    mount();
+    expect(screen.getByRole('link', { name: 'See the whole day' })).toBeTruthy();
+    expect(screen.getByText('Your tasks, deliveries and the week ahead.')).toBeTruthy();
   });
 
   it('shows a dash for an unknown count, not zero', () => {

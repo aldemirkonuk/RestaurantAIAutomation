@@ -136,7 +136,6 @@ function StaffLowStock({ items, onRetry }: { items: InventoryItem[] | null | und
           <TryAgain onRetry={onRetry} />
         </p>
       )}
-      {items != null && items.length === 0 && <p className="dn-note mt-2">Nothing is running low.</p>}
       {rows.length > 0 && (
         <ul className="sh-list">
           {(all ? rows : rows.slice(0, FIRST)).map((it) => (
@@ -178,7 +177,9 @@ export default function StaffHome() {
               : low === null
                 ? 'Stock couldn’t be read just now.'
                 : low.length === 0
-                  ? 'Every count is above its minimum.'
+                  ? spine.stats?.totalWines === 0
+                    ? 'No items to count yet.'
+                    : 'Nothing is running low.'
                   : `${low.length} ${low.length === 1 ? 'item is' : 'items are'} running low.`
           }
         />
@@ -198,11 +199,12 @@ export default function StaffHome() {
           </button>
         </nav>
 
-        <StaffLowStock items={low} onRetry={spine.refetch} />
+        {low?.length !== 0 && <StaffLowStock items={low} onRetry={spine.refetch} />}
 
         <Link to="/?view=day" className="dn-btn mt-8 w-full">
           See the whole day
         </Link>
+        <p className="dn-note mt-2 text-center">Your tasks, deliveries and the week ahead.</p>
       </div>
     </div>
   );
