@@ -54,6 +54,7 @@ const asked = vi.hoisted(() => ({
   place: undefined as unknown,
   days: undefined as unknown,
   alsoRead: undefined as unknown,
+  compare: undefined as unknown,
 }));
 
 vi.mock('./useReportsNextData', async () => {
@@ -67,6 +68,7 @@ vi.mock('./useReportsNextData', async () => {
       asked.showing = args[2];
       asked.place = args[3];
       asked.alsoRead = args[4];
+      asked.compare = args[5];
       return hook.current;
     },
   };
@@ -464,7 +466,15 @@ function withRegister(id: string, value: unknown) {
   return { ...b, registers: { ...b.registers, [id]: value } };
 }
 
-function paint(at = '/reports') {
+/** On a card, compare, grain and weekdays wait behind one button. */
+const openWays = () =>
+  fireEvent.click(
+    within(screen.getByRole('region', { name: 'Through the till' })).getByRole('button', { name: 'Compare and filter' }),
+  );
+
+/** The arranged sheet, unless the address names a view; the glance is painted by `glance()`. */
+function paint(address = '/reports') {
+  const at = address.includes('view=') ? address : `${address}${address.includes('?') ? '&' : '?'}view=sheet`;
   return render(
     <MemoryRouter initialEntries={[at]}>
       <ReportsNext />
@@ -476,7 +486,16 @@ function paint(at = '/reports') {
 /** Prints the page link's query, so a test can read what the page wrote. */
 function LinkProbe() {
   const { search } = useLocation();
-  return <span data-testid="link">{search}</span>;
+  // The view is `paint()`'s own, so it is left out of `link`; `address` is the whole query.
+  const params = new URLSearchParams(search);
+  if (params.get('view') === 'sheet') params.delete('view');
+  const rest = params.toString().replace(/%2C/g, ',');
+  return (
+    <>
+      <span data-testid="link">{rest && `?${rest}`}</span>
+      <span data-testid="address">{search}</span>
+    </>
+  );
 }
 
 const arrange = () => fireEvent.click(screen.getByText('Arrange the sheet'));
@@ -502,10 +521,8 @@ beforeEach(() => {
 });
 
 describe('ReportsNext — the sheet', () => {
-  it('opens with the engine’s own loudest sentence and lays out every cutting', () => {
+  it('lays out every cutting', () => {
     paint();
-    // Fraunces speaks in the opening, but only words the ENGINE wrote.
-    expect(within(screen.getByRole('banner')).getByText(READING[0].sentence)).toBeInTheDocument();
     for (const title of [
       'The reading',
       'Through the till',
@@ -548,8 +565,8 @@ describe('ReportsNext — the sheet', () => {
 
     arrange();
     expect(sheet).toHaveAttribute('data-arranging', 'true');
-    expect(screen.getByText(/Drag a cutting anywhere on the ruling/)).toBeInTheDocument();
-    expect(screen.getByText(/pull its corner to resize/)).toBeInTheDocument();
+    expect(screen.getByText(/Drag a cutting to move it/)).toBeInTheDocument();
+    expect(screen.getByText(/Pull its corner to resize/)).toBeInTheDocument();
 
     // A cutting can be taken off the sheet and put back by name.
     const reading = screen.getByRole('region', { name: 'The reading' });
@@ -583,7 +600,7 @@ describe('ReportsNext — the sheet', () => {
     // lying about the ten registers whose window the server fixes.
     expect(screen.getAllByRole('group', { name: 'Till window' })).toHaveLength(1);
     expect(within(till).getByRole('group', { name: 'Till window' })).toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).queryByRole('group')).toBeNull();
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: '30 days' })).toBeNull();
   });
 
   it('asks nothing while you are reading: no drawing or subject control until Arrange', () => {
@@ -908,17 +925,16 @@ describe('ReportsNext — the palette never fabricates', () => {
     ).toBeInTheDocument();
   });
 
-  it('[REVERT-FAILS] a feed kept whole from this role says so, in the opening and in Ask the book (r108)', () => {
+  it('[REVERT-FAILS] a feed kept whole from this role says so, on the glance and in Ask the book (r108)', () => {
     // Restored after the #2209 merge took #2204's ReadingRows and dropped this
     // case: a feed the gateway keeps whole from staff is not a quiet house.
     const held = ok(CATALOGUE.reading.select({ insights: [], withheldForRole: 3 }));
     hook.current = { ...base(), reading: held, registers: { ...base().registers, reading: held } } as never;
-    paint();
+    paint('/reports?view=glance');
     const said = withheldSentences(3);
-    expect(within(screen.getByRole('banner')).getByText(said)).toBeInTheDocument();
-    expect(screen.queryByText('The engine has nothing to say about this restaurant yet.')).toBeNull();
     // Not day 1 either: the house has sentences, just none for this role.
-    expect(screen.queryByTestId('rp-opening-step')).toBeNull();
+    expect(screen.getAllByText(said).length).toBeGreaterThan(0);
+    expect(screen.queryByText('The engine has nothing to say about this restaurant yet.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
     const dialog = screen.getByRole('dialog', { name: 'Ask the book' });
     expect(within(dialog).getByText(said)).toBeInTheDocument();
@@ -1118,7 +1134,7 @@ describe('ReportsNext — the costed part and earlier late prices, apart (batch 
     const cogs = within(ledger).getByText('What it cost (365d)').closest('.rp-fig');
     expect(within(cogs as HTMLElement).getByText('—')).toBeInTheDocument();
     expect(
-      within(ledger).getByText(/The 11 of 12 items sold whose every bottle carries its cost came to \$4,210\.5 at cost\. That is not the cost of everything sold/),
+      within(ledger).getByText(/The 11 of 12 items sold whose every bottle carries its cost came to \$4,210\.50 at cost\. That is not the cost of everything sold/),
     ).toBeInTheDocument();
     expect(
       within(ledger).getByText(/of late prices was settled in this window on bottles sold before it\. It is not in what it cost/),
@@ -1474,7 +1490,7 @@ describe('ReportsNext — honesty', () => {
     const desk = screen.getByRole('region', { name: 'The writing desk' });
     // The disabled "Write this sheet up" stood for a writer that did not exist.
     expect(within(desk).queryByRole('button', { name: 'Write this sheet up' })).toBeNull();
-    expect(within(desk).getByText(/is written up under the sheet/)).toBeInTheDocument();
+    expect(within(desk).getByText(/Reports are written up under this sheet/)).toBeInTheDocument();
     expect(within(desk).getByRole('link', { name: 'Go to what is written up' })).toHaveAttribute('href', '#rp-exports');
     expect(document.getElementById('rp-exports')).not.toBeNull();
     expect(within(desk).getByText('Open the document archive')).toBeInTheDocument();
@@ -2357,73 +2373,6 @@ describe('ReportsNext — the sheet keeps its places', () => {
     expect(reading.style.getPropertyValue('--rp-h')).toBe('370px');
   });
 
-  it('[REVERT-FAILS] holds the headline and sparkline room while the reads are in flight (r75)', () => {
-    const b = base();
-    hook.current = {
-      ...b,
-      reading: pending,
-      registers: { ...b.registers, till: pending, week: pending },
-    };
-    const { container } = paint();
-    expect(container.querySelector('.rp-voice')?.hasAttribute('data-pending')).toBe(true);
-    expect(container.querySelector('.rp-sparks')?.hasAttribute('data-pending')).toBe(true);
-  });
-
-  const reportsCss = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  it('[REVERT-FAILS] holds the phone-sized headline and the two stacked sparklines, not the desktop room (r76)', () => {
-    const phone = /@media \(max-width: 480px\) \{([\s\S]*?)\n\}\n/.exec(
-      reportsCss.slice(reportsCss.indexOf('.rp-sparks[data-pending]')),
-    )?.[1];
-    expect(phone).toBeDefined();
-    expect(phone).toMatch(/\.rp-head__lead \.rp-voice\[data-pending\]\s*\{\s*min-height: calc\(7 \* 1\.14em\)/);
-    expect(phone).toMatch(/\.rp-sparks\[data-pending\]\s*\{\s*min-height: 145px/);
-  });
-
-  it('[REVERT-FAILS] a till read again keeps its sparkline: the same element, no second draw (r107)', () => {
-    hook.current = base();
-    const page = paint();
-    const spark = page.container.querySelector('[data-testid="rp-spark-till"]');
-    expect(spark).not.toBeNull();
-    // The till is read again (compare laid beside it): it is pending, with nothing yet.
-    hook.current = { ...base(), registers: { ...base().registers, till: pending } };
-    page.rerender(
-      <MemoryRouter initialEntries={['/reports']}>
-        <ReportsNext />
-        <LinkProbe />
-      </MemoryRouter>,
-    );
-    expect(page.container.querySelector('[data-testid="rp-spark-till"]')).toBe(spark);
-    expect(page.container.querySelector('.rp-sparks[data-pending]')).toBeNull();
-  });
-
-  it('a first read has no sparkline to keep, so it holds the room instead (r107)', () => {
-    hook.current = { ...base(), registers: { ...base().registers, till: pending, week: pending } };
-    const { container } = paint();
-    expect(container.querySelector('[data-testid="rp-spark-till"]')).toBeNull();
-    expect(container.querySelector('.rp-sparks')?.hasAttribute('data-pending')).toBe(true);
-  });
-
-  it('another house is never shown the last house’s sparkline (r107)', () => {
-    hook.current = base();
-    const page = paint();
-    expect(page.container.querySelector('[data-testid="rp-spark-till"]')).not.toBeNull();
-    hook.current = { ...base(), restaurantId: 'r2', registers: { ...base().registers, till: pending, week: pending } };
-    page.rerender(
-      <MemoryRouter initialEntries={['/reports']}>
-        <ReportsNext />
-        <LinkProbe />
-      </MemoryRouter>,
-    );
-    expect(page.container.querySelector('[data-testid="rp-spark-till"]')).toBeNull();
-  });
-
-  it('lets the room go once the reads have answered (r75)', () => {
-    hook.current = base();
-    const { container } = paint();
-    expect(container.querySelector('.rp-voice')?.hasAttribute('data-pending')).toBe(false);
-    expect(container.querySelector('.rp-sparks[data-pending]')).toBeNull();
-  });
-
   it('says so when the reader’s sheet could not be read, shows the house sheet, and keeps Arrange shut', () => {
     const unread =
       'Your own arrangement of this sheet could not be read (boom), so the house sheet is shown. Arranging is off until it can be read.';
@@ -2866,126 +2815,6 @@ describe('staff are handed what they can read (r36 reports gap 3)', () => {
   });
 });
 
-describe('the opening line says when the engine wrote it (r36 reports gap 4)', () => {
-  it('dates the stored sentence under the opening; a live one carries no stamp', () => {
-    const computedAt = new Date().toISOString();
-    hook.current = { ...base(), reading: ok(READING.map((r) => ({ ...r, computedAt }))) } as never;
-    const page = paint();
-    expect(screen.getByTestId('rp-opening-age').textContent).toMatch(
-      /^Written by the engine today at .+\. The registers below are read live\.$/,
-    );
-    page.unmount();
-    hook.current = base();
-    paint();
-    expect(screen.queryByTestId('rp-opening-age')).toBeNull();
-  });
-});
-
-describe('a full-screen link opens what it names, on the sheet or not (r36 reports gap 9)', () => {
-  const withoutTill = () => ({
-    ...base(),
-    sheet: { cuttings: defaultSheet().cuttings.filter((c) => c.id !== 'till') },
-  });
-
-  it('[REVERT-FAILS] opens an analysis that is not on the reader’s sheet, and says so', () => {
-    hook.current = withoutTill() as never;
-    paint('/reports?flat=till');
-    expect(asked.alsoRead).toBe('till');
-    expect(screen.queryByRole('region', { name: CATALOGUE.till.title })).toBeNull();
-    const view = screen.getByRole('dialog', { name: CATALOGUE.till.title });
-    expect(within(view).getByText(/It is not on your sheet: this view was opened by a link/)).toBeInTheDocument();
-  });
-
-  it('closing the visit takes the parameter off the link and leaves the sheet as it was', () => {
-    hook.current = withoutTill() as never;
-    paint('/reports?flat=till&days=90');
-    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[0]);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByTestId('link').textContent).toBe('?days=90');
-    expect(saveSheet).not.toHaveBeenCalled();
-  });
-
-  it('a cutting on the sheet opens once, as before, with no visit beside it', () => {
-    hook.current = base();
-    paint('/reports?flat=till');
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(screen.queryByText(/It is not on your sheet/)).toBeNull();
-  });
-
-  it('opens nothing before the reader’s sheet is decided', () => {
-    hook.current = { ...withoutTill(), sheetKnown: false, sheetUnread: null } as never;
-    paint('/reports?flat=till');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(asked.alsoRead).toBe('till');
-  });
-
-  it('opens once the reader’s sheet is known unreadable and the house sheet is drawn', () => {
-    hook.current = {
-      ...withoutTill(),
-      sheetKnown: false,
-      sheetUnread: 'Your own arrangement of this sheet could not be read (boom), so the house sheet is shown.',
-    } as never;
-    paint('/reports?flat=till');
-    expect(screen.getByRole('dialog', { name: CATALOGUE.till.title })).toBeInTheDocument();
-  });
-
-  it('a held analysis opens and says who it is written for', () => {
-    hook.current = {
-      ...withoutTill(),
-      role: 'staff',
-      registers: {
-        ...base().registers,
-        till: {
-          data: undefined,
-          loading: false,
-          failure: heldBackFailure(['owner', 'manager'], 'staff'),
-          refetch: vi.fn(),
-        },
-      },
-    } as never;
-    paint('/reports?flat=till');
-    expect(within(screen.getByRole('dialog')).getAllByText(/owners and managers/).length).toBeGreaterThan(0);
-  });
-
-  it('a link naming nothing this page lays flat says so, and can be cleared', () => {
-    hook.current = base();
-    paint('/reports?flat=ledgr');
-    expect(asked.alsoRead).toBeNull();
-    expect(
-      screen.getByText(/The link asked to show “ledgr” full screen, and this page has no analysis by that name\./),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear it from the link' }));
-    expect(screen.getByTestId('link').textContent).toBe('');
-    expect(screen.queryByText(/The link asked to show/)).toBeNull();
-  });
-
-  it('the writing desk has no full-screen view, and the page says why', () => {
-    hook.current = base();
-    paint('/reports?flat=writing');
-    expect(screen.getByText(/It is a desk, not a register, so it has no full-screen view\./)).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-});
-
-describe('the opening line leads somewhere on day 1 (r36 reports gap 5)', () => {
-  it('[REVERT-FAILS] with nothing to say, the opening points at Get started', () => {
-    hook.current = { ...base(), reading: ok([]) } as never;
-    paint();
-    expect(screen.getByText('The engine has nothing to say about this restaurant yet.')).toBeInTheDocument();
-    const step = screen.getByTestId('rp-opening-step');
-    expect(within(step).getByRole('link', { name: /Start with Get started/ })).toHaveAttribute('href', '/get-started');
-  });
-
-  it('says nothing more while the reading is in flight, failed, or has a sentence', () => {
-    for (const reading of [pending, broke(500), ok(READING)]) {
-      hook.current = { ...base(), reading } as never;
-      const page = paint();
-      expect(screen.queryByTestId('rp-opening-step')).toBeNull();
-      page.unmount();
-    }
-  });
-});
-
 /* ── r61 c2: the hero, the strips, the window pill, the bento ──────────────── */
 
 describe('r61 c2 — the opening, the strips and the till window', () => {
@@ -3001,32 +2830,6 @@ describe('r61 c2 — the opening, the strips and the till window', () => {
       trendPerDayPct: 0,
       basis: { weekday: 'mean units per weekday over 90d', extremes: 'single weekdays' },
     });
-
-  it('[REVERT-FAILS] draws two sparklines of real series under the opening sentence, 160 x 48', () => {
-    paint();
-    const till = screen.getByTestId('rp-spark-till');
-    const week = screen.getByTestId('rp-spark-week');
-    expect(till.querySelector('svg')).toHaveAttribute('width', '160');
-    expect(till.querySelector('svg')).toHaveAttribute('height', '48');
-    expect(week.querySelector('svg')).toHaveAttribute('height', '48');
-    expect(till.querySelector('svg')).toHaveAttribute('aria-label', expect.stringContaining('2 readings'));
-    expect(screen.getByRole('banner')).toContainElement(till);
-  });
-
-  it('draws no sparkline from a register that is loading, or has one point', () => {
-    const regs = base().registers as Record<string, { data: object }>;
-    hook.current = {
-      ...base(),
-      registers: {
-        ...regs,
-        till: pending,
-        week: ok({ ...regs.week.data, weekdayProfile: [{ day: 'Monday', mean: 2, stdev: 1, n: 12 }] }),
-      },
-    };
-    paint();
-    expect(screen.queryByTestId('rp-spark-till')).toBeNull();
-    expect(screen.queryByTestId('rp-spark-week')).toBeNull();
-  });
 
   const zeroPacing = () =>
     ok({
@@ -3139,7 +2942,7 @@ describe('r61 c2 — the opening, the strips and the till window', () => {
       paint();
       expect(slotPx('The reading')).toBe(rowsPx(8));
       cleanup();
-      fake([30, 90, 90, 90, 90, 90]); // far more than 8 rows: the slot is the cap, the card scrolls
+      fake([30, 360, 90]); // far more than 8 rows: the slot is the cap, the card scrolls
       paint();
       expect(slotPx('The reading')).toBe(rowsPx(8));
     });
@@ -3172,12 +2975,11 @@ describe('r61 c2 — the opening, the strips and the till window', () => {
     expect(screen.getByRole('group', { name: 'Till window' }).style.getPropertyValue('--rp-i')).toBe('0');
   });
 
-  it('[REVERT-FAILS] the stylesheet gives the pill 44 px targets, moves it by transform and clip-path only, and stills it for reduced motion', () => {
+  it('[REVERT-FAILS] the stylesheet gives the pill 44 px targets, moves it by transform only, and stills it for reduced motion', () => {
     const css = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8');
     const block = css.slice(css.indexOf('r61 c2'));
     expect(block).toMatch(/\.rp-seg__btn\s*{[^}]*min-height:\s*44px/);
     expect(block).toMatch(/\.rp-seg__thumb\s*{[^}]*transition:\s*transform 260ms/);
-    expect(block).toMatch(/@keyframes rp-spark-draw[\s\S]*clip-path/);
     expect(block).not.toMatch(/transition:\s*all/);
     expect(block).toMatch(/prefers-reduced-motion: reduce\)\s*{[\s\S]*\.rp-seg__thumb[\s\S]*transition:\s*none/);
     expect(block).toMatch(/\.rp-cut\[data-strip\]\s*{[^}]*height:\s*72px/);
@@ -3233,6 +3035,7 @@ describe('ReportsNext — no compare for a reader who is not sent the takings (r
     cleanup();
     hook.current = { ...withRegister('till', pending), salesKept: false };
     paint('/reports');
+    fireEvent.click(within(tillCard()).getByRole('button', { name: 'Compare and filter' }));
     expect(within(tillCard()).getByRole('button', { name: /Against the prior/ })).toBeInTheDocument();
   });
 });
@@ -3244,6 +3047,7 @@ describe('ReportsNext — the same weeks last year lives in the link (r114 repor
   it('[REVERT-FAILS] writes ?compare=year, lets go on a second press, and an old ?compare=prior link reads as it did', () => {
     hook.current = { ...withRegister('till', pending), salesKept: false };
     paint('/reports');
+    fireEvent.click(within(tillCard()).getByRole('button', { name: 'Compare and filter' }));
     fireEvent.click(within(tillCard()).getByRole('button', { name: 'Same weeks last year' }));
     expect(link()).toBe('?compare=year');
     expect(within(tillCard()).getByRole('button', { name: 'Same weeks last year' }).getAttribute('aria-pressed')).toBe('true');
@@ -3539,6 +3343,7 @@ describe('the till grain is kept in the page link (r109 g3)', () => {
     expect(within(grainGroup()!).getByRole('button', { name: 'Month' })).toHaveAttribute('aria-pressed', 'true');
     cleanup();
     paint('/reports?grain=month');
+    openWays();
     expect(within(grainGroup()!).getByRole('button', { name: 'Day' })).toHaveAttribute('aria-pressed', 'true');
     cleanup();
     paint('/reports?days=7&grain=week');
@@ -3547,6 +3352,7 @@ describe('the till grain is kept in the page link (r109 g3)', () => {
 
   it('[REVERT-FAILS] picking a grain writes it to the link, Day leaves it clean, and the sheet is never saved', () => {
     paint('/reports?keep=1');
+    openWays();
     fireEvent.click(within(grainGroup()!).getByRole('button', { name: 'Week' }));
     expect(screen.getByTestId('link').textContent).toBe('?keep=1&grain=week');
     expect(within(grainGroup()!).getByRole('button', { name: 'Week' })).toHaveAttribute('aria-pressed', 'true');
@@ -3569,6 +3375,7 @@ describe('the till weekdays are kept in the page link (r115 g1)', () => {
 
   it('[REVERT-FAILS] a pick writes wd in week order, unpicking the last drops it, and the sheet is never saved', () => {
     paint('/reports?keep=1');
+    openWays();
     fireEvent.click(chip('Sat'));
     fireEvent.click(chip('Fri'));
     expect(new URLSearchParams(screen.getByTestId('link').textContent!).get('wd')).toBe('fri,sat');
@@ -3583,5 +3390,245 @@ describe('the till weekdays are kept in the page link (r115 g1)', () => {
     paint('/reports?wd=tue');
     expect(chip('Tue')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getAllByText(/^Tuesdays: \d+ of 30 days drawn/)).toHaveLength(1);
+  });
+});
+
+/* ── at a glance: the landing view (ADR 0443) ──────────────────────────────── */
+
+describe('a full-screen link opens what it names, on the sheet or not (r36 reports gap 9)', () => {
+  const withoutTill = () => ({
+    ...base(),
+    sheet: { cuttings: defaultSheet().cuttings.filter((c) => c.id !== 'till') },
+  });
+
+  it('[REVERT-FAILS] opens an analysis that is not on the reader’s sheet, and says so', () => {
+    hook.current = withoutTill() as never;
+    paint('/reports?flat=till');
+    expect(asked.alsoRead).toBe('till');
+    expect(screen.queryByRole('region', { name: CATALOGUE.till.title })).toBeNull();
+    const view = screen.getByRole('dialog', { name: CATALOGUE.till.title });
+    expect(within(view).getByText(/It is not on your sheet: this view was opened by a link/)).toBeInTheDocument();
+  });
+
+  it('closing the visit takes the parameter off the link and leaves the sheet as it was', () => {
+    hook.current = withoutTill() as never;
+    paint('/reports?flat=till&days=90');
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[0]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('link').textContent).toBe('?days=90');
+    expect(saveSheet).not.toHaveBeenCalled();
+  });
+
+  it('a cutting on the sheet opens once, as before, with no visit beside it', () => {
+    hook.current = base();
+    paint('/reports?flat=till');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.queryByText(/It is not on your sheet/)).toBeNull();
+  });
+
+  it('opens nothing before the reader’s sheet is decided', () => {
+    hook.current = { ...withoutTill(), sheetKnown: false, sheetUnread: null } as never;
+    paint('/reports?flat=till');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(asked.alsoRead).toBe('till');
+  });
+
+  it('opens once the reader’s sheet is known unreadable and the house sheet is drawn', () => {
+    hook.current = {
+      ...withoutTill(),
+      sheetKnown: false,
+      sheetUnread: 'Your own arrangement of this sheet could not be read (boom), so the house sheet is shown.',
+    } as never;
+    paint('/reports?flat=till');
+    expect(screen.getByRole('dialog', { name: CATALOGUE.till.title })).toBeInTheDocument();
+  });
+
+  it('a held analysis opens and says who it is written for', () => {
+    hook.current = {
+      ...withoutTill(),
+      role: 'staff',
+      registers: {
+        ...base().registers,
+        till: {
+          data: undefined,
+          loading: false,
+          failure: heldBackFailure(['owner', 'manager'], 'staff'),
+          refetch: vi.fn(),
+        },
+      },
+    } as never;
+    paint('/reports?flat=till');
+    expect(within(screen.getByRole('dialog')).getAllByText(/owners and managers/).length).toBeGreaterThan(0);
+  });
+
+  it('a link naming nothing this page lays flat says so, and can be cleared', () => {
+    hook.current = base();
+    paint('/reports?flat=ledgr');
+    expect(asked.alsoRead).toBeNull();
+    expect(
+      screen.getByText(/The link asked to show “ledgr” full screen, and this page has no analysis by that name\./),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear it from the link' }));
+    expect(screen.getByTestId('link').textContent).toBe('');
+    expect(screen.queryByText(/The link asked to show/)).toBeNull();
+  });
+
+  it('the writing desk has no full-screen view, and the page says why', () => {
+    hook.current = base();
+    paint('/reports?flat=writing');
+    expect(screen.getByText(/It is a desk, not a register, so it has no full-screen view\./)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('at a glance', () => {
+  const glance = (query = '') => {
+    const page = render(
+      <MemoryRouter initialEntries={[`/reports${query}`]}>
+        <ReportsNext />
+        <LinkProbe />
+      </MemoryRouter>,
+    );
+    return page;
+  };
+  const row = (name: string) => screen.getByText(name, { selector: '.rp-ov-row__name' }).closest('button') as HTMLButtonElement;
+
+  it('is what /reports opens on: the till leads, and every other cutting is one row', () => {
+    hook.current = base();
+    const { container } = glance();
+    expect(container.querySelector('.rp-sheet')).toBeNull();
+    const lead = screen.getByRole('region', { name: 'Through the till' });
+    expect(within(lead).getByText(/^Taken, last 30 days$/)).toBeInTheDocument();
+    expect(row('Spend pacing')).toHaveTextContent('Pace');
+    expect(screen.queryByText('Through the till', { selector: '.rp-ov-row__name' })).toBeNull();
+  });
+
+  it('asks for the window before without being told to, and lets go of it in the link', () => {
+    hook.current = base();
+    glance();
+    expect(asked.compare).toBe('prior');
+    fireEvent.click(screen.getByRole('button', { name: 'Compare and filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nothing' }));
+    expect(screen.getByTestId('link')).toHaveTextContent('compare=off');
+    expect(asked.compare).toBe(false);
+  });
+
+  it('prints the top three sentences verbatim and opens the rest full screen', () => {
+    hook.current = base();
+    glance();
+    expect(screen.getByText(READING[0].sentence)).toBeInTheDocument();
+    fireEvent.click(document.querySelector('[data-rp-open="reading"]') as HTMLElement);
+    expect(screen.getByRole('dialog', { name: 'The reading' })).toBeInTheDocument();
+    expect(screen.queryByText(/It is not on your sheet/)).toBeNull();
+  });
+
+  it('dates the stored sentences behind Why; a live one carries no stamp', () => {
+    const computedAt = new Date().toISOString();
+    hook.current = { ...base(), reading: ok(READING.map((r) => ({ ...r, computedAt }))) } as never;
+    const page = glance();
+    expect(screen.getByTestId('rp-opening-age').textContent).toMatch(/^Written by the engine today at /);
+    page.unmount();
+    hook.current = base();
+    glance();
+    expect(screen.getByTestId('rp-opening-age').textContent).toMatch(/^Written by the engine from your own rows/);
+  });
+
+  it('opens a row full screen, and closing lands back on that row', () => {
+    hook.current = base();
+    glance();
+    fireEvent.click(row('Spend pacing'));
+    const flat = screen.getByRole('dialog', { name: 'Spend pacing' });
+    fireEvent.click(within(flat).getByRole('button', { name: /Back/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(row('Spend pacing'));
+  });
+
+  it('never calls a failed read quiet, or a kept one failed', () => {
+    const b = base();
+    hook.current = { ...b, registers: { ...b.registers, pacing: broke(500), ledger: broke(403) } } as never;
+    glance();
+    expect(row('Spend pacing')).toHaveTextContent('Could not read');
+    expect(row('Figures of record')).toHaveTextContent('Not shown to your role');
+  });
+
+  it('an analysis opened from here goes back to Reports, not to a sheet that is not on the page', () => {
+    hook.current = base();
+    glance();
+    fireEvent.click(row('Spend pacing'));
+    const flat = screen.getByRole('dialog', { name: 'Spend pacing' });
+    expect(within(flat).getByRole('button', { name: 'Back to Reports' })).toBeInTheDocument();
+    expect(within(flat).queryByText(/saved to your sheet/)).toBeNull();
+  });
+
+  it('three failed reads behind one register are a failure with a retry, never a register waiting for data', () => {
+    const b = base();
+    const refetch = vi.fn();
+    const bench = { ...(ok(CATALOGUE.bench.select({ cashflow: null, seasonality: null, goals: null })) as object), refetch };
+    hook.current = { ...b, registers: { ...b.registers, bench } } as never;
+    glance();
+    expect(row('Against ourselves')).toHaveTextContent('Could not read');
+    fireEvent.click(screen.getByRole('button', { name: 'Read Against ourselves again' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/None of the three registers/)).toBeNull();
+  });
+
+  it('a good answer with nothing to draw is a row that opens, not missing data', () => {
+    const b = base();
+    const restock = ok(CATALOGUE.restock.select({ skuCount: 231, reorderCount: 0, reorderList: [], params: {} }));
+    const cuttings = [...b.sheet.cuttings, { id: 'restock', graph: 'table', slot: { x: 0, y: 60, w: 12, h: 8 } }];
+    hook.current = { ...b, sheet: { cuttings }, registers: { ...b.registers, restock } } as never;
+    glance();
+    expect(row(CATALOGUE.restock.title)).toHaveTextContent('Below their reorder point0');
+    fireEvent.click(row(CATALOGUE.restock.title));
+    expect(screen.getByRole('dialog', { name: CATALOGUE.restock.title })).toBeInTheDocument();
+  });
+
+  it('says the till could not be read, and reads it again on a press', () => {
+    const b = base();
+    const till = broke(500) as { refetch: ReturnType<typeof vi.fn> };
+    till.refetch = vi.fn();
+    hook.current = { ...b, registers: { ...b.registers, till } } as never;
+    glance();
+    expect(screen.getByText('The till could not be read')).toBeInTheDocument();
+    const lead = screen.getByRole('region', { name: 'Through the till' });
+    fireEvent.click(within(lead).getByRole('button', { name: 'Read it again' }));
+    expect(till.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a house with no till one thing to do, and folds the quiet registers', () => {
+    const b = base();
+    hook.current = {
+      ...b,
+      reading: ok([]),
+      registers: { ...b.registers, reading: ok([]), till: ok({ ...TILL, posConnected: false }) },
+    } as never;
+    glance();
+    expect(screen.getByRole('link', { name: 'Connect a till' })).toHaveAttribute('href', '/settings?tab=pos');
+    expect(screen.queryByText('What changed')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Till window' })).toBeNull();
+    const fold = screen.getByRole('button', { name: /Waiting for data/ });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(fold);
+    expect(screen.getByRole('link', { name: /Start with Get started/ })).toHaveAttribute('href', '/get-started');
+  });
+
+  it('holds the shape of the page while registers are read, and claims nothing', () => {
+    const b = base();
+    hook.current = { ...b, reading: pending, registers: { ...b.registers, till: pending, pacing: pending } } as never;
+    glance();
+    expect(screen.getByText('Reading the till')).toBeInTheDocument();
+    expect(row('Spend pacing')).toHaveAttribute('data-state', 'reading');
+    expect(row('Spend pacing').textContent).not.toMatch(/Nothing|Could not/);
+  });
+
+  it('moves to the arranged sheet and back, in the link', () => {
+    hook.current = base();
+    const { container } = glance();
+    fireEvent.click(screen.getByRole('button', { name: 'Your sheet' }));
+    expect(screen.getByTestId('address')).toHaveTextContent('view=sheet');
+    expect(container.querySelector('.rp-ov')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Arrange the sheet' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'At a glance' }));
+    expect(container.querySelector('.rp-ov')).not.toBeNull();
   });
 });

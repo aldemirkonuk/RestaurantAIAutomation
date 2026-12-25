@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cloneElement, type ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Cutting from './Cutting';
 import { CATALOGUE } from './rp-catalogue';
@@ -119,8 +119,8 @@ describe('a pick moves nothing and the status is not inside a busy subtree', () 
   });
 });
 
-describe('a JSX note clamped on the sheet still has its whole sentence as its title', () => {
-  it('[REVERT-FAILS] Spend pacing\'s projection is readable in its title', () => {
+describe('a JSX note on a sheet card is whole, behind the working', () => {
+  it('[REVERT-FAILS] Spend pacing\'s projection opens with the working, and the button counts it', () => {
     const data = CATALOGUE.pacing.select({
       spendLast30d: 1200,
       spendPrev30d: 900,
@@ -133,8 +133,11 @@ describe('a JSX note clamped on the sheet still has its whole sentence as its ti
     const caps = Array.from(container.querySelectorAll('.rp-cut__body p.rp-cap'));
     const projection = caps.find((p) => /Projected, next four weeks/.test(p.textContent ?? ''));
     expect(projection).toBeDefined();
-    for (const p of caps) expect(p.getAttribute('title')?.length ?? 0).toBeGreaterThan(0);
-    expect(projection!.getAttribute('title')).toMatch(/a Holt projection, not a measurement\.$/);
+    expect(projection!.textContent).toMatch(/a Holt projection, not a measurement\.$/);
+    const button = screen.getByRole('button', { name: /^Show the working · \d+ notes?$/ });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: /^Hide the working/ })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 

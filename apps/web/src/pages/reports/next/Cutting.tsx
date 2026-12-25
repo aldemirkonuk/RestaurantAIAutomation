@@ -77,6 +77,7 @@ import type { ComboPick } from './rp-combo';
 import { ranked, type RankEnd } from './rp-rank';
 import { GRAPH_LABEL, type AnalysisId, type GraphType } from './rp-sheet';
 import { createPortal } from 'react-dom';
+import { Collapse } from '@/components/mudavym/Collapse';
 import { BESIDE_PARAM, besideOptions, useBesideSlot } from './rp-beside';
 import type { AnalysisView } from './rp-view';
 import { TILL_WINDOWS, type Register } from './useReportsNextData';
@@ -144,8 +145,11 @@ export function TillWindowPicker({
   weekdays = null,
   onWeekdays,
   onWarm,
+  folded = false,
 }: {
   days: number;
+  /** On a card: the window alone, with compare, grain and weekdays one press away. */
+  folded?: boolean;
   onChange: (d: number) => void;
   /** `true` is the window before, as callers wrote it before last year was offered (r114 g4). */
   compare?: Compare;
@@ -164,6 +168,44 @@ export function TillWindowPicker({
   const options = TILL_WINDOWS;
   const at = options.findIndex((d) => d === days);
   const mode = compareMode(compare);
+  const offered =
+    (onGrain !== undefined && grainsOffered(days).length > 0) ||
+    (onWeekdays !== undefined && weekdaysOffered(days, grainOf(grain, days))) ||
+    onCompare !== undefined;
+  const ways = (
+    <>
+    {onGrain && <TillGrainPicker days={days} grain={grain} onGrain={onGrain} />}
+    {onWeekdays && weekdaysOffered(days, grainOf(grain, days)) && (
+      <TillWeekdayPicker weekdays={weekdays} onWeekdays={onWeekdays} />
+    )}
+    {onCompare && !compareOffered(days) && !yearOffered(days) && (
+      <span className="rp-note rp-no-drag" role="note">
+        A year has no year before it to read against, so no compare is offered at {days} days.
+      </span>
+    )}
+    {onCompare && compareOffered(days) && (
+      <button
+        type="button"
+        className="rp-mini rp-ink rp-focus rp-no-drag"
+        aria-pressed={mode === 'prior'}
+        onClick={() => onCompare(mode !== 'prior')}
+      >
+        Against the prior {days} days
+      </button>
+    )}
+    {/* r114 g4: one of the two at a time; pressing the one held lets go. */}
+    {onCompare && yearOffered(days) && (
+      <button
+        type="button"
+        className="rp-mini rp-ink rp-focus rp-no-drag"
+        aria-pressed={mode === 'year'}
+        onClick={() => onCompare(mode === 'year' ? false : 'year')}
+      >
+        Same weeks last year
+      </button>
+    )}
+    </>
+  );
   // One thumb slides under the pressed window (transform only), so the window
   // changes with a movement the reader can follow instead of a hard swap. The
   // segments are equal-width so the thumb needs no measuring.
@@ -191,36 +233,26 @@ export function TillWindowPicker({
         </button>
       ))}
     </div>
-    {onGrain && <TillGrainPicker days={days} grain={grain} onGrain={onGrain} />}
-    {onWeekdays && weekdaysOffered(days, grainOf(grain, days)) && (
-      <TillWeekdayPicker weekdays={weekdays} onWeekdays={onWeekdays} />
+    {folded ? offered && (
+      <TillFold opened={mode !== null || grainOf(grain, days) !== 'day' || (weekdays?.length ?? 0) > 0}>{ways}</TillFold>
+    ) : (
+      ways
     )}
-    {onCompare && !compareOffered(days) && !yearOffered(days) && (
-      <span className="rp-note rp-no-drag" role="note">
-        A year has no year before it to read against, so no compare is offered at {days} days.
-      </span>
-    )}
-    {onCompare && compareOffered(days) && (
-      <button
-        type="button"
-        className="rp-mini rp-ink rp-focus rp-no-drag rp-hit"
-        aria-pressed={mode === 'prior'}
-        onClick={() => onCompare(mode !== 'prior')}
-      >
-        Against the prior {days} days
+    </>
+  );
+}
+
+/** Opens by itself when the link already narrows the till: a filter in force is never out of sight. */
+function TillFold({ opened, children }: { opened: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(opened);
+  return (
+    <>
+      <button type="button" className="rp-btn rp-ink rp-focus rp-no-drag" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        Compare and filter
       </button>
-    )}
-    {/* r114 g4: one of the two at a time; pressing the one held lets go. */}
-    {onCompare && yearOffered(days) && (
-      <button
-        type="button"
-        className="rp-mini rp-ink rp-focus rp-no-drag rp-hit"
-        aria-pressed={mode === 'year'}
-        onClick={() => onCompare(mode === 'year' ? false : 'year')}
-      >
-        Same weeks last year
-      </button>
-    )}
+      <Collapse open={open} className="rp-tillfold">
+        <div className="rp-row">{children}</div>
+      </Collapse>
     </>
   );
 }
@@ -279,7 +311,7 @@ export function TillWeekdayPicker({
         <button
           key={k}
           type="button"
-          className="rp-chip rp-ink rp-focus rp-no-drag rp-hit"
+          className="rp-chip rp-ink rp-focus rp-no-drag"
           aria-pressed={weekdays?.includes(i) ?? false}
           onClick={() => onWeekdays(toggleWeekday(weekdays, i))}
         >
@@ -493,10 +525,8 @@ function Body({
           ))}
         </dl>
       )}
-      {notes.map((n, i) => (
-        <Note key={i} note={n} />
-      ))}
-      <Working lines={view.basis} defaultOpen={workingOpen} />
+      {flat && notes.map((n, i) => <Note key={i} note={n} />)}
+      <Working lines={view.basis} notes={flat ? undefined : notes} defaultOpen={workingOpen} />
     </>
   );
 }
@@ -552,6 +582,8 @@ export interface CuttingProps {
    * view's window line says it is not on their sheet.
    */
   flatOnly?: boolean;
+  /** With `flatOnly`: the analysis is on their sheet after all (the glance mounts no cards). */
+  listed?: boolean;
   /** Lays the till beside the window just before it, or last year's same weeks (r114 g4); absent where the page does not offer it. */
   onCompare?: (on: Compare) => void;
   /** Day, week or month bars for the till (`ctx.grain`); absent where the page does not offer it. */
@@ -604,6 +636,7 @@ function CuttingBody({
   onRemove,
   onDays,
   flatOnly = false,
+  listed = false,
   onCompare,
   onGrain,
   onWeekdays,
@@ -822,7 +855,7 @@ function CuttingBody({
   const flatView = flat && (
     <CuttingFlat
       title={spec.title}
-      windowLine={[headLine, flatOnly ? NOT_ON_SHEET : null]
+      windowLine={[headLine, flatOnly && !listed ? NOT_ON_SHEET : null]
         .filter(Boolean)
         .join(' ')}
       graphs={pickable}
@@ -850,11 +883,18 @@ function CuttingBody({
       initialFocus={flatFocus}
       besideOptions={flatBeside}
       offerBeside={!heldFromReader}
+      fromGlance={flatOnly}
     />
   );
 
   // A visit: nothing on the sheet, only the view the link asked for.
-  if (flatOnly) return <>{flatView}</>;
+  if (flatOnly)
+    return (
+      <>
+        {flatView}
+        {besideView}
+      </>
+    );
 
   return (
     <section
@@ -867,7 +907,7 @@ function CuttingBody({
       {strip && <RuledOff />}
       {/* Not a <header>: the section's heading is the h2 below it, and a nested
           banner landmark per cutting would drown the page's own. */}
-      <div className="rp-cut__head" data-window={(spec.takesWindow && !arranging) || undefined}>
+      <div className="rp-cut__head">
         <div style={{ minWidth: 0 }}>
           <h2 className="rp-cut__title">{spec.title}</h2>
           <p className="rp-cut__window">{headLine}</p>
@@ -883,26 +923,13 @@ function CuttingBody({
               Take off
             </button>
           </div>
-        ) : spec.takesWindow || canLayFlat ? (
+        ) : canLayFlat ? (
           <div className="rp-row" style={{ gap: 6 }}>
-            {spec.takesWindow && (
-              <TillWindowPicker
-                days={ctx.days}
-                onChange={onDays}
-                compare={ctx.compare}
-                onCompare={compareOn}
-                onWarm={onWarmDays}
-                grain={ctx.grain}
-                onGrain={grainOn}
-                weekdays={ctx.weekdays}
-                onWeekdays={weekdaysOn}
-              />
-            )}
             {canLayFlat && (
               <button
                 ref={openerRef}
                 type="button"
-                className="rp-flat-open rp-ink rp-focus rp-no-drag rp-hit"
+                className="rp-flat-open rp-ink rp-focus rp-no-drag"
                 aria-label={flatLabel}
                 title={`${flatLabel} (V)`}
                 aria-keyshortcuts="v"
@@ -914,6 +941,23 @@ function CuttingBody({
           </div>
         ) : null}
       </div>
+
+      {spec.takesWindow && !arranging && (
+        <div className="rp-cut__window-row rp-no-drag">
+            <TillWindowPicker
+              folded
+              days={ctx.days}
+              onChange={onDays}
+              compare={ctx.compare}
+              onCompare={compareOn}
+              onWarm={onWarmDays}
+              grain={ctx.grain}
+              onGrain={grainOn}
+              weekdays={ctx.weekdays}
+              onWeekdays={weekdaysOn}
+            />
+        </div>
+      )}
 
       {held && <PlacingBar title={spec.title} arrange={arrange} />}
 

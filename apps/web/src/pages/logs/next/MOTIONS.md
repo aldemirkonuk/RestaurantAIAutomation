@@ -14,10 +14,11 @@ branch (`components/mudavym/Sheet.tsx`: no animation, not a shorter one).
 
 | id | token | curve · ms | fires |
 |---|---|---|---|
-| `lg-arrive` | `settle` | HOUSE `cubic-bezier(.16,1,.3,1)` · 320ms | the opening (wordmark, "Logs.", the italic line) on mount, once — opacity + 6px rise |
+| `lg-arrive` | `settle` | HOUSE `cubic-bezier(.16,1,.3,1)` · 320ms | the page head on mount, once — opacity + 6px rise |
 | `lg-turn` | `turn` | `cubic-bezier(.32,.72,0,1)` · 420ms | the ledger when a thread is entered or left — opacity + 5px rise. "Show the working" is literally what following a thread is; the page turns to it and back. **It fires on the frame the new reading LANDS, not on the frame the URL changed** — see the note below. Reading back from a day is a change of reading too (ADR 0277): the page turns when the jumped feed lands and again on *Back to the newest*, never on arriving at an address that already names a day |
-| `lg-ink` | `ink` | HOUSE · 160ms | hover/focus micro-states: a row's ground lifts one paper step, a register cell's ground lifts, a control's border warms toward the seal ring, a summary's ink turns seal-deep, and the keyboard cursor's left rule and ground come up as the reader walks. Nothing translates, nothing scales |
+| `lg-ink` | `ink` | HOUSE · 160ms | hover, focus and press: a row's ground lifts one paper step, a register cell and a control darken a step, a pressed row settles 1px and a pressed control to 0.97, and the keyboard cursor's left rule and ground come up as the reader walks. Under reduced motion nothing translates or scales |
 | `lg-tally` | `tally` | sampled overdamped spring (120/26, `linear(…)`) · 840ms | the six register counts, counting to each new figure as pages are read. Driven off `springs.tally.samples`, so the on-screen curve is the token |
+| Find an entry | `Collapse` | the shared fold (`components/mudavym/Collapse.tsx`) | the search panel opens and closes under the button that asked for it |
 | entry sheet | `tuck` | sampled spring (380/32) · 300ms | the primitive's own enter motion for `Sheet` (`components/mudavym/Sheet.tsx`); this page adds nothing to it |
 
 ## `lg-turn` fires on what arrived, not on what was asked for

@@ -211,6 +211,15 @@ export interface AnalysisView {
   say?: ReactNode;
   /** The read was kept from this reader by role: the card offers no compare over it. */
   withheld?: boolean;
+  /**
+   * What the register's one row says when its first figure would mislead:
+   * `unread`: every read behind it failed, so it is a failure, never an empty register.
+   * `quiet`: figures of nothing recorded yet. A `Fig`: the answer, or the thing to put
+   * right, that `say` states in words. Absent with `say`: the register is empty.
+   */
+  glance?: 'unread' | 'quiet' | Fig;
+  /** Some, not all, of the reads behind it failed: the row says so beside its figure. */
+  partUnread?: boolean;
   /** With `say`: a short plain line shown above it, and the cutting keeps its slot instead of folding to a strip. */
   empty?: string;
   cats?: CatSeries;

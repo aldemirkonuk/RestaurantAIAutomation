@@ -13,6 +13,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReportExport } from '@/services/api/reports';
 
@@ -70,7 +71,11 @@ function desk(over: Partial<ExportDesk> = {}): ExportDesk {
 }
 
 const shelf = (d: ExportDesk, onSheet = ['reading', 'till', 'ledger', 'writing'] as never[]) =>
-  render(<ExportsShelf desk={d} onSheet={onSheet} tillDays={30} />);
+  render(
+    <MemoryRouter>
+      <ExportsShelf desk={d} onSheet={onSheet} tillDays={30} />
+    </MemoryRouter>,
+  );
 
 describe('ExportsShelf — every status looks like what it is (OD-81)', () => {
   it('a written export offers its two files and says how many figures are withheld', () => {
@@ -199,7 +204,8 @@ describe('ExportsShelf — every status looks like what it is (OD-81)', () => {
   it('a role that cannot export is told so, and is offered no control and no list', () => {
     shelf(desk({ canExport: false, readOnlyReason: 'Exports are written for owners and managers, and so are the table and server registers.', exports: undefined }));
     expect(screen.getByRole('note')).toHaveTextContent('Exports are written for owners and managers');
-    expect(screen.queryByRole('button')).toBeNull();
+    // The one button left explains; it acts on nothing.
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['What gets written']);
     expect(screen.queryByLabelText('Cutting to write up')).toBeNull();
   });
 

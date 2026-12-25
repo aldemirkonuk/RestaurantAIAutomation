@@ -187,6 +187,8 @@ export interface CuttingFlatProps {
    * stays while it is open so the reader can take it off.
    */
   offerBeside?: boolean;
+  /** Opened where no card of it is on the page (the glance, or a visit by link). */
+  fromGlance?: boolean;
 }
 
 export default function CuttingFlat({
@@ -203,7 +205,10 @@ export default function CuttingFlat({
   initialFocus,
   besideOptions = [],
   offerBeside = true,
+  fromGlance = false,
 }: CuttingFlatProps) {
+  /** A phone keeps the drawing first: the ways to change it wait behind one button (reports-flat.css). */
+  const [ways, setWays] = useState(false);
   const [picked, setGraph] = useState<GraphType>(initialGraph);
   // Whether this dialog arrived by a step, latched at mount. The page's window, compare and grain setters
   // replace the entry without the step marker, so reading it live would flip the flag on an open dialog
@@ -479,11 +484,11 @@ export default function CuttingFlat({
           <button
             ref={backRef}
             type="button"
-            className="rp-btn rp-ink rp-focus rp-flat__back rp-hit"
+            className="rp-btn rp-ink rp-focus rp-flat__back"
             onClick={onClose}
           >
             <ArrowLeft size={14} strokeWidth={1.8} aria-hidden />
-            <span className="rp-flat__back-label">Back to the sheet</span>
+            <span className="rp-flat__back-label">{fromGlance ? 'Back to Reports' : 'Back to the sheet'}</span>
           </button>
           {step && (
             <div className="rp-flat__steps" role="group" aria-label="Move through the sheet">
@@ -530,7 +535,15 @@ export default function CuttingFlat({
               {houseName ? `${houseName} · ${windowLine}` : windowLine}
             </p>
           </div>
-          <div className="rp-flat__controls">
+          <button
+            type="button"
+            className="rp-btn rp-ink rp-focus rp-flat__ways"
+            aria-expanded={ways}
+            onClick={() => setWays((v) => !v)}
+          >
+            Change this view
+          </button>
+          <div className="rp-flat__controls" data-open={ways ? 'true' : undefined}>
             {graphs.length > 0 && (
               <label className="rp-field">
                 <span className="rp-eyebrow">Draw as</span>
@@ -624,7 +637,9 @@ export default function CuttingFlat({
       <p className="rp-cap rp-flat__note">
         {only
           ? 'Figures and working hidden; D shows them'
-          : 'This view is not saved to your sheet.'}
+          : fromGlance
+            ? 'The drawing you pick here is not kept.'
+            : 'This view is not saved to your sheet.'}
         {!only && windowControl
           ? ' The window and the day, week or month you pick are kept in the page link, so a reload or a shared link opens on them.'
           : ''}

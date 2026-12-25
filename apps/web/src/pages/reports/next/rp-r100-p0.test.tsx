@@ -223,7 +223,8 @@ describe('M11: the last label and the last sentence have room', () => {
     expect(last + 10).toBeLessThanOrEqual(plot - 5);
   });
 
-  it('[REVERT-FAILS] a sentence under a sheet chart ends in an ellipsis, not at the card edge', () => {
-    expect(css('reports-next.css')).toMatch(/\.rp-cut__body > p\.rp-cap[^{]*\{[^}]*-webkit-line-clamp: 3;/);
+  it('[REVERT-FAILS] a sentence about a sheet card is folded whole with its working, never clamped', () => {
+    expect(css('reports-next.css')).not.toMatch(/\.rp-cut__body > p\.rp-cap[^{]*\{[^}]*line-clamp/);
+    expect(readFileSync(join(__dirname, 'Cutting.tsx'), 'utf8')).toMatch(/<Working lines=\{view\.basis\} notes=\{flat \? undefined : notes\}/);
   });
 });

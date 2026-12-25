@@ -22,7 +22,7 @@ describe('the formatters say what they said before (r111 reports-3)', () => {
     expect(shortDay('not a date')).toBe('not a date');
   });
 
-  it('money matches the old per-call wording in every mode, with and without a currency', () => {
+  it('money matches a per-call formatter in every mode, with and without a currency', () => {
     const modes = ['compact', 'full', 'table'] as const;
     for (const code of ['USD', 'EUR', 'TRY', 'JPY', 'GBP']) {
       for (const mode of modes) {
@@ -35,7 +35,7 @@ describe('the formatters say what they said before (r111 reports-3)', () => {
               ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } // r115 reports-8: whole units under a thousand
               : mode === 'compact'
               ? { notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }
-              : mode === 'table'
+              : mode === 'table' || !Number.isInteger(v) // full prints cents as two places or none
                 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
                 : { minimumFractionDigits: 0, maximumFractionDigits: 2 }),
           }).format(v);

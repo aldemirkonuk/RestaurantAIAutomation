@@ -114,7 +114,9 @@ export function money(
     // Compact drops a digit under a thousand ("$902.2", "$7.7" beside "$9.6K" reads as cents): whole units there.
     // A sum under one unit keeps the compact form ("$0.4").
     const whole = mode === 'compact' && Math.abs(n) >= 1 && Math.abs(n) < 1000;
-    return moneyFormat(code, digits ?? (whole ? 'whole' : mode)).format(n);
+    // In full, cents are two places or none: "₺486,200.5" reads as a slip.
+    const cents = mode === 'full' && !Number.isInteger(n) ? 'table' : mode;
+    return moneyFormat(code, digits ?? (whole ? 'whole' : cents)).format(n);
   } catch {
     // A well-formed code this runtime does not know: the number is still true.
     return `${digits !== undefined ? exact() : formatNumber(n, mode === 'compact' ? 'compact' : 'full')} ${code}`;

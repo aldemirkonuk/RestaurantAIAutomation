@@ -11,7 +11,7 @@
  */
 
 import { Link } from 'react-router-dom';
-import { EM, MONO, countOf, figure, moneyIn, num, ratioPct, shortLabels, figureTo } from './rp-format';
+import { EM, countOf, figure, moneyIn, num, ratioPct, shortLabels, figureTo } from './rp-format';
 import { FigureRow } from './rp-plot-chrome';
 import { analysis, arr, obj, str } from './rp-spec';
 import { runningShare } from './rp-pareto';
@@ -101,6 +101,7 @@ const quadrants = analysis<QuadrantRegister>({
             ? ` ${countOf(unclassified, 'wine is', 'wines are')} unclassified for that reason — not because they sell badly.`
             : ' Nothing is filed in a quadrant, and nothing is guessed into one.'
         }`,
+        glance: unclassified > 0 ? { label: 'Wines with no cost or menu price', value: figure(unclassified) } : undefined,
         figures,
         notes: [],
         basis,
@@ -408,6 +409,10 @@ const ledger = analysis<LedgerRegister>({
           ))}
         </dl>
       ),
+      glance:
+        cc && cc.priced < cc.total && figures.every((x) => x.value === EM)
+          ? { label: 'Goods with no recorded cost', value: figure(cc.total - cc.priced) }
+          : undefined,
       figures,
       notes,
       basis: [
@@ -566,6 +571,14 @@ const seats = analysis<SeatsRegister>({
               : hiddenInHouse > 0
                 ? 'Every table in this house is hidden, and this window held no check. Show a table again under Settings → Point of sale.'
                 : 'This house has no table yet, so no check can be attributed to a seat. A table is learned when a check arrives naming one with a number in it, such as T12, 12 or Patio 3; rename or hide it under Settings → Point of sale.',
+        glance:
+          withoutTable > 0
+            ? { label: 'Checks with no table', value: figure(withoutTable) }
+            : atHidden > 0
+              ? { label: 'Checks at hidden tables', value: figure(atHidden) }
+              : hiddenInHouse > 0
+                ? { label: 'Tables hidden', value: figure(hiddenInHouse) }
+                : undefined,
         figures: [],
         notes: hiddenNote ? [hiddenNote] : [],
         basis,
@@ -605,6 +618,7 @@ const seats = analysis<SeatsRegister>({
               ? `${mapped}, and ${none} attributed to any of them.`
               : `${mapped}, and ${none} attributed to any of them — that is an absent attribution, not an empty room.`
             : `${mapped}, and no check in the last ${s.sinceDays} days was attributed to any of them. This register does not say whether the window held any check, so an empty window and checks that name no table cannot be told apart here.`,
+        glance: { label: 'Tables that took a check', value: `0 of ${figure(s.tables.length)}` },
         figures,
         notes: roomNotes,
         basis,
@@ -831,6 +845,7 @@ const service = analysis<ServiceRegister>({
           (n !== null && n > 0
             ? `${none} server name, so nothing can be attributed to anyone. That is an absent field on the POS feed, not a shift nobody worked.`
             : `No check in the last ${s.sinceDays} days names a server. This register does not say whether the window held any check, so an empty window and checks that carry no server name cannot be told apart here.`),
+        glance: n ? { label: 'Checks with no server name', value: figure(n) } : undefined,
         figures,
         notes: [],
         basis,
@@ -974,6 +989,7 @@ const restock = analysis<RestockRegister>({
     if (r.reorderList.length === 0)
       return {
         say: `Nothing is below its reorder point. That is a real answer about ${countOf(r.skuCount, 'wine', 'wines')}, not an empty register.`,
+        glance: { label: 'Below their reorder point', value: figure(0) },
         figures,
         notes: [],
         basis,
@@ -1073,12 +1089,7 @@ const writing = analysis<null>({
   view: () => ({
     node: (
       <div style={{ display: 'grid', gap: 8 }}>
-        <p className="rp-note">
-          A cutting is written up under the sheet, in “Written up”: the gateway writes it to a CSV
-          and a page laid out for print, from the same register the cutting reads, and shows whether
-          it is being written, ready, or not written and why. A figure the engine could not compute
-          is written <span style={{ fontFamily: MONO }}>withheld</span>, never 0.
-        </p>
+        <p className="rp-note">Reports are written up under this sheet, as a CSV and a page to print.</p>
         <div className="rp-row" style={{ gap: 10 }}>
           <a href="#rp-exports" className="rp-link rp-ink rp-focus rp-no-drag">
             Go to what is written up

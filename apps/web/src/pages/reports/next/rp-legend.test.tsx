@@ -88,11 +88,11 @@ describe('the legend hides and shows a series', () => {
     expect(screen.getByRole('button', { name: 'Hide the prior 30 days' })).toBeInTheDocument();
   });
 
-  it('every button is 44 px tall by padding', () => {
+  it('every button is 44 px tall', () => {
     const css = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8');
     const rule = css.match(/\.rp-legend__btn\s*\{[^}]*\}/)?.[0] ?? '';
     expect(rule).toMatch(/min-height:\s*44px/);
-    expect(rule).toMatch(/padding:\s*14px 8px/);
+    expect(rule).toMatch(/padding:\s*12px 8px/);
   });
 });
 

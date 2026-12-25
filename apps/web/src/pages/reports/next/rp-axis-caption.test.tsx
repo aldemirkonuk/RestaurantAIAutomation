@@ -145,11 +145,11 @@ describe('the plot carries a one-sentence reading for a screen reader (N-03)', (
   });
 });
 
-describe('the caption is 11 px at 60% ink', () => {
+describe('the caption is 12 px at 60% ink', () => {
   it('[REVERT-FAILS] says so in the stylesheet', () => {
     const css = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8');
     const rule = /\.rp-plot-cap\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(rule).toMatch(/font-size:\s*11px/);
+    expect(rule).toMatch(/font-size:\s*12px/);
     expect(rule).toMatch(/var\(--ink-1\)\s*60%/);
   });
 });

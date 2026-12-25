@@ -53,7 +53,8 @@ describe('money — in the house’s currency, never an assumed $ (audit G5)', (
     expect(money(9612, 'compact', 'USD')).toBe('$9.6K');
     expect(money(0, 'compact', 'USD')).toBe('$0');
     expect(money(0.4, 'compact', 'USD')).toBe('$0.4');
-    expect(money(902.2, 'full', 'USD')).toBe('$902.2');
+    expect(money(902.2, 'full', 'USD')).toBe('$902.20');
+    expect(money(902, 'full', 'USD')).toBe('$902');
   });
 
   it('prints a bare number when no currency is recorded or read', () => {

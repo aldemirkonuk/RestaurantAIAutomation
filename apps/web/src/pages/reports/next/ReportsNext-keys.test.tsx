@@ -81,16 +81,17 @@ function stub(ids: string[]) {
   };
 }
 
+/** Where the page is; the sheet view every test here opens on is left out. */
 function Probe() {
   const loc = useLocation();
   const type = useNavigationType();
-  return <output data-testid="where">{`${type} ${loc.pathname}${loc.search}`}</output>;
+  return <output data-testid="where">{`${type} ${loc.pathname}${loc.search.replace(/view=sheet&?/, '').replace(/^\?$/, '')}`}</output>;
 }
 const where = () => screen.getByTestId('where').textContent;
 const paint = (ids = ['till', 'week']) => {
   hook.current = stub(ids);
   return render(
-    <MemoryRouter initialEntries={['/reports']}>
+    <MemoryRouter initialEntries={['/reports?view=sheet']}>
       <ReportsNext />
       <Probe />
     </MemoryRouter>,
@@ -211,7 +212,7 @@ describe('⌘K on /reports is the house palette (r113 g6)', () => {
   const paintInHouse = () => {
     hook.current = stub(['till', 'week']);
     return render(
-      <MemoryRouter initialEntries={['/reports']}>
+      <MemoryRouter initialEntries={['/reports?view=sheet']}>
         <CommandProvider>
           <ReportsNext />
         </CommandProvider>
@@ -289,7 +290,7 @@ describe('V and D with the data-terms sheet over the page (owner, first visit)',
     hook.current = stub(['till', 'week']);
     terms.accept.mockClear();
     render(
-      <MemoryRouter initialEntries={['/reports']}>
+      <MemoryRouter initialEntries={['/reports?view=sheet']}>
         <GatedPage />
       </MemoryRouter>,
     );

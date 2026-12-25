@@ -27,6 +27,8 @@ import { failureLine } from './rp-format';
 import type { ExportDesk } from './useReportExports';
 import { REPORT_EXPORTS_PAGE_LIMIT, type ReportExport } from '@/services/api/reports';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Why } from '@/components/mudavym/Why';
 
 /** Analyses with nothing to write up: the writing desk reads no register; the hours map and the check sizes have no gateway writer yet. */
 const UNEXPORTABLE: ReadonlySet<AnalysisId> = new Set<AnalysisId>(['writing', 'hours', 'sizes']);
@@ -37,6 +39,8 @@ export interface ExportsShelfProps {
   onSheet: AnalysisId[];
   /** The till's window as the reader set it on the till cutting. */
   tillDays: number;
+  /** Inside another heading's fold: no heading, rule or anchor of its own. */
+  embedded?: boolean;
 }
 
 /**
@@ -140,7 +144,7 @@ function Row({ exp, desk }: { exp: ReportExport; desk: ExportDesk }) {
   );
 }
 
-export default function ExportsShelf({ desk, onSheet, tillDays }: ExportsShelfProps) {
+export default function ExportsShelf({ desk, onSheet, tillDays, embedded = false }: ExportsShelfProps) {
   const exportable = onSheet.filter((id) => !UNEXPORTABLE.has(id));
   const [picked, setChosen] = useState<AnalysisId | null>(null);
   // A cutting taken off the sheet is no longer on offer: the choice falls back
@@ -150,17 +154,14 @@ export default function ExportsShelf({ desk, onSheet, tillDays }: ExportsShelfPr
   const takesWindow = chosen !== null && CATALOGUE[chosen].takesWindow === true;
 
   return (
-    <section id="rp-exports" className="rp-exports" aria-labelledby="rp-exports-title">
+    <section
+      id={embedded ? undefined : 'rp-exports'}
+      className="rp-exports"
+      data-embedded={embedded || undefined}
+      aria-label="Written up"
+    >
       <div className="rp-exports__head">
-        <div>
-          <h2 id="rp-exports-title" className="rp-cut__title">
-            Written up
-          </h2>
-          <p className="rp-cap">
-            A cutting written to a CSV and a page laid out for print, from the same register the
-            sheet reads. A figure the engine could not compute is written “withheld”, never 0.
-          </p>
-        </div>
+        {!embedded && <h2 className="rp-cut__title">Written up</h2>}
 
         {desk.canExport ? (
           exportable.length === 0 ? (
@@ -268,6 +269,17 @@ export default function ExportsShelf({ desk, onSheet, tillDays }: ExportsShelfPr
             </div>
           </>
         ))}
+      <div className="rp-exports__foot">
+        <Link to="/documents-reports" className="rp-link rp-focus">
+          Open the document archive
+        </Link>
+        <Why label="What gets written">
+          <p>
+            One report as a CSV and as a page laid out for print, from the same figures this page
+            reads. A figure that could not be worked out is written “withheld”, never 0.
+          </p>
+        </Why>
+      </div>
     </section>
   );
 }

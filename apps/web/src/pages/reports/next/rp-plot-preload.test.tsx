@@ -43,7 +43,7 @@ async function paint(cuttings: { id: string; graph: string }[]) {
   const { default: ReportsNext } = await import('./ReportsNext');
   hook.current = stub(cuttings);
   render(
-    <MemoryRouter initialEntries={['/reports']}>
+    <MemoryRouter initialEntries={['/reports?view=sheet']}>
       <ReportsNext />
     </MemoryRouter>,
   );
@@ -70,14 +70,14 @@ describe('the drawing module is asked for once the sheet is known (cold load)', 
     const { default: ReportsNext } = await import('./ReportsNext');
     hook.current = { ...stub(chart), sheetKnown: false };
     const view = render(
-      <MemoryRouter initialEntries={['/reports']}>
+      <MemoryRouter initialEntries={['/reports?view=sheet']}>
         <ReportsNext />
       </MemoryRouter>,
     );
     return (known: { id: string; graph: string }[]) => {
       hook.current = stub(known);
       view.rerender(
-        <MemoryRouter initialEntries={['/reports']}>
+        <MemoryRouter initialEntries={['/reports?view=sheet']}>
           <ReportsNext />
         </MemoryRouter>,
       );

@@ -184,25 +184,27 @@ export function slotHeightPx(h: number): number {
 /**
  * Where the house sheet's cuttings lie once vertically compacted, for the
  * outlines drawn while the reader's own sheet is still on its way. The real
- * grid compacts the gaps the three held-off cuttings leave, so the outlines
- * must too, or the paper below them (the exports shelf, the footer) lands
+ * sheet closes the gaps the three held-off cuttings leave (`sheetLayouts`), so the
+ * outlines must too, or the paper below them (the exports shelf, the footer) lands
  * somewhere else when the sheet arrives. Pure: no cutting here asserts a figure.
  */
 export function outlineSlots(): { id: AnalysisId; slot: Slot }[] {
-  const placed: { id: AnalysisId; slot: Slot }[] = [];
-  const order = [...DEFAULT_ON].sort(
-    (a, b) => DEFAULT_SLOTS[a].y - DEFAULT_SLOTS[b].y || DEFAULT_SLOTS[a].x - DEFAULT_SLOTS[b].x,
-  );
-  for (const id of order) {
-    const s = DEFAULT_SLOTS[id];
+  return liftSlots(DEFAULT_ON.map((id) => ({ id, slot: DEFAULT_SLOTS[id] })));
+}
+
+/** Each cutting raised until it rests on the ones above it, in the order given. */
+export function liftSlots<T extends { id: AnalysisId; slot: Slot }>(cuttings: T[]): T[] {
+  const placed: T[] = [];
+  for (const c of [...cuttings].sort((a, b) => a.slot.y - b.slot.y || a.slot.x - b.slot.x)) {
+    const s = c.slot;
     let y = 0;
     for (const p of placed) {
       const overlaps = p.slot.x < s.x + s.w && s.x < p.slot.x + p.slot.w;
       if (overlaps) y = Math.max(y, p.slot.y + p.slot.h);
     }
-    placed.push({ id, slot: { ...s, y } });
+    placed.push({ ...c, slot: { ...s, y } });
   }
-  return DEFAULT_ON.map((id) => placed.find((p) => p.id === id)!);
+  return cuttings.map((c) => placed.find((p) => p.id === c.id)!);
 }
 
 /**

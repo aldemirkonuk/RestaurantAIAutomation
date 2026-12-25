@@ -59,6 +59,7 @@ describe('the till drawn as a running total (r114 g3)', () => {
   it('[REVERT-FAILS] hides the grain pill, which the area drawing keeps', async () => {
     const { unmount } = render(sheet('area'));
     await screen.findByTestId('chart');
+    fireEvent.click(screen.getByRole('button', { name: 'Compare and filter' }));
     expect(screen.queryByRole('button', { name: 'Week' })).not.toBeNull();
     unmount();
     render(sheet('running'));

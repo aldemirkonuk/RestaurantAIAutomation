@@ -7,7 +7,6 @@
  * a register that is loading or refused is neither "empty" nor a line.
  */
 
-import { ranked } from "./rp-rank";
 import { CATALOGUE, graphOrDefault } from "./rp-catalogue";
 import { compareMode, readsRegister, type Compare, type ViewCtx } from "./rp-spec";
 import type { AnalysisId, GraphType } from "./rp-sheet";
@@ -79,60 +78,6 @@ export function isStrip(
     return graph != null && cannotDraw(view, graphOrDefault(id, graph));
   } catch {
     return false;
-  }
-}
-
-export interface SparkSeries {
-  id: AnalysisId;
-  title: string;
-  values: number[];
-  /** The last recorded value, written the way the cutting writes it. */
-  last: string;
-  /** What the line is of, from the series' own words. */
-  of: string;
-}
-
-/** The two registers whose shape reads in a glance: takings by day and the week's pattern. */
-export const SPARK_IDS = [
-  "till",
-  "week",
-] as const satisfies readonly AnalysisId[];
-
-/**
- * A series is drawn only when it has at least two RECORDED points: a gap
- * (`null`) is skipped, never rested at zero, and one point is not a line.
- */
-export function sparkOf(
-  id: AnalysisId,
-  register: Register<unknown> | undefined,
-  ctx: ViewCtx,
-): SparkSeries | null {
-  const spec = CATALOGUE[id];
-  if (
-    !register ||
-    register.loading ||
-    register.failure ||
-    register.data === undefined
-  )
-    return null;
-  try {
-    const view = spec.view(register.data, ctx);
-    if (view.say || !view.cats) return null;
-    // A ranking's strip keeps the card's own cut (r110 g2), not every ranked row.
-    const cats = view.cats.rank ? ranked(view.cats, 'high', view.cats.rank.cap, view.cats.rank.cap).series : view.cats;
-    const values = cats.data
-      .map((d) => d.value)
-      .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-    if (values.length < 2) return null;
-    return {
-      id,
-      title: spec.title,
-      values,
-      last: view.cats.format(values[values.length - 1]),
-      of: view.cats.yLabel,
-    };
-  } catch {
-    return null;
   }
 }
 

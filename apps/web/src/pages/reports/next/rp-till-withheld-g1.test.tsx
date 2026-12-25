@@ -4,7 +4,7 @@
  * or figure, and offers no compare, even when the link says `?compare=prior`.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Cutting from './Cutting';
 import { CATALOGUE } from './rp-catalogue';
@@ -80,6 +80,7 @@ describe('the till kept from staff', () => {
   it('the owner reads the same card as before: figures, basis and the compare button', () => {
     const { container } = draw(OWNER, false);
     expect(container.textContent).not.toContain('kept to the owner');
+    fireEvent.click(screen.getByRole('button', { name: 'Compare and filter' }));
     expect(screen.getByRole('button', { name: /Against the prior/ })).toBeTruthy();
     expect(container.querySelectorAll('.rp-dl > .rp-fig').length).toBeGreaterThan(0);
   });
