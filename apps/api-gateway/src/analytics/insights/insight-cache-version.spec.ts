@@ -221,16 +221,29 @@ describe("the hourly sweep replaces superseded rows regardless of cadence", () =
   function makeScheduler(opts: {
     prefs: any[];
     stale: Map<string, Set<string>> | null;
+    house?: Record<string, unknown>;
+    persisted?: boolean;
+    prefsFail?: boolean;
   }) {
     const client = makeClient({
-      restaurants: [{ id: "r1" }],
+      restaurants: [{ id: "r1", ...opts.house }],
       analytics_insight_prefs: opts.prefs,
     });
+    if (opts.prefsFail) {
+      const from = client.from;
+      client.from = (table: string) => {
+        const b = from(table);
+        if (table === "analytics_insight_prefs")
+          b.in = () =>
+            Promise.resolve({ data: null, error: { message: "timeout" } });
+        return b;
+      };
+    }
     const generated: Array<{ rid: string; categories: string[] }> = [];
     const generator: any = {
       generate: async (rid: string, o: any) => {
         generated.push({ rid, categories: o.categories });
-        return { insights: [] };
+        return { insights: [], persisted: opts.persisted ?? true };
       },
       staleVersionCategories: async () => opts.stale,
     };
@@ -238,7 +251,7 @@ describe("the hourly sweep replaces superseded rows regardless of cadence", () =
       { getClient: () => client } as any,
       generator,
     );
-    return { svc, generated };
+    return { svc, generated, client };
   }
 
   const manualEverywhere = InsightSchedulerService.ALL_CATEGORIES.map(
@@ -283,5 +296,76 @@ describe("the hourly sweep replaces superseded rows regardless of cadence", () =
       svc.runSweep(new Date("2026-09-03T13:00:00Z")),
     ).resolves.toBeUndefined();
     expect(generated).toEqual([]);
+  });
+
+  const scheduleWrites = (client: any) =>
+    client.writes.filter((w: any) => w.table === "analytics_insight_prefs");
+
+  it("records that it ran and never writes the operator's schedule back", async () => {
+    // A superseded row refreshes a switched-off category; stamping the run
+    // used to send `enabled: true` with it and switch the category back on.
+    const { svc, client } = makeScheduler({
+      prefs: manualEverywhere,
+      stale: new Map([["r1", new Set(["sales"])]]),
+    });
+    await svc.runSweep(new Date("2026-09-03T13:00:00Z"));
+    const [write] = scheduleWrites(client);
+    expect(Object.keys(write.rows[0]).sort()).toEqual([
+      "category",
+      "last_run_at",
+      "restaurant_id",
+      "updated_at",
+    ]);
+  });
+
+  it("does not write default schedules over settings it could not read", async () => {
+    const { svc, client, generated } = makeScheduler({
+      prefs: manualEverywhere,
+      stale: new Map(),
+      prefsFail: true,
+    });
+    await svc.runSweep(new Date("2026-09-03T06:00:00Z"));
+    expect(generated).toHaveLength(1);
+    for (const w of scheduleWrites(client))
+      for (const r of w.rows) {
+        expect(r).not.toHaveProperty("cadence");
+        expect(r).not.toHaveProperty("hour_of_day");
+        expect(r).not.toHaveProperty("enabled");
+      }
+  });
+
+  it("does not call a refresh that was not stored a run, and tries again", async () => {
+    const { svc, client, generated } = makeScheduler({
+      prefs: [],
+      stale: new Map(),
+      persisted: false,
+    });
+    await svc.runSweep(new Date("2026-09-03T06:00:00Z"));
+    await svc.runSweep(new Date("2026-09-03T07:00:00Z"));
+    expect(scheduleWrites(client)).toEqual([]);
+    expect(generated).toHaveLength(2);
+  });
+
+  it("reads 06:00 on the house's clock, not the server's", async () => {
+    const la = { timezone: "America/Los_Angeles", country: "US" };
+    const { svc, generated } = makeScheduler({
+      // Ran at 06:00 on the 2nd in Los Angeles.
+      prefs: InsightSchedulerService.ALL_CATEGORIES.map((category) => ({
+        restaurant_id: "r1",
+        category,
+        cadence: "daily",
+        enabled: true,
+        hour_of_day: 6,
+        last_run_at: "2026-09-02T13:00:00Z",
+      })),
+      stale: new Map(),
+      house: la,
+    });
+    // 23:00 on the 2nd in Los Angeles: the 2nd has had its run.
+    await svc.runSweep(new Date("2026-09-03T06:00:00Z"));
+    expect(generated).toEqual([]);
+    // 06:00 on the 3rd there.
+    await svc.runSweep(new Date("2026-09-03T13:00:00Z"));
+    expect(generated).toHaveLength(1);
   });
 });

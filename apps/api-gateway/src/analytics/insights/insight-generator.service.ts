@@ -26,7 +26,12 @@ import {
   unitsLabel,
 } from "../consumption-units";
 import { DayExclusionsService } from "./day-exclusions.service";
-import { readHouseZone } from "../../common/house-day";
+import {
+  houseDayOf,
+  houseToday,
+  readHouseZone,
+  shiftHouseDay,
+} from "../../common/house-day";
 import { RecommendationActionsService } from "../recommendation-actions.service";
 import { isSalesGatedGoal } from "../sales-gated-goals";
 import {
@@ -282,8 +287,14 @@ export const BASKET_MIN_LIFT = 1.3;
  *       recomputed, not served. Numbered 17, not 14: open branches hold 16
  *       (`fix/sim-w113-*`, `fix/sim-w114-*`), so this takes a gap past them.
  *       Re-checked at merge: one past the version on `main` then.
+ *  18 — 2026-12-25 (ADR 0296, A-060): every line, order and check is filed on
+ *       the HOUSE's day. The bundle cut the UTC date off each timestamp, so a
+ *       US house's evening trade joined the next day and "Tuesday sales" was
+ *       partly Monday night. A house with no zone stays on UTC; one whose
+ *       zone could not be read gets no day-by-day sentence. A row below 18
+ *       may hold a sentence about the wrong day, so it is recomputed.
  */
-export const INSIGHT_GENERATOR_VERSION = 17;
+export const INSIGHT_GENERATOR_VERSION = 18;
 
 /**
  * Each of the bundle's reads, in the words the house uses for it.
@@ -411,12 +422,9 @@ function heldOver(orders: Bundle["orders"]): SpendHeld | null {
  */
 function spendWithheld(
   bundle: Bundle,
-  now: number = Date.now(),
 ): { trend: SpendHeld | null; vendorShare: SpendHeld | null } | null {
-  const day = (back: number) =>
-    new Date(now - back * 86400000).toISOString().substring(0, 10);
-  const first = day(SPEND_TREND_DAYS);
-  const last = day(1);
+  const first = shiftHouseDay(bundle.today, -SPEND_TREND_DAYS);
+  const last = shiftHouseDay(bundle.today, -1);
   const trend = heldOver(
     bundle.orders.filter((o) => !!o.date && o.date >= first && o.date <= last),
   );
@@ -649,9 +657,14 @@ export class InsightGeneratorService {
     // amounts with a set that silently lacks them until the next cadence run,
     // so it is not stored: the rows that stood still stand (and are refused
     // by the stored read if they are in another money or below the version).
-    if (opts.persist && !narrowed && bundle.currencyUnread) {
+    // The same for a zone it could not read: every day-by-day sentence is out.
+    if (
+      opts.persist &&
+      !narrowed &&
+      (bundle.currencyUnread || bundle.zoneUnread)
+    ) {
       this.logger.warn(
-        `insights for ${restaurantId} not stored: the house's currency could not be read`,
+        `insights for ${restaurantId} not stored: the house's ${bundle.currencyUnread ? "currency" : "time zone"} could not be read`,
       );
       persisted = false;
     } else if (opts.persist && !narrowed) {
@@ -1047,7 +1060,8 @@ export class InsightGeneratorService {
 
   private async loadBundle(restaurantId: string): Promise<Bundle> {
     const client = this.dbService.getClient();
-    const since90 = new Date(Date.now() - 90 * 86400000).toISOString();
+    // One day over the 90 the series draws, so its oldest house day is whole.
+    const since90 = new Date(Date.now() - 91 * 86400000).toISOString();
     const since180 = new Date(Date.now() - 180 * 86400000).toISOString();
 
     // The manager's own exclusions — closures, buyouts, outages. Loaded with
@@ -1171,8 +1185,19 @@ export class InsightGeneratorService {
     const ok = <T>(r: PromiseSettledResult<any>): T[] =>
       r.status === "fulfilled" && !r.value.error ? r.value.data || [] : [];
 
+    // A settled result is fulfilled or not; "not" is the unread state.
+    const zoneUnread = houseZone.status !== "fulfilled";
+    const zone = houseZone.status === "fulfilled" ? houseZone.value.zone : null;
+    const clock = zone ?? "UTC";
+    // With the zone unread no row is filed on a day, so every daily series is
+    // empty and says nothing, and the feed names the read that failed.
+    const dayOf = (at: Parameters<typeof houseDayOf>[0]): string =>
+      zoneUnread ? "" : (houseDayOf(at, clock) ?? "");
+    if (zoneUnread) unread.push(HOUSE_ZONE_WORD);
+
     const bundle: Bundle = {
       restaurantId,
+      today: houseToday(clock),
       consumption: ok<any>(cons).map((c: any) => ({
         // The select above resolves the wine through the inventory FK, because
         // wine_consumption_log has no master_wine_id column of its own — so
@@ -1185,7 +1210,7 @@ export class InsightGeneratorService {
         // figure (ADR 0297). `quantity` counts servings, never bottles.
         qty: bottlesOf(c).bottles,
         how: bottlesOf(c).how,
-        date: (c.created_at || "").substring(0, 10),
+        date: dayOf(c.created_at),
       })),
       orders: ok<any>(ords).map((o: any) => ({
         vendorId: o.provider_id || "unknown",
@@ -1193,19 +1218,18 @@ export class InsightGeneratorService {
         // Unknown, never $0 (order-cost.ts): the spend insights withhold
         // while any order in the bundle carries no recorded cost.
         cost: orderCostOrNull(o),
-        date: (o.delivered_at || o.created_at || "").substring(0, 10),
+        date: dayOf(o.delivered_at || o.created_at),
       })),
       inventory: ok<any>(inv),
-      checks: ok<any>(checks),
+      checks: ok<any>(checks).map((c: any) => ({ ...c, day: dayOf(c) })),
       tables: ok<any>(tables),
       venueFeatures:
         venue.status === "fulfilled" && !venue.value.error
           ? venue.value.data?.features || null
           : null,
       goals: ok<any>(goals),
-      zone: houseZone.status === "fulfilled" ? houseZone.value.zone : null,
-      // A settled result is fulfilled or not; "not" is the unread state.
-      zoneUnread: houseZone.status !== "fulfilled",
+      zone,
+      zoneUnread,
       currency:
         houseMoney.status === "fulfilled" ? houseMoney.value : null,
       currencyUnread: houseMoney.status !== "fulfilled",
@@ -1254,6 +1278,7 @@ export class InsightGeneratorService {
    * the code by different routes and are stored in different places.
    */
   private toDaily(
+    today: string,
     rows: Array<{ date: string; value: number }>,
     days: number,
     excluded?: ReadonlySet<string>,
@@ -1266,12 +1291,9 @@ export class InsightGeneratorService {
     const dates: string[] = [];
     const values: number[] = [];
     const observed: boolean[] = [];
-    const today = new Date();
     for (let d = days; d >= 1; d--) {
       // exclude today (partial day would distort baselines)
-      const day = new Date(today.getTime() - d * 86400000)
-        .toISOString()
-        .substring(0, 10);
+      const day = shiftHouseDay(today, -d);
       dates.push(day);
       values.push(byDay.get(day) || 0);
       observed.push(byDay.has(day) && !excluded?.has(day));
@@ -1301,6 +1323,7 @@ export class InsightGeneratorService {
       value: c.qty as number,
     }));
     const { dates, values, observed } = this.toDaily(
+      bundle.today,
       rows,
       90,
       uncountedDays.size > 0
@@ -1354,7 +1377,7 @@ export class InsightGeneratorService {
     } | null = null;
     const namesUnread = readWasRefused(bundle, "restaurant_inventory");
     for (const [wineId, wineRows] of namesUnread ? [] : byWine) {
-      const daily = this.toDaily(wineRows, 28);
+      const daily = this.toDaily(bundle.today, wineRows, 28);
       const s = daily.values;
       const cmp = E.periodOverPeriod(s, 7);
       if (!cmp || cmp.deltaPct === null || cmp.previous < 2) continue;
@@ -1499,6 +1522,7 @@ export class InsightGeneratorService {
         .filter((o) => o.cost != null)
         .map((o) => ({ date: o.date, value: o.cost as number }));
       const { dates, values, observed } = this.toDaily(
+        bundle.today,
         rows,
         SPEND_TREND_DAYS,
         bundle.excludedDates,
@@ -1605,6 +1629,7 @@ export class InsightGeneratorService {
       const dailyMean = qtys.reduce((a: number, b: number) => a + b, 0) / 90;
       const profile = E.demandProfile(
         this.toDaily(
+          bundle.today,
           bundle.consumption
             .filter((c) => c.wineId === item.master_wine_id && c.qty != null)
             .map((c) => ({ date: c.date, value: c.qty as number })),
@@ -1677,10 +1702,11 @@ export class InsightGeneratorService {
 
     // Overall revenue series insights.
     const revRows = checks.map((c: any) => ({
-      date: (c.closed_at || c.opened_at || "").substring(0, 10),
+      date: c.day as string,
       value: c.total || 0,
     }));
     const { dates, values, observed } = this.toDaily(
+      bundle.today,
       revRows,
       90,
       bundle.excludedDates,
@@ -2672,6 +2698,8 @@ interface Bundle {
   tables: any[];
   venueFeatures: Record<string, unknown> | null;
   goals: any[];
+  /** Today on the house's clock (UTC's when it has no zone). */
+  today: string;
   /** The house's IANA zone (`readHouseZone`); null when none is known or the read failed. */
   zone: string | null;
   /** True when the zone read failed (not when the house has none). */

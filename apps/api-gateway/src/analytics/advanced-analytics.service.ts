@@ -642,7 +642,12 @@ export class AdvancedAnalyticsService {
       // An order with no recorded cost is unknown, never $0 (order-cost.ts).
       // It gives no unit price (a $0 price dragged the mean and the trend
       // down), and the vendor's spend is not summed short over it.
-      const unitPrices = delivered
+      // In the order they landed: the whole read pages by id, so as they come
+      // "latest" and the trend were those of random ids.
+      const landedAt = (o: any) =>
+        Date.parse(o.delivered_at || o.created_at) || 0;
+      const unitPrices = [...delivered]
+        .sort((a, b) => landedAt(a) - landedAt(b))
         .map((o) => {
           const bottles = o.bottles_total || o.quantity || 0;
           const cost = orderCostOrNull(o);

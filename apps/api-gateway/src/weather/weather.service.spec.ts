@@ -27,17 +27,35 @@ function makeService(opts: {
   storedError?: { message: string } | null;
   forecast?: unknown;
   forecastError?: Error;
+  storedObservations?: Row[];
+  observations?: jest.Mock;
 }) {
   const upserts: Row[][] = [];
   let readCount = 0;
 
-  const readingsChain = (): any => {
+  // Answers as PostgREST does: filters, orders, and never more than 1,000 rows.
+  const readingsChain = (table: string): any => {
+    let rows: Row[] =
+      table === "weather_readings"
+        ? (opts.stored ?? []).map((r, i) => ({ id: String(i).padStart(6, "0"), ...r }))
+        : (opts.storedObservations ?? []);
+    let cap = 1000;
+    let counted = false;
     const c: any = {
-      select: () => c,
+      select: (_cols: string, o?: { count?: string }) => {
+        counted = o?.count === "exact";
+        return c;
+      },
       eq: () => c,
-      gte: () => c,
-      lte: () => c,
-      order: () => c,
+      gt: (col: string, v: string) => ((rows = rows.filter((r) => String(r[col]) > v)), c),
+      gte: (col: string, v: string) => ((rows = rows.filter((r) => String(r[col]) >= v)), c),
+      lte: (col: string, v: string) => ((rows = rows.filter((r) => String(r[col]) <= v)), c),
+      order: (col: string, o: { ascending: boolean }) => {
+        const sign = o.ascending ? 1 : -1;
+        rows = [...rows].sort((x, y) => sign * String(x[col]).localeCompare(String(y[col])));
+        return c;
+      },
+      limit: (n: number) => ((cap = Math.min(cap, n)), c),
       upsert: (payload: Row[]) => {
         upserts.push(payload);
         return Promise.resolve({ error: null });
@@ -45,7 +63,8 @@ function makeService(opts: {
       then: (resolve: (v: unknown) => unknown) => {
         readCount += 1;
         return Promise.resolve({
-          data: opts.storedError ? null : (opts.stored ?? []),
+          data: opts.storedError ? null : rows.slice(0, cap),
+          count: counted && !opts.storedError ? rows.length : null,
           error: opts.storedError ?? null,
         }).then(resolve);
       },
@@ -68,7 +87,7 @@ function makeService(opts: {
   const db = {
     supabase: {
       from: (table: string) =>
-        table === "restaurants" ? restaurantChain() : readingsChain(),
+        table === "restaurants" ? restaurantChain() : readingsChain(table),
     },
   } as never;
 
@@ -88,6 +107,11 @@ function makeService(opts: {
         }
       );
     }),
+    observations:
+      opts.observations ??
+      jest.fn(async () => {
+        throw new WeatherUnavailableError("No station reported.", "issuer-refused");
+      }),
   } as never;
 
   return {
@@ -287,6 +311,94 @@ describe("WeatherService.windowFor — the refresh policy", () => {
     const { service, upserts } = makeService({ restaurant: HOUSE, stored: [] });
     await service.windowFor(R, "2026-09-01", "2026-09-30");
     expect(upserts).toHaveLength(0);
+  });
+});
+
+describe("WeatherService.windowFor — a month of hourly issuances", () => {
+  const DAY = 86_400_000;
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  it("reads every day of the month, not the first 1,000 rows", async () => {
+    // Seven days ahead, one issuance an hour: 168 rows per day of the month.
+    const stored: Row[] = [];
+    for (let d = 1; d <= 30; d++) {
+      const day = `2026-09-${String(d).padStart(2, "0")}`;
+      const start = Date.parse(`${day}T00:00:00Z`);
+      for (let h = 1; h <= 168; h++)
+        stored.push(
+          storedRow({
+            business_date: day,
+            issued_at: iso(start - h * 3_600_000),
+            temperature_high: String(d * 1000 + h),
+          }),
+        );
+    }
+    const { service, provider } = makeService({ restaurant: HOUSE, stored });
+
+    const out = await service.windowFor(R, "2026-09-01", "2026-09-30");
+
+    expect(out.refusal).toBeNull();
+    expect(out.readings).toHaveLength(30);
+    // The newest issuance of the last day, and the oldest one before it began.
+    expect(out.readings[29].temperatureHigh).toBe(30_001);
+    expect(out.forecastInAdvance[29].temperatureHigh).toBe(30_168);
+    expect(provider.forecast).not.toHaveBeenCalled();
+  });
+
+  it("does not wait on the issuer for another month while the house's reading is fresh", async () => {
+    const { service, provider } = makeService({
+      restaurant: HOUSE,
+      stored: [storedRow({ business_date: iso(Date.now()).slice(0, 10) })],
+    });
+
+    await service.windowFor(R, "2020-01-01", "2020-01-31");
+    await service.windowFor(R, "2099-01-01", "2099-01-31");
+
+    expect(provider.forecast).not.toHaveBeenCalled();
+  });
+
+  it("asks no station about days it already holds and no longer serves", async () => {
+    const observations = jest.fn();
+    const { service } = makeService({
+      restaurant: HOUSE,
+      stored: [storedRow()],
+      storedObservations: [
+        { business_date: "2020-01-03", fetched_at: iso(Date.now() - 30 * DAY), station_id: "KPAO" },
+      ],
+      observations,
+    });
+
+    const out = await service.windowFor(R, "2020-01-01", "2020-01-31");
+
+    expect(out.observations).toHaveLength(1);
+    expect(observations).not.toHaveBeenCalled();
+  });
+
+  it("keeps saying a warning is in force on the reads after the one that fetched it", async () => {
+    const stored: Row[] = [];
+    const { service, provider } = makeService({
+      restaurant: HOUSE,
+      stored,
+      forecast: {
+        issuer: "NOAA/NWS",
+        issuerDetail: null,
+        issuedAt: iso(Date.now()),
+        days: [],
+        horizonDays: 7,
+        advisories: [{ event: "Heat Advisory", headline: "Hot" }],
+        advisoriesReadable: true,
+      },
+    });
+    const today = iso(Date.now()).slice(0, 10);
+    await service.windowFor(R, today, today);
+    stored.push(storedRow({ business_date: today }));
+
+    const out = await service.windowFor(R, today, today);
+
+    expect(provider.forecast).toHaveBeenCalledTimes(1);
+    expect(out.advisoriesReadable).toBe(true);
+    expect(out.advisories).toHaveLength(1);
+    expect(out.horizonDays).toBe(7);
   });
 });
 
