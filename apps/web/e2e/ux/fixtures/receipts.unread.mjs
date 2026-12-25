@@ -5,7 +5,7 @@ import documents from './documents.mjs'
 export default {
   ...receipts,
   route: `/receipts?doc=${papers[2].id}`,
-  ready: 'text=Read again',
+  ready: '.rc-check .rc-again',
   api: (req) =>
     req.method === 'POST' && req.path.endsWith('/read-again')
       ? { __status: 503, body: { message: papers[2].notes } }

@@ -1483,6 +1483,7 @@ function DocView({
   const detailDoc = detailQ.data?.document;
   const lines = detailQ.data?.lines;
   const shownDoc: ProcurementDocument = detailDoc ? { ...doc, ...detailDoc } : doc;
+  const unreadDoc = isUnreadPaper(shownDoc);
   const unsureOfPaper = paperChecks(shownDoc);
   const readCertainty = certaintyState(shownDoc.extraction_confidence);
 
@@ -1731,23 +1732,24 @@ function DocView({
         )}
       </header>
 
-      <ReadAgain documentId={doc.id} unread={isUnreadPaper(shownDoc)} />
+      <ReadAgain documentId={doc.id} unread={unreadDoc} />
       <DeliveryVerdict docType={doc.doc_type} sheet={sheetQ.data} failed={sheetQ.isError} onOpen={onOpenSheet} />
       <div className="rc-verdict">
-        <p style={{ margin: 0 }}>
+        {/* A paper nobody read neither adds up nor was read "with difficulty". */}
+        {!unreadDoc && <p style={{ margin: 0 }}>
           {ladder ? (
             <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>{ladder}</span>
           ) : (
             <TieOutLine doc={shownTieOut} seesAmounts={canSeeCreditLedger(activeRole, user?.role)} />
           )}
-        </p>
+        </p>}
         {/*
           HOW GOOD THE READING IS, in words and only where it changes what a
           person does (ADR 0104 D4: never a number). An unrecorded confidence
           is not a low one, and not a high one either; an ordinary one says
           nothing.
         */}
-        {readCertainty !== 'ordinary' && (
+        {!unreadDoc && readCertainty !== 'ordinary' && (
           <p className="bk-sub" style={{ margin: 0 }}>
             {readCertainty === 'unrecorded'
               ? 'The reader recorded no confidence for this document.'

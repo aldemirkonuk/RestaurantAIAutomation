@@ -345,6 +345,7 @@ describe('what the reader could not read', () => {
     expect(again[0].closest('.bk-row')).toBeNull();
     fireEvent.click(screen.getByText('Sender not read'));
     expect(await screen.findByRole('button', { name: 'Read again' })).toBeInTheDocument();
+    expect(screen.queryByText(/with difficulty|add up/)).toBeNull();
   });
 
   it('an unread quantity is not read, never 0, and a correction starts from there', async () => {
