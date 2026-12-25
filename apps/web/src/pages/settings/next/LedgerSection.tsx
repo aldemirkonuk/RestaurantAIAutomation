@@ -113,7 +113,7 @@ function Entry({ entry }: { entry: LedgerEntry }) {
           <ul>
             {fields.map(([key, change]) => (
               <li key={key}>
-                <span>{key}</span> <s>{readable(change.from)}</s> <span aria-hidden>→</span>{' '}
+                <span>{fieldName(key)}</span> <s>{readable(change.from)}</s> <span aria-hidden>→</span>{' '}
                 <strong>{readable(change.to)}</strong>
               </li>
             ))}
@@ -131,6 +131,12 @@ function Entry({ entry }: { entry: LedgerEntry }) {
   );
 }
 
+
+/** `orderCutoffTime` and `order_cutoff_time` both read "Order cutoff time". */
+function fieldName(key: string): string {
+  const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 /** The newest changes, before anyone asks for the rest. */
 const FIRST = 6;
