@@ -8,6 +8,9 @@
  * client listened for `order:updated` and `order_change`, neither of which the
  * gateway has ever emitted, so two of its three subscriptions were dead on
  * arrival even before the namespace bug below.
+ *
+ * There is none for the team or its shifts: the gateway emits nothing when a
+ * schedule changes, so the Team tab lives on its ten-minute read.
  */
 
 /** Query-key prefixes the app invalidates. Mirrors `src/api/queries.ts`. */

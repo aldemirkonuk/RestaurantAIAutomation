@@ -1,4 +1,4 @@
-import type { AppNotification } from "@/api/types";
+import type { AppNotification, NotificationPage } from "@/api/types";
 
 export function relative(iso: string | null | undefined, now: number): string {
   const then = new Date(iso ?? "").getTime();
@@ -18,9 +18,13 @@ export function rowMeta(item: AppNotification, now: number): string {
   return [urgency, relative(item.timestamp ?? item.createdAt, now)].filter(Boolean).join("  ·  ");
 }
 
-/** `useNotifications` asks for one page of this size and drops `hasMore`. */
-export const INBOX_PAGE = 50;
-
-export function capWords(count: number): string | null {
-  return count >= INBOX_PAGE ? `The newest ${INBOX_PAGE}. Older ones are on the web.` : null;
+/**
+ * The rows of every page read so far. A row that moved to a later page between
+ * two reads arrives twice; it is shown once.
+ */
+export function inboxRows(pages: readonly NotificationPage[] | undefined): AppNotification[] {
+  const byId = new Map<string, AppNotification>();
+  for (const row of (pages ?? []).flatMap((p) => p.data ?? []))
+    if (!byId.has(row.id)) byId.set(row.id, row);
+  return [...byId.values()];
 }

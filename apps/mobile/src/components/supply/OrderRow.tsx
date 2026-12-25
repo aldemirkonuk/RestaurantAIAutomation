@@ -49,6 +49,7 @@ export function OrderRow({
 
   return (
     <PressableScale
+      row
       onPress={onPress}
       style={{
         flexDirection: "row",
@@ -70,9 +71,9 @@ export function OrderRow({
             {order.orderNumber ?? "Order"}
           </AppText>
         )}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: 2 }}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: tone }} />
-          <AppText variant="caption" tone="tertiary">
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm, marginTop: 2 }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 6, backgroundColor: tone }} />
+          <AppText variant="caption" tone="tertiary" style={{ flex: 1 }}>
             {STATUS_LABEL[order.status] ?? order.status}
             {quantity ? `  ·  ${quantity}` : ""}
           </AppText>

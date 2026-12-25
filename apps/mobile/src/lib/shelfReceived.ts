@@ -48,5 +48,9 @@ export function readShelfReceived(raw: unknown): ShelfReceived | null {
     words,
     rejectedAtDoorBottles: int(b.rejectedAtDoorBottles),
     countedNotBookedBottles: int(b.countedNotBookedBottles),
+    // Left out when it was not sent: the refusal of a second delivery has none.
+    ...("rejectedAtDeskBottles" in b
+      ? { rejectedAtDeskBottles: int(b.rejectedAtDeskBottles) }
+      : {}),
   };
 }

@@ -5,7 +5,7 @@ import type { InventoryItem } from "@/api/types";
 export function cellarDigest(items: readonly InventoryItem[]) {
   const still = items.filter((i) => i.deadStock);
   const costs = still.map((i) =>
-    i.wac == null ? null : (i.quantity ?? i.lotLiveQty ?? 0) * i.wac,
+    i.wac == null ? null : (i.lotLiveQty ?? 0) * i.wac,
   );
   const classed = (c: InventoryItem["abcClass"]) =>
     items.filter((i) => i.abcClass === c).length;

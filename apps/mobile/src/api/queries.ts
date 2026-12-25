@@ -1,8 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api } from "./client";
 import type {
-  AppNotification,
-  CalendarEvent,
   FeedResponse,
   HouseCurrency,
   InventoryItem,
@@ -11,8 +14,15 @@ import type {
   TodayPulse,
 } from "./types";
 import { useSession } from "@/state/session";
+import { readOrderBook, type OrderPage } from "@/lib/orderBook";
+import { wholeItem } from "@/lib/stockItem";
 import { weekStartOf } from "@/lib/weekStart";
 
+/**
+ * Prefixes, for invalidating. Every query that reads a house's data ends its
+ * key with that house, so one house's rows are never shown in another, and a
+ * prefix still reaches them all.
+ */
 export const feedKey = ["mobile", "feed"] as const;
 export const pulseKey = ["mobile", "pulse"] as const;
 export const notificationsKey = ["notifications"] as const;
@@ -25,9 +35,9 @@ function useAuthed() {
 }
 
 export function useFeed() {
-  const { enabled } = useAuthed();
+  const { enabled, restaurantId } = useAuthed();
   return useQuery({
-    queryKey: [...feedKey],
+    queryKey: [...feedKey, restaurantId],
     queryFn: () => api<FeedResponse>("/mobile/feed"),
     enabled,
     refetchInterval: 60_000,
@@ -57,9 +67,9 @@ export function useHouseCurrency() {
 }
 
 export function useTodayPulse() {
-  const { enabled } = useAuthed();
+  const { enabled, restaurantId } = useAuthed();
   return useQuery({
-    queryKey: [...pulseKey],
+    queryKey: [...pulseKey, restaurantId],
     queryFn: () => {
       const midnight = new Date();
       midnight.setHours(0, 0, 0, 0);
@@ -85,23 +95,29 @@ export function useInventory() {
   });
 }
 
+/**
+ * One wine. The item route sends its stock and name only; pace, cost, shelves
+ * and the library's facts come from the wine's row in the whole list.
+ */
 export function useInventoryItem(itemId: string) {
   const { enabled, restaurantId } = useAuthed();
-  return useQuery({
-    queryKey: ["inventory", "item", itemId],
+  const row = useInventory().data?.find((i) => i.id === itemId);
+  const item = useQuery({
+    queryKey: ["inventory", "item", itemId, restaurantId],
     queryFn: async () => {
       const body = await api<any>(`/inventory/${restaurantId}/item/${itemId}`);
       return (body.item ?? body.data ?? body) as InventoryItem;
     },
     enabled: enabled && !!restaurantId && !!itemId,
   });
+  return { ...item, data: wholeItem(item.data, row) };
 }
 
 /** 14-day depletion series + busy-hours heatmap for the detail page. */
 export function useItemActivity(itemId: string) {
   const { enabled, restaurantId } = useAuthed();
   return useQuery({
-    queryKey: ["inventory", "activity", itemId],
+    queryKey: ["inventory", "activity", itemId, restaurantId],
     queryFn: () => api<any>(`/inventory/${restaurantId}/item/${itemId}/activity`),
     enabled: enabled && !!restaurantId && !!itemId,
     staleTime: 10 * 60_000,
@@ -119,69 +135,45 @@ export function useInventorySummary() {
 }
 
 export function usePendingOrders() {
-  const { enabled } = useAuthed();
+  const { enabled, restaurantId } = useAuthed();
   return useQuery({
-    queryKey: ["orders", "pending"],
+    queryKey: ["orders", "pending", restaurantId],
     queryFn: () => api<ProcurementOrder[]>("/procurement/orders/pending"),
     enabled,
   });
 }
 
+/** The newest orders and every open one; see `lib/orderBook.ts`. */
 export function useOrderHistory() {
-  const { enabled } = useAuthed();
+  const { enabled, restaurantId } = useAuthed();
   return useQuery({
-    queryKey: ["orders", "history"],
-    queryFn: async () => {
-      const body = await api<any>("/procurement/orders/history?limit=50");
-      return (body.orders ?? body.items ?? body) as ProcurementOrder[];
-    },
+    queryKey: ["orders", "history", restaurantId],
+    queryFn: () =>
+      readOrderBook((query) =>
+        api<OrderPage>(`/procurement/orders/history?${query}`),
+      ),
     enabled,
   });
 }
 
 export function useOrder(id: string) {
-  const { enabled } = useAuthed();
+  const { enabled, restaurantId } = useAuthed();
   return useQuery({
-    queryKey: ["orders", "item", id],
+    queryKey: ["orders", "item", id, restaurantId],
     queryFn: () => api<ProcurementOrder>(`/procurement/orders/${id}`),
     enabled: enabled && !!id,
   });
 }
 
 export function useOrderConversations(orderId: string) {
-  const { enabled } = useAuthed();
+  const { enabled, restaurantId } = useAuthed();
   return useQuery({
-    queryKey: ["orders", "conversations", orderId],
+    queryKey: ["orders", "conversations", orderId, restaurantId],
     queryFn: async () => {
       const body = await api<any>(`/procurement/orders/${orderId}/conversations`);
       return (body.conversations ?? body) as any[];
     },
     enabled: enabled && !!orderId,
-  });
-}
-
-export function useTodaySchedule() {
-  const { enabled } = useAuthed();
-  return useQuery({
-    queryKey: ["calendar", "today"],
-    queryFn: async () => {
-      const body = await api<any>("/calendar/today");
-      return (body.events ?? body.data ?? body) as CalendarEvent[];
-    },
-    enabled,
-    refetchInterval: 10 * 60_000,
-  });
-}
-
-export function useUpcomingSchedule() {
-  const { enabled } = useAuthed();
-  return useQuery({
-    queryKey: ["calendar", "upcoming"],
-    queryFn: async () => {
-      const body = await api<any>("/calendar/upcoming");
-      return (body.events ?? body.data ?? body) as CalendarEvent[];
-    },
-    enabled,
   });
 }
 
@@ -228,21 +220,23 @@ export function useTeamMembers() {
 
 export type InboxFilter = "unread" | "read" | "archived";
 
+/** Newest first, fifty at a time; `fetchNextPage` brings the older ones. */
 export function useNotifications(filter: InboxFilter) {
   const { enabled, restaurantId, userId } = useAuthed();
-  return useQuery({
-    queryKey: [...notificationsKey, "list", userId, restaurantId, filter],
-    queryFn: async () => {
+  return useInfiniteQuery({
+    queryKey: [...notificationsKey, "pages", userId, restaurantId, filter],
+    initialPageParam: 1,
+    getNextPageParam: (last: NotificationPage) =>
+      last.hasMore ? last.page + 1 : undefined,
+    queryFn: async ({ pageParam }): Promise<NotificationPage> => {
       const params = new URLSearchParams({
         userId: String(userId),
         status: filter,
         limit: "50",
+        page: String(pageParam),
       });
       if (restaurantId) params.set("restaurantId", restaurantId);
-      const body = await api<NotificationPage | AppNotification[]>(
-        `/notifications?${params.toString()}`,
-      );
-      return Array.isArray(body) ? body : (body.data ?? []);
+      return api<NotificationPage>(`/notifications?${params.toString()}`);
     },
     enabled: enabled && !!userId,
     refetchInterval: 2 * 60_000,
@@ -320,7 +314,7 @@ export function useNotificationActions() {
 }
 
 // ---------------------------------------------------------------------------
-// Analytics insight engine — plain-language conclusions + goals
+// Analytics insight engine — plain-language conclusions
 // ---------------------------------------------------------------------------
 
 export interface InsightSentence {
@@ -329,49 +323,34 @@ export interface InsightSentence {
   score: number;
 }
 
+export interface InsightFeed {
+  insights: InsightSentence[];
+  /** Insights this role may not read: counted, never passed off as none. */
+  withheldForRole: number;
+}
+
 /** Top plain-language insights (stored feed; server computes on cold start). */
 export function useInsightFeed() {
   const { enabled, restaurantId } = useAuthed();
   return useQuery({
-    queryKey: ["analytics", "insights", restaurantId],
-    queryFn: async () => {
+    queryKey: ["analytics", "insight-feed", restaurantId],
+    queryFn: async (): Promise<InsightFeed> => {
       const body = await api<any>(
         `/analytics/insights/${restaurantId}?limit=12`,
       );
       const rows: any[] = body.insights ?? [];
-      return rows
-        .map((r) => ({
-          sentence: r.sentence,
-          category: r.category,
-          score: Number(r.score ?? 0),
-        }))
-        .filter((r) => r.sentence) as InsightSentence[];
+      return {
+        insights: rows
+          .map((r) => ({
+            sentence: r.sentence,
+            category: r.category,
+            score: Number(r.score ?? 0),
+          }))
+          .filter((r) => r.sentence) as InsightSentence[],
+        withheldForRole: Number(body.withheldForRole ?? 0) || 0,
+      };
     },
     enabled: enabled && !!restaurantId,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-}
-
-export function useGoals() {
-  const { enabled, restaurantId } = useAuthed();
-  return useQuery({
-    queryKey: ["analytics", "goals", restaurantId],
-    queryFn: () => api<any[]>(`/analytics/goals/${restaurantId}`),
-    enabled: enabled && !!restaurantId,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-}
-
-/** Full pace/projection/suggestions detail for one goal. */
-export function useGoalProgress(goalId: string | undefined) {
-  const { enabled, restaurantId } = useAuthed();
-  return useQuery({
-    queryKey: ["analytics", "goal-progress", restaurantId, goalId],
-    queryFn: () =>
-      api<any>(`/analytics/goals/${restaurantId}/${goalId}/progress`),
-    enabled: enabled && !!restaurantId && !!goalId,
     staleTime: 5 * 60_000,
     retry: false,
   });

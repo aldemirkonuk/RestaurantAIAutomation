@@ -5,11 +5,11 @@ import { FlashList } from "@shopify/flash-list";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { Screen } from "@/components/ui/Screen";
+import { Screen, ScreenHeader } from "@/components/ui/Screen";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState, FreshnessLabel } from "@/components/ui/StateViews";
 import { WineRow } from "@/components/cellar/WineRow";
-import { color, font, radius, space } from "@/design/tokens";
+import { color, font, radius, space, touchTarget } from "@/design/tokens";
 import { useInventory } from "@/api/queries";
 import type { InventoryItem } from "@/api/types";
 import {
@@ -18,7 +18,7 @@ import {
   unreadStock,
   type StockFilter,
 } from "@/lib/stockItem";
-import { usePullRefresh } from "@/lib/usePullRefresh";
+import { usePullRefresh } from "@/components/ui/usePullRefresh";
 import { TipStrip } from "@/guidance/TipStrip";
 
 const FILTERS: Array<{ key: StockFilter; label: string }> = [
@@ -30,8 +30,8 @@ const FILTERS: Array<{ key: StockFilter; label: string }> = [
 
 export default function CellarScreen() {
   const router = useRouter();
-  const { data, isLoading, isError, isRefetching, refetch, dataUpdatedAt } = useInventory();
-  const pull = usePullRefresh(isRefetching, refetch);
+  const { data, isLoading, isError, refetch, dataUpdatedAt } = useInventory();
+  const pull = usePullRefresh(refetch);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<StockFilter>("all");
 
@@ -47,9 +47,14 @@ export default function CellarScreen() {
   return (
     <Screen>
       <TipStrip pageId="inventory" />
-      <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.md }}>
-        <AppText variant="title">Cellar</AppText>
-
+      <ScreenHeader title="Cellar">
+        <FreshnessLabel
+          updatedAt={dataUpdatedAt || null}
+          failed={isError && !!data}
+          align="left"
+        />
+      </ScreenHeader>
+      <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
         <View
           style={{
             flexDirection: "row",
@@ -87,12 +92,12 @@ export default function CellarScreen() {
               <PressableScale
                 key={f.key}
                 onPress={() => setFilter(f.key)}
-                hitSlop={8}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 style={{
                   paddingHorizontal: space.lg,
-                  paddingVertical: 10,
+                  minHeight: touchTarget,
+                  justifyContent: "center",
                   borderRadius: 999,
                   backgroundColor: active ? color.wine : color.surface,
                   borderWidth: 1,
@@ -137,20 +142,16 @@ export default function CellarScreen() {
           )}
           {...pull}
           ListHeaderComponent={
-            <>
-              {isError ? (
-                <AppText variant="caption" tone="warning" align="center">
-                  Could not be read just now. Showing the last copy.
-                </AppText>
-              ) : null}
-              {unread > 0 ? (
-                <AppText variant="caption" tone="warning" align="center">
-                  {unread} {unread === 1 ? "wine" : "wines"} left out: stock not
-                  read.
-                </AppText>
-              ) : null}
-              <FreshnessLabel updatedAt={dataUpdatedAt || null} />
-            </>
+            unread > 0 ? (
+              <AppText
+                variant="caption"
+                tone="warning"
+                style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}
+              >
+                {unread} {unread === 1 ? "wine" : "wines"} left out: stock not
+                read.
+              </AppText>
+            ) : null
           }
           ListEmptyComponent={
             <EmptyState

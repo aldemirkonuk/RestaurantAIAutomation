@@ -16,7 +16,7 @@ export function WineRow({
   const qty = stockQty(item);
   const name = stockName(item);
   const known = stockFacts(item);
-  const facts = [known.vintage, known.producer, known.region, known.grape]
+  const facts = [known.vintage, known.producer, known.grape]
     .filter(Boolean)
     .join(" · ");
   const level = stockLevel(item);
@@ -31,6 +31,7 @@ export function WineRow({
 
   return (
     <PressableScale
+      row
       onPress={onPress}
       accessibilityRole="button"
       style={{
@@ -63,7 +64,7 @@ export function WineRow({
                   borderRadius: 999,
                 }}
               >
-                <AppText variant="caption" tone="wine" style={{ fontSize: 10.5 }}>
+                <AppText variant="caption" tone="wine" style={{ fontSize: 11 }}>
                   reorder
                 </AppText>
               </View>
@@ -77,7 +78,7 @@ export function WineRow({
                   borderRadius: 999,
                 }}
               >
-                <AppText variant="caption" tone="tertiary" style={{ fontSize: 10.5 }}>
+                <AppText variant="caption" tone="tertiary" style={{ fontSize: 11 }}>
                   {item.daysSinceSale ? `${item.daysSinceSale}d still` : "still"}
                 </AppText>
               </View>

@@ -11,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { Canvas, RadialGradient, Rect, vec } from "@shopify/react-native-skia";
 import { AppText } from "@/components/ui/AppText";
+import { haptic } from "@/design/haptics";
 import { color, space } from "@/design/tokens";
 
 interface FeedZeroProps {
@@ -59,7 +60,10 @@ export function FeedZero({ clearedCount, onDone }: FeedZeroProps) {
       <Pressable
         accessibilityLabel="Close"
         style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-        onPress={onDone}
+        onPress={() => {
+          haptic.tick();
+          onDone();
+        }}
       >
         <Canvas style={{ flex: 1 }}>
           <Rect x={0} y={0} width={width} height={height}>

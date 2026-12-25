@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Linking, RefreshControl, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
-import Animated, { LinearTransition } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useQuery } from "@tanstack/react-query";
 import { AppText } from "@/components/ui/AppText";
 import { Button } from "@/components/ui/Button";
@@ -92,7 +92,8 @@ export default function InsightsScreen() {
   }
 
   const oldest = Math.min(...parts.map((q) => q.dataUpdatedAt).filter((t) => t > 0));
-  const [first, ...rest] = insights.data ?? [];
+  const [first, ...rest] = insights.data?.insights ?? [];
+  const heldBack = insights.data?.withheldForRole ?? 0;
   const shown = all ? rest : rest.slice(0, 2);
 
   return (
@@ -110,7 +111,7 @@ export default function InsightsScreen() {
         </ScreenHeader>
 
         <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
-          <Animated.View entering={rise(0)} layout={LinearTransition.duration(200)}>
+          <Animated.View entering={rise(0)}>
             <Card style={{ gap: space.md }}>
               <CardTitle>What stands out</CardTitle>
               {!insights.data ? (
@@ -120,7 +121,9 @@ export default function InsightsScreen() {
                   <Reading />
                 )
               ) : !first ? (
-                <Quiet>Nothing stands out right now.</Quiet>
+                heldBack > 0 ? null : (
+                  <Quiet>Nothing stands out right now.</Quiet>
+                )
               ) : (
                 <>
                   <AppText variant="lead">{first.sentence}</AppText>
@@ -142,6 +145,13 @@ export default function InsightsScreen() {
                   ) : null}
                 </>
               )}
+              {heldBack > 0 ? (
+                <Quiet>
+                  {heldBack === 1
+                    ? "One insight is for owners and managers."
+                    : `${heldBack} insights are for owners and managers.`}
+                </Quiet>
+              ) : null}
               {WEB_URL ? (
                 <Button
                   kind="primary"
@@ -219,6 +229,7 @@ export default function InsightsScreen() {
                 )
               ) : (
                 <PressableScale
+                  row
                   onPress={() => router.push("/cellar")}
                   accessibilityHint="Opens the Cellar"
                 >
@@ -254,6 +265,7 @@ export default function InsightsScreen() {
                 <CardTitle>Selling fastest</CardTitle>
                 {cellar.movers.map((i) => (
                   <PressableScale
+                    row
                     key={i.id}
                     onPress={() => router.push({ pathname: "/cellar/[id]", params: { id: i.id } })}
                     style={{ minHeight: touchTarget, justifyContent: "center", gap: space.xs }}

@@ -24,8 +24,9 @@ import {
   todayHeadline,
   visibleItems,
 } from "@/components/today/feedView";
+import { QueuedNote } from "@/components/supply/QueuedNote";
 import { rise } from "@/design/enter";
-import { color, radius, space, touchTarget } from "@/design/tokens";
+import { color, radius, space } from "@/design/tokens";
 import { useFeed, useTodayPulse, useUnreadCount } from "@/api/queries";
 import { useFeedLocal } from "@/state/feedLocal";
 import { useOutbox } from "@/state/outbox";
@@ -267,61 +268,9 @@ export default function TodayScreen() {
                 style={{
                   marginHorizontal: space.lg,
                   marginBottom: space.md,
-                  gap: space.sm,
                 }}
               >
-                {failed.map((f) => (
-                  <View
-                    key={f.id}
-                    style={{
-                      backgroundColor: color.dangerTint,
-                      borderRadius: radius.control,
-                      padding: space.md,
-                      paddingRight: 0,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <View style={{ flex: 1, paddingRight: space.sm }}>
-                      {/* "didn't go through" is FALSE for an already-done entry:
-                          the house did it, someone else got there first, and the
-                          409 says who and when (founder, 2026-09-05, batch 46). */}
-                      <AppText variant="footnote" tone="danger">
-                        {f.alreadyDone
-                          ? `${f.label} — already done`
-                          : `${f.label} didn't go through`}
-                      </AppText>
-                      {f.lastError ? (
-                        // Three lines fit "Delivered on … by … , 12 bottles
-                        // booked in.", the whole answer a receiver came for.
-                        <AppText
-                          variant="caption"
-                          tone="tertiary"
-                          numberOfLines={3}
-                        >
-                          {f.lastError}
-                        </AppText>
-                      ) : null}
-                    </View>
-                    <PressableScale
-                      onPress={() => useOutbox.getState().dismissFailed(f.id)}
-                      accessibilityLabel={`Dismiss: ${f.label}`}
-                      style={{
-                        width: touchTarget,
-                        height: touchTarget,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <Ionicons
-                        name="close"
-                        size={18}
-                        color={color.inkTertiary}
-                      />
-                    </PressableScale>
-                  </View>
-                ))}
+                <QueuedNote entries={failed} />
               </View>
             ) : null}
           </>

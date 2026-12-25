@@ -55,8 +55,7 @@ export function receivingCountBasis(order?: ProcurementOrder) {
         : shelf
           ? "unit"
           : "absent";
-  const desk = (order?.received as { rejectedAtDeskBottles?: unknown } | undefined)
-    ?.rejectedAtDeskBottles;
+  const desk = shelf?.rejectedAtDeskBottles;
   const deskRejectedBottles =
     shelfBottles !== null &&
     typeof desk === "number" &&

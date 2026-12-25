@@ -66,7 +66,7 @@ export function CapsuleSweep({
         pointerEvents="none"
         style={[
           StyleSheet.absoluteFillObject,
-          { width: 90, backgroundColor: "#FFFFFF" },
+          { width: 90, backgroundColor: color.surface },
           sweepStyle,
         ]}
       />

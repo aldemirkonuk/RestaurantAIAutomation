@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Alert, FlatList, RefreshControl, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Stack, useRouter } from "expo-router";
@@ -11,7 +11,7 @@ import { Hairline, Screen } from "@/components/ui/Screen";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState, FreshnessLabel } from "@/components/ui/StateViews";
 import { usePullRefresh } from "@/components/ui/usePullRefresh";
-import { capWords, rowMeta } from "@/components/today/inboxView";
+import { inboxRows, rowMeta } from "@/components/today/inboxView";
 import { rise } from "@/design/enter";
 import { haptic } from "@/design/haptics";
 import { color, font, radius, space, touchTarget } from "@/design/tokens";
@@ -66,6 +66,7 @@ function NotificationRow({
   return (
     <View style={{ backgroundColor: color.surface }}>
       <PressableScale
+        row
         onPress={() => {
           setExpanded((v) => !v);
         }}
@@ -157,13 +158,22 @@ function NotificationRow({
 export default function NotificationsScreen() {
   const router = useRouter();
   const [filter, setFilter] = useState<InboxFilter>("unread");
-  const { data, isError, refetch, dataUpdatedAt } = useNotifications(filter);
+  const {
+    data,
+    isError,
+    refetch,
+    dataUpdatedAt,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+  } = useNotifications(filter);
   const actions = useNotificationActions();
   const pull = usePullRefresh(refetch);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [refusal, setRefusal] = useState<string | null>(null);
 
-  const items = data ?? [];
+  const items = useMemo(() => inboxRows(data?.pages), [data]);
 
   /** `useNotificationActions` never queues these, so a failure is said here. */
   const act = async (id: string, what: string, run: () => Promise<unknown>) => {
@@ -221,14 +231,16 @@ export default function NotificationsScreen() {
           ),
           headerRight: () =>
             filter === "unread" && items.length > 0 ? (
-              <Button
-                kind="plain"
-                label="Mark all read"
-                disabled={busy.has(ALL)}
-                onPress={() =>
-                  void act(ALL, "mark them read", () => actions.markAllRead.mutateAsync())
-                }
-              />
+              <View style={{ paddingRight: space.sm }}>
+                <Button
+                  kind="plain"
+                  label="Mark all read"
+                  disabled={busy.has(ALL)}
+                  onPress={() =>
+                    void act(ALL, "mark them read", () => actions.markAllRead.mutateAsync())
+                  }
+                />
+              </View>
             ) : null,
         }}
       />
@@ -305,7 +317,10 @@ export default function NotificationsScreen() {
           }
           contentContainerStyle={{ paddingBottom: space.huge }}
           ListHeaderComponent={
-            <FreshnessLabel updatedAt={dataUpdatedAt || null} failed={isError} />
+            <FreshnessLabel
+              updatedAt={dataUpdatedAt || null}
+              failed={isError && !isFetchNextPageError}
+            />
           }
           ListEmptyComponent={
             <EmptyState
@@ -319,15 +334,19 @@ export default function NotificationsScreen() {
             />
           }
           ListFooterComponent={
-            capWords(items.length) ? (
-              <AppText
-                variant="caption"
-                tone="tertiary"
-                align="center"
-                style={{ padding: space.lg }}
-              >
-                {capWords(items.length)}
-              </AppText>
+            hasNextPage ? (
+              <View style={{ padding: space.lg, gap: space.sm }}>
+                {isFetchNextPageError ? (
+                  <AppText variant="footnote" tone="danger" align="center">
+                    The older ones could not be read.
+                  </AppText>
+                ) : null}
+                <Button
+                  label={isFetchingNextPage ? "Reading older ones" : "Show older"}
+                  disabled={isFetchingNextPage}
+                  onPress={() => void fetchNextPage()}
+                />
+              </View>
             ) : null
           }
           renderItem={({ item }) => (

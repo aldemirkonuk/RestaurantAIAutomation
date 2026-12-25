@@ -30,7 +30,7 @@ export function TourSheet() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "rgba(15,23,42,0.45)",
+          backgroundColor: `${color.ink}73`,
           justifyContent: "flex-end",
           padding: space.lg,
           paddingBottom: space.lg + insets.bottom,
@@ -83,7 +83,7 @@ export function TourSheet() {
                 backgroundColor: color.wineStrong,
               }}
             >
-              <AppText variant="bodyMedium" style={{ color: "#fff" }}>
+              <AppText variant="bodyMedium" tone="onWine">
                 {isLast ? "Done" : "Next"}
               </AppText>
             </PressableScale>

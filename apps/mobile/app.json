@@ -18,7 +18,7 @@
       "bundleIdentifier": "ai.wineops.mobile",
       "infoPlist": {
         "NSFaceIDUsageDescription": "Unlock Mudavym with Face ID instead of typing your password.",
-        "NSCameraUsageDescription": "The camera scans bottle barcodes and labels while receiving deliveries."
+        "NSCameraUsageDescription": "The camera scans bottle barcodes and labels and photographs invoices and delivery notes while you receive a delivery."
       }
     },
     "android": {
@@ -47,7 +47,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "The camera scans bottle barcodes and labels while receiving deliveries."
+          "cameraPermission": "The camera scans bottle barcodes and labels and photographs invoices and delivery notes while you receive a delivery."
         }
       ]
     ],

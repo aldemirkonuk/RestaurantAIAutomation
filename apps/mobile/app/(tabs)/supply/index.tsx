@@ -2,34 +2,40 @@ import React, { useMemo } from "react";
 import { RefreshControl, SectionList, View } from "react-native";
 import { useRouter } from "expo-router";
 import { AppText } from "@/components/ui/AppText";
-import { Screen } from "@/components/ui/Screen";
+import { Screen, ScreenHeader } from "@/components/ui/Screen";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState, FreshnessLabel } from "@/components/ui/StateViews";
 import { OrderRow } from "@/components/supply/OrderRow";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { isOpenOrder } from "@/lib/orderWords";
-import { usePullRefresh } from "@/lib/usePullRefresh";
+import { usePullRefresh } from "@/components/ui/usePullRefresh";
 import { color, radius, space } from "@/design/tokens";
 import { useOrderHistory, usePendingOrders } from "@/api/queries";
 import type { ProcurementOrder } from "@/api/types";
 import { TipStrip } from "@/guidance/TipStrip";
+
+/** Finished orders shown; the rest are looked up on the web. */
+const DONE_SHOWN = 30;
 
 export default function SupplyScreen() {
   const router = useRouter();
   const pending = usePendingOrders();
   const history = useOrderHistory();
 
-  const sections = useMemo(() => {
+  const { sections, older } = useMemo(() => {
     const all = new Map<string, ProcurementOrder>();
     for (const o of pending.data ?? []) all.set(o.id, o);
-    for (const o of history.data ?? []) if (!all.has(o.id)) all.set(o.id, o);
+    for (const o of history.data?.orders ?? []) if (!all.has(o.id)) all.set(o.id, o);
     const orders = [...all.values()];
     const open = orders.filter((o) => isOpenOrder(o.status));
     const closed = orders.filter((o) => !isOpenOrder(o.status));
     const result = [];
     if (open.length) result.push({ title: "Open", data: open });
-    if (closed.length) result.push({ title: "Done", data: closed.slice(0, 30) });
-    return result;
+    if (closed.length) result.push({ title: "Done", data: closed.slice(0, DONE_SHOWN) });
+    return {
+      sections: result,
+      older: closed.length > DONE_SHOWN || !!history.data?.more,
+    };
   }, [pending.data, history.data]);
 
   const isLoading = (pending.isLoading || history.isLoading) && sections.length === 0;
@@ -45,18 +51,17 @@ export default function SupplyScreen() {
           ? "Orders could not be read just now. This is the last list this phone saw."
           : null;
   const reload = () => Promise.all([pending.refetch(), history.refetch()]);
-  const pull = usePullRefresh(
-    pending.isRefetching || history.isRefetching,
-    reload,
-  );
+  const pull = usePullRefresh(pending.refetch, history.refetch);
 
   return (
     <Screen>
       <TipStrip pageId="orders" />
-      <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md }}>
-        <AppText variant="title">Supply</AppText>
-        <FreshnessLabel updatedAt={pending.dataUpdatedAt || history.dataUpdatedAt || null} />
-      </View>
+      <ScreenHeader title="Supply">
+        <FreshnessLabel
+          updatedAt={pending.dataUpdatedAt || history.dataUpdatedAt || null}
+          align="left"
+        />
+      </ScreenHeader>
 
       {isLoading ? (
         <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
@@ -88,6 +93,7 @@ export default function SupplyScreen() {
                 accessibilityRole="button"
                 style={{
                   marginHorizontal: space.lg,
+                  marginBottom: space.lg,
                   padding: space.md,
                   borderRadius: radius.control,
                   backgroundColor: color.warningTint,
@@ -111,9 +117,8 @@ export default function SupplyScreen() {
             <View
               style={{
                 paddingHorizontal: space.lg,
-                paddingTop: space.lg,
+                paddingTop: section === sections[0] ? 0 : space.xl,
                 paddingBottom: space.sm,
-                backgroundColor: color.surfaceSecondary,
               }}
             >
               <AppText variant="caption" tone="tertiary">
@@ -128,6 +133,18 @@ export default function SupplyScreen() {
                 message="Reorder proposals appear in Today; approved orders live here."
               />
             )
+          }
+          ListFooterComponent={
+            older ? (
+              <AppText
+                variant="caption"
+                tone="tertiary"
+                align="center"
+                style={{ padding: space.lg }}
+              >
+                Older finished orders are on the web.
+              </AppText>
+            ) : null
           }
           stickySectionHeadersEnabled={false}
           contentContainerStyle={{ paddingBottom: space.huge }}

@@ -1,7 +1,7 @@
 import type { ProcurementOrder } from "@/api/types";
 import { orderMoney } from "@/lib/houseMoney";
 
-const OPEN = new Set([
+export const OPEN_STATUSES: readonly string[] = [
   "PENDING",
   "APPROVAL_NEEDED",
   "NEGOTIATING",
@@ -11,9 +11,10 @@ const OPEN = new Set([
   "DELIVERED",
   // Some of it is still owed, or its invoice is: the gateway holds it open.
   "PARTIALLY_RECEIVED",
-]);
+];
 
-export const isOpenOrder = (status: string): boolean => OPEN.has(status);
+export const isOpenOrder = (status: string): boolean =>
+  OPEN_STATUSES.includes(status);
 
 const PLURAL: Record<string, [string, string]> = {
   bottle: ["bottle", "bottles"],

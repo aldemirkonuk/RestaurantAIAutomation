@@ -67,7 +67,7 @@ export function CountBadge({
         variant="caption"
         tone="onWine"
         maxFontSizeMultiplier={1.2}
-        style={{ fontSize: 10.5, lineHeight: 13 }}
+        style={{ fontSize: 11, lineHeight: 13 }}
       >
         {count > 99 ? "99+" : count}
       </AppText>

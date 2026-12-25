@@ -7,6 +7,7 @@ import { Card, Hairline } from "@/components/ui/Screen";
 import { AuthButton, AuthLink } from "@/components/auth/AuthShell";
 import { LinkRow } from "@/components/auth/LinkRow";
 import { ModalHeader } from "@/components/auth/ModalHeader";
+import { haptic } from "@/design/haptics";
 import { color, space } from "@/design/tokens";
 import { useSession } from "@/state/session";
 import {
@@ -81,8 +82,11 @@ function PushCard({ userId }: { userId: string }) {
           accessibilityLabel="Notifications on this phone"
           value={on}
           disabled={busy}
-          onValueChange={(wanted) => void change(wanted)}
-          trackColor={{ true: color.wineStrong }}
+          onValueChange={(wanted) => {
+            haptic.tick();
+            void change(wanted);
+          }}
+          trackColor={{ true: color.wineStrong, false: color.inkQuaternary }}
         />
       </View>
       {problem ? (
