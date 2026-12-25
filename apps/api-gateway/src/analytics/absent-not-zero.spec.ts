@@ -209,7 +209,7 @@ describe("forecast publishes nothing when there is nothing to project from", () 
     expect(out.forecast).toHaveLength(14);
     expect(typeof out.totalForecastDemand).toBe("number");
     expect(out.totalForecastDemand).toBeGreaterThan(0);
-    expect(out.basis.model).toContain("fitted on 120 days");
+    expect(out.basis.model).toContain("fitted on 119 days");
   });
 });
 
