@@ -6,7 +6,7 @@ import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { color, radius, space } from "@/design/tokens";
 import { haptic } from "@/design/haptics";
-import { HINT_WORDS } from "@/lib/photoCheck";
+import { HINT_WORDS, isJpeg } from "@/lib/photoCheck";
 import { preparePhoto, type PreparedPage } from "@/lib/preparePhoto";
 import { CameraGate } from "./CameraGate";
 import { ThumbButton } from "./controls";
@@ -45,6 +45,7 @@ export function PaperCamera({
       });
       if (!photo?.base64) throw new Error("empty photo");
       const page = preparePhoto(photo.base64, photo);
+      if (!isJpeg(page.base64)) throw new Error("not a JPEG");
       if (page.hints.length) haptic.warn();
       setShot(page);
     } catch {

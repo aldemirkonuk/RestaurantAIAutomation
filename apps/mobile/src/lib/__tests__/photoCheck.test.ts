@@ -1,4 +1,4 @@
-import { checkPhoto } from "../photoCheck";
+import { checkPhoto, isJpeg } from "../photoCheck";
 
 const W = 480;
 const H = 640;
@@ -58,4 +58,11 @@ it("finds a page running out of the frame", () => {
 });
 it("finds a photo with no writing on it", () => {
   expect(check(new Float32Array(W * H).fill(150))).toEqual(["blank"]);
+});
+
+it("tells a JPEG from a HEIC by its first bytes", () => {
+  const start = (...bytes: number[]) => Buffer.from(bytes).toString("base64");
+  expect(isJpeg(start(0xff, 0xd8, 0xff, 0xe0, 0, 16))).toBe(true);
+  expect(isJpeg(start(0, 0, 0, 0x18, ...Buffer.from("ftypheic")))).toBe(false);
+  expect(isJpeg("")).toBe(false);
 });

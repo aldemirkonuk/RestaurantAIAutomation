@@ -100,3 +100,6 @@ export function checkPhoto(
   if (sides.some((share) => share > 0.6)) hints.push("edges");
   return hints;
 }
+
+/** A JPEG's first three bytes, as base64. A page is sent as `image/jpeg`. */
+export const isJpeg = (base64: string): boolean => base64.startsWith("/9j/");
