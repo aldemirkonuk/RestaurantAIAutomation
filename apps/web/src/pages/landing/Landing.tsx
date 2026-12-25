@@ -167,11 +167,13 @@ function Feed({ reduced }: { reduced: boolean }) {
   // the top, the rest step down, and an ask turns to its answer once the sample
   // person says yes, so "waiting for you" counts down in front of the reader.
   useEffect(() => {
-    if (reduced || !live) return;
+    // Each sample event arrives once; then the evening is over and the card rests.
+    if (reduced || !live || next.current >= EVENTS.length) return;
     let yes: number | undefined;
     const tick = window.setInterval(() => {
       const id = next.current++;
-      const ev = EVENTS[id % EVENTS.length];
+      const ev = EVENTS[id];
+      if (next.current >= EVENTS.length) window.clearInterval(tick);
       setItems((prev) => [{ id, ev, done: !ev.ask, time: clock(id) }, ...prev].slice(0, FEED_ROWS + 1));
       if (ev.ask) {
         yes = window.setTimeout(

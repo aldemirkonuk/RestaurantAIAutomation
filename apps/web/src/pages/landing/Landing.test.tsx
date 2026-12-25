@@ -242,6 +242,24 @@ describe('Landing', () => {
     expect(container.querySelector('.ld-feed-foot b')?.textContent).toBe('0');
   });
 
+  it('the evening ends: every sample event arrives once, then the card rests', () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    vi.useFakeTimers();
+    const { container } = mount();
+    act(() => {
+      vi.advanceTimersByTime(2600 * 4 + 1500);
+    });
+    const list = () => container.querySelector('.ld-feed-list')?.textContent;
+    const rested = list();
+    expect(container.querySelector('.ld-feed-list li')?.textContent).toContain(EVENTS[EVENTS.length - 1].text);
+    expect(container.querySelector('.ld-feed-foot b')?.textContent).toBe('0');
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(list()).toBe(rested);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('holds still for a reader who asked for less motion, with the asks left open', () => {
     matchMediaWith(true);
     vi.useFakeTimers();
@@ -286,7 +304,8 @@ describe('Landing hero motion', () => {
     const keyframes = css.match(/@keyframes ld-word-in \{([^}]*\{[^}]*\}[^}]*\{[^}]*\})\s*\}/);
     expect(keyframes).not.toBeNull();
     expect(keyframes![1]).not.toContain('opacity');
-    expect(keyframes![1]).toContain('blur(6px)');
+    expect(keyframes![1]).toContain('translateY(10px)');
+    expect(keyframes![1]).not.toContain('filter');
     expect(css).toMatch(/\.ld-h1w \{[^}]*animation-delay: calc\(var\(--d, 0\) \* 40ms\)/);
   });
 
@@ -297,6 +316,23 @@ describe('Landing hero motion', () => {
       expect(el.classList.contains('ld-hrise')).toBe(true);
       expect(el.classList.contains('ld-enter')).toBe(false);
     }
+  });
+
+  it('moves on the house lengths and curves, nothing over 520ms, nothing in a loop', () => {
+    const story = readFileSync(resolve(__dirname, '../story/story.css'), 'utf8');
+    for (const sheet of [css, story]) {
+      expect(sheet).not.toMatch(/cubic-bezier\(/);
+      for (const [rule] of sheet.matchAll(/(?:transition|animation): [^;]*;/g)) {
+        expect(rule).not.toMatch(/infinite/);
+        for (const [, ms] of rule.matchAll(/\b(\d+)ms/g)) expect(Number(ms)).toBeLessThanOrEqual(200);
+      }
+    }
+  });
+
+  it('only the picture starts unseen: a line that arrives is readable while it moves', () => {
+    expect(css).toMatch(/\.ld-enter \{ animation: ld-rise-in/);
+    expect(css).toMatch(/\.ld-hero-feed\.ld-enter \{ animation: ld-arrive var\(--dur-draw\)/);
+    expect(css.match(/@keyframes ld-rise-in \{.*/)![0]).not.toContain('opacity');
   });
 
   it('plays the word motion only where the reader has not asked for less', () => {

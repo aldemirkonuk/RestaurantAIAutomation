@@ -226,8 +226,8 @@
 .st-end h2 { font-size: var(--st-h2); max-width: 14ch; }
 .st-end p { margin-top: 16px; max-width: 44ch; font-size: 16px; color: var(--ink-2); }
 .st-end .ld-cta { margin-top: 32px; }
-.st-end p.st-end-more { margin-top: 24px; font-size: 15px; }
-.st-end-more a { color: var(--seal); text-underline-offset: 3px; }
+.st-end p.st-end-more { margin-top: 12px; font-size: 15px; }
+.st-end-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--seal); text-underline-offset: 3px; }
 
 /* the chapter rail, on screens wide enough to hold it beside the page */
 .st-rail { display: none; }
@@ -296,7 +296,7 @@
   .st-ch [data-k="unroll"] { animation-name: st-unroll; }
   .st-ch [data-k="ring"] { animation-name: st-ring; }
   .st-ch [data-k="talk"] { animation-name: st-talk; }
-  .st-cue i { animation: st-cue 1800ms var(--ld-house) 1200ms infinite; }
+  .st-cue i { animation: st-cue var(--dur-draw) var(--ld-house) var(--dur-settle) both; }
 }
 
 /* Scrubbed: the chapter pins and the reader's scroll drives every part. Only
@@ -333,12 +333,14 @@
    words land, and the offer pops after both. */
 @media (prefers-reduced-motion: no-preference) {
   .st-ch:not(.is-fit) [data-k] {
-    animation-duration: max(280ms, calc((var(--a1, 100) - var(--a0, 0)) * 30ms));
+    animation-duration: max(var(--dur-collapse), calc((var(--a1, 100) - var(--a0, 0)) * 30ms));
     animation-timing-function: var(--ld-house);
     animation-fill-mode: both;
     animation-delay: calc((var(--a0, 0) - var(--s0, 0)) * 30ms);
     animation-play-state: paused;
   }
+  /* a part that only arrives does not take its whole window: its words can be read sooner */
+  .st-ch:not(.is-fit) :is([data-k="rise"], [data-k="pop"], [data-k="paper"], [data-k="frame"], [data-k="raw"], [data-k="stamp"], [data-k="drop"]) { animation-duration: clamp(var(--dur-collapse), calc((var(--a1, 100) - var(--a0, 0)) * 30ms), var(--dur-glide)); }
   .st-ch:not(.is-fit) [data-k="reel"], .st-ch:not(.is-fit) [data-k="drain"] { animation-timing-function: steps(var(--n, 1), end); }
   .st-ch:not(.is-fit) [data-stage].is-in [data-k],
   .st-ch:not(.is-fit) [data-stage].is-in[data-k] { animation-play-state: running; }
@@ -389,5 +391,5 @@
 @keyframes st-talk { 10%, 30%, 50%, 70%, 90% { transform: scaleY(var(--h, 1)); } 20%, 40%, 60%, 80% { transform: scaleY(0.35); } }
 /* the title steps back */
 @keyframes st-exit { to { opacity: 0; transform: translateY(-48px) scale(0.98); } }
-/* the cue line points the way down */
-@keyframes st-cue { 0% { transform: scaleY(0); opacity: 1; } 60% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+/* the cue line draws once, pointing the way down */
+@keyframes st-cue { from { transform: scaleY(0); } }
