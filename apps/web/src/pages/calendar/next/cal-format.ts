@@ -109,6 +109,14 @@ export function relDay(key: string, today = new Date()): string {
   return d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+/** A title cut at a word for a narrow cell; the whole one stays on the line's own `title`. */
+export function short(title: string, most = 24): string {
+  if (title.length <= most) return title;
+  const head = title.slice(0, most);
+  const at = head.lastIndexOf(' ');
+  return `${(at > most / 2 ? head.slice(0, at) : head).replace(/[\s:,(]+$/, '')}…`;
+}
+
 /* ── Money ────────────────────────────────────────────────────────────────── */
 
 /** The house currency as `GET /calendar/day-record` sends it (ADR 0287). */

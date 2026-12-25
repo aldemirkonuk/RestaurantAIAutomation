@@ -78,7 +78,7 @@ function ZoneSetupSwitch({ userId }: { userId: string }) {
           disabled={write.isPending}
           onChange={(e) => write.mutate({ userId, allowed: e.target.checked })}
         />
-        <span style={{ fontSize: 12.5 }}>Sets up storage zones</span>
+        <span style={{ fontSize: 13 }}>Sets up storage zones</span>
       </label>
       <p className="tm-hint">
         On, this person can add, rename, resize and delete storage zones, as owners and
@@ -839,7 +839,7 @@ export function MemberSheet({
                   disabled={paySwitch.isPending}
                   onChange={(e) => paySwitch.mutate(e.target.checked)}
                 />
-                <span style={{ fontSize: 12.5 }}>Sees and sets pay</span>
+                <span style={{ fontSize: 13 }}>Sees and sets pay</span>
               </label>
             )}
             <p className="tm-hint">

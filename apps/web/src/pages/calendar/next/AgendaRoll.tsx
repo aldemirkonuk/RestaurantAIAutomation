@@ -8,25 +8,32 @@
  * the closing line says which.
  */
 
-import { EM, longDay, relDay, span } from './cal-format';
+import { EM, addDays, dayKey, longDay, relDay, span } from './cal-format';
 import { LinkLine } from './MonthLedger';
 import { isDelivery, type CalEvent, type CalendarData } from './useCalendarNextData';
 
 export interface AgendaRollProps {
   data: CalendarData;
   onOpenEvent: (e: CalEvent) => void;
+  /** The phone's week: these seven days, not the ninety. */
+  week?: boolean;
 }
 
-export default function AgendaRoll({ data, onOpenEvent }: AgendaRollProps) {
+export default function AgendaRoll({ data, onOpenEvent, week }: AgendaRollProps) {
   const days = Array.from(data.byDay.keys())
     .filter((k) => k >= data.start && k <= data.end)
     .sort();
+
+  const now = new Date();
+  const near = new Set([-1, 0, 1].map((n) => dayKey(addDays(now, n))));
 
   if (days.length === 0) {
     return (
       <p className="cn-quiet">
         {data.hasEvents
-          ? 'Nothing is written in the next ninety days.'
+          ? week
+            ? 'Nothing is written this week.'
+            : 'Nothing is written in the next ninety days.'
           : `${EM} The book has not answered yet.`}
       </p>
     );
@@ -38,10 +45,9 @@ export default function AgendaRoll({ data, onOpenEvent }: AgendaRollProps) {
         const events = data.byDay.get(key) ?? [];
         return (
           <div key={key} className="cn-agenda-day">
-            <div className="cn-agenda-key">
-              {relDay(key)}
-              <small>{longDay(key)}</small>
-            </div>
+            <h2 className="cn-agenda-key">
+              {near.has(key) ? `${relDay(key)}, ${longDay(key)}` : longDay(key)}
+            </h2>
             <div>
               {events.map((e) => (
                 <button
@@ -65,10 +71,9 @@ export default function AgendaRoll({ data, onOpenEvent }: AgendaRollProps) {
           </div>
         );
       })}
-      <p className="cn-quiet" style={{ marginTop: 12 }}>
-        The roll ends at {data.end} because that is the window this page asked for — not because
-        the schedule does.
-      </p>
+      {!week && (
+        <p className="cn-quiet">This list stops at {longDay(data.end)}. Later entries are in the month view.</p>
+      )}
     </div>
   );
 }

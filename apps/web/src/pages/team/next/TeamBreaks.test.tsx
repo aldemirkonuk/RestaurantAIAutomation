@@ -449,6 +449,7 @@ describe('L3 — a person may say whether their own leave is paid', () => {
 
   it('files the request as not yet said when left to the manager', async () => {
     render(<MyShiftsNext />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: /^Ask for time off/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Ask for this week off' }));
     await vi.waitFor(() => expect(api.createTimeOff).toHaveBeenCalled());
     expect('leaveType' in (api.createTimeOff.mock.calls[0][0] as object)).toBe(false);
@@ -456,6 +457,7 @@ describe('L3 — a person may say whether their own leave is paid', () => {
 
   it('files the type the person picked', async () => {
     render(<MyShiftsNext />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: /^Ask for time off/ }));
     await screen.findByRole('button', { name: 'Ask for this week off' });
     fireEvent.change(screen.getByLabelText('Paid or unpaid?'), { target: { value: 'paid' } });
     fireEvent.click(screen.getByRole('button', { name: 'Ask for this week off' }));

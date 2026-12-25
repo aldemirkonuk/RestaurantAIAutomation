@@ -36,6 +36,7 @@ import { useMemo } from 'react';
 import { Sheet } from '@/components/mudavym';
 import { EM, LE, fmtDayShort, resolveName } from './tm-format';
 import { Alert } from './tm-bits';
+import { Fold } from './Fold';
 import {
   LABOR_TARGET_COLUMN_DEFAULT,
   TEAM_SERVER_WINDOWS,
@@ -81,7 +82,7 @@ function Provenance({
   return (
     <p
       className="tm-fact__k"
-      style={{ marginTop: 5, letterSpacing: '0.1em', fontWeight: 500, textTransform: 'none' }}
+      style={{ marginTop: 5, fontWeight: 500, textTransform: 'none' }}
     >
       kept · {kept}
       <span aria-hidden style={{ opacity: 0.45 }}> — </span>
@@ -106,14 +107,14 @@ function Record({
   return (
     <div style={{ padding: '12px 0', borderTop: '1px solid var(--paper-2)' }}>
       <div style={{ display: 'flex', gap: 14, alignItems: 'baseline' }}>
-        <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, color: 'var(--ink-1)', flex: 1 }}>
+        <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--ink-1)', flex: 1 }}>
           {label}
         </p>
         <p
           style={{
             margin: 0,
             fontFamily: 'var(--tm-mono)',
-            fontSize: 12.5,
+            fontSize: 13,
             fontVariantNumeric: 'tabular-nums',
             color: 'var(--ink-1)',
           }}
@@ -121,7 +122,7 @@ function Record({
           {value}
         </p>
       </div>
-      <p className="tm-note" style={{ fontSize: 12, marginTop: 3 }}>
+      <p className="tm-note" style={{ fontSize: 13, marginTop: 3 }}>
         {consequence}
       </p>
       {provenance}
@@ -161,13 +162,10 @@ export function TeamRecordSection({
   const writtenAt = settingsConfigured ? settingsUpdatedAt : null;
 
   return (
-    <section className="tm-panel" aria-label="How this desk is configured">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-        <h2 className="tm-panel__title">How this desk is configured</h2>
-        <button type="button" className="tm-ctl tm-ctl--quiet tm-ctl--sm" onClick={onOpenTrail}>
-          What changed here
-        </button>
-      </div>
+    <Fold label="Settings and records" ariaLabel="How this desk is configured">
+      <button type="button" className="tm-ctl tm-ctl--quiet" style={{ marginBottom: 16 }} onClick={onOpenTrail}>
+        What changed here
+      </button>
 
       <Record
         label="Labour tracking"
@@ -202,7 +200,7 @@ export function TeamRecordSection({
         provenance={
           <p
             className="tm-fact__k"
-            style={{ marginTop: 5, letterSpacing: '0.1em', fontWeight: 500, textTransform: 'none' }}
+            style={{ marginTop: 5, fontWeight: 500, textTransform: 'none' }}
           >
             {`kept · the gateway, by role and each manager's pay switch ${EM} decided by the owner of Mudavym on 2026-09-21 and 2026-09-25`}
           </p>
@@ -269,14 +267,14 @@ export function TeamRecordSection({
               Open the former-staff history
             </button>
           </div>
-          <p className="tm-note" style={{ fontSize: 12, marginTop: 3 }}>
+          <p className="tm-note" style={{ fontSize: 13, marginTop: 3 }}>
             When someone is removed from the roster, their shifts, leave, wage changes and
             credentials are kept for five years for pay and legal records, and shown only here,
             to an owner. Their availability is not kept.
           </p>
         </div>
       ) : null}
-    </section>
+    </Fold>
   );
 }
 
@@ -363,7 +361,7 @@ export function TrailSheet({
           <>
             {rows.map((e) => (
               <div key={e.id} style={{ padding: '9px 0', borderTop: '1px solid var(--paper-2)' }}>
-                <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-1)' }}>
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-1)' }}>
                   {e.actor.name ??
                     (e.actor.userId ? (nameOf.get(e.actor.userId) ?? null) : null) ??
                     e.actor.email ??

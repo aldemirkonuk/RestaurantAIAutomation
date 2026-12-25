@@ -21,7 +21,10 @@
 .cn-shell {
   margin: 0 auto;
   max-width: 1180px;
-  padding: 24px 16px 48px;
+  padding: 32px 24px 48px;
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0,1fr);
 }
 
 /* ── micro-states: 160ms house curve, nothing travels more than 2px ─────── */
@@ -40,43 +43,17 @@
   border-radius: 4px;
 }
 
-/* ── header ─────────────────────────────────────────────────────────────── */
-.cn-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
-}
-.cn-period {
-  font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
-  font-size: 30px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1.1;
-  margin: 4px 0 0;
-}
-.cn-standing {
-  font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
-  font-style: italic;
-  font-size: 15px;
-  color: var(--ink-2);
-  margin: 4px 0 0;
-}
-.cn-eyebrow {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-4);
-}
+/* ── controls ─────────────────────────────────────────────────────────────── */
 
 .cn-btn {
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 6px 12px;
+  padding: 4px 12px;
   border-radius: 8px;
   border: 1px solid var(--paper-2);
   background: transparent;
@@ -99,8 +76,9 @@
 
 .cn-input {
   font: inherit;
-  font-size: 12.5px;
-  padding: 6px 10px;
+  font-size: 14px;
+  min-height: 36px;
+  padding: 4px 12px;
   border-radius: 8px;
   border: 1px solid var(--paper-2);
   background: var(--paper-0);
@@ -118,18 +96,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
-  padding: 10px 14px;
-  border-radius: 10px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 8px;
   border: 1px solid var(--paper-2);
   background: var(--paper-1);
-  font-size: 12.5px;
-  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-1);
 }
 .cn-quiet {
-  font-size: 11.5px;
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--ink-4);
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 
 /* ── the month ledger ───────────────────────────────────────────────────── */
@@ -139,24 +119,23 @@
   gap: 4px;
 }
 .cn-weekday {
-  padding-bottom: 4px;
+  margin: 0;
+  padding-bottom: 8px;
   text-align: center;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--ink-4);
 }
 .cn-cell {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-height: 104px;
-  padding: 5px 6px 6px;
+  padding: 8px;
   text-align: left;
   border: 1px solid var(--paper-2);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--paper-1);
   cursor: pointer;
 }
@@ -167,7 +146,7 @@
   background: transparent;
 }
 .cn-cell[data-outside='true'] .cn-daynum {
-  opacity: 0.5;
+  opacity: 0.7;
 }
 .cn-cell[data-selected='true'] {
   border-color: var(--seal);
@@ -178,9 +157,9 @@
   background: var(--seal-tint);
 }
 .cn-daynum {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1;
+  font-weight: 600;
   color: var(--ink-4);
   font-variant-numeric: tabular-nums;
 }
@@ -194,18 +173,19 @@
   display: block;
   width: 100%;
   text-align: left;
-  padding: 2px 5px 3px;
+  padding: 4px 8px;
   border: 0;
   border-left: 2px solid var(--ink-3);
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 4px 4px 0;
   background: var(--paper-2);
   color: var(--ink-1);
-  font-size: 11px;
-  line-height: 1.25;
+  font-size: 12px;
+  line-height: 1.3;
   cursor: grab;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+}
+.cn-ribbon-text {
+  display: block;
+  overflow-wrap: break-word;
 }
 .cn-ribbon:hover {
   background: var(--paper-0);
@@ -225,53 +205,35 @@
   margin-bottom: 2px;
 }
 .cn-ribbon-time {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
-  font-size: 9.5px;
   color: var(--ink-4);
-  margin-right: 4px;
 }
 
 /* The house double rule, at full width — an account ruled off. */
 .cn-rule2 {
   border-top: 1px solid var(--ink-3);
   box-shadow: 0 3px 0 -2px var(--ink-3);
-  margin: 10px 0 8px;
+  margin: 12px 0 8px;
 }
 
-/* ── the settle expansion (0fr → 1fr), the founder's named favourite ────── */
-.cn-expand {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 320ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.cn-expand[data-open='true'] {
-  grid-template-rows: 1fr;
-}
-.cn-expand > * {
-  min-height: 0;
-  overflow: hidden;
-}
 
 /* ── the day ledger ─────────────────────────────────────────────────────── */
 .cn-ledger {
-  margin-top: 12px;
-  padding: 14px 16px 16px;
-  border: 1px solid var(--paper-2);
-  border-radius: 8px;
   background: var(--paper-1);
 }
 .cn-line {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 7px 8px;
+  min-height: 44px;
+  padding: 8px;
   border: 0;
   border-left: 2px solid var(--ink-3);
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 8px 8px 0;
   background: transparent;
   color: var(--ink-1);
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -285,18 +247,21 @@
   color: var(--ink-4);
 }
 .cn-when {
-  /* wide enough for the longest honest string this column carries:
-     "All day · 18:00 recorded" (an all-day row that still has a time). */
-  flex: 0 0 124px;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  flex: 0 0 72px;
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.35;
   color: var(--ink-4);
-  padding-top: 1px;
+}
+.cn-line + .cn-quiet {
+  margin-top: 8px;
+}
+.cn-entry .cn-meta {
+  display: block;
 }
 .cn-meta {
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 1.4;
   color: var(--ink-4);
 }
 
@@ -314,8 +279,8 @@
   border-bottom: 1px solid var(--paper-2);
 }
 .cn-time-head > * {
-  padding: 6px 8px;
-  font-size: 11px;
+  padding: 8px;
+  font-size: 13px;
   color: var(--ink-4);
   border-left: 1px solid var(--paper-2);
 }
@@ -337,11 +302,10 @@
 }
 .cn-hour {
   height: 44px;
-  padding-right: 6px;
+  padding: 4px 8px 0 0;
   text-align: right;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink-4);
   border-top: 1px solid var(--paper-2);
 }
@@ -361,13 +325,14 @@
   position: absolute;
   left: 2px;
   right: 4px;
-  padding: 3px 6px 8px;
-  border-radius: 5px;
+  padding: 4px 4px 8px 8px;
+  border-radius: 4px;
   border: 1px solid var(--paper-2);
   border-left: 2px solid var(--ink-3);
   background: var(--paper-0);
   color: var(--ink-1);
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.3;
   text-align: left;
   cursor: grab;
   overflow: hidden;
@@ -424,8 +389,8 @@
   background: var(--paper-0);
 }
 .cn-allday > * {
-  min-height: 26px;
-  padding: 3px;
+  min-height: 32px;
+  padding: 4px;
   border-left: 1px solid var(--paper-2);
 }
 .cn-allday > *:first-child {
@@ -435,25 +400,18 @@
 /* ── agenda roll ────────────────────────────────────────────────────────── */
 .cn-agenda-day {
   display: grid;
-  grid-template-columns: 156px minmax(0, 1fr);
-  gap: 12px;
-  padding: 10px 0;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px 0;
   border-top: 1px solid var(--paper-2);
 }
 .cn-agenda-key {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-4);
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-1);
   padding-top: 8px;
-}
-.cn-agenda-key small {
-  display: block;
-  font-size: 10px;
-  letter-spacing: 0;
-  text-transform: none;
-  opacity: 0.75;
 }
 
 /* ── the event sheet ──────────────────────────────────────────────────────
@@ -465,30 +423,28 @@
    .cn-field, .cn-input, .cn-chip …) are unchanged and still this page's. */
 .cn-field {
   display: block;
-  margin-bottom: 10px;
+  margin-bottom: 16px;
 }
 .cn-label {
   display: block;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 9.5px;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-4);
-  margin-bottom: 3px;
+  color: var(--ink-2);
+  margin-bottom: 4px;
 }
 .cn-chiprow {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 8px;
 }
 .cn-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 4px 9px;
+  padding: 4px 12px;
   border-radius: 999px;
   border: 1px solid var(--paper-2);
   background: var(--paper-1);
@@ -506,15 +462,14 @@
   cursor: not-allowed;
 }
 .cn-swatch {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 2px;
   flex: none;
 }
 
 /* ── reduced motion: the change still happens, it just does not travel ──── */
 @media (prefers-reduced-motion: reduce) {
-  .cn-expand,
   .cn-ink,
   .cn-cell,
   .cn-block {
@@ -535,50 +490,42 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .cn-actions {
   display: flex;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .cn-check {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  min-height: 36px;
+  font-size: 14px;
 }
 .cn-form {
-  padding: 18px 20px 28px;
+  padding: 16px 24px 32px;
 }
 .cn-h2 {
   font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 600;
-  margin: 2px 0 0;
-}
-.cn-h3 {
-  font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
-  font-size: 20px;
-  font-weight: 600;
-  margin: 2px 0 0;
+  line-height: 1.3;
+  margin: 0;
 }
 .cn-entry {
   min-width: 0;
 }
 .cn-entry b {
   display: block;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .cn-tight {
   margin-top: 4px;
-}
-.cn-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
 }
 
 /* ── a note line that carries a mark ─────────────────────────────────────────
@@ -619,11 +566,11 @@
 
 .cn-sky {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 10.5px;
-  line-height: 1.2;
+  font-size: 12px;
+  line-height: 1.3;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
@@ -672,24 +619,18 @@
   line-height: 1.25;
 }
 .cn-record-figure {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--ink-1);
   font-variant-numeric: tabular-nums;
 }
 .cn-record-tag {
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-weight: 600;
+  font-size: 12px;
   color: var(--ink-4);
 }
 .cn-record-said {
   flex-basis: 100%;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 9.5px;
+  font-size: 12px;
   color: var(--ink-4);
 }
 
@@ -706,27 +647,16 @@
 }
 
 /* The axis between what is recorded and what is forecast. */
-.cn-axis {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 14px 0 8px;
-}
-.cn-axis .cn-axis-line {
-  flex: 1;
-  border-top: 1px solid var(--paper-2);
-}
 
 /* ── connect my calendar (CalendarLinkSheet, ADR 0111 2026-09-21) ────────── */
 .cn-address {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 13px;
   word-break: break-all;
   color: var(--ink-2);
   background: var(--paper-1);
   border: 1px solid var(--paper-2);
   border-radius: 8px;
-  padding: 7px 9px;
+  padding: 8px 12px;
   margin: 0;
 }
 .cn-people {
@@ -742,5 +672,280 @@
   gap: 8px;
   padding: 8px 0;
   border-bottom: 1px solid var(--paper-2);
-  font-size: 12.5px;
+  font-size: 14px;
+}
+
+/* ── the page's own frame: tools, then the grid with its panel beside it ── */
+.cn-page .mdv-pill__opt {
+  font-size: 13px;
+}
+.cn-page .cn-notice + .cn-notice {
+  margin-top: -12px;
+}
+.cn-btn:active:not(:disabled),
+.cn-more:active {
+  transform: scale(0.98);
+}
+.cn-line:active,
+.cn-cell:active {
+  background: var(--paper-2);
+}
+.cn-icon {
+  min-width: 36px;
+  padding: 0;
+}
+.cn-find[data-on='true'] {
+  border-color: var(--seal);
+  color: var(--seal-deep);
+  background: var(--seal-tint);
+}
+.cn-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.cn-nav,
+.cn-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cn-tools > .cn-filter {
+  margin-left: auto;
+}
+.cn-search {
+  width: 200px;
+}
+.cn-type {
+  width: 144px;
+}
+.cn-stage {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+.cn-stage > *,
+.cn-main {
+  min-width: 0;
+}
+.cn-stage[data-side='true'] {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.cn-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--paper-2);
+  border-radius: 12px;
+  background: var(--paper-1);
+}
+.cn-panel > .cn-quiet,
+.cn-foot > .cn-quiet {
+  margin: 0;
+}
+.cn-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cn-group {
+  margin: 0;
+  padding: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.cn-panel > div > :first-child > .cn-group:first-child {
+  padding-top: 0;
+}
+.cn-group[data-late='true'] {
+  color: var(--warn);
+}
+.cn-meta[data-act='true'] {
+  color: var(--warn);
+  font-weight: 600;
+}
+.cn-more {
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--seal-deep);
+  cursor: pointer;
+}
+.cn-more:hover {
+  background: var(--seal-tint);
+}
+.cn-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.cn-ledger .cn-record {
+  gap: 4px 8px;
+}
+.cn-moved {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.cn-moved[data-bad='true'] {
+  color: var(--loss);
+}
+.cn-foot,
+.cn-notes {
+  display: grid;
+  gap: 8px;
+  max-width: 720px;
+}
+.cn-noterow > button {
+  flex: none;
+}
+.cn-panel .mdv-empty {
+  padding: 8px 0;
+  background: transparent;
+}
+.cn-cell .cn-record {
+  align-items: center;
+}
+.cn-cell .cn-record svg {
+  color: var(--ink-4);
+}
+.cn-noterow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* ── marks: what a day holds when there is no room for its words ────────── */
+.cn-marks {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 8px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--ink-4);
+}
+.cn-marks i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-4);
+}
+.cn-marks i[data-spine='true'] {
+  background: var(--seal);
+}
+.cn-marks i[data-ruled='true'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--seal);
+}
+.cn-month[data-compact='true'] .cn-cell {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 4px;
+}
+.cn-month[data-compact='true'] .cn-daynum {
+  font-size: 14px;
+  color: var(--ink-1);
+}
+.cn-month[data-compact='true'] .cn-marks {
+  gap: 2px;
+}
+.cn-month[data-compact='true'] .cn-marks i {
+  width: 6px;
+  height: 6px;
+}
+.cn-month .cn-cell[data-today='true'] {
+  background: var(--seal-tint);
+}
+.cn-month .cn-cell[data-today='true'] .cn-daynum {
+  color: var(--seal-deep);
+}
+
+/* ── a read on its way: the panel keeps its height ──────────────────────── */
+.cn-wait {
+  display: grid;
+  gap: 12px;
+}
+.cn-wait i {
+  height: 32px;
+  border-radius: 8px;
+  background: var(--paper-2);
+  opacity: 0.6;
+}
+
+@media (max-width: 1023px) {
+  .cn-stage[data-side='true'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .cn-shell {
+    padding: 16px 16px 48px;
+    gap: 16px;
+  }
+  .cn-stage {
+    gap: 16px;
+  }
+  .cn-stage[data-view='day'] > .cn-panel {
+    order: -1;
+  }
+  .cn-views {
+    width: 100%;
+  }
+  .cn-views .mdv-pill__opt {
+    flex: 1;
+  }
+  .cn-page .mdv-pill__opt,
+  .cn-btn,
+  .cn-input,
+  .cn-chip,
+  .cn-more {
+    min-height: 44px;
+  }
+  .cn-icon,
+  .cn-chip[aria-label] {
+    min-width: 44px;
+  }
+  .cn-tools {
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .cn-page .mdv-btn {
+    min-height: 44px;
+  }
+  .cn-filter {
+    flex-wrap: wrap;
+    padding-bottom: 8px;
+  }
+  .cn-filter .cn-search,
+  .cn-filter .cn-type {
+    width: 100%;
+  }
+  .cn-panel {
+    padding: 16px;
+  }
+  .cn-agenda-day {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .cn-agenda-key {
+    padding-top: 0;
+  }
 }

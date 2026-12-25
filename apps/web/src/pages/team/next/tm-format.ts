@@ -178,13 +178,9 @@ export function fmtWeekRange(weekStart: string): string {
   return `${fmtDayShort(weekStart)} ${EM} ${fmtDayShort(addDays(weekStart, 6))}`;
 }
 
-/** "17:00" → "5p", "17:30" → "5:30p". The legacy desk's clock, unchanged. */
+/** "17:00:00" → "17:00": the clock the house's own schedule is written in. */
 export function fmtTime(t: string): string {
-  const [h, m] = t.split(':').map((n) => parseInt(n, 10));
-  if (!Number.isFinite(h)) return t;
-  const suffix = h >= 12 ? 'p' : 'a';
-  const hh = h % 12 === 0 ? 12 : h % 12;
-  return m ? `${hh}:${String(m).padStart(2, '0')}${suffix}` : `${hh}${suffix}`;
+  return /^\d{1,2}:\d{2}/.test(t) ? t.slice(0, t.indexOf(':') + 3) : t;
 }
 
 /** Hours a shift spans; an end before its start is an overnight, not a negative. */

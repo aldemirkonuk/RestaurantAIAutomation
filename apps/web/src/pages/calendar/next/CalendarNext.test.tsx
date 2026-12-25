@@ -14,7 +14,7 @@
 
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 
 const state = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 
@@ -294,6 +294,9 @@ function draw(path = '/calendar') {
   );
 }
 
+/** The entry's own line in the month: this week's panel may name it as well. */
+const onGrid = (title: string) => within(screen.getByRole('grid')).getByText(title);
+
 beforeEach(() => {
   // A fixed clock so the month grid is the same page of the book every run.
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -315,9 +318,9 @@ describe('CalendarNext — the KEEP', () => {
     });
     draw();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('September 2026');
-    expect(screen.getByText('Vega Sicilia crate')).toBeInTheDocument();
+    expect(onGrid('Vega Sicilia crate')).toBeInTheDocument();
     // deliveries are the spine — the ribbon carries the seal rule
-    expect(screen.getByText('Vega Sicilia crate')).toHaveAttribute('data-spine', 'true');
+    expect(onGrid('Vega Sicilia crate').closest('button')).toHaveAttribute('data-spine', 'true');
     expect(screen.getByText(/1 delivery/)).toBeInTheDocument();
     // and every day of the grid is drawn, present or absent
     expect(screen.getByLabelText(/Thursday, September 17/)).toBeInTheDocument();
@@ -353,7 +356,7 @@ describe('CalendarNext — the KEEP', () => {
     });
     state.current = data;
     draw();
-    fireEvent.dragStart(screen.getByText('Vega Sicilia crate'));
+    fireEvent.dragStart(onGrid('Vega Sicilia crate'));
     const target = screen.getByLabelText(/Friday, September 18/);
     fireEvent.dragOver(target);
     fireEvent.drop(target);
@@ -391,7 +394,7 @@ describe('CalendarNext — the KEEP', () => {
   it('an entry being edited keeps its own all-day choice', () => {
     state.current = mkData({ events: [event({ id: 'e1', title: 'Vega Sicilia crate', date: '2026-09-17', allDay: false })] });
     draw();
-    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    fireEvent.click(onGrid('Vega Sicilia crate'));
     expect(within(screen.getByRole('dialog')).getByLabelText('All day')).not.toBeChecked();
   });
 
@@ -426,7 +429,7 @@ describe('CalendarNext — the KEEP', () => {
     });
     state.current = data;
     draw();
-    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    fireEvent.click(onGrid('Vega Sicilia crate'));
     const sheet = screen.getByRole('dialog');
     expect(within(sheet).getByLabelText('Title')).toHaveValue('Vega Sicilia crate');
     // the server-backed custom type is offered, and can be added to
@@ -586,7 +589,7 @@ describe('CalendarNext — honesty', () => {
       ],
     });
     draw();
-    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    fireEvent.click(onGrid('Vega Sicilia crate'));
     const sheet = screen.getByRole('dialog');
     expect(within(sheet).getByText(/the update route accepts no vendor field/)).toBeInTheDocument();
     expect(within(sheet).getByText(/no recurrence field/)).toBeInTheDocument();
@@ -597,7 +600,7 @@ describe('CalendarNext — honesty', () => {
       events: [event({ id: 'e1', title: 'Tasting with Álvaro', date: '2026-09-17', type: 'meeting' })],
     });
     draw();
-    fireEvent.click(screen.getByText('Tasting with Álvaro'));
+    fireEvent.click(onGrid('Tasting with Álvaro'));
     expect(screen.queryByText(/memo/i)).not.toBeInTheDocument();
   });
 
@@ -631,7 +634,7 @@ describe('CalendarNext — honesty', () => {
     });
     state.current = data;
     draw();
-    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    fireEvent.click(onGrid('Vega Sicilia crate'));
     const sheet = screen.getByRole('dialog');
     expect(within(sheet).getByText(`${message}. Nothing was saved.`)).toBeInTheDocument();
   });
@@ -708,7 +711,7 @@ describe('CalendarNext — an entry over several days (QA round 4 B5)', () => {
       update: { mutate: vi.fn(), isPending: false, error: refusal },
     });
     draw();
-    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    fireEvent.click(onGrid('Vega Sicilia crate'));
     const sheet = screen.getByRole('dialog');
     expect(
       within(sheet).getByText('An entry cannot end before the day it starts. Nothing was saved.'),
@@ -726,7 +729,7 @@ describe('CalendarNext — an entry over several days (QA round 4 B5)', () => {
       update: { mutate: vi.fn(), isPending: false, error: failure },
     });
     draw();
-    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    fireEvent.click(onGrid('Vega Sicilia crate'));
     const sheet = screen.getByRole('dialog');
     expect(within(sheet).getByText(/It may have been saved/)).toBeInTheDocument();
     expect(within(sheet).queryByText(/Nothing was saved/)).toBeNull();
@@ -742,7 +745,7 @@ describe('CalendarNext — the note question reads the notes table (2026-09-21)'
   it('asks about an ended meeting that carries no note', () => {
     state.current = mkData({ events: [ENDED] });
     draw();
-    expect(screen.getByTestId('cn-note-prompt')).toHaveTextContent('Tasting with Álvaro ended 2026-09-10');
+    expect(screen.getByTestId('cn-note-prompt')).toHaveTextContent('Tasting with Álvaro ended Thu, Sep 10');
   });
 
   it('does not list a meeting a kept note already answers — after a reload as much as before', () => {
@@ -818,7 +821,7 @@ describe('CalendarNext — reminders are kept by the house, not by this browser'
       update,
     });
     draw();
-    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    fireEvent.click(onGrid('Vega Sicilia crate'));
     const sheet = screen.getByRole('dialog');
     fireEvent.click(within(sheet).getByRole('button', { name: '2 days before' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save the entry' }));
@@ -976,7 +979,7 @@ describe('CalendarNext — reminders are kept by the house, not by this browser'
       ],
     });
     draw();
-    fireEvent.click(screen.getByText('Vega Sicilia crate'));
+    fireEvent.click(onGrid('Vega Sicilia crate'));
     expect(
       within(screen.getByRole('dialog')).getByText(/reminder has already been sent/),
     ).toBeInTheDocument();
@@ -1104,11 +1107,15 @@ describe('CalendarNext — the weather overlay', () => {
 });
 
 describe('CalendarNext — a passed day holds the record', () => {
-  it('shows what the ledger recorded beside what was forecast', () => {
+  it('shows the covers in the cell, and what was forecast in the opened day', () => {
     draw();
-    expect(screen.getByText('41')).toBeInTheDocument();
-    expect(screen.getByText('covers · recorded')).toBeInTheDocument();
-    expect(screen.getByText(/forecast said 75°F, 3d ahead/)).toBeInTheDocument();
+    const cell = screen.getByLabelText(/Tuesday, September 8/);
+    expect(within(cell).getByText('41')).toBeInTheDocument();
+    expect(cell.querySelector('.cn-record')).toHaveAttribute('title', expect.stringMatching(/^Covers, recorded\./));
+    fireEvent.click(cell);
+    const day = screen.getByRole('region', { name: 'The day' });
+    expect(within(day).getByText('covers · recorded')).toBeInTheDocument();
+    expect(within(day).getByText(/forecast said 75°F, 3d ahead/)).toBeInTheDocument();
   });
 
   it('never claims an accuracy it cannot compute', () => {
@@ -1140,8 +1147,11 @@ describe('CalendarNext — a passed day holds the record', () => {
       }),
     });
     draw();
+    const cell = screen.getByLabelText(/Tuesday, September 8/);
+    expect(within(cell).getByText('—')).toBeInTheDocument();
+    expect(cell.querySelector('.cn-record')).toHaveAttribute('title', expect.stringMatching(/^Covers not recorded\./));
+    fireEvent.click(cell);
     expect(screen.getByText('covers not recorded')).toBeInTheDocument();
-    expect(screen.getByText('—')).toBeInTheDocument();
   });
 
   it('hatches a day the house was shut instead of drawing it as a zero', () => {
@@ -1657,5 +1667,162 @@ describe('CalendarNext — saving a drawn occurrence never moves the series', ()
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save the entry' }));
     expect(update.mutate).not.toHaveBeenCalled();
     expect(within(sheet).getByText(/cannot move one date of a repeating entry/i)).toBeInTheDocument();
+  });
+});
+
+/* ── the answer first: this week, and what is still owed ──────────────────── */
+
+describe('CalendarNext — this week', () => {
+  const orders = (rows: Array<[string, string]>) =>
+    new Map(rows.map(([id, status]) => [id, { id, orderNumber: null, status }]));
+
+  it('answers in the status line and lists what is late, today and next', () => {
+    state.current = mkData({
+      events: [
+        event({ id: 'l1', title: 'Fish crate', date: '2026-09-14' }),
+        event({ id: 't1', title: 'Milk', date: '2026-09-15', status: 'completed' }),
+        event({ id: 't2', title: 'Urla wines', date: '2026-09-15', orderId: 'o-2' }),
+        event({ id: 'w1', title: 'Engagement party', date: '2026-09-16', type: 'custom-event' }),
+        event({ id: 'n1', title: 'Next month tasting', date: '2026-09-28', type: 'tasting' }),
+      ],
+      isRuledOff: (e: CalEvent) => e.status === 'completed',
+      ordersById: orders([['o-2', 'PENDING_APPROVAL']]),
+    });
+    draw();
+    expect(screen.getByText('1 delivery still due today, 1 from earlier not marked arrived')).toBeInTheDocument();
+    const week = screen.getByRole('region', { name: 'This week' });
+    expect(within(week).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'Not marked arrived',
+      'Today',
+      'Tomorrow',
+    ]);
+    expect(within(week).getByText('waiting for approval')).toHaveAttribute('data-act', 'true');
+    expect(within(week).queryByText('Milk')).not.toBeInTheDocument();
+    expect(within(week).getByText('1 arrived today')).toBeInTheDocument();
+    expect(within(week).queryByText('Next month tasting')).not.toBeInTheDocument();
+  });
+
+  it('folds the rest of a long week behind one button', () => {
+    state.current = mkData({
+      events: Array.from({ length: 9 }, (_, i) => event({ id: `e${i}`, title: `Line ${i}`, date: '2026-09-16' })),
+    });
+    draw();
+    const week = screen.getByRole('region', { name: 'This week' });
+    expect(within(week).queryByRole('button', { name: /Line 8/ })).not.toBeInTheDocument();
+    fireEvent.click(within(week).getByRole('button', { name: '4 more' }));
+    expect(within(week).getByRole('button', { name: /Line 8/ })).toBeInTheDocument();
+  });
+
+  it('tells a new house the one next thing, and that button starts a delivery', () => {
+    state.current = mkData({ events: [] });
+    draw();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a delivery' }));
+    expect(within(screen.getByRole('dialog')).getByLabelText('Date')).toHaveValue('2026-09-15');
+  });
+
+  it('claims nothing about the week while the book is unread', () => {
+    state.current = mkData({ hasEvents: false, isError: true, events: [] });
+    draw();
+    const week = screen.getByRole('region', { name: 'This week' });
+    expect(week).toHaveTextContent('Unknown until the calendar can be read.');
+    expect(screen.queryByRole('button', { name: 'Add a delivery' })).not.toBeInTheDocument();
+  });
+
+  it('says where a dragged entry went, or that it did not go', () => {
+    const drop = () => {
+      fireEvent.dragStart(onGrid('Vega Sicilia crate'));
+      const target = screen.getByLabelText(/Friday, September 18/);
+      fireEvent.dragOver(target);
+      fireEvent.drop(target);
+    };
+    const events = [event({ id: 'e1', title: 'Vega Sicilia crate', date: '2026-09-17' })];
+    state.current = mkData({ events });
+    const { unmount } = draw();
+    drop();
+    expect(screen.getByText('Vega Sicilia crate is now on Friday, September 18.')).toHaveAttribute('role', 'status');
+    unmount();
+
+    state.current = mkData({ events, update: { ...mutation(), isError: true, error: new Error('Network Error') } });
+    draw();
+    drop();
+    expect(screen.getByRole('alert')).toHaveTextContent('Vega Sicilia crate was not moved');
+  });
+});
+
+/* ── `?date=`: how the assistant opens a day ──────────────────────────────── */
+
+describe('CalendarNext — a link that names a day', () => {
+  function Nav() {
+    const navigate = useNavigate();
+    return (
+      <>
+        <output data-testid="search">{useLocation().search}</output>
+        {['?date=2026-11-03', '?date=2026-02-31', '?date=2026-09-17&openModal=true', '?event=e1', '?event=gone'].map((to) => (
+          <button key={to} type="button" onClick={() => navigate(`/calendar${to}`)}>
+            {`go ${to}`}
+          </button>
+        ))}
+      </>
+    );
+  }
+  const drawAt = (path: string) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <CalendarNext />
+        <Nav />
+      </MemoryRouter>,
+    );
+  const go = (to: string) => fireEvent.click(screen.getByRole('button', { name: `go ${to}` }));
+
+  it('moves to and selects the day on arrival, with no sheet, and strips the param', () => {
+    drawAt('/calendar?date=2026-12-26');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('December 2026');
+    expect(screen.getByRole('gridcell', { name: /Saturday, December 26/ })).toHaveAttribute('data-selected', 'true');
+    expect(within(screen.getByRole('region', { name: 'The day' })).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'Saturday, December 26',
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('search')).toBeEmptyDOMElement();
+  });
+
+  it('does the same when the param changes while the page is up, and again for the same day', () => {
+    drawAt('/calendar');
+    fireEvent.click(screen.getByRole('button', { name: 'Agenda' }));
+    for (let i = 0; i < 2; i += 1) {
+      go('?date=2026-11-03');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('November 2026');
+      expect(screen.getByRole('gridcell', { name: /Tuesday, November 3/ })).toHaveAttribute('data-selected', 'true');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Next period' }));
+    }
+  });
+
+  it('stays on the day view, moved to that day', () => {
+    drawAt('/calendar');
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+    go('?date=2026-11-03');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tuesday, November 3');
+  });
+
+  it('ignores a day that does not exist rather than landing on another one', () => {
+    drawAt('/calendar');
+    go('?date=2026-02-31');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('September 2026');
+  });
+
+  it('still opens the sheet when the link asks for one', () => {
+    drawAt('/calendar');
+    go('?date=2026-09-17&openModal=true');
+    expect(within(screen.getByRole('dialog')).getByLabelText('Date')).toHaveValue('2026-09-17');
+  });
+
+  it('opens the entry a link names, and says so when it is not in the period on screen', () => {
+    state.current = mkData({ events: [event({ id: 'e1', title: 'Vega Sicilia crate', date: '2026-09-17' })] });
+    drawAt('/calendar');
+    go('?event=gone');
+    expect(screen.getByText(/The entry you opened is not in September 2026/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    go('?event=e1');
+    expect(within(screen.getByRole('dialog')).getByLabelText('Title')).toHaveValue('Vega Sicilia crate');
   });
 });

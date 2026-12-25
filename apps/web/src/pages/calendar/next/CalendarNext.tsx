@@ -35,24 +35,32 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Wordmark } from '@/components/mudavym';
-import { animate, settle, turn } from '@/lib/mudavym';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { Why } from '@/components/mudavym/Why';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { useIsPhone } from '@/hooks/useIsPhone';
+import { animate, turn } from '@/lib/mudavym';
 import {
   EM,
   addDays,
   addMonths,
   countPhrase,
   dayKey,
+  longDay,
   parseDayKey,
   periodLabel,
+  relDay,
   sinceOrUntil,
   startOfWeek,
   type CalView,
 } from './cal-format';
 import { isDelivery, useCalendarNextData, type CalEvent } from './useCalendarNextData';
-import MonthLedger, { DayLedger } from './MonthLedger';
+import MonthLedger, { DayLedger, type MovePatch } from './MonthLedger';
 import TimeGrid from './TimeGrid';
 import AgendaRoll from './AgendaRoll';
+import ThisWeek from './ThisWeek';
+import { weekAhead } from './week-ahead';
 import EventSheet, { type SheetTarget } from './EventSheet';
 import MeetingNotePanel, { meetingsAwaitingNote, withoutNotedMeetings } from './MeetingNotePanel';
 import { useDayNotesInRange } from '@/hooks/queries';
@@ -111,6 +119,14 @@ function readNewParam(
   };
 }
 
+/** A day named in a link: a real `YYYY-MM-DD`, or `today`; anything else is null. */
+function readDay(raw: string | null): string | null {
+  if (raw === 'today') return dayKey(new Date());
+  if (!raw || !/^\d{4}-\d{2}-\d{2}/.test(raw)) return null;
+  const day = raw.slice(0, 10);
+  return dayKey(parseDayKey(day)) === day ? day : null;
+}
+
 export interface CalendarNextProps {
   /** Force the Warm Charcoal ground regardless of app theme (ADR 0042). */
   ground?: 'charcoal';
@@ -139,7 +155,14 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [q, setQ] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
-  const headRef = useRef<HTMLElement | null>(null);
+  const isPhone = useIsPhone();
+  const [finding, setFinding] = useState(false);
+  const [whole, setWhole] = useState(false);
+  /** The last entry moved by hand, so the page can say where it went. */
+  const [moved, setMoved] = useState<{ title: string; said: string } | null>(null);
+  /** `?event=<id>`: held until the period it may be in has been read. */
+  const [wanted, setWanted] = useState<string | null>(null);
+  const [notHere, setNotHere] = useState(false);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   const data = useCalendarNextData(view, cursor, { q, type: typeFilter });
@@ -165,6 +188,14 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
     if (!job.status.lastRun) return 'Reminders are sent by the server; it has not run here yet.';
     return `Reminders are sent by the server — last run ${sinceOrUntil(job.status.lastRun.startedAt)}.`;
   })();
+
+  /** Sending here and proven so; anything less is said on the page, not folded. */
+  const reminderIsWell =
+    data.reminderJob.isLoading ||
+    (!data.reminderJob.isError &&
+      data.reminderJob.status?.armed === true &&
+      data.reminderJob.status.served === true &&
+      data.reminderJob.status.ledgerReadable);
 
   /**
    * What the page may say about the sky, in one line.
@@ -218,20 +249,6 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
     return null;
   })();
 
-  /* One quiet entrance for the opening line — settle, 6px, once. */
-  useEffect(() => {
-    if (headRef.current) {
-      animate(
-        headRef.current,
-        [
-          { opacity: 0, transform: 'translateY(6px)' },
-          { opacity: 1, transform: 'none' },
-        ],
-        { easing: settle.easing, ms: 420 },
-      );
-    }
-  }, []);
-
   /* "Show the working" — the page turns when the magnification changes. */
   useEffect(() => {
     if (stageRef.current) {
@@ -262,47 +279,67 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
     );
   }, [params, setParams]);
   useEffect(() => {
+    const take = (...keys: string[]) =>
+      setParams(
+        (prev) => {
+          keys.forEach((k) => prev.delete(k));
+          return prev;
+        },
+        { replace: true },
+      );
+    const goTo = (day: string) => {
+      setCursor(parseDayKey(day));
+      setSelected(day);
+    };
     // `?new=` first: a link carrying both is the richer one, and the drafted
     // entry is what the person clicked.
     const drafted = readNewParam(params.get('new'));
     if (drafted) {
       const day = drafted.date ?? dayKey(new Date());
-      setCursor(parseDayKey(day));
-      setSelected(day);
+      goTo(day);
       setSheet({ mode: 'create', date: day, startTime: null, prefill: drafted.prefill });
-      setParams(
-        (prev) => {
-          prev.delete('new');
-          return prev;
-        },
-        { replace: true },
-      );
+      take('new');
       return;
     }
-    if (params.get('openModal') !== 'true') return;
-    const raw = params.get('date');
-    // `date=today` is what quickActions.ts:81 and Dashboard.tsx:778 actually
-    // send; the legacy page feeds it to `new Date()` and gets Invalid Date.
-    const day =
-      !raw || raw === 'today'
-        ? dayKey(new Date())
-        : /^\d{4}-\d{2}-\d{2}/.test(raw)
-          ? raw.slice(0, 10)
-          : dayKey(new Date());
-    setCursor(parseDayKey(day));
-    setSelected(day);
-    setSheet({ mode: 'create', date: day, startTime: null });
-    setParams(
-      (prev) => {
-        prev.delete('openModal');
-        prev.delete('date');
-        return prev;
-      },
-      { replace: true },
-    );
-    // once, on arrival — a later param change is the user's own navigation
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (params.get('openModal') === 'true') {
+      // A day it cannot read opens the sheet on today: the entry is what was asked for.
+      const day = readDay(params.get('date')) ?? dayKey(new Date());
+      goTo(day);
+      setSheet({ mode: 'create', date: day, startTime: null });
+      take('openModal', 'date');
+      return;
+    }
+    // A plain `?date=` is "show me that day": the assistant opens the calendar
+    // this way, often while the page is already up. No sheet, nothing to write.
+    if (params.get('date') !== null) {
+      const day = readDay(params.get('date'));
+      if (day) {
+        setView((v) => (v === 'day' ? v : 'month'));
+        goTo(day);
+      }
+      take('date');
+      return;
+    }
+    const id = params.get('event');
+    if (id) {
+      setWanted(id);
+      setNotHere(false);
+      take('event');
+    }
+  }, [params, setParams]);
+
+  useEffect(() => {
+    if (!wanted || !data.hasEvents) return;
+    const event = data.events.find((e) => e.id === wanted || e.seriesId === wanted);
+    setWanted(null);
+    if (!event) {
+      setNotHere(true);
+      return;
+    }
+    setCursor(parseDayKey(event.date));
+    setSelected(event.date);
+    setSheet({ mode: 'edit', event });
+  }, [wanted, data.hasEvents, data.events]);
 
   /* ── keyboard: parity with the shipping page (NEW-399) ────────────────── */
   useEffect(() => {
@@ -314,7 +351,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       switch (e.key) {
         case 't':
-          setCursor(new Date());
+          goToday();
           break;
         case 'm':
           setView('month');
@@ -345,11 +382,22 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet, view, cursor, selected]);
+  }, [sheet, view, cursor, selected, isPhone, whole]);
+
+  const strip = isPhone && view === 'month' && !whole;
+
+  function goToday() {
+    setSelected(null);
+    setMoved(null);
+    setCursor(new Date());
+  }
 
   function step(delta: number) {
     setSelected(null);
+    setNotHere(false);
+    setMoved(null);
     setCursor((c) => {
+      if (strip) return addDays(startOfWeek(c), delta * 7);
       if (view === 'month') return addMonths(c, delta);
       if (view === 'week') return addDays(startOfWeek(c), delta * 7);
       return addDays(c, delta);
@@ -357,6 +405,17 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
   }
 
   const openEvent = (event: CalEvent) => setSheet({ mode: 'edit', event });
+  const createOn = (day: string) => setSheet({ mode: 'create', date: day, startTime: null });
+
+  const move = (event: CalEvent, patch: MovePatch) => {
+    setMoved({
+      title: event.title,
+      said: patch.eventDate
+        ? `is now on ${longDay(patch.eventDate)}${patch.eventTime ? `, ${patch.eventTime}` : ''}`
+        : `now ends at ${patch.eventTimeEnd}`,
+    });
+    data.update.mutate({ id: event.seriesId, patch });
+  };
 
   /* Meetings that have ended and carry no note yet, minus the ones answered in
      this session. Since 2026-09-21 a note lives in its own table
@@ -392,7 +451,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
     }
     const deliveries = data.shown.filter(isDelivery);
     const ruled = deliveries.filter(data.isRuledOff).length;
-    if (data.shown.length === 0) return 'Nothing is written against this period.';
+    if (data.shown.length === 0) return 'Nothing planned in this period yet.';
     const parts = [
       countPhrase(deliveries.length, 'delivery', 'deliveries'),
       countPhrase(data.shown.length - deliveries.length, 'other entry', 'other entries'),
@@ -406,91 +465,170 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
     [data.events],
   );
 
+  const now = new Date();
+  const ahead = data.hasEvents ? weekAhead(data, now) : null;
+  const todayInView = dayKey(now) >= data.start && dayKey(now) <= data.end;
+
+  /* The answer in one line, and only where today is on the page and unfiltered. */
+  const status = (() => {
+    if (!ahead || data.hiddenByFilter > 0 || data.shown.length === 0) return standing;
+    const due =
+      ahead.dueToday > 0
+        ? `${countPhrase(ahead.dueToday, 'delivery', 'deliveries')} still due today`
+        : ahead.arrivedToday > 0
+          ? 'Everything due today has arrived'
+          : 'No deliveries due today';
+    return ahead.notArrived.length > 0 ? `${due}, ${ahead.notArrived.length} from earlier not marked arrived` : due;
+  })();
+
+  /** Nothing in the book: the panel's own button is the one next thing to do. */
+  const starting =
+    view === 'month' && !selected && todayInView && data.hasEvents && data.events.length === 0 && !data.noRestaurant && !data.forbidden;
+
+  const newEvent = () => createOn(selected ?? dayKey(strip || view !== 'month' ? cursor : todayInView ? now : cursor));
+
+  const search = (
+    <>
+      <input
+        className="cn-input cn-search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Search this period"
+        aria-label="Search the entries in this period"
+      />
+      {typesPresent.length > 0 && (
+        <select
+          className="cn-input cn-type"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+          aria-label="Filter by type"
+        >
+          <option value="">Every type</option>
+          {typesPresent.map((t) => (
+            <option key={t} value={t}>
+              {t.replace(/_/g, ' ')}
+            </option>
+          ))}
+        </select>
+      )}
+    </>
+  );
+  const connect = (
+    <button
+      type="button"
+      className="cn-btn cn-ink"
+      data-tour="calendar-connect"
+      onClick={() => setLinkOpen(true)}
+    >
+      {calLink.link?.connected ? 'My calendar link' : 'Connect my calendar'}
+    </button>
+  );
+
+  const side =
+    view === 'day' ? (
+      <DayLedger
+        key={dayKey(cursor)}
+        day={dayKey(cursor)}
+        data={data}
+        onOpenEvent={openEvent}
+        onCreateAt={createOn}
+      />
+    ) : view !== 'month' ? null : selected ? (
+      <DayLedger
+        key={selected}
+        day={selected}
+        data={data}
+        onOpenEvent={openEvent}
+        onCreateAt={createOn}
+        onClose={() => setSelected(null)}
+      />
+    ) : todayInView ? (
+      <ThisWeek
+        data={data}
+        ahead={ahead ?? { notArrived: [], days: [], dueToday: 0, arrivedToday: 0 }}
+        now={now}
+        most={isPhone ? 4 : 5}
+        onOpenEvent={openEvent}
+        onCreate={() => createOn(dayKey(now))}
+      />
+    ) : (
+      <section className="cn-panel" aria-label="The day">
+        <h2 className="cn-h2">No day picked</h2>
+        <p className="cn-quiet">Pick a day to see what is on it.</p>
+      </section>
+    );
+
   return (
     <div className="mudavym cn-page" data-ground={ground}>
       <div className="cn-shell">
-        <header ref={headRef} className="cn-head">
-          <div>
-            <Wordmark size={13} />
-            <p className="cn-eyebrow" style={{ marginTop: 6 }}>
-              The book · {data.start} → {data.end}
-            </p>
-            <h1 className="cn-period">{periodLabel(view, cursor)}</h1>
-            <p className="cn-standing">{standing}</p>
+        <PageHead
+          title={periodLabel(view, cursor)}
+          status={status}
+          more={isPhone ? undefined : connect}
+          action={
+            <button type="button" className={starting ? 'cn-btn cn-ink' : 'mdv-btn mdv-btn--seal'} onClick={newEvent}>
+              New event
+            </button>
+          }
+        />
+
+        <div className="cn-tools">
+          <SlidingPill<CalView>
+            className="cn-views"
+            ariaLabel="Magnification"
+            value={view}
+            onChange={(key) => {
+              // A day picked on the month is the day you meant; carry it
+              // into the finer magnifications rather than dropping the
+              // operator back on the first of the month.
+              if (selected && (key === 'day' || key === 'week')) {
+                setCursor(parseDayKey(selected));
+              }
+              if (key !== 'month') setSelected(null);
+              setView(key);
+            }}
+            options={VIEWS.map((v) => ({ value: v.key, label: v.label, title: `${v.label} (${v.hint})` }))}
+          />
+          <div className="cn-nav">
+            <button type="button" className="cn-btn cn-icon cn-ink" onClick={() => step(-1)} aria-label="Previous period">
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
+            <button type="button" className="cn-btn cn-ink" onClick={goToday}>
+              Today
+            </button>
+            <button type="button" className="cn-btn cn-icon cn-ink" onClick={() => step(1)} aria-label="Next period">
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
           </div>
-          <div className="cn-stack">
-            <SlidingPill<CalView>
-              ariaLabel="Magnification"
-              value={view}
-              onChange={(key) => {
-                // A day picked on the month is the day you meant; carry it
-                // into the finer magnifications rather than dropping the
-                // operator back on the first of the month.
-                if (selected && (key === 'day' || key === 'week')) {
-                  setCursor(parseDayKey(selected));
-                }
-                if (key !== 'month') setSelected(null);
-                setView(key);
-              }}
-              options={VIEWS.map((v) => ({ value: v.key, label: v.label, title: `${v.label} (${v.hint})` }))}
-            />
-            <div className="cn-row">
-              <button type="button" className="cn-btn cn-ink" onClick={() => step(-1)} aria-label="Previous period">
-                ‹
-              </button>
-              <button type="button" className="cn-btn cn-ink" onClick={() => setCursor(new Date())}>
-                Today
-              </button>
-              <button type="button" className="cn-btn cn-ink" onClick={() => step(1)} aria-label="Next period">
-                ›
-              </button>
+          {isPhone && (
+            <div className="cn-nav">
+              {view === 'month' && (
+                <button type="button" className="cn-btn cn-ink" aria-expanded={whole} onClick={() => setWhole((v) => !v)}>
+                  {whole ? 'One week' : 'Whole month'}
+                </button>
+              )}
               <button
                 type="button"
-                className="cn-btn cn-ink"
-                data-primary="true"
-                onClick={() =>
-                  setSheet({ mode: 'create', date: selected ?? dayKey(cursor), startTime: null })
-                }
+                className="cn-btn cn-icon cn-ink cn-find"
+                aria-label="Search, filter and calendar link"
+                aria-expanded={finding}
+                data-on={q !== '' || typeFilter !== '' || undefined}
+                onClick={() => setFinding((v) => !v)}
               >
-                New event
+                <Search size={18} aria-hidden="true" />
               </button>
             </div>
-          </div>
-        </header>
-
-        <div className="cn-row" style={{ marginBottom: 12 }}>
-          <input
-            className="cn-input"
-            style={{ maxWidth: 260 }}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search this period"
-            aria-label="Search the entries in this period"
-          />
-          <select
-            className="cn-input"
-            style={{ maxWidth: 200 }}
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            aria-label="Filter by type"
-          >
-            <option value="">Every type</option>
-            {typesPresent.map((t) => (
-              <option key={t} value={t}>
-                {t.replace(/_/g, ' ')}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="cn-btn cn-ink"
-            style={{ marginLeft: 'auto' }}
-            data-tour="calendar-connect"
-            onClick={() => setLinkOpen(true)}
-          >
-            {calLink.link?.connected ? 'My calendar link' : 'Connect my calendar'}
-          </button>
+          )}
+          {!isPhone && <div className="cn-filter">{search}</div>}
         </div>
+        {isPhone && (
+          <Collapse open={finding}>
+            <div className="cn-filter">
+              {search}
+              {connect}
+            </div>
+          </Collapse>
+        )}
 
         {calLink.link?.houseLinkRetired && !calLink.link.connected && (
           <p role="status" className="cn-notice">
@@ -537,10 +675,16 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           </p>
         )}
 
+        {notHere && (
+          <p role="status" className="cn-notice">
+            The entry you opened is not in {periodLabel(view, cursor)}. Move to its month to see it.
+          </p>
+        )}
+
         {data.hiddenByFilter > 0 && (
           <p className="cn-quiet">
             {data.hiddenByFilter} {data.hiddenByFilter === 1 ? 'entry is' : 'entries are'} held back
-            by the filter — they are in the book, just not on this screen.
+            by the filter.
           </p>
         )}
 
@@ -562,80 +706,53 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           </p>
         )}
 
-        {/* The sky, and what it is allowed to claim. Every branch is a
-            sentence: a silently blank weather column is indistinguishable from
-            a week of clear skies (ADR 0111 §2, DESIGN-FOUNDATION §6). */}
-        {skyLine && (
-          <p
-            // `role="status"` is announced, so it is reserved for the branches
-            // that report a FAILURE — a dark overlay or a stale reading. The
-            // healthy line ("Sky by NOAA/NWS, 7 days ahead") is standing
-            // context, not an event, and announcing it on every render would
-            // bury the errors that matter.
-            role={skyIsDark ? 'status' : undefined}
-            className="cn-quiet"
-          >
-            {skyLine}
-          </p>
-        )}
-
         {data.weather.window?.advisories.map((a) => (
           <p key={a.headline} role="status" className="cn-notice">
-            <strong>{a.event}</strong> — {a.headline}
+            <span>
+              <strong>{a.event}</strong> — {a.headline}
+            </span>
           </p>
         ))}
 
-        {data.weather.window &&
-          !data.weather.window.refusal &&
-          !data.weather.window.advisoriesReadable && (
-            <p className="cn-quiet">
-              The advisory feed could not be read, so this page is not saying
-              whether a warning is in force — only that it does not know.
-            </p>
-          )}
-
-        {recordLine && <p className="cn-quiet">{recordLine}</p>}
-
-        {data.hasEvents && !data.ordersKnown && data.events.some((e) => e.orderId) && (
-          <p className="cn-quiet">
-            The orders book has not answered, so a delivery can only be ruled off by its own status
-            — not by its linked order arriving.
-          </p>
-        )}
-
-        <div ref={stageRef}>
-          {view === 'month' && (
-            <MonthLedger
-              data={data}
-              cursor={cursor}
-              selected={selected}
-              onSelect={setSelected}
-              onOpenEvent={openEvent}
-              onCreateAt={(day) => setSheet({ mode: 'create', date: day, startTime: null })}
-            />
-          )}
-          {(view === 'week' || view === 'day') && (
-            <>
+        <div ref={stageRef} className="cn-stage" data-view={view} data-side={side ? true : undefined}>
+          <div className="cn-main">
+            {view === 'month' && (
+              <MonthLedger
+                data={data}
+                cursor={cursor}
+                selected={selected}
+                onSelect={setSelected}
+                onOpenEvent={openEvent}
+                compact={isPhone}
+                whole={whole}
+                onMove={move}
+              />
+            )}
+            {(view === 'day' || (view === 'week' && !isPhone)) && (
               <TimeGrid
                 data={data}
                 cursor={cursor}
                 days={view === 'week' ? 7 : 1}
                 onOpenEvent={openEvent}
+                onMove={move}
                 onCreateAt={(day, hour) =>
                   setSheet({ mode: 'create', date: day, startTime: `${String(hour).padStart(2, '0')}:00` })
                 }
               />
-              {view === 'day' && (
-                <DayLedger
-                  day={dayKey(cursor)}
-                  data={data}
-                  onOpenEvent={openEvent}
-                  onCreateAt={(day) => setSheet({ mode: 'create', date: day, startTime: null })}
-                />
-              )}
-            </>
-          )}
-          {view === 'agenda' && <AgendaRoll data={data} onOpenEvent={openEvent} />}
+            )}
+            {view === 'week' && isPhone && <AgendaRoll data={data} onOpenEvent={openEvent} week />}
+            {view === 'agenda' && <AgendaRoll data={data} onOpenEvent={openEvent} />}
+            {moved && !data.update.isIdle && (
+              <p role={data.update.isError ? 'alert' : 'status'} className="cn-moved" data-bad={data.update.isError || undefined}>
+                {data.update.isError
+                  ? `${moved.title} was not moved: ${getErrorMessage(data.update.error)}`
+                  : data.update.isPending
+                    ? `Moving ${moved.title}…`
+                    : `${moved.title} ${moved.said}.`}
+              </p>
+            )}
+          </div>
+          {side}
         </div>
 
         {/* THE QUESTION, ASKED AFTER THE MEETING ENDS (ADR 0111 · census 102).
@@ -645,27 +762,26 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
         {awaitingNote.length > 0 && (
           <section
             aria-label={notesUnread ? 'Meetings whose notes could not be read' : 'Meetings without a note'}
-            style={{ marginTop: 24 }}
+            className="cn-notes"
           >
-            <div className="cn-rule2" />
+            <h2 className="cn-h2">Meetings to write up</h2>
             {notesUnread && (
-              <p className="cn-meta" data-testid="cn-note-unread" style={{ margin: '8px 0 0' }}>
+              <p className="cn-quiet" data-testid="cn-note-unread">
                 Whether these already have a note could not be read ({getErrorMessage(notesRead.error)}).
               </p>
             )}
             {awaitingNote.map((e) => (
               <p
                 key={e.id}
-                className="cn-meta"
+                className="cn-noterow"
                 data-testid="cn-note-prompt"
-                style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '8px 0 0' }}
               >
                 <span>
-                  {e.title} ended {e.date}. A note from it?
+                  {e.title} ended {relDay(e.date)}. A note from it?
                 </span>
                 <button
                   type="button"
-                  className="cn-btn"
+                  className="cn-btn cn-ink"
                   data-testid="cn-note-open"
                   onClick={() => setNotingId(e.id)}
                 >
@@ -676,15 +792,37 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           </section>
         )}
 
-        <footer style={{ marginTop: 36 }}>
-          <div className="cn-rule2" />
-          <div className="cn-head" style={{ marginBottom: 0 }}>
-            <Wordmark size={14} />
-            <p className="cn-meta" style={{ margin: 0, textAlign: 'right' }}>
-              A double rule means the account is ruled off. {reminderLine}
+        <div className="cn-foot">
+          {/* What could not be read stays in sight: a blank sky must not pass for a fair one. */}
+          {skyLine && skyIsDark && (
+            <p role="status" className="cn-quiet">
+              {skyLine}
             </p>
-          </div>
-        </footer>
+          )}
+          {data.weather.window &&
+            !data.weather.window.refusal &&
+            !data.weather.window.advisoriesReadable && (
+              <p className="cn-quiet">
+                The advisory feed could not be read, so this page is not saying
+                whether a warning is in force — only that it does not know.
+              </p>
+            )}
+          {recordLine && <p className="cn-quiet">{recordLine}</p>}
+          {data.hasEvents && !data.ordersKnown && data.events.some((e) => e.orderId) && (
+            <p className="cn-quiet">
+              The orders book has not answered, so a delivery can only be ruled off by its own status
+              — not by its linked order arriving.
+            </p>
+          )}
+          {!reminderIsWell && <p className="cn-quiet">{reminderLine}</p>}
+          <Why label="About this calendar">
+            {status !== standing && <p>On this page: {standing}</p>}
+            <p>A double rule means the account is ruled off: the delivery arrived.</p>
+            <p>A filled mark is a delivery still to come; a ring is one that arrived; a grey mark is anything else.</p>
+            {skyLine && !skyIsDark && <p>{skyLine}</p>}
+            {reminderIsWell && <p>{reminderLine}</p>}
+          </Why>
+        </div>
       </div>
 
       {sheet && <EventSheet data={data} target={sheet} onClose={() => setSheet(null)} />}
