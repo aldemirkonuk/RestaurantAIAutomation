@@ -143,6 +143,13 @@ export function fmtClock(iso: string | null | undefined): string {
   return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+/** "14:05", the row's own time; the seconds are in the sheet. */
+export function fmtTime(iso: string | null | undefined): string {
+  const d = parse(iso);
+  if (!d) return NOT_RECORDED;
+  return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
 /** "Thu 11 Sep 2026 · 14:05:31" — the full stamp, for the sheet and the thread. */
 export function fmtStamp(iso: string | null | undefined): string {
   const d = parse(iso);
@@ -380,6 +387,77 @@ export function noLinkReason(e: TimelineEvent, ctx: LinkContext): string {
       return 'This audit entry names a record that has no page of its own.';
     default:
       return 'This register has no page of its own.';
+  }
+}
+
+/* ── a row in plain words ─────────────────────────────────────────────────── */
+
+export interface PlainRow {
+  title: string;
+  /** What helps tell this row from the next; null when the register sent nothing more. */
+  note: string | null;
+}
+
+const plain = (v: string) => v.replace(/_/g, ' ');
+const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
+
+const ENTITY_WORD: Record<string, string> = {
+  procurement_order: 'Order',
+  procurement_document: 'Document',
+  restaurant_member: 'Team member',
+  generated_report: 'Report',
+  restaurant_feature_flag: 'Feature',
+};
+
+/**
+ * The list's words for a row, built only from fields the register sent. When
+ * one is missing the row keeps the register's own summary, and the sheet always
+ * shows that summary.
+ */
+export function plainOf(e: TimelineEvent): PlainRow {
+  const d = e.detail ?? {};
+  const raw: PlainRow = { title: e.summary, note: null };
+  switch (e.source) {
+    case 'pos_checks': {
+      const id = str(d.externalCheckId);
+      const state = / (closed|opened) \(/.exec(e.summary)?.[1];
+      if (!id || !state) return raw;
+      const n = typeof d.itemCount === 'number' ? d.itemCount : null;
+      return { title: `Check ${id} ${state}`, note: n ? `${n} ${n === 1 ? 'item' : 'items'}` : null };
+    }
+    case 'inventory_transactions': {
+      // The quantity and its unit are the gateway's own words (ADR 0070).
+      const type = str(d.transactionType);
+      const change = /\): (.+)$/.exec(e.summary)?.[1];
+      return type && change ? { title: `Stock ${plain(type)}: ${change}`, note: str(d.reason) } : raw;
+    }
+    case 'procurement_documents': {
+      const type = str(d.docType);
+      const status = str(d.status);
+      if (!type || !status) return raw;
+      const no = str(d.docNumber);
+      const what = type === 'unknown' ? 'Document, kind unknown' : cap(plain(type));
+      return { title: `${what}${no ? ` ${no}` : ''}: ${plain(status)}`, note: null };
+    }
+    case 'system_audit_log': {
+      const entity = str(d.entityType);
+      const action = str(d.action);
+      if (!entity || !action) return raw;
+      const by = str(d.actorType);
+      return {
+        title: `${ENTITY_WORD[entity] ?? cap(plain(entity))} ${plain(action)}`,
+        note: str(d.reason) ?? (by && by !== 'user' ? `By the ${plain(by)}` : null),
+      };
+    }
+    case 'decision_log': {
+      const agent = str(d.agentName);
+      const kind = str(d.decisionType);
+      if (!agent || !kind) return raw;
+      const sure = typeof d.confidence === 'number' && d.confidence >= 0 && d.confidence <= 1 ? `${Math.round(d.confidence * 100)}% sure` : null;
+      return { title: `${cap(plain(agent).replace(/-/g, ' '))}: ${plain(kind)}`, note: sure };
+    }
+    default:
+      return raw;
   }
 }
 

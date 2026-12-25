@@ -248,14 +248,14 @@ describe('LogsNext — ADR 0086, every clause kept', () => {
     });
     renderPage();
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('two registers could not be read');
+    expect(alert).toHaveTextContent('Two registers could not be read');
     expect(alert).toHaveTextContent('the till and the audit trail');
     expect(cell('Till')).toHaveTextContent('—');
     expect(cell('Till')).not.toHaveTextContent('0');
     expect(cell('Till')).toHaveTextContent('could not be read');
     expect(cell('Audit')).toHaveTextContent('—');
     expect(cell('Agent')).toHaveTextContent('1');
-    expect(screen.getByText(/Every count is a floor: the till and the audit trail could not be read/)).toBeTruthy();
+    expect(alert).toHaveTextContent('Every count is a floor.');
   });
 
   /**
@@ -270,7 +270,8 @@ describe('LogsNext — ADR 0086, every clause kept', () => {
     const { container } = renderPage();
     const alert = screen.getByRole('alert');
     expect(alert.className).toContain('lg-band--struck');
-    expect(within(alert).getByText('Not read')).toBeTruthy();
+    expect(alert).toHaveTextContent('One register could not be read: the till');
+    expect(within(alert).getByRole('button', { name: 'Read again' })).toBeTruthy();
     expect(cell('Till').getAttribute('data-struck')).toBe('true');
     expect(cell('Agent').getAttribute('data-struck')).toBeNull();
     const strip = container.querySelector('.lg-strip') as HTMLElement;
@@ -407,6 +408,7 @@ describe('LogsNext — reading back from a day', () => {
     mockData.current = ready({ events: [ev({})] });
     renderAt('/logs');
     expect(lastCall()).toEqual([null, null]);
+    fireEvent.click(screen.getByRole('button', { name: 'Find an entry' }));
     const field = screen.getByLabelText('Read back from a day') as HTMLInputElement;
     expect(field.type).toBe('date');
     expect(field.max).toBe(localToday());
@@ -519,16 +521,26 @@ describe('LogsNext — the way out, and the thread', () => {
       ],
     });
     renderPage();
-    expect(screen.getByRole('link', { name: 'Open the stock ledger' })).toHaveAttribute('href', '/inventory');
-    expect(screen.getByRole('link', { name: 'Open the till log' })).toHaveAttribute('href', '/simpos/r1/orders');
-    expect(screen.getByRole('link', { name: 'Open in receipts' })).toHaveAttribute('href', '/receipts?doc=d1');
-    expect(screen.getAllByText('no page of its own')).toHaveLength(1);
+    // The way out is in the entry, one press from its row.
+    const open = (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name }));
+      return within(screen.getByRole('dialog'));
+    };
+    const shut = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(open('Stock sale (pos): -1').getByRole('link', { name: 'Open the stock ledger' })).toHaveAttribute('href', '/inventory');
+    shut();
+    expect(open('POS check 9 closed (simpos)').getByRole('link', { name: 'Open the till log' })).toHaveAttribute('href', '/simpos/r1/orders');
+    shut();
+    expect(open('invoice #7 → received').getByRole('link', { name: 'Open in receipts' })).toHaveAttribute('href', '/receipts?doc=d1');
+    shut();
+    expect(open('drift: scan').getByText(/no page/)).toBeTruthy();
   });
 
   it('sends a document to the canonical page when that flag is on', () => {
     flags.on = true;
-    mockData.current = ready({ events: [ev({ id: 'd1', source: 'procurement_documents' })] });
+    mockData.current = ready({ events: [ev({ id: 'd1', source: 'procurement_documents', summary: 'invoice #7 → received' })] });
     renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'invoice #7 → received' }));
     expect(screen.getByRole('link', { name: 'Open the document' })).toHaveAttribute('href', '/documents/d1');
   });
 
@@ -670,12 +682,24 @@ describe('LogsNext — without the mouse', () => {
   it('prints the key map over a ledger there is something to walk', () => {
     mockData.current = ready({ events: three() });
     renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'How to read this page' }));
     expect(screen.getByRole('heading', { name: 'Without the mouse' })).toBeTruthy();
+  });
+
+  it('opens the search and puts the reader in it on "/", though it starts folded', () => {
+    mockData.current = ready({ events: three() });
+    renderPage();
+    const button = screen.getByRole('button', { name: 'Find an entry' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(document.activeElement).toBe(screen.getByLabelText('Correlation id'));
   });
 
   it('does not promise keys over rows that are not there', () => {
     mockData.current = ready({ events: [] });
     renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'How to read this page' }));
     expect(screen.queryByRole('heading', { name: 'Without the mouse' })).toBeNull();
   });
 });

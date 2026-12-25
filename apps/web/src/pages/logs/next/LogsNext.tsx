@@ -6,12 +6,11 @@
  * The founder's verdict, verbatim (MAKEOVER-VERDICTS.md): KEEP — *"That's
  * fine, the new version. I like it."*
  *
- * WHAT IT IS. The house's ledger of what happened, across six registers: the
- * till, the agents, the stock ledger, the paper that arrived, the audit trail
- * and — along a thread — the platform's event store. Read-only; it writes
- * nothing. Its one act is the pivot: any correlation id on the page turns the
- * feed into a thread, and a thread reads like a ledger page — one
- * correlation, its entries in order, ruled off under a double rule.
+ * WHAT IT ANSWERS (ADR 0443). What happened here, newest first. One heading
+ * with one live line, the six registers as counts that also filter, then the
+ * rows. Looking for one entry is folded behind "Find an entry"; how to read
+ * the page and the key map are behind Why at the foot; a row's way out to its
+ * own page is in the entry's sheet.
  *
  * WHAT IT KEEPS FROM ADR 0086, every clause: a register that could not be
  * read is NAMED and shows an em dash, never a count; a register that was not
@@ -19,38 +18,9 @@
  * "Invalid Date"; a whole-request failure is a failure, not a quiet house;
  * and a gateway that sends neither field makes the page claim nothing.
  *
- * WHAT IT ADDS, the two things the page doc said it lacked (§9):
- *
- *   1. THE WINDOW IS MARKED. "The first 100" is printed as a floor, every
- *      register count carries `≥` while rows remain beyond the window, and the
- *      cap is declared in `LOGS_SERVER_WINDOWS` under
- *      `scripts/check_windowed_figures.py`. The gateway now says whether more
- *      exists, exactly, and the page walks it a page at a time.
- *   2. THE TIMELINE HAS A WAY OUT. A row's register decides where it leads —
- *      the document, the receipts, the stock ledger, the till log, the orders
- *      — and a register with no page of its own says so in words. Never a dead
- *      control.
- *
- * WHAT THE 2026-09-12 PASS ADDED, and what it FIXED. The additions are the
- * house key map (`j`/`k`/`Enter`/`f`/`/`/`Esc`, modelled on the notifications
- * book), Earlier/Later stepping inside the entry sheet, sticky day headings,
- * and a struck mark for a register that did not answer. The fixes matter more,
- * and each was a thing the page got WRONG rather than merely lacked:
- *
- *   - the row declared three grid tracks below 720px and rendered four
- *     children, so its way-out control landed in the 74px clock track on every
- *     phone. `.lg-tail` is now an explicit cell that rules off across the row;
- *   - `lg-turn` depended on `correlationId` alone, so the page's one signature
- *     motion played on the LOADING SKELETON and the thread it was written for
- *     arrived with no motion at all. It now fires on the reading that landed;
- *   - the register tally read "Read 4 of 6 registers" and named nobody: a
- *     FAILED register is in `sourcesQueried`, so it never reached the `skipped`
- *     set the sentence was built from. It names both kinds now, separately;
- *   - `--ink-3` carried the mono eyebrows at 4.37:1 under a header comment
- *     claiming it had been "measured to hold". See the PAGE_CSS note;
- *   - every register cell drew the em dash while the first page was in flight,
- *     which `MOTIONS.md` had always forbidden in as many words. A cell still
- *     being asked draws a static bar; the dash kept its one meaning.
+ * THE WINDOW IS MARKED. Every register count carries `≥` while rows remain
+ * beyond the window, and the cap is declared in `LOGS_SERVER_WINDOWS` under
+ * `scripts/check_windowed_figures.py`.
  *
  * Overlays: one, the entry sheet (`EventSheet.tsx`, Sheet 440). The thread
  * is not an overlay; it is the page, turned.
@@ -58,9 +28,13 @@
  * Motions: `MOTIONS.md` in this directory, mirrored in 06-pages/logs.md §1b.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Wordmark, localToday } from '@/components/mudavym';
+import { localToday } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { Why } from '@/components/mudavym/Why';
 import { useAuth } from '@/contexts/AuthContext';
 import { animate, ink, settle, springs, tally, turn, useReducedMotion } from '@/lib/mudavym/motion';
 import { useMudavymDesign } from '@/lib/mudavym/useMudavymDesign';
@@ -71,18 +45,18 @@ import {
   GE,
   MONO,
   SANS,
-  SERIF,
   describeOf,
   displaySources,
-  fmtClock,
+  fmtDay,
   fmtStamp,
+  fmtTime,
   groupByDay,
   labelOf,
-  linkOutFor,
   listSources,
   nameOf,
   orderForThread,
   parseDay,
+  plainOf,
   threadSpan,
   word,
   type LinkContext,
@@ -154,183 +128,146 @@ function clip(raw: string, max = 40): string {
 }
 
 /**
- * The page's only stylesheet. Durations and easings are interpolated FROM the
- * tokens, so what runs on screen is the token and not a copy of it.
- *
- * EVERY piece of secondary text on this page is `--ink-4`. Re-measured
- * 2026-09-12 with the WCAG relative-luminance formula against the tokens in
- * `styles/mudavym.css`, and quoted here to three figures because a contrast
- * ratio rounded in prose is the kind of number that rots:
- *
- *     --ink-4 #665D50 on --paper-0 #FAF7F1 (light)     6.05 : 1
- *     --ink-4 #665D50 on --paper-1 #F3EFE6 (light)     5.64 : 1   (cell ground)
- *     --ink-4 #ABA294 on --paper-0 #15130F (charcoal)  7.36 : 1
- *     --ink-4 #ABA294 on --paper-1 #1D1813 (charcoal)  6.98 : 1   (cell ground)
- *
- * This header used to say `--ink-3` "is kept for the mono eyebrows at 9–10px
- * bold where it was measured to hold". That sentence was false twice over, and
- * both halves are worth naming because the second was missed on the first fix:
- *
- *   1. `--ink-3` #7C7365 on #FAF7F1 is **4.37:1** — under the 4.5:1 floor. The
- *      large-text exemption starts at 18.66px bold, not 9.5px, so the "9–10px
- *      bold" clause was the reason it failed, not the reason it passed.
- *   2. The charcoal figure it quoted for `--ink-4`, 7.46:1, was **7.36:1**. A
- *      number nobody re-measured, carried forward in a comment whose whole job
- *      was to justify a colour.
- *
- * Both read as measurements because they named one, which is the shape this
- * page exists to refuse. `--ink-3` is now used nowhere here: the day headings,
- * the register marks, the "Ruled off" line and the sheet's field labels are all
- * `--ink-4`.
+ * The page's only stylesheet. Durations and easings come from the motion
+ * tokens. Secondary text is `--ink-4`: `--ink-3` is 4.37:1 on this ground,
+ * under the 4.5:1 floor. Body sizes are 12, 14 and 16; space is 4, 8, 12, 16,
+ * 24, 32, 48.
  */
 const PAGE_CSS = `
-.mudavym .lg-root { min-height: 100vh; background: var(--paper-0); color: var(--ink-1); font-family: ${SANS}; }
-.mudavym .lg-wrap { max-width: 1040px; margin: 0 auto; padding: 26px 18px 72px; }
-.mudavym .lg-ink, .mudavym .lg-ink * { transition: border-color ${ink.ms}ms ${ink.easing}, background-color ${ink.ms}ms ${ink.easing}, color ${ink.ms}ms ${ink.easing}, opacity ${ink.ms}ms ${ink.easing}; }
-.mudavym .lg-rule { border-top: 1px solid var(--ink-1); border-bottom: 1px solid var(--ink-1); height: 3px; opacity: 0.5; margin: 16px 0 18px; }
-.mudavym .lg-eyebrow { font-family: ${MONO}; font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-4); margin: 0; }
-.mudavym .lg-eyebrow--seal { color: var(--seal-deep); }
-.mudavym .lg-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0 0 18px; padding: 0; list-style: none; }
-@media (min-width: 720px) { .mudavym .lg-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (min-width: 980px) { .mudavym .lg-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-.mudavym .lg-cell { display: block; width: 100%; text-align: left; padding: 9px 11px 8px; border: 0; border-left: 2px solid transparent; border-radius: 8px; background: var(--paper-1); color: var(--ink-1); cursor: pointer; font: inherit; }
+.mudavym .lg-root { min-height: 100vh; background: var(--paper-0); color: var(--ink-1); font-family: ${SANS}; font-size: 14px; line-height: 1.45; }
+.mudavym .lg-wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 72px; }
+.mudavym .lg-wrap .mdv-head { margin-bottom: 24px; }
+.mudavym .lg-ink, .mudavym .lg-ink * { transition: border-color ${ink.ms}ms ${ink.easing}, background-color ${ink.ms}ms ${ink.easing}, color ${ink.ms}ms ${ink.easing}, opacity ${ink.ms}ms ${ink.easing}, transform ${ink.ms}ms ${ink.easing}; }
+
+.mudavym .lg-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 768px) { .mudavym .lg-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.mudavym .lg-cell { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid transparent; border-radius: 10px; background: var(--paper-1); color: var(--ink-1); cursor: pointer; font: inherit; text-align: left; }
 .mudavym .lg-cell:hover { background: var(--paper-2); }
-.mudavym .lg-cell[aria-pressed="true"] { border-left-color: var(--seal); background: var(--seal-tint); }
-.mudavym .lg-cell[aria-disabled="true"] { cursor: default; opacity: 0.72; }
-.mudavym .lg-cell[aria-disabled="true"]:hover { background: var(--paper-1); }
-/* A register that FAILED is not merely unreadable-and-dimmed like one that was
-   never asked. It carries the same double rule as the banner and its dash is
-   set in full ink, because an em dash at 72% opacity beside five live figures
-   is a count the eye skips rather than a fault it stops at. */
-.mudavym .lg-cell[data-struck="true"] { opacity: 1; border-left: 6px double var(--ink-1); background: var(--paper-1); }
-.mudavym .lg-cell[data-struck="true"] .lg-figure { color: var(--ink-1); }
-.mudavym .lg-cell[data-struck="true"] .lg-cell__state { color: var(--ink-2); }
-.mudavym .lg-cell:focus-visible, .mudavym .lg-open:focus-visible, .mudavym .lg-follow:focus-visible, .mudavym .lg-out:focus-visible, .mudavym .lg-btn:focus-visible, .mudavym .lg-input:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; border-radius: 6px; }
-.mudavym .lg-figure { font-family: ${MONO}; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.1; display: block; margin-top: 3px; }
-.mudavym .lg-figure__floor { color: var(--ink-4); font-size: 14px; }
-.mudavym .lg-figure--wait { width: 34px; height: 11px; border-radius: 4px; background: var(--paper-2); margin-top: 7px; margin-bottom: 4px; }
-.mudavym .lg-cell__state { display: block; font-size: 10.5px; line-height: 1.4; color: var(--ink-4); margin-top: 2px; min-height: 15px; }
-.mudavym .lg-search { display: flex; gap: 8px; align-items: stretch; margin: 0 0 6px; }
-.mudavym .lg-input { flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 11px; border: 1px solid var(--paper-2); border-radius: 8px; background: var(--paper-1); color: var(--ink-1); font-family: ${MONO}; font-size: 12px; }
-.mudavym .lg-input::placeholder { color: var(--ink-4); font-family: ${SANS}; }
+.mudavym .lg-cell:active { transform: scale(0.98); }
+.mudavym .lg-cell[aria-pressed="true"] { border-color: var(--seal); background: var(--seal-tint); }
+.mudavym .lg-cell[aria-disabled="true"] { cursor: default; background: none; border-color: var(--paper-2); color: var(--ink-4); }
+.mudavym .lg-cell[aria-disabled="true"]:active { transform: none; }
+/* A register that failed is outlined in full ink: it is a fault to stop at, not a quiet count. */
+.mudavym .lg-cell[data-struck="true"] { border: 1px solid var(--ink-1); color: var(--ink-1); }
+.mudavym .lg-eyebrow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mudavym .lg-figure { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mudavym .lg-figure__floor { font-weight: 400; color: var(--ink-4); }
+.mudavym .lg-figure--wait { width: 20px; height: 12px; border-radius: 4px; background: var(--paper-2); }
+
+.mudavym .lg-find { padding: 16px 0 0; display: grid; gap: 16px; }
+@media (min-width: 768px) { .mudavym .lg-find { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }
+.mudavym .lg-find form { display: grid; gap: 8px; align-content: start; }
+.mudavym .lg-find label { font-size: 14px; font-weight: 600; }
+.mudavym .lg-field { display: flex; gap: 8px; }
+.mudavym .lg-input { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--paper-2); border-radius: 10px; background: var(--paper-1); color: var(--ink-1); font: inherit; font-size: 16px; }
+.mudavym .lg-input::placeholder { color: var(--ink-4); }
 .mudavym .lg-input:hover { border-color: var(--seal-ring); }
-/* The day field: a native date input, so the browser's own picker opens and
-   the arrow keys step it one day at a time. It wraps under its label on a
-   phone rather than pushing the button off the edge. */
-.mudavym .lg-dayform { flex-wrap: wrap; align-items: center; }
-.mudavym .lg-dayform__label { font-size: 12px; color: var(--ink-2); white-space: nowrap; }
-.mudavym .lg-input--day { flex: 0 1 180px; }
-.mudavym .lg-btn { height: 36px; padding: 0 14px; border: 1px solid var(--paper-2); border-radius: 8px; background: var(--paper-1); color: var(--ink-1); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.mudavym .lg-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--paper-2); border-radius: 10px; background: var(--paper-1); color: var(--ink-1); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
 .mudavym .lg-btn:hover { border-color: var(--seal-ring); background: var(--paper-2); }
+.mudavym .lg-btn:active { transform: scale(0.98); }
 .mudavym .lg-btn--seal { background: var(--seal); border-color: var(--seal); color: var(--paper-0); }
 .mudavym .lg-btn--seal:hover { background: var(--seal-deep); border-color: var(--seal-deep); }
-.mudavym .lg-btn[disabled] { opacity: 0.6; cursor: default; }
-.mudavym .lg-hint { font-size: 11px; color: var(--ink-4); margin: 0 0 16px; }
-.mudavym .lg-band { border: 1px solid var(--paper-2); border-left: 2px solid var(--ink-1); border-radius: 10px; padding: 12px 14px; margin: 0 0 16px; font-size: 13px; line-height: 1.55; }
-.mudavym .lg-band--quiet { border-left-color: var(--paper-2); color: var(--ink-2); }
-/* A register that did not answer is STRUCK, in the page's own ledger idiom:
-   the double rule it already uses to close a thread, turned on its side. The
-   house allows one chromatic colour (the seal) and the seal means "a control
-   you may press", so a failure cannot be red and must not be seal — it is
-   marked by WEIGHT and by a mono eyebrow, never by hue. */
-.mudavym .lg-band--struck { border-left: 6px double var(--ink-1); background: var(--paper-1); }
-.mudavym .lg-band__mark { font-family: ${MONO}; font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-1); margin: 0 0 4px; }
-.mudavym .lg-band strong { font-family: ${SERIF}; font-weight: 600; font-size: 15px; }
-.mudavym .lg-band p { margin: 0; }
+.mudavym .lg-btn[disabled] { opacity: 0.6; cursor: default; transform: none; }
+.mudavym .lg-btn[aria-expanded="true"] { background: var(--paper-2); }
+.mudavym .lg-findgap { height: 24px; }
+.mudavym .lg-leave { margin: 16px 0 0; }
+.mudavym .lg-hint { font-size: 12px; color: var(--ink-4); margin: 8px 0 0; }
+
+.mudavym .lg-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; border: 1px solid var(--paper-2); border-radius: 12px; padding: 12px 16px; margin: 0 0 16px; }
+.mudavym .lg-band > div { flex: 1 1 260px; min-width: 0; }
+.mudavym .lg-band--quiet { color: var(--ink-2); }
+.mudavym .lg-band--struck { border-color: var(--ink-1); background: var(--paper-1); }
+.mudavym .lg-band p { margin: 0; max-width: 65ch; }
 .mudavym .lg-band p + p { margin-top: 4px; }
-.mudavym .lg-skel { height: 11px; border-radius: 4px; background: var(--paper-2); margin: 8px 0; }
-/* The day a row belongs to stays on screen while its rows are on screen. A
-   hundred rows is four or five days deep; a heading that scrolls away makes
-   every timestamp below it a time with no date. */
-.mudavym .lg-day { position: sticky; top: 0; z-index: 1; margin: 18px 0 0; padding: 6px 8px 5px; background: var(--paper-0); border-bottom: 1px solid var(--paper-2); }
+.mudavym .lg-band strong { font-weight: 600; color: var(--ink-1); }
+.mudavym .lg-band__raw { word-break: break-word; }
+.mudavym .lg-skel { height: 12px; border-radius: 4px; background: var(--paper-2); margin: 32px 0; }
+
+.mudavym .lg-ledger { display: block; margin-top: 24px; }
+/* The day stays on screen while its rows are: a time below it needs its date. */
+.mudavym .lg-day { position: sticky; top: 0; z-index: 2; margin: 0; padding: 12px 12px 8px; background: var(--paper-0); border-bottom: 1px solid var(--paper-2); font-size: 14px; font-weight: 600; color: var(--ink-1); }
+.mudavym .lg-ledger section + section { margin-top: 32px; }
 .mudavym .lg-list { list-style: none; margin: 0; padding: 0; }
-.mudavym .lg-row { display: grid; grid-template-columns: 74px 52px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 8px 6px 8px 8px; border-top: 1px solid var(--paper-2); border-left: 2px solid transparent; scroll-margin-top: 34px; }
+.mudavym .lg-row { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto auto; gap: 0 12px; align-items: center; min-height: 52px; padding: 0 12px; border-bottom: 1px solid var(--paper-2); scroll-margin-top: 48px; }
 .mudavym .lg-row:hover { background: var(--paper-1); }
-/* The keyboard cursor is --ink-1, never the seal: the seal is the colour of a
-   control, and where the reader is standing is not a control (BookRow.tsx:139). */
-.mudavym .lg-row[data-cursor="true"] { border-left-color: var(--ink-1); background: var(--paper-1); }
-.mudavym .lg-row[data-thread="true"] { grid-template-columns: 30px 74px 52px minmax(0, 1fr); }
-@media (min-width: 720px) { .mudavym .lg-row { grid-template-columns: 74px 52px minmax(0, 1fr) auto; } .mudavym .lg-row[data-thread="true"] { grid-template-columns: 30px 74px 52px minmax(0, 1fr) auto; } }
-.mudavym .lg-clock { font-family: ${MONO}; font-size: 11px; color: var(--ink-4); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mudavym .lg-clock--none { color: var(--ink-4); font-style: italic; font-family: ${SANS}; }
-.mudavym .lg-mark { font-family: ${MONO}; font-size: 9.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--seal-deep); white-space: nowrap; }
-.mudavym .lg-index { font-family: ${MONO}; font-size: 10px; color: var(--ink-4); }
-.mudavym .lg-open { display: block; width: 100%; text-align: left; padding: 0; border: 0; background: none; color: var(--ink-1); font: inherit; font-size: 13.5px; line-height: 1.4; cursor: pointer; }
-.mudavym .lg-open:hover { color: var(--seal-deep); }
-/* The row's tail. At ≥720px it is the fourth track; below it rules off across
-   the whole row rather than landing in the 74px clock track — three declared
-   tracks and four children is an implicit row at column 1, which put "Open the
-   stock ledger" underneath the timestamp on every phone. */
-.mudavym .lg-tail { display: flex; align-items: baseline; gap: 10px; justify-content: flex-end; min-width: 0; }
-@media (max-width: 719.98px) {
-  .mudavym .lg-tail { grid-column: 1 / -1; justify-content: flex-start; margin-top: 2px; padding-top: 3px; border-top: 1px dotted var(--paper-2); }
-}
-.mudavym .lg-follow { border: 0; background: none; padding: 0; font: inherit; font-family: ${MONO}; font-size: 10.5px; color: var(--ink-4); cursor: pointer; max-width: 156px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mudavym .lg-follow:hover { color: var(--seal-deep); text-decoration: underline; }
-.mudavym .lg-nothread { font-size: 10.5px; font-family: ${MONO}; color: var(--ink-4); white-space: nowrap; opacity: 0.75; }
-.mudavym .lg-out { font-size: 12px; color: var(--seal-deep); text-decoration: none; white-space: nowrap; flex: none; }
+/* Where the keyboard reader stands is ink, never the seal: the seal is the colour of a control. */
+.mudavym .lg-row[data-cursor="true"] { background: var(--paper-1); box-shadow: inset 3px 0 0 var(--ink-1); }
+.mudavym .lg-row[data-thread="true"] { grid-template-columns: 24px minmax(0, 1fr) auto; }
+.mudavym .lg-clock, .mudavym .lg-index, .mudavym .lg-mark, .mudavym .lg-note { font-size: 12px; color: var(--ink-4); }
+.mudavym .lg-clock, .mudavym .lg-index { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mudavym .lg-clock--none { white-space: normal; }
+.mudavym .lg-mark { grid-column: -2; min-width: 36px; text-align: right; }
+/* The entry's button covers its whole row, so anywhere on it opens the entry. */
+.mudavym .lg-open { display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 51px; padding: 8px 0; border: 0; background: none; color: var(--ink-1); font: inherit; text-align: left; cursor: pointer; }
+.mudavym .lg-open::after { content: ''; position: absolute; inset: 0; }
+.mudavym .lg-row:active .lg-open { transform: translateY(1px); }
+.mudavym .lg-open > span { display: block; max-width: 100%; }
+.mudavym .lg-title { overflow-wrap: anywhere; }
+.mudavym .lg-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mudavym .lg-row[data-thread="true"] .lg-note { white-space: normal; }
+.mudavym .lg-follow { position: relative; z-index: 1; min-height: 44px; min-width: 44px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--seal-deep); cursor: pointer; }
+.mudavym .lg-follow:hover { background: var(--seal-tint); }
+.mudavym .lg-follow:active { transform: scale(0.97); }
+.mudavym .lg-out { color: var(--seal-deep); font-weight: 600; text-decoration: none; }
 .mudavym .lg-out:hover { text-decoration: underline; }
-.mudavym .lg-noway { font-size: 11px; color: var(--ink-4); white-space: nowrap; flex: none; }
-.mudavym .lg-thread { margin: 6px 0 0; }
-.mudavym .lg-thread__id { font-family: ${MONO}; font-size: 15px; word-break: break-all; margin: 2px 0 0; }
-.mudavym .lg-double { border-top: 1px solid var(--ink-1); border-bottom: 1px solid var(--ink-1); height: 3px; opacity: 0.5; margin: 10px 0 8px; }
-.mudavym .lg-foot { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--paper-2); font-size: 12px; color: var(--ink-2); }
-.mudavym .lg-foot p { margin: 0; }
-.mudavym .lg-page-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--paper-2); margin-top: 40px; padding-top: 14px; font-size: 11px; color: var(--ink-4); }
-.mudavym .lg-page-foot p { margin: 0; max-width: 720px; }
-/* The standing count takes a line of its own under the signature, ruled off
-   from the page's own footnote by the dotted rule .lg-tail already uses: it
-   is a sentence about an experiment, not about the six registers. */
-.mudavym .lg-page-foot .lg-standing { flex: 1 0 100%; padding-top: 8px; border-top: 1px dotted var(--paper-2); }
-.mudavym .lg-keys { border: 1px solid var(--paper-2); background: var(--paper-1); border-radius: 12px; padding: 12px 14px; margin: 28px 0 0; }
-.mudavym .lg-keys h2 { font-family: ${MONO}; font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-4); margin: 0; }
-.mudavym .lg-keys dl { display: grid; grid-template-columns: 1fr; gap: 3px 14px; margin: 8px 0 0; font-size: 11.5px; }
-@media (min-width: 720px) { .mudavym .lg-keys dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.mudavym .lg-keys div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.mudavym .lg-keys dt { color: var(--ink-2); }
-.mudavym .lg-keys dd { margin: 0; flex: 1 1 auto; text-align: right; color: var(--ink-4); }
-.mudavym .lg-key { font-family: ${MONO}; font-size: 10px; border: 1px solid var(--paper-2); border-radius: 4px; background: var(--paper-0); padding: 1px 5px; white-space: nowrap; }
-.mudavym .lg-keys p { margin: 8px 0 0; font-size: 10.5px; color: var(--ink-4); }
-.mudavym .lg-sheet { padding: 4px 16px 16px; }
-.mudavym .lg-step { display: inline-flex; gap: 4px; }
-.mudavym .lg-step__btn { font-family: ${MONO}; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--seal-deep); background: none; border: 1px solid var(--paper-2); border-radius: 6px; padding: 3px 7px; cursor: pointer; white-space: nowrap; }
+.mudavym .lg-cell:focus-visible, .mudavym .lg-follow:focus-visible, .mudavym .lg-out:focus-visible, .mudavym .lg-btn:focus-visible, .mudavym .lg-input:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+.mudavym .lg-open:focus-visible { outline: none; }
+.mudavym .lg-open:focus-visible::after { outline: 2px solid var(--seal); outline-offset: -2px; border-radius: 8px; }
+
+.mudavym .lg-thread__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin: 0 0 12px; }
+.mudavym .lg-thread__head > div { flex: 1 1 260px; min-width: 0; }
+.mudavym .lg-thread__id { font-family: ${MONO}; font-size: 14px; font-weight: 600; word-break: break-all; margin: 0; }
+.mudavym .lg-thread p { margin: 4px 0 0; color: var(--ink-2); }
+.mudavym .lg-thread .lg-ruled { margin-top: 12px; padding-top: 12px; border-top: 3px double var(--ink-4); font-size: 12px; color: var(--ink-4); }
+
+.mudavym .lg-foot { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; justify-content: space-between; margin-top: 24px; color: var(--ink-2); }
+.mudavym .lg-foot p { margin: 0; max-width: 65ch; }
+.mudavym .lg-foot p + p { margin-top: 4px; }
+.mudavym .lg-page-foot { margin-top: 48px; padding-top: 8px; border-top: 1px solid var(--paper-2); }
+.mudavym .lg-page-foot p { margin: 0 0 12px; }
+.mudavym .lg-page-foot h2 { margin: 16px 0 8px; font: inherit; font-weight: 600; color: var(--ink-1); }
+.mudavym .lg-keys { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 0 0 12px; }
+.mudavym .lg-keys dt { font-weight: 600; color: var(--ink-1); }
+.mudavym .lg-keys dd { margin: 0; }
+
+.mudavym .lg-sheet { padding: 8px 16px 24px; font-size: 14px; }
+.mudavym .lg-step { display: inline-flex; gap: 8px; }
+.mudavym .lg-step__btn { min-height: 44px; padding: 0 12px; font: inherit; font-size: 14px; font-weight: 600; color: var(--seal-deep); background: none; border: 1px solid var(--paper-2); border-radius: 10px; cursor: pointer; white-space: nowrap; }
 .mudavym .lg-step__btn:hover { border-color: var(--seal-ring); background: var(--paper-1); }
+.mudavym .lg-step__btn:active { transform: scale(0.98); }
 .mudavym .lg-step__btn:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
-.mudavym .lg-place { margin: 0 0 10px; font-size: 11px; line-height: 1.5; color: var(--ink-4); }
+.mudavym .lg-place { margin: 0 0 16px; font-size: 12px; color: var(--ink-4); }
 .mudavym .lg-place:focus { outline: none; }
-.mudavym .lg-place:focus-visible { outline: 2px solid var(--seal); outline-offset: 3px; border-radius: 4px; }
-.mudavym .lg-facts { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 12.5px; }
-.mudavym .lg-facts dt { font-family: ${MONO}; font-size: 9.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-4); padding-top: 3px; }
+.mudavym .lg-place:focus-visible { outline: 2px solid var(--seal); outline-offset: 4px; border-radius: 4px; }
+.mudavym .lg-facts { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 12px; margin: 0; }
+.mudavym .lg-facts dt { color: var(--ink-4); }
 .mudavym .lg-facts dd { margin: 0; min-width: 0; word-break: break-word; }
-.mudavym .lg-facts__note { color: var(--ink-4); font-style: italic; }
-.mudavym .lg-facts .lg-follow { display: block; max-width: 100%; margin-top: 4px; font-family: ${SANS}; font-size: 12px; color: var(--seal-deep); }
-.mudavym .lg-payload { margin: 0; font-family: ${MONO}; font-size: 11.5px; line-height: 1.5; background: var(--paper-1); border-radius: 8px; padding: 8px 10px; }
-.mudavym .lg-payload__line { display: grid; grid-template-columns: minmax(80px, 34%) minmax(0, 1fr); gap: 8px; padding: 3px 0; border-top: 1px solid var(--paper-2); }
+.mudavym .lg-facts__note { color: var(--ink-4); }
+.mudavym .lg-facts .lg-follow { display: block; margin: 4px 0 0 -8px; font-size: 14px; }
+.mudavym .lg-sheet h3 { margin: 32px 0 12px; font: inherit; font-weight: 600; }
+.mudavym .lg-payload { margin: 0; font-size: 14px; background: var(--paper-1); border-radius: 12px; padding: 4px 16px; }
+.mudavym .lg-payload__line { display: grid; grid-template-columns: minmax(80px, 34%) minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--paper-2); }
 .mudavym .lg-payload__line:first-child { border-top: 0; }
-.mudavym .lg-payload dt { color: var(--ink-4); }
+.mudavym .lg-payload dt { color: var(--ink-4); word-break: break-word; }
 .mudavym .lg-payload dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
 @media (prefers-reduced-motion: reduce) {
   .mudavym .lg-ink, .mudavym .lg-ink * { transition: none !important; }
+  .mudavym .lg-row:active .lg-open, .mudavym .lg-btn:active, .mudavym .lg-cell:active, .mudavym .lg-follow:active, .mudavym .lg-step__btn:active { transform: none; }
 }
 `;
+
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
 /* ── state bands ──────────────────────────────────────────────────────────── */
 
 function Loading({ threadOn }: { threadOn: boolean }) {
   return (
-    <div className="lg-band lg-band--quiet" role="status">
-      <p>
-        <strong>{threadOn ? 'Reading every register for this thread.' : 'Reading six registers.'}</strong>
-      </p>
-      <p>
-        {threadOn
-          ? 'A thread is a second read, not a filter over the first: the event store is only reachable along one, so the registers are asked again with the id.'
-          : 'The till, the agents, the stock ledger, the paper, the audit trail — and the event store when a thread is followed.'}
-      </p>
+    <div role="status">
+      <span className="sr-only">{threadOn ? 'Reading every register for this thread.' : 'Reading six registers.'}</span>
       <div aria-hidden>
-        <div className="lg-skel" style={{ width: '62%' }} />
-        <div className="lg-skel" style={{ width: '48%' }} />
-        <div className="lg-skel" style={{ width: '71%' }} />
+        {[62, 48, 71, 55, 66, 44].map((w) => (
+          <div key={w} className="lg-skel" style={{ width: `${w}%` }} />
+        ))}
       </div>
     </div>
   );
@@ -341,33 +278,32 @@ function Unreadable({ data }: { data: LogsNextData }) {
   if (f?.forbidden) {
     return (
       <div className="lg-band lg-band--struck" role="alert">
-        <p className="lg-band__mark">Refused</p>
-        <p>
-          <strong>This house’s timeline was refused to your account.</strong>
-        </p>
-        <p>
-          The gateway answered {f.status ?? EM}: {f.message}. Nothing below is a count of anything. Ask an owner of
-          this house, or switch to a house you belong to from the header.
-        </p>
+        <div>
+          <p>
+            <strong>This house’s timeline was refused to your account.</strong>
+          </p>
+          <p>Ask an owner for access, or switch to a house you belong to from the header.</p>
+          <p className="lg-hint">
+            The gateway answered {f.status ?? EM}: {f.message}
+          </p>
+        </div>
       </div>
     );
   }
   return (
     <div className="lg-band lg-band--struck" role="alert">
-      <p className="lg-band__mark">Not read</p>
-      <p>
-        <strong>The timeline could not be read.</strong>
-      </p>
-      <p>
-        No register was reached, so this is a failure, not a quiet house. The gateway said:{' '}
-        <span style={{ fontFamily: MONO }}>{f?.message ?? 'no message'}</span>
-        {f?.status ? ` (${f.status})` : ''}.
-      </p>
-      <p>
-        <button type="button" className="lg-btn lg-ink" onClick={data.refetch} style={{ marginTop: 6 }}>
-          Try again
-        </button>
-      </p>
+      <div>
+        <p>
+          <strong>The timeline could not be read.</strong> This is a failure, not a quiet house.
+        </p>
+        <p className="lg-hint lg-band__raw">
+          The gateway said: {f?.message ?? 'no message'}
+          {f?.status ? ` (${f.status})` : ''}
+        </p>
+      </div>
+      <button type="button" className="lg-btn lg-btn--seal lg-ink" onClick={data.refetch}>
+        Try again
+      </button>
     </div>
   );
 }
@@ -449,7 +385,7 @@ function RegisterStrip({ data, active, onToggle, threadOn, jumped }: StripProps)
               >
                 <span className="lg-eyebrow">{labelOf(s)}</span>
                 <Tally value={unknown ? null : count} floor={!unknown && floor && (count ?? 0) > 0} pending={loading} />
-                <span className="lg-cell__state">{stateWord}</span>
+                <span className="sr-only">{stateWord}</span>
               </button>
             </li>
           );
@@ -480,66 +416,56 @@ function RegisterStrip({ data, active, onToggle, threadOn, jumped }: StripProps)
 interface RowProps {
   e: TimelineEvent;
   index?: number;
-  link: LinkContext;
   onOpen: (e: TimelineEvent) => void;
   onFollow: (id: string) => void;
-  showDate?: boolean;
   /** Where the keyboard reader is standing. Not a selection; nothing acts on it. */
   cursor?: boolean;
   rowRef?: (el: HTMLLIElement | null) => void;
 }
 
-function Row({ e, index, link, onOpen, onFollow, showDate, cursor, rowRef }: RowProps) {
-  const out = linkOutFor(e, link);
+function Row({ e, index, onOpen, onFollow, cursor, rowRef }: RowProps) {
   const undated = !e.occurredAt;
+  const { title, note } = plainOf(e);
+  const threaded = index !== undefined;
+  const under = threaded ? [fmtStamp(e.occurredAt), note].filter(Boolean).join(' · ') : note;
+  const id = useId();
   return (
-    <li
-      ref={rowRef}
-      className="lg-row lg-ink"
-      data-thread={index !== undefined ? 'true' : undefined}
-      data-cursor={cursor ? 'true' : undefined}
-    >
-      {index !== undefined ? <span className="lg-index">{String(index).padStart(2, '0')}</span> : null}
-      <span className={`lg-clock${undated ? ' lg-clock--none' : ''}`} title={undated ? 'This row records no timestamp' : undefined}>
-        {showDate ? fmtStamp(e.occurredAt) : fmtClock(e.occurredAt)}
-      </span>
-      <span className="lg-mark">{labelOf(e.source)}</span>
-      <div style={{ minWidth: 0 }}>
-        <button type="button" className="lg-open lg-ink" onClick={() => onOpen(e)}>
-          {e.summary}
+    <li ref={rowRef} className="lg-row lg-ink" data-thread={threaded ? 'true' : undefined} data-cursor={cursor ? 'true' : undefined}>
+      {threaded ? (
+        <span className="lg-index">{String(index).padStart(2, '0')}</span>
+      ) : (
+        <span className={`lg-clock${undated ? ' lg-clock--none' : ''}`} title={undated ? 'This row records no timestamp' : undefined}>
+          {fmtTime(e.occurredAt)}
+        </span>
+      )}
+      <button
+        type="button"
+        className="lg-open"
+        aria-labelledby={`${id}-t`}
+        aria-describedby={under ? `${id}-n` : undefined}
+        onClick={() => onOpen(e)}
+      >
+        <span id={`${id}-t`} className="lg-title">
+          {title}
+        </span>
+        {under ? (
+          <span id={`${id}-n`} className="lg-note">
+            {under}
+          </span>
+        ) : null}
+      </button>
+      {!threaded && e.correlationId ? (
+        <button
+          type="button"
+          className="lg-follow lg-ink"
+          aria-label={`Follow thread ${e.correlationId}`}
+          title={`Follow thread ${e.correlationId}`}
+          onClick={() => onFollow(e.correlationId as string)}
+        >
+          Thread
         </button>
-      </div>
-      {/* The tail: the thread this row belongs to, and the page it leads to.
-          Both are controls, so both live together on the row's right edge —
-          the correlation id used to take a SECOND line of its own, where a
-          36-character identifier was wider, and more chromatic, than the
-          sentence it sat under. It is the same id, ellipsised by the box
-          rather than by the string; the whole of it is on `title`, on the
-          accessible name, and in the sheet. Below 720px this cell takes a
-          rule-off line of its own rather than landing under the clock, which
-          is where three grid tracks and four children used to put it. */}
-      <div className="lg-tail">
-        {e.correlationId ? (
-          <button
-            type="button"
-            className="lg-follow lg-ink"
-            aria-label={`Follow thread ${e.correlationId}`}
-            title={`Follow thread ${e.correlationId}`}
-            onClick={() => onFollow(e.correlationId as string)}
-          >
-            {e.correlationId}
-          </button>
-        ) : (
-          <span className="lg-nothread">no thread</span>
-        )}
-        {out ? (
-          <Link to={out.to} className="lg-out lg-ink">
-            {out.label}
-          </Link>
-        ) : (
-          <span className="lg-noway">no page of its own</span>
-        )}
-      </div>
+      ) : null}
+      <span className="lg-mark">{labelOf(e.source)}</span>
     </li>
   );
 }
@@ -556,7 +482,6 @@ interface FootProps {
 
 function WindowFoot({ data, shown, threadOn, from }: FootProps) {
   const loaded = data.events?.length ?? 0;
-  const failed = data.failedSources ?? [];
   const what = threadOn ? 'this thread holds' : 'the registers hold';
   // Read back from a day, "the first N" and "all N the registers hold" are
   // both false: the page starts at the END OF THAT DAY, and nothing after it
@@ -581,15 +506,9 @@ function WindowFoot({ data, shown, threadOn, from }: FootProps) {
       <div>
         <p>{sentence}</p>
         {shown !== loaded ? <p>{shown} of them match the register you chose.</p> : null}
-        {failed.length > 0 ? (
-          <p>
-            Every count is a floor: {listSources(failed)} could not be read, so the feed is missing whatever{' '}
-            {failed.length === 1 ? 'that register holds' : 'those registers hold'}.
-          </p>
-        ) : null}
       </div>
       {data.hasMore === true && !data.stalled ? (
-        <button type="button" className="lg-btn lg-ink" onClick={data.readMore} disabled={data.readingMore}>
+        <button type="button" className="lg-btn lg-ink" aria-busy={data.readingMore} onClick={data.readMore} disabled={data.readingMore}>
           {data.readingMore ? 'Reading older entries…' : 'Read older entries'}
         </button>
       ) : null}
@@ -638,8 +557,9 @@ export default function LogsNext({ ground }: LogsNextProps) {
   const data = useLogsNextData(correlationId, jump?.end ?? null);
   const noteReport = useNoteCloseReport(activeRestaurantId);
   const noteReportLine = noteCloseReportLine(noteReport);
+  const [finding, setFinding] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const headRef = useRef<HTMLElement | null>(null);
+  const headRef = useRef<HTMLDivElement | null>(null);
   const ledgerRef = useRef<HTMLElement | null>(null);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   /** The reading `lg-turn` last landed on. See the effect below. */
@@ -688,6 +608,7 @@ export default function LogsNext({ ground }: LogsNextProps) {
       if (trimmed) next.set('correlationId', trimmed);
       else next.delete('correlationId');
       setSearchParams(next);
+      setFinding(false);
       setOpen(null);
       setActiveSource(null);
     },
@@ -709,6 +630,7 @@ export default function LogsNext({ ground }: LogsNextProps) {
       else next.delete('date');
       if (next.toString() === searchParams.toString()) return;
       setSearchParams(next);
+      setFinding(false);
       setOpen(null);
       setActiveSource(null);
     },
@@ -812,6 +734,8 @@ export default function LogsNext({ ground }: LogsNextProps) {
         !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       if (ev.key === '/' && !typing) {
         ev.preventDefault();
+        // The panel holds the box: it has to be open, and painted, to take focus.
+        flushSync(() => setFinding(true));
         inputRef.current?.focus();
         return;
       }
@@ -906,48 +830,134 @@ export default function LogsNext({ ground }: LogsNextProps) {
     return { index: openAt + 1, total: walk.length, earlier, later, endNote };
   }, [openAt, walk, stepDir, data.hasMore]);
 
+  const newest = events?.find((e) => e.occurredAt)?.occurredAt ?? null;
+  const status =
+    data.state === 'loading'
+      ? 'Reading the registers…'
+      : data.state === 'unreadable' || !events
+        ? null
+        : events.length === 0
+          ? 'Nothing recorded here yet'
+          : `${events.length} ${events.length === 1 ? 'entry' : 'entries'}${newest ? `, ${correlationId ? 'from' : 'the latest'} ${fmtDay(newest)} at ${fmtTime(newest)}` : ''}`;
+
   return (
     <div className="mudavym" data-ground={ground}>
       <style>{PAGE_CSS}</style>
       <div className="lg-root">
         <div className="lg-wrap">
-          {/* ── The opening — Fraunces speaks ─────────────────────────── */}
-          <header ref={headRef}>
-            <Wordmark size={13} />
-            <h1 style={{ fontFamily: SERIF, fontSize: 34, fontWeight: 600, letterSpacing: '-0.015em', lineHeight: 1.1, margin: '4px 0 0' }}>
-              Logs<span style={{ color: 'var(--seal)' }}>.</span>
-            </h1>
-            <p style={{ fontFamily: SERIF, fontStyle: 'italic', fontSize: 15, color: 'var(--ink-2)', margin: '6px 0 0' }}>
-              What the house recorded, across six registers.
-            </p>
-            <p style={{ fontSize: 12, lineHeight: 1.6, color: 'var(--ink-2)', margin: '8px 0 0', maxWidth: 680 }}>
-              Every entry is a row one of the house’s registers wrote — the till, the agents, the stock ledger, the
-              paper that arrived, the audit trail and, along a thread, the platform’s event store. A register that
-              could not be read is named. A count taken inside the window is a floor. Any correlation id on the page
-              turns the feed into a thread.
-            </p>
-          </header>
+          <div ref={headRef}>
+            <PageHead
+              title="Logs"
+              status={status}
+              action={
+                <button
+                  type="button"
+                  className="lg-btn lg-ink"
+                  aria-expanded={finding}
+                  aria-controls="lg-find"
+                  onClick={() => setFinding((v) => !v)}
+                >
+                  Find an entry
+                </button>
+              }
+            />
+          </div>
 
-          <div className="lg-rule" aria-hidden />
-
-          {/* ── What did not answer, BEFORE what did ────────────────────
-              This band used to sit inside the ledger, below the strip, so the
-              reader met six unexplained em dashes and then, a screen later,
-              the sentence explaining them. The explanation of an absence has
-              to precede the absence, or the absence is read as a figure. */}
+          {/* What did not answer comes before the dashes it explains. */}
           {data.state === 'ready' && someFailed ? (
             <div className="lg-band lg-band--struck" role="alert">
-              <p className="lg-band__mark">Not read</p>
-              <p>
-                <strong>
-                  {data.failedSources!.length === 1
-                    ? 'One register could not be read'
-                    : `${word(data.failedSources!.length)} registers could not be read`}
-                  :
-                </strong>{' '}
-                {listSources(data.failedSources!)}. Every count on this page is a floor — the feed is missing whatever{' '}
-                {data.failedSources!.length === 1 ? 'that register holds' : 'those registers hold'}.
-              </p>
+              <div>
+                <p>
+                  <strong>
+                    {data.failedSources!.length === 1
+                      ? 'One register could not be read'
+                      : `${cap(word(data.failedSources!.length))} registers could not be read`}
+                    :
+                  </strong>{' '}
+                  {listSources(data.failedSources!)}. Every count is a floor.
+                </p>
+              </div>
+              <button type="button" className="lg-btn lg-ink" onClick={data.refetch}>
+                Read again
+              </button>
+            </div>
+          ) : null}
+
+          <div id="lg-find">
+            <Collapse open={finding}>
+              <div className="lg-find">
+                <form
+                  role="search"
+                  onSubmit={(ev) => {
+                    ev.preventDefault();
+                    follow(draft);
+                  }}
+                >
+                  <label htmlFor="lg-thread-box">Correlation id</label>
+                  <div className="lg-field">
+                    <input
+                      id="lg-thread-box"
+                      ref={inputRef}
+                      className="lg-input lg-ink"
+                      value={draft}
+                      onChange={(ev) => setDraft(ev.target.value)}
+                      placeholder="Paste an id"
+                      spellCheck={false}
+                      autoComplete="off"
+                    />
+                    <button type="submit" className="lg-btn lg-btn--seal lg-ink">
+                      Follow
+                    </button>
+                  </div>
+                </form>
+                {/* Submit only, never on change: a date field fires a change for
+                    every digit of a year, and each would be a read. */}
+                {!correlationId ? (
+                  <form
+                    onSubmit={(ev) => {
+                      ev.preventDefault();
+                      readFrom(dayDraft);
+                    }}
+                  >
+                    <label htmlFor="lg-day">Read back from a day</label>
+                    <div className="lg-field">
+                      <input
+                        id="lg-day"
+                        type="date"
+                        className="lg-input lg-ink"
+                        value={dayDraft}
+                        max={localToday()}
+                        onChange={(ev) => setDayDraft(ev.target.value)}
+                      />
+                      <button type="submit" className="lg-btn lg-ink">
+                        Read back
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
+              </div>
+              <div className="lg-findgap" />
+            </Collapse>
+          </div>
+
+          {/* Where this reading starts, when it is not the newest. */}
+          {!correlationId && dayUnreadable ? (
+            <p className="lg-band lg-band--quiet" role="status">
+              The address names a day this page cannot read ({clip(dateParam ?? '')}), so the feed starts at the newest
+              entry. A day is written YYYY-MM-DD.
+            </p>
+          ) : null}
+          {jump ? (
+            <div className="lg-band lg-band--quiet">
+              <div>
+                <p>
+                  <strong>Read back from the end of {jump.heading}.</strong>
+                </p>
+                <p>Later entries are not read, so every count is a floor.</p>
+              </div>
+              <button type="button" className="lg-btn lg-ink" onClick={() => readFrom('')}>
+                Back to the newest
+              </button>
             </div>
           ) : null}
 
@@ -960,110 +970,22 @@ export default function LogsNext({ ground }: LogsNextProps) {
             jumped={!!jump}
           />
 
-          {/* ── The thread box ─────────────────────────────────────────── */}
-          <form
-            className="lg-search"
-            role="search"
-            onSubmit={(ev) => {
-              ev.preventDefault();
-              follow(draft);
-            }}
-          >
-            <input
-              ref={inputRef}
-              className="lg-input lg-ink"
-              value={draft}
-              onChange={(ev) => setDraft(ev.target.value)}
-              placeholder="Follow a correlation id"
-              aria-label="Correlation id"
-              spellCheck={false}
-              autoComplete="off"
-            />
-            <button type="submit" className="lg-btn lg-btn--seal lg-ink">
-              Follow
-            </button>
-            {correlationId ? (
+          {correlationId ? (
+            <p className="lg-leave">
               <button type="button" className="lg-btn lg-ink" onClick={leave}>
                 Leave the thread
               </button>
-            ) : null}
-          </form>
-          <p className="lg-hint">
-            Press <span style={{ fontFamily: MONO }}>/</span> to jump here. A thread reads every register that
-            carries the id, the event store included.
-          </p>
-
-          {/* ── A day to read back from ─────────────────────────────────
-              Submit only, never on change: a native date field fires a
-              change for every intermediate value while a year is typed, and
-              each would be a read. A thread reads whole, so there is no
-              field while one is on screen. */}
-          {!correlationId ? (
-            <>
-              <form
-                className="lg-search lg-dayform"
-                onSubmit={(ev) => {
-                  ev.preventDefault();
-                  readFrom(dayDraft);
-                }}
-              >
-                <label className="lg-dayform__label" htmlFor="lg-day">
-                  Read back from a day
-                </label>
-                <input
-                  id="lg-day"
-                  type="date"
-                  className="lg-input lg-input--day lg-ink"
-                  value={dayDraft}
-                  max={localToday()}
-                  onChange={(ev) => setDayDraft(ev.target.value)}
-                />
-                <button type="submit" className="lg-btn lg-ink">
-                  Read back
-                </button>
-              </form>
-              <p className="lg-hint">
-                The feed starts at the end of the day you name and walks older from there; entries after it are not
-                read.
-              </p>
-            </>
-          ) : null}
-
-          {/* ── Where this reading starts, when it is not the newest ──── */}
-          {!correlationId && dayUnreadable ? (
-            <p className="lg-band lg-band--quiet" role="status">
-              The address names a day this page cannot read (
-              <span style={{ fontFamily: MONO }}>{clip(dateParam ?? '')}</span>), so the feed starts at the newest
-              entry. A day is written <span style={{ fontFamily: MONO }}>YYYY-MM-DD</span>.
             </p>
-          ) : null}
-          {jump ? (
-            <div className="lg-band lg-band--quiet">
-              <p className="lg-band__mark">Read back from a day</p>
-              <p>
-                <strong>Read back from the end of {jump.heading}.</strong>
-              </p>
-              <p>
-                The feed starts at the end of that day, newest first. Entries after it are not read here, so every
-                count is a floor. A row can still sit under a later heading (for example, a till check opened that day
-                and closed after it is dated by its close), and rows with no date recorded come last, under their own
-                heading.
-              </p>
-              <p>
-                <button type="button" className="lg-btn lg-ink" onClick={() => readFrom('')} style={{ marginTop: 6 }}>
-                  Back to the newest
-                </button>
-              </p>
-            </div>
           ) : null}
 
           {/* ── The ledger ─────────────────────────────────────────────── */}
-          <main ref={ledgerRef} key={correlationId ?? '__feed'} aria-label={correlationId ? 'One thread' : 'The feed'}>
+          <main className="lg-ledger" ref={ledgerRef} key={correlationId ?? '__feed'} aria-label={correlationId ? 'One thread' : 'The feed'}>
             {data.state === 'loading' ? <Loading threadOn={!!correlationId} /> : null}
             {data.state === 'unreadable' ? <Unreadable data={data} /> : null}
 
             {data.state === 'ready' && visible && visible.length === 0 ? (
               <div className="lg-band lg-band--quiet" role="status">
+               <div>
                 <p>
                   <strong>
                     {correlationId
@@ -1089,62 +1011,67 @@ export default function LogsNext({ ground }: LogsNextProps) {
                           // this one out of the page entirely. Saying "nothing here"
                           // without saying "on this page, from this window" would be the
                           // page reporting a crowding-out as a quiet register.
-                          'This is the page you have read, not the register itself: the gateway merges all six before it cuts the window, so a busy register can crowd this one off the page. Read older entries, or clear the choice.'
+                          'A busy register can crowd this one off the page you have read. Read older entries, or clear the choice.'
                         : jump
                           ? // NOT "nothing for this house yet": only the entries up
                             // to the end of the day were asked for.
                             'The registers answered for the entries up to the end of that day. Entries after it are not read here — name a later day, or go back to the newest.'
-                          : 'The registers answered and hold nothing for this house yet.'}
+                          : 'The registers answered and hold nothing for this house yet. Every check, delivery and change lands here.'}
                 </p>
+               </div>
+               {!someFailed && !correlationId && !activeSource && !jump ? (
+                 <Link to="/settings?tab=pos" className="lg-btn lg-btn--seal lg-ink">
+                   Connect a till
+                 </Link>
+               ) : null}
               </div>
             ) : null}
 
             {data.state === 'ready' && thread && span && thread.length > 0 ? (
               <section className="lg-thread" aria-labelledby="lg-thread-heading">
-                <p className="lg-eyebrow lg-eyebrow--seal">One thread</p>
-                <h2 id="lg-thread-heading" className="lg-thread__id">
-                  {correlationId}
-                </h2>
-                <p style={{ fontFamily: SERIF, fontStyle: 'italic', fontSize: 14, color: 'var(--ink-2)', margin: '4px 0 10px' }}>
-                  {thread.length === 1 ? 'One entry' : `${thread.length} entries`} across {word(span.registers)}{' '}
-                  {span.registers === 1 ? 'register' : 'registers'}
-                  {span.first && span.last
-                    ? span.first === span.last
-                      ? `, at ${fmtStamp(span.first)}`
-                      : `, from ${fmtStamp(span.first)} to ${fmtStamp(span.last)}`
-                    : ', none of them dated'}
-                  .
-                </p>
+                <div className="lg-thread__head">
+                  <div>
+                    <h2 id="lg-thread-heading" className="lg-thread__id">
+                      {correlationId}
+                    </h2>
+                    <p>
+                      {thread.length === 1 ? 'One entry' : `${thread.length} entries`} across {word(span.registers)}{' '}
+                      {span.registers === 1 ? 'register' : 'registers'}
+                      {span.first && span.last
+                        ? span.first === span.last
+                          ? `, at ${fmtStamp(span.first)}`
+                          : `, from ${fmtStamp(span.first)} to ${fmtStamp(span.last)}`
+                        : ', none of them dated'}
+                      .
+                    </p>
+                  </div>
+                </div>
                 <ol className="lg-list">
                   {thread.map((e, i) => (
                     <Row
                       key={keyOf(e)}
                       e={e}
                       index={i + 1}
-                      link={link}
                       onOpen={setOpen}
                       onFollow={follow}
-                      showDate
                       cursor={cursor === keyOf(e)}
                       rowRef={bindRow(e)}
                     />
                   ))}
                 </ol>
-                <div className="lg-double" aria-hidden />
-                <p className="lg-eyebrow">Ruled off · {thread.length === 1 ? 'one entry' : `${thread.length} entries`}</p>
+                <p className="lg-ruled">Ruled off · {thread.length === 1 ? 'one entry' : `${thread.length} entries`}</p>
               </section>
             ) : null}
 
             {data.state === 'ready' && !correlationId && visible && visible.length > 0
               ? days.map((d) => (
                   <section key={d.key ?? '__undated'} aria-label={d.heading}>
-                    <p className="lg-eyebrow lg-day">{d.heading}</p>
+                    <p className="lg-day">{d.heading}</p>
                     <ul className="lg-list">
                       {d.events.map((e) => (
                         <Row
                           key={keyOf(e)}
                           e={e}
-                          link={link}
                           onOpen={setOpen}
                           onFollow={follow}
                           cursor={cursor === keyOf(e)}
@@ -1166,44 +1093,42 @@ export default function LogsNext({ ground }: LogsNextProps) {
             ) : null}
           </main>
 
-          {/* ── Without the mouse ──────────────────────────────────────────
-              The house prints its key map rather than hiding it behind a
-              chord (`NotificationsNext.tsx:815-852`). It is drawn only when
-              there is something to walk: a legend over an empty ledger is a
-              promise about rows that are not there. */}
-          {data.state === 'ready' && walk.length > 0 ? (
-            <section className="lg-keys" aria-labelledby="lg-keys-heading">
-              <h2 id="lg-keys-heading">Without the mouse</h2>
-              <dl>
-                {[
-                  ['j / k', 'move down and up the entries — and through them once one is open'],
-                  ['Enter', 'open the entry and read the row as its register holds it'],
-                  ['f', 'follow the thread the entry belongs to'],
-                  ['/', 'jump to the correlation id box'],
-                  ['Esc', correlationId ? 'put the cursor down, then leave the thread' : 'put the cursor down'],
-                ].map(([k, what]) => (
-                  <div key={k}>
-                    <dt>
-                      <span className="lg-key">{k}</span>
-                    </dt>
-                    <dd>{what}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p>
-                Nothing here is destructive, because nothing here writes: this page reads six registers and changes
-                none of them. Following a thread is a change of address, and the back button undoes it.
-              </p>
-            </section>
-          ) : null}
-
           <footer className="lg-page-foot">
-            <Wordmark size={13} />
-            <p>
-              A register shown as an em dash reported nothing, which is not the same as reporting none. A count with
-              the floor mark was taken inside a window; the window is stated at the foot of the list. Nothing on this
-              page is written by it.
-            </p>
+            <Why label="How to read this page">
+              <p>
+                Every entry is a row one of the house’s registers wrote: the till, the agents, the stock ledger, the
+                paper that arrived, the audit trail and, along a thread, the platform’s event store. A register that could not be read is named.
+              </p>
+              <p>
+                ≥ marks a floor: at least that many, because older entries or a failed register were not counted. A dash
+                means the register reported nothing, which is not the same as reporting none.
+              </p>
+              <p>
+                A thread gathers every row that carries one correlation id. Reading back from a day starts at the end of
+                that day and walks older. A row can still sit under a later heading: a check opened that day and closed
+                after it is dated by its close, and rows with no date recorded come last. This page writes nothing; the
+                back button undoes a thread or a day.
+              </p>
+              {data.state === 'ready' && walk.length > 0 ? (
+                <>
+                  <h2>Without the mouse</h2>
+                  <dl className="lg-keys">
+                    {[
+                      ['j / k', 'down and up the entries, and through them once one is open'],
+                      ['Enter', 'open the entry'],
+                      ['f', 'follow its thread'],
+                      ['/', 'jump to the correlation id box'],
+                      ['Esc', correlationId ? 'put the cursor down, then leave the thread' : 'put the cursor down'],
+                    ].map(([k, what]) => (
+                      <Fragment key={k}>
+                        <dt>{k}</dt>
+                        <dd>{what}</dd>
+                      </Fragment>
+                    ))}
+                  </dl>
+                </>
+              ) : null}
+            </Why>
             {/* The note-control experiment's standing count.
                 WHY HERE AND NOT ON THE DASHBOARD. The experiment began on
                 2026-09-05; this line sat at the foot of `/` from 2026-09-12
@@ -1220,9 +1145,9 @@ export default function LogsNext({ ground }: LogsNextProps) {
                 unreadable report is named there and never printed as a zero; one
                 still being read draws nothing. */}
             {noteReportLine ? (
-              <p className="lg-standing" data-note-report>
-                {noteReportLine}
-              </p>
+              <div data-note-report>
+                <Why label="Note control count">{noteReportLine}</Why>
+              </div>
             ) : null}
           </footer>
         </div>

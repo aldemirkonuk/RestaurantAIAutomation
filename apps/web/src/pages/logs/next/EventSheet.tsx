@@ -5,8 +5,7 @@
  * eyebrow says what kind of register wrote the row, the title is the row's
  * own summary, the facts say when (or "not recorded"), which register, which
  * row, and which thread — with the one act this page offers, following the
- * thread. Below the facts, the payload as key/value lines in mono, because a
- * row's detail is provenance and provenance is set in mono.
+ * thread. Below the facts, the payload as key/value lines.
  *
  * The way out of the timeline is in the footer as words. When the register
  * has no page of its own the footer says so, in a sentence — never a dead
@@ -26,7 +25,6 @@ import { Link } from 'react-router-dom';
 import { Sheet } from '@/components/mudavym';
 import {
   EM,
-  MONO,
   NOT_RECORDED,
   SANS,
   describeOf,
@@ -133,22 +131,22 @@ export function EventSheet({ event, onClose, onFollow, link, onStep, steps }: Ev
           <dl className="lg-facts">
             <dt>Recorded</dt>
             <dd>
-              <span style={{ fontFamily: MONO }}>{fmtStamp(e.occurredAt)}</span>
+              {fmtStamp(e.occurredAt)}
               {!e.occurredAt ? (
                 <span className="lg-facts__note"> — this row carries no timestamp.</span>
               ) : null}
             </dd>
             <dt>Register</dt>
             <dd>
-              {nameOf(e.source)} <span style={{ fontFamily: MONO, color: 'var(--ink-4)' }}>{e.source}</span>
+              {nameOf(e.source)} <span className="lg-facts__note">{e.source}</span>
             </dd>
             <dt>Row</dt>
-            <dd style={{ fontFamily: MONO }}>{e.id}</dd>
+            <dd>{e.id}</dd>
             <dt>Thread</dt>
             <dd>
               {e.correlationId ? (
                 <>
-                  <span style={{ fontFamily: MONO, wordBreak: 'break-all' }}>{e.correlationId}</span>
+                  <span style={{ wordBreak: 'break-all' }}>{e.correlationId}</span>
                   <button
                     type="button"
                     className="lg-follow lg-ink"
@@ -165,9 +163,7 @@ export function EventSheet({ event, onClose, onFollow, link, onStep, steps }: Ev
             </dd>
           </dl>
 
-          <p className="mdv-sect" style={{ padding: '14px 0 4px' }}>
-            The row, as the register holds it
-          </p>
+          <h3>The row, as the register holds it</h3>
           {lines.length ? (
             <dl className="lg-payload">
               {lines.map((l) => (

@@ -16,6 +16,7 @@ import {
   orderForThread,
   parseDay,
   payloadLines,
+  plainOf,
   threadSpan,
   word,
   type LinkContext,
@@ -228,5 +229,27 @@ describe('lg-format — a day to read back from', () => {
       if (d) expect(d.end).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     }
     expect(parseDay('9999-12-30')).not.toBeNull();
+  });
+});
+
+describe('plainOf', () => {
+  it('says a check in plain words, from the fields the gateway sent', () => {
+    const e = ev({ source: 'pos_checks', summary: 'POS check A-9 closed (toast)', detail: { externalCheckId: 'A-9', itemCount: 1 } });
+    expect(plainOf(e)).toEqual({ title: 'Check A-9 closed', note: '1 item' });
+  });
+
+  it('keeps the quantity exactly as the gateway wrote it', () => {
+    const e = ev({
+      source: 'inventory_transactions',
+      summary: 'Stock sale (pos): -1.25 L',
+      detail: { transactionType: 'sale', reason: 'House red' },
+    });
+    expect(plainOf(e)).toEqual({ title: 'Stock sale: -1.25 L', note: 'House red' });
+  });
+
+  it('falls back to the register\'s own summary when a field is missing, and never fills the gap', () => {
+    for (const source of ['pos_checks', 'inventory_transactions', 'procurement_documents', 'system_audit_log', 'decision_log', 'system_events'] as const) {
+      expect(plainOf(ev({ source, summary: 'as written', detail: {} }))).toEqual({ title: 'as written', note: null });
+    }
   });
 });
