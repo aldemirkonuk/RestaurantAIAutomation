@@ -1,0 +1,14 @@
+/* Studio: the inner tool's own few rules. Everything that moves comes from styles/motion.css. */
+.studio-btn.mdv-act { display: inline-grid; }
+
+/* Its tables are eight and six columns wide. On a phone each row is a block, so
+   the last column, the one with the buttons, is not cut off. Roles are set on
+   the elements, because changing a table's display drops them. */
+@media (max-width: 767px) {
+  .studio-rows,
+  .studio-rows > tbody { display: block; }
+  .studio-rows > thead { display: none; }
+  .studio-rows > tbody > tr { display: grid; gap: 8px; padding: 16px; }
+  .studio-rows > tbody > tr > td { display: block; width: auto; min-width: 0; padding: 0; }
+  .studio-rows > tbody > tr > td:empty { display: none; }
+}

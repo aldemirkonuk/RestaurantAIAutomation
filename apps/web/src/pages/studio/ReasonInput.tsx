@@ -1,5 +1,5 @@
-import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle } from 'lucide-react'
+import { Collapse } from '../../components/mudavym/Collapse'
 
 interface ReasonInputProps {
   show: boolean
@@ -10,16 +10,8 @@ interface ReasonInputProps {
 
 export function ReasonInput({ show, value, onChange, error }: ReasonInputProps) {
   return (
-    <AnimatePresence>
-      {show && (
-        <motion.div
-          initial={{ height: 0, opacity: 0, marginTop: 0 }}
-          animate={{ height: 'auto', opacity: 1, marginTop: 8 }}
-          exit={{ height: 0, opacity: 0, marginTop: 0 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="overflow-hidden"
-        >
-          <div>
+    <Collapse open={show} unmountWhenClosed>
+          <div className="pt-2">
             <p className="text-xs text-amber-700 font-medium mb-1 flex items-center gap-1">
               <AlertTriangle className="w-3 h-3 inline" />
               Reason required — this field has high confidence
@@ -33,8 +25,6 @@ export function ReasonInput({ show, value, onChange, error }: ReasonInputProps) 
             />
             {error && <p className="text-xs text-red-500 mt-0.5">{error}</p>}
           </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    </Collapse>
   )
 }

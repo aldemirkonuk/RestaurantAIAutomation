@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Wine } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { Badge } from '../../components/ui/badge'
+import './studio.css'
 
 interface StudioLayoutProps {
   children: React.ReactNode
@@ -27,18 +28,18 @@ export function StudioLayout({ children }: StudioLayoutProps) {
 
   return (
     <div className="min-h-screen bg-[#F7F8F9] flex flex-col">
-      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 h-14 flex items-center px-6">
-        <div className="flex items-center gap-2 mr-8">
+      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 h-14 flex items-center px-4 md:px-6">
+        <div className="flex items-center gap-2 mr-2 md:mr-8">
           <Wine className="w-5 h-5 text-wine-600" />
-          <span className="font-semibold text-slate-900 text-sm">Mudavym Studio</span>
+          <span className="font-semibold text-slate-900 text-sm sr-only md:not-sr-only">Mudavym Studio</span>
         </div>
         <nav className="flex items-center gap-1 flex-1">
           <Link
             to="/studio"
-            className={`px-4 py-1.5 text-sm font-medium transition-colors ${
+            className={`inline-flex min-h-11 items-center px-3 md:px-4 text-sm font-medium transition-colors ${
               isActive('/studio')
                 ? 'text-wine-600 border-b-2 border-wine-600'
-                : 'text-slate-500 hover:text-slate-700 rounded-md'
+                : 'text-slate-600 hover:text-slate-900 rounded-md'
             }`}
           >
             Studio
@@ -47,20 +48,20 @@ export function StudioLayout({ children }: StudioLayoutProps) {
             <>
               <Link
                 to="/studio/queue"
-                className={`px-4 py-1.5 text-sm font-medium transition-colors ${
+                className={`inline-flex min-h-11 items-center px-3 md:px-4 text-sm font-medium transition-colors ${
                   isActive('/studio/queue')
                     ? 'text-wine-600 border-b-2 border-wine-600'
-                    : 'text-slate-500 hover:text-slate-700 rounded-md'
+                    : 'text-slate-600 hover:text-slate-900 rounded-md'
                 }`}
               >
                 Queue
               </Link>
               <Link
                 to="/studio/certify"
-                className={`px-4 py-1.5 text-sm font-medium transition-colors ${
+                className={`inline-flex min-h-11 items-center px-3 md:px-4 text-sm font-medium transition-colors ${
                   isActive('/studio/certify')
                     ? 'text-wine-600 border-b-2 border-wine-600'
-                    : 'text-slate-500 hover:text-slate-700 rounded-md'
+                    : 'text-slate-600 hover:text-slate-900 rounded-md'
                 }`}
               >
                 Certify
@@ -69,7 +70,7 @@ export function StudioLayout({ children }: StudioLayoutProps) {
           )}
         </nav>
         <div className="flex items-center gap-3">
-          <Badge variant="secondary" className="text-xs">
+          <Badge variant="secondary" className="hidden text-xs md:inline-flex">
             {ROLE_BADGE_MAP[primaryRole] ?? 'Studio User'}
           </Badge>
           <div className="w-8 h-8 rounded-full bg-wine-100 text-wine-600 text-xs font-semibold flex items-center justify-center">

@@ -1,36 +1,33 @@
-import { motion } from 'framer-motion'
+import { useReflow } from '../../../lib/mudavym/pageMotion'
 import { QueueRow, QueueItem } from './QueueRow'
-
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { staggerChildren: 0.04 } },
-}
 
 const THEAD_COLS = ['Wine', 'Field', 'Change', 'Actor', 'Reason', 'Citation', 'Submitted', 'Actions']
 
 interface QueueTableProps {
   items: QueueItem[]
-  onDecide: (id: string, decision: 'approved' | 'rejected', note?: string) => Promise<void>
+  onDecide: (id: string, decision: 'approved' | 'rejected', note?: string) => Promise<unknown>
 }
 
 export function QueueTable({ items, onDecide }: QueueTableProps) {
+  // A decided row leaves; the ones under it travel up instead of jumping.
+  const rows = useReflow<HTMLTableSectionElement>(items.map((i) => i.id).join())
   return (
-    <div className="rounded-xl border border-slate-200 shadow-xs bg-white overflow-hidden">
-      <table className="w-full border-collapse">
+    <div className="rounded-xl border border-slate-200 shadow-xs bg-white overflow-x-auto">
+      <table role="table" className="studio-rows w-full border-collapse">
         <thead className="bg-[#F1F3F5]">
           <tr>
             {THEAD_COLS.map((col) => (
-              <th key={col} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 text-left">
+              <th key={col} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600 text-left">
                 {col}
               </th>
             ))}
           </tr>
         </thead>
-        <motion.tbody variants={containerVariants} initial="hidden" animate="visible">
+        <tbody ref={rows}>
           {items.map((item) => (
             <QueueRow key={item.id} item={item} onDecide={onDecide} />
           ))}
-        </motion.tbody>
+        </tbody>
       </table>
     </div>
   )

@@ -93,12 +93,12 @@ export function ContributorTable({ contributors, onRevoke, onToggleEnable }: Con
   if (contributors.length === 0) return null
 
   return (
-    <div className="rounded-xl border border-slate-200 shadow-xs bg-white overflow-hidden">
-      <table className="w-full border-collapse">
+    <div className="rounded-xl border border-slate-200 shadow-xs bg-white md:max-lg:overflow-x-auto [&_th:first-child]:rounded-tl-xl [&_th:last-child]:rounded-tr-xl">
+      <table role="table" className="studio-rows w-full border-collapse">
         <thead className="bg-[#F1F3F5]">
           <tr>
             {['Contributor', 'Trust Level', 'Dataset Scopes', 'Status', 'Joined', 'Actions'].map((col) => (
-              <th key={col} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 text-left">
+              <th key={col} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600 text-left">
                 {col}
               </th>
             ))}
@@ -116,7 +116,7 @@ export function ContributorTable({ contributors, onRevoke, onToggleEnable }: Con
                     </div>
                     <div>
                       <div className="text-sm font-medium text-slate-900">{c.name ?? 'Unknown'}</div>
-                      <div className="text-xs text-slate-400">{c.email ?? c.user_id.slice(0, 16)}</div>
+                      <div className="text-xs text-slate-600">{c.email ?? c.user_id.slice(0, 16)}</div>
                     </div>
                   </div>
                 </td>
@@ -140,18 +140,19 @@ export function ContributorTable({ contributors, onRevoke, onToggleEnable }: Con
                   <button
                     onClick={() => handleToggle(c)}
                     disabled={loadingId === c.user_id}
+                    aria-busy={loadingId === c.user_id || undefined}
                     aria-label={`${isActive ? 'Disable' : 'Enable'} ${c.name ?? c.email}`}
-                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-wine-500 ${
-                      isActive ? 'bg-emerald-600' : 'bg-slate-200'
-                    }`}
+                    className="mdv-press -mx-1 inline-flex h-11 w-11 items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-wine-500 disabled:opacity-60"
                   >
-                    <span className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
-                      isActive ? 'translate-x-5' : 'translate-x-1'
-                    }`} />
+                    <span className={`inline-flex h-5 w-9 flex-none items-center rounded-full ${isActive ? 'bg-emerald-600' : 'bg-slate-400'}`}>
+                      <span className={`h-3 w-3 transform rounded-full bg-white transition-transform duration-[var(--dur-pill)] ease-[var(--ease-house)] motion-reduce:transition-none ${
+                        isActive ? 'translate-x-5' : 'translate-x-1'
+                      }`} />
+                    </span>
                   </button>
                 </td>
                 <td className="px-4 py-3 min-w-[100px]">
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-600">
                     {format(new Date(c.granted_at), 'MMM d, yyyy')}
                   </span>
                 </td>
@@ -159,7 +160,7 @@ export function ContributorTable({ contributors, onRevoke, onToggleEnable }: Con
                   <button
                     onClick={(e) => { e.stopPropagation(); setMenuFor(menuFor === c.user_id ? null : c.user_id) }}
                     disabled={loadingId === c.user_id}
-                    className="text-slate-400 hover:text-slate-600 p-1 rounded disabled:opacity-40"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 disabled:opacity-40"
                     aria-label="Contributor actions"
                     aria-haspopup="menu"
                   >
@@ -168,12 +169,12 @@ export function ContributorTable({ contributors, onRevoke, onToggleEnable }: Con
                   {menuFor === c.user_id && (
                     <div
                       role="menu"
-                      className="absolute right-2 top-10 z-30 w-48 bg-white border border-slate-200 rounded-xl shadow-xl p-1"
+                      className="mdv-arrive absolute right-2 top-12 z-30 w-48 bg-white border border-slate-200 rounded-xl shadow-xl p-1"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
                         onClick={() => { setMenuFor(null); handleToggle(c) }}
-                        className="flex items-center gap-2 w-full text-left px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 rounded-lg"
+                        className="flex items-center gap-2 w-full text-left min-h-11 px-3 text-sm text-slate-700 hover:bg-slate-50 rounded-lg"
                       >
                         <Power className="w-4 h-4 text-slate-400" />
                         {isActive ? 'Disable access' : 'Enable access'}
@@ -183,14 +184,14 @@ export function ContributorTable({ contributors, onRevoke, onToggleEnable }: Con
                           navigator.clipboard?.writeText(c.email ?? c.user_id)
                           setMenuFor(null)
                         }}
-                        className="flex items-center gap-2 w-full text-left px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 rounded-lg"
+                        className="flex items-center gap-2 w-full text-left min-h-11 px-3 text-sm text-slate-700 hover:bg-slate-50 rounded-lg"
                       >
                         <Copy className="w-4 h-4 text-slate-400" />
                         Copy {c.email ? 'email' : 'user id'}
                       </button>
                       <button
                         onClick={() => handleRevoke(c)}
-                        className="flex items-center gap-2 w-full text-left px-3 py-1.5 text-sm text-rose-600 hover:bg-rose-50 rounded-lg"
+                        className="flex items-center gap-2 w-full text-left min-h-11 px-3 text-sm text-rose-600 hover:bg-rose-50 rounded-lg"
                       >
                         <UserX className="w-4 h-4 text-rose-500" />
                         Revoke contributor

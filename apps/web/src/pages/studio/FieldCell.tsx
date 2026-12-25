@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ReasonInput } from './ReasonInput'
+import { ActButton } from '../../components/mudavym'
 import { Badge } from '../../components/ui/badge'
 import { studioJsonRequest, studioErrorMessage, libraryNotice, type LibraryReport } from './studioApi'
 
@@ -137,13 +136,7 @@ export function FieldCell({ submissionId, sessionId, field, entry, onOverrideSuc
 
   return (
     <td className="px-3 py-2 min-w-[200px] bg-wine-50/60 ring-1 ring-inset ring-wine-200">
-      <AnimatePresence mode="wait">
-        <motion.div
-          key="edit"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.15, ease: 'easeOut' }}
-        >
+        <div>
           <input
             value={newValue}
             autoFocus
@@ -171,26 +164,28 @@ export function FieldCell({ submissionId, sessionId, field, entry, onOverrideSuc
             className="mt-1 w-full text-xs font-mono border border-slate-200 rounded-sm px-2 py-1 focus:outline-none focus:ring-1 focus:ring-wine-400"
           />
 
-          {saveError && <p className="text-xs text-red-600 mt-1">{saveError}</p>}
+          {saveError && <p role="alert" className="text-xs text-red-700 mt-1">{saveError}</p>}
 
           <div className="mt-1.5 flex items-center gap-1">
-            <button
+            <ActButton
+              tone="none"
+              state={isSaving ? 'busy' : saveError ? 'failed' : 'idle'}
+              failedLabel=""
               onClick={handleSave}
-              disabled={!canSave || isSaving}
-              className="text-xs font-semibold bg-wine-600 text-white px-3 py-1 rounded hover:bg-wine-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+              disabled={!canSave}
+              className="studio-btn mdv-press min-h-11 items-center text-xs font-semibold bg-wine-600 text-white px-3 rounded-lg hover:bg-wine-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSaving && <Loader2 className="w-3 h-3 animate-spin" />}
               Save Override
-            </button>
+            </ActButton>
             <button
               onClick={() => setIsEditing(false)}
-              className="text-xs text-slate-500 hover:text-slate-700 px-2 py-1"
+              aria-label="Close without saving"
+              className="min-h-11 min-w-11 text-xs text-slate-600 hover:text-slate-900"
             >
               ×
             </button>
           </div>
-        </motion.div>
-      </AnimatePresence>
+        </div>
     </td>
   )
 }
