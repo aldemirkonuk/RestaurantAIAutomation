@@ -385,61 +385,6 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
         ),
       )}
 
-      {/* Whether a per-bottle duty can be derived from this rate AT ALL,
-          independently of any one bottle. "This publisher does not say what its
-          number is per" and "somebody has to state this bottle's strength" are
-          different facts, and only the second one a person can fix. */}
-      {s.duty ? (
-        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-          Per bottle: {s.duty.sentence}
-        </p>
-      ) : null}
-
-      {/* A series read over a credential says so, and says whether THIS
-          deployment holds one. "The publisher refused us" and "this environment
-          was never given the key" are different facts and only the second is
-          something a person can fix in a dashboard. */}
-      {s.accessKeyRequired && s.keyConfiguredHere === false ? (
-        <p
-          role="status"
-          className="mt-1 text-[13px]"
-          style={{ fontFamily: SANS, color: 'var(--ink-4)' }}
-        >
-          Read over a credential this deployment does not hold: {s.keyEnvVar} is not set
-          here, so nothing has been fetched. That is a missing setting, not a publisher
-          refusing us.
-        </p>
-      ) : null}
-
-      {/* A parser that has never seen real bytes must never look like a working
-          feed. The founder's call, 2026-09-05: a one-off human read, logged. */}
-      {s.awaitingHumanDownload ? (
-        <p
-          role="status"
-          className="mt-1 text-[13px]"
-          style={{ fontFamily: SANS, color: 'var(--ink-4)' }}
-        >
-          Waiting on a person&rsquo;s own download. Nothing here fetches this source, and
-          nothing is claimed about where it stands until the file arrives.
-        </p>
-      ) : null}
-
-      {s.withheld ? (
-        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-          Not fetched: {s.withheld.reason}
-          {s.withheld.measuredOn ? ` (measured ${s.withheld.measuredOn})` : ''}
-        </p>
-      ) : null}
-
-      {/* Read-but-unusable is a different silence from unreadable, and the
-          registry keeps them apart. Today this is the ÖTV schedule, whose
-          figure is exact and whose denominator the issuer never published. */}
-      {s.silent ? (
-        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-          Held as published, and not derived from: {s.silent.reason}
-        </p>
-      ) : null}
-
       {/* An armed series can interrupt somebody. Who turned it on, and on which
           numbers, belongs on the same line as the number itself. */}
       {s.armed && s.armedBy ? (
@@ -449,16 +394,78 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
         </p>
       ) : null}
 
-      {/* The licence travels with the number, because for one of these series
-          it is a condition of using it at all, and for another it is unstated
-          and that is a fact a reader is entitled to. */}
-      <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-        {s.redistribution === 'attribution_required' && s.attribution
-          ? s.attribution
-          : s.licence === 'unstated'
-            ? 'This publisher states no licence for this series. Recorded as unstated, never as permitted.'
-            : s.licence}
-      </p>
+      {/* The licence travels with the number: where using it is conditional on
+          the attribution, that line is never behind a button. */}
+      {s.redistribution === 'attribution_required' && s.attribution ? (
+        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+          {s.attribution}
+        </p>
+      ) : null}
+
+      <Why label="About this series">
+        {/* Whether a per-bottle duty can be derived from this rate AT ALL,
+            independently of any one bottle. "This publisher does not say what its
+            number is per" and "somebody has to state this bottle's strength" are
+            different facts, and only the second one a person can fix. */}
+        {s.duty ? (
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+            Per bottle: {s.duty.sentence}
+          </p>
+        ) : null}
+
+        {/* A series read over a credential says so, and says whether THIS
+            deployment holds one. "The publisher refused us" and "this environment
+            was never given the key" are different facts and only the second is
+            something a person can fix in a dashboard. */}
+        {s.accessKeyRequired && s.keyConfiguredHere === false ? (
+          <p
+            role="status"
+            className="mt-1 text-[13px]"
+            style={{ fontFamily: SANS, color: 'var(--ink-4)' }}
+          >
+            Read over a credential this deployment does not hold: {s.keyEnvVar} is not set
+            here, so nothing has been fetched. That is a missing setting, not a publisher
+            refusing us.
+          </p>
+        ) : null}
+
+        {/* A parser that has never seen real bytes must never look like a working
+            feed. The founder's call, 2026-09-05: a one-off human read, logged. */}
+        {s.awaitingHumanDownload ? (
+          <p
+            role="status"
+            className="mt-1 text-[13px]"
+            style={{ fontFamily: SANS, color: 'var(--ink-4)' }}
+          >
+            Waiting on a person&rsquo;s own download. Nothing here fetches this source, and
+            nothing is claimed about where it stands until the file arrives.
+          </p>
+        ) : null}
+
+        {s.withheld ? (
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+            Not fetched: {s.withheld.reason}
+            {s.withheld.measuredOn ? ` (measured ${s.withheld.measuredOn})` : ''}
+          </p>
+        ) : null}
+
+        {/* Read-but-unusable is a different silence from unreadable, and the
+            registry keeps them apart. Today this is the ÖTV schedule, whose
+            figure is exact and whose denominator the issuer never published. */}
+        {s.silent ? (
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+            Held as published, and not derived from: {s.silent.reason}
+          </p>
+        ) : null}
+
+        {s.redistribution === 'attribution_required' && s.attribution ? null : (
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+            {s.licence === 'unstated'
+              ? 'This publisher states no licence for this series. Recorded as unstated, never as permitted.'
+              : s.licence}
+          </p>
+        )}
+      </Why>
     </li>
   );
 }
@@ -675,10 +682,10 @@ export function MarketIndexPanel() {
       // as one register.
       style={{ border: '1px solid var(--seal-ring)', background: 'var(--paper-0)' }}
     >
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <h2
           id="nt-index"
-          className="nt-h2 flex items-start gap-2"
+          className="nt-h2 flex items-center gap-2"
         >
           <Landmark size={16} strokeWidth={1.75} aria-hidden />
           {m.jurisdiction ? `${heading} · ${m.jurisdiction}` : heading}

@@ -277,7 +277,7 @@ export function OneTapSheet({
         </div>
       }
     >
-      <form id="one-tap-form" onSubmit={submit} className="flex flex-col gap-6">
+      <form id="one-tap-form" onSubmit={submit} className="flex flex-col gap-6 p-4">
         <label className="block text-[13px] text-inkm-4">
           What it does
           <input

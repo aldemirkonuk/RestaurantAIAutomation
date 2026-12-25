@@ -68,7 +68,7 @@ function Row({ item }: { item: MarketPriceItem }) {
       </p>
       <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
         {item.latestVendor ?? 'Vendor not named on the sighting'} ·{' '}
-        {item.latestSource ?? EM} · {stampOf(item.latestAt)}
+        {item.latestSource?.replace(/_/g, ' ') ?? EM} · {stampOf(item.latestAt)}
       </p>
     </li>
   );
@@ -86,7 +86,7 @@ export function MarketPricePanel() {
       <div className="flex items-baseline justify-between gap-2">
         <h2
           id="nt-market"
-          className="nt-h2 flex items-start gap-2"
+          className="nt-h2 flex items-center gap-2"
         >
           <Tag size={16} strokeWidth={1.75} aria-hidden />
           Cheaper than lately

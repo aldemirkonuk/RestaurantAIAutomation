@@ -55,9 +55,11 @@
 .dn-wide { grid-column: 1 / -1; min-width: 0; }
 .dn-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; }
 .dn-card { border: 1px solid var(--paper-2); border-radius: 12px; background: var(--paper-0); padding: 16px; }
-.dn-h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; color: var(--ink-1); }
+/* No specificity, so a spacing class on the element still wins. */
+:where(.dn-h2, .dn-note) { margin: 0; }
+.dn-h2 { font-size: 18px; line-height: 24px; font-weight: 600; color: var(--ink-1); }
 .dn-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
-.dn-note { margin: 0; font-size: 13px; line-height: 20px; color: var(--ink-4); }
+.dn-note { font-size: 13px; line-height: 20px; color: var(--ink-4); }
 .dn-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .dn-list > * + * { border-top: 1px solid var(--paper-2); }
 
