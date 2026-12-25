@@ -39,11 +39,26 @@ export function candidatesFor(miss, { carrying, catalogue, learned }) {
     const own = new Set(catalogue.phrasesOf(cap, learned).flatMap((p) => carrying(typeof p === 'string' ? p : p[0]).map((t) => t.norm)))
     const known = new Set(catalogue.CAPABILITIES.flatMap((c) => catalogue.phrasesOf(c, learned).flatMap((p) => carrying(typeof p === 'string' ? p : p[0]).map((t) => t.norm))))
     for (const from of words) {
-      if (known.has(from) || !/^\p{L}{3,30}$/u.test(from)) continue
+      if (known.has(from) || !/^\p{L}{4,30}$/u.test(from)) continue
       for (const to of own) if (/^\p{L}{3,30}$/u.test(to)) out.push({ type: 'alias', from, to })
     }
   }
   return out
+}
+
+/**
+ * One change per capability: every teach miss it should have caught, taught
+ * together. Tried first, because a phrase kept only for the one held-out
+ * request it happens to match teaches less than the group it came from.
+ */
+export function batchesFor(misses, tools) {
+  const groups = new Map()
+  for (const miss of misses) {
+    // The first candidate is the miss's own words, whole.
+    const [first] = candidatesFor(miss, tools)
+    if (first?.type === 'phrase') groups.set(first.capability, [...(groups.get(first.capability) ?? []), { change: first, from: miss.task.id }])
+  }
+  return [...groups.values()].filter((g) => g.length > 1).map((g) => ({ change: g.map((x) => x.change), from: g.map((x) => x.from).join(' ') }))
 }
 
 /** Why a change is not kept, or null when it is. */
@@ -69,7 +84,8 @@ export function improve({ start, measure, helps, tools, onTry }) {
   const tried = new Set()
   for (let found = true; found && kept < LIMITS.keptPerRun; ) {
     found = false
-    const queue = now.teach.misses.flatMap((m) => candidatesFor(m, { ...tools, learned }).map((change) => ({ change, from: m.task.id })))
+    const at = { ...tools, learned }
+    const queue = [...batchesFor(now.teach.misses, at), ...now.teach.misses.flatMap((m) => candidatesFor(m, at).map((change) => ({ change, from: m.task.id })))]
     for (const { change, from } of queue) {
       if (tried.has(keyOf(change))) continue
       if (tries >= LIMITS.triesPerRun) return { learned, now, tries, kept, stopped: 'tries' }
@@ -86,7 +102,7 @@ export function improve({ start, measure, helps, tools, onTry }) {
       if (why) continue
       learned = next
       now = after
-      kept++
+      kept += [change].flat().length
       found = true
       break
     }

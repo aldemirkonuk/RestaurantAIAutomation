@@ -8,85 +8,119 @@ export interface LearnedPhrasings {
 }
 export const LEARNED: LearnedPhrasings = {
   "phrases": {
+    "view.vendor_scorecard": [
+      "how reliable suppliers",
+      "tedarikci puanlari",
+      "tedarikci puanlarini",
+      "supplier rating",
+      "supplier ratings"
+    ],
     "figures.on_shift": [
-      "who rostered"
+      "who rostered",
+      "who covers",
+      "who covers",
+      "kimler geliyor"
+    ],
+    "figures.sales": [
+      "gelirimiz kadar",
+      "gelir",
+      "income",
+      "kasada"
+    ],
+    "figures.slow_items": [
+      "bottles gathering dust",
+      "kimsenin almadigi",
+      "drinks nobody buys",
+      "unpopular items",
+      "what gathering dust"
+    ],
+    "read.goals.targets": [
+      "amaclar",
+      "milestones"
+    ],
+    "read.inventory.low_stock": [
+      "eksikleri",
+      "nearly finished stock",
+      "bitmek uzere",
+      "stock nearly finished"
+    ],
+    "read.orders.open": [
+      "undelivered purchase orders",
+      "outstanding purchase orders"
+    ],
+    "view.inventory": [
+      "kileri",
+      "warehouse",
+      "storage"
+    ],
+    "view.logs": [
+      "who edited things",
+      "islem gecmisi",
+      "islem gecmisini",
+      "audit trail"
+    ],
+    "view.messages": [
+      "letters",
+      "post box",
+      "postalari"
+    ],
+    "view.notifications": [
+      "ikazlar",
+      "warnings"
+    ],
+    "view.orders": [
+      "purchasing",
+      "satin alma",
+      "procurement"
+    ],
+    "view.promotions": [
+      "teklifler",
+      "firsatlar"
+    ],
+    "view.recommendations": [
+      "ideas improving",
+      "ipuclari",
+      "ipucu ver",
+      "fikir ver"
+    ],
+    "view.reports": [
+      "istatistikleri",
+      "business insights"
+    ],
+    "view.settings": [
+      "secenekleri",
+      "options",
+      "configuration"
+    ],
+    "view.team": [
+      "mesai cizelgesi",
+      "employee",
+      "calisanlari",
+      "crew",
+      "employees"
+    ],
+    "view.vendor_prices": [
+      "where cheaper",
+      "fiyat kiyasla",
+      "en ucuz kim",
+      "en ucuz tedarikci"
     ],
     "figures.price_changes": [
       "what has become dearer",
       "maliyet artislari"
     ],
-    "figures.sales": [
-      "income"
-    ],
-    "figures.slow_items": [
-      "drinks nobody buys",
-      "unpopular"
-    ],
     "figures.top_items": [
       "cok tutulanlar"
-    ],
-    "read.goals.targets": [
-      "milestones"
-    ],
-    "read.inventory.low_stock": [
-      "eksikleri"
-    ],
-    "read.orders.open": [
-      "outstanding purchase orders"
     ],
     "view.dashboard": [
       "control panel"
     ],
-    "view.inventory": [
-      "warehouse"
-    ],
-    "view.logs": [
-      "audit trail"
-    ],
-    "view.messages": [
-      "letters",
-      "post"
-    ],
-    "view.notifications": [
-      "warnings"
-    ],
-    "view.orders": [
-      "satin alma",
-      "procurement"
-    ],
-    "view.promotions": [
-      "offers",
-      "firsatlar"
-    ],
     "view.receiving": [
       "geldi"
-    ],
-    "view.recommendations": [
-      "ideas"
-    ],
-    "view.reports": [
-      "istatistikleri"
-    ],
-    "view.settings": [
-      "secenekleri"
-    ],
-    "view.team": [
-      "employee",
-      "calisanlari",
-      "crew"
-    ],
-    "view.vendor_prices": [
-      "where cheaper"
-    ],
-    "view.vendor_scorecard": [
-      "supplier rating"
     ],
     "view.vendors": [
       "wholesalers"
     ]
   },
-  "aliases": {
-    "bar": "cellar",
-    "ver": "recommendations"
-  }
+  "aliases": {}
 };

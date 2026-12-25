@@ -191,6 +191,13 @@ export function content(tokens: Token[]): Token[] {
   return bare;
 }
 
+/** The act stands where a command does and the known words do not: "approve the orders" is not "orders to approve". */
+const commands = (spoken: Token[], act: Token, known: string[]): boolean => {
+  const i = spoken.indexOf(act);
+  if (i === 0 || AND.has(spoken[i - 1].norm)) return known[0] !== act.norm;
+  return i === spoken.length - 1 && known[known.length - 1] !== act.norm;
+};
+
 interface Candidate { way: Way; score: number }
 
 /** The share of the request the phrase explains and the share of the phrase the request says, taken together. */
@@ -381,7 +388,7 @@ export function matchRequest(input: MatchInput, learned: LearnedPhrasings = LEAR
   );
   const drafting = CAPABILITIES.find((c) => c.id === "propose.vendor_draft")!;
   const page = top?.way.cap.kind === "view";
-  if (ACT_SAID.test(plain) || (act && !(top && (top.score >= 0.9 || (page && ACTS_IN_PLACE.has(act.norm) && top.score >= 0.7))))) {
+  if (ACT_SAID.test(plain) || (act && !(top && ((top.score >= 0.9 && !commands(spoken, act, top.way.words)) || (page && ACTS_IN_PLACE.has(act.norm) && top.score >= 0.7))))) {
     const where = ACT_PAGE.find(([re]) => re.test(plain))?.[1];
     const view = where ? capabilityById(where) : undefined;
     return view?.kind === "view" && refusalFor(view, input.role) === null

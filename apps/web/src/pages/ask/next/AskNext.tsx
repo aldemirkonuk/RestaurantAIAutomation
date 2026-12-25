@@ -86,6 +86,9 @@ const PAGE_CSS = `
 .mudavym .ak-band p { margin: 0; font: 400 14px/1.55 ${SANS}; color: var(--ink-2); }
 .mudavym .ak-group { margin-top: 28px; }
 .mudavym .ak-group h2 { font: 500 12px/1.4 ${MONO}; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); margin: 0 0 10px; }
+.mudavym .ak-group summary { font: 500 14px/1.4 ${SANS}; color: var(--ink-1); cursor: pointer; padding: 6px 0; margin-bottom: 6px; }
+.mudavym .ak-group summary span { color: var(--ink-4); }
+.mudavym .ak-group summary:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 .mudavym .ak-grid { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 640px) { .mudavym .ak-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .mudavym .ak-card { text-align: left; background: transparent; border: 1px solid var(--paper-2); border-radius: 10px; padding: 14px 16px; cursor: pointer; color: inherit; font: inherit; }
@@ -369,7 +372,6 @@ export default function AskNext({ ground }: AskNextProps) {
       <style>{PAGE_CSS}</style>
       <div className="ak-root">
         <main aria-labelledby="ak-h1">
-          <p className="ak-eyebrow">Mudavym · ask</p>
           <h1 className="ak-h1" id="ak-h1">
             Ask the house.
           </h1>
@@ -482,9 +484,11 @@ export default function AskNext({ ground }: AskNextProps) {
                 <p>No house reading is open to your role. You can still ask a general question; its answer is marked as not from the books.</p>
               </Band>
             )}
-            {groups.map((g) => (
-              <div className="ak-group" key={g.key}>
-                <h2>{g.title}</h2>
+            {groups.map((g, i) => (
+              <details className="ak-group" key={g.key} open={i === 0}>
+                <summary>
+                  {g.title} <span>({g.readings.length})</span>
+                </summary>
                 <div className="ak-grid">
                   {g.readings.map((r) => {
                     const isOpen = open?.id === r.id;
@@ -492,8 +496,7 @@ export default function AskNext({ ground }: AskNextProps) {
                     return (
                       <div key={r.id}>
                         <button type="button" className="ak-card" aria-expanded={isOpen} onClick={() => toggle(r)} style={{ width: '100%' }}>
-                          <p className="ak-card-title">{r.title}</p>
-                          <p className="ak-card-q">{r.question}</p>
+                          <p className="ak-card-title">{r.question}</p>
                         </button>
                         {isOpen && (
                           <div className="ak-composer" role="group" aria-label={`Read: ${r.title}`}>
@@ -534,7 +537,7 @@ export default function AskNext({ ground }: AskNextProps) {
                     );
                   })}
                 </div>
-              </div>
+              </details>
             ))}
             <div className="ak-group">
               <h2>Not from the house’s books</h2>
@@ -549,7 +552,7 @@ export default function AskNext({ ground }: AskNextProps) {
         </main>
 
         <aside className="ak-book" aria-labelledby="ak-book-h">
-          <h2 id="ak-book-h">The book · your asks in this house</h2>
+          <h2 id="ak-book-h">Your asks in this house</h2>
           {book.isLoading && <p className="ak-note">Reading the book…</p>}
           {book.isError && (
             <p className="ak-note" role="alert" data-testid="ak-book-failure">

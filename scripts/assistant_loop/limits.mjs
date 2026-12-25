@@ -13,7 +13,7 @@ const WRITABLE = Object.freeze([LEARNED, JOURNAL])
 
 export const LIMITS = Object.freeze({
   /** Changes one run may keep, and tries one run may make. */
-  keptPerRun: 60,
+  keptPerRun: 120,
   triesPerRun: 4000,
   phrasesPerCapability: 40,
   aliases: 200,
@@ -55,7 +55,7 @@ export function checkLearned(learned, known) {
   }
   const aliases = Object.entries(learned.aliases)
   if (aliases.length > LIMITS.aliases) throw new Refused('More aliases than the loop may learn.')
-  for (const [a, b] of aliases) if (!/^\p{L}{3,30}$/u.test(a) || typeof b !== 'string' || !/^\p{L}{3,30}$/u.test(b)) throw new Refused(`"${a}" is not an alias the loop may learn.`)
+  for (const [a, b] of aliases) if (!/^\p{L}{4,30}$/u.test(a) || typeof b !== 'string' || !/^\p{L}{3,30}$/u.test(b)) throw new Refused(`"${a}" is not an alias the loop may learn.`)
 }
 
 const HEAD = /^[\s\S]*?export const LEARNED: LearnedPhrasings = /

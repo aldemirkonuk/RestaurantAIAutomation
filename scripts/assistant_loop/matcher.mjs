@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const gateway = createRequire(join(ROOT, 'apps/api-gateway/package.json'))
-gateway('ts-node').register({ transpileOnly: true, compilerOptions: { module: 'commonjs' } })
+gateway('ts-node').register({ transpileOnly: true, cwd: join(ROOT, 'apps/api-gateway'), compilerOptions: { module: 'commonjs', moduleResolution: 'node' } })
 const { matchRequest } = gateway('./src/ask-ai/capabilities/request-matcher.ts')
 const { fold, takeWhen, tokenize } = gateway('./src/ask-ai/capabilities/request-text.ts')
 const { content } = gateway('./src/ask-ai/capabilities/request-matcher.ts')

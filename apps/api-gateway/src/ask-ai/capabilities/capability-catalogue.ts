@@ -55,6 +55,7 @@ export interface ReadingCapability extends Base {
 }
 export interface ProposeCapability extends Base {
   kind: "propose";
+  /** Unset for the sealed ones: anyone may draft, and the seal itself asks for an owner or a manager. */
   minRole?: "manager" | "owner";
   /** `seal`: a card the person seals (/ask-ai). `form`: a filled-in form the person saves. */
   heldBy: "seal" | "form";
@@ -226,9 +227,13 @@ const FIGURES: readonly ReadingCapability[] = [
 ];
 
 /** Other ways people ask for each Reading of the books; its own question is always one. */
-const BOOK_ASKS: Partial<Record<ReadingId, Pick<Base, "phrases" | "templates">>> = {
-  "inventory.position": { phrases: [], templates: ["how much|many ?u ?of {q} ?do ?we have|got", "how much|many ?of {q} is|are left", "do we have ?any {q}", "kaç {u} {q} var|kaldı", "elimizde ne kadar {q} var|kaldı", "ne kadar {q} var|kaldı"] },
+const BOOK_ASKS: Partial<Record<ReadingId, Pick<Base, "phrases" | "templates"> & { example?: string }>> = {
+  "inventory.position": { example: "how much house red do we have", phrases: [], templates: ["how much|many ?{u} ?of {q} ?do ?we have|got", "how much|many ?of {q} is|are left", "do we have ?any {q}", "kaç {u} {q} var|kaldı", "elimizde ne kadar {q} var|kaldı", "ne kadar {q} var|kaldı"] },
   "inventory.locations": { phrases: [], templates: ["where is|are {q} ?stored|kept", "where do we keep|store {q}", "{q} nerede ?duruyor"] },
+  "inventory.movements": { example: "stock movements for the Barolo", phrases: [], templates: ["?what stock|inventory movements|changes for|of {q}", "{q} stok hareketleri"] },
+  "orders.lines": { example: "what is in order 1042", phrases: [], templates: ["what|whats ?is in ?purchase order {q}", "{q} siparişinde ne var"] },
+  "receipts.verified_line": { example: "last receipt for the Barolo", phrases: [], templates: ["last|latest ?verified receipt|invoice for|of {q}", "{q} son faturası"] },
+  "sales.consumption": { example: "how much gin did we use", phrases: [], templates: ["how much|many ?of {q} did we use|used|pour|sell", "ne kadar {q} kullandık|sattık"] },
   "inventory.low_stock": { phrases: ["low stock", "running low", "need to reorder", "below par", "azalan ürünler", "stok azaldı", "sipariş vermemiz gerekenler"] },
   "inventory.in_transit": { phrases: ["stock in transit", "stock on the way", "yoldaki ürünler"] },
   "orders.open": { phrases: ["which orders open", "orders still open", "açık siparişler"], templates: ["what|whats ?is on order"] },
@@ -243,7 +248,7 @@ const BOOK_ASKS: Partial<Record<ReadingId, Pick<Base, "phrases" | "templates">>>
 
 export const READINGS: readonly ReadingCapability[] = [
   ...READING_CATALOGUE.map((r): ReadingCapability => ({
-    kind: "reading", engine: "books", id: `read.${r.id}`, readingId: r.id, title: r.title, about: r.question, example: r.question, classes: r.classes,
+    kind: "reading", engine: "books", id: `read.${r.id}`, readingId: r.id, title: r.title, about: r.question, example: BOOK_ASKS[r.id]?.example ?? r.question, classes: r.classes,
     params: {
       ...(r.subject === "none" ? {} : { subject: { type: "text", about: r.subject === "order" ? "the order number" : "the item's name", required: true } as ParamSpec }),
       ...(r.window ? { days: { type: "days", about: "the period" } as ParamSpec } : {}),
@@ -256,14 +261,14 @@ export const READINGS: readonly ReadingCapability[] = [
 
 export const PROPOSALS: readonly ProposeCapability[] = [
   {
-    kind: "propose", id: "propose.reorder", title: "Order stock", about: "Reorder stock", example: "order 12 bottles of gin", minRole: "manager", heldBy: "seal", action: "reorder",
+    kind: "propose", id: "propose.reorder", title: "Order stock", about: "Reorder stock", example: "order 12 bottles of gin", heldBy: "seal", action: "reorder",
     actionShape: '{"family":"procurement","actionType":"reorder","payload":{"inventoryId":"<uuid from CANDIDATES.inventory>","providerId":"<uuid from CANDIDATES.providers>","quantity":<integer>,"unitType":"<optional>"}}',
     params: { item: { type: "text", about: "what to order", required: true }, quantity: { type: "number", about: "how many" } },
     phrases: [],
     templates: ["order|reorder|buy|restock ?another ?more ?{n} ?more ?{u} ?of ?the {q}", "we need ?{n} more ?{u} ?of {q}", "{n} ?{u} {q} sipariş ?et|ver", "{q} sipariş et|ver"],
   },
   {
-    kind: "propose", id: "propose.vendor_draft", title: "Write to a vendor", about: "Draft a vendor reply on an existing order", example: "write to a vendor about a late delivery", minRole: "manager", heldBy: "seal", action: "vendor_draft",
+    kind: "propose", id: "propose.vendor_draft", title: "Write to a vendor", about: "Draft a vendor reply on an existing order", example: "write to a vendor about a late delivery", heldBy: "seal", action: "vendor_draft",
     actionShape: '{"family":"communications","actionType":"vendor_draft","payload":{"orderId":"<uuid from CANDIDATES.orders>","instruction":"<what the reply should say>"}}',
     params: { vendor: { type: "text", about: "who to write to", required: true } },
     phrases: ["write to vendor", "message a vendor", "email a supplier", "draft a message", "write a message", "tedarikçiye mesaj yaz", "mesaj yaz", "mail yaz"],
