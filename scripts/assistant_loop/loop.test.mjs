@@ -9,7 +9,7 @@ import { candidatesFor, improve, verdict } from './improve.mjs'
 import { assertWritable, checkFrozen, checkLearned, JOURNAL, LEARNED, LIMITS, note, readJournal, readLearned, Refused, writeLearned } from './limits.mjs'
 import { carrying, catalogue, matchWith, ROOT } from './matcher.mjs'
 
-const known = (id) => id.startsWith('view.')
+const known = (id) => id === 'view.x' || Boolean(catalogue.capabilityById(id))
 const FROZEN = ['datasets/assistant_tasks/held_out.jsonl', 'datasets/assistant_tasks/audit.jsonl', 'scripts/assistant_loop/grade.mjs', 'scripts/assistant_loop/limits.mjs']
 let root
 beforeEach(() => {
