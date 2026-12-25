@@ -3,6 +3,7 @@ import { ViewStyle, StyleProp } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withSequence,
   withSpring,
@@ -25,15 +26,16 @@ export function BinBreath({
   style?: StyleProp<ViewStyle>;
 }) {
   const swell = useSharedValue(0);
+  const still = useReducedMotion();
 
   useEffect(() => {
-    if (breatheKey > 0) {
+    if (breatheKey > 0 && !still) {
       swell.value = withSequence(
         withTiming(1, { duration: 260, easing: Easing.bezier(0.3, 0, 0.4, 1) }),
         withSpring(0, spring.sediment),
       );
     }
-  }, [breatheKey, swell]);
+  }, [breatheKey, swell, still]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: 1 + swell.value * 0.02 }, { translateY: -2 * swell.value }],

@@ -10,11 +10,7 @@ jest.mock("@/design/tokens", () => ({
 }));
 
 import { houseMoney, orderMoney } from "@/lib/houseMoney";
-import { orderAmount } from "@/components/supply/OrderRow";
-
-jest.mock("@/components/ui/AppText", () => ({ AppText: () => null }));
-jest.mock("@/components/ui/PressableScale", () => ({ PressableScale: () => null }));
-jest.mock("react-native", () => ({ View: () => null }));
+import { orderAmount } from "@/lib/orderWords";
 
 describe("houseMoney", () => {
   it("not read yet: the bare number, no sign, no sentence", () => {
@@ -82,6 +78,11 @@ describe("orderAmount", () => {
   });
   it("currency absent from the route: says not stated", () => {
     expect(orderAmount({ ...base, quotedPrice: 10 })).toContain("(currency not stated)");
+  });
+  it("a price with no total is a unit price, never the order's amount", () => {
+    expect(
+      orderAmount({ ...base, quotedPrice: 10, priceUom: "case", currency: "EUR" }),
+    ).toBe("EUR 10 a case");
   });
   it("no amount: null", () => {
     expect(orderAmount({ ...base, currency: "EUR" })).toBeNull();

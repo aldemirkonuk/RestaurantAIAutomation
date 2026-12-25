@@ -12,13 +12,14 @@ import { ProvenanceStitch } from "@/components/cellar/ProvenanceStitch";
 import { color, space } from "@/design/tokens";
 import { useHouseCurrency, useInventoryItem, useItemActivity } from "@/api/queries";
 import { houseMoney } from "@/lib/houseMoney";
+import { dailyOut, stockFacts, stockName, stockQty } from "@/lib/stockItem";
 
 export default function WineDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { width } = useWindowDimensions();
   const { data: item, isLoading, isError, refetch } = useInventoryItem(id);
-  const { data: activity } = useItemActivity(id);
+  const activity = useItemActivity(id);
   const house = useHouseCurrency().data;
   const money = (value: number | null | undefined): string | null => {
     if (value == null || !Number.isFinite(Number(value))) return null;
@@ -35,18 +36,15 @@ export default function WineDetailScreen() {
     );
   }
 
-  const name = item?.wineName ?? item?.wine_name ?? "";
-  const qty = item?.quantity ?? item?.lotLiveQty ?? 0;
-
-  const dailyRaw: any[] = activity?.daily ?? activity?.series ?? [];
-  const dailyValues = dailyRaw.map((d) =>
-    Number(d.qty ?? d.total ?? d.depleted ?? d.count ?? d.value ?? 0),
-  );
+  const name = item ? stockName(item) : "";
+  const qty = item ? stockQty(item) : null;
+  const known = item ? stockFacts(item) : null;
+  const daily = dailyOut(activity.data);
 
   const facts: Array<{ label: string; value: string }> = [];
-  if (item?.vintage) facts.push({ label: "Vintage", value: String(item.vintage) });
-  if (item?.region) facts.push({ label: "Region", value: String(item.region) });
-  if (item?.varietal) facts.push({ label: "Varietal", value: String(item.varietal) });
+  if (known?.vintage) facts.push({ label: "Vintage", value: known.vintage });
+  if (known?.region) facts.push({ label: "Region", value: known.region });
+  if (known?.grape) facts.push({ label: "Grape", value: known.grape });
   const wac = money(item?.wac);
   if (wac) {
     facts.push({
@@ -69,7 +67,8 @@ export default function WineDetailScreen() {
         <PressableScale
           onPress={() => router.back()}
           accessibilityLabel="Back"
-          style={{ padding: space.sm }}
+          accessibilityRole="button"
+          style={{ padding: space.md }}
         >
           <Ionicons name="chevron-back" size={24} color={color.inkSecondary} />
         </PressableScale>
@@ -91,18 +90,18 @@ export default function WineDetailScreen() {
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
                 <View style={{ flex: 1, paddingRight: space.lg }}>
                   <AppText variant="wineNameLarge">{name}</AppText>
-                  {item?.producer ? (
+                  {known?.producer ? (
                     <AppText variant="footnote" tone="secondary">
-                      {String(item.producer)}
+                      {known.producer}
                     </AppText>
                   ) : null}
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <AppText variant="display" style={{ fontVariant: ["tabular-nums"] }}>
-                    {qty}
+                    {qty ?? "–"}
                   </AppText>
                   <AppText variant="caption" tone="tertiary">
-                    in stock
+                    {qty === null ? "could not be read" : "in stock"}
                   </AppText>
                 </View>
               </View>
@@ -111,7 +110,15 @@ export default function WineDetailScreen() {
             </Card>
 
             <Card style={{ gap: space.md }}>
-              <SparklineBlock values={dailyValues} width={contentWidth} />
+              {daily ? (
+                <SparklineBlock values={daily} width={contentWidth} />
+              ) : activity.isLoading ? (
+                <Skeleton width="100%" height={56} />
+              ) : (
+                <AppText variant="footnote" tone="secondary">
+                  The last 14 days could not be read.
+                </AppText>
+              )}
               <Hairline />
               <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Metric
@@ -137,7 +144,7 @@ export default function WineDetailScreen() {
                   }}
                 >
                   <AppText variant="footnote" tone="wine">
-                    Below its reorder point — expect it in the Today feed as an order proposal.
+                    Below its reorder point. An order proposal comes in Today.
                   </AppText>
                 </View>
               ) : null}

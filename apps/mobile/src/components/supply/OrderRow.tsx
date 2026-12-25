@@ -4,7 +4,7 @@ import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { color, space } from "@/design/tokens";
 import type { ProcurementOrder } from "@/api/types";
-import { orderMoney } from "@/lib/houseMoney";
+import { orderAmount, orderQuantityWords } from "@/lib/orderWords";
 
 export const STATUS_LABEL: Record<string, string> = {
   PENDING: "Awaiting approval",
@@ -13,7 +13,8 @@ export const STATUS_LABEL: Record<string, string> = {
   APPROVED: "Approved",
   CONFIRMED: "Confirmed",
   IN_TRANSIT: "On its way",
-  DELIVERED: "Delivered — verify",
+  DELIVERED: "Delivered, count it in",
+  PARTIALLY_RECEIVED: "Part received",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",
   REJECTED: "Rejected",
@@ -28,18 +29,12 @@ const STATUS_TONE: Record<string, string> = {
   CONFIRMED: color.success,
   IN_TRANSIT: color.warning,
   DELIVERED: color.warning,
+  PARTIALLY_RECEIVED: color.warning,
   COMPLETED: color.inkQuaternary,
   CANCELLED: color.inkQuaternary,
   REJECTED: color.danger,
   FAILED: color.danger,
 };
-
-export function orderAmount(order: ProcurementOrder): string | null {
-  const value =
-    order.totalCost ?? order.finalPrice ?? order.negotiatedPrice ?? order.quotedPrice;
-  if (value == null || !Number.isFinite(Number(value))) return null;
-  return orderMoney(Number(value), order.currency);
-}
 
 export function OrderRow({
   order,
@@ -50,6 +45,7 @@ export function OrderRow({
 }) {
   const tone = STATUS_TONE[order.status] ?? color.inkQuaternary;
   const amount = orderAmount(order);
+  const quantity = orderQuantityWords(order);
 
   return (
     <PressableScale
@@ -78,7 +74,7 @@ export function OrderRow({
           <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: tone }} />
           <AppText variant="caption" tone="tertiary">
             {STATUS_LABEL[order.status] ?? order.status}
-            {order.quantity ? `  ·  ${order.quantity} btl` : ""}
+            {quantity ? `  ·  ${quantity}` : ""}
           </AppText>
         </View>
       </View>

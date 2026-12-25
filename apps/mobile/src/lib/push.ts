@@ -9,6 +9,8 @@ import { routeForNotificationData } from "@/lib/notificationRoute";
 import { color } from "@/design/tokens";
 
 let registeredToken: string | null = null;
+/** The last tap already followed, so re-attaching does not follow it again. */
+let followedTap: string | null = null;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -98,17 +100,23 @@ export function attachPushListeners(onNavigate: (route: string) => void): () => 
     queryClient.invalidateQueries({ queryKey: [...pulseKey] });
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
   });
-  const response = Notifications.addNotificationResponseReceivedListener((res) => {
-    const data = res.notification.request.content.data ?? {};
-    onNavigate(routeForNotificationData(data as Record<string, any>));
-  });
+  const follow = (res: Notifications.NotificationResponse) => {
+    const { identifier, content } = res.notification.request;
+    // The listeners attach again after every unlock, and the platform keeps
+    // answering with the same last tap.
+    if (identifier === followedTap) return;
+    followedTap = identifier;
+    onNavigate(
+      routeForNotificationData((content.data ?? {}) as Record<string, any>),
+    );
+  };
+  const response =
+    Notifications.addNotificationResponseReceivedListener(follow);
 
   let cancelled = false;
   Notifications.getLastNotificationResponseAsync()
     .then((res) => {
-      if (cancelled || !res) return;
-      const data = res.notification.request.content.data ?? {};
-      onNavigate(routeForNotificationData(data as Record<string, any>));
+      if (!cancelled && res) follow(res);
     })
     .catch(() => {});
 

@@ -1,11 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, Alert, AppState, View } from "react-native";
+import React, { useMemo, useState } from "react";
 import { api, type RequestScope } from "@/api/client";
 import { queryClient } from "@/lib/queryClient";
 import { draftSendRequest } from "@/lib/draftSendRequest";
-import { AppText } from "@/components/ui/AppText";
-import { PressableScale } from "@/components/ui/PressableScale";
-import { color, radius, space } from "@/design/tokens";
+import { HoldButton } from "@/components/supply/HoldButton";
+import type { HoldPhase } from "@/lib/heldApproval";
 
 /**
  * A staff member's hold on the phone: ask a manager to send this letter
@@ -26,20 +24,8 @@ export function DraftAskSeal({
   scope: RequestScope;
   onAsked: (says: string) => void;
 }) {
-  const [phase, setPhase] = useState("idle");
+  const [phase, setPhase] = useState<HoldPhase>("idle");
   const [error, setError] = useState<string>();
-  const [screenReader, setScreenReader] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isScreenReaderEnabled().then((value) => {
-      if (active) setScreenReader(value);
-    });
-    const listener = AccessibilityInfo.addEventListener("screenReaderChanged", setScreenReader);
-    return () => {
-      active = false;
-      listener.remove();
-    };
-  }, []);
   const control = useMemo(
     () =>
       draftSendRequest({
@@ -59,74 +45,20 @@ export function DraftAskSeal({
       }),
     [orderId, body, ccEmails, reviewScope.userId, reviewScope.restaurantId, onAsked],
   );
-  useEffect(() => {
-    const listener = AppState.addEventListener("change", (state) => {
-      if (state !== "active") control.cancel();
-    });
-    return () => {
-      control.cancel();
-      listener.remove();
-    };
-  }, [control]);
-  const accessibleAsk = () => {
-    control.begin(false);
-    let confirmed = false;
-    Alert.alert(
-      "Ask a manager?",
-      "Ask a manager to send the displayed letter? Nothing is sent until they do.",
-      [
-        { text: "Cancel", style: "cancel", onPress: control.cancel },
-        {
-          text: "Ask",
-          onPress: () => {
-            confirmed = true;
-            void control.confirm();
-          },
-        },
-      ],
-      {
-        cancelable: true,
-        onDismiss: () => {
-          if (!confirmed) control.cancel();
-        },
-      },
-    );
-  };
   return (
-    <View style={{ gap: space.sm }}>
-      <PressableScale
-        onPressIn={() => {
-          if (!screenReader) control.begin();
-        }}
-        onPressOut={() => {
-          if (!screenReader) control.cancel();
-        }}
-        onPress={screenReader ? accessibleAsk : undefined}
-        accessibilityLabel="Hold to ask a manager to send it"
-        accessibilityHint="Hold until asked. With a screen reader, activate to review and confirm."
-        disabled={phase === "sending" || phase === "approved"}
-        style={{
-          backgroundColor: color.wine,
-          borderRadius: radius.control,
-          paddingVertical: 13,
-          alignItems: "center",
-        }}
-      >
-        <AppText variant="bodyMedium" tone="onWine">
-          {phase === "holding"
-            ? "Keep holding…"
-            : phase === "sending"
-              ? "Asking…"
-              : phase === "approved"
-                ? "Asked"
-                : "Hold to ask a manager to send it"}
-        </AppText>
-      </PressableScale>
-      {error ? (
-        <AppText variant="caption" tone="danger">
-          {error}
-        </AppText>
-      ) : null}
-    </View>
+    <HoldButton
+      control={control}
+      phase={phase}
+      error={error}
+      idle="Hold to ask a manager to send it"
+      sending="Asking…"
+      done="Asked"
+      confirm={{
+        title: "Ask a manager?",
+        message:
+          "Ask a manager to send the displayed letter? Nothing is sent until they do.",
+        action: "Ask",
+      }}
+    />
   );
 }

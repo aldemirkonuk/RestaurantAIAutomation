@@ -20,6 +20,8 @@ export const queryClient = new QueryClient({
 
 const PREFIX = "q:";
 const PERSIST_VERSION = "v1";
+/** Every order and wine ever opened leaves a record; old ones go at boot. */
+const KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 
 interface PersistedQuery {
   v: string;
@@ -34,7 +36,10 @@ export function hydrateQueryCache(): void {
       const raw = storage.getString(key);
       if (!raw) continue;
       const record = JSON.parse(raw) as PersistedQuery;
-      if (record.v !== PERSIST_VERSION) {
+      if (
+        record.v !== PERSIST_VERSION ||
+        Date.now() - record.dataUpdatedAt > KEEP_MS
+      ) {
         storage.delete(key);
         continue;
       }
@@ -50,7 +55,9 @@ export function hydrateQueryCache(): void {
 
 export function startQueryPersistence(): () => void {
   return queryClient.getQueryCache().subscribe((event) => {
-    if (event.type !== "updated") return;
+    // Fetch starts, pauses and errors also raise "updated"; only new data is
+    // worth serializing a whole cellar for.
+    if (event.type !== "updated" || event.action.type !== "success") return;
     const query = event.query;
     if (query.state.status !== "success" || query.state.data === undefined) return;
     try {

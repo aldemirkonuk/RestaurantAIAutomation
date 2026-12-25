@@ -4,14 +4,7 @@ import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { color, space } from "@/design/tokens";
 import type { InventoryItem } from "@/api/types";
-
-function stockTone(item: InventoryItem): "primary" | "warning" | "danger" {
-  const qty = item.quantity ?? item.lotLiveQty ?? 0;
-  const min = item.minimum_stock ?? 0;
-  if (qty <= 0) return "danger";
-  if (min > 0 && qty <= min) return "warning";
-  return "primary";
-}
+import { stockFacts, stockLevel, stockName, stockQty } from "@/lib/stockItem";
 
 export function WineRow({
   item,
@@ -20,16 +13,26 @@ export function WineRow({
   item: InventoryItem;
   onPress: () => void;
 }) {
-  const qty = item.quantity ?? item.lotLiveQty ?? 0;
-  const name = item.wineName ?? item.wine_name ?? "Unnamed wine";
-  const facts = [item.vintage, item.region, item.varietal]
+  const qty = stockQty(item);
+  const name = stockName(item);
+  const known = stockFacts(item);
+  const facts = [known.vintage, known.producer, known.region, known.grape]
     .filter(Boolean)
     .join(" · ");
-  const tone = stockTone(item);
+  const level = stockLevel(item);
+  const tone =
+    level === "out"
+      ? "danger"
+      : level === "low"
+        ? "warning"
+        : level === "unread"
+          ? "tertiary"
+          : "primary";
 
   return (
     <PressableScale
       onPress={onPress}
+      accessibilityRole="button"
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -86,13 +89,19 @@ export function WineRow({
       <View style={{ alignItems: "flex-end" }}>
         <AppText
           variant="headline"
-          tone={tone === "primary" ? "primary" : tone}
+          tone={tone}
           style={{ fontVariant: ["tabular-nums"] }}
         >
-          {qty}
+          {qty ?? "–"}
         </AppText>
         <AppText variant="caption" tone="tertiary">
-          {qty === 1 ? "bottle" : "bottles"}
+          {level === "unread"
+            ? "not read"
+            : level === "out"
+              ? "out"
+              : level === "low"
+                ? "low"
+                : "in stock"}
         </AppText>
       </View>
     </PressableScale>
