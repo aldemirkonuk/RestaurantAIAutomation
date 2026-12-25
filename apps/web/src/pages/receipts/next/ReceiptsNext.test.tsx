@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 /**
  * ReceiptsNext contracts — the four-requirement brief under test: edits PATCH
  * with the recomputed tie-out shown, a verified document locks its lines, the
@@ -49,6 +51,9 @@ const api = vi.hoisted(() => ({
   restaurantId: 'rest-A' as string | null,
   /** The sheet's recomputed verdict; `null` leaves the canonical read pending. */
   sheetLayer3: null as null | { tiesOut: boolean | null; tieOutDeltaCents: number | null },
+  /** Over the sheet's answer: its lines, their verdicts, its deliveries. */
+  sheet: {} as { lines?: unknown[]; verdicts?: unknown[]; deliveries?: unknown[] | null; amountsWithheld?: boolean; totals?: unknown },
+  sheetFails: false,
   /** The caller's role at this house, for rule 3's control. */
   role: 'manager' as 'owner' | 'manager' | 'staff' | null,
   restateCurrency: vi.fn(),
@@ -136,9 +141,26 @@ vi.mock('../../../services/api/receiving', () => ({
 vi.mock('../../../services/api/canonical', () => ({
   canonicalApi: {
     document: () =>
-      api.sheetLayer3
-        ? Promise.resolve({ canonical: { layer3: api.sheetLayer3 } })
-        : new Promise(() => {}),
+      api.sheetFails
+        ? Promise.reject(new Error('timeout'))
+        : api.sheetLayer3
+          ? Promise.resolve({
+              canonical: {
+                layer1: {
+                  currency: { value: 'USD' },
+                  lines: api.sheet.lines ?? [],
+                  totals: api.sheet.totals ?? {
+                    taxExclusiveAmount: { value: null },
+                    taxAmount: { value: null },
+                    taxInclusiveAmount: { value: null },
+                  },
+                },
+                layer3: { ...api.sheetLayer3, lines: api.sheet.verdicts ?? [] },
+              },
+              deliveries: api.sheet.deliveries === undefined ? [] : api.sheet.deliveries,
+              amountsWithheld: api.sheet.amountsWithheld,
+            })
+          : new Promise(() => {}),
   },
 }));
 vi.mock('../../documents/next/CanonicalDocumentPage', () => ({
@@ -264,6 +286,8 @@ beforeEach(() => {
   api.verifiedFails = null;
   api.restaurantId = 'rest-A';
   api.sheetLayer3 = null;
+  api.sheet = {};
+  api.sheetFails = false;
   api.linkLine.mockClear();
   api.parts = [];
   api.partsFails = null;
@@ -288,7 +312,7 @@ beforeEach(() => {
 });
 
 async function openFirstDoc() {
-  fireEvent.click(await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? '')));
+  fireEvent.click(await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? '')));
   await screen.findByLabelText('Quantity, line 1');
 }
 
@@ -303,6 +327,10 @@ function holdToApprove(name: RegExp) {
   fireEvent.keyDown(control, { key: 'Enter' });
   fireEvent.keyDown(control, { key: 'Enter' });
 }
+
+const cssOf = (f: string) => readFileSync(resolve(process.cwd(), 'src', f), 'utf8');
+const receiptsCss = cssOf('pages/receipts/next/receipts.css');
+const booksCss = cssOf('components/documents/books.css');
 
 describe('ReceiptsNext', () => {
   it('r109 g2: a manager reads how exact the till cost is; staff see no strip and send no request', async () => {
@@ -459,9 +487,9 @@ describe('ReceiptsNext', () => {
       items: [{ orderId: 'o9', orderNumber: 'PO-9', providerId: 'p1', providerName: 'Acme Wines', countedQtyBottles: 24, countedAt: '', ageHours: 5, severity: 'fresh' }],
     };
     render(<ReceiptsNext />, { wrapper });
-    expect(await screen.findByText('At the door: 1 with no paper · oldest today')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
-    expect(screen.getByText('Acme Wines · PO-9 · 24 counted · today')).toBeInTheDocument();
+    expect(await screen.findByText('1 with no paper · oldest today')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^At the door/ }));
+    expect(screen.getByTestId('door-row')).toHaveTextContent('Acme WinesPO-9 · 24 counted · today');
   });
 
   it('the door strip says neither "btl" nor a slice of the order id (W38)', async () => {
@@ -469,7 +497,7 @@ describe('ReceiptsNext', () => {
       items: [{ orderId: 'o9abcdef-1234', orderNumber: null, countedQtyBottles: 6, countedAt: '', ageHours: 2, severity: 'fresh' }],
     };
     const { container } = render(<ReceiptsNext />, { wrapper });
-    fireEvent.click(await screen.findByRole('button', { name: 'Show' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^At the door/ }));
     expect(await screen.findByText(/an order with no number · 6 counted · today/)).toBeInTheDocument();
     expect(container.textContent).not.toContain('btl');
     expect(container.textContent).not.toContain('o9abcdef');
@@ -477,8 +505,8 @@ describe('ReceiptsNext', () => {
 
   it('a null tie-out is untestable, never a pass or a fail', async () => {
     const { container } = render(<ReceiptsNext />, { wrapper });
-    await screen.findByLabelText('Awaiting review');
-    await waitFor(() => expect(container.textContent).toContain('no stated total'));
+    await screen.findByLabelText('Papers to check');
+    await waitFor(() => expect(container.textContent).toContain('No stated total'));
     await openFirstDoc();
     expect(container.textContent).toContain('No stated total to test the lines against.');
   });
@@ -531,11 +559,11 @@ describe('ReceiptsNext', () => {
     api.detail = { document: doc({}), lines: [line], links: [] };
     render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();
-    const parts =screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(parts).toEqual(['The reading', 'The order', 'The money', 'The lines', 'Confirm']);
-    const order = screen.getByRole('heading', { name: 'The order' }).parentElement!;
+    const parts = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(parts).toEqual(['Lines', 'Order', 'Money', 'Confirm']);
+    const order = screen.getByRole('heading', { name: 'Order' }).closest('.rc-part')!;
     expect(order).toHaveTextContent('Check line pairing');
-    const lines = screen.getByRole('heading', { name: 'The lines' }).parentElement!;
+    const lines = screen.getByRole('heading', { name: 'Lines' }).closest('.rc-part')!;
     expect(lines).not.toHaveTextContent('Check line pairing');
   });
 
@@ -579,7 +607,7 @@ describe('ReceiptsNext', () => {
 
   it('every list query key carries the active restaurant id', async () => {
     render(<ReceiptsNext />, { wrapper });
-    await screen.findByLabelText('Awaiting review');
+    await screen.findByLabelText('Papers to check');
     await waitFor(() => expect(lastQc.getQueryCache().getAll().length).toBeGreaterThan(2));
     const keys = lastQc.getQueryCache().getAll().map((q) => q.queryKey as unknown[]);
     for (const name of ['queue', 'verified', 'unverified-deliveries']) {
@@ -593,7 +621,7 @@ describe('ReceiptsNext', () => {
     api.restaurantId = null;
     render(<ReceiptsNext />, { wrapper });
     expect(await screen.findByText(/No restaurant is selected/)).toBeInTheDocument();
-    expect(screen.queryByText(/the paper trail is caught up/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^(Nothing to check\. Every paper is confirmed\.|Add your first paper)$/)).not.toBeInTheDocument();
     // and no unkeyed bucket was created for the tenant-scoped lists
     const keys = lastQc.getQueryCache().getAll().map((q) => q.queryKey as unknown[]);
     expect(keys.some((k) => k[0] === 'receipts-next' && k.includes(''))).toBe(false);
@@ -604,7 +632,7 @@ describe('ReceiptsNext', () => {
   it('a full queue window renders as a floor, not a total', async () => {
     api.queue = Array.from({ length: 100 }, (_, i) => doc({ id: `d${i}`, doc_number: `INV-${i}` }));
     const { container } = render(<ReceiptsNext />, { wrapper });
-    await waitFor(() => expect(container.textContent).toContain('≥100 awaiting review'));
+    await waitFor(() => expect(container.textContent).toContain('≥100 to check'));
   });
 
   it('a failed detail fetch says the failure, and never claims an empty invoice', async () => {
@@ -613,7 +641,7 @@ describe('ReceiptsNext', () => {
     });
     const { container } = render(<ReceiptsNext />, { wrapper });
     fireEvent.click(
-      await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? '')),
+      await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? '')),
     );
     await waitFor(() => expect(container.textContent).toContain('documents backend is down'));
     expect(container.textContent).toContain('unknown, not empty');
@@ -626,7 +654,7 @@ describe('ReceiptsNext', () => {
     });
     const { container } = render(<ReceiptsNext />, { wrapper });
     fireEvent.click(
-      await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? '')),
+      await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? '')),
     );
     await waitFor(() => expect(container.textContent).toContain('documents backend is down'));
     expect(screen.getByRole('button', { name: /Swipe up to confirm/ })).toBeDisabled();
@@ -641,12 +669,12 @@ describe('ReceiptsNext', () => {
   it('a failed uncounted-deliveries query is surfaced, not read as a caught-up door', async () => {
     api.unverifiedFails = new Error('receiving endpoint 500');
     const { container } = render(<ReceiptsNext />, { wrapper });
-    await screen.findByLabelText('Awaiting review');
+    await screen.findByLabelText('Papers to check');
     await waitFor(() =>
       expect(container.textContent).toContain('the deliveries counted at the door'),
     );
     // only a failure says unknown (r110 g2)
-    expect(await screen.findByText(/At the door: unknown/)).toBeTruthy();
+    expect(await screen.findByText(/^Unknown, the list did not answer/)).toBeTruthy();
   });
 
   /* ─── R4 — the confidence the screen asks trust in ────────────────────── */
@@ -656,7 +684,7 @@ describe('ReceiptsNext', () => {
     const view = render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();
     // ADR 0104 D4: an ordinary reading says nothing, and never a percentage.
-    expect(await screen.findByText('The reading')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Lines' })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\d\s*%\s*sure/);
     expect(document.body.textContent).not.toContain('The reader');
     view.unmount();
@@ -699,7 +727,8 @@ describe('ReceiptsNext', () => {
     // W37: each Unlink names its line, and sits on its own line under the sentence.
     const unlink = screen.getByRole('button', { name: 'Unlink line 1 from the order' });
     expect(unlink.textContent).toBe('Unlink');
-    expect(unlink.style.display).toBe('block');
+    expect(unlink.parentElement?.tagName).toBe('DIV');
+    expect(unlink.parentElement?.childElementCount).toBe(1);
     fireEvent.click(unlink);
     await waitFor(() => expect(api.linkLine).toHaveBeenCalledWith('d1', 'l1', null));
   });
@@ -997,7 +1026,7 @@ describe('ReceiptsNext — formatted sheet on the right', () => {
 describe('ReceiptsNext — the formatted document holds its room (perf-p13-2, CLS)', () => {
   it('draws the frame with its held height, and the document lands inside it', async () => {
     const { container } = render(<ReceiptsNext />, { wrapper });
-    fireEvent.click(await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? '')));
+    fireEvent.click(await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? '')));
     // Synchronously after the click: the frame is drawn at once with its held
     // height, whether or not the lazy chunk has resolved (a cached chunk makes
     // the fallback line unobservable here, so the class and the rule are what
@@ -1018,22 +1047,21 @@ describe('ReceiptsNext — the detail column has its settled width from first pa
 
   it('a ?doc= link draws the one-column layout before the queue has answered, and keeps it', async () => {
     const { container } = render(<ReceiptsNext />, { wrapper: wrapperAt('/receipts?doc=d1') });
-    expect(grid(container).className).toContain('2xl:grid-cols-[320px_minmax(0,1fr)]');
-    expect(grid(container).className).not.toContain('lg:grid-cols-[320px');
+    expect(grid(container).dataset.open).toBe('true');
     await screen.findByLabelText('Quantity, line 1');
-    expect(grid(container).className).not.toContain('lg:grid-cols-[320px');
+    expect(grid(container).dataset.open).toBe('true');
   });
 
   it('a link that names nothing here gives the queue its column back once every list has answered', async () => {
     const { container } = render(<ReceiptsNext />, { wrapper: wrapperAt('/receipts?doc=not-a-document') });
     await screen.findByTestId('doc-not-here');
-    expect(grid(container).className).toContain('lg:grid-cols-[320px');
+    expect(grid(container).dataset.open).toBeUndefined();
   });
 
   it('with no link the two-column layout is unchanged', async () => {
     const { container } = render(<ReceiptsNext />, { wrapper });
-    await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? ''));
-    expect(grid(container).className).toContain('lg:grid-cols-[320px');
+    await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? ''));
+    expect(grid(container).dataset.open).toBeUndefined();
   });
 });
 
@@ -1048,7 +1076,7 @@ describe('ReceiptsNext — ?doc=<id> opens that document', () => {
   it('lands on the queue, opening nothing, when the id names no document here', async () => {
     render(<ReceiptsNext />, { wrapper: wrapperAt('/receipts?doc=not-a-document') });
     // The queue still renders; nothing is opened, and nothing throws.
-    await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? ''));
+    await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? ''));
     expect(screen.queryByLabelText('Quantity, line 1')).toBeNull();
   });
 
@@ -1059,7 +1087,7 @@ describe('ReceiptsNext — ?doc=<id> opens that document', () => {
     render(<ReceiptsNext />, { wrapper: wrapperAt('/receipts?doc=d1') });
     await screen.findByLabelText('Quantity, line 1');
     fireEvent.click(
-      await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-99/.test(el.textContent ?? '')),
+      await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-99/.test(el?.textContent ?? '')),
     );
     await waitFor(() => expect(screen.getAllByText(/INV-99/).length).toBeGreaterThan(0));
   });
@@ -1069,18 +1097,18 @@ describe('ReceiptsNext — ?doc=<id> opens that document', () => {
 
 describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => {
   const row = (re: RegExp) => (_: string, el: Element | null) =>
-    el?.tagName === 'SPAN' && re.test(el.textContent ?? '');
+    /^bk-(name|sub)$/.test(el?.className ?? '') && re.test(el?.textContent ?? '');
 
   it('lists them after the papers that need a look, under their own heading, and counts them apart', async () => {
     api.clean = [doc({ id: 'c1', doc_number: 'INV-CLEAN', status: 'received' })];
     const { container } = render(<ReceiptsNext />, { wrapper });
-    const heading = await screen.findByRole('heading', { name: /Read cleanly · not yet confirmed · 1/ });
-    const needsLook = await screen.findByText(row(/Invoice · INV-88/));
-    const clean = screen.getByText(row(/Invoice · INV-CLEAN/));
+    const heading = await screen.findByRole('heading', { name: /Read cleanly, confirm when ready 1/ });
+    const needsLook = await screen.findByText(row(/INV-88/));
+    const clean = screen.getByText(row(/INV-CLEAN/));
     // Order on the page: the paper that needs a look, then the heading, then the clean one.
     expect(needsLook.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(heading.compareDocumentPosition(clean) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.textContent).toMatch(/1 awaiting review · 1 read cleanly · /);
+    expect(container.textContent).toMatch(/1 to check · 1 read cleanly · /);
   });
 
   it("leaves out the house's own papers: a door count is not a vendor's paper", async () => {
@@ -1089,7 +1117,7 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
       { ...doc({ id: 'c2', doc_number: 'DOOR-COUNT', status: 'received' }), direction: 'issued_by_us' } as ProcurementDocument,
     ];
     const { container } = render(<ReceiptsNext />, { wrapper });
-    await screen.findByRole('heading', { name: /Read cleanly · not yet confirmed · 1$/ });
+    await screen.findByRole('heading', { name: /Read cleanly, confirm when ready 1$/ });
     expect(container.textContent).not.toContain('DOOR-COUNT');
   });
 
@@ -1098,16 +1126,16 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     api.clean = [doc({ id: 'c1', doc_number: 'INV-CLEAN', status: 'received' })];
     const { container } = render(<ReceiptsNext />, { wrapper });
     expect(await screen.findByText('Nothing needs a look.')).toBeTruthy();
-    expect(container.textContent).not.toMatch(/caught up/);
+    expect(container.textContent).not.toMatch(/Every paper is confirmed/);
   });
 
   it('says "Reading…", not "caught up", while the clean papers are still being read (W48)', async () => {
     api.queue = [];
     api.cleanPending = true;
     const { container } = render(<ReceiptsNext />, { wrapper });
-    expect(await screen.findByText('Reading…')).toBeTruthy();
-    expect(container.textContent).toMatch(/0 awaiting review/);
-    expect(container.textContent).not.toMatch(/caught up/);
+    expect(await screen.findByText('Reading…', { selector: 'p' })).toBeTruthy();
+    expect(container.textContent).toMatch(/0 to check/);
+    expect(container.textContent).not.toMatch(/Every paper is confirmed/);
     expect(screen.queryByText('Nothing needs a look.')).toBeNull();
   });
 
@@ -1116,14 +1144,14 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     api.clean = [];
     api.doorPending = true;
     const { container } = render(<ReceiptsNext />, { wrapper });
-    expect(await screen.findByText('Reading…')).toBeTruthy();
+    expect(await screen.findByText('Reading…', { selector: 'p' })).toBeTruthy();
     // r106: a pending read is not a failure and moves nothing (CLS). A read still
     // in flight says reading (r112 F9), and the queue's sentence must not claim
     // the paper trail is caught up.
     expect(screen.queryByText(/Deliveries counted at the door: unknown/)).toBeNull();
-    expect(screen.queryByText(/At the door: unknown/)).toBeNull();
-    expect(screen.getByText('At the door: reading…')).toBeTruthy();
-    expect(container.textContent).not.toMatch(/paper trail is caught up/);
+    expect(screen.queryByText(/^Unknown, the list/)).toBeNull();
+    expect(screen.getByTestId('door-strip').querySelector('.bk-sub')?.textContent === 'Reading…').toBeTruthy();
+    expect(container.textContent).not.toMatch(/Every paper is confirmed/);
   });
 
   it('a FAILED door read still says unknown (ADR 0020); a pending one draws no line above the grid (r106 CLS)', async () => {
@@ -1132,21 +1160,21 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     api.unverifiedFails = new Error('receiving endpoint 500');
     render(<ReceiptsNext />, { wrapper });
     // The door strip says it in DoorWorklist's words now (r112 invoices-r112-5).
-    expect(await screen.findByText(/At the door: unknown/)).toBeTruthy();
+    expect(await screen.findByText(/^Unknown, the list did not answer/)).toBeTruthy();
   });
 
   it('pending then an empty answer: the same nodes sit above the grid, so its top never moves (r106 CLS)', async () => {
     api.queue = [];
     api.clean = [];
     const above = (container: HTMLElement) => {
-      const g = container.querySelector('.grid.grid-cols-1');
+      const g = container.querySelector('.rc-grid');
       let n = 0;
       for (let e = g?.previousElementSibling; e; e = e.previousElementSibling) n++;
       return n;
     };
     api.doorPending = true;
     const pending = render(<ReceiptsNext />, { wrapper });
-    await screen.findByText('Reading…');
+    await screen.findByText('Reading…', { selector: 'p' });
     const whilePending = above(pending.container);
     pending.unmount();
     api.doorPending = false;
@@ -1156,8 +1184,8 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     // true on the first frame, before any read, and the count below would then
     // compare the pending render with itself (r106 mutant: it passed with the
     // unknown line drawn in both). "Caught up" is said only once the door is known.
-    expect(await screen.findByText('Nothing awaits review — the paper trail is caught up.')).toBeTruthy();
-    expect(screen.queryByText('Reading…')).toBeNull();
+    expect(await screen.findByText(/^(Nothing to check\. Every paper is confirmed\.|Add your first paper)$/)).toBeTruthy();
+    expect(screen.queryByText('Reading…', { selector: 'p' })).toBeNull();
     expect(above(answered.container)).toBe(whilePending);
   });
 
@@ -1165,7 +1193,7 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     api.queue = [];
     api.clean = [];
     render(<ReceiptsNext />, { wrapper });
-    expect(await screen.findByText('Nothing awaits review — the paper trail is caught up.')).toBeTruthy();
+    expect(await screen.findByText(/^(Nothing to check\. Every paper is confirmed\.|Add your first paper)$/)).toBeTruthy();
   });
 
   it('opens a clean paper like any other, by click and by link', async () => {
@@ -1179,7 +1207,7 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
 
   it('draws no heading when nothing read cleanly', async () => {
     render(<ReceiptsNext />, { wrapper });
-    await screen.findByText(row(/Invoice · INV-88/));
+    await screen.findByText(row(/INV-88/));
     expect(screen.queryByRole('heading', { name: /Read cleanly/ })).toBeNull();
   });
 });
@@ -1239,7 +1267,7 @@ describe('ReceiptsNext — the linked order comes from the links, not the row', 
     });
     render(<ReceiptsNext />, { wrapper });
     fireEvent.click(
-      await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? '')),
+      await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? '')),
     );
     expect(await screen.findByText('needs the order link, which could not be read')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Check line pairing' })).toBeDisabled();
@@ -1283,7 +1311,7 @@ describe('ReceiptsNext — the open document lives in the URL (ADR 0160)', () =>
     );
     await openFirstDoc();
     expect(screen.getByTestId('where').textContent).toBe('?doc=d1');
-    fireEvent.click(screen.getByRole('button', { name: /All receipts · 1 awaiting review/ }));
+    fireEvent.click(screen.getByRole('button', { name: /All receipts · 1 to check/ }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe(''));
     expect(screen.queryByLabelText('Quantity, line 1')).toBeNull();
   });
@@ -1299,10 +1327,9 @@ describe('ReceiptsNext — the open document lives in the URL (ADR 0160)', () =>
     expect(await screen.findByTestId('doc-not-here')).toHaveTextContent(
       "not in this house's review queue or its verified book",
     );
-    expect(screen.queryByText(/Choose a document from the queue/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show the queue' }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe(''));
-    expect(screen.getByText(/Choose a document from the queue/)).toBeInTheDocument();
+    expect(screen.queryByTestId('doc-not-here')).toBeNull();
   });
 });
 
@@ -1327,10 +1354,10 @@ describe('ReceiptsNext — a list row names who sent it (walk-through W8)', () =
       doc({ id: 'd2', doc_number: 'INV-2' }),
     ];
     render(<ReceiptsNext />, { wrapper });
-    const named = await screen.findByRole('button', { name: /SYNTHETIC VENDOR CO\.\s*Invoice · INV-1/ });
+    const named = await screen.findByRole('button', { name: /SYNTHETIC VENDOR CO\.\s*INV-1/ });
     expect(named.querySelector('span')).toHaveTextContent('SYNTHETIC VENDOR CO.');
-    const unnamed = screen.getByRole('button', { name: /^Invoice · INV-2/ });
-    expect(unnamed.querySelector('span')).toHaveTextContent('Invoice · INV-2');
+    const unnamed = screen.getByRole('button', { name: /^INV-2/ });
+    expect(unnamed.querySelector('span')).toHaveTextContent('INV-2');
   });
 });
 
@@ -1439,7 +1466,7 @@ describe('ReceiptsNext — a failed read in words (W26)', () => {
   it('stops saying "Reading the queue…" once the read has failed', async () => {
     api.listFails = Object.assign(new Error('Network Error'), { request: {}, code: 'ERR_NETWORK' });
     render(<ReceiptsNext />, { wrapper });
-    expect(await screen.findByText('queue not read · verified not read')).toBeTruthy();
+    expect(await screen.findByText('Queue not read · verified not read')).toBeTruthy();
     expect(screen.queryByText(/Reading the queue/)).toBeNull();
   });
 
@@ -1447,7 +1474,7 @@ describe('ReceiptsNext — a failed read in words (W26)', () => {
     api.restaurantId = null;
     render(<ReceiptsNext />, { wrapper });
     expect(await screen.findByText(/No restaurant is selected/)).toBeTruthy();
-    expect(screen.getByText('queue not read · verified not read')).toBeTruthy();
+    expect(screen.getByText('Queue not read · verified not read')).toBeTruthy();
     expect(screen.queryByText(/Reading the queue/)).toBeNull();
   });
 
@@ -1457,8 +1484,8 @@ describe('ReceiptsNext — a failed read in words (W26)', () => {
       doc({ id: 'b', doc_number: 'INV-B', ties_out: false }),
     ];
     const { container } = render(<ReceiptsNext />, { wrapper });
-    await waitFor(() => expect(container.textContent).toContain('does not add up'));
-    expect(container.textContent).toMatch(/· adds up/);
+    await waitFor(() => expect(container.textContent).toContain('Does not add up'));
+    expect(container.textContent).toMatch(/Adds up/);
     expect(container.textContent).not.toMatch(/tie out|tie-out/);
   });
 });
@@ -1471,14 +1498,9 @@ describe('ReceiptsNext — a failed read in words (W26)', () => {
  * carries the phone rules that stack it (W35).
  */
 describe('ReceiptsNext — at phone width', () => {
-  it('the page grid names its one column in both states, so the open document cannot widen it (W34)', async () => {
-    const { container } = render(<ReceiptsNext />, { wrapper });
-    const grid = () => container.querySelector('[class*="320px_minmax(0,1fr)"]') as HTMLElement;
-    await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? ''));
-    expect(grid().className.split(' ')).toContain('grid-cols-1');
-    await openFirstDoc();
-    expect(grid().className.split(' ')).toContain('grid-cols-1');
-    expect(grid().className).toContain('2xl:grid-cols-[320px_minmax(0,1fr)]');
+  it('the page grid names its one column in both states, so the open document cannot widen it (W34)', () => {
+    expect(receiptsCss).toMatch(/\.rc-grid \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
+    expect(receiptsCss).toMatch(/\.rc-doc \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
   });
 
   it("the card's lines name each figure, keep the table's roles, and stack below 640px (W35)", async () => {
@@ -1497,37 +1519,88 @@ describe('ReceiptsNext — at phone width', () => {
       'Total',
       'Order line',
     ]);
-    const css = [...container.querySelectorAll('style')].map((s) => s.textContent).join('\n');
-    const phone = css.slice(css.indexOf('@media screen and (max-width: 639px)'));
-    expect(phone).toMatch(/\.rc-lines thead \{ display: none \}/);
-    expect(phone).toMatch(/\.rc-lines tr \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+    const phone = receiptsCss.slice(receiptsCss.indexOf('.rc-lines thead'));
+    expect(phone).toMatch(/\.rc-lines thead \{ display: none; \}/);
+    expect(phone).toMatch(/\.rc-lines tr \{ display: grid; grid-template-columns: minmax\(0, 4fr\) minmax\(0, 4fr\) minmax\(0, 6fr\) minmax\(0, 6fr\)/);
     expect(phone).toMatch(/\.rc-lines td\[data-label\]::before \{ content: attr\(data-label\)/);
   });
 });
 
 describe('ReceiptsNext — edges you can see and a way past the sheet (P8)', () => {
-  const EDGE = 'var(--line-control, #8F8674)';
-
   it('every box and picker on the card has an edge at 3:1, not paper-2 (W39)', async () => {
     render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();
-    expect(screen.getByLabelText('Quantity, line 1').getAttribute('style')).toContain(EDGE);
+    expect(booksCss).toMatch(/\.bk-field \{[^}]*border: 1px solid var\(--line-control, #8f8674\)/);
+    expect(screen.getByLabelText('Quantity, line 1')).toHaveClass('bk-field');
     fireEvent.click(screen.getByRole('button', { name: 'Change the currency' }));
-    expect(screen.getByLabelText('Currency this invoice is denominated in').getAttribute('style')).toContain(EDGE);
-    expect(screen.getByLabelText("Why this invoice's currency is being changed").getAttribute('style')).toContain(EDGE);
+    expect(screen.getByLabelText('Currency this invoice is denominated in')).toHaveClass('bk-field');
+    expect(screen.getByLabelText("Why this invoice's currency is being changed")).toHaveClass('bk-field');
   });
 
-  it('a skip link before the sheet moves focus to the card and writes nothing to the address (W40)', async () => {
+  it('the card comes before the sheet, so a keyboard needs no way past it (W40)', async () => {
     const { container } = render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();
-    const skip = screen.getByRole('link', { name: 'Skip to the review card' });
+    const card = screen.getByRole('heading', { name: 'Check and correct' });
     const sheet = container.querySelector('[aria-label="Formatted document"]')!;
-    expect(skip.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // `false` means the click's default (a `#` in the address) was prevented.
-    expect(fireEvent.click(skip)).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Check and correct' }));
-    const css = [...container.querySelectorAll('style')].map((x) => x.textContent).join('');
-    expect(css).toContain('.rc-skip:not(:focus) { position: absolute');
+    expect(card.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('ReceiptsNext — the delivery is said before the confirm', () => {
+  const tied = { tiesOut: true, tieOutDeltaCents: 0 };
+  const sheetLine = { description: { value: 'Albarino' }, unit: { value: 'cs' } };
+  const verdict = (over: object) => ({ lineIndex: 0, ordered: 60, shipped: 60, billed: 60, received: 60, verdict: 'ok', moneyAtRisk: null, reason: null, ...over });
+  const tile = () => screen.findByTestId('delivery-verdict');
+
+  it('names the differing lines, the money and the dispute above the lines and the swipe', async () => {
+    api.sheetLayer3 = tied;
+    api.sheet = {
+      lines: [sheetLine],
+      verdicts: [verdict({ received: 48, verdict: 'short_ship', moneyAtRisk: 4680 })],
+      deliveries: [{ state: 'disputed' }],
+    };
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    const warning = await screen.findByRole('button', { name: /1 line differs from the delivery/ });
+    expect(warning).toHaveTextContent('$4,680.00 at risk · disputed');
+    for (const later of [screen.getByRole('heading', { name: 'Lines' }), screen.getByText('Swipe up to confirm')])
+      expect(warning.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(warning);
+    expect(document.activeElement).toBe(container.querySelector('[aria-label="Formatted document"]'));
+  });
+
+  it('a failed read, an unread delivery and nothing to compare are each said, never as a match', async () => {
+    api.sheetFails = true;
+    const first = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(async () => expect(await tile()).toHaveTextContent('Could not compare with the delivery.Unknown, not clean.'));
+    first.unmount();
+
+    api.sheetFails = false;
+    api.sheetLayer3 = tied;
+    api.sheet = { lines: [sheetLine], verdicts: [verdict({})], deliveries: null };
+    const second = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(async () => expect(await tile()).toHaveTextContent('Could not read this paper’s delivery.'));
+    second.unmount();
+
+    api.sheet = { lines: [sheetLine], verdicts: [verdict({ ordered: null, shipped: null, received: 'not_counted' })] };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(async () => expect(await tile()).toHaveTextContent('Not compared with a delivery.'));
+  });
+
+  it('says the paper’s own total is off when its lines add up but its tax does not', async () => {
+    api.sheetLayer3 = tied;
+    api.sheet = {
+      lines: [sheetLine],
+      verdicts: [verdict({})],
+      totals: { taxExclusiveAmount: { value: 100 }, taxAmount: { value: 20 }, taxInclusiveAmount: { value: 118 } },
+    };
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(() => expect(container.textContent).toContain('off by $2.00'));
+    expect(container.textContent).not.toContain('The lines add up to the stated total.');
   });
 });
 
@@ -1538,7 +1611,7 @@ describe('ReceiptsNext — every paper type in words (W44)', () => {
     ];
     const { container } = render(<ReceiptsNext />, { wrapper });
     expect(
-      await screen.findByText((_, el) => el?.tagName === 'SPAN' && /^Delivery note · SYN-IRS-0001$/.test(el.textContent ?? '')),
+      await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /^Delivery note · SYN-IRS-0001$/.test(el?.textContent ?? '')),
     ).toBeTruthy();
     expect(container.textContent).not.toContain('delivery_note');
   });
@@ -1548,7 +1621,7 @@ describe('ReceiptsNext — every paper type in words (W44)', () => {
       { ...doc({ id: 'c1', doc_number: 'SYN-X-1', status: 'received' }), doc_type: 'a_new_kind' } as unknown as ProcurementDocument,
     ];
     const { container } = render(<ReceiptsNext />, { wrapper });
-    await screen.findByText((_, el) => el?.tagName === 'SPAN' && /^Document · SYN-X-1$/.test(el.textContent ?? ''));
+    await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /^Document · SYN-X-1$/.test(el?.textContent ?? ''));
     expect(container.textContent).not.toContain('a_new_kind');
   });
 });
@@ -1592,13 +1665,13 @@ describe('ReceiptsNext — a lane holds its place while it is read (r41 invoices
     api.gate = new Promise<void>((r) => (open = r));
     api.verifiedPending = true;
     const { container } = render(<ReceiptsNext />, { wrapper });
-    await screen.findByText('Reading…'); // the queue answered empty; the verified book has not
-    expect(screen.getByTestId('lane-slot-queue').getAttribute('style')).toContain('min-height: 156px');
-    expect(screen.queryByText(/the paper trail is caught up/)).toBeNull();
+    await screen.findByText('Reading…', { selector: 'p' }); // the queue answered empty; the verified book has not
+    expect(screen.getByTestId('lane-slot-queue').getAttribute('style')).toContain('min-height: 192px');
+    expect(screen.queryByText(/^(Nothing to check\. Every paper is confirmed\.|Add your first paper)$/)).toBeNull();
     await act(async () => {
       open();
     });
-    expect(await screen.findByText(/the paper trail is caught up/)).toBeTruthy();
+    expect(await screen.findByText(/^(Nothing to check\. Every paper is confirmed\.|Add your first paper)$/)).toBeTruthy();
     expect(screen.queryByTestId('lane-slot-queue')).toBeNull();
     expect(outlines(container)).toBe(0);
   });
@@ -1611,7 +1684,7 @@ describe('ReceiptsNext — a lane holds its place while it is read (r41 invoices
     const { container } = render(<ReceiptsNext />, { wrapper });
     await screen.findByText(/Reading the queue/);
     const rows = (slot: string) =>
-      screen.getByTestId(`lane-slot-${slot}`).querySelectorAll('[style*="height: 52px"]').length;
+      screen.getByTestId(`lane-slot-${slot}`).querySelectorAll('[style*="height: 56px"]').length;
     // The verified lane lands as ONE collapsed header line, so even a house that
     // once stored 6 (or 12) verified rows draws the header only, never a tall
     // outline that collapses and pushes everything below it.
@@ -1628,7 +1701,7 @@ describe('ReceiptsNext — a lane holds its place while it is read (r41 invoices
     render(<ReceiptsNext />, { wrapper });
     await screen.findByText(/Reading the queue/);
     const rows = (slot: string) =>
-      screen.getByTestId(`lane-slot-${slot}`).querySelectorAll('[style*="height: 52px"]').length;
+      screen.getByTestId(`lane-slot-${slot}`).querySelectorAll('[style*="height: 56px"]').length;
     expect([rows('queue'), rows('clean'), rows('verified')]).toEqual([3, 1, 0]);
   });
 
@@ -1647,7 +1720,7 @@ describe('ReceiptsNext — a lane holds its place while it is read (r41 invoices
     );
     render(<ReceiptsNext />, { wrapper });
     await screen.findByText(/INV-88/);
-    await screen.findByText(/Verified ·/);
+    await screen.findByRole('button', { name: /^Verified/ });
     await waitFor(() => expect(window.localStorage.getItem('receipts.laneRows.rest-A')).not.toBeNull());
     expect(JSON.parse(window.localStorage.getItem('receipts.laneRows.rest-A') as string).verified).toBe(0);
   });

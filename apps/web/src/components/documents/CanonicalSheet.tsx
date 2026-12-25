@@ -36,7 +36,6 @@ import { RememberedShelf } from './RememberedShelf'
 import {
   DOC_TYPE_LABELS,
   EM,
-  MONO,
   SERIF,
   fmtDate,
   fmtMoney,
@@ -51,30 +50,25 @@ import {
 
 const KICK: React.CSSProperties = {
   display: 'block',
-  fontFamily: MONO,
-  fontSize: 8,
+  fontSize: 12,
   fontWeight: 600,
-  letterSpacing: '.15em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
 }
 
 const TH: React.CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 8,
+  fontSize: 12,
   fontWeight: 600,
-  letterSpacing: '.09em',
   color: 'var(--ink-4, #665D50)',
-  padding: '2px 4px',
+  padding: '8px 6px',
   borderBottom: '1.5px solid var(--ink-1, #211C16)',
   textAlign: 'left',
   whiteSpace: 'nowrap',
 }
 
 const TD: React.CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 10.5,
-  padding: '2px 4px',
+  fontSize: 14,
+  lineHeight: '20px',
+  padding: '8px 6px',
   borderBottom: '1px solid rgba(33,28,22,.10)',
   textAlign: 'right',
 }
@@ -127,8 +121,7 @@ function VendorResolutionLine({
       data-state={state}
       style={{
         display: 'block',
-        fontFamily: MONO,
-        fontSize: 9,
+        fontSize: 12,
         marginTop: 2,
         color:
           state === 'matched' || state === 'created'
@@ -173,7 +166,7 @@ function Field<T>({
   return (
     <div>
       <span style={KICK}>{label}</span>
-      <span style={{ fontFamily: MONO, fontSize: 11.5 }}>
+      <span style={{ fontSize: 14 }}>
         {/* A field the document did not state is STILL correctable: "the
             extraction read nothing here and the paper says 14.08" is exactly
             the correction an empty field needs. Without a path it stays the
@@ -377,7 +370,7 @@ export function CanonicalSheet({
         color: 'var(--ink-1, #211C16)',
         border: '1px solid var(--line-control, #8F8674)',
         borderRadius: 4,
-        padding: '18px 22px',
+        padding: 'clamp(16px, 2vw, 24px)',
       }}
     >
       {/* ── header: what this document is ─────────────────────────────── */}
@@ -390,22 +383,22 @@ export function CanonicalSheet({
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
           <span style={KICK}>{DOC_TYPE_LABELS[doc.docType] ?? doc.docType}</span>
-          <h1
+          <h2
             style={{
               margin: 0,
               fontFamily: SERIF,
-              fontSize: 17,
+              fontSize: 16,
               fontWeight: 600,
               letterSpacing: '-.012em',
             }}
           >
             {l1.seller.name.value ?? 'The seller is not named on this document'}
-          </h1>
+          </h2>
           {/* Never broken at its hyphen: "SYN-TR-" over "0001" on a phone read
               as two numbers (walk-through RECEIPTS-W45, SELF). */}
-          <span style={{ fontFamily: MONO, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+          <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>
             {l1.documentNumber.value ?? EM}
           </span>
         </div>
@@ -413,7 +406,7 @@ export function CanonicalSheet({
           {doc.direction === 'issued_by_us' && (
             <span
               data-testid="direction-ours"
-              style={{ fontFamily: MONO, fontSize: 9, color: 'var(--seal-deep, #14515C)' }}
+              style={{ fontSize: 12, color: 'var(--seal-deep, #14515C)' }}
             >
               ISSUED BY US — the reverse of a vendor document
             </span>
@@ -428,10 +421,10 @@ export function CanonicalSheet({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: '6px 16px',
-          padding: '8px 0',
-          margin: '6px 0 0',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 120px), 1fr))',
+          gap: 16,
+          padding: '16px 0',
+          margin: '16px 0 0',
           borderTop: '1px solid rgba(33,28,22,.11)',
           borderBottom: '1px solid rgba(33,28,22,.11)',
         }}
@@ -442,7 +435,7 @@ export function CanonicalSheet({
               provider row rather than off the page, and those are different
               facts: the hover says which, so a name the document never printed
               never wears the paper's authority (ADR 0104 D1). */}
-          <span style={{ fontSize: 11.5, fontWeight: 600 }}>
+          <span style={{ fontSize: 12, fontWeight: 600 }}>
             {l1.seller.name.value ? (
               <ProvenanceHover
                 label="Seller"
@@ -456,7 +449,7 @@ export function CanonicalSheet({
               EM
             )}
           </span>
-          <span style={{ display: 'block', fontFamily: MONO, fontSize: 9.5 }}>
+          <span style={{ display: 'block', fontSize: 12 }}>
             {l1.seller.vatIdentifier.value ? (
               <ProvenanceHover
                 label="Seller VAT id"
@@ -474,10 +467,10 @@ export function CanonicalSheet({
         </div>
         <div>
           <span style={KICK}>Buyer</span>
-          <span style={{ fontSize: 11.5, fontWeight: 600 }}>
+          <span style={{ fontSize: 12, fontWeight: 600 }}>
             {l1.buyer.name.value ?? EM}
           </span>
-          <span style={{ display: 'block', fontFamily: MONO, fontSize: 9.5 }}>
+          <span style={{ display: 'block', fontSize: 12 }}>
             {l1.buyer.vatIdentifier.value ?? EM}
           </span>
         </div>
@@ -530,7 +523,7 @@ export function CanonicalSheet({
       {nothingRead && (
         <p
           data-testid="nothing-read-note"
-          style={{ marginTop: 10, fontSize: 11, color: 'var(--ink-2, #4F473C)' }}
+          style={{ marginTop: 24, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}
         >
           No lines were read from this document, so there is no line table and
           no totals below. An empty table with a zero in it would be a claim
@@ -546,7 +539,7 @@ export function CanonicalSheet({
         // canonical-document.css), and a table whose display changes loses
         // its implicit roles in some screen readers.
         role="table"
-        style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}
+        style={{ width: '100%', borderCollapse: 'collapse', marginTop: 24 }}
       >
         {/*
           `display: table-caption`, spelled out, because KICK sets
@@ -565,11 +558,10 @@ export function CanonicalSheet({
             ...KICK,
             display: 'table-caption',
             textAlign: 'left',
-            paddingBottom: 2,
+            paddingBottom: 8,
           }}
         >
-          {l1.lines.length} {l1.lines.length === 1 ? 'line' : 'lines'} · each
-          quantity column comes from a different document
+          {l1.lines.length} {l1.lines.length === 1 ? 'line' : 'lines'}
         </caption>
         <thead role="rowgroup">
           <tr role="row">
@@ -626,13 +618,13 @@ export function CanonicalSheet({
                 style={{
                   cursor: onSelectLine ? 'pointer' : 'default',
                   background:
-                    adj && adj.verdict !== 'ok' ? 'rgba(148,102,26,.07)' : undefined,
+                    adj && adj.verdict !== 'ok' ? 'var(--warn-tint, rgba(150, 96, 26, 0.14))' : undefined,
                 }}
               >
                 <td role="cell" data-cell="n" style={{ ...TD, textAlign: 'left', color: 'var(--ink-4, #665D50)' }}>
                   {i + 1}
                 </td>
-                <td role="cell" data-cell="item" style={{ ...TD, fontFamily: 'inherit', textAlign: 'left', fontSize: 11.5 }}>
+                <td role="cell" data-cell="item" style={{ ...TD, textAlign: 'left' }}>
                   {line.description.as_printed != null ? (
                     <ProvenanceHover
                       label={`Item, line ${i + 1}`}
@@ -672,9 +664,6 @@ export function CanonicalSheet({
                   data-label="Received"
                   style={{
                     ...TD,
-                    fontFamily:
-                      adj?.received === 'not_counted' ? 'inherit' : MONO,
-                    fontSize: adj?.received === 'not_counted' ? 10 : 10.5,
                     color:
                       adj?.received === 'not_counted'
                         ? 'var(--ink-4, #665D50)'
@@ -720,7 +709,7 @@ export function CanonicalSheet({
                         data-testid="billed-as-printed"
                         style={{
                           display: 'block',
-                          fontSize: 8,
+                          fontSize: 12,
                           color: 'var(--ink-4, #665D50)',
                         }}
                       >
@@ -745,7 +734,7 @@ export function CanonicalSheet({
                           data-testid="price-base"
                           style={{
                             display: 'block',
-                            fontSize: 8,
+                            fontSize: 12,
                             color: 'var(--ink-4, #665D50)',
                           }}
                         >
@@ -758,7 +747,7 @@ export function CanonicalSheet({
                           data-testid="price-unit"
                           style={{
                             display: 'block',
-                            fontSize: 8,
+                            fontSize: 12,
                             color: 'var(--ink-4, #665D50)',
                           }}
                         >
@@ -797,14 +786,14 @@ export function CanonicalSheet({
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-            gap: 16,
-            marginTop: 10,
+            gap: 32,
+            marginTop: 32,
           }}
         >
           <div>
             <span style={KICK}>Allowances and charges</span>
             {l1.allowancesCharges.length === 0 ? (
-              <p style={{ margin: 0, fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
+              <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                 None on this document.
               </p>
             ) : (
@@ -815,9 +804,10 @@ export function CanonicalSheet({
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
-                      fontSize: 10.5,
+                      fontSize: 14,
                       borderBottom: '1px solid rgba(33,28,22,.08)',
-                      padding: '1px 0',
+                      padding: '8px 0',
+                      gap: 16,
                     }}
                   >
                     <span>
@@ -827,7 +817,7 @@ export function CanonicalSheet({
                           name came with it (walk-through W22, 2026-10-01). */}
                       {ac.reason.value ?? (ac.reasonCode.value ? `reason code ${ac.reasonCode.value}` : 'reason not stated')}
                     </span>
-                    <span style={{ fontFamily: MONO }}>
+                    <span>
                       {ac.isCharge.value === false ? '− ' : '+ '}
                       {fmtMoney(ac.amount.value, currency)}
                     </span>
@@ -836,9 +826,9 @@ export function CanonicalSheet({
               </ul>
             )}
 
-            <span style={{ ...KICK, marginTop: 6 }}>VAT breakdown</span>
+            <span style={{ ...KICK, marginTop: 24 }}>VAT breakdown</span>
             {l1.vatBreakdown.length === 0 ? (
-              <p style={{ margin: 0, fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
+              <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                 {/* WHAT WE READ, NOT WHAT THE PAPER SAID (walk-through
                     RECEIPTS-W41, 2026-10-01). "The document states no VAT
                     breakdown" sat under a paper that printed "KDV %20" on
@@ -857,8 +847,9 @@ export function CanonicalSheet({
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
-                      fontSize: 10.5,
-                      padding: '1px 0',
+                      fontSize: 14,
+                      padding: '8px 0',
+                      gap: 16,
                     }}
                   >
                     <span>
@@ -869,7 +860,7 @@ export function CanonicalSheet({
                         · on {fmtMoney(v.taxableAmount.value, currency)}
                       </span>
                     </span>
-                    <span style={{ fontFamily: MONO }}>{fmtMoney(v.taxAmount.value, currency)}</span>
+                    <span>{fmtMoney(v.taxAmount.value, currency)}</span>
                   </li>
                 ))}
               </ul>
@@ -885,9 +876,10 @@ export function CanonicalSheet({
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
-                  fontSize: 10.5,
+                  fontSize: 14,
                   borderBottom: '1px solid rgba(33,28,22,.08)',
-                  padding: '1px 0',
+                  padding: '8px 0',
+                      gap: 16,
                 }}
               >
                 <span>
@@ -901,7 +893,7 @@ export function CanonicalSheet({
                     </span>
                   )}
                 </span>
-                <span style={{ fontFamily: MONO }}>
+                <span>
                   {summed ? (
                     fmtMoney(envelope.value, currency)
                   ) : (
@@ -922,11 +914,11 @@ export function CanonicalSheet({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'baseline',
-                paddingTop: 3,
+                paddingTop: 12,
               }}
             >
-              <span style={{ fontFamily: SERIF, fontSize: 12, fontWeight: 600 }}>Total</span>
-              <span style={{ fontFamily: MONO, fontSize: 17, fontWeight: 600 }}>
+              <span style={{ fontFamily: SERIF, fontSize: 14, fontWeight: 600 }}>Total</span>
+              <span style={{ fontSize: 16, fontWeight: 600 }}>
                 <ProvenanceHover
                   label="Document total"
                   envelope={l1.totals.taxInclusiveAmount}
@@ -942,7 +934,7 @@ export function CanonicalSheet({
       ) : nothingRead ? null : (
         <p
           data-testid="no-money-note"
-          style={{ marginTop: 10, fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}
+          style={{ marginTop: 24, fontSize: 12, color: 'var(--ink-4, #665D50)' }}
         >
           No money on this document — a {DOC_TYPE_LABELS[doc.docType]?.toLowerCase() ?? 'document'}{' '}
           travels with the goods and prints no prices. The money block is empty,
@@ -955,13 +947,13 @@ export function CanonicalSheet({
         <section
           data-testid="claim-block"
           style={{
-            marginTop: 10,
+            marginTop: 24,
             borderTop: '1px solid rgba(33,28,22,.11)',
-            paddingTop: 6,
+            paddingTop: 16,
           }}
         >
           <span style={KICK}>The claim this credits</span>
-          <p style={{ margin: 0, fontSize: 11 }}>
+          <p style={{ margin: 0, fontSize: 12 }}>
             {l1.precedingInvoiceReference.value
               ? `Credits invoice ${l1.precedingInvoiceReference.value}.`
               : 'The document does not name the invoice it credits — that reference is BT-25 and it is missing.'}{' '}

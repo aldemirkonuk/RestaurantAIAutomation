@@ -20,20 +20,6 @@ import { documentsApi, type BillAccountCodes, type BillsForBooks } from '../../.
 import { serverMessage } from './rc2-format';
 import { monthSoFar } from './ReceiptsPurchasesByCategory';
 
-const LINK = {
-  minHeight: 44,
-  minWidth: 44,
-  display: 'inline-flex',
-  alignItems: 'center',
-  fontSize: 12,
-  fontWeight: 600,
-  border: 'none',
-  background: 'transparent',
-  color: 'var(--seal-deep, #14515C)',
-  textDecoration: 'underline',
-  cursor: 'pointer',
-} as const;
-
 /** The gateway's words for its own row classes (bills-export.ts CLASS_WORDS). */
 const WORDS: Record<string, string> = { freight: 'Charges', deposit: 'Deposits', discount: 'Discount' };
 export const classWord = (c: string) => WORDS[c] ?? c;
@@ -123,20 +109,19 @@ export function BillsForBooksRow({ rid }: { rid: string | null }) {
 
   return (
     <>
-      <button
+      <button className="bk-link"
         type="button"
         aria-expanded={open}
         aria-label="Bills for the books (Xero)"
         data-testid="bills-row"
-        style={LINK}
         onClick={() => setOpen((o) => !o)}
       >
         Bills
       </button>
       {open && (
-        <div style={{ flexBasis: '100%', fontSize: 12 }} data-testid="bills-panel">
+        <div style={{ flexBasis: '100%', fontSize: 14 }} data-testid="bills-panel">
           {codesQ.isError && (
-            <p role="alert" data-testid="bills-codes-read-error" style={{ fontSize: 11.5, margin: '4px 0' }}>
+            <p role="alert" data-testid="bills-codes-read-error" style={{ fontSize: 12, margin: '4px 0' }}>
               {serverMessage(codesQ.error, 'The account codes could not be read, so none are shown.')}
             </p>
           )}
@@ -161,36 +146,36 @@ export function BillsForBooksRow({ rid }: { rid: string | null }) {
                     <tr key={c}>
                       <td>{classWord(c)}</td>
                       <td>
-                        <input
+                        <input className="bk-field"
                           aria-label={`${classWord(c)} account code`}
                           value={shown[c]?.code ?? ''}
                           maxLength={64}
                           onChange={(e) => setDraft({ ...shown, [c]: { ...shown[c], code: e.target.value } })}
-                          style={{ minHeight: 44, width: '100%' }}
+                          style={{ width: '100%' }}
                         />
                       </td>
                       <td>
-                        <input
+                        <input className="bk-field"
                           aria-label={`${classWord(c)} tax type`}
                           value={shown[c]?.tax ?? ''}
                           maxLength={64}
                           onChange={(e) => setDraft({ ...shown, [c]: { ...shown[c], tax: e.target.value } })}
-                          style={{ minHeight: 44, width: '100%' }}
+                          style={{ width: '100%' }}
                         />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '4px 0' }}>
+              <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '4px 0' }}>
                 A class left empty has no account, so a paper that needs it is held, never posted to a guess.
               </p>
-              <button type="submit" disabled={saving} style={LINK}>
+              <button className="bk-link" type="submit" disabled={saving} >
                 {saving ? 'Saving' : 'Save the codes'}
               </button>
-              {saved && <span role="status" style={{ fontSize: 11.5 }}>{saved}</span>}
+              {saved && <span role="status" style={{ fontSize: 12 }}>{saved}</span>}
               {codesError && (
-                <p role="alert" data-testid="bills-codes-error" style={{ fontSize: 11.5, margin: '4px 0' }}>
+                <p role="alert" data-testid="bills-codes-error" style={{ fontSize: 12, margin: '4px 0' }}>
                   {codesError}
                 </p>
               )}
@@ -206,18 +191,18 @@ export function BillsForBooksRow({ rid }: { rid: string | null }) {
           >
             <label>
               From{' '}
-              <input type="date" aria-label="Bills from" value={period.from} onChange={(e) => setPeriod((p) => ({ ...p, from: e.target.value }))} style={{ minHeight: 44 }} />
+              <input className="bk-field" type="date" aria-label="Bills from" value={period.from} onChange={(e) => setPeriod((p) => ({ ...p, from: e.target.value }))}  />
             </label>
             <label>
               To{' '}
-              <input type="date" aria-label="Bills to" value={period.to} onChange={(e) => setPeriod((p) => ({ ...p, to: e.target.value }))} style={{ minHeight: 44 }} />
+              <input className="bk-field" type="date" aria-label="Bills to" value={period.to} onChange={(e) => setPeriod((p) => ({ ...p, to: e.target.value }))}  />
             </label>
-            <button type="submit" disabled={making} style={LINK}>
+            <button className="bk-link" type="submit" disabled={making} >
               {making ? 'Making the bills' : 'Bills for Xero (CSV)'}
             </button>
           </form>
           {billsError && (
-            <p role="alert" data-testid="bills-error" style={{ fontSize: 11.5, margin: '4px 0' }}>
+            <p role="alert" data-testid="bills-error" style={{ fontSize: 12, margin: '4px 0' }}>
               {billsError}
             </p>
           )}

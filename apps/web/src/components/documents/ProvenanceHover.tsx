@@ -19,7 +19,7 @@
 
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { CorrectionLogEntry, FieldEnvelope } from '../../services/api/canonical'
-import { MONO, confidenceWord, correctionSentence, sourceSentence } from './canonical-format'
+import { confidenceWord, correctionSentence, sourceSentence } from './canonical-format'
 
 export interface ProvenanceHoverProps {
   /** What this field IS, in words — "Unit price, line 4". */
@@ -173,22 +173,14 @@ export function ProvenanceHover({
          * Blur (out of the whole field), Escape and mouse-leave close it.
          */
         onClick={() => setOpen(true)}
-        style={{
-          font: 'inherit',
-          color: 'inherit',
-          background: 'none',
-          border: 0,
-          padding: 0,
-          cursor: 'help',
-          borderBottom: '1px dotted var(--seal, #1A5E6B)',
-        }}
+        className="cd-field"
       >
         {children}
       </button>
       {footnote != null && (
         <sup
           className="cd-footnote-mark"
-          style={{ fontFamily: MONO, fontSize: 8, color: 'var(--seal-deep, #14515C)' }}
+          style={{ fontSize: 12, color: 'var(--seal-deep, #14515C)' }}
         >
           {footnote}
         </sup>
@@ -214,7 +206,7 @@ export function ProvenanceHover({
           <span
             style={{
               display: 'block',
-              padding: '7px 10px',
+              padding: '12px 16px',
               borderRadius: 8,
               border: '1px solid var(--paper-2, #EAE4D8)',
               background: 'var(--paper-0, #FFFDF8)',
@@ -226,25 +218,22 @@ export function ProvenanceHover({
             <span
               style={{
                 display: 'block',
-                fontFamily: MONO,
-                fontSize: 8,
+                fontSize: 12,
                 fontWeight: 600,
-                letterSpacing: '0.11em',
-                textTransform: 'uppercase',
                 color: 'var(--ink-4, #665D50)',
               }}
             >
               Provenance · {label}
             </span>
-            <span style={{ display: 'block', fontSize: 11.5, lineHeight: 1.35, marginTop: 2 }}>
+            <span style={{ display: 'block', fontSize: 12, lineHeight: 1.35, marginTop: 4 }}>
               {sourceSentence(envelope.source, envelope.page, envelope.as_printed)}
             </span>
             {word && (
               <span
                 style={{
                   display: 'block',
-                  fontSize: 10.5,
-                  marginTop: 3,
+                  fontSize: 12,
+                  marginTop: 8,
                   color: 'var(--ink-2, #4F473C)',
                 }}
               >
@@ -255,8 +244,8 @@ export function ProvenanceHover({
               <span
                 style={{
                   display: 'block',
-                  fontSize: 10.5,
-                  marginTop: 3,
+                  fontSize: 12,
+                  marginTop: 8,
                   color: 'var(--seal-deep, #14515C)',
                 }}
               >
@@ -274,8 +263,8 @@ export function ProvenanceHover({
                 data-testid="provenance-correction"
                 style={{
                   display: 'block',
-                  fontSize: 10.5,
-                  marginTop: 3,
+                  fontSize: 12,
+                  marginTop: 8,
                   color: 'var(--ink-2, #4F473C)',
                 }}
               >
@@ -287,7 +276,7 @@ export function ProvenanceHover({
             {path && (onCorrect || onVerify) && (
               <span
                 className="cd-no-print"
-                style={{ display: 'flex', gap: 10, marginTop: 5 }}
+                style={{ display: 'flex', gap: 24, marginTop: 8 }}
               >
                 {onCorrect && (
                   <button
@@ -306,16 +295,7 @@ export function ProvenanceHover({
                     onClick={(e) => {
                       if (e.detail === 0) act(onCorrect, path)
                     }}
-                    style={{
-                      font: 'inherit',
-                      fontSize: 10.5,
-                      fontWeight: 600,
-                      color: 'var(--seal-deep, #14515C)',
-                      background: 'none',
-                      border: 0,
-                      padding: 0,
-                      cursor: 'pointer',
-                    }}
+                    className="bk-link"
                   >
                     Correct this
                   </button>
@@ -333,16 +313,7 @@ export function ProvenanceHover({
                     onClick={(e) => {
                       if (e.detail === 0) act(onVerify, path)
                     }}
-                    style={{
-                      font: 'inherit',
-                      fontSize: 10.5,
-                      fontWeight: 600,
-                      color: 'var(--ink-2, #4F473C)',
-                      background: 'none',
-                      border: 0,
-                      padding: 0,
-                      cursor: 'pointer',
-                    }}
+                    className="bk-link"
                   >
                     I have checked this
                   </button>

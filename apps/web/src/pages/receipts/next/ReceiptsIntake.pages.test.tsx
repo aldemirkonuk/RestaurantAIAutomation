@@ -38,12 +38,12 @@ describe('several photos as one paper', () => {
     mount();
     choose([photo('p1.jpg', 'AAAA'), photo('p2.jpg', 'BBBB'), photo('p3.jpg', 'CCCC')]);
     const toggle = await screen.findByRole('button', { name: 'These are pages of one paper' });
-    expect(toggle.style.minHeight).toBe('44px');
+    expect(toggle).toHaveClass('bk-btn');
     expect(api.upload).not.toHaveBeenCalled();
     fireEvent.click(toggle);
     const up = screen.getByRole('button', { name: 'Move p2.jpg up' });
     expect(up.style.width).toBe('44px');
-    expect(up.style.height).toBe('44px');
+    expect(up.className).toMatch(/\bbk-(btn|link)\b/);
     fireEvent.click(up);
     fireEvent.click(screen.getByRole('button', { name: /File these 3 pages as one paper/ }));
     await waitFor(() => expect(api.upload).toHaveBeenCalledTimes(1));

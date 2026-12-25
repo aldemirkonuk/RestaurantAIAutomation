@@ -100,19 +100,22 @@ function mockMatchMedia() {
 }
 afterEach(() => {
   vi.restoreAllMocks();
-  // restoreAllMocks strips setup.ts's matchMedia, which the page's motion reads
-  // on mount (train B4 seam), so it is put back.
+  // restoreAllMocks strips setup.ts's matchMedia and ResizeObserver, which the
+  // page reads on mount, so both are put back.
   mockMatchMedia();
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
 
+const openVerified = async () => fireEvent.click(await screen.findByRole('button', { name: /^Verified/ }));
+
 describe('the verified CSV link', () => {
-  it('an owner or manager the gateway says yes to gets the link in the header, and it downloads', async () => {
+  it('an owner or manager the gateway says yes to gets the link in the Verified row, and it downloads', async () => {
     api.allowed.mockResolvedValue(true);
     api.csv.mockResolvedValue('doc_number,total\nV-1,10.00\n');
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     render(<ReceiptsNext />, { wrapper });
+    await openVerified();
     const link = await screen.findByRole('button', { name: 'Export verified papers (CSV)' });
-    // In the Verified header row, beside the lane's own toggle.
     const lane = screen.getByTestId('verified-lane');
     expect(lane.contains(link)).toBe(true);
     expect(link.textContent).toBe('Export CSV');
@@ -121,6 +124,8 @@ describe('the verified CSV link', () => {
     expect(api.csv).toHaveBeenCalledTimes(1);
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('verified-csv-error')).toBeNull();
+    // The late revoke must land here, not inside the next test.
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalled(), { timeout: 2500 });
   });
 
   it('clicks an attached anchor and revokes the file later, so WebKit does not cancel the download', async () => {
@@ -134,6 +139,7 @@ describe('the verified CSV link', () => {
     });
     revokeObjectURL.mockClear();
     render(<ReceiptsNext />, { wrapper });
+    await openVerified();
     fireEvent.click(await screen.findByRole('button', { name: 'Export verified papers (CSV)' }));
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(attached).toBe(true);
@@ -146,7 +152,7 @@ describe('the verified CSV link', () => {
   it('staff the gateway says no to get no link, though the web role reads manager', async () => {
     api.allowed.mockResolvedValue(false);
     render(<ReceiptsNext />, { wrapper });
-    await screen.findByRole('button', { name: /Verified · / });
+    await openVerified();
     await waitFor(() => expect(api.allowed).toHaveBeenCalled());
     // Let the answer land before looking.
     await new Promise((r) => setTimeout(r, 0));
@@ -156,7 +162,7 @@ describe('the verified CSV link', () => {
   it('a failed check shows no link rather than one that refuses', async () => {
     api.allowed.mockRejectedValue(new Error('Network Error'));
     render(<ReceiptsNext />, { wrapper });
-    await screen.findByRole('button', { name: /Verified · / });
+    await openVerified();
     await waitFor(() => expect(api.allowed).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByTestId('verified-csv')).toBeNull();
@@ -173,6 +179,7 @@ describe('the verified CSV link', () => {
     api.csv.mockRejectedValue(refusal);
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     render(<ReceiptsNext />, { wrapper });
+    await openVerified();
     fireEvent.click(await screen.findByRole('button', { name: 'Export verified papers (CSV)' }));
     const alert = await screen.findByTestId('verified-csv-error');
     expect(alert.textContent).toBe(
@@ -186,6 +193,7 @@ describe('the verified CSV link', () => {
     api.allowed.mockResolvedValue(true);
     api.csv.mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }));
     render(<ReceiptsNext />, { wrapper });
+    await openVerified();
     fireEvent.click(await screen.findByRole('button', { name: 'Export verified papers (CSV)' }));
     const alert = await screen.findByTestId('verified-csv-error');
     expect(alert.textContent).toMatch(/^The file could not be made, so nothing was downloaded: no answer came back/);

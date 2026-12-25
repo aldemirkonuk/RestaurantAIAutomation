@@ -11,8 +11,6 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 import {
   ReceiptsUnderCost,
-  UNDER_COST_ENTER,
-  UNDER_COST_ROW,
   underCostApart,
   underCostButtonLine,
   underCostSentence,
@@ -92,23 +90,35 @@ describe('ReceiptsUnderCost (r115-6)', () => {
     expect(underCostButtonLine(res().buttons[1], 'USD')).toBe('House Red 175ml · 3 lines · $6.20 under · worst on check 1042, $2.90');
   });
 
-  it('opens the buttons in the server order, as 44px rows, and asks again for 30 days', async () => {
+  it('opens the buttons in the server order, one row each, and asks again for 30 days', async () => {
     reducedMotion(false);
     api.underCost.mockResolvedValue(res());
     show();
-    expect(await screen.findByText('Last 7 days 2 till buttons rang under their cost: $18.40 under, on 5 lines.')).toBeTruthy();
+    expect(await screen.findByText('$18.40')).toBeTruthy(); // the server's total on the closed row
     expect(api.underCost).toHaveBeenCalledWith(7, 'rest-A');
     expect(screen.queryByRole('list')).toBeNull(); // nothing below unasked
-    fireEvent.click(screen.getByRole('button', { name: 'See the 2 buttons' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Sold under cost/ }));
+    expect(screen.getByText('Last 7 days 2 till buttons rang under their cost: $18.40 under, on 5 lines.')).toBeTruthy();
     const rows = screen.getAllByRole('listitem');
     expect(rows.map((r) => r.textContent)).toEqual([
-      'Anfora Rosso glass · 1 line · $1.30 under · worst on check T-9, $1.30',
-      'House Red 175ml · 3 lines · $6.20 under · worst on check 1042, $2.90',
+      'Anfora Rosso glass1 line · worst on check T-9, $1.30$1.30',
+      'House Red 175ml3 lines · worst on check 1042, $2.90$6.20',
     ]);
-    for (const r of rows) expect(r.style.minHeight).toBe(`${UNDER_COST_ROW}px`);
     api.underCost.mockResolvedValue(res({ days: 30 }));
     fireEvent.click(screen.getByRole('button', { name: 'Last 30 days' }));
     await waitFor(() => expect(api.underCost).toHaveBeenCalledWith(30, 'rest-A'));
+  });
+
+  it('the closed row never says a flat None while lines could not be checked', async () => {
+    const none = { buttons: [], linesUnder: 0, underCents: 0 };
+    api.underCost.mockResolvedValue(res(none));
+    const { unmount } = show();
+    expect(await screen.findByText('None')).toBeTruthy();
+    unmount();
+    api.underCost.mockResolvedValue(res({ ...none, apart: { ...res().apart, costNotKept: 2 } }));
+    show();
+    expect(await screen.findByText('None found')).toBeTruthy();
+    expect(screen.getByText('Last 7 days · some lines could not be checked')).toBeTruthy();
   });
 
   it('a 403 renders nothing at all, not even the controls', async () => {
@@ -122,6 +132,8 @@ describe('ReceiptsUnderCost (r115-6)', () => {
     const why = "This house's time zone isn't set, so its days have no edges and no till line can be filed on one.";
     api.underCost.mockRejectedValue(httpError(422, why));
     show();
+    expect(await screen.findByText('Could not be read')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Sold under cost/ }));
     expect(await screen.findByText(why)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Last 30 days' })).toBeNull();
   });
@@ -133,32 +145,18 @@ describe('ReceiptsUnderCost (r115-6)', () => {
     expect(api.underCost).not.toHaveBeenCalled();
   });
 
-  for (const reduce of [false, true]) {
-    it(`the rows enter only on open${reduce ? '; under reduced motion nothing animates, no opacity either' : ', translateY and opacity on the house curve'}`, async () => {
-      reducedMotion(reduce);
-      const animate = vi.fn();
-      Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true, writable: true });
-      api.underCost.mockResolvedValue(res());
-      show();
-      await screen.findByText(/2 till buttons rang under their cost/);
-      expect(animate).not.toHaveBeenCalled(); // the figures snap in
-      fireEvent.click(screen.getByRole('button', { name: 'See the 2 buttons' }));
-      if (reduce) {
-        expect(animate).not.toHaveBeenCalled();
-      } else {
-        expect(animate).toHaveBeenCalledTimes(2);
-        expect(animate.mock.calls[0][0]).toEqual([
-          { opacity: 0, transform: 'translateY(-4px)' },
-          { opacity: 1, transform: 'translateY(0)' },
-        ]);
-        expect(animate.mock.calls[0][1]).toMatchObject({ ...UNDER_COST_ENTER, delay: 0 });
-        expect(animate.mock.calls[1][1]).toMatchObject({ delay: 30 });
-      }
-      animate.mockClear();
-      fireEvent.click(screen.getByRole('button', { name: 'Hide the buttons' }));
-      expect(screen.queryByRole('list')).toBeNull(); // no exit animation: gone at once
-      expect(animate).not.toHaveBeenCalled();
-      delete (HTMLElement.prototype as { animate?: unknown }).animate;
-    });
-  }
+  it('the figures snap in and the row closes at once: nothing in it is animated from script', async () => {
+    reducedMotion(false);
+    const animate = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true, writable: true });
+    api.underCost.mockResolvedValue(res());
+    show();
+    await screen.findByText('$18.40');
+    fireEvent.click(screen.getByRole('button', { name: /^Sold under cost/ }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: /^Sold under cost/ }));
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(animate).not.toHaveBeenCalled();
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+  });
 });

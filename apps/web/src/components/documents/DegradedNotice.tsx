@@ -16,7 +16,6 @@
  * we recorded.
  */
 
-import { MONO } from './canonical-format'
 
 export interface DegradedNoticeProps {
   /** Why the sheet cannot be trusted as complete. */
@@ -64,30 +63,15 @@ export function DegradedNotice({
     <section
       data-testid="degraded-notice"
       role="status"
-      style={{
-        border: '1px dashed rgba(148,102,26,.55)',
-        background: 'rgba(148,102,26,.06)',
-        borderRadius: 10,
-        padding: '9px 13px',
-      }}
+      className="cd-note cd-note--warn"
     >
-      <span
-        style={{
-          fontFamily: MONO,
-          fontSize: 9,
-          fontWeight: 700,
-          letterSpacing: '.14em',
-          color: '#94661A',
-        }}
-      >
-        NOT EXTRACTED
-      </span>
-      <ul style={{ margin: '3px 0 0', paddingLeft: 16, fontSize: 11.5, lineHeight: 1.4 }}>
+      <strong>NOT EXTRACTED</strong>
+      <ul style={{ margin: 0, paddingLeft: 16 }}>
         {reasons.map((r) => (
           <li key={r}>{r}</li>
         ))}
       </ul>
-      <p style={{ margin: '4px 0 0', fontSize: 10.5, color: 'var(--ink-2, #4F473C)' }}>
+      <p style={{ margin: 0 }}>
         The original is beside this notice. {lineCount === 0 ? 'Until someone types the lines or a readable copy arrives, this document proves only that it exists.' : ''}
         {verdict == null && (
           <>

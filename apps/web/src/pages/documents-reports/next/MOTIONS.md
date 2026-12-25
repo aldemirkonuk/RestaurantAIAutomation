@@ -6,8 +6,7 @@ profession: paper moves, the room does not.
 | id | token | curve · ms | fires |
 |---|---|---|---|
 | `so-settle` | `settle` | HOUSE · 320ms | the reading pane settling open when a report is chosen (keyed per report, so switching reports re-settles) |
-| `so-ink` | `ink` | HOUSE · 160ms | drawer rows and the copy/retry controls on hover/focus — one paper step, background only, nothing translates |
-| `so-link` | `ink` | HOUSE · 160ms | the underlined register links: color deepens one step toward the seal on hover — never a box behind inline text |
+| row and button states | `books.css` | HOUSE · 160ms / 90ms | hover, pressed, focus: colour and a small press, nothing moves its neighbours |
 
 Deliberate non-motions: **counts never tally up** — a register's number is a
 fact read off a drawer front, and a rolling odometer would dramatize what is
@@ -18,4 +17,4 @@ there, the page just finished counting it; a filled window's `≥` appears as
 text, never as a highlight.
 
 Reduced motion: the page's style block kills the settle keyframe and the
-ink/link transitions under `prefers-reduced-motion: reduce` with `!important`.
+row and button transitions under `prefers-reduced-motion: reduce` with `!important`.

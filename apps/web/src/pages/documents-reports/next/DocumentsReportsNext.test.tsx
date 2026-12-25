@@ -297,7 +297,7 @@ describe('DocumentsReportsNext', () => {
     ];
     renderPage(['/documents-reports?doc=r2']);
     await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Vendor price drift'),
+      expect(screen.getByRole('heading', { level: 2, name: 'Vendor price drift' })).toBeTruthy(),
     );
     expect(screen.getByText('Prices moved.')).toBeTruthy();
     // a DB enum is never shown raw
@@ -503,7 +503,7 @@ describe('DocumentsReportsNext', () => {
     await waitFor(() =>
       expect(screen.getByText('Vendor paper (12 documents · INV-88)')).toBeTruthy(),
     );
-    expect(screen.getByRole('link', { name: /Conversations/ }).textContent).toContain(EM);
+    expect(screen.getByRole('link', { name: /Conversations \(/ }).textContent).toContain(`Conversations (${EM})`);
     expect(screen.queryByText(/Conversations \(0 threads\)/)).toBeNull();
   });
 
@@ -543,8 +543,11 @@ describe('DocumentsReportsNext', () => {
     };
     renderPage();
     await waitFor(() => {
+      expect(screen.getByLabelText('Filed itself today').textContent).toContain('2 entries');
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Filed itself today/ }));
+    await waitFor(() => {
       const roll = screen.getByLabelText('Filed itself today').textContent ?? '';
-      expect(roll).toContain('2 entries');
       expect(roll).toContain('1 pos checks');
       expect(roll).toContain('1 decision log');
     });

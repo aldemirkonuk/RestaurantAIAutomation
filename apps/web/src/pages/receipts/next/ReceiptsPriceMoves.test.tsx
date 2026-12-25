@@ -125,7 +125,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 async function openFirstDoc() {
   fireEvent.click(
-    await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? '')),
+    await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? '')),
   );
   await screen.findByLabelText('Quantity, line 1');
 }
@@ -291,7 +291,7 @@ describe('which drinks sealing it moves (r114 invoices-r114-4)', () => {
     api.moves.mockResolvedValue({ thresholdPct: 10, lines: [] });
     render(<ReceiptsNext />, { wrapper });
     fireEvent.click(
-      await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? '')),
+      await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? '')),
     );
     await waitFor(() => expect(api.moves).toHaveBeenCalled());
     expect(api.impact).not.toHaveBeenCalled();

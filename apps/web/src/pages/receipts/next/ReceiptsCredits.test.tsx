@@ -199,7 +199,7 @@ describe('who is offered the ledger (ADR 0167)', () => {
     api.claims = [claim()];
     renderAt('/receipts?tab=credits');
     expect(await screen.findByRole('tab', { name: 'Credits', selected: true })).toBeTruthy();
-    expect(await screen.findByText('Billed for more than arrived')).toBeTruthy();
+    expect(await screen.findByText(/^Billed for more than arrived/)).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Credits');
   });
 
@@ -222,8 +222,8 @@ describe('figures', () => {
       },
     });
     renderAt('/receipts?tab=credits');
-    expect(await screen.findByText(/Claims in EUR — kept apart/)).toBeTruthy();
-    expect(screen.getByText(/Claims in TRY — kept apart/)).toBeTruthy();
+    expect(await screen.findByText(/Claims in EUR, kept apart/)).toBeTruthy();
+    expect(screen.getByText(/Claims in TRY, kept apart/)).toBeTruthy();
     const region = screen.getByRole('region', { name: 'Recovery figures' });
     expect(within(region).queryByText(/290/)).toBeNull();
   });
@@ -247,7 +247,7 @@ describe('figures', () => {
   it('says an empty ledger is empty only once the gateway has answered, and only once (W24)', async () => {
     renderAt('/receipts?tab=credits');
     expect(await screen.findByText(/No credit claim has been opened at this house/)).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Being chased' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /^Being chased/ })).toBeNull());
     expect(screen.queryByText(/No claim is being chased right now/)).toBeNull();
   });
 
@@ -256,7 +256,7 @@ describe('figures', () => {
     api.stats = stats({ byCurrency: { TRY: figures({ openClaims: 0 }) } });
     renderAt('/receipts?tab=credits');
     expect(await screen.findByText(/No claim is being chased right now/)).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Being chased' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Being chased/ })).toBeTruthy();
   });
 
   it('names a failed list instead of rendering it as no claims', async () => {
@@ -295,7 +295,7 @@ describe('moves', () => {
   it('a claimed quantity is a quantity, not "btl" — a claim can be for anything the house buys (W38)', async () => {
     api.claims = [claim({ claimed_qty: 2 })];
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     const sheet = await screen.findByRole('dialog');
     expect(sheet.textContent).toContain('· quantity 2');
     expect(sheet.textContent).not.toContain('btl');
@@ -313,7 +313,7 @@ describe('moves', () => {
       },
     });
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     expect(screen.getByText(/Asking drafts a letter to the vendor in Communications/)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Ask the vendor' }));
     expect(screen.getByText(/Nothing is sent until someone opens the draft there and sends it/)).toBeTruthy();
@@ -342,7 +342,7 @@ describe('moves', () => {
       },
     });
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     fireEvent.click(await screen.findByRole('button', { name: 'Ask the vendor' }));
     fireEvent.click(screen.getByRole('button', { name: /Record: ask the vendor/i }));
     expect(await screen.findByText(/names no vendor, so there is nobody to write to/)).toBeTruthy();
@@ -359,7 +359,7 @@ describe('moves', () => {
       }),
     ];
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     expect(await screen.findByText(/Drafted — not sent; the vendor has no address in the book yet/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open the draft' }).getAttribute('href')).toBe(
       '/communications?draft=letter-9',
@@ -382,7 +382,7 @@ describe('moves', () => {
       }),
     ];
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     expect(await screen.findByText(/Sent to orders@bodega.example on/)).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Open the draft' })).toBeNull();
   });
@@ -390,7 +390,7 @@ describe('moves', () => {
   it('letters that could not be read (or fell outside a capped read) are unknown, never none', async () => {
     api.claims = [claim({ state: 'requested', letters: null })];
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     expect(await screen.findByText(/letters could not be confirmed/)).toBeTruthy();
     expect(screen.queryByText(/No letter was drafted/)).toBeNull();
   });
@@ -401,7 +401,7 @@ describe('moves', () => {
       response: { status: 422, data: { message: 'Cannot move a claim from open to promised.' } },
     });
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     fireEvent.click(await screen.findByRole('button', { name: 'Write it off' }));
     fireEvent.click(screen.getByRole('button', { name: /Record: write it off/i }));
     expect(
@@ -414,7 +414,7 @@ describe('moves', () => {
     api.memos = [memo()];
     api.transition.mockResolvedValue(claim({ state: 'credited' }));
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     fireEvent.click(await screen.findByRole('button', { name: 'Settle against a credit memo' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Record the settlement' }));
@@ -426,7 +426,7 @@ describe('moves', () => {
     expect(api.transition).not.toHaveBeenCalled();
 
     // W39: the amount box has an edge at 3:1, not paper-2.
-    expect(screen.getByPlaceholderText(/claimed/).getAttribute('style')).toContain('var(--line-control, #8F8674)');
+    expect(screen.getByPlaceholderText(/claimed/)).toHaveClass('bk-field');
     fireEvent.change(screen.getByPlaceholderText(/claimed/), { target: { value: '100' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record the settlement' }));
     await waitFor(() =>
@@ -446,7 +446,7 @@ describe('moves', () => {
       recost: { ok: true, costField: true, deliveries: [{ recosted: [{}], kept: [], salesRestated: 2 }] },
     });
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     fireEvent.click(await screen.findByRole('button', { name: 'Settle against a credit memo' }));
     fireEvent.click(await screen.findByRole('radio', { name: /Credit memo CM-7/ }));
     fireEvent.change(screen.getByPlaceholderText(/claimed/), { target: { value: '100' } });
@@ -484,7 +484,7 @@ describe('moves', () => {
     ];
     api.memos = [memo()];
     renderAt('/receipts?tab=credits');
-    fireEvent.click((await screen.findAllByText('Billed for more than arrived'))[0]);
+    fireEvent.click((await screen.findAllByText(/^Billed for more than arrived/))[0]);
     fireEvent.click(await screen.findByRole('button', { name: 'Settle against a credit memo' }));
     expect(await screen.findByText(/already settles 1 other claim/)).toBeTruthy();
   });
@@ -492,7 +492,7 @@ describe('moves', () => {
   it('with no credit memo on file, says so and cannot settle', async () => {
     api.claims = [claim({ state: 'requested' })];
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     fireEvent.click(await screen.findByRole('button', { name: 'Settle against a credit memo' }));
     expect(await screen.findByText(/No credit memo is on file at this house/)).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Record the settlement' }) as HTMLButtonElement).disabled).toBe(true);
@@ -501,8 +501,8 @@ describe('moves', () => {
   it('offers "ask again" on a refused claim, as the gateway allows', async () => {
     api.claims = [claim({ state: 'rejected' })];
     renderAt('/receipts?tab=credits');
-    fireEvent.click(await screen.findByText(/Closed ·/));
-    fireEvent.click(await screen.findByText('Billed for more than arrived'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Closed/ }));
+    fireEvent.click(await screen.findByText(/^Billed for more than arrived/));
     expect(await screen.findByRole('button', { name: 'Ask the vendor again' })).toBeTruthy();
   });
 });
@@ -512,7 +512,7 @@ describe('a link opens one claim (walk-through W20)', () => {
     api.claims = [claim({ state: 'requested' })];
     renderAt('/receipts?tab=credits&credit=c1');
     const sheet = await screen.findByRole('dialog');
-    expect(within(sheet).getByText('Billed for more than arrived')).toBeTruthy();
+    expect(within(sheet).getByText(/^Billed for more than arrived/)).toBeTruthy();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('?tab=credits'));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -593,7 +593,7 @@ describe('the Credits tab starts its reads before it is pressed (walk p12-6)', (
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(1));
     fireEvent.click(tab);
     expect(await screen.findByRole('tab', { name: 'Credits', selected: true })).toBeTruthy();
-    await screen.findByText('Billed for more than arrived');
+    await screen.findByText(/^Billed for more than arrived/);
     expect(api.list).toHaveBeenCalledTimes(1);
   });
 

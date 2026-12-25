@@ -50,7 +50,7 @@ describe('the desk queue on a weak signal', () => {
     const again = await screen.findByRole('button', { name: 'Send again' });
     expect(screen.getByText(/No answer came back\. It may already be filed; Send again is safe\./)).toBeTruthy();
     expect(again.style.minWidth).toBe('44px');
-    expect(again.style.minHeight).toBe('44px');
+    expect(again.className).toMatch(/\bbk-(btn|link)\b/);
     fireEvent.click(again);
     await waitFor(() => expect(api.upload).toHaveBeenCalledTimes(2));
     expect(api.upload.mock.calls[1][0].contentBase64).toBe(api.upload.mock.calls[0][0].contentBase64);

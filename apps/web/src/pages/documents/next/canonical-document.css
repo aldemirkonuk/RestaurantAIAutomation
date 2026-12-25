@@ -24,6 +24,34 @@
   background: transparent !important;
 }
 
+.cd-body {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px 24px 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.cd-body .mdv-head { margin: 0; }
+.cd-page[data-embedded] .cd-body { padding: 4px 0 24px; }
+.cd-body p { margin: 0; }
+
+/* The paper beside its lines: the original in the right column, wider once it is open. */
+.cd-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (min-width: 1100px) {
+  .cd-page:not([data-embedded]) .cd-grid { grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto 1fr; }
+  .cd-page:not([data-embedded]) .cd-grid:has([data-testid='original-pane']) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cd-page:not([data-embedded]) .cd-grid > .cd-original { grid-column: 2; grid-row: 1; }
+  .cd-page:not([data-embedded]) .cd-grid > .cd-paper { grid-column: 1; grid-row: 1 / span 2; }
+  .cd-page:not([data-embedded]) .cd-grid > .cd-side { grid-column: 2; grid-row: 2; }
+  .cd-page .cd-jump { display: none; }
+}
+.cd-side { display: grid; gap: 32px; min-width: 0; }
+.cd-made { display: grid; gap: 8px; justify-items: start; }
+#delivery { scroll-margin-top: 80px; }
+
 /* The sheet keeps a page's proportions rather than filling the viewport. */
 .cd-sheet {
   max-width: 1024px;
@@ -62,9 +90,9 @@
   .cd-lines tr {
     display: grid;
     grid-template-columns: 18px repeat(3, minmax(0, 1fr));
-    column-gap: 10px;
-    row-gap: 6px;
-    padding: 8px 0;
+    column-gap: 12px;
+    row-gap: 12px;
+    padding: 16px 0;
     border-bottom: 1px solid var(--paper-2, #eae4d8);
   }
   .cd-lines td {
@@ -97,12 +125,9 @@
   .cd-lines td[data-label]::before {
     content: attr(data-label);
     display: block;
-    margin-bottom: 1px;
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 8px;
-    font-weight: 600;
-    letter-spacing: 0.11em;
-    text-transform: uppercase;
+    margin-bottom: 4px;
+    font-size: 12px;
+    line-height: 16px;
     color: var(--ink-4, #665d50);
   }
 }

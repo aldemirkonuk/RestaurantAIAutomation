@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { receivingApi } from '../../../services/api/receiving';
-import { DOOR_ROW_PX, DoorWorklist, ageWords, doorLineWords, doorRowText } from './DoorWorklist';
+import { DoorWorklist, ageWords, doorLineWords, doorRowText } from './DoorWorklist';
 import type { UnverifiedDelivery } from '../../../services/api/receiving';
 
 const row = (o: Partial<UnverifiedDelivery> = {}): UnverifiedDelivery => ({
@@ -22,10 +22,12 @@ beforeEach(() => {
     /* ignored */
   }
 });
-afterEach(() => vi.unstubAllGlobals());
 
 const draw = (items: UnverifiedDelivery[] | null, failed = false) =>
-  render(<DoorWorklist items={items} failed={failed} noRestaurant={false} sans="x" mono="y" />);
+  render(<DoorWorklist items={items} failed={failed} noRestaurant={false} />);
+
+const line = () => screen.getByRole('button', { name: /^At the door/ });
+const show = () => fireEvent.click(line());
 
 describe('door worklist rows (r110 invoices-g2)', () => {
   it('says the age in words: today, N days late, overdue', () => {
@@ -37,16 +39,20 @@ describe('door worklist rows (r110 invoices-g2)', () => {
   });
 
   it('names the vendor, or says why it cannot', () => {
-    expect(doorRowText(row())).toBe('Acme Wines · PO-1 · 12 counted · today');
-    expect(doorRowText(row({ providerName: null }))).toBe(
-      'a vendor that could not be read · PO-1 · 12 counted · today',
-    );
-    expect(doorRowText(row({ providerId: null, providerName: null, orderNumber: null }))).toBe(
-      'no vendor on the order · an order with no number · 12 counted · today',
-    );
+    expect(doorRowText(row())).toBe('PO-1 · 12 counted · today');
+    draw([
+      row(),
+      row({ orderId: 'o2', providerName: null }),
+      row({ orderId: 'o3', providerId: null, providerName: null, orderNumber: null }),
+    ]);
+    show();
+    expect(screen.getAllByTestId('door-row').map((r) => r.querySelector('strong')?.textContent)).toEqual([
+      'Acme Wines',
+      'a vendor that could not be read',
+      'no vendor on the order',
+    ]);
+    expect(screen.getByText('an order with no number · 12 counted · today')).toBeTruthy();
   });
-
-  const show = () => fireEvent.click(screen.getByRole('button', { name: 'Show' }));
 
   it('shows three rows, then "and N more", once Show is pressed', () => {
     draw([1, 2, 3, 4, 5].map((i) => row({ orderId: `o${i}`, orderNumber: `PO-${i}` })));
@@ -55,7 +61,7 @@ describe('door worklist rows (r110 invoices-g2)', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
     expect(screen.getByText('and 2 more')).toBeTruthy();
     expect(screen.queryByText(/PO-4/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Hide' }).getAttribute('aria-expanded')).toBe('true');
+    expect(line().getAttribute('aria-expanded')).toBe('true');
   });
 
   it('three rows have no "more" line', () => {
@@ -65,112 +71,50 @@ describe('door worklist rows (r110 invoices-g2)', () => {
   });
 
   it('the line says the state in words: reading, unknown, caught up, or how many and how late', () => {
-    expect(doorLineWords(null, false)).toBe('At the door: reading…');
-    expect(doorLineWords(null, true)).toBe('At the door: unknown, the list did not answer');
-    expect(doorLineWords([], false)).toBe('At the door: every count has its paper');
+    expect(doorLineWords(null, false)).toBe('Reading…');
+    expect(doorLineWords(null, true)).toBe('Unknown, the list did not answer');
+    expect(doorLineWords([], false)).toBe('Every count has its paper');
     expect(
       doorLineWords([row({ ageHours: 3 }), row({ orderId: 'o2', severity: 'stale', ageHours: 100 })], false),
-    ).toBe('At the door: 2 with no paper · oldest 4 days late');
+    ).toBe('2 with no paper · oldest 4 days late');
   });
 
-  /*
-   * THE FIRST-VISIT SHIFT (walk F9). The strip is the same one fixed 44 px line
-   * from first paint to answer, in every state, with no rows until Show: so the
-   * list landing cannot move the queue below. The 1440/375 CLS cells in a real
-   * browser are not run here (no local stack this round); this pins the cause.
-   */
-  it('is the same fixed 44 px line, and the same node, before and after the read answers', () => {
+  // The first-visit shift (walk F9): one line from first paint to answer, no rows until it is pressed.
+  it('is one line in every state, before and after the read answers', () => {
     const items = [1, 2, 3, 4].map((i) => row({ orderId: `o${i}`, papers: 0 }));
-    const strip = (rr: ReturnType<typeof draw>) => rr.getByTestId('door-line');
     const r = draw(null);
-    const before = strip(r);
-    expect(before.style.height).toBe(`${DOOR_ROW_PX}px`);
+    const one = () => {
+      const strip = r.getByTestId('door-strip');
+      expect(strip.children).toHaveLength(1);
+      expect(strip.firstElementChild?.className).toContain('bk-row');
+    };
+    one();
     for (const next of [items, [] as UnverifiedDelivery[]]) {
-      r.rerender(<DoorWorklist items={next} failed={false} noRestaurant={false} sans="x" mono="y" />);
-      expect(strip(r)).toBe(before);
-      expect(before.style.height).toBe(`${DOOR_ROW_PX}px`);
-      expect(r.getByTestId('door-strip').children).toHaveLength(1);
+      r.rerender(<DoorWorklist items={next} failed={false} noRestaurant={false} />);
+      one();
     }
-    r.rerender(<DoorWorklist items={null} failed noRestaurant={false} sans="x" mono="y" />);
-    expect(strip(r)).toBe(before);
-    expect(r.getByTestId('door-strip').children).toHaveLength(1);
-  });
-
-  it('the line never wraps: one row of text, cut with an ellipsis, full words in its title', () => {
-    draw([row()]);
-    const words = screen.getByTitle('At the door: 1 with no paper · oldest today');
-    expect(words.style.whiteSpace).toBe('nowrap');
-    expect(words.style.textOverflow).toBe('ellipsis');
+    r.rerender(<DoorWorklist items={null} failed noRestaurant={false} />);
+    one();
   });
 
   const five = () => [1, 2, 3, 4, 5].map((i) => row({ orderId: `o${i}`, orderNumber: `PO-${i}` }));
-  const reducedMotion = (on: boolean) =>
-    vi.stubGlobal('matchMedia', (q: string) => ({
-      matches: on && /reduced-motion/.test(q),
-      media: q,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-
-  it('the shown rows enter -4 to 0 px and 0 to 1 opacity over 180 ms, 30 ms apart, on the house curve', () => {
-    reducedMotion(false);
-    draw(five());
-    show();
-    const rows = screen.getAllByTestId('door-row');
-    expect(rows).toHaveLength(3);
-    rows.forEach((r, i) => {
-      expect(r.style.animation).toContain('door-row-in 180ms cubic-bezier(0.16, 1, 0.3, 1)');
-      expect(r.style.animation).toContain(`${i * 30}ms both`);
-    });
-    expect(document.body.innerHTML).toMatch(/translateY\(-4px\); opacity: 0/);
-    vi.unstubAllGlobals();
-  });
-
-  it('the chevron turns 0 to 180 degrees over 180 ms', () => {
-    reducedMotion(false);
-    draw(five());
-    const chev = screen.getByTestId('door-chevron') as unknown as SVGElement;
-    expect(chev.style.transform).toBe('rotate(0deg)');
-    expect(chev.style.transition).toContain('transform 180ms');
-    show();
-    expect((screen.getByTestId('door-chevron') as unknown as SVGElement).style.transform).toBe('rotate(180deg)');
-    vi.unstubAllGlobals();
-  });
-
-  it('under reduced motion nothing animates or transitions, opacity included', () => {
-    reducedMotion(true);
-    draw(five());
-    show();
-    const s = screen.getByTestId('door-strip');
-    for (const el of [s, ...Array.from(s.querySelectorAll<HTMLElement>('*'))]) {
-      expect(['', 'none']).toContain(el.style.transition);
-      expect(['', 'none']).toContain(el.style.animation);
-    }
-    vi.unstubAllGlobals();
-  });
-
   it('collapse is instant: Hide removes the rows with no exit', () => {
     draw(five());
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    fireEvent.click(line());
     expect(screen.queryAllByTestId('door-row')).toHaveLength(0);
   });
 
   it('a viewer who once left the strip open still gets one fixed line: the rows never mount when the list answers', () => {
     // The key an earlier build wrote; nothing reads it now.
     window.localStorage.setItem('receipts.doorWorklist.open', '1');
-    const { rerender } = render(<DoorWorklist items={null} failed={false} noRestaurant={false} sans="x" mono="y" />);
+    const { rerender } = render(<DoorWorklist items={null} failed={false} noRestaurant={false} />);
     const strip = screen.getByTestId('door-strip');
-    const line = screen.getByTestId('door-line');
-    expect(line.style.height).toBe(`${DOOR_ROW_PX}px`);
-    const before = strip.getBoundingClientRect().height;
-    const childrenBefore = strip.children.length;
-    rerender(<DoorWorklist items={five()} failed={false} noRestaurant={false} sans="x" mono="y" />);
+    rerender(<DoorWorklist items={five()} failed={false} noRestaurant={false} />);
     expect(screen.queryAllByTestId('door-row')).toHaveLength(0);
     expect(screen.queryByText(/and \d+ more/)).toBeNull();
-    expect(strip.children.length).toBe(childrenBefore);
-    expect(strip.getBoundingClientRect().height).toBe(before);
-    expect(screen.getByRole('button', { name: 'Show' }).getAttribute('aria-expanded')).toBe('false');
+    expect(strip.children).toHaveLength(1);
+    expect(line().getAttribute('aria-expanded')).toBe('false');
   });
 
   it('pressing Show and Hide stores nothing, so a blocked store costs nothing either', () => {
@@ -178,7 +122,7 @@ describe('door worklist rows (r110 invoices-g2)', () => {
     draw(five());
     show();
     expect(screen.getAllByTestId('door-row')).toHaveLength(3);
-    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    fireEvent.click(line());
     expect(set).not.toHaveBeenCalled();
     set.mockRestore();
   });
@@ -186,8 +130,8 @@ describe('door worklist rows (r110 invoices-g2)', () => {
 
 describe('door worklist actions (r111 invoices-g2)', () => {
   const act = (items: UnverifiedDelivery[], canWrite: boolean, onChanged = vi.fn()) => {
-    const r = render(<DoorWorklist items={items} failed={false} noRestaurant={false} canWrite={canWrite} onChanged={onChanged} sans="x" mono="y" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    const r = render(<DoorWorklist items={items} failed={false} noRestaurant={false} canWrite={canWrite} onChanged={onChanged} />);
+    show();
     return r;
   };
 

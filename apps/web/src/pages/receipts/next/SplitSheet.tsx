@@ -85,8 +85,6 @@ function partWords(p: SplitPart): string {
   return `${pagesWords(p)}: not filed.`;
 }
 
-const BTN = { minHeight: 44, padding: '0 14px', fontSize: 13 } as const;
-
 type Pdf = { numPages: number; getPage: (n: number) => Promise<any> };
 
 export function SplitSheet({ docId, url, onClose }: { docId: string; url: string; onClose: (split: boolean) => void }) {
@@ -200,7 +198,7 @@ export function SplitSheet({ docId, url, onClose }: { docId: string; url: string
       closeLabel="Close"
     >
       <div data-testid="split-sheet">
-        <p style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)', margin: '6px 0 10px' }}>
+        <p style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)', margin: '6px 0 10px' }}>
           Cut between the pages where one paper ends and the next begins. Every page goes to exactly one paper.
         </p>
         {readFailed && <p role="status">This PDF could not be read here, so its pages cannot be shown.</p>}
@@ -208,7 +206,7 @@ export function SplitSheet({ docId, url, onClose }: { docId: string; url: string
         <ol aria-label="Pages" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
           {Array.from({ length: pageCount ?? 0 }, (_, i) => i + 1).map((n) => (
             <li key={n} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <figure style={{ margin: 0, textAlign: 'center', fontSize: 11 }}>
+              <figure style={{ margin: 0, textAlign: 'center', fontSize: 12 }}>
                 <canvas
                   ref={(el) => {
                     thumbs.current[n - 1] = el;
@@ -219,13 +217,13 @@ export function SplitSheet({ docId, url, onClose }: { docId: string; url: string
                 <figcaption>Page {n}</figcaption>
               </figure>
               {n < (pageCount ?? 0) && (
-                <button
+                <button className="bk-link"
                   type="button"
                   aria-pressed={cuts.has(n)}
                   aria-label={`Cut after page ${n}`}
                   disabled={busy || split}
                   onClick={() => toggle(n)}
-                  style={{ minWidth: 44, minHeight: 44, fontSize: 18, fontWeight: cuts.has(n) ? 700 : 400 }}
+                  style={{ minWidth: 44 }}
                 >
                   {cuts.has(n) ? '|' : '·'}
                 </button>
@@ -234,19 +232,19 @@ export function SplitSheet({ docId, url, onClose }: { docId: string; url: string
           ))}
         </ol>
         {pageCount !== null && (
-          <p data-testid="split-ranges" style={{ fontSize: 12.5, margin: '10px 0 0' }}>
+          <p data-testid="split-ranges" style={{ fontSize: 14, margin: '10px 0 0' }}>
             {ranges.length < 2 ? 'No cut yet: this stays one paper.' : `${ranges.length} papers: ${ranges.map(pagesWords).join('; ')}.`}
           </p>
         )}
-        <button
+        <button className="bk-btn"
           type="button"
-          style={{ ...BTN, marginTop: 10, fontWeight: 600 }}
+          style={{ marginTop: 10 }}
           disabled={busy || split || ranges.length < 2}
           onClick={() => void send()}
         >
           {ranges.length >= 2 ? `Split into ${ranges.length} papers` : 'Split'}
         </button>
-        <div aria-live="polite" data-testid="split-said" style={{ fontSize: 12.5, marginTop: 8 }}>
+        <div aria-live="polite" data-testid="split-said" style={{ fontSize: 14, marginTop: 8 }}>
           {said && <p style={{ margin: 0 }}>{said}</p>}
           {parts.length > 0 && (
             <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
@@ -283,7 +281,7 @@ export function SplitPaperAction({
   if (!url || !isPdf) return null;
   return (
     <div style={{ marginTop: 12 }}>
-      <button type="button" style={BTN} onClick={() => setOpen(true)}>
+      <button className="bk-btn" type="button"  onClick={() => setOpen(true)}>
         Split into papers
       </button>
       {open && (

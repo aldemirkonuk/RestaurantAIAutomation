@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -23,6 +23,7 @@ function mount() {
       </QueryClientProvider>
     </MemoryRouter>,
   );
+  return client;
 }
 
 beforeEach(() => {
@@ -44,16 +45,27 @@ describe('Incomplete orders', () => {
     mount();
     const [row] = await screen.findAllByTestId('incomplete-order');
     expect(row).toHaveTextContent('PO-2201');
-    expect(row).toHaveTextContent('Kestrel Wine Co. · expected 2026-08-10 · 42 days · never answered');
+    expect(row).toHaveTextContent('Kestrel Wine Co.PO-2201 · expected 2026-08-10 · 42 days · never answered');
     expect(within(row).getByRole('link', { name: 'Receive it' })).toHaveAttribute('href', '/receiving/o1/door');
+    fireEvent.click(screen.getByRole('button', { name: 'What counts?' }));
     expect(screen.getByText(/Out of the vendor scorecard until received/)).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith('/procurement/incomplete-orders');
   });
 
-  it('says what an empty register means, and a failed read is unknown, not empty', async () => {
+  it('says what an empty register means', async () => {
     api.get.mockResolvedValue({ data: { forYou: true, sentence: null, afterDays: 30, orders: [] } });
     mount();
     expect(await screen.findByTestId('incomplete-empty')).toHaveTextContent('No order is more than 30 days past');
+  });
+
+  it('a refetch that fails after an empty answer is unknown, not empty', async () => {
+    api.get.mockResolvedValue({ data: { forYou: true, sentence: null, afterDays: 30, orders: [] } });
+    const client = mount();
+    await screen.findByTestId('incomplete-empty');
+    api.get.mockRejectedValue(new Error('timeout'));
+    await client.refetchQueries();
+    expect(await screen.findByRole('alert')).toHaveTextContent('This register is unknown, not empty.');
+    expect(screen.queryByTestId('incomplete-empty')).toBeNull();
   });
 
   it('says a failed read in words', async () => {

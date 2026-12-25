@@ -100,8 +100,8 @@ describe("a paper's row in the lanes", () => {
       // Even if a total reached the page (an older gateway), it is not printed.
       renderPage();
       expect((await screen.findAllByText(/INV-4321/)).length).toBeGreaterThan(0);
-      expect(screen.getAllByText(/does not add up/).length).toBeGreaterThan(0);
-      expect(document.body.textContent ?? '').not.toMatch(/4,?321\.50|—\s*·\s*does not add up|undefined/);
+      expect(screen.getAllByText(/Does not add up/).length).toBeGreaterThan(0);
+      expect(document.body.textContent ?? '').not.toMatch(/4,?321\.50|—\s*Does not add up|undefined/);
     },
   );
 

@@ -54,21 +54,12 @@ const UNNAMED = 'an item the list does not name'
 const ROW: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  gap: 6,
-  marginTop: 3,
-  fontSize: 10.5,
+  flexWrap: 'wrap',
+  gap: '0 12px',
+  marginTop: 4,
+  fontSize: 12,
   lineHeight: 1.35,
   color: 'var(--ink-4, #665D50)',
-}
-
-const TICK: React.CSSProperties = {
-  border: '1px solid var(--rule, #D9D2C6)',
-  background: 'transparent',
-  borderRadius: 3,
-  padding: '1px 6px',
-  fontSize: 10.5,
-  cursor: 'pointer',
-  color: 'inherit',
 }
 
 export function RememberedShelf({
@@ -113,16 +104,15 @@ export function RememberedShelf({
       <div style={ROW} data-testid="shelf-linked">
         <span>
           {line.inventoryIdSource === 'order'
-            ? 'From the order line: '
+            ? 'From the order: '
             : 'Linked to '}
           <strong style={{ color: 'var(--ink-1, #2B2721)', fontWeight: 500 }}>
             {name ?? UNNAMED}
           </strong>
           {vintageNote(line.inventoryId)}
         </span>
-        <button
+        <button className="bk-link"
           type="button"
-          style={TICK}
           disabled={disabled}
           onClick={() => void run(null, 'chosen')}
           data-testid="shelf-unlink"
@@ -153,9 +143,8 @@ export function RememberedShelf({
     const name = itemName(line.proposedInventoryId)
     return (
       <div style={ROW} data-testid="shelf-proposed">
-        <button
+        <button className="bk-link"
           type="button"
-          style={{ ...TICK, borderColor: 'var(--ink-2, #6B6254)' }}
           disabled={disabled}
           onClick={() => void run(line.proposedInventoryId, 'remembered')}
           data-testid="shelf-accept"
@@ -175,9 +164,8 @@ export function RememberedShelf({
     <div style={ROW} data-testid="shelf-none">
       <span>Names no shelf yet.</span>
       {onChoose && line.lineId && (
-        <button
+        <button className="bk-link"
           type="button"
-          style={TICK}
           disabled={disabled}
           onClick={() => onChoose(line.lineId as string)}
           data-testid="shelf-choose"

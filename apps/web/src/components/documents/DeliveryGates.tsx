@@ -23,7 +23,8 @@
  */
 
 import type { DeliveryEvent } from '../../services/api/deliveries'
-import { MONO, SERIF, fmtStamp } from './canonical-format'
+import { Why } from '../mudavym/Why'
+import { fmtStamp } from './canonical-format'
 
 export interface DeliveryGatesProps {
   delivery: DeliveryEvent
@@ -53,34 +54,11 @@ export function DeliveryGates({
   const lapsed = delivery.state === 'LAPSED' || delivery.state === 'LAPSED_AMENDED'
 
   return (
-    <section
-      data-testid="delivery-gates"
-      aria-label="The two gates"
-      style={{
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        borderRadius: 10,
-        padding: '8px 11px',
-        background: 'var(--paper-0, #FFFDF8)',
-      }}
-    >
-      <span
-        style={{
-          display: 'block',
-          fontFamily: MONO,
-          fontSize: 8,
-          fontWeight: 600,
-          letterSpacing: '.12em',
-          textTransform: 'uppercase',
-          color: 'var(--ink-4, #665D50)',
-        }}
-      >
-        Two gates, never one
-      </span>
-
+    <section data-testid="delivery-gates" aria-label="The two gates" className="cd-gates">
       {delivery.provenance === 'UNORDERED' && (
         <p
           data-testid="unordered-mark"
-          style={{ margin: '3px 0 0', fontSize: 11, color: '#946612' }}
+          className="cd-warn"
         >
           No order preceded this delivery. That mark is permanent — accepting it
           is a human decision, and reporting has to be able to say what share of
@@ -91,7 +69,7 @@ export function DeliveryGates({
       {lapsed && (
         <p
           data-testid="lapse-notice"
-          style={{ margin: '3px 0 0', fontSize: 11, color: '#B0362C' }}
+          className="cd-alarm"
         >
           {delivery.lapseDeemed ??
             'A clock on this delivery expired and what the law deems was not recorded.'}{' '}
@@ -102,15 +80,13 @@ export function DeliveryGates({
         </p>
       )}
 
-      <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>
+      <div className="cd-gate">
         <div>
-          <h4 style={{ margin: 0, fontFamily: SERIF, fontSize: 12.5, fontWeight: 600 }}>
-            Agreed — about the document
-          </h4>
-          <p style={{ margin: '1px 0 0', fontSize: 10.5, color: 'var(--ink-2, #4F473C)' }}>
+          <h3>Agreed</h3>
+          <p>
             {agreed ? (
               <>
-                Agreed {fmtStamp(delivery.agreedAt, delivery.jurisdiction)} because{' '}
+                {fmtStamp(delivery.agreedAt, delivery.jurisdiction)}, because{' '}
                 <strong data-testid="agreed-rule">
                   {AGREE_RULES[delivery.agreedRule ?? ''] ??
                     `the rule recorded is “${delivery.agreedRule ?? 'not recorded'}”`}
@@ -118,83 +94,66 @@ export function DeliveryGates({
                 .
               </>
             ) : (
-              <>
-                Needs the restaurant’s position AND the vendor’s on the record with
-                nothing left open — or, where this vendor’s signed ticket is final,
-                a signed door document. Vendor silence is never agreement here,
-                whatever the law deems.
-              </>
+              'Not yet'
             )}
           </p>
-          {!agreed && onAgree && (
-            <button
-              type="button"
-              data-testid="agree-button"
-              className="cd-no-print"
-              disabled={busy}
-              onClick={() => void onAgree()}
-              style={primary}
-            >
-              {busy ? 'Checking the gate…' : 'Agree this delivery'}
-            </button>
-          )}
         </div>
-
-        <div>
-          <h4 style={{ margin: 0, fontFamily: SERIF, fontSize: 12.5, fontWeight: 600 }}>
-            Verified — about the goods and the books
-          </h4>
-          <p style={{ margin: '1px 0 0', fontSize: 10.5, color: 'var(--ink-2, #4F473C)' }}>
-            {verified ? (
-              <>
-                Verified {fmtStamp(delivery.verifiedAt, delivery.jurisdiction)} by a
-                named person. Nothing was posted to inventory or cost by this step
-                on this build.
-              </>
-            ) : agreed ? (
-              'A named person asserts the goods arrived. This is not the same act as agreeing the document, and the two are never collapsed.'
-            ) : (
-              'Only an agreed delivery can be verified. Agreement is about the document; verification is about the goods.'
-            )}
-          </p>
-          {agreed && !verified && onVerify && (
-            <button
-              type="button"
-              data-testid="verify-button"
-              className="cd-no-print"
-              disabled={busy}
-              onClick={() => void onVerify()}
-              style={primary}
-            >
-              {busy ? 'Recording…' : 'I received these goods'}
-            </button>
-          )}
-        </div>
+        {!agreed && onAgree && (
+          <button
+            type="button"
+            data-testid="agree-button"
+            className="bk-btn bk-btn--main cd-no-print"
+            disabled={busy}
+            aria-busy={busy || undefined}
+            onClick={() => void onAgree()}
+          >
+            {busy ? 'Checking the gate…' : 'Agree this delivery'}
+          </button>
+        )}
       </div>
+      <div className="cd-gate">
+        <div>
+          <h3>Verified</h3>
+          <p>
+            {verified
+              ? `${fmtStamp(delivery.verifiedAt, delivery.jurisdiction)}, by a named person. Nothing was posted to inventory or cost by this step on this build.`
+              : agreed
+                ? 'A named person asserts the goods arrived.'
+                : 'Only an agreed delivery can be verified.'}
+          </p>
+        </div>
+        {agreed && !verified && onVerify && (
+          <button
+            type="button"
+            data-testid="verify-button"
+            className="bk-btn bk-btn--main cd-no-print"
+            disabled={busy}
+            aria-busy={busy || undefined}
+            onClick={() => void onVerify()}
+          >
+            {busy ? 'Recording…' : 'I received these goods'}
+          </button>
+        )}
+      </div>
+      {!verified && (
+        <Why label="What each step means">
+          Agreeing needs the restaurant’s position AND the vendor’s on the record with nothing left open — or, where this
+          vendor’s signed ticket is final, a signed door document. Vendor silence is never agreement here, whatever the
+          law deems. Agreement is about the document; verification is about the goods and the books, and the two are never collapsed.
+        </Why>
+      )}
 
       {error && (
         <p
           data-testid="gate-error"
           role="alert"
-          style={{ margin: '7px 0 0', fontSize: 11, color: '#B0362C' }}
+          className="cd-alarm"
         >
           {error}
         </p>
       )}
     </section>
   )
-}
-
-const primary: React.CSSProperties = {
-  marginTop: 4,
-  fontSize: 11.5,
-  fontWeight: 600,
-  padding: '4px 10px',
-  borderRadius: 7,
-  border: 0,
-  background: 'var(--seal, #1A5E6B)',
-  color: '#FFFDF8',
-  cursor: 'pointer',
 }
 
 export default DeliveryGates

@@ -181,7 +181,7 @@ const DOC2 = { ...DOC, id: 'd2', doc_number: 'INV-89' } as ProcurementDocument;
 const DOC3 = { ...DOC, id: 'd3', doc_number: 'INV-90' } as ProcurementDocument;
 
 const paperRow = (n: string) =>
-  screen.findByText((_, el) => el?.tagName === 'SPAN' && new RegExp(`Invoice · ${n}`).test(el.textContent ?? ''));
+  screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && new RegExp(`${n}\\b`).test(el?.textContent ?? ''));
 
 beforeEach(() => {
   api.queue = [DOC, DOC2, DOC3];
@@ -200,6 +200,8 @@ async function sealOpenPaper() {
   fireEvent.keyDown(screen.getByRole('button', { name: /Swipe up to confirm/ }), { key: 'Enter' });
   await waitFor(() => expect(api.verify).toHaveBeenCalled());
 }
+
+const lanes = () => screen.getByRole('region', { name: 'Papers to check', hidden: true }).parentElement as HTMLElement;
 
 describe('after a seal', () => {
   it('opens the next paper in the review lane', async () => {
@@ -303,10 +305,10 @@ describe('sealing the last paper (r110 F5)', () => {
     await screen.findByLabelText('Quantity, line 1');
     await sealOpenPaper();
     const back = await screen.findByRole('button', { name: /All receipts/ });
-    expect(screen.getByRole('region', { name: 'Awaiting review', hidden: true }).className).toContain('hidden');
+    expect(lanes().getAttribute('data-open')).toBe('true');
     fireEvent.click(back);
     await waitFor(() => expect(screen.queryByText('That was the last paper waiting for you.')).toBeNull());
-    expect(screen.getByRole('region', { name: 'Awaiting review' }).className).not.toContain('hidden');
+    expect(lanes().getAttribute('data-open')).toBeNull();
   });
 
   it('a pointer seal of the last paper does not move focus', async () => {
@@ -363,7 +365,7 @@ describe('sealing the last paper (r110 F5)', () => {
 });
 
 describe('j and k in the review lane', () => {
-  const rowBtn = (n: string) => screen.getByText(new RegExp(`Invoice · ${n}`)).closest('button') as HTMLButtonElement;
+  const rowBtn = (n: string) => screen.getByText(new RegExp(`${n}\\b`)).closest('button') as HTMLButtonElement;
 
   it('only one row is a Tab stop, and j / k move focus through the rows', async () => {
     render(<ReceiptsNext />, { wrapper });
@@ -398,7 +400,7 @@ describe('j and k in the review lane', () => {
 });
 
 describe('where focus goes after a seal (r108)', () => {
-  const rowBtn = (n: string) => screen.getByText(new RegExp(`Invoice · ${n}`)).closest('button') as HTMLButtonElement;
+  const rowBtn = (n: string) => screen.getByText(new RegExp(`${n}\\b`)).closest('button') as HTMLButtonElement;
 
   it('a keyboard seal lands focus on the next row, so j / k work with no Tab back', async () => {
     render(<ReceiptsNext />, { wrapper });
@@ -494,7 +496,7 @@ describe('where focus goes after a seal (r108)', () => {
     fireEvent.click(await paperRow('INV-88'));
     await screen.findByLabelText('Quantity, line 1');
     // jsdom loads no Tailwind; the real page hides this lane with `hidden 2xl:block`.
-    (screen.getByRole('region', { name: 'Awaiting review' }) as HTMLElement).style.display = 'none';
+    (screen.getByRole('region', { name: 'Papers to check' }) as HTMLElement).style.display = 'none';
     const swipe = screen.getByRole('button', { name: /Swipe up to confirm/ });
     swipe.focus();
     fireEvent.keyDown(swipe, { key: 'Enter' });

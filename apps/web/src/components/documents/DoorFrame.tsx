@@ -27,7 +27,7 @@
 import { useState } from 'react'
 import type { CanonicalDocument } from '../../services/api/canonical'
 import type { DoorCountLine } from '../../services/api/deliveries'
-import { EM, MONO, SERIF, fmtQty, fmtReceived } from './canonical-format'
+import { EM, fmtQty, fmtReceived } from './canonical-format'
 
 export interface DoorFrameProps {
   doc: CanonicalDocument
@@ -100,36 +100,17 @@ export function DoorFrame({
       data-testid="door-frame"
       aria-label="The door view"
       className="cd-door"
-      style={{
-        width: 300,
-        maxWidth: '100%',
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        borderRadius: 18,
-        background: 'var(--paper-0, #FAF7F1)',
-        padding: '12px 14px',
-      }}
     >
-      <span
-        style={{
-          fontFamily: MONO,
-          fontSize: 8,
-          fontWeight: 600,
-          letterSpacing: '.12em',
-          textTransform: 'uppercase',
-          color: 'var(--ink-4, #665D50)',
-        }}
-      >
-        At the door · no prices on this screen
-      </span>
-      <h3 style={{ margin: '2px 0 0', fontFamily: SERIF, fontSize: 15, fontWeight: 600 }}>
-        {doc.layer1.seller.name.value ?? 'This delivery'}
-      </h3>
-      <p style={{ margin: '1px 0 6px', fontSize: 10, color: 'var(--ink-2, #4F473C)' }}>
-        {countedBy ? `Counted by ${countedBy}` : 'Nobody has counted this yet'}
-        {countedAt ? ` · ${countedAt.slice(0, 16).replace('T', ' ')}` : ''}
-      </p>
+      <div>
+        <h3>{doc.layer1.seller.name.value ?? 'This delivery'}</h3>
+        <p>
+          {countedBy ? `Counted by ${countedBy}` : 'Nobody has counted this yet'}
+          {countedAt ? ` · ${countedAt.slice(0, 16).replace('T', ' ')}` : ''}
+        </p>
+        <p className="bk-sub">At the door · no prices on this screen</p>
+      </div>
 
-      <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 6 }}>
+      <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
         {doc.layer1.lines.map((line, i) => {
           const adj = adjudicated.get(i)
           const short =
@@ -140,59 +121,29 @@ export function DoorFrame({
             <li
               key={i}
               data-testid="door-line"
-              style={{
-                border: '1px solid var(--paper-2, #EAE4D8)',
-                borderRadius: 10,
-                padding: '6px 9px',
-                background: 'var(--paper-1, #FFFDF8)',
-              }}
             >
-              <span
-                style={{
-                  fontFamily: MONO,
-                  fontSize: 8,
-                  fontWeight: 600,
-                  letterSpacing: '.1em',
-                  color: 'var(--ink-4, #665D50)',
-                }}
-              >
-                Line {i + 1} of {doc.layer1.lines.length}
-              </span>
-              <span style={{ display: 'block', fontSize: 13, fontWeight: 600, lineHeight: 1.2 }}>
-                {line.description.value ?? EM}
-              </span>
-              <span style={{ display: 'block', fontSize: 10.5, color: 'var(--ink-2, #4F473C)' }}>
-                The paperwork says{' '}
-                <strong>
-                  {fmtQty(adj?.shipped ?? adj?.billed ?? null)}{' '}
-                  {line.unit.value ?? ''}
-                </strong>
-              </span>
-              <span
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'baseline',
-                  marginTop: 2,
-                }}
-              >
-                <span
-                  style={{
-                    fontFamily: MONO,
-                    fontSize: 8,
-                    letterSpacing: '.1em',
-                    color: 'var(--ink-4, #665D50)',
-                  }}
-                >
-                  RECEIVED
+              <span className="bk-main">
+                <span className="bk-sub">
+                  Line {i + 1} of {doc.layer1.lines.length}
                 </span>
+                <strong>{line.description.value ?? EM}</strong>
+                <span>
+                  The paperwork says{' '}
+                  <strong>
+                    {fmtQty(adj?.shipped ?? adj?.billed ?? null)}{' '}
+                    {line.unit.value ?? ''}
+                  </strong>
+                </span>
+              </span>
+              <span className="cd-count">
+                <span>Received</span>
                 {onSubmitCount ? (
                   /* The stepper. Untouched means untouched: pressing − on a
                      line nobody has counted starts at 0 because the receiver
                      said 0, and clearing it removes the line from the
                      submission entirely rather than sending a zero. */
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <button
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <button className="bk-btn"
                       type="button"
                       data-testid="door-minus"
                       aria-label={`One fewer on line ${i + 1}`}
@@ -202,11 +153,10 @@ export function DoorFrame({
                           [i]: Math.max(0, (c[i] ?? 0) - 1),
                         }))
                       }
-                      style={stepper}
                     >
                       −
                     </button>
-                    <input
+                    <input className="bk-field"
                       data-testid="door-count-input"
                       aria-label={`Counted on line ${i + 1}`}
                       value={counts[i] ?? ''}
@@ -224,26 +174,14 @@ export function DoorFrame({
                           return next
                         })
                       }}
-                      style={{
-                        width: 46,
-                        textAlign: 'center',
-                        fontFamily: MONO,
-                        fontSize: 16,
-                        fontWeight: 600,
-                        border: '1px solid var(--paper-2, #EAE4D8)',
-                        borderRadius: 7,
-                        padding: '2px 4px',
-                        background: 'var(--paper-0, #FFFDF8)',
-                      }}
                     />
-                    <button
+                    <button className="bk-btn"
                       type="button"
                       data-testid="door-plus"
                       aria-label={`One more on line ${i + 1}`}
                       onClick={() =>
                         setCounts((c) => ({ ...c, [i]: (c[i] ?? 0) + 1 }))
                       }
-                      style={stepper}
                     >
                       +
                     </button>
@@ -252,8 +190,7 @@ export function DoorFrame({
                   <span
                     data-testid="door-received"
                     style={{
-                      fontFamily: adj?.received === 'not_counted' ? 'inherit' : MONO,
-                      fontSize: adj?.received === 'not_counted' ? 11 : 17,
+                      fontSize: adj?.received === 'not_counted' ? 14 : 16,
                       fontWeight: 600,
                       color:
                         adj?.received === 'not_counted'
@@ -266,9 +203,9 @@ export function DoorFrame({
                 )}
               </span>
               {short && (
-                <span style={{ display: 'block', fontSize: 9.5, fontWeight: 600, color: '#B0362C' }}>
+                <strong className="cd-alarm">
                   Short of what the paperwork says.
-                </span>
+                </strong>
               )}
             </li>
           )
@@ -276,57 +213,45 @@ export function DoorFrame({
       </ul>
 
       {onSubmitCount ? (
-        <div style={{ marginTop: 8, display: 'grid', gap: 5 }}>
-          <label style={{ fontSize: 10.5, fontWeight: 600 }}>
+        <div className="cd-form" style={{ padding: 0 }}>
+          <label>
             Who signed the vendor’s ticket
-            <input
+            <input className="bk-field"
               data-testid="door-signed-by"
               value={signedBy}
               placeholder="nobody signed"
               onChange={(e) => setSignedBy(e.target.value)}
-              style={doorField}
             />
           </label>
-          <label style={{ fontSize: 10.5, fontWeight: 600 }}>
+          <label>
             Anything worth saying
-            <input
+            <input className="bk-field"
               data-testid="door-note"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              style={doorField}
             />
           </label>
           {error && (
-            <p data-testid="door-error" role="alert" style={{ margin: 0, fontSize: 10.5, color: '#B0362C' }}>
+            <p data-testid="door-error" role="alert" className="cd-alarm">
               {error}
             </p>
           )}
-          <p style={{ margin: 0, fontSize: 9.5, color: 'var(--ink-4, #665D50)' }}>
+          <p className="bk-sub">
             {touched === 0
               ? 'Nothing counted yet. A line you do not touch is not a zero — it stays “not counted”, and the delivery says so.'
               : `${touched} of ${doc.layer1.lines.length} line(s) counted. The rest stay “not counted”.`}
           </p>
-          <button
+          <button className="bk-btn bk-btn--main"
             type="button"
             data-testid="door-submit"
             disabled={busy || touched === 0}
             onClick={() => void submit()}
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              padding: '6px 10px',
-              borderRadius: 8,
-              border: 0,
-              background: touched === 0 ? 'var(--paper-2, #EAE4D8)' : 'var(--seal, #1A5E6B)',
-              color: touched === 0 ? 'var(--ink-4, #665D50)' : '#FFFDF8',
-              cursor: busy ? 'wait' : touched === 0 ? 'not-allowed' : 'pointer',
-            }}
           >
             {busy ? 'Recording the count…' : 'Record this count'}
           </button>
         </div>
       ) : (
-        <p style={{ margin: '7px 0 0', fontSize: 9.5, color: 'var(--ink-4, #665D50)' }}>
+        <p className="bk-sub">
           {anyCounted
             ? 'This count is on the record. Correcting it means recording another one — a count is never edited.'
             : 'Nothing has been counted at this door. Every “received” above says so in words, and none of them is a zero.'}
@@ -334,29 +259,6 @@ export function DoorFrame({
       )}
     </section>
   )
-}
-
-const stepper: React.CSSProperties = {
-  width: 26,
-  height: 26,
-  borderRadius: 8,
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  background: 'var(--paper-0, #FFFDF8)',
-  fontSize: 15,
-  lineHeight: 1,
-  cursor: 'pointer',
-  color: 'var(--ink-1, #211C16)',
-}
-
-const doorField: React.CSSProperties = {
-  display: 'block',
-  width: '100%',
-  marginTop: 2,
-  padding: '4px 7px',
-  fontSize: 12,
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  borderRadius: 7,
-  background: 'var(--paper-0, #FFFDF8)',
 }
 
 export default DoorFrame

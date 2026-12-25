@@ -27,7 +27,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { HoldToApprove } from '../../../components/mudavym/HoldToApprove';
 import { documentsApi, type CostPeriodMonth } from '../../../services/api/documents';
 import { useReducedMotion } from '../../../lib/mudavym/motion';
-import { MONO, SANS } from './rc2-format';
+import { SANS } from './rc2-format';
 
 /** "2026-10" -> "October 2026", on no clock but the month's own name. */
 export function monthWords(month: string): string {
@@ -54,7 +54,7 @@ const MONTH_STAGGER_CAP = 6;
 const said = (e: unknown) => (e instanceof Error && e.message ? e.message : String(e));
 
 const ROW = { minHeight: 44, display: 'flex', alignItems: 'center', gap: 8 } as const;
-const quiet = { fontSize: 12, color: 'var(--ink-4, #665D50)', fontFamily: SANS, margin: 0 } as const;
+const quiet = { fontSize: 14, color: 'var(--ink-4, #665D50)', fontFamily: SANS, margin: 0 } as const;
 
 export function ReceiptsCloseMonth() {
   const { activeRole, activeRestaurantId, user } = useAuth();
@@ -175,17 +175,8 @@ export function ReceiptsCloseMonth() {
           type="button"
           onClick={() => void reopen(d.latestClosed as string)}
           disabled={reopening}
-          style={{
-            ...ROW,
-            border: 'none',
-            background: 'transparent',
-            padding: 0,
-            fontSize: 12,
-            fontWeight: 600,
-            color: 'var(--seal-deep, #14515C)',
-            cursor: reopening ? 'default' : 'pointer',
-            transition: 'none',
-          }}
+          className="bk-link"
+          aria-busy={reopening || undefined}
         >
           Reopen {monthWords(d.latestClosed)}
         </button>
@@ -203,7 +194,7 @@ export function ReceiptsCloseMonth() {
                   border: 'none',
                   background: 'transparent',
                   padding: 0,
-                  fontSize: 12,
+                  fontSize: 14,
                   color: 'var(--ink-2, #4F473C)',
                   cursor: 'pointer',
                   textAlign: 'left',
@@ -225,12 +216,12 @@ export function ReceiptsCloseMonth() {
                 : undefined;
             return (
             <li key={m.month} style={{ padding: '4px 0', borderTop: '1px solid var(--paper-2, #EAE4D8)', animation }}>
-              <span style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
+              <span style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
                 {monthWords(m.month)} · {m.closed ? 'closed' : 'open'} · cost of goods{' '}
-                <span style={{ fontFamily: MONO }}>{m.costOfGoods ?? 'not known'}</span>
+                <span>{m.costOfGoods ?? 'not known'}</span>
                 {m.salesUncosted > 0 && ` ${m.closed ? '' : 'so far '}· ${uncostedWords(m.salesUncosted)}`}
               </span>
-              {m.note && <span style={{ ...quiet, display: 'block', fontSize: 11.5 }}>{m.note}</span>}
+              {m.note && <span style={{ ...quiet, display: 'block', fontSize: 12 }}>{m.note}</span>}
             </li>
             );
           })}

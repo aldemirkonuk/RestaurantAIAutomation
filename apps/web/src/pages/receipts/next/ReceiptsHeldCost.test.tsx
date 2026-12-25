@@ -179,7 +179,7 @@ beforeEach(() => {
 async function openFirstDoc() {
   fireEvent.click(
     await screen.findByText(
-      (_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? ''),
+      (_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? ''),
     ),
   );
   await screen.findByLabelText('Quantity, line 1');

@@ -24,7 +24,6 @@ import { useState, type ReactNode } from 'react'
 import { PaperPane } from '../../pages/receipts/next/ReceiptsNext'
 import type { ProcurementDocument } from '../../services/api/documents'
 import type { FieldEnvelope } from '../../services/api/canonical'
-import { MONO } from './canonical-format'
 import { OriginalBoxedPage } from './OriginalBoxedPage'
 
 /**
@@ -70,22 +69,9 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <section
       aria-label="The original"
-      style={{ border: '1px solid var(--paper-2, #EAE4D8)', borderRadius: 10, padding: '8px 11px' }}
+      className="cd-original"
     >
-      <span
-        style={{
-          display: 'block',
-          fontFamily: MONO,
-          fontSize: 8,
-          fontWeight: 600,
-          letterSpacing: '.12em',
-          textTransform: 'uppercase',
-          color: 'var(--ink-4, #665D50)',
-          marginBottom: 4,
-        }}
-      >
-        The original
-      </span>
+      <h2>The original</h2>
       {children}
     </section>
   )
@@ -131,25 +117,15 @@ export function OriginalPane({
     const why = reason ?? 'the original cannot be shown here'
     return (
       <Frame>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }} data-testid="original-unavailable">
-          <span style={{ fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
+        <div className="cd-original-ask" data-testid="original-unavailable">
+          <span className="bk-sub">
             {why.charAt(0).toUpperCase() + why.slice(1)}.
           </span>
           {!NOTHING_STORED.test(why) && (
-            <button
+            <button className="bk-btn"
               type="button"
               onClick={onRefresh}
               disabled={refreshing}
-              style={{
-                fontSize: 11.5,
-                fontWeight: 600,
-                padding: '4px 11px',
-                borderRadius: 7,
-                border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                background: 'transparent',
-                color: 'var(--seal-deep, #14515C)',
-                cursor: refreshing ? 'progress' : 'pointer',
-              }}
             >
               {refreshing ? 'Asking again…' : 'Try again'}
             </button>
@@ -162,53 +138,31 @@ export function OriginalPane({
   if (!open)
     return (
       <Frame>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button
+        <div className="cd-original-ask">
+          <button className="bk-btn"
             type="button"
             data-testid="open-original"
             onClick={() => setOpen(true)}
-            style={{
-              fontSize: 11.5,
-              fontWeight: 600,
-              padding: '4px 11px',
-              borderRadius: 7,
-              border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-              background: 'transparent',
-              color: 'var(--seal-deep, #14515C)',
-              cursor: 'pointer',
-            }}
           >
             Bring the original
           </button>
-          <span style={{ fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
-            {reason ?? `${fileKind(contentType)}, fetched only when you ask, through a link that lasts one hour.`}
+          <span className="bk-sub">
+            {reason ?? `${fileKind(contentType)}, opened by a link that lasts one hour.`}
           </span>
         </div>
       </Frame>
     )
 
   return (
-    <div data-testid="original-pane">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <span
-          style={{
-            fontFamily: MONO,
-            fontSize: 8.5,
-            fontWeight: 600,
-            letterSpacing: '.13em',
-            textTransform: 'uppercase',
-            color: 'var(--ink-4, #665D50)',
-          }}
-        >
-          The original · on demand
-        </span>
-        <button
+    <div data-testid="original-pane" className="cd-original">
+      <div className="cd-original-head">
+        <h2>The original</h2>
+        <button className="bk-link bk-link--quiet"
           type="button"
           onClick={() => setOpen(false)}
           aria-label="Put the original away"
-          style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--ink-4, #665D50)' }}
         >
-          ×
+          Put away
         </button>
       </div>
 
@@ -225,7 +179,7 @@ export function OriginalPane({
       )}
 
       {selectedLabel && (
-        <p style={{ margin: '5px 0 0', fontSize: 10.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p className="bk-sub" style={{ margin: '8px 0 0' }}>
           {boxed
             ? `${selectedLabel} — page ${boxed.page}, outlined on the original.`
             : `${selectedLabel} — no position kept on the original, so nothing is boxed. The value is still traceable through its provenance.`}

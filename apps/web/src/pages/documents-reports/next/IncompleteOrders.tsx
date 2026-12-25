@@ -18,7 +18,7 @@ import { Link } from 'react-router-dom';
 import { apiClient } from '@/services/api/client';
 import { SealedRejectDie } from '@/components/orders/SealedRejectDie';
 import { useAuth } from '../../../contexts/AuthContext';
-import { MONO, SANS } from './so-format';
+import { Why } from '@/components/mudavym/Why';
 
 interface IncompleteOrder {
   orderId: string;
@@ -46,13 +46,6 @@ function message(e: unknown, fallback: string): string {
   return typeof m === 'string' && m.trim() ? m : fallback;
 }
 
-const drawerStyle = {
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  background: 'var(--paper-1, #F3EFE6)',
-  borderRadius: 12,
-  padding: '12px 15px',
-} as const;
-
 /**
  * ADR 0207 round 4 — "It never arrived — cancel", in place, replacing the
  * link to Orders (the rebuilt page has no cancel act for a CONFIRMED/
@@ -65,30 +58,24 @@ function IncompleteOrderRow({ o }: { o: IncompleteOrder }) {
   const [cancelling, setCancelling] = useState(false);
   const [cancelledNote, setCancelledNote] = useState<string | null>(null);
   return (
-    <li
-      data-testid="incomplete-order"
-      style={{ listStyle: 'none', padding: '7px 0', borderTop: '1px solid var(--paper-2, #EAE4D8)', fontSize: 12.5 }}
-    >
-      <div className="flex flex-wrap items-baseline gap-3">
-        <span style={{ fontWeight: 600 }}>{o.orderNumber ?? 'Order'}</span>
-        <span style={{ color: 'var(--ink-4, #665D50)', fontSize: 11.5 }}>
-          {o.providerName ?? 'vendor not named'} · expected {o.expectedDate} · {o.daysPast} days ·{' '}
-          {o.confirmed ? 'someone said not yet' : 'never answered'}
+    <li data-testid="incomplete-order" className="so-owed">
+      <div className="so-owed-line">
+        <span className="bk-main">
+          <span className="bk-name">{o.providerName ?? 'Vendor not named'}</span>
+          <span className="bk-sub">
+            {o.orderNumber ?? 'Order'} · expected {o.expectedDate} · {o.daysPast} days ·{' '}
+            {o.confirmed ? 'someone said not yet' : 'never answered'}
+          </span>
         </span>
-        <span className="ml-auto" style={{ display: 'inline-flex', gap: 10 }}>
+        <span style={{ display: 'inline-flex', gap: 24 }}>
           {receive?.route && (
-            <Link to={receive.route} className="so-link" style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}>
+            <Link to={receive.route} className="bk-link">
               Receive it
             </Link>
           )}
           {!cancelling && (
-            <button
-              type="button"
-              className="so-link"
-              style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-2, #4F473C)', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-              onClick={() => setCancelling(true)}
-            >
-              It never arrived — cancel
+            <button type="button" className="bk-link bk-link--quiet" onClick={() => setCancelling(true)}>
+              Cancel: it never arrived
             </button>
           )}
         </span>
@@ -115,7 +102,7 @@ function IncompleteOrderRow({ o }: { o: IncompleteOrder }) {
         </div>
       )}
       {cancelledNote && (
-        <p role="status" style={{ margin: '4px 0 0', fontFamily: SANS, fontSize: 11, lineHeight: 1.4, color: 'var(--ink-2, #4F473C)' }}>
+        <p role="status" style={{ margin: '8px 0 0' }}>
           {cancelledNote}
         </p>
       )}
@@ -134,45 +121,43 @@ export function IncompleteOrders() {
     },
   });
 
+  // An empty register is one quiet line, not a section. A later read that failed is not an empty one.
+  if (!q.isError && q.data?.forYou && q.data.orders.length === 0)
+    return (
+      <section aria-label="Incomplete orders" data-testid="incomplete-orders">
+        <p data-testid="incomplete-empty" className="so-quiet">
+          No order is more than {q.data.afterDays} days past its date without arriving.
+        </p>
+      </section>
+    );
   return (
-    <section aria-label="Incomplete orders" data-testid="incomplete-orders" style={drawerStyle}>
-      <span
-        style={{
-          fontFamily: MONO,
-          fontSize: 9.5,
-          fontWeight: 600,
-          letterSpacing: '0.14em',
-          textTransform: 'uppercase',
-          color: 'var(--ink-4, #665D50)',
-        }}
-      >
-        Incomplete orders
-      </span>
+    <section aria-label="Incomplete orders" data-testid="incomplete-orders">
+      <h2 className="bk-head">
+        Never arrived {!q.isError && q.data?.forYou && <span className="bk-count">{q.data.orders.length}</span>}
+      </h2>
       {q.isError ? (
-        <p role="alert" style={{ margin: '6px 0 0', fontFamily: SANS, fontSize: 12, lineHeight: 1.45, color: 'var(--alarm, #A33A2B)' }}>
+        <p role="alert" className="so-quiet" style={{ color: 'var(--alarm-deep, #8C3322)' }}>
           {message(q.error, 'The incomplete orders could not be read.')} This register is unknown, not empty.
         </p>
       ) : !q.data ? (
-        <p aria-busy="true" style={{ margin: '6px 0 0', fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
+        <p aria-busy="true" className="so-quiet">
           Reading the orders that never arrived…
         </p>
       ) : !q.data.forYou ? (
-        <p style={{ margin: '6px 0 0', fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>{q.data.sentence}</p>
-      ) : q.data.orders.length === 0 ? (
-        <p data-testid="incomplete-empty" style={{ margin: '6px 0 0', fontFamily: SANS, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}>
-          No order is more than {q.data.afterDays} days past its date without arriving.
-        </p>
+        <p className="so-quiet">{q.data.sentence}</p>
       ) : (
         <>
-          <p style={{ margin: '4px 0 6px', fontFamily: SANS, fontSize: 11.5, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}>
-            {q.data.afterDays} days or more past the expected date and not arrived. Out of the vendor scorecard until
-            received — then counted late, with its true dates — cancelled, or closed with a credit.
-          </p>
-          <ul style={{ margin: 0, padding: 0 }}>
+          <ul className="bk-list">
             {q.data.orders.map((o) => (
               <IncompleteOrderRow key={o.orderId} o={o} />
             ))}
           </ul>
+          <div className="so-more">
+            <Why label="What counts?">
+              {q.data.afterDays} days or more past the expected date and not arrived. Out of the vendor scorecard until
+              received — then counted late, with its true dates — cancelled, or closed with a credit.
+            </Why>
+          </div>
         </>
       )}
     </section>

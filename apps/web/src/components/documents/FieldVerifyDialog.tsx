@@ -32,7 +32,6 @@
 
 import { HoldToApprove } from '../mudavym/HoldToApprove'
 import { Panel } from '../mudavym/Sheet'
-import { MONO } from './canonical-format'
 
 export interface FieldVerifyDialogProps {
   /**
@@ -103,19 +102,19 @@ export function FieldVerifyDialog({
       <div data-testid="field-verify-dialog" style={{ padding: '12px 16px 14px' }}>
         <p
           data-testid="field-verify-value"
-          style={{ margin: 0, fontSize: 13, color: 'var(--ink-1, #211C16)' }}
+          style={{ margin: 0, fontSize: 14, color: 'var(--ink-1, #211C16)' }}
         >
           {current == null ? (
             'This field records nothing.'
           ) : (
-            <span style={{ fontFamily: MONO, fontSize: 15 }}>{String(current)}</span>
+            <span style={{ fontSize: 16 }}>{String(current)}</span>
           )}
           {envelope?.as_printed != null && (
             <>
               {' · '}
-              <span style={{ fontSize: 11, color: 'var(--ink-2, #4F473C)' }}>
+              <span style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
                 the paper printed{' '}
-                <span style={{ fontFamily: MONO }}>“{envelope.as_printed}”</span>
+                <span>“{envelope.as_printed}”</span>
               </span>
             </>
           )}
@@ -125,7 +124,7 @@ export function FieldVerifyDialog({
           <p
             data-testid="field-verify-error"
             role="alert"
-            style={{ margin: '8px 0 0', fontSize: 11, color: '#B0362C' }}
+            style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}
           >
             {error}
           </p>

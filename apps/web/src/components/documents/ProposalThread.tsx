@@ -21,7 +21,7 @@
 import { useState } from 'react'
 import type { Proposal, ReasonClass } from '../../services/api/deliveries'
 import { REASON_CLASSES } from '../../services/api/deliveries'
-import { EM, MONO, fmtStamp } from './canonical-format'
+import { EM, fmtStamp } from './canonical-format'
 
 /** The sentence beside each reason, so the picker teaches rather than lists. */
 const REASON_SENTENCES: Record<ReasonClass, string> = {
@@ -64,16 +64,6 @@ export interface ProposalThreadProps {
   error?: string | null
 }
 
-const KICK: React.CSSProperties = {
-  display: 'block',
-  fontFamily: MONO,
-  fontSize: 8,
-  fontWeight: 600,
-  letterSpacing: '.12em',
-  textTransform: 'uppercase',
-  color: 'var(--ink-4, #665D50)',
-}
-
 export function ProposalThread({
   proposals,
   failedRead,
@@ -100,7 +90,7 @@ export function ProposalThread({
     return (
       <section
         data-testid="thread-failed"
-        style={{ fontSize: 11.5, color: '#B0362C', padding: '6px 0' }}
+        className="cd-note cd-note--alarm"
       >
         The positions on this delivery could not be read
         {failedRead ? ` — ${failedRead}` : ''}. This is not “nobody has disputed
@@ -130,77 +120,61 @@ export function ProposalThread({
     <section
       data-testid="proposal-thread"
       aria-label="Positions on this delivery"
-      style={{
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        borderRadius: 10,
-        padding: '8px 11px',
-        background: 'var(--paper-0, #FFFDF8)',
-      }}
+      className="cd-thread"
     >
-      <span style={KICK}>
-        Positions on the record · {proposals.length}
-      </span>
+      <h2 className="bk-head">
+        Positions on the record <span className="bk-count">{proposals.length}</span>
+      </h2>
 
       {proposals.length === 0 && (
         <p
           data-testid="thread-empty"
-          style={{ margin: '3px 0 0', fontSize: 11, color: 'var(--ink-2, #4F473C)' }}
+          className="cd-quiet"
         >
           Nobody has disputed anything on this delivery. Agreement still needs both
           sides on the record — a document the vendor issued counts as theirs.
         </p>
       )}
 
-      <ol style={{ margin: '4px 0 0', padding: 0, listStyle: 'none', display: 'grid', gap: 6 }}>
+      <ol>
         {proposals.map((p) => (
           <li
             key={p.id}
             data-testid="proposal-row"
             data-side={p.side}
             data-status={p.status}
-            style={{
-              borderLeft: `3px solid ${p.side === 'vendor' ? '#946612' : 'var(--seal, #1A5E6B)'}`,
-              paddingLeft: 8,
-            }}
           >
-            <span style={{ fontSize: 11, fontWeight: 600 }}>
+            <span className="bk-name">
               {p.side === 'vendor' ? 'The vendor' : 'We'} ·{' '}
               {p.reason.replace(/_/g, ' ').toLowerCase()}
               {p.line_no != null ? ` · line ${p.line_no}` : ''}
             </span>
-            <span
-              style={{
-                display: 'block',
-                fontSize: 10.5,
-                color: 'var(--ink-2, #4F473C)',
-              }}
-            >
+            <span>
               {p.note ?? REASON_SENTENCES[p.reason] ?? EM}
               {p.qty_proposed != null ? ` · ${p.qty_proposed}` : ''}
               {p.money_at_risk != null
                 ? ` · ${currency === 'TRY' ? '₺' : ''}${p.money_at_risk}`
                 : ''}
             </span>
-            <span style={{ display: 'block', fontFamily: MONO, fontSize: 9, color: 'var(--ink-4, #665D50)' }}>
+            <span className="bk-sub">
               {fmtStamp(p.proposed_at, jurisdiction, currency)} · {p.status}
               {p.counters_proposal_id ? ' · answers an earlier position' : ''}
             </span>
 
             {p.status === 'open' && (onAccept || onCounter) && (
-              <span className="cd-no-print" style={{ display: 'flex', gap: 10, marginTop: 2 }}>
+              <span className="cd-no-print" style={{ display: 'flex', gap: 24 }}>
                 {onAccept && (
-                  <button
+                  <button className="bk-link"
                     type="button"
                     data-testid="accept-proposal"
                     disabled={busy}
                     onClick={() => void onAccept(p.id)}
-                    style={linkButton}
                   >
                     Accept it
                   </button>
                 )}
                 {onCounter && (
-                  <button
+                  <button className="bk-link"
                     type="button"
                     data-testid="counter-proposal"
                     onClick={() => {
@@ -209,7 +183,6 @@ export function ProposalThread({
                       setReason(p.reason)
                       setOpen(true)
                     }}
-                    style={linkButton}
                   >
                     Answer it
                   </button>
@@ -224,44 +197,41 @@ export function ProposalThread({
         <button
           type="button"
           data-testid="open-proposal-form"
-          className="cd-no-print"
+          className="bk-link cd-no-print cd-inset"
           onClick={() => {
             setCounteringId(null)
             setOpen(true)
           }}
-          style={{ ...linkButton, marginTop: 6 }}
         >
           Put a position on the record
         </button>
       )}
 
       {open && (
-        <div data-testid="proposal-form" style={{ marginTop: 7, display: 'grid', gap: 5 }}>
-          <span style={KICK}>
+        <div data-testid="proposal-form" className="cd-form">
+          <strong>
             {counteringId ? 'Answering a position' : 'A new position'}
             {selectedLine != null ? ` · line ${selectedLine + 1}` : ' · the whole delivery'}
-          </span>
+          </strong>
 
-          <label style={{ fontSize: 11, fontWeight: 600 }}>
+          <label>
             Whose position
-            <select
+            <select className="bk-field"
               data-testid="proposal-side"
               value={side}
               onChange={(e) => setSide(e.target.value as 'restaurant' | 'vendor')}
-              style={field}
             >
               <option value="restaurant">Ours</option>
               <option value="vendor">The vendor’s (record what they said)</option>
             </select>
           </label>
 
-          <label style={{ fontSize: 11, fontWeight: 600 }}>
+          <label>
             What is wrong
-            <select
+            <select className="bk-field"
               data-testid="proposal-reason"
               value={reason}
               onChange={(e) => setReason(e.target.value as ReasonClass)}
-              style={field}
             >
               {REASON_CLASSES.map((r) => (
                 <option key={r} value={r}>
@@ -271,65 +241,52 @@ export function ProposalThread({
             </select>
           </label>
 
-          <div style={{ display: 'flex', gap: 6 }}>
-            <label style={{ fontSize: 11, fontWeight: 600, flex: 1 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+            <label style={{ flex: '1 1 160px' }}>
               How many arrived (bottle-equivalents)
-              <input
+              <input className="bk-field"
                 data-testid="proposal-qty"
                 value={qty}
                 inputMode="decimal"
                 onChange={(e) => setQty(e.target.value)}
-                style={{ ...field, fontFamily: MONO }}
               />
             </label>
-            <label style={{ fontSize: 11, fontWeight: 600, flex: 1 }}>
+            <label style={{ flex: '1 1 160px' }}>
               Money at risk
-              <input
+              <input className="bk-field"
                 data-testid="proposal-money"
                 value={money}
                 inputMode="decimal"
                 onChange={(e) => setMoney(e.target.value)}
-                style={{ ...field, fontFamily: MONO }}
               />
             </label>
           </div>
 
-          <label style={{ fontSize: 11, fontWeight: 600 }}>
+          <label>
             In your words
-            <textarea
+            <textarea className="bk-field"
               data-testid="proposal-note"
               rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              style={{ ...field, resize: 'vertical' }}
             />
           </label>
 
           {error && (
-            <p data-testid="proposal-error" role="alert" style={{ margin: 0, fontSize: 11, color: '#B0362C' }}>
+            <p data-testid="proposal-error" role="alert" className="cd-alarm">
               {error}
             </p>
           )}
 
-          <span style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" onClick={() => setOpen(false)} style={linkButton}>
+          <span style={{ display: 'flex', gap: 16, justifyContent: 'flex-end' }}>
+            <button className="bk-link" type="button" onClick={() => setOpen(false)} >
               Cancel
             </button>
-            <button
+            <button className="bk-btn bk-btn--main"
               type="button"
               data-testid="submit-proposal"
               disabled={busy}
               onClick={() => void submit()}
-              style={{
-                fontSize: 11.5,
-                fontWeight: 600,
-                padding: '4px 10px',
-                borderRadius: 7,
-                border: 0,
-                background: 'var(--seal, #1A5E6B)',
-                color: '#FFFDF8',
-                cursor: busy ? 'wait' : 'pointer',
-              }}
             >
               {busy ? 'Recording…' : 'Record it'}
             </button>
@@ -338,28 +295,6 @@ export function ProposalThread({
       )}
     </section>
   )
-}
-
-const linkButton: React.CSSProperties = {
-  font: 'inherit',
-  fontSize: 11,
-  fontWeight: 600,
-  color: 'var(--seal-deep, #14515C)',
-  background: 'none',
-  border: 0,
-  padding: 0,
-  cursor: 'pointer',
-}
-
-const field: React.CSSProperties = {
-  display: 'block',
-  width: '100%',
-  marginTop: 2,
-  padding: '4px 7px',
-  fontSize: 12,
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  borderRadius: 7,
-  background: 'var(--paper-0, #FFFDF8)',
 }
 
 export default ProposalThread

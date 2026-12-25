@@ -23,7 +23,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import { animate, pour, stamp, tuck, useReducedMotion } from '../../../lib/mudavym/motion';
 import { Seal } from '../../../components/mudavym/Seal';
-import { MONO, SANS } from './rc2-format';
+import { SANS } from './rc2-format';
 
 const TRAVEL = 96; // px of upward drag that constitutes the gesture
 const WAIT_SIGN_AFTER_MS = 400; // the house loader's ladder: nothing shows sooner
@@ -259,8 +259,8 @@ export function SwipeToConfirm({
           width: 76,
           margin: '0 auto',
           borderRadius: 38,
-          background: 'var(--paper-1, #F3EFE6)',
-          border: '1px solid var(--paper-2, #EAE4D8)',
+          background: 'var(--paper-0, #FAF7F1)',
+          border: '1px solid var(--line-control, #8F8674)',
           overflow: 'hidden',
           opacity: disabled && !done ? 0.5 : 1,
         }}
@@ -306,8 +306,8 @@ export function SwipeToConfirm({
             // TRAVEL with no transition: the money moment does not ease.
             transform: `translateX(-50%) translateY(${-(done ? TRAVEL : progress * TRAVEL)}px)`,
             width: 60,
-            height: 40,
-            borderRadius: 20,
+            height: 44,
+            borderRadius: 22,
             border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
             background: 'var(--paper-0, #FAF7F1)',
             color: 'var(--seal-deep, #14515C)',
@@ -317,8 +317,6 @@ export function SwipeToConfirm({
             cursor: disabled || done ? 'default' : 'grab',
             touchAction: 'none',
             transition: settling && !reduced && !done ? `transform ${tuck.ms}ms ${tuck.easing}` : 'none',
-            fontFamily: MONO,
-            fontSize: 15,
           }}
         >
           {/* Icons, not glyphs (no emoji anywhere on a rebuilt page). The
@@ -336,12 +334,9 @@ export function SwipeToConfirm({
       <p
         style={{
           textAlign: 'center',
-          fontFamily: MONO,
-          fontSize: 9.5,
-          letterSpacing: '0.1em',
-          textTransform: 'uppercase',
+          fontSize: 12,
           color: done ? 'var(--seal-deep, #14515C)' : 'var(--ink-4, #665D50)',
-          margin: '6px 0 0',
+          margin: '12px 0 0',
         }}
       >
         {/* The gesture completing is NOT the verification succeeding — the
@@ -365,7 +360,7 @@ export function SwipeToConfirm({
           opacity: waiting ? (reduced ? 0.7 : 0.3) : 0,
         }}
       />
-      <p style={{ textAlign: 'center', fontSize: 10.5, color: 'var(--ink-4, #665D50)', margin: '2px 0 0', maxWidth: 220, marginLeft: 'auto', marginRight: 'auto' }}>
+      <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '4px 0 0', maxWidth: 220, marginLeft: 'auto', marginRight: 'auto' }}>
         {assertion}
       </p>
       {/* A failed mint is a failure IN WORDS, never a silent unsealed call. */}
@@ -374,7 +369,7 @@ export function SwipeToConfirm({
           role="alert"
           style={{
             textAlign: 'center',
-            fontSize: 11,
+            fontSize: 12,
             color: 'var(--ink-1, #211C16)',
             margin: '4px 0 0',
             maxWidth: 240,

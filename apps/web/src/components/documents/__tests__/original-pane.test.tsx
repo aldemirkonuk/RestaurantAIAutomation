@@ -74,12 +74,12 @@ describe('OriginalPane — the stored file in words (W22)', () => {
     const link = { imageUrl: 'https://example.test/synthetic', filename: 'synthetic', storagePath: 'synthetic' }
     const pdf = render(<OriginalPane {...props({ ...link, contentType: 'application/pdf' })} />)
     expect(pdf.container.textContent).toContain(
-      'A PDF, fetched only when you ask, through a link that lasts one hour.',
+      'A PDF, opened by a link that lasts one hour.',
     )
     expect(pdf.container.textContent).not.toContain('application/pdf')
     pdf.unmount()
     const { container } = render(<OriginalPane {...props({ ...link, contentType: 'image/jpeg' })} />)
-    expect(container.textContent).toContain('A photo, fetched only when you ask')
+    expect(container.textContent).toContain('A photo, opened by a link that lasts one hour.')
     expect(container.textContent).not.toContain('image/jpeg')
   })
 })

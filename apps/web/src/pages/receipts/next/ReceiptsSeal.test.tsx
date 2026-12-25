@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 /**
  * A FAILED MINT IS A FAILURE IN WORDS, NEVER A SILENT UNSEALED CALL.
  *
@@ -198,7 +200,7 @@ beforeEach(() => {
 async function openFirstDoc() {
   fireEvent.click(
     await screen.findByText(
-      (_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? ''),
+      (_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /INV-88/.test(el?.textContent ?? ''),
     ),
   );
   await screen.findByLabelText('Quantity, line 1');
@@ -575,17 +577,13 @@ describe('completing the swipe lands the seal and then a quiet loading sign', ()
  * path left to hold to the seal. Sections 1-3 above hold the only one. */
 
 /* ─── 5. Reduced motion has no ink tween (r108 g16, ADR 0112) ───────────
- * `.rc-ink` carries a 160 ms background/border transition; the reduce rule
- * must name it, or a person who asked for no motion still sees it tween. */
-import pageSource from './ReceiptsNext.tsx?raw';
-
+ * The shared buttons, links and rows carry a 160 ms colour transition; the
+ * reduce rule must name them, or a person who asked for no motion still sees it. */
 describe('reduced motion: the ink tween is off', () => {
-  it('names .rc-ink inside the prefers-reduced-motion block, with transition: none', () => {
-    const block = /@media \(prefers-reduced-motion: reduce\) \{([^}]*)\}/.exec(pageSource);
-    expect(block).not.toBeNull();
-    const [selectors, body] = (block as RegExpExecArray)[1].split('{');
-    expect(selectors).toContain('.rc-ink');
-    expect(body).toContain('transition: none');
-    expect(body).toContain('animation: none');
+  it('names the shared pressables inside the prefers-reduced-motion block, with transition: none', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/components/documents/books.css'), 'utf8');
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.mudavym :is\(\.bk-btn, \.bk-link, \.bk-row\) \{ transition: none; \}/,
+    );
   });
 });

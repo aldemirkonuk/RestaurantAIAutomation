@@ -39,7 +39,6 @@
 import { useRef, useState } from 'react'
 import { HoldToApprove } from '../mudavym/HoldToApprove'
 import { Panel } from '../mudavym/Sheet'
-import { MONO } from './canonical-format'
 
 /**
  * Paths whose field is a number when the document stated nothing there.
@@ -167,7 +166,7 @@ export function CorrectionDialog({
           {!read.ok && (
             <p
               data-testid="correction-unreadable"
-              style={{ margin: '0 0 6px', fontSize: 11, color: 'var(--ink-2, #4F473C)' }}
+              style={{ margin: '0 0 6px', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}
             >
               {read.why}
             </p>
@@ -207,7 +206,7 @@ export function CorrectionDialog({
       <div data-testid="correction-dialog" style={{ padding: '12px 16px 14px' }}>
         <p
           data-testid="correction-before"
-          style={{ margin: '0 0 8px', fontSize: 11, color: 'var(--ink-2, #4F473C)' }}
+          style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}
         >
           {current == null
             ? 'Nothing is recorded here now.'
@@ -215,31 +214,21 @@ export function CorrectionDialog({
           {envelope?.as_printed != null && (
             <>
               {' · '}
-              the paper printed <span style={{ fontFamily: MONO }}>“{envelope.as_printed}”</span>
+              the paper printed <span>“{envelope.as_printed}”</span>
             </>
           )}
         </p>
 
-        <label style={{ display: 'block', fontSize: 11, fontWeight: 600 }}>
+        <label style={{ display: 'block', fontSize: 12, fontWeight: 600 }}>
           What it should say
-          <input
+          <input className="bk-field"
             ref={first}
             data-testid="correction-value"
             value={text}
             disabled={clearIt}
             inputMode={numeric ? 'decimal' : 'text'}
             onChange={(e) => setText(e.target.value)}
-            style={{
-              display: 'block',
-              width: '100%',
-              marginTop: 3,
-              padding: '6px 8px',
-              fontFamily: numeric ? MONO : 'inherit',
-              fontSize: 13,
-              border: '1px solid var(--line-control, #8F8674)', // RECEIPTS-W39: a control's edge at 3:1
-              borderRadius: 8,
-              background: clearIt ? 'var(--paper-1, #F3EFE6)' : 'var(--paper-0, #FFFDF8)',
-            }}
+            style={{ width: '100%', marginTop: 3 }}
           />
         </label>
 
@@ -249,7 +238,7 @@ export function CorrectionDialog({
             alignItems: 'center',
             gap: 6,
             marginTop: 6,
-            fontSize: 11,
+            fontSize: 12,
             color: 'var(--ink-2, #4F473C)',
           }}
         >
@@ -262,25 +251,15 @@ export function CorrectionDialog({
           The document states nothing here
         </label>
 
-        <label style={{ display: 'block', fontSize: 11, fontWeight: 600, marginTop: 8 }}>
+        <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginTop: 8 }}>
           Why
-          <textarea
+          <textarea className="bk-field"
             data-testid="correction-reason"
             value={reason}
             rows={2}
             onChange={(e) => setReason(e.target.value)}
             placeholder="e.g. the paper says 132,00 — the reader misread the 3"
-            style={{
-              display: 'block',
-              width: '100%',
-              marginTop: 3,
-              padding: '6px 8px',
-              fontSize: 12,
-              border: '1px solid var(--line-control, #8F8674)', // RECEIPTS-W39: a control's edge at 3:1
-              borderRadius: 8,
-              background: 'var(--paper-0, #FFFDF8)',
-              resize: 'vertical',
-            }}
+            style={{ width: '100%', marginTop: 3 }}
           />
         </label>
 
@@ -288,7 +267,7 @@ export function CorrectionDialog({
           <p
             data-testid="correction-error"
             role="alert"
-            style={{ margin: '8px 0 0', fontSize: 11, color: '#B0362C' }}
+            style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}
           >
             {error}
           </p>
