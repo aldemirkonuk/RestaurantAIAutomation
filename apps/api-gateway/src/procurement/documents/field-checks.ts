@@ -1,3 +1,4 @@
+import { comparePrinted } from "./printed-number";
 import { moneyEquals, lineNetFromPrice, ParsedDocument, ParsedLine } from "./parsed-document";
 
 /** One place on the paper a person should look at, and why. */
@@ -40,7 +41,9 @@ export function lineAddsUp(l: ParsedLine): { ok: boolean; expected: number } | n
   const units = Math.abs(l.unitPrice) > 0 ? Math.abs(net / l.unitPrice) : 0;
   const rounded = Math.abs(l.unitPrice * 100 - Math.round(l.unitPrice * 100)) < 1e-6 ? 0.5 : 0.005;
   const tolerance = Math.max(1, Math.ceil(units * rounded));
-  const less = Math.abs(l.allowance ?? 0);
+  const kept = (l.discountPercents ?? []).reduce((acc, p) => acc * (1 - p / 100), 1);
+  // Off the size of the line, so a credit printed in negatives shrinks too.
+  const less = l.allowance != null ? Math.sign(net) * Math.abs(l.allowance) : net * (1 - kept);
   const more = l.deposit ?? 0;
   const vat = 1 + (l.vatRatePercent ?? 0) / 100;
   const bases = [net - less, net, net - less + more, net + more];
@@ -61,6 +64,11 @@ export function lineArithmeticChecks(lines: ParsedLine[]): FieldCheck[] {
     if (!sum || sum.ok) continue;
     const base = l.priceBaseQty ? ` per ${l.priceBaseQty}` : "";
     const stated = l.lineTotal as number;
+    const less = l.allowance
+      ? ` less ${m(Math.abs(l.allowance))}`
+      : l.allowance == null && l.discountPercents?.length
+        ? ` less ${l.discountPercents.map((p) => `${p}%`).join(" and ")}`
+        : "";
     const perBottle =
       l.packSize > 1 && l.priceBaseQty == null && moneyEquals(Math.abs(sum.expected * l.packSize), Math.abs(stated), Math.max(1, Math.ceil(l.qtyBottles * 0.5)));
     out.push(
@@ -73,7 +81,7 @@ export function lineArithmeticChecks(lines: ParsedLine[]): FieldCheck[] {
         : {
             lineNo: l.lineNo,
             field: "qty",
-            why: `${l.qty} × ${m(l.unitPrice as number)}${base}${l.allowance ? ` less ${m(Math.abs(l.allowance))}` : ""} comes to ${m(sum.expected)}, but the line says ${m(stated)}. Check its quantity, price and total against the paper.`,
+            why: `${l.qty} × ${m(l.unitPrice as number)}${base}${less} comes to ${m(sum.expected)}, but the line says ${m(stated)}. Check its quantity, price and total against the paper.`,
           },
     );
   }
@@ -127,9 +135,10 @@ export function rereadQuestion(plan: RereadPlan, lines: ParsedLine[]): string {
     .map((l) => ({ lineNo: l.lineNo, description: l.description ?? null, vendorSku: l.vendorSku ?? null }));
   return [
     "Read part of this paper again, slowly, digit by digit. Transcribe only what is printed; do not calculate, and do not make figures fit each other. If a digit cannot be read, answer null for that field.",
+    `In "printed" give the literal text of each figure you read, exactly as the page shows it, under the same key.`,
     rows.length ? `Lines to read again, by their place on the paper: ${JSON.stringify(rows)}.` : "",
     plan.totals ? "Read the paper's own totals block again too." : "",
-    `Answer only valid JSON: {"lines":[{"lineNo":1,"qty":null,"unitPrice":null,"lineTotal":null,"allowance":null,"deposit":null}],"document":{${plan.totals ? REREAD_DOC_FIELDS.map((f) => `"${f}":null`).join(",") : ""}}}. Plain numbers with a decimal point and no thousands separators.`,
+    `Answer only valid JSON: {"lines":[{"lineNo":1,"qty":null,"unitPrice":null,"lineTotal":null,"allowance":null,"deposit":null,"printed":{}}],"document":{${plan.totals ? `${REREAD_DOC_FIELDS.map((f) => `"${f}":null`).join(",")},"printed":{}` : ""}}}. Plain numbers with a decimal point and no thousands separators.`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -140,6 +149,10 @@ export interface RereadChange {
   field: string;
   from: number | null;
   to: number;
+  /** The paper's own text for `to`, when the second read gave one that shows that number. */
+  printed?: string;
+  /** The text the first read took down. */
+  wasPrinted?: string;
 }
 
 type NumberReader = (v: unknown) => number | null;
@@ -148,6 +161,14 @@ type NumberReader = (v: unknown) => number | null;
 export function rereadChanges(doc: ParsedDocument, plan: RereadPlan, answer: unknown, num: NumberReader): RereadChange[] {
   const a = (answer && typeof answer === "object" ? answer : {}) as { lines?: unknown; document?: unknown };
   const out: RereadChange[] = [];
+  const texts = (row: Record<string, unknown>, field: string, to: number, was: Record<string, string> | undefined) => {
+    const map = row.printed && typeof row.printed === "object" ? (row.printed as Record<string, unknown>) : {};
+    const text = map[field];
+    return {
+      ...(typeof text === "string" && comparePrinted(to, text, null).kind === "agrees" ? { printed: text } : {}),
+      ...(was?.[field] ? { wasPrinted: was[field] } : {}),
+    };
+  };
   const seen = new Set<number>();
   for (const raw of Array.isArray(a.lines) ? a.lines : []) {
     const row = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -158,15 +179,17 @@ export function rereadChanges(doc: ParsedDocument, plan: RereadPlan, answer: unk
     for (const field of REREAD_LINE_FIELDS) {
       const to = num(row[field]);
       const from = field === "qty" && line.unreadQty ? null : (line[field] ?? null);
-      if (to !== null && to !== from) out.push({ lineNo, field, from, to });
+      if (to !== null && to !== from) out.push({ lineNo, field, from, to, ...texts(row, field, to, line.printed) });
     }
   }
-  if (plan.totals && a.document && typeof a.document === "object")
+  if (plan.totals && a.document && typeof a.document === "object") {
+    const row = a.document as Record<string, unknown>;
     for (const field of REREAD_DOC_FIELDS) {
-      const to = num((a.document as Record<string, unknown>)[field]);
+      const to = num(row[field]);
       const from = doc[field] ?? null;
-      if (to !== null && to !== from) out.push({ lineNo: null, field, from, to });
+      if (to !== null && to !== from) out.push({ lineNo: null, field, from, to, ...texts(row, field, to, doc.printed) });
     }
+  }
   return out;
 }
 
@@ -178,7 +201,7 @@ export function changeCheck(c: RereadChange, taken: boolean): FieldCheck {
     lineNo: c.lineNo,
     field: c.field,
     why: taken
-      ? `the ${words} was read twice, first as ${figure(c.from)} and then as ${figure(c.to)}. ${figure(c.to)} was kept because the paper's own sums hold with it. Check it against the paper.`
+      ? `the ${words} was read twice, first as ${figure(c.from)} and then as ${figure(c.to)}. ${figure(c.to)} was kept because the paper's own sums hold with it.${c.wasPrinted ? ` The first reading had it printed as "${c.wasPrinted.slice(0, 40)}".` : ""} Check it against the paper.`
       : `the ${words} was read twice, as ${figure(c.from)} and as ${figure(c.to)}, and neither reading makes the paper add up. The first was kept. Check it against the paper.`,
   };
 }

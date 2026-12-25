@@ -90,6 +90,12 @@ export interface ParsedLine {
   /** Post-offs, depletion allowances, bill-backs. A discount, not an error. */
   allowance?: number | null;
   /**
+   * The discount a line prints only as a percentage: [10] for "%10", [10, 5]
+   * for "10+5", each taken off what the one before left. No amount is worked
+   * out of it; it only says which line total is honest.
+   */
+  discountPercents?: number[];
+  /**
    * A deposit charged on THIS line IN ADDITION to its net — the ₺5-per-bottle
    * crate charge printed beside twelve bottles of wine. It ADDS to the line.
    *

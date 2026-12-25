@@ -554,7 +554,7 @@ export class DocumentIntakeService {
       const existing = await this.db
         .getClient()
         .from("procurement_documents")
-        .select("id, doc_type, status, extraction_confidence, storage_path")
+        .select("id, provider_id, doc_type, status, extraction_confidence, storage_path")
         .eq("restaurant_id", input.restaurantId)
         .eq("sha256", sha256)
         .maybeSingle();
@@ -692,11 +692,54 @@ export class DocumentIntakeService {
       Number(row.extraction_confidence) !== 0
     )
       return null;
+    const unfinished = (why: string): IntakeResult => ({
+      documentId: row.id,
+      parsed: null,
+      duplicate: true,
+      error: `This paper is already on file, but ${why}`,
+    });
+    // Asked before the model is: a paper whose header failed after its lines
+    // landed cannot be filled again, and reading it again would cost for nothing.
+    const { data: held, error: heldErr } = await this.db
+      .getClient()
+      .from("procurement_document_lines")
+      .select("id")
+      .eq("document_id", row.id)
+      .eq("restaurant_id", input.restaurantId)
+      .limit(1);
+    if (heldErr) return unfinished(`it could not be checked whether it was read (${heldErr.message}). Send it again.`);
+    if ((held ?? []).length)
+      return unfinished("an earlier read saved its lines and not its header. Do not book it from there; take a new photo of it.");
+
     const read = await this.route(input, bytes);
     if (read.docType === "unknown" || !read.lines.length || !read.extractionModel) return null;
-    const parsed = row.storage_path
-      ? read
-      : { ...read, warnings: [...read.warnings, "This paper has no stored file to show beside its lines."] };
+    if (row.provider_id && read.docNumber) {
+      // This row already names its vendor, so writing the number on it can meet
+      // the one-number-per-vendor rule after the lines are in.
+      const earlier = await this.vendorResolution.findSameNumberPaper(
+        input.restaurantId,
+        row.provider_id,
+        read.docType,
+        fit(read.docNumber, 120) as string,
+        row.id,
+      );
+      if (!earlier.ok) return unfinished(`it could not be checked against this vendor's other papers (${earlier.error}). Send it again.`);
+      if (earlier.paper)
+        return {
+          documentId: earlier.paper.documentId,
+          parsed: read,
+          duplicate: true,
+          duplicateOf: {
+            ...earlier.paper,
+            reason: duplicateReason(earlier.paper.docNumber, earlier.paper.documentId),
+          },
+        };
+    }
+    const twin = await this.unsettledTwin({ ...input, providerId: row.provider_id ?? input.providerId }, read);
+    const said = [row.storage_path ? null : "This paper has no stored file to show beside its lines.", twin].filter(
+      (w): w is string => !!w,
+    );
+    const parsed = said.length ? { ...read, warnings: [...read.warnings, ...said] } : read;
     try {
       const filled = await this.fillUnreadPaper(
         input.restaurantId,
@@ -704,7 +747,7 @@ export class DocumentIntakeService {
         parsed,
         read.extractionModel,
         null,
-        input.orderId ?? null,
+        { orderId: input.orderId ?? null, providerId: row.provider_id ? null : (input.providerId ?? null) },
       );
       return {
         documentId: row.id,
@@ -715,9 +758,17 @@ export class DocumentIntakeService {
         ...(filled.vendorStampError ? { vendorStampError: filled.vendorStampError } : {}),
       };
     } catch (err: any) {
-      // Two people sending it at once: the second meets the first one's lines.
       this.logger.warn(`document ${row.id} was read again and could not be filled: ${err?.message}`);
-      return null;
+      // Two people sending it at once: the second meets the first one's lines.
+      const { data: now, error: nowErr } = await this.db
+        .getClient()
+        .from("procurement_documents")
+        .select("id, doc_type")
+        .eq("id", row.id)
+        .eq("restaurant_id", input.restaurantId)
+        .maybeSingle();
+      if (!nowErr && now && now.doc_type !== "unknown") return null;
+      return unfinished(`this read of it could not be saved whole: ${err?.message ?? "unknown error"}. Do not book it before checking it.`);
     }
   }
 
@@ -2071,7 +2122,7 @@ export class DocumentIntakeService {
         "UNPARSABLE:the extraction carries no lines. Applying it would close this door on a document that is still unread, so it is refused rather than written",
       );
 
-    return this.fillUnreadPaper(restaurantId, documentId, parsed, model, userId, null);
+    return this.fillUnreadPaper(restaurantId, documentId, parsed, model, userId);
   }
 
   /** Put a reading on a paper stored unread: the door's steps 4 to 8, shared with a second try at the same file. */
@@ -2081,7 +2132,8 @@ export class DocumentIntakeService {
     parsed: ParsedDocument,
     model: string,
     userId: string | null,
-    orderId: string | null,
+    /** The order and the vendor a person named when sending the paper again. */
+    named: { orderId?: string | null; providerId?: string | null } = {},
   ): Promise<ExternalExtractionResult> {
     const client = this.db.getClient();
 
@@ -2162,15 +2214,25 @@ export class DocumentIntakeService {
     // seller party at all, so it is the door that most often resolves one. It
     // runs BEFORE the revision is appended (step 7), so the canonical object
     // that revision records already names the vendor it resolved.
-    const { vendor, stamp } = await this.resolveVendorFor(
+    const namedStamp = named.providerId
+      ? await this.vendorResolution.applyToDocument(restaurantId, documentId, {
+          state: "matched",
+          providerId: named.providerId,
+          source: null,
+          identity: null,
+          reason: "The vendor named when the paper was sent.",
+        })
+      : null;
+    const { vendor, stamp: readStamp } = await this.resolveVendorFor(
       documentId,
-      { restaurantId },
+      { restaurantId, providerId: named.providerId },
       parsed,
       userId,
     );
+    const stamp = namedStamp && namedStamp.kind !== "stamped" ? namedStamp : readStamp;
 
     // ---- 7. the same tail intake runs -------------------------------------
-    await this.linkAndMatch(documentId, restaurantId, orderId, parsed);
+    await this.linkAndMatch(documentId, restaurantId, named.orderId ?? null, parsed);
 
     // ---- 8. one appended revision (ADR 0104 D1/D5) ------------------------
     // Built from the COLUMNS rather than from `parsed`, so the revision records
@@ -3597,6 +3659,7 @@ export class DocumentIntakeService {
 
 interface UnreadPaperRow {
   id: string;
+  provider_id?: string | null;
   doc_type?: string | null;
   status?: string | null;
   extraction_confidence?: number | string | null;

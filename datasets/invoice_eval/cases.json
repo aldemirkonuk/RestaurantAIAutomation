@@ -954,6 +954,187 @@
    }
   },
   {
+   "id": "line-discount-percent-only",
+   "about": "The line prints %10 and no amount: 10 x 100 is 900 after it. Nothing to say.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 900,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 900,
+      "discountPercent": "%10",
+      "printed": {
+       "allowance": "%10"
+      }
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "checks": [],
+    "lines": [
+     {
+      "allowance": null,
+      "lineTotal": 900
+     }
+    ]
+   }
+  },
+  {
+   "id": "line-discount-percent-as-amount",
+   "about": "The percentage came back in the amount field. 10 for a printed %10 is not 10 lira.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 900,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 900,
+      "allowance": 10,
+      "printed": {
+       "allowance": "%10"
+      }
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "checks": [],
+    "lines": [
+     {
+      "allowance": null,
+      "lineTotal": 900
+     }
+    ]
+   }
+  },
+  {
+   "id": "line-discount-two-percents",
+   "about": "iskonto 10+5: 1000 less 10 % is 900, less 5 % is 855.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 855,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 855,
+      "discountPercent": "10+5"
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "checks": [],
+    "lines": [
+     {
+      "lineTotal": 855
+     }
+    ]
+   }
+  },
+  {
+   "id": "line-discount-percent-does-not-explain",
+   "about": "%10 is printed and the line total is 25 % lower. The percentage excuses only its own amount.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 750,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 750,
+      "discountPercent": "%10"
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [
+     {
+      "lineNo": 1,
+      "qty": 10,
+      "unitPrice": 100,
+      "lineTotal": 750
+     }
+    ],
+    "document": {}
+   },
+   "expected": {
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "qty"
+     }
+    ],
+    "says": [
+     "10 × 100.00 less 10% comes to 900.00, but the line says 750.00"
+    ],
+    "lines": [
+     {
+      "qty": 10,
+      "lineTotal": 750
+     }
+    ]
+   }
+  },
+  {
+   "id": "credit-line-discount-negative",
+   "about": "A credit line in negatives with its own discount: -1000 and 100 back is -900.",
+   "reply": {
+    "docType": "credit_memo",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": -900,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": -10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": -900,
+      "allowance": -100
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "checks": [],
+    "lines": [
+     {
+      "lineTotal": -900
+     }
+    ]
+   }
+  },
+  {
    "id": "paper-discount-printed-negative",
    "about": "İskonto -50,00 in the totals block takes 50 off. It was added.",
    "reply": {

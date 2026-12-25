@@ -19,6 +19,7 @@ type Answer = { data: unknown; error: { message: string } | null };
 function harness(
   answer: (c: Call) => Answer | undefined,
   extract: () => Promise<unknown> = async () => paper(),
+  vendors: Record<string, unknown> = {},
 ) {
   const calls: Call[] = [];
   const from = (table: string) => {
@@ -47,7 +48,8 @@ function harness(
     {
       resolveVendor: async () => ({ kind: "unresolved", providerId: null }),
       applyToDocument: async () => null,
-      findSameNumberPaper: async () => null,
+      findSameNumberPaper: async () => ({ ok: true, paper: null }),
+      ...vendors,
     } as never,
   );
   const s = service as unknown as Record<string, jest.Mock>;
@@ -114,6 +116,88 @@ describe("the same file again", () => {
     });
     expect(await h.service.ingest(INPUT)).toEqual({ documentId: "doc-1", parsed: null, duplicate: true });
     expect(h.calls.every((c) => c.verb === "select")).toBe(true);
+  });
+});
+
+describe("the same unread file again, with something a person or the file cabinet knows", () => {
+  const unread = (over: Record<string, unknown> = {}, also: (c: Call) => Answer | undefined = () => undefined) => (c: Call) =>
+    also(c) ??
+    (c.table === DOCS && "sha256" in c.filters
+      ? {
+          data: { id: "doc-1", doc_type: "unknown", status: "needs_review", extraction_confidence: 0, storage_path: "p", ...over },
+          error: null,
+        }
+      : undefined);
+
+  it("files it under the vendor and the order named this time", async () => {
+    const applyToDocument = jest.fn(async () => ({ kind: "stamped" }));
+    const resolveVendor = jest.fn(async () => ({ state: "unresolved", providerId: null }));
+    const h = harness(unread(), undefined, { applyToDocument, resolveVendor });
+    await h.service.ingest({ ...INPUT, providerId: "vendor-1", orderId: "order-1" });
+    expect(applyToDocument).toHaveBeenCalledWith("house-1", "doc-1", expect.objectContaining({ state: "matched", providerId: "vendor-1" }));
+    expect(resolveVendor).toHaveBeenCalledWith(expect.objectContaining({ existingProviderId: "vendor-1" }));
+    expect(h.private.linkAndMatch).toHaveBeenCalledWith("doc-1", "house-1", "order-1", expect.anything());
+  });
+
+  it("says that the vendor named already has this number", async () => {
+    const applyToDocument = jest.fn(async () => ({
+      kind: "duplicate",
+      earlier: { documentId: "doc-0", docNumber: "SYN-12" },
+      reason: "already on file",
+    }));
+    const out = await harness(unread(), undefined, { applyToDocument }).service.ingest({ ...INPUT, providerId: "vendor-1" });
+    expect(out).toMatchObject({ documentId: "doc-1", duplicate: true, duplicateOf: { documentId: "doc-0" } });
+  });
+
+  it("answers with the earlier paper when its own vendor already has the number, and writes nothing", async () => {
+    const findSameNumberPaper = jest.fn(async () => ({ ok: true, paper: { documentId: "doc-0", docNumber: "SYN-12" } }));
+    const h = harness(unread({ provider_id: "vendor-1" }), undefined, { findSameNumberPaper });
+    expect(await h.service.ingest(INPUT)).toMatchObject({ documentId: "doc-0", duplicate: true, duplicateOf: { documentId: "doc-0" } });
+    expect(findSameNumberPaper).toHaveBeenCalledWith("house-1", "vendor-1", "invoice", "SYN-12", "doc-1");
+    expect(h.calls.every((c) => c.verb === "select")).toBe(true);
+  });
+
+  it("says when another photo of the same receipt was read in the meantime", async () => {
+    const h = harness(
+      unread({}, (c) => (c.table === DOCS && c.columns === "id, total" ? { data: [{ id: "doc-2", total: 1000 }], error: null } : undefined)),
+    );
+    const out = await h.service.ingest(INPUT);
+    expect(out.parsed?.warnings.join(" ")).toMatch(/same total is already on file/);
+    expect(written(h.calls, DOCS, "update")[0]).toMatchObject({ status: "needs_review", notes: expect.stringMatching(/already on file/) });
+  });
+
+  it("says so when the lines landed and the header did not", async () => {
+    const h = harness(
+      unread({}, (c) => {
+        if (c.table === DOCS && c.verb === "update") return { data: null, error: { message: "timeout" } };
+        if (c.table === DOCS && c.columns === "id, doc_type") return { data: { id: "doc-1", doc_type: "unknown" }, error: null };
+        return undefined;
+      }),
+    );
+    const out = await h.service.ingest(INPUT);
+    expect(out).toMatchObject({ documentId: "doc-1", parsed: null });
+    expect(out.error).toMatch(/could not be saved whole.*timeout/);
+  });
+
+  it("is a plain duplicate when someone else filled it in the same moment", async () => {
+    const h = harness(
+      unread({}, (c) => {
+        if (c.table === LINES && c.verb === "insert") return { data: null, error: { message: "duplicate key" } };
+        if (c.table === DOCS && c.columns === "id, doc_type") return { data: { id: "doc-1", doc_type: "invoice" }, error: null };
+        return undefined;
+      }),
+    );
+    expect(await h.service.ingest(INPUT)).toEqual({ documentId: "doc-1", parsed: null, duplicate: true });
+  });
+
+  it("asks no model about a paper that already holds lines", async () => {
+    const extract = jest.fn();
+    const h = harness(
+      unread({}, (c) => (c.table === LINES && c.verb === "select" ? { data: [{ id: "l" }], error: null } : undefined)),
+      extract,
+    );
+    expect((await h.service.ingest(INPUT)).error).toMatch(/saved its lines and not its header/);
+    expect(extract).not.toHaveBeenCalled();
   });
 });
 

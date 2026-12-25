@@ -42,6 +42,10 @@ import { comparePrinted, decimalMarkOf, DecimalMark, readDay, readNumber } from 
 
 /** A second read is one short answer about a few figures; past this it is not worth waiting for. */
 const REREAD_TIMEOUT_MS = 45_000;
+/** Both reads together. The upload screen gives up at 150 s, and the paper still has to be filed. */
+const READ_BUDGET_MS = 130_000;
+/** With less than this left the second read would only be cut off. */
+const REREAD_MIN_MS = 10_000;
 /** How far ahead a paper's date may honestly be. */
 const FUTURE_DAYS = 31;
 
@@ -148,7 +152,7 @@ RULES
 - vendorTaxId / buyerTaxId: transcribe, NEVER construct. If the page prints no tax number, return null — a resolved vendor keyed on a number you assembled would put a guess under every price we ever record for them. If you cannot tell which of two printed numbers belongs to the seller, return null for both and say so in "unreadable".
 - Anything illegible: null, and say so in "unreadable". A quantity you cannot read is null, never 0. A digit you are not sure of makes the whole figure null: a wrong figure costs more than a missing one.
 - ROWS THAT ARE NOT LINES: a page subtotal, "carried forward" / "brought forward" / "nakli yekün" / "devreden", an "ara toplam", a tax row and the totals block are never lines. When two photos overlap, or a table's last row is repeated at the top of the next page, a row that is the same printed row is ONE line.
-- Discounts: "iskonto", "indirim", "isk.", "discount", "rabatt". One printed on a line goes in that line's "allowance" as a positive amount; one printed for the whole paper goes in "discountTotal" as a positive amount. Never make a line of a discount that is already inside a line's total. When a line prints only a percentage, leave "allowance" null: do not work the amount out.
+- Discounts: "iskonto", "indirim", "isk.", "discount", "rabatt". One printed on a line goes in that line's "allowance" as a positive amount; one printed for the whole paper goes in "discountTotal" as a positive amount. Never make a line of a discount that is already inside a line's total. When a line prints only a percentage ("%10", "10+5"), put it in that line's "discountPercent" exactly as printed and leave "allowance" null: do not work the amount out.
 - "TOPLAM", "KDV DAHİL", "GENEL TOPLAM", "ÖDENECEK TUTAR": "total" is the amount to pay WITH tax. "subtotal" is the amount before tax ("ARA TOPLAM", "KDV MATRAHI", "MAL HİZMET TOPLAM TUTARI").
 - Dates are printed day first in Turkey and most of Europe: 05.08.2026 is 5 August, "2026-08-05". When the page does not let you tell day from month, return the text exactly as printed.
 - "handwritten": one row per PRINTED figure that somebody changed by hand (crossed out, overwritten, a new figure beside it): {"lineNo": the line's place in your "lines" or null for the paper's own totals, "field": "qty", "unitPrice", "lineTotal" or "total", "printed": the figure as printed, "written": the figure as written by hand}. The field itself keeps the PRINTED figure: a person decides which one counts. Empty array when nothing was changed by hand.
@@ -157,7 +161,7 @@ RULES
 - "salesReport": ONLY when docType is "sales_report", {"reportDate": the business day the report covers as ISO YYYY-MM-DD (null if not printed), "lines": one row per item or PLU line, {"name": the item name exactly as printed, "qty": the quantity sold as printed, "net": that line's sales amount as printed}, "printedTotal": the total the report prints FOR THESE ITEM LINES (an item or PLU total), not a grand total that adds tax, tips, discounts or payments, null if none is printed, "printedQtyTotal": the total quantity (item count) the report prints for these item lines, null if none is printed}. Transcribe only; a value you cannot read is null and the row stays. A department, category, tax, payment or total row is not an item line. For a sales_report, "lines" is an empty array. Omit the key on every other document type.
 
 OUTPUT only valid JSON:
-{"docType":"invoice","docNumber":null,"docDate":null,"deliveredDate":null,"poNumber":null,"referencesDocNumber":null,"vendorName":null,"vendorTaxId":null,"vendorTaxOffice":null,"vendorAddress":null,"vendorCountry":null,"buyerName":null,"buyerTaxId":null,"currency":null,"currencySeen":null,"subtotal":null,"freight":null,"fuelSurcharge":null,"splitCaseFee":null,"deliveryFee":null,"depositTotal":null,"tax":null,"otherCharges":null,"discountTotal":null,"total":null,"taxBreakdown":[],"statementEntries":[],"printed":{},"handwritten":[],"photoProblems":[],"lines":[{"vendorSku":null,"description":null,"vintage":null,"formatMl":null,"qty":0,"uom":"bottle","packSize":null,"unitPrice":null,"priceBaseQty":null,"priceBaseUom":null,"lineTotal":null,"allowance":null,"deposit":null,"lineKind":"goods","vatRatePercent":null,"printed":{}}],"unreadable":[]}`;
+{"docType":"invoice","docNumber":null,"docDate":null,"deliveredDate":null,"poNumber":null,"referencesDocNumber":null,"vendorName":null,"vendorTaxId":null,"vendorTaxOffice":null,"vendorAddress":null,"vendorCountry":null,"buyerName":null,"buyerTaxId":null,"currency":null,"currencySeen":null,"subtotal":null,"freight":null,"fuelSurcharge":null,"splitCaseFee":null,"deliveryFee":null,"depositTotal":null,"tax":null,"otherCharges":null,"discountTotal":null,"total":null,"taxBreakdown":[],"statementEntries":[],"printed":{},"handwritten":[],"photoProblems":[],"lines":[{"vendorSku":null,"description":null,"vintage":null,"formatMl":null,"qty":0,"uom":"bottle","packSize":null,"unitPrice":null,"priceBaseQty":null,"priceBaseUom":null,"lineTotal":null,"allowance":null,"discountPercent":null,"deposit":null,"lineKind":"goods","vatRatePercent":null,"printed":{}}],"unreadable":[]}`;
 
 /**
  * The fence-stripping `normalize` applies before `JSON.parse`.
@@ -230,6 +234,7 @@ export class DocumentExtractorService {
     const apiKey = this.configService.get<string>("ANTHROPIC_API_KEY");
     if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not configured");
 
+    const startedAt = Date.now();
     const { mediaType, data } = await this.fileFor(base64, declaredMime);
 
     // PDFs go in a `document` block and images in an `image` block. Sending a
@@ -312,7 +317,7 @@ export class DocumentExtractorService {
     // costs gradability; a hung request costs the delivery.
     const eventId = await settledEventId(eventRef);
 
-    if (draft) doc = await this.readAgain(draft, doc, content[0], restaurantId ?? null);
+    if (draft) doc = await this.readAgain(draft, doc, content[0], restaurantId ?? null, READ_BUDGET_MS - (Date.now() - startedAt));
     doc.eventId = eventId;
     return doc;
   }
@@ -331,9 +336,10 @@ export class DocumentExtractorService {
     first: ParsedDocument,
     file: unknown,
     restaurantId: string | null,
+    leftMs: number,
   ): Promise<ParsedDocument> {
     const plan = planReread(first);
-    if (!plan) return first;
+    if (!plan || leftMs < REREAD_MIN_MS) return first;
     const eventRef = new NfEventRef();
     let answer: unknown;
     try {
@@ -345,7 +351,8 @@ export class DocumentExtractorService {
             { role: "user", content: [file, { type: "text", text: rereadQuestion(plan, first.lines) }] },
           ],
         },
-        timeoutMs: REREAD_TIMEOUT_MS,
+        timeoutMs: Math.min(REREAD_TIMEOUT_MS, leftMs),
+        retry: false,
         // An extra call, so a house past its allowance goes without it.
         gateFirstAttempt: true,
         nf: {
@@ -379,20 +386,26 @@ export class DocumentExtractorService {
     if (!changes.length) return first;
     const touched = (lineNo: number | null, field: string) =>
       changes.some((c) => c.lineNo === lineNo && c.field === field);
-    const without = (printed: Record<string, string> | undefined, lineNo: number | null) =>
-      printed && Object.fromEntries(Object.entries(printed).filter(([k]) => !touched(lineNo, k)));
+    // A changed figure never stands beside the text of the reading it replaced.
+    const retold = (printed: Record<string, string> | undefined, lineNo: number | null) => {
+      const out = Object.fromEntries([
+        ...Object.entries(printed ?? {}).filter(([k]) => !touched(lineNo, k)),
+        ...changes.filter((c) => c.lineNo === lineNo && c.printed).map((c) => [c.field, c.printed as string]),
+      ]);
+      return Object.keys(out).length ? { printed: out } : { printed: undefined };
+    };
 
     const second: ParsedDocument = {
       ...draft,
       ...Object.fromEntries(changes.filter((c) => c.lineNo === null).map((c) => [c.field, c.to])),
-      ...(draft.printed ? { printed: without(draft.printed, null) } : {}),
+      ...retold(draft.printed, null),
       lines: draft.lines.map((l) => {
         const mine = changes.filter((c) => c.lineNo === l.lineNo);
         if (!mine.length) return l;
         const { unreadQty, ...line } = {
           ...l,
           ...Object.fromEntries(mine.map((c) => [c.field, c.to])),
-          ...(l.printed ? { printed: without(l.printed, l.lineNo) } : {}),
+          ...retold(l.printed, l.lineNo),
         } as ParsedLine;
         return {
           ...line,
@@ -537,7 +550,10 @@ export class DocumentExtractorService {
           const packSize = Math.max(1, Math.round(num(l?.packSize) ?? 1));
           const unitPrice = figure("unitPrice", l?.unitPrice);
           const lineTotal = figure("lineTotal", l?.lineTotal);
-          const allowance = figure("allowance", l?.allowance);
+          const percents = percentsOf(l);
+          if (!percents && str(l?.discountPercent) !== null)
+            checks.push({ lineNo, field: "allowance", why: `the discount came back as "${String(l.discountPercent).slice(0, 40)}", which is not a percentage, so it was not counted.` });
+          const allowance = percents?.inAllowance ? null : figure("allowance", l?.allowance);
           const negative = qty < 0 || (unitPrice ?? 0) < 0 || (lineTotal ?? 0) < 0;
           const vintage = int(l?.vintage);
           const goodVintage = vintage !== null && vintage >= 1900 && vintage <= new Date().getUTCFullYear() + 1;
@@ -615,6 +631,7 @@ export class DocumentExtractorService {
             // Subtracted wherever it is used, so "-50,00" is 50 off; on a line
             // printed negative the sign is the credit's own.
             allowance: allowance !== null && !negative ? Math.abs(allowance) : allowance,
+            ...(percents ? { discountPercents: percents.values } : {}),
             // A line that IS the deposit carries no `deposit` amount: its own
             // total is the deposit, and keeping both would add it twice —
             // the `line_net_amount` 360-against-180 failure of 2026-09-04.
@@ -803,6 +820,27 @@ function num(v: unknown, mark: DecimalMark | null = null): number | null {
   const r = readNumber(v, comma ? mark : null);
   if (!r) return null;
   return r.other !== null && comma ? r.other : r.value;
+}
+
+/** "%10", "10", "10+5": percentages as a line prints them, or null when the text is anything else. */
+function percentages(v: unknown): number[] | null {
+  const text = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "";
+  if (!text || text.length > 40 || !/^[\d.,+%\s]+$/.test(text)) return null;
+  const out = text.split("+").map((p) => readNumber(p.replace(/%/g, ""))?.value ?? NaN);
+  return out.every((n) => n > 0 && n <= 100) ? out : null;
+}
+
+/**
+ * A line's percentage discount, wherever the reading put it. `inAllowance` when
+ * the amount field holds the percentage itself: 10 for "%10" is not 10 lira.
+ */
+function percentsOf(l: any): { values: number[]; inAllowance: boolean } | null {
+  const asPercent = (v: unknown) => (typeof v === "string" && v.includes("%") ? percentages(v) : null);
+  const inAmount = asPercent(l?.allowance);
+  if (inAmount) return { values: inAmount, inAllowance: true };
+  const values = asPercent(l?.printed?.allowance) ?? percentages(l?.discountPercent);
+  if (!values) return null;
+  return { values, inAllowance: asPercent(l?.printed?.allowance) !== null && num(l?.allowance) === values[0] };
 }
 
 function int(v: unknown): number | null {

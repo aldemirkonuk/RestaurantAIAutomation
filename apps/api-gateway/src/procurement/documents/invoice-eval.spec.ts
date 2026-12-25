@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { ConfigService } from "@nestjs/config";
 import { DocumentExtractorService } from "./document-extractor.service";
-import { normalizeDescription } from "./line-matcher";
+import { describeGoods } from "./line-matcher";
 
 /**
  * The labelled cases of datasets/invoice_eval, one test each, so a change to
@@ -78,6 +78,49 @@ describe("the second look", () => {
     expect(many.call).toHaveBeenCalledTimes(1);
   });
 
+  it("puts the text of the second reading beside its figure, and says what the first had", async () => {
+    const { svc } = reader([
+      { ...first, lines: [{ ...line, printed: { qty: "72,000", unitPrice: "100,00" } }] },
+      { lines: [{ lineNo: 1, qty: 12, unitPrice: 100, lineTotal: 1200, printed: { qty: "12,000" } }] },
+    ]);
+    const doc = await svc.extract(PNG, "image/png", null);
+    expect(doc.lines[0].printed).toEqual({ qty: "12,000", unitPrice: "100,00" });
+    expect(doc.warnings.join(" ")).toContain('The first reading had it printed as "72,000"');
+  });
+
+  it("keeps no text that shows another number than the figure", async () => {
+    const { svc } = reader([
+      { ...first, lines: [{ ...line, printed: { qty: "72" } }] },
+      { lines: [{ lineNo: 1, qty: 12, unitPrice: 100, lineTotal: 1200, printed: { qty: "72" } }] },
+    ]);
+    expect((await svc.extract(PNG, "image/png", null)).lines[0].printed).toBeUndefined();
+  });
+
+  it.each([
+    [100_000, 2, 30_000],
+    [20_000, 2, 45_000],
+    [125_000, 1, null],
+  ])("after a first read of %i ms: %i calls, and the second waits %s ms", async (took, calls, timeoutMs) => {
+    const { svc, call } = reader([first, { lines: [] }]);
+    const t0 = 1_800_000_000_000;
+    let now = t0;
+    const clock = jest.spyOn(Date, "now").mockImplementation(() => now);
+    const answer = call.getMockImplementation();
+    call.mockReset();
+    call.mockImplementationOnce(async () => {
+      now = t0 + took;
+      return { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(first) }] };
+    });
+    call.mockImplementation(answer ?? (async () => ({ content: [] })));
+    try {
+      await svc.extract(PNG, "image/png", null);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(call).toHaveBeenCalledTimes(calls);
+    if (timeoutMs !== null) expect(call.mock.calls[1][0]).toMatchObject({ timeoutMs, retry: false });
+  });
+
   it("a corrected paper still waits for a person", async () => {
     const { svc } = reader([first, { lines: [{ lineNo: 1, qty: 12, unitPrice: 100, lineTotal: 1200 }] }]);
     const doc = await svc.extract(PNG, "image/png", null);
@@ -95,8 +138,8 @@ describe("a description as the catalogue spells it", () => {
     ["Magnum 1,5 LT", 1500],
     ["Barolo 750ml", 750],
     ["2022 L'Ermite", null],
-  ])("%s is %s ml", (text, ml) => expect(normalizeDescription(text).formatMl).toBe(ml));
+  ])("%s is %s ml", (text, ml) => expect(describeGoods(text).formatMl).toBe(ml));
   it("folds accents instead of dropping the letters", () => {
-    expect(normalizeDescription("Öküzgözü Şirince").tokens).toEqual(normalizeDescription("OKUZGOZU SIRINCE").tokens);
+    expect(describeGoods("Öküzgözü Şirince").tokens).toEqual(describeGoods("OKUZGOZU SIRINCE").tokens);
   });
 });
