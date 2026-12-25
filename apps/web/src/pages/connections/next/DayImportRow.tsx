@@ -71,7 +71,7 @@ export function DayImportRow({ restaurantId, onImported }: { restaurantId: strin
 
   if (!matches(query, 'Import a day’s sales till csv')) return null;
   return (
-    <FoldRow testId="day-import" label="Import a day&rsquo;s sales" value="From a file" tone="quiet">
+    <FoldRow id="day-import" testId="day-import" label="Import a day&rsquo;s sales" value="From a file" tone="quiet">
       <p className="cx-row-why">
         Use the till&rsquo;s item-sales export (.csv). Each day becomes one closed check that draws stock and records
         what each line cost. A day that already has the till&rsquo;s own checks is refused.

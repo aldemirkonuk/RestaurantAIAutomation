@@ -189,11 +189,6 @@ function Secret({
 }) {
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '5px 0' }}>
-      <KeyRound
-        size={12}
-        aria-hidden
-        style={{ marginTop: 2, color: present ? 'var(--seal-deep)' : 'var(--ink-4)', flex: 'none' }}
-      />
       <div>
         <span
           style={{
@@ -215,7 +210,6 @@ function Secret({
 
 export function PaymentRegister({ data }: { data: ProfileNextData }) {
   const [addOpen, setAddOpen] = useState(false);
-  const [providerOpen, setProviderOpen] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ tone: 'error' | 'done'; text: string } | null>(
     null,
   );
@@ -377,12 +371,7 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
             controls={
               provider.connected && data.isManagerOrOwner ? (
                 <Btn onClick={() => void reconcile()} disabled={syncing}>
-                  <span
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                  >
-                    <RefreshCw size={11} aria-hidden />
-                    {syncing ? 'Reconciling…' : 'Reconcile now'}
-                  </span>
+                  {syncing ? 'Reconciling…' : 'Reconcile now'}
                 </Btn>
               ) : undefined
             }
@@ -521,6 +510,7 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
           ) : addOpen ? (
             <Card
               title="Add a card"
+              defaultOpen
               lead="This is the panel, exactly where the card fields will be. They are Stripe’s iframes and they need a key this deployment does not have."
             >
               <div

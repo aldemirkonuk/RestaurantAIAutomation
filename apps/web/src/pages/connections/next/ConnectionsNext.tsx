@@ -83,8 +83,8 @@ import { IntegrationReturnNotice } from '../../authorize-integration/Integration
  * §9 is closed.
  */
 
-import { Fragment, useEffect, useId, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 // The one write this page makes to a text sender: a manager ending the house's
 // use of it (ADR 0114 — the attachment is the house's, and a manager may stop
 // it). Declaring one is still disabled and still carries the server's reason.
@@ -109,7 +109,7 @@ import {
 } from './AttachmentRow';
 import { PageHead } from '../../../components/mudavym/PageHead';
 import { Why } from '../../../components/mudavym/Why';
-import { LinkRow, ListGroup, NoMatch, SearchField } from '../../../components/settings/HouseList';
+import { byProvider, LinkRow, ListGroup, NoMatch, ProviderGroup, SearchField } from '../../../components/settings/HouseList';
 import type { MailSetupView } from '../../communications/next/useMailSetup';
 import { grantHolds, wouldAskFor } from './cx-permissions';
 import { HouseServerControls } from './HouseServerControls';
@@ -438,7 +438,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
             <PageHead title="Connections" status="This page is for managers and owners." />
             <p className="cx-row-why">
               Your account is recorded as <strong>{d.role ?? 'a member'}</strong> here. What acts for this house is a
-              manager&rsquo;s to see, and the server refuses it for your role too.
+              manager&rsquo;s to see. It is refused at the server too, not only hidden here.
             </p>
             <p className="hp-go"><a className="hl-btn" href="/profile">What is attached to you</a></p>
           </div>
@@ -470,6 +470,16 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
           <ListGroup title="Needs a look">
             {needs.map((n) => <LinkRow key={n.label} to={n.to} label={n.label} value={n.say} tone="warn" />)}
           </ListGroup>
+        ) : null}
+
+        {!query && needs.length === 0 && !mailLost && d.pos.data && !d.pos.data.unavailable && d.pos.data.totalChecks === 0 ? (
+          <Link className="hl-next hl-next--link" to="/connections#day-import">
+            <span className="hl-next__say">
+              <strong>Bring in a day&rsquo;s sales</strong>
+              <span>No sale has arrived here in 30 days. A file from your till is enough to start.</span>
+            </span>
+            <span className="hl-chev" aria-hidden="true" />
+          </Link>
         ) : null}
 
         <RowQuery.Provider value={query}>
@@ -991,18 +1001,6 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                 stopNote="Declaring one and revoking one are below, on this page. Both are refused by the gateway for anyone who is not a manager or an owner."
               />
 
-              {/* THE COLLAPSE, 2026-09-04. Declare and revoke arrived here when
-                  `/profile` lost this register: both are gated by
-                  `assertCanManageRestaurant` at the gateway, so both are the
-                  house's, and a move that left them behind would have deleted
-                  them. See `HouseServerControls`. */}
-              <HouseServerControls
-                servers={d.mcp.data ?? []}
-                runtime={d.mcpRuntime.data ?? null}
-                canManage={d.isManager}
-                onChanged={d.refetchMcp}
-              />
-
               {(d.mcp.data ?? []).map((s) => (
                 <AttachmentRow
                   key={s.id}
@@ -1098,7 +1096,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                   stopNote={
                     s.status === 'revoked'
                       ? 'Revoked. It is kept so the register can show what was once trusted.'
-                      : 'Withdrawing your consent stops it acting as you and touches nobody else. Revoking the attachment itself is a manager act, and it is on this page, above.'
+                      : 'Withdrawing your consent stops it acting as you and touches nobody else. Revoking the attachment itself is a manager act, and it is on this page, below the list.'
                   }
                 >
                       {/* One line per suspended grant, naming the tool and what
@@ -1116,6 +1114,13 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                         ))}
                 </AttachmentRow>
               ))}
+
+              <HouseServerControls
+                servers={d.mcp.data ?? []}
+                runtime={d.mcpRuntime.data ?? null}
+                canManage={d.isManager}
+                onChanged={d.refetchMcp}
+              />
             </>
           )}
             </ListGroup>
@@ -1290,10 +1295,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                     belonging to people who work here carry no recorded
                     restaurant.
                   </b>{' '}
-                  They were made before a house was recorded on them, so they are
-                  on nobody&rsquo;s house page and they still work. Counted here
-                  rather than dropped, because a list that quietly omits them is
-                  incomplete in exactly the way this page exists to prevent.
+                  They were made before a house was recorded on them, so no house page shows them, and they still work.
                 </div>
               ) : null}
 
@@ -1305,20 +1307,38 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
               {d.catalog.error ? (
                 <UnreadRegister name="What else can be connected" detail={d.catalog.error} refused={d.catalog.refused} />
               ) : null}
+          <AttachmentRow
+            title="Public page for this house"
+            owner="nobody's"
+            chips={[{ label: 'None exists', tone: 'off' }]}
+            why={
+              <>
+                The public catalogue page in this product belongs to a{' '}
+                <em>vendor</em>, not to a restaurant. This house therefore
+                publishes nothing, and the row is here so that fact is stated
+                rather than left to be assumed either way.
+              </>
+            }
+            permissionsLabel="Would show"
+            permissions={[{ text: 'Nothing — there is no such page', can: false }]}
+            lastLabel="Last published"
+            last={null}
+            lastDetail="No page has ever existed for a restaurant."
+            controls={[{ label: 'Publish a page', disabled: true }]}
+            stopNote="Nothing to stop. Restaurants cannot publish a page yet."
+          />
               {/* Without the grants, "not connected" would be a guess. */}
-              {!d.houseGrants.data ? null : byProvider(
-                (d.catalog.data ?? []).filter(
+              {!d.houseGrants.data ? null : byProvider((d.catalog.data ?? []).filter(
                   (c) =>
                     !(d.houseGrants.data?.grants ?? []).some(
                       (g) => g.integrationId === c.id,
                     ),
-                ),
-              ).map(([provider, rows]) => (
-                <Fragment key={provider}>
-                {rows.map((c) => (
+                )).map(([provider, rows]) => (
+                <ProviderGroup key={provider} name={provider}>
+                  {rows.map((c) => (
                   <AttachmentRow
                     key={c.id}
-                    title={c.label.startsWith(provider) ? c.label : `${provider} ${c.label}`}
+                    title={c.label}
                     owner="would be a person's"
                     chips={[{ label: 'Not connected', tone: 'off' }]}
                     why={
@@ -1351,30 +1371,9 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                         : plainReason(c.unavailableReason, 'This connection is not available yet.')
                     }
                   />
-                ))}
-                </Fragment>
+                  ))}
+                </ProviderGroup>
               ))}
-          <AttachmentRow
-            title="Public page for this house"
-            owner="nobody's"
-            chips={[{ label: 'None exists', tone: 'off' }]}
-            why={
-              <>
-                The public catalogue page in this product belongs to a{' '}
-                <em>vendor</em>, not to a restaurant. This house therefore
-                publishes nothing, and the row is here so that fact is stated
-                rather than left to be assumed either way.
-              </>
-            }
-            permissionsLabel="Would show"
-            permissions={[{ text: 'Nothing — there is no such page', can: false }]}
-            lastLabel="Last published"
-            last={null}
-            lastDetail="No page has ever existed for a restaurant."
-            controls={[{ label: 'Publish a page', disabled: true }]}
-            stopNote="Nothing to stop. Restaurants cannot publish a page yet."
-          />
-
             </ListGroup>
 
         <DistributorFeedPanel
@@ -1462,7 +1461,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
 /** The one line under the title: what here can spend or act, or that it is unknown. */
 function standing(t: { canSpend: number | null; mayCallATool: number | null }): string {
   const spend = t.canSpend === null ? 'Whether anything here can spend is unknown'
-    : t.canSpend === 0 ? 'Nothing here can spend money today' : `${count(t.canSpend)} can spend the house’s money`;
+    : t.canSpend === 0 ? 'Nothing here can spend money today' : `${count(t.canSpend)} card${t.canSpend === 1 ? '' : 's'} can spend the house’s money`;
   const tools = t.mayCallATool === null ? 'what may call a tool is unknown'
     : t.mayCallATool === 0 ? 'no tool may be called' : `${count(t.mayCallATool)} tool${t.mayCallATool === 1 ? '' : 's'} granted`;
   return `${spend} · ${tools}`;
@@ -1710,17 +1709,6 @@ function TextSenderRow({
       ) : null}
     </AttachmentRow>
   );
-}
-
-/** Grouped by provider; each service keeps its own row and its own grant. */
-function byProvider<T extends { providerLabel: string }>(rows: T[]): [string, T[]][] {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const list = groups.get(row.providerLabel);
-    if (list) list.push(row);
-    else groups.set(row.providerLabel, [row]);
-  }
-  return [...groups];
 }
 
 function Tally({ n, k, seal }: { n: number | null; k: string; seal?: boolean }) {

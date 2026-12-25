@@ -323,7 +323,7 @@ export function ConsentRegister({ data }: { data: ProfileNextData }) {
             key={s.id}
             title={s.name}
             subtitle={s.url}
-            state={c === undefined ? 'unknown' : c.given ? 'connected' : 'available'}
+            state={c === undefined ? 'unknown' : c.given && !revoked ? 'connected' : 'available'}
             value={c === undefined ? EM : revoked ? 'Revoked by the house' : c.given ? 'You agreed' : 'Not agreed'}
             reason={
               c === undefined

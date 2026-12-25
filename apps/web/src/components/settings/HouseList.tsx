@@ -113,3 +113,15 @@ export function FoldRow({ id, label, value, tone = 'plain', open, defaultOpen = 
     </div>
   );
 }
+
+/** Rows gathered by who provides them, in the order they came. */
+export function byProvider<T extends { providerLabel: string }>(rows: T[]): [string, T[]][] {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) groups.set(row.providerLabel, [...(groups.get(row.providerLabel) ?? []), row]);
+  return [...groups];
+}
+
+/** One provider's rows under its name. */
+export function ProviderGroup({ name, children }: { name: string; children: ReactNode }) {
+  return <section className="hl-by" aria-label={name}><h3>{name}</h3>{children}</section>;
+}

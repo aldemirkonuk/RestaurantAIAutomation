@@ -1,3 +1,13 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { EM, fmtDay } from './pf-format';
+import { Btn, ConnectionRow, Note, Register, RetryLink, StatusLine } from './pf-ui';
+import { byProvider, ProviderGroup } from '../../../components/settings/HouseList';
+import { GoogleLink } from './GoogleLink';
+import type { ProfileNextData } from './useProfileNextData';
+// The catalogue's own id union, not a copy of it.
+import type { IntegrationId } from '../../../services/api/integrations';
+
 /** The linked accounts that open this one. */
 export function SignInRows({ data }: { data: ProfileNextData }) {
   const [signInMsg, setSignInMsg] = useState<{ tone: 'error' | 'done'; text: string } | null>(null);
@@ -122,12 +132,12 @@ export function ConnectionsRegister({ data }: { data: ProfileNextData }) {
           means the same thing. The rows below say “unknown”, not “not connected”.
         </StatusLine>
       )}
-      {groupByProvider(data.workspace).map(([provider, rows]) => (
-        <Fragment key={provider}>
+      {byProvider(data.workspace).map(([provider, rows]) => (
+        <ProviderGroup key={provider} name={provider}>
           {rows.map((w) => (
             <ConnectionRow
               key={w.id}
-              title={w.label.startsWith(provider) ? w.label : `${provider} ${w.label}`}
+              title={w.label}
               subtitle={
                 w.state === 'connected'
                   ? `${w.account ?? 'Account unnamed'} · connected ${fmtDay(w.connectedAt)}`
@@ -179,25 +189,11 @@ export function ConnectionsRegister({ data }: { data: ProfileNextData }) {
               }
             />
           ))}
-        </Fragment>
+        </ProviderGroup>
       ))}
       {workMsg && <StatusLine tone={workMsg.tone}>{workMsg.text}</StatusLine>}
     </Register>
   );
-}
-
-/**
- * One heading per provider, one row — and one grant — per service under it.
- * The grants stay separate on purpose: grouping is the only thing this does.
- */
-function groupByProvider<T extends { providerLabel: string }>(rows: T[]): [string, T[]][] {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const list = groups.get(row.providerLabel);
-    if (list) list.push(row);
-    else groups.set(row.providerLabel, [row]);
-  }
-  return [...groups];
 }
 
 export default ConnectionsRegister;

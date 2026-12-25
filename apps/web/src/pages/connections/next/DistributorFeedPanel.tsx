@@ -251,7 +251,7 @@ export function DistributorFeedPanel({
     <ListGroup
       id="distributors"
       title="Licensed distributors"
-      aboutLabel="Why none can be connected"
+      aboutLabel="How prices reach you"
       about={
         <p>
           The price your licence pays is not published anywhere. Each distributor&rsquo;s robots rule and terms were
@@ -325,10 +325,9 @@ export function DistributorFeedPanel({
           ))}
 
           {cat?.connection && !cat.connection.offerable ? (
-            <p className="cx-callout">
-              <b>No distributor connection is offered, and that is the answer.</b>{' '}
-              {cat.connection.notOfferableBecause}
-            </p>
+            <div>
+              <Why label="Why no distributor connection is offered"><p>{cat.connection.notOfferableBecause}</p></Why>
+            </div>
           ) : null}
         </>
       )}

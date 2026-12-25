@@ -81,8 +81,10 @@
 .hl-next--link:hover { box-shadow: inset 0 0 0 1px var(--seal-ring); }
 .hl-next--link:hover .hl-chev { border-color: var(--seal); transform: translateX(2px) rotate(45deg); }
 .hl-next--link:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
-.hl-panel > :not(.hl-fold):not(.hl-row):not(.hl-flat) { padding: 12px 16px; }
+.hl-panel > :not(.hl-fold):not(.hl-row):not(.hl-flat):not(.hl-by) { padding: 12px 16px; }
 .hl-panel > .hl-fold ~ .hl-fold { border-top: 1px solid var(--paper-2); }
 .hl-about { margin: 4px 0 0; }
 .hl-about p { margin: 0 0 12px; }
 .hl-about a { color: var(--seal-deep); }
+.hl-by > h3 { margin: 0; padding: 12px 16px 8px; background: var(--paper-1); color: var(--ink-2); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.hl-by > .hl-fold + .hl-fold { border-top: 1px solid var(--paper-2); }

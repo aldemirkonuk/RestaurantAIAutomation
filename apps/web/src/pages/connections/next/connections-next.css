@@ -6,7 +6,8 @@
 .mudavym .cx-nomatch { display: none; }
 .mudavym .cx-list[data-searching='true'] .hl-group:not(:has(.hl-fold)) { display: none; }
 .mudavym .cx-list[data-searching='true'] .hl-about,
-.mudavym .cx-list[data-searching='true'] .hl-panel > :not(.hl-fold) { display: none; }
+.mudavym .cx-list[data-searching='true'] .hl-panel > :not(.hl-fold):not(.hl-by),
+.mudavym .cx-list[data-searching='true'] .hl-by:not(:has(.hl-fold)) { display: none; }
 .mudavym .cx-list[data-searching='true']:not(:has(.hl-fold)) .cx-nomatch { display: block; }
 
 .mudavym .cx-row { display: grid; gap: 16px; }

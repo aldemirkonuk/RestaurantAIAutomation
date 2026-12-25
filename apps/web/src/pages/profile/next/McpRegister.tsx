@@ -221,7 +221,6 @@ function SecretControl({
 }
 
 export function McpRegister({ data }: { data: ProfileNextData }) {
-  const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -231,8 +230,6 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
   const [revoking, setRevoking] = useState<string | null>(null);
   const [probing, setProbing] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: 'error' | 'done'; text: string } | null>(null);
-
-  const toggle = (id: string) => setOpen((cur) => (cur === id ? null : id));
 
   const runtime = data.mcpRuntime;
   const canStoreSecret = runtime?.secretStorage.configured === true;
@@ -271,10 +268,7 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
     setProbing(server.id);
     try {
       await data.probeMcpServer(server.id);
-      // Deliberately no success sentence here: the ROW now carries the answer,
-      // and a cheerful "checked!" beside a row that says "unreachable" would be
-      // the page congratulating itself on a failure.
-      setOpen(server.id);
+      // No success sentence: the row itself now carries what answered, or that nothing did.
     } catch (e) {
       setMsg({
         tone: 'error',
@@ -486,6 +480,7 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
           {adding ? (
             <Card
               title="Declare a server"
+              defaultOpen
               lead="Four fields, and only four. A raw config editor is what this idiom refuses — the operator is a restaurateur, not a developer."
             >
               <Field
