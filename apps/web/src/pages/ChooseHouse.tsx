@@ -272,7 +272,7 @@ export function ChooseHouse() {
 
         {!sessionNotRead && load.state === "loading" && (
           <p
-            className={`text-sm ${on ? "!text-inkm-1" : "text-gray-900"}`}
+            className={`text-[13px] ${on ? "!text-inkm-1" : "text-gray-900"}`}
             aria-live="polite"
           >
             Opening your houses…

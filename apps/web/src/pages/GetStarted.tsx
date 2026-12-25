@@ -1045,6 +1045,8 @@ export default function GetStarted() {
             , or read another here.
           </p>
         )}
+        {/* A website we already know is one tap, so it comes first; otherwise the photo does. */}
+        {placeWebsite && <MenuFromWebsite website={placeWebsite} onSuccess={(result) => menuRead(result)} />}
         <button
           type="button"
           onClick={() => chooseMethod(menuMethod === 'photo' ? null : 'photo')}
@@ -1087,7 +1089,7 @@ export default function GetStarted() {
           {menuMethod === 'file' && <MenuCsvUpload onSuccess={menuRead} droppedFiles={droppedFiles} />}
           {menuMethod === 'typed' && <MenuManualEntry onSuccess={menuRead} currency={menuCurrency} />}
         </div>
-        <MenuFromWebsite website={placeWebsite} onSuccess={(result) => menuRead(result)} />
+        {!placeWebsite && <MenuFromWebsite website={placeWebsite} onSuccess={(result) => menuRead(result)} />}
         {!deskHouse && <PhoneHandoff restaurantId={user?.restaurantId || getActiveRestaurantId()} />}
         <div>
           <button type="button" onClick={() => navigate('/house', { replace: true })} className="mdv-spread-textlink">

@@ -378,7 +378,7 @@ export function Login() {
                       This account has no sign-in method set up
                     </p>
                     <p className="text-sm !text-amber-800">
-                      Email yourself a code below, or set a password.
+                      Email yourself a sign-in code below, or set a password.
                     </p>
                     {/* A status plate has no token, so its link keeps a fixed dark
                         seal: under `.dark`, globals.css lifts `.text-wine-700`

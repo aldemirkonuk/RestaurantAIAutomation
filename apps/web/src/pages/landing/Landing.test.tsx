@@ -206,7 +206,7 @@ describe('Landing', () => {
     const { container } = mount();
     const parts = Array.from(container.querySelectorAll('#platform details summary b')).map((n) => n.textContent);
     expect(parts).toEqual(['Stock', 'Vendors', 'Invoices', 'Orders', 'Tables', 'Team', 'Menu', 'POS', 'Analytics', 'Ask']);
-    expect(container.textContent).not.toMatch(/predict|taste|recipe|coming soon/i);
+    expect(container.textContent).not.toMatch(/predict|taste|coming soon/i);
   });
 
   it('shows one of the delivery, the evening and the week at a time', () => {

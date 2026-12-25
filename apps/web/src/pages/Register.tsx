@@ -291,7 +291,7 @@ export function Register() {
       <button
         type="button"
         onClick={() => navigate('/register')}
-        className="door-link mb-3"
+        className="door-link min-h-11 mb-3"
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
@@ -476,7 +476,7 @@ export function Register() {
       <button
         type="button"
         onClick={() => setPathAStep(1)}
-        className="door-link mb-3"
+        className="door-link min-h-11 mb-3"
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
@@ -622,7 +622,7 @@ export function Register() {
       <button
         type="button"
         onClick={() => navigate('/register')}
-        className="door-link mb-3"
+        className="door-link min-h-11 mb-3"
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>

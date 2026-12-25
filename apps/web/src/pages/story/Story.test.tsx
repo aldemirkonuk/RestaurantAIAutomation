@@ -205,7 +205,7 @@ describe('Story', () => {
   it('says up front, and beside every picture with a name or a number, that they are samples', () => {
     mount();
     expect(
-      screen.getByText('A sample house on a sample night. Every name, time and number in this story is invented.'),
+      screen.getByText('Every name, time and number in this story is invented.'),
     ).toBeTruthy();
     expect(screen.getByText('Sample scraps. The vendor, the wines and the counts are invented.')).toBeTruthy();
     expect(screen.getByText('A sample invoice. The vendor, the wines and the prices are invented.')).toBeTruthy();

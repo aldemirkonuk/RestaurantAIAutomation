@@ -133,6 +133,8 @@ html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code { min-height: 48px; }
 /* The one-plate doors (forgot, reset, verify, invite): field names read as
    words, and a link on its own line is a thumb target. */
 .mudavym .door-plate .mdv-label {
+  display: block;
+  margin-bottom: 8px;
   font: 500 14px/20px 'Plus Jakarta Sans', 'Plus Jakarta Fallback', system-ui, sans-serif;
   letter-spacing: 0;
   text-transform: none;
