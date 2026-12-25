@@ -59,20 +59,20 @@ describe('the figures a list says', () => {
 describe('the desktop table', () => {
   it('a weighed good: every figure carries kg or g', () => {
     draw([good('flour', 'g', 12400, 5000, 12500, 2500)]);
-    expect(cell('flour', 'Live / shadow · par')).toBe('12.4 kg / 12.5 kg · 5 kg');
+    expect(cell('flour', 'On hand')).toBe('12.4 kg / 12.5 kg · 5 kg');
   });
   it('a poured good reads in l and ml', () => {
     draw([good('oil', 'ml', 750, 3000)]);
-    expect(cell('oil', 'Live / shadow · par')).toBe('750 ml / 750 ml · 3 l');
+    expect(cell('oil', 'On hand')).toBe('750 ml / 750 ml · 3 l');
   });
   it('a counted good says its unit once, after par', () => {
     draw([good('wine', null, 12, 4, 12), good('eggs', 'each', 30, 24, 30)]);
-    expect(cell('wine', 'Live / shadow · par')).toBe('12 / 12 · 4 bottles');
-    expect(cell('eggs', 'Live / shadow · par')).toBe('30 / 30 · 24 items');
+    expect(cell('wine', 'On hand')).toBe('12 / 12 · 4 bottles');
+    expect(cell('eggs', 'On hand')).toBe('30 / 30 · 24 items');
   });
   it('an unread count stays a dash with no unit after it', () => {
     draw([toRow({ id: 'x', displayName: 'X', uom: 'bottle', stockLive: null, shadowStock: null, thresholdMin: null } as never, null)]);
-    expect(cell('x', 'Live / shadow · par')).toBe('— / — · —');
+    expect(cell('x', 'On hand')).toBe('— / — · —');
   });
   it('a stock the gateway did not send stays a dash through the normaliser, never "0 g" or Out', () => {
     const raw = { id: 'u', displayName: 'Unread flour', uom: 'g', stockLive: null, thresholdMin: 5000 };
@@ -82,8 +82,8 @@ describe('the desktop table', () => {
     expect(row.stock).toBeNull();
     expect(row.standing).toBe('unknown');
     draw([row]);
-    expect(cell('u', 'Live / shadow · par')).toContain('—');
-    expect(cell('u', 'Live / shadow · par')).not.toMatch(/0 g/);
+    expect(cell('u', 'On hand')).toContain('—');
+    expect(cell('u', 'On hand')).not.toMatch(/0 g/);
   });
   it('a counted zero is still a zero: 0 stays 0 and reads Out', () => {
     const row = toRow(normalizeInventoryItem({ id: 'z', displayName: 'Z', uom: 'g', stockLive: 0, thresholdMin: 5000 } as never) as never, null);

@@ -18,7 +18,7 @@
   height: 36px;
   padding: 0 16px;
   font-size: 14px;
-  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-fade) var(--ease-house);
 }
 .ds-page .cl-btn:active:not(:disabled) {
   transform: scale(0.97);
@@ -66,7 +66,7 @@
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: translateY(-2px) rotate(45deg);
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-hover) var(--ease-house);
 }
 .ds-turn[data-open='true'] {
   transform: translateY(2px) rotate(-135deg);
@@ -206,16 +206,41 @@
   text-decoration: none;
 }
 
+/* The columns are set and a row is two lines tall from the start, so the costs and
+   the allergens that land after the names move nothing. */
+@media (min-width: 641px) {
+  .ds-list .ds-table > tbody > tr[data-row] > td {
+    height: 64px;
+  }
+  .ds-list .ds-table [data-testid='dish-sub']:empty {
+    display: none !important;
+  }
+}
+@media (min-width: 1281px) {
+  .ds-list .ds-table {
+    table-layout: fixed;
+  }
+  .ds-list .ds-num {
+    white-space: normal;
+  }
+  .ds-list .ds-table > thead > tr > th:first-child {
+    width: 22%;
+  }
+  .ds-list .ds-table > thead > tr > th:last-child {
+    width: 22%;
+  }
+}
+
 /* Between the phone's cards and a full desktop: tighter, so Food cost and
    Allergens fit. Narrower still, the list scrolls with the dish held in place. */
 @media (min-width: 641px) and (max-width: 1280px) {
   .ds-list .ds-table > thead > tr > th {
-    padding-inline: 6px;
+    padding-inline: 8px;
     white-space: normal;
     vertical-align: bottom;
   }
   .ds-list .ds-table > tbody > tr > td:not(.ds-leaf-cell) {
-    padding-inline: 6px;
+    padding-inline: 8px;
   }
   .ds-list .ds-table > thead > tr > th:first-child,
   .ds-list .ds-table > tbody > tr[data-row] > td:first-child {
@@ -249,9 +274,13 @@
   }
 }
 
-/* Phone: each dish is a card. Its food cost sits big at the right; the menu's
-   agreement and the allergens wait until the dish is opened or asked about. */
+/* Phone: each dish is a card. Its food cost sits big at the right; what it
+   contains is one line under it; the menu's agreement waits until the dish is opened. */
 @media (max-width: 640px) {
+  /* Two lines, held while the menu is compared. */
+  .ds-fold__head {
+    min-height: 60px;
+  }
   .ds-page {
     padding: 16px 16px 32px;
   }
@@ -345,12 +374,17 @@
     color: var(--ink-2);
     font-size: 12px;
   }
-  .ds-list .ds-table > tbody > tr[data-row]:not([data-selected='true']) > td.ds-menu:not(:has([data-testid^='menu-differs'])),
-  .ds-list[data-allergens='opened'] .ds-table > tbody > tr[data-row]:not([data-selected='true']) > td[data-testid^='allergens-'] {
+  .ds-list .ds-table > tbody > tr[data-row]:not([data-selected='true']) > td.ds-menu:not(:has([data-testid^='menu-differs'])) {
     display: none;
   }
   .ds-list .ds-table > tbody > tr[data-row] > td[data-testid^='allergens-'] {
     flex: 1 1 100%;
+  }
+  /* Its room is held while the figures are read, so no card grows when they land. */
+  .ds-list .ds-table > tbody > tr[data-row] > td.cl-allergen-line {
+    min-height: 1lh;
+    color: var(--ink-2);
+    font-size: 12px;
   }
   .ds-list .ds-table > tbody > tr:not([data-row]),
   .ds-list .ds-table > tbody > tr:not([data-row]) > td {

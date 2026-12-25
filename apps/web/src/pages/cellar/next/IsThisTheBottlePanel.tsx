@@ -42,6 +42,7 @@
  * THE CONTRACT IS THE NAME (sketch 103, 1e) — the sketch cites this very act.
  */
 
+import { ActButton } from '@/components/mudavym';
 import { useMemo, useState } from 'react';
 import { Panel } from '@/components/mudavym';
 import { apiClient, getErrorMessage } from '@/services/api/client';
@@ -247,20 +248,22 @@ export function IsThisTheBottlePanel({
             >
               {fixing ? 'Done fixing' : 'Fix a field'}
             </button>
-            <button
-              type="button"
+            <ActButton
+              tone="none"
+              state={saving ? 'busy' : 'idle'}
+              busyLabel="Adding it…"
               className="cl-btn cl-focus"
               data-testid="bottle-confirm"
-              disabled={!clean || saving}
+              disabled={!clean}
               onClick={() => void confirm()}
               style={{
                 borderColor: 'var(--seal)',
-                background: clean && !saving ? 'var(--seal)' : undefined,
-                color: clean && !saving ? 'var(--paper-0)' : undefined,
+                background: clean ? 'var(--seal)' : undefined,
+                color: clean ? 'var(--paper-0)' : undefined,
               }}
             >
-              {saving ? 'Adding it…' : 'Yes, carry it'}
-            </button>
+              Yes, carry it
+            </ActButton>
           </span>
         </div>
       }

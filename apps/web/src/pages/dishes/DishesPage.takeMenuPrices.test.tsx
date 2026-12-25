@@ -18,7 +18,7 @@ const C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'; // several lines
 const D = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'; // no price, menu 40
 const TAKE = `/recipes/${RID}/dishes/take-menu-prices`;
 
-const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: 'manager', priceA: 500 as number, taken: false, noRecipe: false, menuGate: null as Promise<void> | null, inStep: false, twoLines: false }));
+const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: 'manager', priceA: 500 as number, taken: false, noRecipe: false, menuGate: null as Promise<void> | null, inStep: false, menuC: null as unknown, moneyUnread: false }));
 vi.mock('../../services/api/client', () => ({
   apiClient: { get: h.get, post: h.post, put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   getErrorStatus: () => null,
@@ -41,12 +41,13 @@ beforeEach(() => {
   h.noRecipe = false;
   h.menuGate = null;
   h.inStep = false;
-  h.twoLines = false;
+  h.menuC = null;
+  h.moneyUnread = false;
   h.post.mockReset();
   h.get.mockReset().mockImplementation(async (url: string) => {
-    if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'TRY', country: 'Turkey', readable: true, reason: null, statedAt: null } };
+    if (url === '/settings/currency') return { data: h.moneyUnread ? { restaurantId: RID, code: null, country: null, readable: false, reason: null, statedAt: null } : { restaurantId: RID, code: 'TRY', country: 'Turkey', readable: true, reason: null, statedAt: null } };
     if (url === `/recipes/${RID}/dishes`) {
-      return { data: [list(A, 'Mezze', h.priceA), list(B, 'Lamb shank', 900), list(C, 'Apple pie', 80), list(D, 'Bread', null)] };
+      return { data: [list(A, 'Mezze', h.priceA), list(B, 'Lamb shank', 900), list(C, 'Apple pie', 80), list(D, 'Bread', h.inStep ? 40 : null)] };
     }
     if (url === `/recipes/${RID}/dishes/figures`) {
       return { data: { costsUnread: false, dishes: h.noRecipe ? [] : [fig(A, 100), fig(B, 300), fig(C, 20), fig(D, 10)] } };
@@ -55,7 +56,7 @@ beforeEach(() => {
       if (h.menuGate) await h.menuGate;
       if (h.inStep) {
         const one = (dishId: string, p: number) => ({ dishId, menu: { found: 'one', prices: [p], agrees: true } });
-        return { data: { amountsWithheld: false, currentMenus: 1, dishes: [one(A, 500), one(B, 900), h.twoLines ? { dishId: C, menu: { found: 'several', lines: 2 } } : one(C, 80)], drinks: [] } };
+        return { data: { amountsWithheld: false, currentMenus: 1, dishes: [one(A, 500), one(B, 900), one(D, 40), ...(h.menuC === 'left out' ? [] : [h.menuC ? { dishId: C, menu: h.menuC } : one(C, 80)])], drinks: [] } };
       }
       return {
         data: {
@@ -145,7 +146,7 @@ describe('/dishes: take the menu\'s prices together', () => {
     await screen.findByTestId('menu-dishes-offer');
     expect(screen.getByRole('button', { name: /^Your menu: / }).textContent).toBe('Your menu: reading…');
     answer();
-    await screen.findByRole('button', { name: 'Your menu: 2 prices differ' });
+    await screen.findByRole('button', { name: 'Your menu: 2 prices differ, 1 with more than one price' });
   });
 
   it('says in step only once every dish was compared and agrees', async () => {
@@ -154,11 +155,26 @@ describe('/dishes: take the menu\'s prices together', () => {
     await screen.findByRole('button', { name: 'Your menu: in step with this list' });
   });
 
-  it('a dish the menu prices twice was not compared, so it is not in step', async () => {
+  it.each([
+    ['two lines of one name', { found: 'several', lines: 2 }, '1 with more than one price'],
+    ['a line with two prices, neither the list\'s', { found: 'one', prices: [70, 95], agrees: false }, '1 differs from both menu prices'],
+    ['a line with no price', { found: 'one', prices: [], agrees: null }, '1 with no menu price'],
+    ['a dish the answer left out', 'left out', '1 not compared'],
+    ['one price that differs', { found: 'one', prices: [95], agrees: false }, '1 price differs'],
+    ['no line at all', { found: 'none' }, '1 not on it'],
+  ])('is not in step: %s', async (_what, menuC, says) => {
     h.inStep = true;
-    h.twoLines = true;
+    h.menuC = menuC;
     mount();
-    await screen.findByRole('button', { name: 'Your menu: 1 with more than one price' });
+    await screen.findByRole('button', { name: `Your menu: ${says}` });
+  });
+
+  it('a price that differs while the currency is unread is said as differing, not as never compared', async () => {
+    h.inStep = true;
+    h.moneyUnread = true;
+    h.menuC = { found: 'one', prices: [95], agrees: false };
+    mount();
+    await screen.findByRole('button', { name: 'Your menu: 1 price differs' });
   });
 
   it('a refused write says nothing was changed, in the gateway\'s words', async () => {

@@ -1,3 +1,4 @@
+import { ActButton } from '@/components/mudavym'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
@@ -556,9 +557,9 @@ export default function HouseMenu() {
                     ))}
                   </select>
                 </label>
-                <button type="submit" disabled={!addName.trim() || saving === 'add'} className="cl-btn" data-main="true">
-                  {saving === 'add' ? 'Adding…' : 'Add this line'}
-                </button>
+                <ActButton type="submit" tone="none" state={saving === 'add' ? 'busy' : 'idle'} busyLabel="Adding…" disabled={!addName.trim()} className="cl-btn" data-main="true">
+                  Add this line
+                </ActButton>
               </form>
             )}
           </div>

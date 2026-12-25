@@ -1,3 +1,4 @@
+import { ActButton } from '@/components/mudavym'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import './HouseContents.css'
@@ -300,7 +301,7 @@ export default function HouseContents() {
             <div className="relative mt-3 h-1 bg-[#211f1b]/15" aria-hidden="true">
               <span
                 data-testid="house-standing-fill"
-                className="absolute inset-0 origin-left bg-[#1a5e6b] transition-transform duration-[240ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none rtl:origin-right"
+                className="absolute inset-0 origin-left bg-[#1a5e6b] transition-transform duration-[var(--dur-pill)] [transition-timing-function:var(--ease-house)] motion-reduce:transition-none rtl:origin-right"
                 style={{ transform: `scaleX(${standingNow.set / HOUSE_ROWS})` }}
               />
               {[1, 2, 3].map((gap) => (
@@ -533,13 +534,17 @@ export default function HouseContents() {
                   </Link>
                 </p>
               )}
-              <button
+              <ActButton
                 type="submit"
-                disabled={!supplier.trim() || email === null || saving}
+                tone="none"
+                state={saving ? 'busy' : error ? 'failed' : 'idle'}
+                failedLabel="See the note"
+                busyLabel="Adding…"
+                disabled={!supplier.trim() || email === null}
                 className="house-main inline-flex min-h-11 items-center mt-5 bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-40"
               >
-                {saving ? 'Adding…' : 'Add this vendor'}
-              </button>
+                Add this vendor
+              </ActButton>
             </form>
           )}
 

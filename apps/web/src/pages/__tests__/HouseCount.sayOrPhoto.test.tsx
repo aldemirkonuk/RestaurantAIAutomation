@@ -16,7 +16,7 @@ vi.mock('../../services/api/dataTerms', () => ({ getDataTerms: h.getDataTerms })
 vi.mock('../../services/api/client', () => ({ apiClient: { get: h.apiGet }, getActiveRestaurantId: () => 'stored-other-house' }))
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { restaurantId: 'r1' } }) }))
 vi.mock('../../lib/spotCountOutbox', () => ({ submitSpotCount: h.submitSpotCount, newClientCountId: () => 'k1' }))
-vi.mock('../../lib/mudavym/motion', () => ({ prefersReducedMotion: () => true }))
+vi.mock('../../lib/mudavym/motion', async (actual) => ({ ...(await actual<object>()), prefersReducedMotion: () => true }))
 vi.mock('../../components/brand/BrandMark', () => ({ BrandMark: () => <span>Mudavym</span> }))
 
 import HouseCount from '../HouseCount'

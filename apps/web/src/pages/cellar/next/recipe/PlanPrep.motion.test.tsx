@@ -1,6 +1,6 @@
 /**
  * r110 drinks-g7: Plan prep's lists move when a typed serve inserts a row mid-list (FLIP, 180 ms, the house curve; a new
- * row fades in over 150 ms), and stay still when only a figure changes. Reduced motion: no animation at all (ADR 0112).
+ * row fades in over 160 ms), and stay still when only a figure changes. Reduced motion: no animation at all (ADR 0112).
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -69,7 +69,7 @@ describe('the lists\' order key (r110 drinks-g7)', () => {
 });
 
 describe('Plan prep lists move when a row is inserted (r110 drinks-g7)', () => {
-  it('slides the row below the insert over 180 ms on the house curve and fades the new row over 150 ms, ease-out', async () => {
+  it('slides the row below the insert over 180 ms on the house curve and fades the new row over 160 ms, the ink token', async () => {
     const serve = await open();
     await serve('Old Fashioned', '2'); // Maker's lands between rum and gin
     const calls = animate.mock.calls as [Keyframe[], KeyframeAnimationOptions][];
@@ -80,7 +80,7 @@ describe('Plan prep lists move when a row is inserted (r110 drinks-g7)', () => {
     expect(slide[0][1]).toMatchObject({ duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
     expect(fade).toHaveLength(1);
     expect(fade[0][0]).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-    expect(fade[0][1]).toMatchObject({ duration: 150, easing: 'ease-out' });
+    expect(fade[0][1]).toMatchObject({ duration: 160, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
   });
 
   it('does not animate when only a figure changes', async () => {

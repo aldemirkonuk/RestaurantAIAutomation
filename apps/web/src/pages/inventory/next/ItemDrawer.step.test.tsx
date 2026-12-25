@@ -275,19 +275,18 @@ describe('the step enters by stylesheet and not at all under reduced motion', ()
     if (i < 0) throw new Error(`no rule ${sel}`);
     return css.slice(i, css.indexOf('}', i));
   };
-  it('160 ms cubic-bezier(0.16, 1, 0.3, 1); +12 px for the next good, -12 px for the previous', () => {
-    expect(rule(".ivd-stepbody[data-step='next']")).toContain('ivd-step-next 160ms cubic-bezier(0.16, 1, 0.3, 1)');
-    expect(rule(".ivd-stepbody[data-step='prev']")).toContain('ivd-step-prev 160ms cubic-bezier(0.16, 1, 0.3, 1)');
+  it('the house tokens; +12 px for the next good, -12 px for the previous', () => {
+    expect(rule(".ivd-stepbody[data-step='next']")).toContain('ivd-step-next var(--dur-hover) var(--ease-house)');
+    expect(rule(".ivd-stepbody[data-step='prev']")).toContain('ivd-step-prev var(--dur-hover) var(--ease-house)');
     const frames = (n: string) => css.slice(css.indexOf(`@keyframes ${n}`), css.indexOf('}\n}', css.indexOf(`@keyframes ${n}`)));
     expect(frames('ivd-step-next')).toMatch(/opacity: 0;\s*transform: translateY\(12px\)/);
     expect(frames('ivd-step-prev')).toMatch(/opacity: 0;\s*transform: translateY\(-12px\)/);
     expect(css).not.toMatch(/ivd-stepbody[^{]*\{[^}]*(exit|forwards)/);
   });
   it('reduced motion is an instant swap: no animation, so no opacity either', () => {
-    // One block holds the held-skeleton rule and the step rule: inventory-motion.test.ts reads the last block, and the
-    // block must come after the step rules or `animation: none` loses the cascade (equal specificity, later wins).
+    // The block must come after the step rules or `animation: none` loses the cascade (equal specificity, later wins).
     const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
-    expect(reduced).toMatch(/\.ivd-hold \.iv-skel-bar \{\s*animation: none;\s*\}\s*\.ivd-stepbody\[data-step\] \{\s*animation: none;/);
+    expect(reduced).toMatch(/\.ivd-stepbody\[data-step\] \{\s*animation: none;/);
     expect(css.lastIndexOf("ivd-stepbody[data-step='prev'] {")).toBeLessThan(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).not.toMatch(/opacity|transition/);
   });

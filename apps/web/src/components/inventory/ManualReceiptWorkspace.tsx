@@ -11,6 +11,7 @@
  * Provider / reference / default location are receipt-level on purpose: the
  * manager sets them once and every row inherits them.
  */
+import { ActButton } from '@/components/mudavym'
 import { useCallback, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
@@ -513,16 +514,16 @@ export function ManualReceiptWorkspace({ isOpen, onClose, onSaved }: ManualRecei
               >
                 Cancel
               </button>
-              <button
+              <ActButton
+                tone="none"
+                state={isSaving ? 'busy' : 'idle'}
+                busyLabel="Recording…"
                 onClick={save}
-                disabled={isSaving || rows.length === 0 || issues.length > 0}
-                className="h-9 px-4 flex items-center gap-1.5 rounded-lg text-xs font-bold text-white bg-wine-600 hover:bg-wine-700 disabled:opacity-50"
+                disabled={rows.length === 0 || issues.length > 0}
+                className="h-9 max-md:h-11 px-4 rounded-lg text-xs font-bold text-white bg-wine-600 hover:bg-wine-700 disabled:opacity-50"
               >
-                {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <PackagePlus className="w-3.5 h-3.5" />}
-                {isSaving
-                  ? 'Recording…'
-                  : `Record ${totals.bottles} bottle${totals.bottles !== 1 ? 's' : ''}`}
-              </button>
+                {`Record ${totals.bottles} bottle${totals.bottles !== 1 ? 's' : ''}`}
+              </ActButton>
             </div>
           </div>
         </motion.div>

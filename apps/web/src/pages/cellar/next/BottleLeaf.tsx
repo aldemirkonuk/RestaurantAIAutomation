@@ -25,6 +25,8 @@
  * persistence and survived nothing (wines.md §10).
  */
 
+import { ActButton } from '@/components/mudavym';
+import { useActed } from '../../inventory/next/useActed';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Why } from '@/components/mudavym/Why';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -201,6 +203,7 @@ export default function BottleLeaf({
 
   const queryClient = useQueryClient();
   const bringIn = useCreateInventoryItem();
+  const broughtIn = useActed(bringIn.isPending, bringIn.isSuccess);
   const recs = useRecommendedProviders(restaurantId ?? '', bottle.id);
   const settings = useCellarSettings();
   // The house's money (`useHouseMoney`) for this house's own prices; the
@@ -284,10 +287,14 @@ export default function BottleLeaf({
                   onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
                   style={{ width: 80 }}
                 />
-                <button
-                  type="button"
+                <ActButton
+                  tone="none"
                   className="cl-btn cl-focus"
-                  disabled={bringIn.isPending || !restaurantId}
+                  state={broughtIn}
+                  busyLabel="Booking…"
+                  doneLabel="Booked"
+                  failedLabel="See the note"
+                  disabled={!restaurantId}
                   onClick={() =>
                     bringIn.mutate(
                       { wineId: bottle.id, stockLive: qty },
@@ -310,8 +317,8 @@ export default function BottleLeaf({
                     )
                   }
                 >
-                  {bringIn.isPending ? 'Booking…' : 'Bring into the cellar'}
-                </button>
+                  Bring into the cellar
+                </ActButton>
               </div>
             </>
           ) : (

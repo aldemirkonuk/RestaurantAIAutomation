@@ -983,7 +983,8 @@ export function readSentence(
 /**
  * The page head's few words on how the stock stands. "Nothing" is said only
  * over a list that was wholly read and counted; anything else says how many
- * are known and how many are not.
+ * are known and how many are not. How many are out or below par is the
+ * chips' to say, right under it.
  */
 export function headWords(rows: InvRow[]): string[] {
   const n = rows.length;
@@ -996,8 +997,6 @@ export function headWords(rows: InvRow[]): string[] {
   if (unread === n) return ['No stock could be read'];
   if (never === n) return ['Nothing counted yet'];
   const parts: string[] = [];
-  if (out > 0) parts.push(`${fmtCount(out)} out`);
-  if (below > 0) parts.push(`${fmtCount(below)} below par`);
   if (out + below === 0 && known > 0) parts.push(known === n ? 'Nothing out or below par' : `None low of the ${fmtCount(known)} known`);
   if (never > 0) parts.push(`${fmtCount(never)} uncounted`);
   if (unread > 0) parts.push(`${fmtCount(unread)} unread`);

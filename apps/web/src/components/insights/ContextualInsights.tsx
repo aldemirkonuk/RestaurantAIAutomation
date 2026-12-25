@@ -24,6 +24,9 @@
  */
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { ActButton, SkeletonRows, useAct } from "../mudavym";
+import { Collapse } from "../mudavym/Collapse";
+import { useReflow } from "../../lib/mudavym/pageMotion";
 import "./contextual-insights.css";
 import {
   Lightbulb,
@@ -31,7 +34,6 @@ import {
   Pin,
   X,
   ChevronDown,
-  ChevronUp,
   Undo2,
   Layers,
 } from "lucide-react";
@@ -78,11 +80,7 @@ const HOST_CONFIG: Record<InsightHost, HostConfig> = {
   },
 };
 
-/**
- * Each category is a hue, drawn by `contextual-insights.css` from the page's own
- * paper and ink tokens, so a chip is a pale tint on paper and a deep tint on
- * Warm Charcoal. (Fixed pastel utilities were a light tile on a dark page.)
- */
+/** Each category is a hue, laid over the page's own paper by `contextual-insights.css`. */
 const CATEGORY_HUES: Record<string, number> = {
   sales: 155,
   purchasing: 250,
@@ -112,6 +110,24 @@ interface Insight {
   ruleWide: boolean;
 }
 
+/** One reason to put an item away: it stands busy until the gateway answered. */
+function PutAway({ title, out, onPick, children }: { title: string; out: boolean; onPick: () => Promise<boolean>; children: string }) {
+  const act = useAct(onPick);
+  return (
+    <ActButton
+      tone="none"
+      state={act.state}
+      title={title}
+      failedLabel="Not saved"
+      disabled={out && act.state !== "busy"}
+      onClick={() => void act.go()}
+      className="ci-act px-2 py-0.5 rounded-md bg-[var(--paper-1,#f3f4f6)] text-[var(--ink-2,#374151)] hover:bg-[var(--paper-2,#e5e7eb)]"
+    >
+      {children}
+    </ActButton>
+  );
+}
+
 export function ContextualInsights({
   host,
   entityKey,
@@ -133,6 +149,8 @@ export function ContextualInsights({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(defaultOpen);
+  /** Items whose dismissal has not been answered yet: one reason each, never two. */
+  const [leaving, setLeaving] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   // The last choice that landed, so Undo reverses the act it actually was
   // (round 3: "Not right now" is this person's own snooze, woken — not a
@@ -268,27 +286,37 @@ export function ContextualInsights({
    * snooze — `patchForChoice`, the same body every surface posts.
    */
   const dismiss = async (ins: Insight, choice: DismissChoiceId) => {
-    if (!ins.actKey || ins.ruleWide) return;
-    setReasonFor(null);
+    if (!ins.actKey || ins.ruleWide) return false;
     setActError(null);
-    setInsights((prev) => prev.filter((i) => i.ruleKey !== ins.ruleKey));
+    setLeaving((prev) => [...prev, ins.ruleKey]);
     const landed = await action(ins, patchForChoice(choice));
-    if (landed) setUndo({ key: ins.actKey, choice });
-    else load();
+    setLeaving((prev) => prev.filter((k) => k !== ins.ruleKey));
+    if (!landed) {
+      load();
+      throw new Error("not saved");
+    }
+    setReasonFor(null);
+    setInsights((prev) => prev.filter((i) => i.ruleKey !== ins.ruleKey));
+    setUndo({ key: ins.actKey, choice });
+    return true;
   };
 
   const restore = async (last: { key: string; choice: DismissChoiceId }) => {
-    setUndo(null);
     setActError(null);
     if (!restaurantId) return;
     try {
       const { path, body } = undoOf(restaurantId, last.key, last.choice);
       await apiClient.post(path, body);
+      setUndo(null);
     } catch (e) {
       setActError(getErrorMessage(e));
+      throw e;
+    } finally {
+      load();
     }
-    load();
   };
+  const undoing = useAct(restore);
+  const list = useReflow<HTMLUListElement>(insights.map((i) => i.ruleKey).join("|"));
 
   const pin = async (ins: Insight) => {
     if (!ins.actKey) return;
@@ -331,6 +359,8 @@ export function ContextualInsights({
       className={`ci-card rounded-2xl border overflow-hidden ${className}`}
     >
       <button
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className="ci-head w-full flex items-center justify-between px-4 py-3"
       >
@@ -348,20 +378,14 @@ export function ContextualInsights({
             </span>
           )}
         </span>
-        {open ? (
-          <ChevronUp className="w-4 h-4 text-[var(--ink-4,#665d50)]" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-[var(--ink-4,#665d50)]" />
-        )}
+        <ChevronDown className="ci-turn w-4 h-4 text-[var(--ink-4,#665d50)]" data-open={open} aria-hidden="true" />
       </button>
 
-      {open && (
+      <Collapse open={open} unmountWhenClosed>
         <div className="px-4 pb-4">
-          {loading ? (
-            <div className="space-y-2 py-2">
-              {[0, 1].map((i) => (
-                <div key={i} className="h-4 bg-[var(--paper-1,#f3f4f6)] rounded animate-pulse" style={{ width: `${85 - i * 20}%` }} />
-              ))}
+          {loading && insights.length === 0 ? (
+            <div aria-busy="true">
+              <SkeletonRows rows={3} rowHeight={52} />
             </div>
           ) : error ? (
             /* A failed request must never read as "you have no insights". */
@@ -369,7 +393,7 @@ export function ContextualInsights({
               Couldn't load insights — {error}
               <button
                 onClick={() => void load()}
-                className="ml-1 font-medium underline hover:no-underline"
+                className="ci-act ml-1 font-medium underline hover:no-underline"
               >
                 Retry
               </button>
@@ -382,19 +406,19 @@ export function ContextualInsights({
                 : "No insights for this scope yet — they appear as sales, pours, and orders accumulate."}
               <a
                 href={browseHref}
-                className="inline-flex items-center gap-1 ml-1 text-[var(--warn,#b45309)] font-medium hover:underline"
+                className="ci-act inline-flex items-center gap-1 ml-1 text-[var(--warn,#b45309)] font-medium hover:underline"
               >
                 <Layers className="w-3.5 h-3.5" /> Browse all types
               </a>
             </div>
           ) : (
             <>
-              <ul className="space-y-2.5">
+              <ul ref={list} className="space-y-3">
                 {insights.map((ins) => {
                   const isOpen = expanded === ins.ruleKey;
                   return (
-                    <li key={ins.ruleKey} className="group">
-                      <div className="flex items-start gap-2.5">
+                    <li key={ins.ruleKey} data-key={ins.ruleKey} className="group">
+                      <div className="flex items-start gap-2">
                         <span
                           className="ci-chip shrink-0 mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-semibold"
                           style={{ "--h": CATEGORY_HUES[ins.category] ?? 0, "--c": ins.category in CATEGORY_HUES && ins.category !== "goals" ? 1 : 0 } as CSSProperties}
@@ -406,16 +430,16 @@ export function ContextualInsights({
                             {ins.pinned && <Pin className="w-3 h-3 text-[var(--warn,#b45309)] shrink-0 mt-1" />}
                             {ins.sentence}
                           </span>
-                          <div className="flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                          <div className="ci-acts flex items-center gap-1 mt-1">
                             <button
                               onClick={() => act(ins)}
-                              className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-[var(--seal-deep,#047857)] bg-[var(--seal-tint,#ecfdf5)] hover:bg-[var(--seal-tint,#d1fae5)] rounded-md"
+                              className="ci-act flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-[var(--seal-deep,#047857)] bg-[var(--seal-tint,#ecfdf5)] hover:bg-[var(--seal-tint,#d1fae5)] rounded-md"
                             >
                               Act <ArrowRight className="w-3 h-3" />
                             </button>
                             <button
                               onClick={() => setExpanded(isOpen ? null : ins.ruleKey)}
-                              className="px-2 py-0.5 text-[11px] font-medium text-[var(--ink-3,#6b7280)] hover:bg-[var(--paper-2,#e5e7eb)] rounded-md"
+                              className="ci-act px-2 py-0.5 text-[11px] font-medium text-[var(--ink-3,#6b7280)] hover:bg-[var(--paper-2,#e5e7eb)] rounded-md"
                             >
                               Explain
                             </button>
@@ -423,7 +447,8 @@ export function ContextualInsights({
                               <button
                                 onClick={() => pin(ins)}
                                 title={ins.pinned ? "Unpin" : "Pin"}
-                                className={`p-0.5 rounded-md hover:bg-[var(--paper-2,#e5e7eb)] ${ins.pinned ? "text-[var(--warn,#b45309)]" : "text-[var(--ink-4,#665d50)]"}`}
+                                aria-label={ins.pinned ? "Unpin" : "Pin"}
+                                className={`ci-act ci-act--glyph p-0.5 rounded-md hover:bg-[var(--paper-2,#e5e7eb)] ${ins.pinned ? "text-[var(--warn,#b45309)]" : "text-[var(--ink-4,#665d50)]"}`}
                               >
                                 <Pin className="w-3.5 h-3.5" />
                               </button>
@@ -436,7 +461,7 @@ export function ContextualInsights({
                                 title="Dismiss"
                                 aria-label="Dismiss"
                                 aria-expanded={reasonFor === ins.ruleKey}
-                                className="p-0.5 rounded-md text-[var(--ink-4,#665d50)] hover:bg-[var(--paper-2,#e5e7eb)] hover:text-[var(--ink-1,#1f2937)]"
+                                className="ci-act ci-act--glyph p-0.5 rounded-md text-[var(--ink-4,#665d50)] hover:bg-[var(--paper-2,#e5e7eb)] hover:text-[var(--ink-1,#1f2937)]"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -450,14 +475,9 @@ export function ContextualInsights({
                             >
                               <span className="text-[var(--ink-3,#6b7280)]">Why?</span>
                               {DISMISS_CHOICES.map((r) => (
-                                <button
-                                  key={r.id}
-                                  title={r.note}
-                                  onClick={() => void dismiss(ins, r.id)}
-                                  className="px-2 py-0.5 rounded-md bg-[var(--paper-1,#f3f4f6)] text-[var(--ink-2,#374151)] hover:bg-[var(--paper-2,#e5e7eb)]"
-                                >
+                                <PutAway key={r.id} title={r.note} out={leaving.includes(ins.ruleKey)} onPick={() => dismiss(ins, r.id)}>
                                   {r.label}
-                                </button>
+                                </PutAway>
                               ))}
                             </div>
                           )}
@@ -477,10 +497,10 @@ export function ContextualInsights({
                 })}
               </ul>
               <div className="flex items-center justify-between mt-3 pt-3 border-t border-[var(--paper-2,#f3f4f6)]">
-                <a href={browseHref} className="flex items-center gap-1 text-xs font-medium text-[var(--ink-3,#6b7280)] hover:text-[var(--ink-1,#1f2937)]">
+                <a href={browseHref} className="ci-act flex items-center gap-1 text-xs font-medium text-[var(--ink-3,#6b7280)] hover:text-[var(--ink-1,#1f2937)]">
                   <Layers className="w-3.5 h-3.5" /> Browse all types
                 </a>
-                <a href="/recommendations" className="text-xs font-medium text-[var(--warn,#b45309)] hover:underline">
+                <a href="/recommendations" className="ci-act text-xs font-medium text-[var(--warn,#b45309)] hover:underline">
                   Recommendations →
                 </a>
               </div>
@@ -496,20 +516,28 @@ export function ContextualInsights({
 
           {actError && (
             <p role="alert" className="mt-2 text-xs text-[var(--alarm,#b91c1c)]">
-              Not saved ({actError}) — the item is back where it was.
+              Not saved ({actError}). The item stays where it was.
             </p>
           )}
 
           {undo && (
             <div className="mt-2 flex items-center justify-between gap-3 px-3 py-2 bg-gray-900 text-white rounded-lg text-xs">
               <span>{choiceSaid(undo.choice)}</span>
-              <button onClick={() => restore(undo)} className="flex items-center gap-1 font-semibold text-amber-300 hover:text-amber-200">
-                <Undo2 className="w-3.5 h-3.5" /> Undo
-              </button>
+              <ActButton
+                tone="none"
+                state={undoing.state}
+                failedLabel="Not undone"
+                onClick={() => void undoing.go(undo)}
+                className="ci-act font-semibold text-amber-300 hover:text-amber-200"
+              >
+                <span className="flex items-center gap-1">
+                  <Undo2 className="w-3.5 h-3.5" /> Undo
+                </span>
+              </ActButton>
             </div>
           )}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }

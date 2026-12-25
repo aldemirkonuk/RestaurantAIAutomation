@@ -1,3 +1,4 @@
+import { ActButton } from '@/components/mudavym'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import './HouseContents.css'
@@ -458,14 +459,16 @@ export default function HouseSheet() {
           )}
 
           {!outcome && (
-            <button
-              type="button"
-              disabled={sending || addingVendors || goods.length === 0 || (mapping.vendor !== null && vendors === null)}
+            <ActButton
+              tone="none"
+              state={sending ? 'busy' : 'idle'}
+              busyLabel="Adding…"
+              disabled={addingVendors || goods.length === 0 || (mapping.vendor !== null && vendors === null)}
               onClick={() => void send(goods)}
               className="mt-8 house-main min-h-[44px] bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-50"
             >
-              {sending ? 'Adding…' : `Add ${plural(goods.length, 'good', 'goods')}`}
-            </button>
+              {`Add ${plural(goods.length, 'good', 'goods')}`}
+            </ActButton>
           )}
         </section>
       )}
@@ -519,14 +522,15 @@ export default function HouseSheet() {
             </p>
           )}
           {outcome.failed.length + outcome.notSent.length > 0 && (
-            <button
-              type="button"
-              disabled={sending}
+            <ActButton
+              tone="none"
+              state={sending ? 'busy' : 'idle'}
+              busyLabel="Adding…"
               onClick={() => void send([...outcome.notSent, ...outcome.failed], outcome)}
               className="mt-4 min-h-[44px] rounded-lg border border-[#1a5e6b] px-5 py-2.5 text-[#1a5e6b]"
             >
-              {sending ? 'Adding…' : 'Try those again'}
-            </button>
+              Try those again
+            </ActButton>
           )}
           {outcome.created > 0 && outcome.importIds.length > 0 && (
             <TakeBackSheet importIds={outcome.importIds} vendorsAdded={vendorsMade} />

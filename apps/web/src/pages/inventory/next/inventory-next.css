@@ -92,7 +92,7 @@
 .iv-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   height: 36px;
   padding: 0 12px;
   border-radius: 999px;
@@ -231,6 +231,10 @@
   white-space: nowrap;
   cursor: pointer;
 }
+/* The act's own three words share one place (styles/motion.css .mdv-act). */
+.iv-btn.mdv-act {
+  display: inline-grid;
+}
 @media (hover: hover) and (pointer: fine) {
   .iv-btn:hover:not(:disabled),
   .iv-sheet-body .cl-btn:hover:not(:disabled) {
@@ -297,13 +301,27 @@
   border-radius: 12px;
   background: var(--paper-1);
 }
+.iv-waits__line {
+  display: flex;
+  align-items: stretch;
+  min-height: 44px;
+}
+.iv-waits__none {
+  flex: 1;
+  align-self: center;
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-4);
+}
 .iv-waits__head {
   display: flex;
+  flex: 1;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  width: 100%;
-  min-height: 44px;
+  min-width: 0;
   padding: 8px 16px;
   border: 0;
   border-radius: 12px;
@@ -327,7 +345,7 @@
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: translateY(-2px) rotate(45deg);
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-hover) var(--ease-house);
 }
 .iv-turn[data-open='true'] {
   transform: translateY(2px) rotate(-135deg);
@@ -342,13 +360,44 @@
 }
 .iv-unread {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  margin: 24px 0 0;
+  gap: 8px;
+  padding: 0 16px;
+  border-left: 1px solid var(--paper-2);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-2);
 }
-.iv-unread .iv-said {
-  flex: 1 1 320px;
+.iv-unread .iv-linkish {
+  min-height: 44px;
+  white-space: nowrap;
+}
+.iv-unread__btn {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.iv-unread__do {
+  color: var(--seal-deep);
+  text-decoration: underline;
+}
+@media (max-width: 767px) {
+  /* Two lines of the longest usual sentence, held from the first frame. */
+  .iv-waits__line {
+    min-height: 56px;
+  }
+  .iv-unread {
+    padding: 0 12px;
+  }
 }
 .iv-waits__body .iv-btn {
   justify-self: start;
@@ -361,7 +410,7 @@
   font-size: 14px;
 }
 .iv-press {
-  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-fade) var(--ease-house);
 }
 .iv-press:active:not(:disabled) {
   transform: scale(0.97);
@@ -400,7 +449,7 @@
   text-align: left;
   text-decoration: none;
   cursor: pointer;
-  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-fade) var(--ease-house);
 }
 .iv-pick:active:not(:disabled) {
   transform: scale(0.985);
@@ -433,7 +482,7 @@
 .iv-table th {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   text-align: left;
   padding: 8px 16px;
   background: var(--paper-1);
@@ -451,6 +500,30 @@
 .iv-table .iv-r {
   text-align: right;
 }
+/* The short list's columns are set, so a zone or a pace that lands late moves no other column. */
+@media (min-width: 1101px) {
+  .iv-table[data-full='false'] {
+    table-layout: fixed;
+  }
+  .iv-table[data-full='false'] .iv-sel {
+    width: 52px;
+  }
+  .iv-table[data-full='false'] th[data-col='Zone'] {
+    width: 20%;
+  }
+  .iv-table[data-full='false'] th:not(.iv-sel, .iv-namehead, .iv-zone) {
+    width: 144px;
+  }
+  .iv-table[data-full='false'] th[data-col='Runway'] {
+    width: 104px;
+  }
+  .iv-table[data-full='false'] th[data-col='Status'] {
+    width: 176px;
+  }
+  .iv-table[data-full='false'] .iv-status {
+    white-space: normal;
+  }
+}
 .iv-table[data-full='true'] th,
 .iv-table[data-full='true'] td:not([colspan]) {
   padding-inline: 8px;
@@ -466,10 +539,17 @@
   left: 0;
 }
 .iv-table th.iv-namehead {
-  z-index: 2;
+  z-index: 3;
 }
+/* Above the par bars, whose transform would otherwise paint over it. */
 .iv-row > .iv-title {
+  z-index: 1;
   background: var(--paper-0);
+}
+.iv-group__head {
+  position: sticky;
+  left: 16px;
+  display: inline-block;
 }
 .iv-table[data-full='true'] .iv-status {
   white-space: normal;
@@ -580,9 +660,9 @@
   background: var(--seal);
   transform-origin: left center;
   /* Fill mode none: a finished fill is released, so a settled row holds no animation. */
-  animation: iv-parfill 400ms cubic-bezier(0.22, 1, 0.36, 1) none;
+  animation: iv-parfill var(--dur-draw) var(--ease-house) none;
   /* A saved count moves the bar from the old scale to the new one in place. */
-  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-pill) var(--ease-house);
 }
 .iv-parbar > i[data-still='true'] {
   animation: none;
@@ -612,7 +692,7 @@
   display: inline-block;
   width: 7px;
   height: 7px;
-  margin-right: 7px;
+  margin-right: 8px;
   border-radius: 50%;
   background: var(--seal);
   vertical-align: 1px;
@@ -631,7 +711,7 @@
 .iv-colsbar {
   display: flex;
   justify-content: flex-end;
-  padding: 6px 10px;
+  padding: 8px 8px;
   background: var(--paper-1);
   border-bottom: 1px solid var(--paper-2);
 }
@@ -656,28 +736,28 @@
   cursor: default;
 }
 .iv-none {
-  margin-top: 14px;
-  padding: 18px 14px;
+  margin-top: 16px;
+  padding: 16px 16px;
   border: 1px solid var(--paper-2);
   border-radius: 10px;
 }
 .iv-none .iv-btn {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 .iv-map {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 /* ── the dropdown (opens in place, formless) ───────────────────────────── */
 .iv-drop {
-  padding: 14px 16px 16px;
+  padding: 16px 16px 16px;
   border-left: 2px solid var(--seal-ring);
 }
 .iv-head-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 22px;
-  margin: 0 0 14px;
+  gap: 8px 24px;
+  margin: 0 0 16px;
 }
 .iv-kv {
   display: flex;
@@ -697,7 +777,7 @@
 .iv-drop-cols {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
 }
 .iv-col {
   min-width: 0;
@@ -787,14 +867,14 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
   font-size: 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .iv-ldays {
-    animation: iv-ldays-in 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    animation: iv-ldays-in var(--dur-pill) var(--ease-house) backwards;
   }
 }
 @keyframes iv-ldays-in {
@@ -816,7 +896,7 @@
 .iv-heat {
   display: grid;
   gap: 2px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 .iv-heat-h,
 .iv-heat-d {
@@ -849,7 +929,7 @@
   border-bottom: 1px solid var(--paper-2);
 }
 .iv-papertable td {
-  padding: 6px 8px 6px 0;
+  padding: 8px 8px 8px 0;
   border-bottom: 1px solid var(--paper-2);
   vertical-align: top;
 }
@@ -877,7 +957,7 @@
 .iv-menu-item {
   display: block;
   width: 100%;
-  padding: 8px 10px;
+  padding: 8px 8px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -910,7 +990,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   padding: 8px 12px;
   border: 1px solid var(--paper-2);
   border-radius: 10px;
@@ -927,7 +1007,7 @@
 }
 .iv-menu-note {
   margin: 0;
-  padding: 0 10px 6px;
+  padding: 0 8px 8px;
   color: var(--ink-4);
   font-size: 12px;
   line-height: 1.4;
@@ -939,7 +1019,7 @@
 
 /* ── the empty house and the tools ─────────────────────────────────────── */
 .iv-card {
-  margin-top: 14px;
+  margin-top: 16px;
   padding: 16px;
   border: 1px solid var(--paper-2);
   border-radius: 10px;
@@ -950,7 +1030,7 @@
   background: var(--paper-1);
 }
 .iv-card .iv-btn {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 .iv-card .iv-row-controls .iv-btn {
   margin-top: 0;
@@ -958,8 +1038,8 @@
 .iv-starts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 14px;
-  margin-bottom: 14px;
+  gap: 16px;
+  margin-bottom: 16px;
 }
 .iv-tools > .iv-picks {
   margin-bottom: 24px;
@@ -1002,7 +1082,7 @@
   }
   .iv-row {
     height: auto;
-    padding: 10px 2px;
+    padding: 8px 2px;
     border-bottom: 1px solid var(--paper-2);
   }
   .iv-table td {
@@ -1044,7 +1124,7 @@
     text-align: left;
   }
   .iv-drop {
-    padding: 12px 10px;
+    padding: 12px 8px;
   }
   .iv-papertable,
   .iv-papertable tbody,
@@ -1057,7 +1137,7 @@
     display: none;
   }
   .iv-papertable tr {
-    padding: 6px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--paper-2);
   }
   .iv-papertable td {
@@ -1073,8 +1153,13 @@
 }
 
 /* ── the list's place, held while the stock is read ───────────────────── */
+.iv-skel-line {
+  height: 44px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--paper-1);
+}
 .iv-skel {
-  margin-top: 18px;
   border-top: 1px solid var(--paper-2);
 }
 .iv-skel-row {
@@ -1082,7 +1167,7 @@
   grid-template-columns: 3fr 2fr 1fr;
   gap: 16px;
   align-items: center;
-  min-height: 52px;
+  min-height: 56px;
   border-bottom: 1px solid var(--paper-2);
 }
 .iv-skel-bar {
@@ -1090,18 +1175,12 @@
   height: 12px;
   border-radius: 6px;
   background: var(--paper-2);
-  animation: iv-skel-pulse 1.4s ease-in-out infinite;
 }
 .iv-skel-mid {
   width: 70%;
 }
 .iv-skel-short {
   width: 45%;
-}
-@keyframes iv-skel-pulse {
-  50% {
-    opacity: 0.45;
-  }
 }
 
 /* ── reduced motion: nothing here travels ──────────────────────────────── */
@@ -1121,20 +1200,20 @@
 /* ── the email to the vendor, inline in the Order sheet (INV-W26) ───────── */
 .iv-letter {
   margin-top: 16px;
-  padding: 14px 16px;
+  padding: 16px 16px;
   border: 1px solid var(--paper-2);
   border-radius: 10px;
   background: var(--paper-0);
 }
 .iv-letter-hint {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
 }
 .iv-letter-text {
   display: block;
   box-sizing: border-box;
   width: 100%;
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--paper-2);
   border-radius: 8px;
   background: var(--paper-1);
@@ -1188,7 +1267,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   display: block;
   width: 100%;
   min-width: 0;
-  padding: 7px 10px;
+  padding: 8px 8px;
   border: 1px solid var(--paper-2);
   border-radius: 8px;
   background-color: var(--paper-0) !important;
@@ -1205,7 +1284,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
    chromatic colour and it is the seal (ADR 0042; sheet.css `.mdv-alert`). */
 .iv-said-alarm,
 .iv-sheet-body .cl-note[role='alert'] {
-  padding: 9px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--paper-2);
   border-left: 2px solid var(--ink-2);
   border-radius: 10px;
@@ -1240,14 +1319,14 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   max-width: 32ch;
 }
 .iv-namewine {
-  margin: 0 0 14px;
-  padding: 10px 14px;
+  margin: 0 0 16px;
+  padding: 8px 16px;
   border: 1px solid var(--paper-2);
   border-radius: 8px;
   background: var(--paper-1);
 }
 .iv-namewine .iv-linkish {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 .iv-namewine .iv-field {
   min-width: 220px;
@@ -1409,9 +1488,9 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   border-bottom: 1px solid var(--paper-2);
   background: var(--paper-0);
   /* Only transform and opacity move. */
-  animation: ivc-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation: ivc-in var(--dur-pill) var(--ease-house) backwards;
   animation-delay: calc(var(--i, 0) * 18ms);
-  transition: transform 90ms ease-out;
+  transition: transform var(--dur-press) var(--ease-house);
 }
 .ivc-card[data-still='true'] {
   animation: none;
@@ -1464,7 +1543,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  padding: 10px 4px 10px 2px;
+  padding: 8px 4px 8px 2px;
   border: 0;
   background: none;
   color: var(--ink-1);
@@ -1543,7 +1622,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   justify-content: flex-end;
   text-align: right;
   min-height: 44px;
-  padding: 0 0 10px 8px;
+  padding: 0 0 8px 8px;
   font-size: 14px;
   color: var(--ink-2);
 }
@@ -1606,7 +1685,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   place-items: center;
   min-width: 22px;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 8px;
   border-radius: 999px;
   background: var(--seal);
   color: var(--paper-0);
@@ -1619,6 +1698,17 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   align-items: stretch;
 }
 .iv-toolbar--phone > * {
+  flex: none;
+}
+.iv-toolbar--count {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+}
+.iv-toolbar--count > .iv-search {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.iv-toolbar--count > .iv-unread {
   flex: none;
 }
 .iv-toolbar--phone .iv-search {
@@ -1676,14 +1766,14 @@ html .mdv-ovl .iv-filtersheet__body .mdv-select__control {
   gap: 12px;
   width: 100%;
   min-height: 56px;
-  padding: 0 18px;
+  padding: 0 16px;
   border: 0;
   border-radius: 12px;
   background: var(--seal);
   color: var(--paper-0);
   font: inherit;
   cursor: pointer;
-  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-fade) var(--ease-house);
 }
 .iv-countbar__btn:active {
   transform: scale(0.985);
@@ -1734,7 +1824,7 @@ html .mdv-ovl .iv-filtersheet__body .mdv-select__control {
   inset: 0;
   background: var(--paper-0);
   clip-path: inset(0 100% 0 0);
-  transition: clip-path 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: clip-path var(--dur-fade) var(--ease-house);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
@@ -1774,14 +1864,14 @@ html .iv-page .iv-field {
 }
 
 /* r109 g4: names in dish recipes not in the book */
-.iv-loose-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 14px; }
-.iv-loose-row { display: grid; gap: 6px; }
+.iv-loose-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 16px; }
+.iv-loose-row { display: grid; gap: 8px; }
 .iv-loose-row .iv-btn { justify-self: start; min-height: 44px; }
 
 /* r113 g4: made here, the house's made components beside its goods */
 .iv-made-wrap { overflow-x: auto; margin-top: 12px; }
 .iv-made { width: 100%; border-collapse: collapse; }
-.iv-made th, .iv-made td { text-align: left; padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--iv-line, rgba(127, 127, 127, 0.25)); }
+.iv-made th, .iv-made td { text-align: left; padding: 8px 12px; vertical-align: top; border-bottom: 1px solid var(--iv-line, rgba(127, 127, 127, 0.25)); }
 .iv-made thead th { font-weight: 600; }
 .iv-made-name { min-height: 44px; font-weight: 600; text-align: left; }
 .iv-made-note { display: block; font-weight: 400; opacity: 0.75; }
@@ -1815,9 +1905,4 @@ html .iv-page .iv-field {
 .iv-pick-note {
   padding: 8px 4px 12px;
   border-bottom: 1px solid var(--paper-2);
-}
-/* The shared panel's count chip mixes to an unreadable tint on this ground. */
-.iv-page .ci-head .ci-chip {
-  background: var(--paper-2);
-  color: var(--ink-1);
 }

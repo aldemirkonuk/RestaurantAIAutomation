@@ -49,7 +49,28 @@ export function allergenSentence(a: RowAllergens | null | undefined): string | n
   return parts.join('; ');
 }
 
-export function AllergenCell({ id, a }: { id: string; a: RowAllergens | null | undefined }) {
+/**
+ * The same verdict in one line, for a phone's card that has no column head
+ * over it. Lines that say nothing are "the rest not known" here
+ * and named once the row is open; no recipe is "not known", never a blank.
+ */
+export function allergenLine(a: RowAllergens | null | undefined): string {
+  const v = a ? allergenVerdict(a) : null;
+  if (v?.kind === 'unread') return 'Allergens could not be read';
+  if (v?.kind === 'free') return 'Free of all 14 allergens';
+  if (!a || !v || v.kind === 'unknown') return 'Allergens not known';
+  const whole = allergenSentence(a) ?? '';
+  const stated = whole.split('; ').filter((p) => /^(Contains|May contain) /.test(p));
+  if (stated.length === 0) return 'Allergens not known';
+  return stated.join('; ') + (stated.length === whole.split('; ').length ? '' : '; the rest not known');
+}
+
+export function AllergenCell({ id, a, line }: { id: string; a: RowAllergens | null | undefined; /** The phone's one line; empty while it is read. */ line?: string }) {
+  if (line !== undefined) return <td data-testid={`allergens-${id}`} className="cl-allergen-line">{line}</td>;
+  return <FullCell id={id} a={a} />;
+}
+
+function FullCell({ id, a }: { id: string; a: RowAllergens | null | undefined }) {
   const said = allergenSentence(a);
   return (
     <td data-testid={`allergens-${id}`} style={{ fontSize: 12 }}>

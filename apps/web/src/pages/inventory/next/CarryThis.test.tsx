@@ -66,6 +66,16 @@ describe('Carry this', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('whole small units');
   });
 
+  it('an unanswered add is read out as a note to see, never as "did not go through"', async () => {
+    api.carry.mockRejectedValue(new Error('Network Error'));
+    open();
+    fireEvent.change(nameField(), { target: { value: 'Un' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Carry this' }));
+    await screen.findByRole('alert');
+    expect(await screen.findByText('See the note')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('That did not go through')).toBeNull();
+  });
+
   it('adds nothing without a name', () => {
     open();
     expect((screen.getByRole('button', { name: 'Carry this' }) as HTMLButtonElement).disabled).toBe(true);

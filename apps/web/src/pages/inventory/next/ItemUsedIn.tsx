@@ -34,6 +34,7 @@
  * read answers, or when it fails, the drink is the used-in read's one line,
  * and a failed read says its cards could not be read, with Read again.
  */
+import { ActButton } from '@/components/mudavym';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import HeldReading from './HeldReading';
@@ -112,7 +113,7 @@ export function fmtRecipeQty(n: number, code: string | null = null): string {
 
 /**
  * A recipe's card mounts from a read that has landed, so it has nothing to
- * wait for: it holds no height (data-settled releases the 94 px floor the
+ * wait for: it holds no height (data-settled releases the 97 px floor the
  * drawer's own cards keep while they read), and the room under a short card is
  * not left blank (r106 walk, a ~40 px band at 375; r107 g3).
  */
@@ -452,11 +453,12 @@ function LinkLine({ line, good, onLink }: { line: ItemMenuLine; good: string; on
           {refused}
         </p>
       ) : null}
-      <button
-        type="button"
+      <ActButton
+        tone="none"
         className="iv-btn iv-focus ivd-link-btn"
         data-seal="true"
-        disabled={phase === 'busy'}
+        state={phase === 'busy' ? 'busy' : refused ? 'failed' : 'idle'}
+        busyLabel="Linking…"
         onClick={() => {
           setPhase('busy');
           setRefused(null);
@@ -466,8 +468,8 @@ function LinkLine({ line, good, onLink }: { line: ItemMenuLine; good: string; on
           });
         }}
       >
-        {phase === 'busy' ? 'Linking…' : 'Link it'}
-      </button>{' '}
+        Link it
+      </ActButton>{' '}
       <button type="button" className="iv-btn iv-focus ivd-link-btn" disabled={phase === 'busy'} onClick={() => setPhase('idle')}>
         Not now
       </button>
@@ -774,6 +776,8 @@ export default function ItemUsedIn({
       <div ref={holdRef} data-testid="ivd-used-hold">
         {body}
       </div>
+      {/* Two reads out: one place held. This group's own would be pushed down by the lines above it. */}
+      {load.status === 'reading' && dishes.status === 'reading' ? null : (
       <section className="ivd-used-g" data-testid="ivd-used-recipes">
         <h4 className="ivd-used-h">In dish recipes</h4>
         {dishes.status === 'reading' ? (
@@ -812,6 +816,7 @@ export default function ItemUsedIn({
           </div>
         )}
       </section>
+      )}
     </section>
     </PeekCtx.Provider>
   );

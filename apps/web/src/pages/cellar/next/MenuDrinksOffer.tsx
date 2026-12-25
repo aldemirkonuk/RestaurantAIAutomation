@@ -16,6 +16,8 @@
  * drinks in one go: a refusal is "nothing was added", and a write with no
  * answer is said as unknown and the list is read again.
  */
+import { ActButton } from '@/components/mudavym';
+import { useActed } from '../../inventory/next/useActed';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -72,6 +74,7 @@ export default function MenuDrinksOffer() {
         qc.invalidateQueries({ queryKey: ['cellar', 'register', rid] }),
       ]),
   });
+  const added = useActed(add.isPending, add.isSuccess && add.data.added.length > 0 && add.data.notAdded.length === 0);
 
   // The offer's own line is known only when the menu read lands, and the form
   // (or the drink table's controls) sits under it: its room is held, one line
@@ -125,9 +128,9 @@ export default function MenuDrinksOffer() {
               : ''}
           </p>
           <div>
-            <button type="button" className="cl-btn cl-focus" disabled={add.isPending} onClick={() => void run()}>
-              {add.isPending ? 'Adding…' : items.length === 1 ? 'Add this cocktail from the menu' : `Add the menu’s ${cocktails(items.length)}`}
-            </button>
+            <ActButton tone="none" className="cl-btn cl-focus" state={added} busyLabel="Adding…" doneLabel="Added" failedLabel="See the note" onClick={() => void run()}>
+              {items.length === 1 ? 'Add this cocktail from the menu' : `Add the menu’s ${cocktails(items.length)}`}
+            </ActButton>
           </div>
         </div>
       ) : null}

@@ -14,6 +14,7 @@
  * managers (it is where a price is changed, ADR 0193); everyone else reads
  * the two figures in the house's currency.
  */
+import { useOneMoved } from './useOneMoved';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HousePriceCell, type AdviceLoad } from '../command/HousePriceCell';
 import type { RowDropdownProps } from './RowDropdown';
@@ -94,7 +95,7 @@ function OnHand({ row }: { row: InvRow }) {
         <span className="iv-live">{listFigure(row.stock, row.uom)}</span>
         {row.par === null ? null : <span className="iv-dim"> of {listFigure(row.par, row.uom)}</span>}
       </span>
-      {row.shadow !== null && row.shadow > 0 ? <span className="iv-shadow">+{listFigure(row.shadow, row.uom)} to count in</span> : null}
+      {row.shadow !== null && row.shadow > 0 ? <span className="iv-shadow">{`+${listFigure(row.shadow, row.uom)} to count in`}</span> : null}
     </>
   );
 }
@@ -104,6 +105,14 @@ function zoneCell(row: InvRow, zoneName: (id: string | null) => string, unavaila
   const held = row.zones.filter((z) => z.qty > 0);
   if (held.length === 0) return noZoneWord(row.stock) ?? EM;
   return held.map((z) => zoneName(z.locationId)).join(' · ');
+}
+
+const TRADE = / (şarapları|şarapçılık|winery|wines|vineyards)$/;
+/** The producer under the name, unless the name already opens with the whole of it, the trade's own word aside ("Urla Vourla", Urla Şarapçılık). */
+export function producerBeside(row: InvRow): string | null {
+  const said = (s: string | null) => s?.trim().replace(/\s+/g, ' ').toLocaleLowerCase() ?? '';
+  const producer = said(row.producer).replace(TRADE, '');
+  return producer !== '' && `${said(row.name)} `.startsWith(`${producer} `) ? null : row.producer;
 }
 
 /**
@@ -161,13 +170,16 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
                 {groupSev !== null ? (
                   <tr className="iv-group" aria-rowindex={rowIndex}>
                     <td colSpan={span}>
-                      {SEVERITY_GROUP[groupSev]}
-                      {groupSev < 2 ? <span className="iv-num"> {fmtCount(groupCount)}</span> : null}
+                      <span className="iv-group__head">
+                        {SEVERITY_GROUP[groupSev]}
+                        {groupSev < 2 ? <span className="iv-num"> {fmtCount(groupCount)}</span> : null}
+                      </span>
                     </td>
                   </tr>
                 ) : null}
                 <tr
                   id={`iv-row-${row.id}`}
+                  data-key={row.id}
                   className="iv-row"
                   aria-rowindex={rowIndex + (groupSev !== null ? 1 : 0)}
                   data-testid={`inv-row-${row.id}`}
@@ -210,9 +222,9 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
                         ) : null}
                       </span>
                       {/* No producer and no vintage: no line, never a bare dash (N-18). */}
-                      {row.producer || row.vintage !== null ? (
+                      {producerBeside(row) || row.vintage !== null ? (
                         <span className="iv-producer">
-                          {[row.producer, row.vintage === null ? null : String(row.vintage)].filter(Boolean).join(' · ')}
+                          {[producerBeside(row), row.vintage === null ? null : String(row.vintage)].filter(Boolean).join(' · ')}
                         </span>
                       ) : null}
                       {row.recipeNote ? (
@@ -234,7 +246,7 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
                     {!full && row.stock === 0 && !locationsUnavailable && row.zones !== null ? null : zoneCell(row, fns.current.zoneName, locationsUnavailable)}
                   </td>
  ) : null}
-                  <td data-label={full ? 'Live / shadow · par' : 'On hand'} className="iv-r iv-num">
+                  <td data-label="On hand" className="iv-r iv-num">
                     {full ? (
                     <span>
                       <span className="iv-live">{listFigure(row.stock, row.uom)}</span>
@@ -254,8 +266,8 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
                   </td>
  ) : null}
 {!hidden.has('Runway') ? (
-                  <td data-label="Runway" className="iv-r iv-num">
-                    {row.runway === null ? EM : full ? `${fmtCount(Math.round(row.runway))}d` : fmtCount(Math.round(row.runway))}
+                  <td data-label="Days left" className="iv-r iv-num">
+                    {row.runway === null ? EM : fmtCount(Math.round(row.runway))}
                   </td>
  ) : null}
 {!hidden.has('Your price') ? (
@@ -310,7 +322,8 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
  ) : null}
                   <td data-label="Status" className="iv-status" data-standing={row.standing}>
                     <span className="iv-dot" aria-hidden />
-                    {statusWord(row)}
+                    {/* Days left stands beside it and says the same day. */}
+                    {hidden.has('Runway') ? statusWord(row) : statusWord(row).replace(' · dry tomorrow', '')}
                   </td>
                 </tr>
     </>
@@ -384,6 +397,8 @@ export default function InventoryTable(props: InventoryTableProps) {
   const firstWindow = useRef<ReadonlySet<string> | null>(null);
   if (firstWindow.current === null) firstWindow.current = new Set(rows.slice(win.start, win.end).map((r) => r.id));
   const { jumpTo, start: winStart, end: winEnd } = win;
+  // The whole list's order, not the drawn window's: a scroll moves no row.
+  const body = useOneMoved<HTMLTableSectionElement>(useMemo(() => rows.map((r) => r.id), [rows]));
   // A row a link named is already drawn at the first paint (the anchor above);
   // the page is put on it before that paint, at once, so nothing is drawn at
   // the top and then carried a long way down (r106 F6).
@@ -496,9 +511,15 @@ export default function InventoryTable(props: InventoryTableProps) {
                   </>
                 ) : c === 'Title' ? (
                   nameHead
-                ) : !full && c === 'Live / shadow · par' ? (
-                  'On hand'
-                ) : !full && c === 'Runway' ? (
+                ) : c === 'Live / shadow · par' ? (
+                  full ? (
+                    <>
+                      On hand <span className="iv-dim">/ to count in · par</span>
+                    </>
+                  ) : (
+                    'On hand'
+                  )
+                ) : c === 'Runway' ? (
                   'Days left'
                 ) : (
                   c
@@ -506,6 +527,7 @@ export default function InventoryTable(props: InventoryTableProps) {
               return (
               <th
                 key={c}
+                data-col={c}
                 className={c === 'Title' ? 'iv-namehead' : c === 'Zone' ? 'iv-zone' : c === 'Type' || c === 'Status' ? undefined : 'iv-r'}
                 // Name A to Z and Used in fewest first run up; Value and Vel/day, biggest first, run down.
                 aria-sort={on ? (key === 'name' || key === 'used' ? 'ascending' : 'descending') : undefined}
@@ -527,7 +549,7 @@ export default function InventoryTable(props: InventoryTableProps) {
             })}
           </tr>
         </thead>
-        <tbody>
+        <tbody ref={body}>
           {win.before > 0 ? (
             <tr aria-hidden="true" data-testid="inv-rows-before">
               <td colSpan={span} style={{ height: win.before, padding: 0, border: 0 }} />

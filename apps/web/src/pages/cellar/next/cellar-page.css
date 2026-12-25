@@ -42,7 +42,7 @@
 
 /* What a control does under the hand: 160 ms, colour and transform only. */
 .cl-page :is(.cl-btn, .cl-tab, .cl-reg, .cl-fold > summary) {
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms cubic-bezier(0.16, 1, 0.3, 1), color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--dur-hover) var(--ease-house), border-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house), transform var(--dur-fade) var(--ease-house);
 }
 .cl-page :is(.cl-btn, .cl-tab, .cl-reg):active:not(:disabled) { transform: scale(0.98); }
 .cl-page .cl-btn { height: auto; min-height: 36px; padding: 4px 12px; gap: 8px; border-radius: 8px; font-size: 14px; }
@@ -85,7 +85,7 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .cl-btn[data-ma
 .cl-find { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .cl-find__search { position: relative; flex: 1 1 240px; min-width: 0; }
 .cl-find__search > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ink-4); pointer-events: none; }
-.cl-page .cl-find__search > input { width: 100%; min-width: 0; padding-left: 36px; }
+.cl-page .cl-find__search > input { width: 100%; min-width: 0; padding-left: 32px; }
 .cl-find > .cl-allergen-check > label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .cl-find > .cl-allergen-check { margin: 0 !important; }
 .cl-sifts { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; padding: 12px 0 4px; }
@@ -99,7 +99,7 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .cl-btn[data-ma
 .cl-page .cl-table { font-size: 14px; }
 .cl-page .cl-table th { position: static; padding: 8px 12px; font-size: 12px; letter-spacing: 0; text-transform: none; }
 .cl-page .cl-table th button { min-height: 28px; }
-.cl-page .cl-table td { padding: 12px; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.cl-page .cl-table td { padding: 12px; transition: background-color var(--dur-hover) var(--ease-house); }
 .cl-page .cl-table tbody tr:last-child > td { border-bottom: 0; }
 .cl-page .cl-table tbody tr:focus-visible { outline: 2px solid var(--seal); outline-offset: -2px; }
 .cl-page .cl-table .cl-gap, .cl-page .cl-table .cl-gap > td { padding: 0; border: 0; background: none; cursor: default; }
@@ -131,6 +131,8 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .cl-btn[data-ma
   text-decoration: none;
 }
 .cl-reg:hover { border-color: var(--seal-ring); background: var(--paper-0); }
+/* Two lines of figures, held before the figures say whether they need them. */
+@media (min-width: 768px) { .cl-reg { min-height: 96px; } }
 .cl-reg[data-held='true'] { background: transparent; }
 .cl-reg__figs { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-4); }
 .cl-reg__figs b { font-size: 14px; font-weight: 600; color: var(--ink-1); }
@@ -160,9 +162,12 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .cl-btn[data-ma
 .cl-fold > summary::-webkit-details-marker { display: none; }
 .cl-fold > summary:hover { color: var(--seal-deep); }
 .cl-fold > summary > small { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--ink-4); }
-.cl-fold > summary::after { content: ''; flex: 0 0 auto; width: 7px; height: 7px; margin-right: 4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.cl-fold > summary::after { content: ''; flex: 0 0 auto; width: 7px; height: 7px; margin-right: 4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform var(--dur-hover) var(--ease-house); }
 .cl-fold[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
-.cl-fold > :not(summary) { margin: 4px 0 24px; }
+.cl-fold > .cl-foldroom { min-height: 48px; margin: 0; }
+/* What stands under a list of unknown length is not drawn until the list is. */
+:is(.cl-cocktails[data-settling='true'], [data-testid='cocktails-opening']) ~ * { visibility: hidden; }
+.cl-fold > :not(summary, .cl-foldroom) { margin: 4px 0 24px; }
 .cl-folds { margin-top: 32px; border-bottom: 1px solid var(--paper-2); }
 
 /* ── a record beside its list ──────────────────────────────────────────── */

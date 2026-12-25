@@ -58,8 +58,9 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Sheet } from '@/components/mudavym';
+import { ActButton, Sheet, useAct } from '@/components/mudavym';
 import { getErrorMessage, isUnconfirmedWrite } from '@/services/api/client';
+import { wineRowSaved } from './wineRowSaved';
 import { searchWines } from '@/services/api/wines';
 import { createAuctionLotRecord } from '@/services/api/inventory';
 import { settingsApi } from '@/services/api/settings';
@@ -206,8 +207,9 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
   const [lot, setLot] = useState<AuctionLot>(EMPTY_LOT);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  // A carry whose answer was lost (5xx or none) may have written the row, so
-  // this opening does not offer the carry again (security review, 2026-10-31).
+  // A carry whose answer was lost (5xx or none) may have written the row, and a
+  // refusal that names the row did, so this opening does not offer the carry
+  // again (security review, 2026-10-31).
   const [carryUnknown, setCarryUnknown] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   /* The house's own currency. `undefined` = not read yet; `null` = unanswered
@@ -293,8 +295,9 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
   );
   const canCarry = !!wine && !detailsMissing && cost.ok && !!lot.currency && !!booked?.ok && !busy && !carryUnknown;
 
+  /** Rejects whenever a part of it was not written; `failure` holds the words. */
   const carry = async () => {
-    if (!wine || detailsMissing || !cost.ok || !lot.currency || !booked?.ok || busy || carryUnknown) return;
+    if (!wine || detailsMissing || !cost.ok || !lot.currency || !booked?.ok || busy || carryUnknown) return false;
     setBusy(true);
     setFailure(null);
     setDone(null);
@@ -305,17 +308,22 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
       inventoryId = carried.inventoryId;
     } catch (e) {
       setBusy(false);
+      if (wineRowSaved(e)) {
+        setCarryUnknown(true);
+        setFailure(getErrorMessage(e));
+        throw e;
+      }
       if (isUnconfirmedWrite(e)) {
         setCarryUnknown(true);
         setFailure(
           "We couldn't tell whether these bottles were carried in. Look at the book before carrying them again, so they are not counted twice. Your figures are still here.",
         );
-        return;
+        throw e;
       }
       setFailure(
         `The bottles were not carried in (${getErrorMessage(e)}). Nothing was written to the book and your figures are still here.`,
       );
-      return;
+      throw e;
     }
 
     const wineLabel = wine.name;
@@ -350,18 +358,22 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
       setFailure(
         `${carriedSentence} The stock is in the book. The lot's own details (${lotWords(lot)}) were NOT saved (${getErrorMessage(e)}) — write them down somewhere else for now.`,
       );
+      throw e;
     } finally {
       setBusy(false);
       setWine(null);
       setLot(EMPTY_LOT);
       setQuery('');
     }
+    return true;
   };
+  const act = useAct(carry);
 
   const field: React.CSSProperties = {
     width: '100%',
-    fontSize: 12.5,
-    padding: '6px 8px',
+    minHeight: 44,
+    fontSize: 14,
+    padding: '8px 12px',
     borderRadius: 6,
     border: '1px solid var(--paper-2, #EAE4D8)',
     background: 'var(--paper-0, #FAF7F1)',
@@ -369,12 +381,12 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
   };
   const legend: React.CSSProperties = {
     display: 'block',
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: 600,
-    letterSpacing: '0.11em',
+    letterSpacing: '0.06em',
     textTransform: 'uppercase',
     color: 'var(--ink-4, #665D50)',
-    marginBottom: 3,
+    marginBottom: 4,
   };
 
   return (
@@ -388,27 +400,32 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
       closeLabel="Put it down"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+          <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
             An auction bottle is still one bottle entering the book.
           </span>
-          <button
-            type="button"
-            onClick={() => void carry()}
-            disabled={!canCarry}
+          <ActButton
+            tone="none"
+            state={act.state}
+            onClick={() => void act.go()}
+            disabled={!canCarry && act.state !== 'done'}
             data-testid="auction-carry"
+            busyLabel="Carrying it in…"
+            doneLabel="Carried in"
+            failedLabel="See the note"
             style={{
-              fontSize: 12.5,
+              minHeight: 44,
+              fontSize: 14,
               fontWeight: 600,
-              padding: '7px 14px',
-              borderRadius: 3,
+              padding: '8px 16px',
+              borderRadius: 6,
               border: '1px solid var(--seal, #1A5E6B)',
-              background: canCarry ? 'var(--seal, #1A5E6B)' : 'transparent',
-              color: canCarry ? 'var(--paper-0, #FBF8F1)' : 'var(--ink-4, #665D50)',
+              background: canCarry || act.state === 'busy' || act.state === 'done' ? 'var(--seal, #1A5E6B)' : 'transparent',
+              color: canCarry || act.state === 'busy' || act.state === 'done' ? 'var(--paper-0, #FBF8F1)' : 'var(--ink-4, #665D50)',
               cursor: canCarry ? 'pointer' : 'not-allowed',
             }}
           >
-            {busy ? 'Carrying it in…' : 'Carry it in'}
-          </button>
+            Carry it in
+          </ActButton>
         </div>
       }
     >
@@ -425,19 +442,19 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
       />
 
       {rows === null && (
-        <p role="status" data-testid="auction-register-unreadable" style={{ marginTop: 6, fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p role="status" data-testid="auction-register-unreadable" style={{ marginTop: 8, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
           The register could not be read. Nothing is listed because nothing could be read — this
           is not a register without this bottle in it.
         </p>
       )}
       {Array.isArray(rows) && rows.length === 0 && (
-        <p style={{ marginTop: 6, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+        <p style={{ marginTop: 8, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           Nothing in the register matches “{query.trim()}”. A bottle has to be in the register
           before it can be carried in.
         </p>
       )}
       {Array.isArray(rows) && rows.length > 0 && (
-        <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0 }}>
+        <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0 }}>
           {rows.map((w) => (
             <li key={w.id}>
               <button
@@ -451,8 +468,9 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
                 style={{
                   width: '100%',
                   textAlign: 'left',
-                  fontSize: 12.5,
-                  padding: '5px 7px',
+                  minHeight: 44,
+                  fontSize: 14,
+                  padding: '8px 12px',
                   marginTop: 4,
                   borderRadius: 5,
                   border: '1px solid var(--paper-2, #EAE4D8)',
@@ -478,7 +496,7 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
       )}
 
       {/* ── the lot ───────────────────────────────────────────────────── */}
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      <div className="mt-6 grid grid-cols-2 gap-3">
         <div className="col-span-2">
           <label style={legend} htmlFor="auction-house">
             Auction house
@@ -613,14 +631,14 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
         style={{
           borderLeft: '2px solid var(--seal-ring, rgba(26,94,107,.32))',
           paddingLeft: 8,
-          fontSize: 11.5,
+          fontSize: 12,
           color: 'var(--ink-2, #4F473C)',
         }}
       >
         {cost.ok ? cost.working : cost.why}
       </p>
       {booked && (
-        <p className="mt-2" data-testid="auction-booked" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p className="mt-2" data-testid="auction-booked" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
           {booked.ok
             ? booked.basis === 'typed_house_cost'
               ? `The book is given ${booked.booked} ${houseCurrency} a bottle, as you typed it${
@@ -634,7 +652,7 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
       )}
 
       {detailsMissing && (
-        <p className="mt-2" data-testid="auction-details-missing" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p className="mt-2" data-testid="auction-details-missing" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
           {detailsMissing}
         </p>
       )}
@@ -647,12 +665,12 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
       </p>
 
       {done && (
-        <p role="status" className="mt-3" data-testid="auction-done" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p role="status" className="mt-3" data-testid="auction-done" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
           {done}
         </p>
       )}
       {failure && (
-        <p role="status" className="mt-3" data-testid="auction-failure" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p role="status" className="mt-3" data-testid="auction-failure" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
           {failure}
         </p>
       )}

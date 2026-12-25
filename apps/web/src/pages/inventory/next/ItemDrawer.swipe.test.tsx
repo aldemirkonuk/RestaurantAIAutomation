@@ -155,13 +155,13 @@ describe('swiping between goods on a phone (r114 g3)', () => {
     expect(body().getAttribute('data-step')).toBe('prev');
   });
 
-  it('a 10% swipe does not step and springs the body back to 0 over 200 ms, then clears it', async () => {
+  it('a 10% swipe does not step and springs the body back to 0 over 220 ms, then clears it', async () => {
     mount('b');
     const seen = swipe(200, [185, 170]); // dx -30 = 10%
     expect(seen).toEqual(['translateX(-15px)', 'translateX(-30px)']);
     expect(onStep).not.toHaveBeenCalled();
     expect(body().style.transform).toBe('translateX(0px)');
-    expect(body().style.transition).toBe('transform 200ms cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(body().style.transition).toBe('transform 220ms cubic-bezier(0.16, 1, 0.3, 1)');
     expect(body().style.willChange).toBe('');
     await waitFor(() => expect(body().style.transform).toBe(''));
   });

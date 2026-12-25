@@ -63,6 +63,8 @@
  * an old recipe box past 40 lines is never stuck; text in the paste box is
  * kept for the session like the lines.
  */
+import { ActButton } from '@/components/mudavym';
+import { useActed } from '../../../inventory/next/useActed';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ClipboardPaste, History, Plus, RotateCcw, Save } from 'lucide-react';
 import { useAuth } from '../../../../contexts/AuthContext';
@@ -527,6 +529,7 @@ function Sheet({ owner, holdRoom, saidMethod }: { owner: RecipeOwner; holdRoom: 
   const saySold = useSayServes();
   const sayGrams = useSayGrams();
   const save = useSaveRecipe(owner);
+  const saved = useActed(save.isPending, save.isSuccess);
   const { user, activeRestaurantId } = useAuth();
   const storeKey = draftKey(user?.userId, activeRestaurantId, dId);
   // An unsaved draft this person left on this drink earlier in the session.
@@ -1129,16 +1132,18 @@ function Sheet({ owner, holdRoom, saidMethod }: { owner: RecipeOwner; holdRoom: 
               Paste a {words.pasteWord}
             </button>
           ) : null}
-          <button
-            type="button"
+          <ActButton
+            tone="none"
             className="cl-btn cl-focus cl-rcp-save"
+            state={saved}
+            busyLabel="Saving…"
+            doneLabel="Saved"
             onClick={() => void doSave()}
-            disabled={Boolean(blocked) || save.isPending}
+            disabled={Boolean(blocked) && saved === 'idle'}
             title={blocked ?? undefined}
           >
-            <Save size={13} aria-hidden />
-            {save.isPending ? 'Saving…' : 'Save'}
-          </button>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Save size={13} aria-hidden />Save</span>
+          </ActButton>
         </div>
       ) : null}
       {canEdit && blocked && lines.length > 0 ? <p className="cl-note">{blocked}</p> : null}

@@ -20,10 +20,11 @@ import {
 import { FirstOrders } from '../components/onboarding/FirstOrders'
 import { CountAssist } from '../components/onboarding/CountAssist'
 import { ShareCount, readLocationNames } from '../components/onboarding/ShareCount'
+import { enter } from '../lib/mudavym/motion'
 import './HouseContents.css'
 
-/** The incoming card (onboarding-r110-g2): 24 px and a fade, 200 ms. */
-export const CARD_ENTER = { px: 24, ms: 200, easing: 'cubic-bezier(0.16,1,0.3,1)' } as const
+/** The incoming card (onboarding-r110-g2): 24 px and a fade, on the `enter` token. */
+export const CARD_ENTER = { px: 24, ms: enter.ms, easing: enter.easing } as const
 
 /**
  * `total` is every live good the walk covers (the house, or one shelf of it);
@@ -320,7 +321,7 @@ export default function HouseCount() {
             <div className="mt-2 h-1 w-full rounded-full bg-[#211f1b]/10" aria-hidden="true">
               <div
                 data-testid="house-count-hairline"
-                className="h-1 w-full origin-left rounded-full rtl:origin-right bg-[#1a5e6b] motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+                className="h-1 w-full origin-left rounded-full rtl:origin-right bg-[#1a5e6b] motion-safe:transition-transform motion-safe:duration-[var(--dur-pill)] motion-safe:[transition-timing-function:var(--ease-house)] motion-reduce:transition-none"
                 style={{ transform: `scaleX(${progress})` }}
               />
             </div>
@@ -330,7 +331,7 @@ export default function HouseCount() {
                 <span className="hc-ask">How many are on the shelf, in {unitWord(good.uom)}?</span>
               </label>
               <div className="hc-step">
-                <button type="button" aria-label="One fewer" disabled={typedNow?.kind !== 'count' || typedNow.qty === 0} onClick={() => step(-1)}>
+                <button type="button" className="min-h-11" aria-label="One fewer" disabled={typedNow?.kind !== 'count' || typedNow.qty === 0} onClick={() => step(-1)}>
                   −
                 </button>
                 <input
@@ -354,7 +355,7 @@ export default function HouseCount() {
                     }
                   }}
                 />
-                <button type="button" aria-label="One more" onClick={() => step(1)}>
+                <button type="button" className="min-h-11" aria-label="One more" onClick={() => step(1)}>
                   +
                 </button>
               </div>
@@ -367,14 +368,14 @@ export default function HouseCount() {
                   type="button"
                   onClick={() => go(index - 1, 'back')}
                   disabled={index === 0}
-                  className="text-[#6d685f] disabled:opacity-40"
+                  className="min-h-11 text-[#6d685f] disabled:opacity-40"
                 >
                   Back
                 </button>
-                <button type="button" onClick={skip} className="border border-[#211f1b]/25">
+                <button type="button" onClick={skip} className="min-h-11 border border-[#211f1b]/25">
                   Skip
                 </button>
-                <button type="button" onClick={() => void next()} disabled={writing} aria-busy={writing} className="hc-next">
+                <button type="button" onClick={() => void next()} disabled={writing} aria-busy={writing} className="hc-next min-h-11">
                   Next
                 </button>
               </div>

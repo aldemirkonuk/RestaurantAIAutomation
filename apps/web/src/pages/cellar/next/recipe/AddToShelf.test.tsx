@@ -206,7 +206,11 @@ describe('a search that finds nothing', () => {
     h.post.mockReturnValue(new Promise((r) => { done = r; }));
     fireEvent.click(await openEmptySearch());
     fireEvent.click(screen.getByRole('button', { name: 'Add and link' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Adding…' })).toHaveProperty('disabled', true));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add and link' })).toHaveAttribute('data-state', 'busy'));
+    expect(screen.getByText('Adding…')).toBeInTheDocument();
+    // A second press while it is being answered adds nothing twice.
+    fireEvent.click(screen.getByRole('button', { name: 'Add and link' }));
+    expect(h.post).toHaveBeenCalledTimes(1);
     await act(async () => done({ data: { id: NEW, kind: 'spirit', uom: 'ml', displayName: 'Yuzu juice' } }));
   });
 });

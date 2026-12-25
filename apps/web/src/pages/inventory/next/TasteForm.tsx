@@ -3,6 +3,8 @@
  * good tastes. Nothing is prefilled; an axis left at "Not said" stays unknown
  * and is not sent. Choosing "none" is a statement and sends a real 0.
  */
+import { ActButton } from '@/components/mudavym';
+import { useActed } from './useActed';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { addHouseTaste, AXIS_KEYS, type AxisKey, type HouseTasteBody, type TasteData } from '../../../services/api/taste';
@@ -72,6 +74,7 @@ export default function TasteForm({ restaurantId, itemId, kind, onSaved, onCance
       setSaid(UNCONFIRMED);
     },
   });
+  const saved = useActed(save.isPending, save.isSuccess);
 
   const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
 
@@ -166,9 +169,9 @@ export default function TasteForm({ restaurantId, itemId, kind, onSaved, onCance
         </p>
       ) : null}
       <p className="tc-acts">
-        <button type="submit" className="iv-btn iv-focus" data-seal="true" disabled={body === null || save.isPending} data-testid="taste-save">
-          {save.isPending ? 'Saving…' : 'Save'}
-        </button>
+        <ActButton type="submit" tone="none" className="iv-btn iv-focus" data-seal="true" state={saved} busyLabel="Saving…" doneLabel="Saved" disabled={body === null} data-testid="taste-save">
+          Save
+        </ActButton>
         <button type="button" className="iv-btn iv-focus" onClick={onCancel} disabled={save.isPending}>
           Cancel
         </button>

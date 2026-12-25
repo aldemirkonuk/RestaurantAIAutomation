@@ -13,7 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { flushSync } from 'react-dom';
 import { Sheet } from '../../../../components/mudavym/Sheet';
 import { useAuth } from '../../../../contexts/AuthContext';
-import { useReducedMotion } from '../../../../lib/mudavym/motion';
+import { depart, enter, useReducedMotion } from '../../../../lib/mudavym/motion';
 import { dishesApi, type CocktailRecipe, type DrinkCard } from '../../../../services/api/recipes';
 import { PhotoFrame } from './DrinkPhoto';
 import MeasureChips, { useMeasure } from './MeasureChips';
@@ -28,8 +28,6 @@ import { WAKE_DIM, useWakeLock } from './useWakeLock';
 export const BAR_UNREAD = 'The specs could not be read just now, so nothing is shown rather than a shorter list.';
 export const BAR_EMPTY = 'No drink on the list has a saved recipe, so there is nothing to show here.';
 
-const OUT_EASE = 'cubic-bezier(0.4, 0, 1, 1)';
-const IN_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 /** The card's allergen sentence over the list's row shape (the one RecipeBook says too): a failed read is never free. */
 const allergenWords = (a: DrinkCard['allergens']) =>
@@ -139,7 +137,7 @@ export default function AtTheBar({ open, onClose, shownIds, openId }: AtTheBarPr
           { transform: `translateX(${fromPx}px)`, opacity: 1 },
           { transform: `translateX(${sign * 24}px)`, opacity: 0 },
         ],
-        { duration: 120, easing: OUT_EASE, fill: 'forwards' },
+        { duration: depart.ms, easing: depart.easing, fill: 'forwards' },
       );
       let done = false;
       const commit = () => {
@@ -153,7 +151,7 @@ export default function AtTheBar({ open, onClose, shownIds, openId }: AtTheBarPr
             { transform: `translateX(${-sign * 24}px)`, opacity: 0 },
             { transform: 'translateX(0px)', opacity: 1 },
           ],
-          { duration: 200, easing: IN_EASE },
+          { duration: enter.ms, easing: enter.easing },
         );
       };
       exit.current = { commit };

@@ -10,10 +10,11 @@
  * from the ledger silently, and the economic impact (value being written
  * off) is shown to the manager before they confirm.
  */
+import { ActButton } from '@/components/mudavym'
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertTriangle, Loader2, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Trash2, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { deleteInventoryItem, reconcileItem } from '../../services/api/inventory'
@@ -234,14 +235,15 @@ export function RemoveFromInventoryModal({ isOpen, items, onClose, onRemoved, sa
             >
               Cancel
             </button>
-            <button
+            <ActButton
+              tone="none"
+              state={phase === 'working' ? 'busy' : 'idle'}
+              busyLabel="Removing…"
               onClick={run}
-              disabled={phase === 'working'}
-              className="h-9 px-4 flex items-center gap-1.5 rounded-lg text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-60"
+              className="h-9 max-md:h-11 px-4 rounded-lg text-xs font-bold text-white bg-rose-600 hover:bg-rose-700"
             >
-              {phase === 'working' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-              {phase === 'working' ? 'Removing…' : `Remove ${rows.length === 1 ? noun : `${rows.length} ${noun}s`}`}
-            </button>
+              {`Remove ${rows.length === 1 ? noun : `${rows.length} ${noun}s`}`}
+            </ActButton>
           </div>
         </motion.div>
       </motion.div>

@@ -15,6 +15,7 @@
  * 6, the rest together); the button holds its width; the undo row rises 4 px
  * over 180 ms and leaves with no animation. Reduced motion: none of it.
  */
+import { ActButton } from '@/components/mudavym';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getItemMenuReach, inventoryItemKeys, type MenuReachLine } from '../../../services/api/inventory';
@@ -168,16 +169,17 @@ export default function OutStillOnMenu({ restaurantId, itemId, out }: { restaura
         </p>
       ))}
       {onSale.length > 0 ? (
-        <button
+        <ActButton
           ref={btnRef}
-          type="button"
+          tone="none"
           className="iv-btn iv-focus"
           style={minWidth ? { minWidth } : undefined}
-          disabled={busy}
+          state={busy ? 'busy' : 'idle'}
+          busyLabel="Marking…"
           onClick={() => void mark()}
         >
-          {busy ? 'Marking…' : `Mark these ${onSale.length} sold out today`}
-        </button>
+          {`Mark these ${onSale.length} sold out today`}
+        </ActButton>
       ) : null}
       {summary ? (
         <p className="iv-note" role="status">

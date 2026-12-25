@@ -38,7 +38,7 @@ describe('the drawer room is taken at once', () => {
 
 describe('the content settles by a transform, on the settle token', () => {
   it('the open stand animates its content with the settle keyframes', () => {
-    expect(settle).toMatch(/animation: cl-stand-settle 320ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
+    expect(settle).toMatch(/animation: cl-stand-settle var\(--dur-settle\) var\(--ease-house\);/);
   });
 
   // r109 drinks fixer: MOTIONS.md says every motion is a token from motion.ts, so the stylesheet is checked against the token itself,
@@ -48,7 +48,10 @@ describe('the content settles by a transform, on the settle token', () => {
     const ms = Number(tokens.match(/export const settle: MotionToken = \{[^}]*ms: (\d+)/)?.[1]);
     const curve = tokens.match(/const HOUSE = '([^']+)'/)?.[1];
     expect(curve).toBeTruthy();
-    expect(settle).toContain(`${ms}ms ${curve}`);
+    const vars = readFileSync(resolve(__dirname, '../../../styles/motion.css'), 'utf8');
+    expect(vars).toContain(`--dur-settle: ${ms}ms;`);
+    expect(vars).toContain(`--ease-house: ${curve};`);
+    expect(settle).toContain('var(--dur-settle) var(--ease-house)');
     const reg = readFileSync(resolve(__dirname, 'CocktailRegister.tsx'), 'utf8');
     expect(Number(reg.match(/setSteady\(true\), (\d+)\)/)?.[1])).toBeGreaterThanOrEqual(ms);
   });

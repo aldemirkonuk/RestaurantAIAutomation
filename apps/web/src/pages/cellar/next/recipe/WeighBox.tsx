@@ -9,6 +9,8 @@
  * for the person: the box starts empty, and a figure past the gateway's bounds
  * is said before it is sent.
  */
+import { ActButton } from '@/components/mudavym';
+import { useActed } from '../../../inventory/next/useActed';
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { StatedWeights, WeightNeeded } from '../../../../services/api/recipes';
@@ -87,6 +89,7 @@ export default function WeighBox({
   const [text, setText] = useState('');
   const [said, setSaid] = useState<string | null>(null);
   const keep = useStateWeights();
+  const kept = useActed(keep.isPending, keep.isSuccess);
   const read = readWeight(text, needs);
 
   const submit = async () => {
@@ -128,9 +131,9 @@ export default function WeighBox({
         style={{ width: '6em' }}
       />
       <span aria-hidden> g</span>
-      <button type="submit" className="cl-btn cl-focus" disabled={keep.isPending}>
-        {keep.isPending ? 'Keeping…' : 'Keep'}
-      </button>
+      <ActButton type="submit" tone="none" className="cl-btn cl-focus" state={kept} busyLabel="Keeping…" doneLabel="Kept">
+        Keep
+      </ActButton>
       {onCancel ? (
         <button type="button" className="cl-btn cl-focus" onClick={onCancel} disabled={keep.isPending}>
           Cancel

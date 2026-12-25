@@ -129,6 +129,7 @@ vi.mock('@/components/mudavym/DeliveriesToName', () => ({
 
 import { toast } from 'sonner';
 import InventoryNext from './InventoryNext';
+import { producerBeside } from './InventoryTable';
 import { IV_DEFAULT, readView, writeView } from './iv-url';
 import { fold, headWords, matchesSearch, needsYouFirst, readSentence, sortRows, sortWords, toRow, typeLabel, typeOf } from './useInventoryNextData';
 
@@ -373,7 +374,7 @@ describe('unknown is never zero', () => {
     const tr = screen.getByTestId('inv-row-u');
     const cells = within(tr);
     expect(cells.getByText('Stock not read')).toBeTruthy();
-    const live = tr.querySelector('td[data-label="Live / shadow · par"]')!;
+    const live = tr.querySelector('td[data-label="On hand"]')!;
     expect(live.textContent).toContain('—');
     expect(live.textContent).not.toMatch(/^0/);
     expect(tr.querySelector('td[data-label="Value at cost"]')!.textContent).toBe('—');
@@ -1079,7 +1080,7 @@ describe('the head line never calls unread stock good news', () => {
 
   it('says how many are unread or uncounted beside what is known', () => {
     expect(headWords([row(), unread('a'), never('b')])).toEqual(['None low of the 1 known', '1 uncounted', '1 unread']);
-    expect(headWords([row({ standing: 'below', stock: 2 }), unread('a')])).toEqual(['1 below par', '1 unread']);
+    expect(headWords([row({ standing: 'below', stock: 2 }), unread('a')])).toEqual(['1 unread']);
     expect(headWords([unread('a'), never('b')])).toEqual(['1 uncounted', '1 unread']);
   });
 
@@ -1112,6 +1113,26 @@ describe('a side read that did not answer is named, never read as health (INV-W2
     const footer = screen.getByTestId('inventory-footer').textContent ?? '';
     expect(footer).not.toContain('Every figure on this page was read.');
     expect(footer).toContain('Not every read answered; each one that did not is named above the table.');
+  });
+
+  it('the line for what waits stands before and after its answers, so nothing under it moves', () => {
+    const calm = { invoices: { n: 0, failed: false }, deliveries: { n: 0, failed: false }, outbox: { n: 0, failed: false } };
+    mock.data = data({ rows: [row()], waiting: calm });
+    renderPage();
+    const line = screen.getByTestId('inventory-waits').querySelector('.iv-waits__line');
+    expect(line).toBeTruthy();
+    expect(line!.textContent).toMatch(/^(Nothing waits to be settled\.)?$/);
+    cleanup();
+    mock.data = data({ rows: [row()], waiting: calm, unread: ['the price advice'] });
+    renderPage();
+    expect(screen.getByTestId('inventory-waits').querySelector('.iv-waits__line')).toContainElement(screen.getByTestId('inv-unread'));
+  });
+
+  it('names the first of several and counts the others; the note under the list names them all', () => {
+    mock.data = data({ rows: [row()], unread: ['the open bottles', 'the lot costs, so value says —', 'the price advice'] });
+    renderPage();
+    expect(screen.getByTestId('inv-unread').textContent).toBe('Unread: the open bottles and 2 more. Read again');
+    expect(screen.getByTestId('inv-unread-why').textContent).toContain('the open bottles; the lot costs, so value says —; the price advice.');
   });
 
   it('says one read when only one did not answer', () => {
@@ -1277,8 +1298,8 @@ describe('counts read with grouped digits, as money does (INV-W33)', () => {
     renderPage();
     openColumns();
     const cell = (label: string) => screen.getByTestId('inv-row-big').querySelector(`td[data-label="${label}"]`)!.textContent;
-    expect(cell('Live / shadow · par')).toBe('1,240 / 1,250 · 1,200');
-    expect(cell('Runway')).toBe('1,500d');
+    expect(cell('On hand')).toBe('1,240 / 1,250 · 1,200');
+    expect(cell('Days left')).toBe('1,500');
     openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
@@ -1776,6 +1797,24 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
       'r1',
     );
     expect(out).toEqual({ inventoryId: 'inv-new' });
+  });
+
+  it.each([
+    ['saved without its stock', { status: 422, data: { existingId: 'inv-9' } }, true],
+    ['refused before anything was written', { status: 422, data: {} }, false],
+  ])('an auction lot %s: the book is read again only if the row may be there', async (_what, response, reads) => {
+    const err = Object.assign(new Error('no'), { response });
+    ported.create.mockReset().mockRejectedValue(err);
+    mock.data = data({ rows: [row()] });
+    renderPage();
+    openTools();
+    fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'Start an auction lot' }));
+    await screen.findByTestId('auction-start');
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    const onCarry = ported.auction!.onCarry as (i: unknown) => Promise<unknown>;
+    await expect(onCarry({ wine: { id: 'w9' }, quantity: 6, costPerBottle: 42 })).rejects.toBe(err);
+    expect(spy.mock.calls.length > 0).toBe(reads);
+    spy.mockRestore();
   });
 
   it('the auction start is reachable from the empty house too', async () => {
@@ -2548,6 +2587,17 @@ describe('/inventory on a phone', () => {
     expect(screen.getAllByText('Tools').length).toBeGreaterThan(0);
   });
 
+  it('what could not be read is one short line, and the whole of it is the tap that reads again', () => {
+    phone(true);
+    const rereadUnread = vi.fn();
+    mock.data = data({ rows: rowsOf(), unread: ['The selling pace', 'The vendors, so none is named'], rereadUnread });
+    renderPage();
+    const line = screen.getByTestId('inv-unread');
+    expect(line.textContent).toBe('2 unread. Read again');
+    fireEvent.click(within(line).getByRole('button', { name: '2 unread. Read again' }));
+    expect(rereadUnread).toHaveBeenCalledTimes(1);
+  });
+
   it('the Filter button says how many controls are set, and Clear puts them back', () => {
     phone(true);
     mock.data = data({ rows: rowsOf() });
@@ -2594,6 +2644,21 @@ describe('/inventory on a phone', () => {
     expect(bar.textContent).toContain('Count');
     // The next good is the one nobody has counted.
     expect(bar.textContent).toContain('Never counted');
+  });
+
+  it('staff on a phone are told what could not be read, by name, and can read it again', () => {
+    phone(true);
+    const rereadUnread = vi.fn();
+    mock.data = data({ canManage: false, rows: rowsOf(), unread: ['the open bottles', 'the storage locations', 'the price advice'], rereadUnread });
+    renderPage();
+    const line = screen.getByTestId('inv-unread');
+    // In the search's own row, so an answer that fails late pushes no row down.
+    expect(screen.getByTestId('inventory-toolbar')).toContainElement(line);
+    fireEvent.click(within(line).getByRole('button', { name: '3 unread. Read again' }));
+    expect(rereadUnread).toHaveBeenCalledTimes(1);
+    const why = screen.getByTestId('inv-unread-why');
+    expect(why.textContent).toBe('Some reads did not answer: the open bottles; the storage locations; the price advice.');
+    expect(why.closest('details')).toBeNull();
   });
 
   it('the Count bar opens that good, and an owner on a phone has no Count bar', () => {
@@ -2669,5 +2734,19 @@ describe('search finds goods by the recipe that uses them (r114 inventory-g4)', 
     ]);
     expect(document.body.textContent).toContain('No good matches this search by its own names and these filters');
     expect(screen.queryByTestId('inv-recipe-note')).toBeNull();
+  });
+});
+
+describe('the producer under a name', () => {
+  const beside = (name: string, producer: string | null) => producerBeside(row({ name, producer }));
+  it('goes only when the name opens with the whole of it, the trade word aside', () => {
+    expect(beside('Suvla Sur Merlot', 'Suvla')).toBeNull();
+    expect(beside('Urla Vourla', 'Urla Şarapçılık')).toBeNull();
+    expect(beside('Urla Vourla', 'Urla Bağları')).toBe('Urla Bağları');
+    expect(beside('Domaine Tempier Bandol', 'domaine  Tempier')).toBeNull();
+    expect(beside('Château Musar', 'Château Margaux')).toBe('Château Margaux');
+    expect(beside('The Botanist', 'The Bruichladdich Distillery')).toBe('The Bruichladdich Distillery');
+    expect(beside('Efesli', 'Efes')).toBe('Efes');
+    expect(beside('Merlot', null)).toBeNull();
   });
 });

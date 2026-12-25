@@ -1,6 +1,6 @@
 /**
  * A drink's photo on its sheet and its recipe card (r110 drinks-g3): the 4/3 frame is held before the image
- * loads, the fade is 150 ms on the house curve with none under reduced motion and no exit, staff see it with no
+ * loads, the fade is on the house tokens with none under reduced motion and no exit, staff see it with no
  * controls, an owner or manager adds it re-encoded to WebP at most 1600 px, and paper waits for it.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
@@ -78,9 +78,9 @@ describe('a drink photo on the sheet (r110 drinks-g3)', () => {
     expect(screen.getByTestId('recipe-photo-frame')).toBe(frame);
   });
 
-  it('fades in over 150 ms on the house curve, has no fade under reduced motion, and nothing animates out', () => {
+  it('fades in on the house tokens, has no fade under reduced motion, and nothing animates out', () => {
     const c = css();
-    expect(c).toContain(".cl-photo img[data-loaded='true'] { opacity: 1; transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1); }");
+    expect(c).toContain(".cl-photo img[data-loaded='true'] { opacity: 1; transition: opacity var(--dur-hover) var(--ease-house); }");
     expect(c).toContain("@media (prefers-reduced-motion: reduce) { .cl-photo img[data-loaded='true'] { transition: none; } }");
     // The only transition is on the loaded image: an image taken away goes at once.
     expect(c.match(/\.cl-photo[^{]*\{[^}]*transition: (?!none)/g)).toEqual([".cl-photo img[data-loaded='true'] { opacity: 1; transition: "]);
