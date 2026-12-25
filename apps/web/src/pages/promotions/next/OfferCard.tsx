@@ -1,37 +1,12 @@
 /**
- * OfferCard — one offer, drawn at the size its rank earns (sketch 124
- * direction A "The Band", founder 2026-09-25, round 5; ADR 0160 §113).
+ * One offer. The best one is drawn large, with its worth and its acts; every
+ * other is a row that opens the sheet. ADR 0165 rule 4 decides which is which
+ * (`rankOffers`).
  *
- * THREE SIZES. ADR 0165 rule 4 decides WHICH offer earns which tier
- * (`rankOffers`: at most one hero, up to three large, the rest compact) and
- * this card draws it: `pn-card--hero` is a two-column band across the page
- * (the lead on the left, the worth, lines and acts on the right), `--large`
- * is the full card three across, `--compact` a tile five across carrying the
- * figure, one line of why, and its acts. The page lays the bands out
- * (`PromotionsNext`); this component only draws one card.
- *
- * A BUNDLE IS A TRAY (founder, 2026-09-25, round 5, sketch 124 question 2):
- * one card, its bottles set into it as a small table, at the tier its
- * rolled-up total earns. Its figure is that total (an estimate, labelled so);
- * when the total is withheld (a bottle with no worth, or a minimum whose unit
- * is unknown — ADR 0165) the tray says "worth withheld", names why, and is
- * compact, never sized by its best bottle. The tray shows its FIRST FIVE
- * bottles and "n more" (founder, 2026-09-26, round 6); the sheet shows them
- * all.
- *
- * WHERE IT SITS FOR THE HOUSE (founder item 36). A card whose wine is on a
- * current menu line says so — "names a wine on your menu: <that line>", the
- * menu line's own words, so the owner can check the match (the extractor
- * matches a name inside the mail; research-filters F3). A tray says how many
- * of its bottles are: "n of m on your menu". A wine whose COUNTED stock is
- * below par says "running low", with the count's date — never for stock
- * nobody counted.
- *
- * The number drawn on a single offer is ALWAYS the verdict against the lowest
- * OTHER vendor (`grade.wines[].deltaPct`/`verdict`), never the vendor's own
- * percentage off its own price — that percentage is printed once, small, in
- * the claim line, labelled "their claim" (sketch 113 README "the fact that
- * settles most of fork 1" — see `offer-grade.ts`'s own header).
+ * The percentage is always the verdict against the lowest OTHER vendor
+ * (`grade.wines[].deltaPct`), never the vendor's own percentage off its own
+ * price; that one is printed as "Their claim". A bundle's figure is its
+ * rolled-up total, or "worth withheld" with the reason: never its best bottle.
  */
 
 import { useRef, useState, type ReactNode } from 'react';
@@ -41,7 +16,6 @@ import {
   claimSentence,
   conditionsOf,
   discountOf,
-  fmtEstimate,
   fmtEstimateFigure,
   fmtPrice,
   fmtSignedPercent,
@@ -55,45 +29,29 @@ import {
   type OfferTier,
   type WineGrade,
 } from './promotions-format';
-import { menuTagOf } from './promotions-scope';
 
-/** Founder, 2026-09-26, round 6: a tray shows its first five bottles, then "n more"; the sheet shows all. */
+/** Founder, 2026-09-26, round 6: a bundle shows its first five bottles, then "n more"; the sheet shows all. */
 export const TRAY_BOTTLES_SHOWN = 5;
 
-/** The house-first tags: on the menu (named), n of m on the menu (a tray), running low (counted). */
-function HouseTags({ offer, bundle }: { offer: OfferDto; bundle: boolean }) {
-  const scope = offer.scope;
-  if (!scope) return null;
-  const menuTag = menuTagOf(offer);
-  const low = scope.runningLow[0] ?? null;
-  if (!menuTag && !low) return null;
+/** Counted stock below par: the one shelf fact that changes whether to buy now. */
+function LowTag({ offer }: { offer: OfferDto }) {
+  const low = offer.scope?.runningLow[0];
+  if (!low) return null;
   return (
-    <div className="pn-tags">
-      {bundle && scope.winesOnMenu > 0 ? (
-        <span className="pn-tag pn-tag--menu" title={scope.menuMatches.map((m) => m.menuLine).join(' · ')}>
-          {scope.winesOnMenu} of {scope.wines} on your menu
-        </span>
-      ) : menuTag ? (
-        <span className="pn-tag pn-tag--menu">names a wine on your menu: {menuTag}</span>
-      ) : null}
-      {low && (
-        <span className="pn-tag pn-tag--low">
-          running low · {low.stockLive} of {low.thresholdMin} par, counted {low.countedAt.slice(0, 10)}
-          {scope.runningLow.length > 1 ? ` · +${scope.runningLow.length - 1} more` : ''}
-        </span>
-      )}
-    </div>
+    <span className="pn-low" title={`${low.wine}: ${low.stockLive} of ${low.thresholdMin} par, counted ${low.countedAt.slice(0, 10)}`}>
+      running low, {low.stockLive} left
+    </span>
   );
 }
 
 function CodeChip({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <span className="pn-chip pn-chip--code">
+    <span className="pn-code">
       code <b>{code}</b>
       <button
         type="button"
-        className="pn-chip__copy"
+        className="pn-code__copy"
         aria-label={`Copy code ${code}`}
         onClick={async () => {
           try {
@@ -109,26 +67,6 @@ function CodeChip({ code }: { code: string }) {
         {copied ? 'copied' : 'copy'}
       </button>
     </span>
-  );
-}
-
-function WineLine({ wine }: { wine: WineGrade }) {
-  const tone = verdictTone(wine.verdict);
-  return (
-    <div className="pn-line">
-      <span className="pn-line__wine">{wine.matchedAs ?? wine.wine}</span>
-      <span className={`pn-line__figure${tone ? ` pn-${tone}` : ''}`}>
-        {wine.baseline && wine.offered ? (
-          <>
-            <s>{fmtPrice(wine.baseline.price, wine.baseline.currency)}</s>{' '}
-            {fmtPrice(wine.offered.price, wine.offered.currency)}
-            {wine.deltaPct != null ? ` · ${fmtSignedPercent(wine.deltaPct)}` : ''}
-          </>
-        ) : (
-          verdictWord(wine.verdict)
-        )}
-      </span>
-    </div>
   );
 }
 
@@ -168,40 +106,64 @@ function BottleTable({ wines }: { wines: WineGrade[] }) {
   );
 }
 
-interface FootProps {
-  offer: OfferDto;
-  showDraft: boolean;
-  onOpenDetail: (id: string) => void;
-  onDismiss: (id: string) => void;
-  onRestore: (id: string) => void;
-  busy: boolean;
+/** The figure an offer is judged by, and the one line that says against what. */
+function figureOf(offer: OfferDto): { figure: ReactNode; tone: 'beats' | 'above' | 'none'; against: ReactNode; brief: ReactNode; reason: string } {
+  const wines = offer.grade.wines;
+  if (isBundleOffer(offer)) {
+    const total = offer.bundle;
+    if (!total) return { figure: 'worth withheld', tone: 'none', against: null, brief: null, reason: bundleWorthReason(wines) };
+    return {
+      figure: `about ${fmtEstimateFigure(total.amount, total.currency)}`,
+      tone: total.amount > 0 ? 'beats' : total.amount < 0 ? 'above' : 'none',
+      against: null,
+      brief: null,
+      reason: '',
+    };
+  }
+  const w = headlineWineOf(wines);
+  if (!w) return { figure: 'not a price', tone: 'none', against: null, brief: null, reason: 'the mail states neither a percentage nor an amount off' };
+  const percent = w.deltaPct != null && w.bestElsewhere ? <span>{fmtSignedPercent(w.deltaPct)}</span> : null;
+  const against = percent && w.bestElsewhere && (
+    <>
+      {percent} against{' '}
+      <b>
+        {w.bestElsewhere.providerName ?? 'another vendor'}, {fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)}
+      </b>
+    </>
+  );
+  const brief = percent && w.bestElsewhere && (
+    <>
+      {percent} against {fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)}
+    </>
+  );
+  if (w.worth) {
+    return {
+      figure: `about ${fmtEstimateFigure(w.worth.amount, w.worth.currency)}`,
+      tone: verdictTone(w.verdict) ?? 'none',
+      against,
+      brief,
+      reason: '',
+    };
+  }
+  return {
+    figure: percent ?? verdictWord(w.verdict),
+    tone: percent ? (verdictTone(w.verdict) ?? 'none') : 'none',
+    against,
+    brief: w.bestElsewhere && percent && <>against {fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)}</>,
+    reason: worthReasonFor(w),
+  };
 }
 
-function CardFoot({ offer, showDraft, onOpenDetail, onDismiss, onRestore, busy }: FootProps) {
+function MoreActions({ offer, onDismiss, onRestore, busy }: Pick<OfferCardProps, 'offer' | 'onDismiss' | 'onRestore' | 'busy'>) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
-  const conditions = conditionsOf(offer.conditions);
-  const dismissed = offer.state === 'dismissed';
-  const who = offer.provider_name ?? 'vendor';
+  const { code } = conditionsOf(offer.conditions);
   return (
-    <div className="pn-foot">
-      <button
-        type="button"
-        className="pn-btn pn-btn--quiet"
-        aria-label={`Details — ${who}, ${offer.name}`}
-        onClick={() => onOpenDetail(offer.id)}
-      >
-        Details
-      </button>
-      {showDraft && !dismissed && (
-        <a className="pn-btn pn-btn--primary" href={`/orders?new=1&promo=${encodeURIComponent(offer.id)}`}>
-          Draft an order
-        </a>
-      )}
+    <>
       <button
         ref={menuBtnRef}
         type="button"
-        className="pn-btn pn-btn--icon"
+        className="pn-btn pn-btn--quiet pn-btn--icon"
         aria-label="More actions"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
@@ -214,23 +176,23 @@ function CardFoot({ offer, showDraft, onOpenDetail, onDismiss, onRestore, busy }
           open
           onClose={() => setMenuOpen(false)}
           anchorRef={menuBtnRef}
-          label={`Actions for the ${who} offer`}
+          label={`Actions for the ${offer.provider_name ?? 'vendor'} offer`}
           showClose={false}
           width={240}
         >
-          {conditions.code && (
+          {code && (
             <button
               type="button"
               onClick={async () => {
-                await navigator.clipboard.writeText(conditions.code as string);
+                await navigator.clipboard.writeText(code);
                 setMenuOpen(false);
               }}
             >
               Copy code
-              <small>{conditions.code}</small>
+              <small>{code}</small>
             </button>
           )}
-          {dismissed ? (
+          {offer.state === 'dismissed' ? (
             <button
               type="button"
               disabled={busy}
@@ -251,18 +213,18 @@ function CardFoot({ offer, showDraft, onOpenDetail, onDismiss, onRestore, busy }
               }}
             >
               Put away
-              <small>For the whole house — undoable just after</small>
+              <small>For the whole house, undoable just after</small>
             </button>
           )}
         </Popover>
       )}
-    </div>
+    </>
   );
 }
 
 export interface OfferCardProps {
   offer: OfferDto;
-  /** ADR 0165 rule 4's tier — drawn as the card's size (direction A, sketch 124). */
+  /** ADR 0165 rule 4's tier. */
   tier: OfferTier;
   today: string;
   onOpenDetail: (id: string) => void;
@@ -274,187 +236,83 @@ export interface OfferCardProps {
 export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onRestore, busy }: OfferCardProps) {
   const wines = offer.grade.wines;
   const state = offerStateWord(offer, today);
-  const discount = discountOf(offer.discount_value);
-  const conditions = conditionsOf(offer.conditions);
   const bundle = isBundleOffer(offer);
-  const compact = tier === 'compact';
+  const vendor = offer.provider_name ?? 'Unnamed vendor';
+  const lead = bundle ? null : headlineWineOf(wines);
+  const what = lead ? (lead.matchedAs ?? lead.wine) : offer.name;
+  const more = bundle ? 0 : Math.max(0, wines.length - 1);
+  const { figure, tone, against, brief, reason } = figureOf(offer);
+  const ends = <span className={state.soon ? 'pn-soon' : undefined}>{state.word}</span>;
+  const bottles = `${wines.length} bottle${wines.length === 1 ? '' : 's'}`;
+  const shell = {
+    className: `pn-card pn-card--${tier}${bundle ? ' pn-tray' : ''}`,
+    'data-tier': tier,
+    'data-bundle': bundle ? 'true' : undefined,
+    'data-testid': `offer-card-${offer.id}`,
+    'aria-label': `${vendor}: ${offer.name}${bundle ? ', bundle' : ''}`,
+  };
+  const open = () => onOpenDetail(offer.id);
 
-  const top = (
-    <div className="pn-card__top">
-      <span className="pn-card__vendor">
-        {offer.provider_name ?? 'Unnamed vendor'}
-        {offer.name && <span> · {offer.name}</span>}
-      </span>
-      <span className={`pn-card__ends${state.soon ? ' pn-warn' : ''}`}>{state.word}</span>
-    </div>
-  );
-  const foot = (
-    <CardFoot
-      offer={offer}
-      showDraft={bundle || !compact}
-      onOpenDetail={onOpenDetail}
-      onDismiss={onDismiss}
-      onRestore={onRestore}
-      busy={busy}
-    />
-  );
-
-  let lead: ReactNode;
-  let rest: ReactNode;
-
-  if (bundle) {
-    const total = offer.bundle;
-    const tone = total ? (total.amount > 0 ? 'beats' : total.amount < 0 ? 'above' : 'none') : 'none';
-    const n = wines.length;
-    lead = (
-      <>
-        {top}
-        <HouseTags offer={offer} bundle />
-        <span className="pn-chip pn-chip--bundle">
-          bundle · {n} bottle{n === 1 ? '' : 's'}
-        </span>
-        {total ? (
-          <>
-            <div className={`pn-num pn-num--${tone}`}>
-              <span className="pn-num__about">about </span>
-              {fmtEstimateFigure(total.amount, total.currency)}
-            </div>
-            <div className="pn-against">
-              the bundle&rsquo;s worth — the sum of its {total.linesCounted} bottle{total.linesCounted === 1 ? '' : 's'}, each
-              against your lowest other vendor
-            </div>
-          </>
-        ) : (
-          <div className="pn-num pn-num--none">worth withheld</div>
-        )}
-      </>
-    );
-    rest = (
-      <>
-        {n > 0 && <BottleTable wines={wines} />}
-        <div className="pn-claimline">
-          <b>Their claim:</b> {claimSentence(discount)}
-          {conditions.code && <CodeChip code={conditions.code} />}
+  if (tier !== 'hero') {
+    return (
+      <article {...shell}>
+        <div className="pn-card__what">
+          <span className="pn-card__name">
+            {what}
+            {more > 0 && <span className="pn-quiet"> and {more} more</span>}
+          </span>
+          <span className="pn-card__sub">
+            <span>{vendor}</span>
+            {bundle && <span>{bottles}</span>}
+            {ends}
+            <LowTag offer={offer} />
+          </span>
         </div>
-        {total ? (
-          <span className="pn-est">Estimate at your rate, not a saving already banked.</span>
-        ) : (
-          <div className="pn-why">{bundleWorthReason(wines)}</div>
-        )}
-        {foot}
-      </>
-    );
-  } else {
-    const headline = headlineWineOf(wines);
-    const figure = headline ? (
-      headline.deltaPct != null && headline.bestElsewhere ? (
-        <div className={`pn-num pn-num--${verdictTone(headline.verdict) ?? 'none'}`}>
-          {fmtSignedPercent(headline.deltaPct)}
+        <div className="pn-card__fig" title={reason || (lead?.bestElsewhere?.providerName ? `Lowest other vendor: ${lead.bestElsewhere.providerName}` : undefined)}>
+          <div className={`pn-num pn-num--${tone}`}>{figure}</div>
+          {brief && <div className="pn-card__sub">{brief}</div>}
         </div>
-      ) : (
-        <div className="pn-num pn-num--none">{verdictWord(headline.verdict)}</div>
-      )
-    ) : (
-      <div className="pn-num pn-num--none">not a price</div>
+        <button type="button" className="pn-card__open" aria-label={`Details: ${vendor}, ${offer.name}`} onClick={open} />
+      </article>
     );
-
-    if (compact) {
-      // A tile: the figure and ONE line of why. Everything else is in the sheet.
-      const why = headline?.worth
-        ? `${fmtEstimate(headline.worth.amount, headline.worth.currency)} est. against ${headline.bestElsewhere?.providerName ?? 'the lowest other vendor'}`
-        : headline
-          ? worthReasonFor(headline) || verdictWord(headline.verdict)
-          : 'the mail states neither a percentage nor an amount off';
-      lead = (
-        <>
-          {top}
-          {figure}
-          <div className="pn-why">{why}</div>
-          <HouseTags offer={offer} bundle={false} />
-        </>
-      );
-      rest = foot;
-    } else {
-      lead = (
-        <>
-          {top}
-          <HouseTags offer={offer} bundle={false} />
-          {figure}
-          {headline && headline.deltaPct != null && headline.bestElsewhere && (
-            <div className="pn-against">
-              {headline.verdict === 'above' ? 'above' : headline.verdict === 'matches' ? 'matches' : 'under'}{' '}
-              <b>
-                {headline.bestElsewhere.providerName ?? 'another vendor'},{' '}
-                {fmtPrice(headline.bestElsewhere.price, headline.bestElsewhere.currency)}
-              </b>{' '}
-              · {headline.bestElsewhere.source === 'receipt_verified' ? 'landed' : 'agreed'}{' '}
-              {headline.bestElsewhere.date ?? 'no date'} · on {headline.matchedAs ?? headline.wine}
-            </div>
-          )}
-          <div className="pn-claimline">
-            <b>Their claim:</b> {claimSentence(discount)}
-            {headline?.baseline && headline.offered
-              ? ` ${fmtPrice(headline.baseline.price, headline.baseline.currency)} → ${fmtPrice(headline.offered.price, headline.offered.currency)}`
-              : headline?.verdict === 'no_baseline'
-                ? ' — no price from this vendor to take it from'
-                : ''}
-            {conditions.code && <CodeChip code={conditions.code} />}
-            {headline?.baseline && headline.baseline.source !== 'receipt_verified' && (
-              <span className="pn-chip pn-chip--agreed">agreed · not yet received</span>
-            )}
-          </div>
-        </>
-      );
-      rest = (
-        <>
-          {headline && !headline.worth && (
-            <div className="pn-worth pn-worth--none">
-              <span className="pn-worth__amount">worth —</span> {worthReasonFor(headline)}
-            </div>
-          )}
-          {headline?.worth && (
-            <div className="pn-worth">
-              <span className="pn-worth__amount">{fmtEstimate(headline.worth.amount, headline.worth.currency)}</span>{' '}
-              against {headline.bestElsewhere?.providerName ?? 'the other vendor'}&rsquo;s price of{' '}
-              {headline.worth.comparisonDate} — {headline.worth.quantity} bottle
-              {headline.worth.quantity === 1 ? '' : 's'} bought in the last {headline.worth.windowDays} days across{' '}
-              {headline.worth.invoiceLines} invoice{headline.worth.invoiceLines === 1 ? '' : 's'}.
-              <span className="pn-est">Estimate at your rate, not a saving already banked.</span>
-            </div>
-          )}
-          {wines.length > 0 && (
-            <div className="pn-lines">
-              {wines.slice(0, 3).map((w, i) => (
-                <WineLine key={`${w.wine}-${i}`} wine={w} />
-              ))}
-              {wines.length > 3 && <span className="pn-lines__more">+{wines.length - 3} more — see details</span>}
-            </div>
-          )}
-          {foot}
-        </>
-      );
-    }
   }
 
+  const { code } = conditionsOf(offer.conditions);
   return (
-    <article
-      className={`pn-card pn-card--${tier}${bundle ? ' pn-tray' : ''}`}
-      data-tier={tier}
-      data-bundle={bundle ? 'true' : undefined}
-      data-testid={`offer-card-${offer.id}`}
-      aria-label={`${offer.provider_name ?? 'Unnamed vendor'} — ${offer.name}${bundle ? ', bundle' : ''}`}
-    >
-      {tier === 'hero' ? (
-        <>
-          <div className="pn-hero__lead">{lead}</div>
-          <div className="pn-hero__rest">{rest}</div>
-        </>
-      ) : (
-        <>
-          {lead}
-          {rest}
-        </>
-      )}
+    <article {...shell}>
+      <div className="pn-hero__lead">
+        <span className="pn-quiet">Best offer, estimated worth</span>
+        <div className={`pn-num pn-num--${tone}`}>{figure}</div>
+        <span className="pn-hero__what">
+          {what}
+          {more > 0 && <span className="pn-quiet"> and {more} more</span>}
+        </span>
+        <span className="pn-card__sub">
+          <span>{vendor}</span>
+          {bundle && <span>{bottles}</span>}
+          {ends}
+          <LowTag offer={offer} />
+        </span>
+      </div>
+      <div className="pn-hero__rest">
+        {bundle && wines.length > 0 && <BottleTable wines={wines} />}
+        {against && <div>{against}</div>}
+        <div className="pn-quiet">
+          <span>Their claim:</span> {claimSentence(discountOf(offer.discount_value))}
+          {lead?.verdict === 'no_baseline' ? ', no price from this vendor to take it from' : ''}
+          {lead?.baseline && lead.baseline.source !== 'receipt_verified' ? ' (their price agreed, not yet received)' : ''}
+          {code && <CodeChip code={code} />}
+        </div>
+        <div className="pn-foot">
+          <a className="pn-btn" href={`/orders?new=1&promo=${encodeURIComponent(offer.id)}`}>
+            Draft an order
+          </a>
+          <button type="button" className="pn-btn pn-btn--quiet" aria-label={`Details: ${vendor}, ${offer.name}`} onClick={open}>
+            Details
+          </button>
+          <MoreActions offer={offer} onDismiss={onDismiss} onRestore={onRestore} busy={busy} />
+        </div>
+      </div>
     </article>
   );
 }

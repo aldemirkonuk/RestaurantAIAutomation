@@ -1,19 +1,12 @@
 /**
- * ScopeBar — the house-first ladder and its facets for `/promotions`
- * (founder item 36; ADR 0160 §113, round-6 bracket). Page-local on purpose:
- * `/vendors` gets the same shape in its own lane, and the shared component is
- * extracted when that second user lands (DESIGN-FOUNDATION item 4's filter-bar
- * row), not guessed at from one.
- *
- * Not a modal (ADR 0112 has no shape for a standing lens): a segmented
- * control for the three rungs, each with its live count, then the facets as
- * toggle chips. Wide, a chip applies at once. At a phone (≤ 780px, the page's
- * own one-column breakpoint) the facets fold behind "Filters", and a choice is
- * STAGED until "Show N offers" — the apply step, so a thumb picking three
- * chips does not re-flow the docket three times under it.
+ * Which offers: the scope (each with its live count) and, behind "Filters", the
+ * facets. Wide, a chip applies at once. At a phone width a choice is staged until
+ * "Show N offers", so the list does not move under the thumb three times.
  */
 
 import { useEffect, useId, useState } from 'react';
+import { Collapse } from '../../../components/mudavym/Collapse';
+import { SlidingPill } from '../../../components/mudavym/SlidingPill';
 import type { CoarseCategory } from './promotions-format';
 import {
   CATEGORY_WORDS,
@@ -153,66 +146,55 @@ export function ScopeBar({ rung, counts, onRung, facets, options, onFacets, prev
 
   return (
     <div className="pn-scope" data-testid="pn-scope">
-      <div className="pn-rungs" role="radiogroup" aria-label="Which offers">
-        {RUNGS.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            role="radio"
-            aria-checked={rung === r.id}
-            className="pn-rung"
-            onClick={() => onRung(r.id)}
-          >
-            <span className="pn-rung__label">{narrow ? r.short : r.label}</span>{' '}
-            <span className="pn-rung__n" data-testid={`pn-rung-count-${r.id}`}>
-              {counts[r.id]}
-            </span>
+      <div className="pn-scope__row">
+        <SlidingPill
+          ariaLabel="Which offers"
+          value={rung}
+          onChange={onRung}
+          options={RUNGS.map((r) => ({
+            value: r.id,
+            label: narrow ? r.short : r.label,
+            count: counts[r.id],
+            countTestId: `pn-rung-count-${r.id}`,
+          }))}
+        />
+        <button
+          type="button"
+          className="pn-btn pn-btn--quiet"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => (open ? setOpen(false) : openPanel())}
+        >
+          Filters{n > 0 ? ` · ${n}` : ''}
+        </button>
+        {n > 0 && !open && (
+          <button type="button" className="pn-link" onClick={() => onFacets(NO_FACETS)}>
+            Clear filters
           </button>
-        ))}
+        )}
       </div>
-
-      {narrow ? (
-        <>
-          <button
-            type="button"
-            className="pn-btn pn-filters-toggle"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => (open ? setOpen(false) : openPanel())}
-          >
-            Filters{n > 0 ? ` · ${n}` : ''}
-          </button>
-          {open && (
-            <div className="pn-filters-panel" id={panelId} role="group" aria-label="Filters">
-              <FacetRow value={draft} options={options} onChange={setDraft} counted={counted} />
-              <div className="pn-filters-panel__foot">
-                <button type="button" className="pn-btn pn-btn--quiet" onClick={() => setDraft(NO_FACETS)}>
-                  Clear
-                </button>
-                <button
-                  type="button"
-                  className="pn-btn pn-btn--primary"
-                  onClick={() => {
-                    onFacets(draft);
-                    setOpen(false);
-                  }}
-                >
-                  Show {preview(draft)} offer{preview(draft) === 1 ? '' : 's'}
-                </button>
-              </div>
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <FacetRow value={facets} options={options} onChange={onFacets} counted={counted} />
-          {n > 0 && (
-            <button type="button" className="pn-btn pn-btn--quiet pn-clear" onClick={() => onFacets(NO_FACETS)}>
-              Clear filters
+      <div id={panelId} role="group" aria-label="Filters">
+        <Collapse open={open} unmountWhenClosed>
+          <FacetRow value={narrow ? draft : facets} options={options} onChange={narrow ? setDraft : onFacets} counted={counted} />
+          <div className="pn-foot">
+            {narrow && (
+              <button
+                type="button"
+                className="pn-btn"
+                onClick={() => {
+                  onFacets(draft);
+                  setOpen(false);
+                }}
+              >
+                Show {preview(draft)} offer{preview(draft) === 1 ? '' : 's'}
+              </button>
+            )}
+            <button type="button" className="pn-btn pn-btn--quiet" onClick={() => (narrow ? setDraft(NO_FACETS) : onFacets(NO_FACETS))}>
+              Clear
             </button>
-          )}
-        </>
-      )}
+          </div>
+        </Collapse>
+      </div>
     </div>
   );
 }

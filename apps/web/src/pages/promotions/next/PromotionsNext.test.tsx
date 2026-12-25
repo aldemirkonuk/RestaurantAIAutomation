@@ -173,10 +173,10 @@ describe('PromotionsNext — a graded offer', () => {
   it('a dismissed offer is folded under "put away for the house", collapsed by default', () => {
     loadOne(offer({ state: 'dismissed', dismissed_at: '2026-09-10T00:00:00.000Z' }));
     renderPage();
-    expect(screen.getByText('1 put away for the house')).toBeInTheDocument();
-    expect(screen.queryByText('Restore')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('show'));
-    expect(screen.getByText('Restore')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Put away for the house/ })).toHaveTextContent('1');
+    expect(screen.queryByRole('button', { name: /^Restore/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Put away for the house/ }));
+    expect(screen.getByRole('button', { name: /^Restore/ })).toBeInTheDocument();
   });
 
   it('putting an offer away calls the mutation with its id, not the whole row', () => {
@@ -256,13 +256,13 @@ describe('PromotionsNext — the band and the tray (sketch 124 direction A, foun
     const tray = screen.getByTestId('offer-card-b1');
     expect(tray.className).toBe('pn-card pn-card--large pn-tray');
     expect(tray).toHaveAttribute('data-bundle', 'true');
-    expect(within(tray).getByText('bundle · 3 bottles')).toBeInTheDocument();
+    expect(within(tray).getByText('3 bottles')).toBeInTheDocument();
     expect(tray.querySelector('.pn-num')!.textContent).toBe('about $93');
-    const table = within(tray).getByRole('table');
-    expect(within(table).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['Bottle 1', 'Bottle 2', 'Bottle 3']);
-    expect(within(table).getByText('-4.6% · about $40')).toBeInTheDocument();
-    expect(within(table).getByText('-4.6% · about $23')).toBeInTheDocument();
-    expect(within(tray).getByText(/Estimate at your rate/)).toBeInTheDocument();
+    // a row holds the total; its bottles are one tap away, in the sheet
+    expect(within(tray).queryByRole('table')).toBeNull();
+    fireEvent.click(within(tray).getByRole('button', { name: /^Details/ }));
+    expect(screen.getByTestId('pn-sheet-bundle')).toHaveTextContent('Estimate at your rate');
+    for (const n of ['Bottle 1', 'Bottle 2', 'Bottle 3']) expect(screen.getByText(n)).toBeInTheDocument();
     // no separate bundle fold any more
     expect(screen.queryByTestId('pn-bundles')).toBeNull();
   });
@@ -276,10 +276,11 @@ describe('PromotionsNext — the band and the tray (sketch 124 direction A, foun
     expect(tray.closest('.pn-row-compact')).not.toBeNull();
     expect(screen.getByTestId('offer-card-a')).toHaveAttribute('data-tier', 'hero');
     expect(within(tray).getByText('worth withheld')).toBeInTheDocument();
-    expect(within(tray).getByText(/1 of 2 bottles in this bundle has no worth of its own/)).toBeInTheDocument();
-    // the bottle keeps its own figure in the table; the tray's headline is never that bottle's worth
+    // the tray's headline is never its best bottle's worth
     expect(tray.querySelector('.pn-num')!.textContent).toBe('worth withheld');
-    expect(within(within(tray).getByRole('table')).getByText('-4.6% · about $500')).toBeInTheDocument();
+    expect(tray.querySelector('.pn-card__fig')).toHaveAttribute('title', expect.stringMatching(/1 of 2 bottles in this bundle has no worth of its own/));
+    fireEvent.click(within(tray).getByRole('button', { name: /^Details/, hidden: true }));
+    expect(screen.getByTestId('pn-sheet-bundle')).toHaveTextContent(/1 of 2 bottles in this bundle has no worth of its own/);
   });
 
   it("a bundle whose minimum has no unit is compact and says why (ADR 0165 rule 1)", () => {
@@ -294,7 +295,9 @@ describe('PromotionsNext — the band and the tray (sketch 124 direction A, foun
     renderPage();
     const tray = screen.getByTestId('offer-card-u');
     expect(tray).toHaveAttribute('data-tier', 'compact');
-    expect(within(tray).getByText(reason)).toBeInTheDocument();
+    expect(tray.querySelector('.pn-card__fig')).toHaveAttribute('title', reason);
+    fireEvent.click(within(tray).getByRole('button', { name: /^Details/, hidden: true }));
+    expect(screen.getByTestId('pn-sheet-bundle')).toHaveTextContent(reason);
   });
 
   it("an undated offer stays on the table, labelled 'no end date' (sketch 113 Q6)", () => {
@@ -413,7 +416,7 @@ describe('PromotionsNext — house-first filters (founder item 36, 2026-09-26)',
   it('opens on "On my menu" with live counts on all three rungs', () => {
     load(book());
     renderAt();
-    expect(screen.getByRole('radio', { name: /On my menu/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: /On my menu/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('pn-rung-count-menu')).toHaveTextContent('2');
     expect(screen.getByTestId('pn-rung-count-stock')).toHaveTextContent('3');
     expect(screen.getByTestId('pn-rung-count-all')).toHaveTextContent('4');
@@ -425,7 +428,7 @@ describe('PromotionsNext — house-first filters (founder item 36, 2026-09-26)',
     renderAt();
     expect(screen.getByTestId('offer-card-menu1')).toHaveAttribute('data-tier', 'large');
     expect(document.querySelector('.pn-row-hero')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: /All offers/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^All offers/ }));
     expect(screen.getByTestId('offer-card-hero')).toHaveAttribute('data-tier', 'hero');
     expect(screen.getByTestId('offer-card-menu1')).toHaveAttribute('data-tier', 'large');
   });
@@ -433,17 +436,18 @@ describe('PromotionsNext — house-first filters (founder item 36, 2026-09-26)',
   it('keeps the rung in the URL, and a reload of that URL shows the same rung', () => {
     load(book());
     const { unmount } = renderAt();
-    fireEvent.click(screen.getByRole('radio', { name: /Everything I stock/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Everything I stock/ }));
     expect(lastSearch).toBe('?scope=stock');
     expect(cardIds()).toEqual(['stocked', 'menu1', 'menu2']);
     unmount();
     renderAt(`/promotions${lastSearch}`);
-    expect(screen.getByRole('radio', { name: /Everything I stock/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: /^Everything I stock/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('a vendor chip narrows, lands in the URL, and the counts follow', () => {
     load(book());
     renderAt('/promotions?scope=all');
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Winebow/ }));
     expect(lastSearch).toContain('vendor=v2');
     expect(cardIds()).toEqual(['stocked']);
@@ -454,15 +458,16 @@ describe('PromotionsNext — house-first filters (founder item 36, 2026-09-26)',
   it('names the menu line an offer matched, never a bare claim', () => {
     load(book());
     renderAt();
-    expect(within(screen.getByTestId('offer-card-menu1')).getByText('names a wine on your menu: Sours Rosé (glass)')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId('offer-card-menu1')).getByRole('button', { name: /^Details/ }));
+    expect(screen.getByText('names a wine on your menu: Sours Rosé (glass)')).toBeInTheDocument();
     expect(screen.getByTestId('pn-coverage')).toHaveTextContent('6 of 8 drink lines linked to a wine · 2 not linked');
   });
 
   it('no menu read yet: opens on everything stocked, under the banner', () => {
     load(book().map((o) => ({ ...o, scope: o.scope!.scope === 'menu' ? scoped('stock') : o.scope })), { ...HOUSE, menus: [] });
     renderAt();
-    expect(screen.getByTestId('pn-no-menu')).toHaveTextContent('No menu read yet — showing everything you stock');
-    expect(screen.getByRole('radio', { name: /Everything I stock/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('pn-no-menu')).toHaveTextContent('No menu read yet, showing everything you stock');
+    expect(screen.getByRole('button', { name: /^Everything I stock/ })).toHaveAttribute('aria-pressed', 'true');
     expect(cardIds()).toEqual(['stocked', 'menu1', 'menu2']);
   });
 
@@ -485,7 +490,7 @@ describe('PromotionsNext — house-first filters (founder item 36, 2026-09-26)',
     load([single('menu1', 200), np('np-menu', 'menu'), np('np-other', 'other')]);
     renderAt();
     expect(screen.getByText(/1 offer\s+in “On my menu” name no wine/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: /All offers/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^All offers/ }));
     expect(screen.getByText(/2 offers\s+on the table name no wine/)).toBeInTheDocument();
   });
 
@@ -495,7 +500,9 @@ describe('PromotionsNext — house-first filters (founder item 36, 2026-09-26)',
     });
     load([...book(), low]);
     renderAt();
-    expect(within(screen.getByTestId('offer-card-low')).getByText(/running low · 1 of 6 par, counted 2026-09-20/)).toBeInTheDocument();
+    const tag = within(screen.getByTestId('offer-card-low')).getByText(/running low, 1 left/);
+    expect(tag).toHaveAttribute('title', expect.stringContaining('1 of 6 par, counted 2026-09-20'));
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Running low/ }));
     expect(cardIds()).toEqual(['low']);
     expect(screen.getByText(/5 of the 18 wines you stock have a count/)).toBeInTheDocument();
@@ -512,7 +519,8 @@ describe('PromotionsNext — house-first filters (founder item 36, 2026-09-26)',
     });
     load([b]);
     renderAt();
-    expect(within(screen.getByTestId('offer-card-b1')).getByText('1 of 3 on your menu')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId('offer-card-b1')).getByRole('button', { name: /^Details/ }));
+    expect(screen.getByText(/1 of 3 on your menu/)).toBeInTheDocument();
   });
 
   it('a tray shows its first five bottles and "n more"; the sheet shows them all (founder 2026-09-26)', () => {
@@ -546,7 +554,7 @@ describe('PromotionsNext — house-first filters (founder item 36, 2026-09-26)',
     try {
       load(book());
       renderAt('/promotions?scope=all');
-      expect(screen.getByRole('radio', { name: /^All/ })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
       fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
       fireEvent.click(screen.getByRole('button', { name: /^Winebow/ }));
       // staged: nothing has moved yet

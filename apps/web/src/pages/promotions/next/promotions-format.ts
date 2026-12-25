@@ -296,14 +296,22 @@ export function verdictTone(v: WineVerdict): 'beats' | 'above' | null {
   return null;
 }
 
+/** "2 Jan", with the year only when it is not this one. The date is a calendar day, so it is read in UTC. */
+function shortDate(iso: string, todayIso: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  const year = iso.slice(0, 4) === todayIso.slice(0, 4) ? undefined : 'numeric';
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year, timeZone: 'UTC' });
+}
+
 export function offerStateWord(o: OfferDto, todayIso: string): { word: string; soon: boolean } {
   if (o.state === 'dismissed') return { word: 'put away', soon: false };
   if (o.state === 'undated') return { word: 'no end date', soon: false };
   if (o.state === 'passed') return { word: 'ended', soon: false };
   if (!o.end_date) return { word: 'no end date', soon: false };
   const days = Math.ceil((Date.parse(o.end_date) - Date.parse(todayIso)) / 86_400_000);
-  if (days <= 7) return { word: `${o.end_date} · ${Math.max(days, 0)} d`, soon: true };
-  return { word: o.end_date, soon: false };
+  if (days <= 7) return { word: days <= 0 ? 'ends today' : `${days} day${days === 1 ? '' : 's'} left`, soon: true };
+  return { word: `until ${shortDate(o.end_date, todayIso)}`, soon: false };
 }
 
 /* ── the discount claim, as the mail stated it (never the grade) ────────── */
@@ -525,13 +533,11 @@ export function putAwayOffers(offers: OfferDto[]): OfferDto[] {
 
 export function standingLine(read: PromotionsReadDto): string {
   const onTable = read.offers.filter(onTheTable);
-  const wineLines = onTable.reduce((n, o) => n + o.applicable_wines.length, 0);
   const vendors = new Set(onTable.map((o) => o.provider_id)).size;
   if (onTable.length === 0) {
-    return `No offers on the table — read ${new Date(read.read_at).toLocaleString()}, ${read.ledger.window_days} days of your own price history behind it.`;
+    return `No offers on the table, read ${new Date(read.read_at).toLocaleString()} against ${read.ledger.window_days} days of your own prices`;
   }
   const offerWord = onTable.length === 1 ? 'offer' : 'offers';
   const vendorWord = vendors === 1 ? 'vendor' : 'vendors';
-  const lineWord = wineLines === 1 ? 'bottle line' : 'bottle lines';
-  return `${onTable.length} ${offerWord} from ${vendors} ${vendorWord} · ${wineLines} ${lineWord}.`;
+  return `${onTable.length} ${offerWord} from ${vendors} ${vendorWord}`;
 }

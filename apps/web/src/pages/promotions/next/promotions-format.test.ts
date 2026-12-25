@@ -383,11 +383,11 @@ describe('standingLine', () => {
     expect(s).toMatch(/540 days/);
   });
 
-  it('counts offers, vendors and bottle lines separately, and only what is on the table', () => {
+  it('counts offers and vendors, and only what is on the table', () => {
     const a = offer({ id: 'a', provider_id: 'v1', applicable_wines: ['A', 'B'] });
     const b = offer({ id: 'b', provider_id: 'v2', applicable_wines: ['C'], state: 'dismissed', dismissed_at: '2026-09-01T00:00:00.000Z' });
     const s = standingLine(read([a, b]));
-    expect(s).toBe('1 offer from 1 vendor · 2 bottle lines.');
+    expect(s).toBe('1 offer from 1 vendor');
   });
 });
 
