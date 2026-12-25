@@ -980,6 +980,30 @@ export function readSentence(
   return parts.join(' ');
 }
 
+/**
+ * The page head's few words on how the stock stands. "Nothing" is said only
+ * over a list that was wholly read and counted; anything else says how many
+ * are known and how many are not.
+ */
+export function headWords(rows: InvRow[]): string[] {
+  const n = rows.length;
+  const count = (s: Standing) => rows.filter((r) => r.standing === s).length;
+  const unread = rows.filter((r) => r.stock === null).length;
+  const never = count('uncounted');
+  const out = count('out');
+  const below = count('below');
+  const known = n - unread - never;
+  if (unread === n) return ['No stock could be read'];
+  if (never === n) return ['Nothing counted yet'];
+  const parts: string[] = [];
+  if (out > 0) parts.push(`${fmtCount(out)} out`);
+  if (below > 0) parts.push(`${fmtCount(below)} below par`);
+  if (out + below === 0 && known > 0) parts.push(known === n ? 'Nothing out or below par' : `None low of the ${fmtCount(known)} known`);
+  if (never > 0) parts.push(`${fmtCount(never)} uncounted`);
+  if (unread > 0) parts.push(`${fmtCount(unread)} unread`);
+  return parts;
+}
+
 /** The latest spot count across the book, for the crumb; null = nothing counted yet. */
 export function latestCount(rows: InvRow[]): string | null {
   let best: string | null = null;

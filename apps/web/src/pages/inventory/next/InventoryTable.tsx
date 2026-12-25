@@ -229,7 +229,7 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
                   </td>
  ) : null}
 {!hidden.has('Zone') ? (
-                  <td data-label="Zone">
+                  <td data-label="Zone" className="iv-zone">
                     {/* The 0 beside it already says none is on hand. */}
                     {!full && row.stock === 0 && !locationsUnavailable && row.zones !== null ? null : zoneCell(row, fns.current.zoneName, locationsUnavailable)}
                   </td>
@@ -506,7 +506,7 @@ export default function InventoryTable(props: InventoryTableProps) {
               return (
               <th
                 key={c}
-                className={c === 'Title' || c === 'Type' || c === 'Zone' || c === 'Status' ? undefined : 'iv-r'}
+                className={c === 'Title' ? 'iv-namehead' : c === 'Zone' ? 'iv-zone' : c === 'Type' || c === 'Status' ? undefined : 'iv-r'}
                 // Name A to Z and Used in fewest first run up; Value and Vel/day, biggest first, run down.
                 aria-sort={on ? (key === 'name' || key === 'used' ? 'ascending' : 'descending') : undefined}
               >

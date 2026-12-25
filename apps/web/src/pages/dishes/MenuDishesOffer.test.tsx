@@ -169,8 +169,17 @@ describe('/dishes offers the menu’s dishes', () => {
     h.offer = [];
     mount();
     const said = await screen.findByTestId('menu-dishes-no-menu');
-    expect(said).toHaveTextContent('No menu is current yet, so none of its dishes is offered here. Choose your menu on Menu.');
-    expect(screen.getByRole('link', { name: 'Menu' })).toHaveAttribute('href', '/menu');
+    expect(said).toHaveTextContent(/^No menu is current yet, so none of its dishes is offered here\.$/);
+    expect(screen.getByRole('link', { name: 'Open your menu' })).toHaveAttribute('href', '/menu');
+  });
+
+  it('with dishes on the list, the sentence itself links to Menu', async () => {
+    h.current = 0;
+    h.offer = [];
+    h.list = [{ id: A, name: 'Adana kebap', section: 'Mains', price: 420 }];
+    mount();
+    expect(await screen.findByTestId('menu-dishes-no-menu')).toHaveTextContent('Choose your menu on Menu.');
+    expect(screen.getByTestId('menu-dishes-no-menu').querySelector('a')).toHaveAttribute('href', '/menu');
   });
 
   it('is not read or shown for staff', async () => {

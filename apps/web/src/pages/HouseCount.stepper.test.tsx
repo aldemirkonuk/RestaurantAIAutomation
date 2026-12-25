@@ -62,3 +62,10 @@ it('a count still on this phone is never called saved', async () => {
   await press('Next')
   expect(screen.getByTestId('house-count-saved')).toHaveTextContent('Ayran: 1 kept on this phone')
 })
+
+it('+ never replaces a number it cannot read; it says why', async () => {
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '1,5' } })
+  await press('One more')
+  expect(value()).toBe('1,5')
+  expect(screen.getByRole('alert')).toHaveTextContent('Whole bottles only')
+})

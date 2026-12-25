@@ -157,6 +157,7 @@ export default function CountMany({ rows, uomOf, what, onClose }: CountManyProps
   const [outcomes, setOutcomes] = useState<Record<string, CountOutcome>>({});
   const [sending, setSending] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const list = useRef<HTMLOListElement>(null);
   const [summary, setSummary] = useState<{ text: string; alarm: boolean } | null>(null);
 
   const units = useMemo(() => new Map(rows.map((r) => [r.id, amountUnit(uomOf(r))])), [rows, uomOf]);
@@ -219,7 +220,6 @@ export default function CountMany({ rows, uomOf, what, onClose }: CountManyProps
     if (failed > 0) setAttempt((k) => k + 1);
   };
 
-  const list = useRef<HTMLOListElement>(null);
   // Enter walks to the next box still open, so a shelf is counted without letting go of the phone.
   const next = (from: HTMLInputElement) => {
     const boxes = Array.from(list.current?.querySelectorAll<HTMLInputElement>('input:not(:disabled)') ?? []);

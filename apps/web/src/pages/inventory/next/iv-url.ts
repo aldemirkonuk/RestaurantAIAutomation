@@ -40,13 +40,15 @@ export interface IvView {
   kind: '' | KindFilter;
   /** A row id, or a wine id from ?highlight= until the rows resolve it. */
   open: string | null;
+  /** 'all': prices and every column, not the short list. */
+  cols: '' | 'all';
 }
 
 const SORTS: readonly SortId[] = ['needs', 'name', 'value', 'pace', 'used'];
 
-export const IV_DEFAULT: IvView = { chip: 'all', q: '', zone: '', type: '', sort: 'needs', view: 'table', kind: '', open: null };
+export const IV_DEFAULT: IvView = { chip: 'all', q: '', zone: '', type: '', sort: 'needs', view: 'table', kind: '', open: null, cols: '' };
 
-const KEYS = ['chip', 'q', 'zone', 'type', 'sort', 'view', 'kind', 'open'] as const;
+const KEYS = ['chip', 'q', 'zone', 'type', 'sort', 'view', 'kind', 'open', 'cols'] as const;
 const ALIASES = ['wine', 'highlight'] as const;
 
 export function readView(p: URLSearchParams): IvView {
@@ -61,6 +63,7 @@ export function readView(p: URLSearchParams): IvView {
     view: p.get('view') === 'map' ? 'map' : IV_DEFAULT.view,
     kind: KIND_CHIPS.find((k) => k.id === p.get('kind'))?.id ?? IV_DEFAULT.kind,
     open: p.get('open') || p.get('highlight') || IV_DEFAULT.open,
+    cols: p.get('cols') === 'all' ? 'all' : IV_DEFAULT.cols,
   };
 }
 

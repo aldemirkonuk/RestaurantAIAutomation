@@ -130,7 +130,7 @@ vi.mock('@/components/mudavym/DeliveriesToName', () => ({
 import { toast } from 'sonner';
 import InventoryNext from './InventoryNext';
 import { IV_DEFAULT, readView, writeView } from './iv-url';
-import { fold, matchesSearch, needsYouFirst, readSentence, sortRows, sortWords, toRow, typeLabel, typeOf } from './useInventoryNextData';
+import { fold, headWords, matchesSearch, needsYouFirst, readSentence, sortRows, sortWords, toRow, typeLabel, typeOf } from './useInventoryNextData';
 
 function row(over: Partial<InvRow> = {}): InvRow {
   return {
@@ -567,7 +567,7 @@ describe('chips', () => {
       nutCov.read.mockResolvedValueOnce({ recordedItemIds: ['has'], houseItems: 2 });
       mock.data = data({ canManage, rows: [row({ id: 'has' }), row({ id: 'none1' })] });
       renderPage();
-    openFilters();
+      openFilters();
       fireEvent.click(await within(screen.getByTestId('inventory-chips')).findByRole('button', { name: /^Nutrition not recorded 1$/ }));
       if (canManage) expect(screen.getByRole('button', { name: 'Fill what’s in it (1)' })).toBeTruthy();
       else expect(screen.queryByTestId('ivn-lane-open')).toBeNull();
@@ -1061,6 +1061,38 @@ describe('a failed selling-pace read is never read as no dead stock (INV-W29)', 
   });
 });
 
+describe('the head line never calls unread stock good news', () => {
+  const head = (rows: InvRow[]) => {
+    mock.data = data({ rows });
+    return renderPage().container.querySelector('.mdv-head')!.textContent ?? '';
+  };
+  const unread = (id: string) => row({ id, stock: null, shadow: null, standing: 'unknown' });
+  const never = (id: string) => row({ id, stock: 0, standing: 'uncounted', lastCountedAt: null });
+
+  it('says so when no stock was read, and when nothing was ever counted', () => {
+    expect(head([unread('a'), unread('b')])).toContain('No stock could be read');
+    cleanup();
+    const text = head([never('a'), never('b')]);
+    expect(text).toContain('Nothing counted yet');
+    expect(text).not.toMatch(/low|below par/);
+  });
+
+  it('says how many are unread or uncounted beside what is known', () => {
+    expect(headWords([row(), unread('a'), never('b')])).toEqual(['None low of the 1 known', '1 uncounted', '1 unread']);
+    expect(headWords([row({ standing: 'below', stock: 2 }), unread('a')])).toEqual(['1 below par', '1 unread']);
+    expect(headWords([unread('a'), never('b')])).toEqual(['1 uncounted', '1 unread']);
+  });
+
+  it('says nothing is low only over a list wholly read', () => {
+    expect(head([row()])).toContain('Nothing out or below par');
+  });
+});
+
+it('the full columns are in the address, so a reload keeps them', () => {
+  expect(readView(new URLSearchParams('cols=all')).cols).toBe('all');
+  expect(writeView(new URLSearchParams(), { ...IV_DEFAULT, cols: 'all' }).toString()).toBe('cols=all');
+});
+
 describe('a side read that did not answer is named, never read as health (INV-W28)', () => {
   it('names each failed read with what it leaves unread, and one control reads them all again', () => {
     const rereadUnread = vi.fn();
@@ -1071,10 +1103,10 @@ describe('a side read that did not answer is named, never read as health (INV-W2
     });
     renderPage();
     const note = screen.getByTestId('inv-unread');
-    expect(note.textContent).toBe(
-      'Some reads did not answer: the wine library, so type shows —, the type filter is off, and grapes are left out of details and search; the price advice. Read again',
+    expect(note.textContent).toBe('Unread: the wine library, the price advice. Read again');
+    expect(screen.getByTestId('inv-unread-why').textContent).toBe(
+      'Some reads did not answer: the wine library, so type shows —, the type filter is off, and grapes are left out of details and search; the price advice.',
     );
-    press('Some figures could not be read');
     fireEvent.click(within(note).getByRole('button', { name: 'Read again' }));
     expect(rereadUnread).toHaveBeenCalledTimes(1);
     const footer = screen.getByTestId('inventory-footer').textContent ?? '';
@@ -1085,7 +1117,8 @@ describe('a side read that did not answer is named, never read as health (INV-W2
   it('says one read when only one did not answer', () => {
     mock.data = data({ rows: [row()], unread: ['the house’s currency'] });
     renderPage();
-    expect(screen.getByTestId('inv-unread').textContent).toBe('One read did not answer: the house’s currency. Read again');
+    expect(screen.getByTestId('inv-unread').textContent).toBe('Unread: the house’s currency. Read again');
+    expect(screen.getByTestId('inv-unread-why').textContent).toBe('One read did not answer: the house’s currency.');
   });
 
   it('says every figure was read only when every read answered', () => {
@@ -1571,7 +1604,7 @@ describe('INV-W38 — the view is the URL', () => {
     Element.prototype.scrollIntoView = spy;
     try {
       const seen = renderAt('/inventory', ['/home']);
-    openColumns();
+      openColumns();
       const toUsed = () => spy.mock.contexts.filter((el) => (el as Element).id === 'ivd-used').length;
       fireEvent.click(screen.getByLabelText(/Used in 3 recipes/));
       await waitFor(() => expect(toUsed()).toBe(1));

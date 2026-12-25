@@ -86,6 +86,7 @@ import {
   inZone,
   latestCount,
   noZoneWord,
+  headWords,
   severity,
   countDue,
   searchHit,
@@ -227,11 +228,13 @@ export default function InventoryNext() {
   // INV-W38: the view is the URL (iv-url.ts), so a reload, Back or a sent
   // link keeps it, and the links other pages send here land where they say.
   const [params, setParams] = useSearchParams();
-  const { chip, q: query, zone, type, sort, view, kind, open: openParam } = useMemo(() => readView(params), [params]);
+  const { chip, q: query, zone, type, sort, view, kind, open: openParam, cols } = useMemo(() => readView(params), [params]);
   const setV = useCallback(
     (patch: Partial<IvView>) => setParams((cur) => writeView(cur, { ...readView(cur), ...patch }), { replace: true }),
     [setParams],
   );
+  // The list says what is running low; every other column is one tap away.
+  const fullList = cols === 'all';
   // A row opened here is a history step, so Back closes the drawer; one
   // opened by a link closes in place, so Close never leaves the page.
   const navigate = useNavigate();
@@ -284,10 +287,7 @@ export default function InventoryNext() {
   const searchRef = useRef<HTMLInputElement>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [waitsOpen, setWaitsOpen] = useState(() => params.has('name-delivery'));
-  const [unreadOpen, setUnreadOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  // The list says what is running low; every other column is one tap away.
-  const [fullList, setFullList] = useState(false);
   const [picking, setPicking] = useState(false);
   const [askCount, setAskCount] = useState(false);
   const ladder = useLadder(data.state === 'reading');
@@ -780,7 +780,7 @@ export default function InventoryNext() {
 
   // The prices sit in the list under this sheet: they are shown, and brought into view.
   const showPrices = () => {
-    setFullList(true);
+    setV({ cols: 'all' });
     document.querySelector('.iv-page .iv-toolbar')?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'start' });
   };
 
@@ -794,16 +794,7 @@ export default function InventoryNext() {
   if (verifyOrder) return <Navigate to={`/receiving?order=${encodeURIComponent(verifyOrder)}`} replace />;
 
   const countMode = phone && !data.canManage;
-  const lowCounts = [0, 0, 0];
-  for (const r of rows ?? []) lowCounts[severity(r)] += 1;
-  const headStatus = [
-    lowCounts[0] > 0 ? `${fmtCount(lowCounts[0])} out` : null,
-    lowCounts[1] > 0 ? `${fmtCount(lowCounts[1])} below par` : null,
-    lowCounts[0] + lowCounts[1] === 0 ? 'Nothing seen running low' : null,
-    crumb ? `last count ${fmtWhen(crumb)}` : 'nothing counted yet',
-  ]
-    .filter((w): w is string => w !== null)
-    .join(' · ');
+  const headStatus = [...headWords(rows ?? []), ...(crumb ? [`last count ${fmtWhen(crumb)}`] : [])].join(' · ');
   const many = (n: number | null, one: string, more: string, floor = false) =>
     n === null || n === 0 ? null : `${fmtCount(n)}${floor ? '+' : ''} ${n === 1 ? one : more}`;
   const waitsFor = [
@@ -992,7 +983,7 @@ export default function InventoryNext() {
           { value: 'map', label: words.map },
         ]}
       />
-      <button type="button" className="iv-btn iv-focus" aria-pressed={fullList} data-on={fullList} onClick={() => setFullList((v) => !v)}>
+      <button type="button" className="iv-btn iv-focus" aria-pressed={fullList} data-on={fullList} onClick={() => setV({ cols: fullList ? '' : 'all' })}>
         Prices and every column
       </button>
     </>
@@ -1211,23 +1202,15 @@ export default function InventoryNext() {
             )}
             {laneEl}
             {data.unread.length > 0 ? (
-              <section className="iv-waits iv-unread" aria-live="polite">
-                <button type="button" className="iv-waits__head iv-focus" aria-expanded={unreadOpen} onClick={() => setUnreadOpen((v) => !v)}>
-                  <span>Some figures could not be read</span>
-                  <span className="iv-turn" data-open={unreadOpen} aria-hidden="true" />
+              <div className="iv-unread" role="status" data-testid="inv-unread">
+                <p className="iv-said">
+                  Unread: {data.unread.slice(0, 2).map((u) => u.split(', so ')[0]).join(', ')}
+                  {data.unread.length > 2 ? ` and ${data.unread.length - 2} more` : ''}.
+                </p>{' '}
+                <button type="button" className="iv-btn iv-press iv-focus" onClick={data.rereadUnread}>
+                  Read again
                 </button>
-                <Collapse open={unreadOpen}>
-                  <div className="iv-waits__body" data-testid="inv-unread">
-                    <p className="iv-said">
-                      {data.unread.length === 1 ? 'One read did not answer: ' : 'Some reads did not answer: '}
-                      {data.unread.join('; ')}.
-                    </p>{' '}
-                    <button type="button" className="iv-btn iv-press iv-focus" onClick={data.rereadUnread}>
-                      Read again
-                    </button>
-                  </div>
-                </Collapse>
-              </section>
+              </div>
             ) : null}
 
             {kind === 'made' ? (
@@ -1402,6 +1385,12 @@ export default function InventoryNext() {
             <p data-testid="inventory-read-sentence">
               {readSentence(rows, data.currency, !locs.unavailable, words, goodOf, data.canManage)}
             </p>
+            {data.unread.length > 0 ? (
+              <p data-testid="inv-unread-why">
+                {data.unread.length === 1 ? 'One read did not answer: ' : 'Some reads did not answer: '}
+                {data.unread.join('; ')}.
+              </p>
+            ) : null}
             <p className="iv-footer" data-testid="inventory-footer">
               {visible.length === rows.length ? `All ${fmtCount(rows.length)}` : fmtCount(visible.length)} of {fmtCount(rows.length)} {words.many} are
               listed{filterWords ? ` (${filterWords})` : ''}, {sortWords(sort, visible, words)}.

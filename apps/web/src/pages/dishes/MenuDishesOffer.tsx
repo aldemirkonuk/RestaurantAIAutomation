@@ -35,7 +35,7 @@ export const MENU_DISHES_UNREAD = 'Your menu’s dishes could not be read just n
  * Said when no menu is current. A menu read at /get-started stays a draft
  * until it is chosen, so a house that has read one still sees this.
  */
-export const NO_CURRENT_MENU = 'No menu is current yet, so none of its dishes is offered here. Choose your menu on';
+export const NO_CURRENT_MENU = 'No menu is current yet, so none of its dishes is offered here.';
 
 /**
  * The most names one run sends: the gateway takes 500 at a time. A menu with
@@ -81,7 +81,14 @@ export function useMenuDishesOffer(enabled = true) {
   });
 }
 
-export default function MenuDishesOffer({ offer }: { offer: ReturnType<typeof useMenuDishesOffer> }) {
+export default function MenuDishesOffer({
+  offer,
+  linked = false,
+}: {
+  offer: ReturnType<typeof useMenuDishesOffer>;
+  /** The page already shows a button to Menu, so the sentence does not link there again. */
+  linked?: boolean;
+}) {
   const { activeRestaurantId } = useAuth();
   const rid = activeRestaurantId;
   const qc = useQueryClient();
@@ -127,11 +134,16 @@ export default function MenuDishesOffer({ offer }: { offer: ReturnType<typeof us
         </p>
       ) : offer.data?.currentMenus === 0 ? (
         <p className="cl-said" data-testid="menu-dishes-no-menu">
-          {NO_CURRENT_MENU}{' '}
-          <Link to="/menu" className="cl-focus" style={{ textDecoration: 'underline' }}>
-            Menu
-          </Link>
-          .
+          {NO_CURRENT_MENU}
+          {linked ? null : (
+            <>
+              {' Choose your menu on '}
+              <Link to="/menu" className="cl-focus" style={{ textDecoration: 'underline' }}>
+                Menu
+              </Link>
+              .
+            </>
+          )}
         </p>
       ) : items.length > 0 ? (
         <div className="ds-ask" aria-label="Dishes from your menu" role="group">

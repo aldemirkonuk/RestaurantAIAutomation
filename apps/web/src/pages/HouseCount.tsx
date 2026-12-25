@@ -36,6 +36,14 @@ type Load =
   | { kind: 'read'; goods: CountGood[]; total: number; all: CountGood[]; names: Map<string, string> }
 type Mark = 'counted' | 'skipped'
 
+/** Why what was typed is not a count. */
+function refusalOf(kind: Exclude<ReturnType<typeof readTypedCount>['kind'], 'count'>, unit: string): string {
+  if (kind === 'empty') return 'Type what is on the shelf, or Skip it for later.'
+  if (kind === 'negative') return 'A count cannot be below zero.'
+  if (kind === 'decimal') return `Whole ${unit} only: this good is counted in whole ${unit}.`
+  return 'That is not a number we can write. Type whole numbers only.'
+}
+
 /**
  * /house/count — the first stock count, one good per card, shelf to sheet
  * (onboarding-r110-g2). Next writes the count through the spot-count outbox;
@@ -160,20 +168,8 @@ export default function HouseCount() {
   const next = async () => {
     if (!good || writing) return
     const read = readTypedCount(typed[good.id] ?? '')
-    if (read.kind === 'empty') {
-      setRefusal('Type what is on the shelf, or Skip it for later.')
-      return
-    }
-    if (read.kind === 'negative') {
-      setRefusal('A count cannot be below zero.')
-      return
-    }
-    if (read.kind === 'decimal') {
-      setRefusal(`Whole ${unitWord(good.uom)} only: this good is counted in whole ${unitWord(good.uom)}.`)
-      return
-    }
-    if (read.kind === 'unreadable') {
-      setRefusal('That is not a number we can write. Type whole numbers only.')
+    if (read.kind !== 'count') {
+      setRefusal(refusalOf(read.kind, unitWord(good.uom)))
       return
     }
     if (!houseId) {
@@ -216,8 +212,13 @@ export default function HouseCount() {
 
   const typedNow = good ? readTypedCount(typed[good.id] ?? '') : null
   const step = (by: 1 | -1) => {
-    if (!good) return
-    const from = typedNow?.kind === 'count' ? typedNow.qty : 0
+    if (!good || !typedNow) return
+    // What was typed is the person's: a number we cannot read is said, never replaced.
+    if (typedNow.kind !== 'count' && typedNow.kind !== 'empty') {
+      setRefusal(refusalOf(typedNow.kind, unitWord(good.uom)))
+      return
+    }
+    const from = typedNow.kind === 'count' ? typedNow.qty : 0
     setRefusal(null)
     setTyped((t) => ({ ...t, [good.id]: String(Math.max(0, from + by)) }))
   }

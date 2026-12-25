@@ -341,8 +341,14 @@
   align-items: flex-end;
 }
 .iv-unread {
-  margin: 16px 0 0;
-  background: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 24px 0 0;
+}
+.iv-unread .iv-said {
+  flex: 1 1 320px;
 }
 .iv-waits__body .iv-btn {
   justify-self: start;
@@ -417,7 +423,7 @@
   margin-top: 16px;
   border: 1px solid var(--paper-2);
   border-radius: 10px;
-  overflow: hidden;
+  overflow-x: auto;
 }
 .iv-table {
   width: 100%;
@@ -445,9 +451,53 @@
 .iv-table .iv-r {
   text-align: right;
 }
+.iv-table[data-full='true'] th,
+.iv-table[data-full='true'] td:not([colspan]) {
+  padding-inline: 8px;
+}
 .iv-row {
   height: 56px;
   cursor: pointer;
+}
+/* A table wider than its box scrolls sideways with the name held in place. */
+.iv-table th.iv-namehead,
+.iv-row > .iv-title {
+  position: sticky;
+  left: 0;
+}
+.iv-table th.iv-namehead {
+  z-index: 2;
+}
+.iv-row > .iv-title {
+  background: var(--paper-0);
+}
+.iv-table[data-full='true'] .iv-status {
+  white-space: normal;
+  min-width: 128px;
+}
+/* A tablet keeps what says how the stock stands in one width; the zone is one tap away. */
+@media (max-width: 900px) {
+  .iv-table[data-full='false'] .iv-zone {
+    display: none;
+  }
+  .iv-table[data-full='false'] th {
+    white-space: normal;
+  }
+  .iv-table[data-full='false'] .iv-title {
+    min-width: 112px;
+  }
+}
+@media (max-width: 1100px) {
+  .iv-table .iv-status {
+    white-space: normal;
+  }
+  .iv-table th,
+  .iv-table td:not([colspan]) {
+    padding-inline: 8px;
+  }
+  .iv-title {
+    min-width: 140px;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .iv-row:hover td {
@@ -455,7 +505,7 @@
   }
 }
 .iv-row[aria-selected='true'] td {
-  background: var(--seal-tint);
+  background: linear-gradient(var(--seal-tint), var(--seal-tint)) var(--paper-0);
 }
 .iv-group td {
   height: 30px;
@@ -968,7 +1018,7 @@
     content: attr(data-label);
     flex: none;
     font-size: 12px;
-        color: var(--ink-4);
+    color: var(--ink-4);
     text-align: left;
   }
   .iv-table td.iv-title {

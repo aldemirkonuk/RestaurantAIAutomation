@@ -48,6 +48,8 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../../contexts/AuthContext';
 import RecipeSheet from '../cellar/next/recipe/RecipeSheet';
 import { ShareBasisCaption, ShareFigure, pourCostShare } from '../cellar/next/recipe/DrinkCards';
 import { useListTax } from '../cellar/next/recipe/useListTax';
@@ -55,7 +57,7 @@ import type { ListTax } from '../cellar/next/recipe/listTax';
 import { PRICE_UNREAD, priceText, readPrice } from '../cellar/next/recipe/price-text';
 import { useHousePercent, type SayPercent } from '../cellar/next/recipe/useHousePercent';
 import type { TakeOffMenuAnswer } from '../../services/api/recipes';
-import { reason, useCanEditRecipe, useCreateDish, useDishFigures, useDishes, useHouseMoney, useMenuPrices, useRemoveDish, useTakeMenuPrices, useTakeOffMenu, useUpdateDish } from '../cellar/next/recipe/useRecipe';
+import { menuPricesKey, reason, useCanEditRecipe, useCreateDish, useDishFigures, useDishes, useHouseMoney, useMenuPrices, useRemoveDish, useTakeMenuPrices, useTakeOffMenu, useUpdateDish } from '../cellar/next/recipe/useRecipe';
 import { MENU_PRICES_UNREAD, MenuPriceCell } from '../cellar/next/recipe/MenuPriceCell';
 import { Collapse } from '../../components/mudavym/Collapse';
 import { PageHead } from '../../components/mudavym/PageHead';
@@ -590,19 +592,33 @@ export default function DishesPage() {
   const toggle = (id: string) => open(id === openId ? null : id);
   const cols = (say ? 6 : 3) + (showMenu ? 1 : 0);
 
+  const { activeRestaurantId: rid } = useAuth();
+  const qc = useQueryClient();
   const offer = useMenuDishesOffer(canEdit);
   const toAdd = offer.data?.dishes?.length ?? 0;
   const [menuOpen, setMenuOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const empty = Boolean(dishes.data) && all.length === 0;
+  // The prices were asked for and have not answered yet; answered without its lists is unread, not reading.
+  const pricesReading = !menu.byId && !menu.error && qc.getQueryState(menuPricesKey(rid, 'dish'))?.status !== 'success';
+  const severalLines = showMenu ? all.filter((d) => menu.byId?.get(d.id)?.found === 'several').length : 0;
   const menuSays = [
     toAdd > 0 ? `${toAdd} to add` : null,
     takeable.length > 0 ? `${takeable.length} ${takeable.length === 1 ? 'price differs' : 'prices differ'}` : null,
     offMenu.length > 0 ? `${offMenu.length} not on it` : null,
-    offer.isError || menu.error ? 'part of it could not be read' : null,
+    offer.isError || menu.currentMenus === null ? 'part of it could not be read' : null,
   ].filter(Boolean);
-  const menuLine = offer.isPending ? 'reading…' : menuSays.length > 0 ? menuSays.join(', ') : offer.data?.currentMenus === 0 ? 'none is current yet' : 'in step with this list';
+  const menuLine =
+    offer.isPending || pricesReading
+      ? 'reading…'
+      : menuSays.length > 0
+        ? menuSays.join(', ')
+        : !showMenu
+          ? 'none is current yet'
+          : severalLines > 0
+            ? `${severalLines} with more than one price`
+            : 'in step with this list';
   useEffect(() => {
     if (empty) setMenuOpen(true);
   }, [empty]);
@@ -630,7 +646,7 @@ export default function DishesPage() {
           more={<AllergenChartButton />}
           action={
             canEdit && !empty ? (
-              <button type="button" className="cl-btn cl-focus" data-main="true" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+              <button type="button" className="cl-btn cl-focus" data-main={dishes.loading || Boolean(dishes.data)} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
                 {adding ? 'Close the form' : 'Add a dish'}
               </button>
             ) : null
@@ -658,7 +674,7 @@ export default function DishesPage() {
             </button>}
             <Collapse open={menuShown || empty}>
               <div className="ds-fold__body">
-                <MenuDishesOffer offer={offer} />
+                <MenuDishesOffer offer={offer} linked={empty} />
                 {say && menu.error ? (
                   <p className="cl-said" role="status" data-testid="dishes-menu-unread">
                     {MENU_PRICES_UNREAD}
