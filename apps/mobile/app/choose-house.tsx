@@ -85,7 +85,7 @@ export default function ChooseHouseScreen() {
       return;
     }
     setRefused(
-      `We couldn't open ${house.name}. Try again, or choose another house.`,
+      `We couldn't open ${house.name}. Try again.`,
     );
     void load();
   };
@@ -117,7 +117,7 @@ export default function ChooseHouseScreen() {
 
   return (
     <AuthShell
-      title="Which house today?"
+      title="Which restaurant?"
       intro={user?.email ? `Signed in as ${user.email}` : undefined}
     >
       {refused ? (
@@ -129,7 +129,7 @@ export default function ChooseHouseScreen() {
       {failed ? (
         <AuthNotice tone="warning">
           <AppText variant="footnote">
-            We couldn't read your houses just now.
+            We couldn't load your restaurants.
           </AppText>
           <AuthLink
             label="Try again"
@@ -141,16 +141,15 @@ export default function ChooseHouseScreen() {
 
       {houses === null && !failed ? (
         <AppText variant="footnote" tone="secondary">
-          Opening your houses…
+          Loading your restaurants…
         </AppText>
       ) : null}
 
       {held.length > 0 ? (
         <View style={{ gap: space.md }}>
           <AppText variant="footnote" tone="secondary">
-            Waiting for you. You joined these from an invite before your email
-            address was confirmed. Nothing opens until you choose to join. If
-            you do not know a house, leave it.
+            These invited you before your email was confirmed. Join only the
+            ones you know.
           </AppText>
           {held.map((house) => (
             <PressableScale
@@ -222,8 +221,11 @@ export default function ChooseHouseScreen() {
         })}
       </View>
 
+      {user?.restaurantId ? (
+        <AuthLink label="Cancel" onPress={() => router.replace("/")} />
+      ) : null}
       <AuthLink
-        label="Not you? Sign out"
+        label="Sign out"
         onPress={() => {
           void signOut();
           router.replace("/login");

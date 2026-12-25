@@ -80,9 +80,8 @@ export function describeAuthFailure(
 /**
  * Pull an HTTP status out of whatever was thrown.
  *
- * `ApiError` carries `status`; `session.ts` throws a plain `Error` for a
- * failed sign-in, and `fetch` throws a `TypeError` when the network is gone.
- * Only the first has a status, and treating the absence as `null` rather than
+ * `ApiError` and `SignInError` carry `status`; a request that never got an
+ * answer carries none, and treating the absence as `null` rather than
  * as `0` or `500` is what lets `describeAuthFailure` say "check your
  * connection" instead of blaming the server for a subway tunnel.
  */

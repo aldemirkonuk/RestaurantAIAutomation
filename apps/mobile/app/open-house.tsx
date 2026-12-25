@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { View } from "react-native";
+import React, { useRef, useState } from "react";
+import { TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { AppText } from "@/components/ui/AppText";
 import {
@@ -30,6 +30,10 @@ export default function OpenHouseScreen() {
   const [city, setCity] = useState("");
   const [country, setCountry] = useState("");
   const [issues, setIssues] = useState<Record<string, string | null>>({});
+
+  const addressField = useRef<TextInput>(null);
+  const cityField = useRef<TextInput>(null);
+  const countryField = useRef<TextInput>(null);
 
   const set =
     (key: string, setter: (v: string) => void) => (next: string) => {
@@ -74,10 +78,11 @@ export default function OpenHouseScreen() {
   return (
     <AuthShell
       title="Open your restaurant."
-      intro="Your address is verified. Tell us where the restaurant is."
+      intro="Tell us its name and where it is."
     >
       <AuthField
         label="Restaurant name"
+        next={addressField}
         value={restaurantName}
         onChangeText={set("restaurantName", setRestaurantName)}
         error={issues.restaurantName}
@@ -86,6 +91,9 @@ export default function OpenHouseScreen() {
       />
       <AuthField
         label="Street address"
+        inputRef={addressField}
+        next={cityField}
+        autoComplete="street-address"
         value={address}
         onChangeText={set("address", setAddress)}
         error={issues.address}
@@ -94,6 +102,8 @@ export default function OpenHouseScreen() {
       />
       <AuthField
         label="City"
+        inputRef={cityField}
+        next={countryField}
         value={city}
         onChangeText={set("city", setCity)}
         error={issues.city}
@@ -102,6 +112,8 @@ export default function OpenHouseScreen() {
       />
       <AuthField
         label="Country"
+        inputRef={countryField}
+        autoComplete="country"
         value={country}
         onChangeText={set("country", setCountry)}
         error={issues.country}

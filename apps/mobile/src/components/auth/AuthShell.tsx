@@ -7,11 +7,11 @@
  * tab bar, which does not exist out here.
  */
 
-import React from "react";
+import React, { createContext, useContext, useEffect, useRef } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   TextInput,
   TextInputProps,
@@ -23,52 +23,84 @@ import { PressableScale } from "@/components/ui/PressableScale";
 import { Screen } from "@/components/ui/Screen";
 import { color, font, radius, space } from "@/design/tokens";
 
+/** Tells the shell which field has focus, so it can keep it in view. */
+const RevealContext = createContext<(field: View) => void>(() => {});
+
 export function AuthShell({
   title,
   intro,
   children,
-  footer,
 }: {
   title: string;
   intro?: string;
   children: React.ReactNode;
-  footer?: React.ReactNode;
 }) {
+  const scroll = useRef<ScrollView>(null);
+  const content = useRef<View>(null);
+  const focused = useRef<View | null>(null);
+
+  const reveal = useRef(() => {
+    if (!focused.current || !content.current) return;
+    focused.current.measureLayout(
+      content.current,
+      // A label's height of room above, so the field is never flush to the edge.
+      (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - space.huge) }),
+      () => {},
+    );
+  }).current;
+
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", reveal);
+    return () => shown.remove();
+  }, [reveal]);
+
+  const onField = useRef((field: View) => {
+    focused.current = field;
+    if (Keyboard.isVisible()) reveal();
+  }).current;
+
   return (
     <Screen style={{ backgroundColor: color.surface }}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={{ flex: 1 }}
-      >
+      {/* Both platforms: Android draws edge to edge, so the window no longer
+          shrinks for the keyboard. Where it does, the overlap measures zero. */}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
-          contentContainerStyle={{
-            flexGrow: 1,
-            justifyContent: "center",
-            paddingHorizontal: space.xxl,
-            paddingVertical: space.xxxl,
-          }}
+          ref={scroll}
+          contentContainerStyle={{ flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
         >
-          <Animated.View
-            entering={FadeInDown.duration(350)}
-            style={{ gap: space.sm, marginBottom: space.xl }}
+          <View
+            ref={content}
+            collapsable={false}
+            style={{
+              flexGrow: 1,
+              justifyContent: "center",
+              paddingHorizontal: space.xxl,
+              paddingVertical: space.xxxl,
+            }}
           >
-            <AppText variant="signature" tone="wine">
-              Mudavym
-            </AppText>
-            <AppText variant="display">{title}</AppText>
-            {intro ? (
-              <AppText variant="body" tone="secondary">
-                {intro}
+            <Animated.View
+              entering={FadeInDown.duration(320)}
+              style={{ gap: space.sm, marginBottom: space.xl }}
+            >
+              <AppText variant="signature" tone="wine">
+                Mudavym
               </AppText>
-            ) : null}
-          </Animated.View>
+              <AppText variant="display" accessibilityRole="header">
+                {title}
+              </AppText>
+              {intro ? (
+                <AppText variant="body" tone="secondary">
+                  {intro}
+                </AppText>
+              ) : null}
+            </Animated.View>
 
-          <View style={{ gap: space.md }}>{children}</View>
-
-          {footer ? (
-            <View style={{ marginTop: space.xxl, gap: space.md }}>{footer}</View>
-          ) : null}
+            <RevealContext.Provider value={onField}>
+              <View style={{ gap: space.md }}>{children}</View>
+            </RevealContext.Provider>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
@@ -90,15 +122,41 @@ export function AuthField({
   label,
   error,
   hint,
+  inputRef,
+  next,
+  onFocus,
   ...rest
-}: TextInputProps & { label: string; error?: string | null; hint?: string }) {
+}: TextInputProps & {
+  label: string;
+  error?: string | null;
+  hint?: string;
+  inputRef?: React.Ref<TextInput>;
+  /** The field the keyboard's "next" key moves to. */
+  next?: React.RefObject<TextInput | null>;
+}) {
+  const box = useRef<View>(null);
+  const reveal = useContext(RevealContext);
   return (
-    <View style={{ gap: space.xs }}>
+    <View ref={box} collapsable={false} style={{ gap: space.xs }}>
       <AppText variant="caption" tone="secondary">
         {label}
       </AppText>
       <TextInput
+        accessibilityLabel={label}
+        accessibilityHint={error ?? hint}
+        {...(next
+          ? {
+              returnKeyType: "next" as const,
+              submitBehavior: "submit" as const,
+              onSubmitEditing: () => next.current?.focus(),
+            }
+          : {})}
         {...rest}
+        ref={inputRef}
+        onFocus={(e) => {
+          if (box.current) reveal(box.current);
+          onFocus?.(e);
+        }}
         style={[
           inputStyle,
           { borderColor: error ? color.danger : color.hairline },
@@ -107,7 +165,7 @@ export function AuthField({
         placeholderTextColor={color.inkQuaternary}
       />
       {error ? (
-        <AppText variant="footnote" tone="danger">
+        <AppText variant="footnote" tone="danger" accessibilityLiveRegion="polite">
           {error}
         </AppText>
       ) : hint ? (
@@ -133,11 +191,14 @@ export function AuthButton({
   variant?: "primary" | "secondary";
 }) {
   const primary = variant === "primary";
-  const inert = busy || disabled;
+  const inert = !!(busy || disabled);
   return (
     <PressableScale
       onPress={onPress}
       disabled={inert}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy: !!busy, disabled: inert }}
       style={{
         backgroundColor: primary ? color.wine : color.fill,
         borderRadius: radius.control,
@@ -157,7 +218,7 @@ export function AuthButton({
   );
 }
 
-/** A tappable line of text — "Forgot password?", "Create one now". */
+/** A tappable line of text — "Forgot password?", "Create an account". */
 export function AuthLink({
   label,
   onPress,
@@ -168,12 +229,12 @@ export function AuthLink({
   align?: "left" | "center";
 }) {
   return (
-    <PressableScale onPress={onPress} style={{ paddingVertical: space.xs }}>
-      <AppText
-        variant="footnote"
-        tone="wine"
-        align={align === "center" ? "center" : "left"}
-      >
+    <PressableScale
+      onPress={onPress}
+      accessibilityRole="link"
+      style={{ minHeight: 44, justifyContent: "center" }}
+    >
+      <AppText variant="footnote" tone="wine" align={align}>
         {label}
       </AppText>
     </PressableScale>
@@ -196,6 +257,8 @@ export function AuthNotice({
         : color.warningTint;
   return (
     <View
+      accessibilityLiveRegion="polite"
+      accessibilityRole={tone === "danger" ? "alert" : undefined}
       style={{
         backgroundColor: background,
         borderRadius: radius.control,

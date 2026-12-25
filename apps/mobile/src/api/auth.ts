@@ -71,7 +71,9 @@ export function joinViaInvite(input: {
   email: string;
   password: string;
 }) {
-  return api<{ success: true } & AuthTokens>("/auth/join", {
+  return api<
+    { success: true; verificationMail?: VerificationMail } & AuthTokens
+  >("/auth/join", {
     method: "POST",
     body: input,
   });
@@ -88,8 +90,13 @@ export interface RegisterAccountInput {
   password: string;
 }
 
+/** Whether the verification mail left; "unconfirmed" means it still may. */
+export type VerificationMail = "sent" | "not_sent" | "unconfirmed";
+
 export function registerAccount(input: RegisterAccountInput) {
-  return api<{ success: true } & AuthTokens>("/auth/register/account", {
+  return api<
+    { success: true; verificationMail?: VerificationMail } & AuthTokens
+  >("/auth/register/account", {
     method: "POST",
     body: input,
   });
@@ -124,15 +131,16 @@ export function resetPassword(token: string, newPassword: string) {
   });
 }
 
-export function verifyEmail(token: string) {
+/** The mail's six-digit code or its link's token, never both. */
+export function verifyEmail(proof: { code: string } | { token: string }) {
   return api<{ success: true } & Partial<AuthTokens>>("/auth/verify-email", {
     method: "POST",
-    body: { token },
+    body: proof,
   });
 }
 
 export function resendVerification() {
-  return api<{ success: true; message?: string }>("/auth/resend-verification", {
+  return api<{ success: true; verificationMail?: VerificationMail }>("/auth/resend-verification", {
     method: "POST",
   });
 }
@@ -142,7 +150,7 @@ export function fetchInvitePreview(code: string) {
 }
 
 export function acceptInvite(code: string) {
-  return api<{ success: true; restaurantId?: string; alreadyMember?: boolean }>(
+  return api<{ success: true; restaurantId?: string }>(
     `/auth/invite/${encodeURIComponent(code)}/accept`,
     { method: "POST" },
   );

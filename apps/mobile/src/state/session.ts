@@ -22,6 +22,26 @@ import {
 
 const ACCESS_KEY = "wineops_access_token";
 const REFRESH_KEY = "wineops_refresh_token";
+/** Who the stored tokens belong to, so an offline or expired open knows. */
+const USER_KEY = "wineops_session_user";
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** A sign-in the server answered and refused; `status` picks the sentence. */
+export class SignInError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** The refresh got no verdict on the session: offline, timeout, 429 or 5xx. */
+export class SessionUnreachableError extends Error {
+  constructor() {
+    super("Couldn't reach Mudavym. Check your connection and try again.");
+  }
+}
 
 export interface SessionUser {
   id: string;
@@ -69,7 +89,10 @@ interface SessionState {
     refreshToken: string | undefined,
     expectedGeneration: number,
   ) => Promise<boolean>;
-  /** Re-read `/auth/me` — used after verifying an email or accepting an invite. */
+  /**
+   * Re-read `/auth/me`. Renews an expired access token first, and signs out
+   * only when the server refuses the session.
+   */
   refreshUser: () => Promise<void>;
   /**
    * Move the session into one of the person's houses, or choose one when it
@@ -80,8 +103,6 @@ interface SessionState {
   /** Biometric gate passed — session becomes usable. */
   unlock: () => void;
   signOut: () => Promise<void>;
-  /** Swap in a refreshed access token (called by the API client). */
-  setAccessToken: (token: string) => void;
 }
 
 /**
@@ -99,15 +120,21 @@ function onTokenQueue<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Persist tokens only while the session is still `generation`; true if written. */
+/**
+ * Persist tokens only while the session is still `generation`; true if written.
+ * `newSession` also drops the stored profile, so a crash before the new one is
+ * read never leaves one person's name beside another's tokens.
+ */
 function persistTokens(
   currentGeneration: () => number,
   generation: number,
   accessToken: string,
   refreshToken?: string,
+  newSession = false,
 ): Promise<boolean> {
   return onTokenQueue(async () => {
     if (currentGeneration() !== generation) return false;
+    if (newSession) await SecureStore.deleteItemAsync(USER_KEY);
     await Promise.all([
       SecureStore.setItemAsync(ACCESS_KEY, accessToken),
       refreshToken
@@ -118,11 +145,25 @@ function persistTokens(
   });
 }
 
-async function fetchMe(accessToken: string): Promise<SessionUser | null> {
+async function send(path: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch(`${API_URL}/auth/me`, {
+    return await fetch(`${API_URL}${path}`, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The person, `"refused"` when the token is dead, or `null` when unread. */
+async function fetchMe(
+  accessToken: string,
+): Promise<SessionUser | "refused" | null> {
+  try {
+    const res = await send("/auth/me", {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
+    if (res.status === 401) return "refused";
     if (!res.ok) return null;
     const body = await res.json();
     const u = body.user ?? body;
@@ -137,6 +178,37 @@ async function fetchMe(accessToken: string): Promise<SessionUser | null> {
   } catch {
     return null;
   }
+}
+
+function parseUser(raw: string | null): SessionUser | null {
+  try {
+    const u = raw ? JSON.parse(raw) : null;
+    return u && typeof u.id === "string" && typeof u.email === "string" ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keep the profile beside the tokens, unless the session has moved on. */
+function persistUser(generation: number, user: SessionUser): Promise<void> {
+  return onTokenQueue(async () => {
+    if (useSession.getState().generation !== generation) return;
+    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user)).catch(
+      () => undefined,
+    );
+  });
+}
+
+type SessionEnd = (accessToken: string) => Promise<void>;
+let beforeLogout: SessionEnd | null = null;
+
+/**
+ * Work the server must do while this session's token still works, on every
+ * sign-out from every screen (the push registration). Never delays the local
+ * sign-out, and holds the server logout for at most three seconds.
+ */
+export function onSessionEnd(job: SessionEnd): void {
+  beforeLogout = job;
 }
 
 async function readMemory(): Promise<HouseMemory> {
@@ -200,7 +272,9 @@ async function writeEmailIndex(index: EmailIndex): Promise<void> {
  * the house, item 8).
  */
 async function rememberSessionHouse(user: SessionUser | null): Promise<void> {
-  if (!user?.id || !user.restaurantId) return;
+  if (!user?.id) return;
+  await persistUser(useSession.getState().generation, user);
+  if (!user.restaurantId) return;
   await writeMemory(remember(await readMemory(), user.id, user.restaurantId, Date.now()));
   if (user.email) {
     await writeEmailIndex(indexEmail(await readEmailIndex(), user.email, user.id));
@@ -216,9 +290,10 @@ export const useSession = create<SessionState>((set, get) => ({
   hydrate: async () => {
     const generation = get().generation;
     try {
-      const [access, refresh] = await Promise.all([
+      const [access, refresh, stored] = await Promise.all([
         SecureStore.getItemAsync(ACCESS_KEY),
         SecureStore.getItemAsync(REFRESH_KEY),
+        SecureStore.getItemAsync(USER_KEY),
       ]);
       if (get().generation !== generation) return;
       if (!access && !refresh) {
@@ -226,19 +301,15 @@ export const useSession = create<SessionState>((set, get) => ({
         return;
       }
       // Tokens exist — require the biometric gate before showing data.
-      set({ accessToken: access ?? null, status: "locked" });
-      // Profile can load behind the gate; stale is fine offline.
-      if (access) {
-        const user = await fetchMe(access);
-        if (user && get().generation === generation) {
-          set({ user });
-          // Opening the app is a real use of this house on this phone, same
-          // as signing in (item 6, 2026-09-19) — otherwise a phone someone
-          // opens daily without ever re-authenticating never touches its
-          // "last used" time, and looks like it has not been used in a week.
-          await rememberSessionHouse(user);
-        }
-      }
+      set({
+        accessToken: access ?? null,
+        user: parseUser(stored),
+        status: "locked",
+      });
+      // The profile loads behind the gate; the stored one is fine offline.
+      // Opening the app counts as using this house on this phone (item 6,
+      // 2026-09-19): `refreshUser` records it.
+      void get().refreshUser();
     } catch {
       if (get().generation === generation) set({ status: "signedOut" });
     }
@@ -263,7 +334,7 @@ export const useSession = create<SessionState>((set, get) => ({
     // email: it earns the phone its own rate-limit bucket (QA round 19). Kept
     // across sign-out; never sent for another email.
     const signInDevice = devices[foldEmail(email)];
-    const res = await fetch(`${API_URL}/auth/login`, {
+    const res = await send("/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -275,15 +346,18 @@ export const useSession = create<SessionState>((set, get) => ({
     });
     if (!res.ok) {
       const body = await res.json().catch(() => null);
-      throw new Error(
-        body?.message ?? "Sign-in failed. Check your email and password.",
+      throw new SignInError(
+        res.status,
+        typeof body?.message === "string" ? body.message : "Sign-in failed.",
       );
     }
     const { accessToken, refreshToken, signInDevice: issued } = await res.json();
     await rememberSignInDevice(email, issued);
     const current = () => get().generation;
-    if (!(await persistTokens(current, generation, accessToken, refreshToken))) return;
-    const user = await fetchMe(accessToken);
+    if (!(await persistTokens(current, generation, accessToken, refreshToken, true))) return;
+    const me = await fetchMe(accessToken);
+    // An unread profile is not a failed sign-in; the layout keeps asking.
+    const user = me === "refused" ? null : me;
     if (get().generation !== generation) return;
     clearPersistedQueries();
     useFeedLocal.setState({ hidden: {}, clearedThisSession: 0 });
@@ -298,10 +372,12 @@ export const useSession = create<SessionState>((set, get) => ({
     const generation = get().generation + 1;
     set({ generation });
     const current = () => get().generation;
-    if (!(await persistTokens(current, generation, accessToken, refreshToken))) {
+    if (!(await persistTokens(current, generation, accessToken, refreshToken, true))) {
       return false;
     }
-    const user = await fetchMe(accessToken);
+    const me = await fetchMe(accessToken);
+    // An unread profile is not a failed sign-in; the layout keeps asking.
+    const user = me === "refused" ? null : me;
     if (get().generation !== generation) return false;
     clearPersistedQueries();
     useFeedLocal.setState({ hidden: {}, clearedThisSession: 0 });
@@ -311,10 +387,30 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   refreshUser: async () => {
-    const token = get().accessToken;
-    if (!token) return;
-    const user = await fetchMe(token);
-    if (user && get().accessToken === token) set({ user });
+    const generation = get().generation;
+    const signedOut = () =>
+      get().generation !== generation || get().status === "signedOut";
+    if (signedOut()) return;
+    try {
+      let token = get().accessToken;
+      let me = token ? await fetchMe(token) : "refused";
+      if (me === "refused" && !signedOut()) {
+        token = await refreshAccessToken();
+        if (signedOut()) return;
+        if (!token) {
+          await get().signOut();
+          return;
+        }
+        me = await fetchMe(token);
+      }
+      if (!me || me === "refused" || signedOut()) return;
+      // A renewed token is the same session; a token for another one is not.
+      if (get().accessToken !== token) return;
+      set({ user: me });
+      await rememberSessionHouse(me);
+    } catch {
+      /* unreachable: keep what is known */
+    }
   },
 
   chooseHouse: async (houseId) => {
@@ -325,7 +421,7 @@ export const useSession = create<SessionState>((set, get) => ({
     // bumped past and the switched session would come back.
     const generation = get().generation;
     try {
-      const res = await fetch(`${API_URL}/auth/switch-restaurant`, {
+      const res = await send("/auth/switch-restaurant", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -364,36 +460,47 @@ export const useSession = create<SessionState>((set, get) => ({
     // refresh token is read BEFORE storage is cleared and sent in the body so
     // the gateway ends this device's 7-day session, not just the 15-minute
     // access token (QA round 18, R11-07). A failed read sends no body.
-    await onTokenQueue(async () => {
+    const refreshToken = await onTokenQueue(async () => {
       let refreshToken: string | null = null;
       try {
         refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
       } catch {
         refreshToken = null;
       }
-      if (token) {
-        fetch(`${API_URL}/auth/logout`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(refreshToken ? { refreshToken } : {}),
-        }).catch(() => {});
-      }
-      await Promise.all([
+      await Promise.allSettled([
         SecureStore.deleteItemAsync(ACCESS_KEY),
         SecureStore.deleteItemAsync(REFRESH_KEY),
+        SecureStore.deleteItemAsync(USER_KEY),
       ]);
+      return refreshToken;
     });
-  },
-
-  setAccessToken: (token) => {
-    const generation = get().generation;
-    set({ accessToken: token });
-    persistTokens(() => get().generation, generation, token).catch(() => {});
+    if (token) void endServerSession(token, refreshToken);
   },
 }));
+
+async function endServerSession(
+  token: string,
+  refreshToken: string | null,
+): Promise<void> {
+  if (beforeLogout) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      beforeLogout(token).catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 3_000);
+      }),
+    ]);
+    clearTimeout(timer);
+  }
+  await send("/auth/logout", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+  }).catch(() => undefined);
+}
 
 export type AdoptOutcome = "adopted" | "superseded" | "noTokens";
 
@@ -417,44 +524,84 @@ export async function requestThenAdopt<
   return { result, outcome: adopted ? "adopted" : "superseded" };
 }
 
-/** Refresh flow used by the API client on 401. Returns the new token or null. */
-export async function refreshAccessToken(): Promise<string | null> {
+let renewal: { generation: number; result: Promise<string | null> } | null = null;
+
+/**
+ * Renew the access token. One request at a time: a screen that fires six reads
+ * on an expired token renews once and the six share the answer.
+ *
+ * Resolves to the new token, or to `null` when the server refused the session
+ * or the session moved on. Throws `SessionUnreachableError` when there was no
+ * verdict: the gateway answers 401 for a dead session and 503 for a read that
+ * failed, and a phone in a cellar gets no answer at all. None of those last
+ * ones is a reason to sign anyone out.
+ */
+export function refreshAccessToken(): Promise<string | null> {
   const generation = useSession.getState().generation;
+  if (renewal?.generation === generation) return renewal.result;
+  const result = renew(generation).finally(() => {
+    if (renewal?.result === result) renewal = null;
+  });
+  renewal = { generation, result };
+  return result;
+}
+
+async function renew(generation: number): Promise<string | null> {
+  const current = () => useSession.getState().generation;
+  let access: string | undefined;
+  let nextRefresh: string | undefined;
+  let ended: string | undefined;
   try {
     const refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
     if (!refreshToken) return null;
-    const res = await fetch(`${API_URL}/auth/refresh`, {
+    const res = await send("/auth/refresh", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken }),
     });
-    if (!res.ok) return null;
-    const body = await res.json();
-    const access: string | undefined = body.accessToken;
-    const nextRefresh: string | undefined = body.refreshToken;
-    if (!access || useSession.getState().generation !== generation) return null;
-    const current = () => useSession.getState().generation;
-    if (!(await persistTokens(current, generation, access, nextRefresh))) return null;
-    if (current() !== generation) return null;
-    useSession.setState({ accessToken: access });
-    // The person is no longer a member of the house this session was in (ADR
-    // 0164): the new session names none. Forget it on this phone and re-read
-    // who they are, so the Today tab sends them to the chooser.
-    const ended: string | undefined = body.houseAccessEnded?.restaurantId;
-    if (ended) {
-      const me = useSession.getState().user;
-      if (me?.id) await writeMemory(forget(await readMemory(), me.id, ended));
-      await useSession.getState().refreshUser();
-    } else {
-      // An ordinary refresh, still in the same house: touch this phone's
-      // "last used" for it, exactly as sign-in and hydrate do (item 6,
-      // 2026-09-19). Refresh tokens outlive a week of ordinary use, so
-      // without this a phone in daily use could still look untouched long
-      // enough for the seven-day window (ADR 0164, F2) to lapse under it.
-      await rememberSessionHouse(useSession.getState().user);
+    if (!res.ok) {
+      const refused =
+        res.status >= 400 &&
+        res.status < 500 &&
+        res.status !== 408 &&
+        res.status !== 429;
+      if (refused) return null;
+      throw new SessionUnreachableError();
     }
-    return access;
+    const body = await res.json();
+    access = body.accessToken;
+    nextRefresh = body.refreshToken;
+    ended = body.houseAccessEnded?.restaurantId;
   } catch {
-    return null;
+    if (current() !== generation) return null;
+    throw new SessionUnreachableError();
   }
+  if (current() !== generation) return null;
+  if (!access) throw new SessionUnreachableError();
+  // A failed write costs a renewal at the next launch, not this session.
+  const written = await persistTokens(current, generation, access, nextRefresh)
+    .catch(() => true);
+  if (!written || current() !== generation) return null;
+  const me = useSession.getState().user;
+  if (!ended) {
+    useSession.setState({ accessToken: access });
+    // An ordinary refresh, still in the same house: touch this phone's
+    // "last used" for it, exactly as sign-in and hydrate do (item 6,
+    // 2026-09-19).
+    await rememberSessionHouse(me);
+    return access;
+  }
+  // The person is no longer a member of the house this session was in (ADR
+  // 0164): the new session names none. Drop the house and its data at once,
+  // whether or not `/auth/me` can be read, so the Today tab sends them to the
+  // chooser instead of showing a house they left.
+  const homeless = me && { ...me, restaurantId: undefined, role: undefined };
+  useSession.setState({ accessToken: access, user: homeless });
+  clearPersistedQueries();
+  useFeedLocal.setState({ hidden: {}, clearedThisSession: 0 });
+  if (homeless) {
+    await writeMemory(forget(await readMemory(), homeless.id, ended));
+    await persistUser(generation, homeless);
+  }
+  return access;
 }

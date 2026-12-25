@@ -1,130 +1,84 @@
-import React from "react";
-import { Linking, ScrollView, View } from "react-native";
-import { Stack, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import React, { useState } from "react";
+import { ScrollView } from "react-native";
+import { useRouter } from "expo-router";
 import { AppText } from "@/components/ui/AppText";
-import { PressableScale } from "@/components/ui/PressableScale";
 import { Card } from "@/components/ui/Screen";
-import { WEB_URL } from "@/config";
-import { color, font, space } from "@/design/tokens";
+import { AuthButton, AuthLink } from "@/components/auth/AuthShell";
+import { LinkRow } from "@/components/auth/LinkRow";
+import { ModalHeader } from "@/components/auth/ModalHeader";
+import { color, space } from "@/design/tokens";
 import { trackGuidance } from "@/guidance/analytics";
-import { PAGE_TOUR_IDS, TOUR_LABELS } from "@/guidance/types";
 import { useGuidanceOptional } from "@/guidance/GuidanceProvider";
+import { PAGE_TOUR_IDS, TOUR_LABELS, type PageTourId } from "@/guidance/types";
+
+const TOUR_HREF: Record<PageTourId, "/" | "/cellar" | "/supply"> = {
+  dashboard: "/",
+  inventory: "/cellar",
+  orders: "/supply",
+};
 
 export default function HelpScreen() {
   const router = useRouter();
   const guidance = useGuidanceOptional();
+  const [tipsBack, setTipsBack] = useState(false);
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: "Help & Learn",
-          headerStyle: { backgroundColor: color.surface },
-          headerTitleStyle: {
-            fontFamily: font.sansSemiBold,
-            fontSize: 17,
-            color: color.ink,
-          },
-          headerLeft: () => (
-            <PressableScale onPress={() => router.back()} accessibilityLabel="Close">
-              <Ionicons name="close" size={24} color={color.inkSecondary} />
-            </PressableScale>
-          ),
-        }}
-      />
+      <ModalHeader title="Help" />
       <ScrollView
         style={{ backgroundColor: color.surfaceSecondary }}
         contentContainerStyle={{ padding: space.lg, gap: space.md }}
       >
-        <Card style={{ gap: space.sm }}>
-          <AppText variant="headline">Get started guide</AppText>
+        <Card style={{ gap: space.md }}>
+          <AppText variant="headline">Ask your books</AppText>
           <AppText variant="footnote" tone="secondary">
-            Activate your wine list and walk through how to use Today, Cellar, and Supply.
+            Stock, orders and deliveries, in your own words.
           </AppText>
-          <PressableScale
+          <AuthButton
+            label="Ask a question"
             onPress={() => {
-              trackGuidance("learn_opened", { mode: "help-get-started" });
-              router.push("/get-started");
-            }}
-            style={{
-              marginTop: space.xs,
-              backgroundColor: color.wineStrong,
-              paddingVertical: 12,
-              borderRadius: 12,
-              alignItems: "center",
-            }}
-          >
-            <AppText variant="bodyMedium" style={{ color: "#fff" }}>
-              Open app guide
-            </AppText>
-          </PressableScale>
-        </Card>
-
-        <Card style={{ gap: space.sm }}>
-          <AppText variant="headline">Page tours</AppText>
-          {PAGE_TOUR_IDS.map((id) => (
-            <PressableScale
-              key={id}
-              onPress={() => {
-                guidance?.startTour(id);
-                router.back();
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                paddingVertical: 10,
-              }}
-            >
-              <AppText variant="body">{TOUR_LABELS[id]}</AppText>
-              <Ionicons name="play-circle" size={22} color={color.wineStrong} />
-            </PressableScale>
-          ))}
-          <PressableScale onPress={() => guidance?.resetTips()}>
-            <AppText variant="footnote" tone="wine">
-              Reset page tips
-            </AppText>
-          </PressableScale>
-        </Card>
-
-        <Card style={{ gap: space.sm }}>
-          <AppText variant="headline">Services & permissions</AppText>
-          <AppText variant="footnote" tone="secondary">
-            Push, privacy, and access — separate from tours. Wine Agent does not grant email
-            access.
-          </AppText>
-          <PressableScale
-            onPress={() => {
-              trackGuidance("services_visited", { source: "help" });
-              router.push("/settings");
-            }}
-          >
-            <AppText variant="footnote" tone="wine">
-              Manage in Settings →
-            </AppText>
-          </PressableScale>
-        </Card>
-
-        <Card style={{ gap: space.sm }}>
-          <AppText variant="headline">Wine Agent</AppText>
-          <AppText variant="footnote" tone="secondary">
-            Inventory & ordering help. It does not access email.
-          </AppText>
-          <PressableScale
-            onPress={async () => {
               trackGuidance("wine_agent_opened", { source: "help" });
-              // Web `/wineagent` is retired (ADR 0019 §B); `/sommelier` is the
-              // real inventory & ordering help surface.
-              if (WEB_URL) await Linking.openURL(`${WEB_URL}/sommelier`);
-              else router.push("/wine-agent");
+              router.push("/wine-agent");
             }}
-          >
-            <AppText variant="footnote" tone="wine">
-              Open Wine Agent →
+          />
+        </Card>
+
+        <Card style={{ gap: space.xs }}>
+          <AppText variant="headline">Show me around</AppText>
+          {PAGE_TOUR_IDS.map((id) => (
+            <LinkRow
+              key={id}
+              label={TOUR_LABELS[id]}
+              icon="play-circle"
+              onPress={() => {
+                // The tour talks about that screen, so it opens on it.
+                if (router.canDismiss()) router.dismissAll();
+                router.navigate(TOUR_HREF[id]);
+                guidance?.startTour(id);
+              }}
+            />
+          ))}
+          {tipsBack ? (
+            <AppText variant="footnote" tone="secondary">
+              Tips are back on.
             </AppText>
-          </PressableScale>
+          ) : (
+            <AuthLink
+              label="Show the tips again"
+              align="left"
+              onPress={() => {
+                guidance?.resetTips();
+                setTipsBack(true);
+              }}
+            />
+          )}
+        </Card>
+
+        <Card>
+          <LinkRow
+            label="Add your wine list"
+            onPress={() => router.push("/get-started")}
+          />
         </Card>
       </ScrollView>
     </>

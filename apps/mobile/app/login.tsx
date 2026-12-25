@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { View } from "react-native";
+import React, { useRef, useState } from "react";
+import { TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AppText } from "@/components/ui/AppText";
 import {
@@ -51,6 +51,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ redirect?: string }>();
   const signIn = useSession((s) => s.signIn);
+  const passwordField = useRef<TextInput>(null);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -131,7 +132,7 @@ export default function LoginScreen() {
   const unusable = resolved?.unusable ?? [];
 
   return (
-    <AuthShell title="Good evening." intro="Sign in to run tonight's cellar.">
+    <AuthShell title="Sign in.">
       <AuthField
         label="Email"
         value={email}
@@ -140,19 +141,23 @@ export default function LoginScreen() {
           setEmailIssue(null);
         }}
         onBlur={resolveIdentity}
+        next={passwordField}
         error={emailIssue}
         autoCapitalize="none"
         autoComplete="email"
         keyboardType="email-address"
         placeholder="you@restaurant.com"
         editable={!busy}
-        returnKeyType="next"
       />
 
       <AuthField
         label="Password"
+        inputRef={passwordField}
         value={password}
-        onChangeText={setPassword}
+        onChangeText={(next) => {
+          setPassword(next);
+          setError(null);
+        }}
         secureTextEntry
         autoComplete="current-password"
         placeholder="••••••••"
@@ -164,9 +169,8 @@ export default function LoginScreen() {
       {unusable.length > 0 ? (
         <AuthNotice tone="warning">
           <AppText variant="footnote">
-            This account also signs in with{" "}
-            {unusable.map((m) => m.label).join(" and ")}, which the app can't do
-            yet — use your password here, or sign in on the web.
+            {unusable.map((m) => m.label).join(" and ")} sign-in works on the
+            web only. Use your password here.
           </AppText>
         </AuthNotice>
       ) : null}
@@ -188,21 +192,16 @@ export default function LoginScreen() {
         onPress={() => router.push("/forgot-password")}
       />
 
-      <View style={{ alignItems: "center", gap: space.xs }}>
-        <AppText variant="footnote" tone="tertiary">
-          No account yet?
-        </AppText>
-        <AuthLink
-          label="Create one now"
-          onPress={() =>
-            router.push(
-              redirect
-                ? (`/register?redirect=${encodeURIComponent(redirect)}` as never)
-                : "/register",
-            )
-          }
-        />
-      </View>
+      <AuthLink
+        label="Create an account"
+        onPress={() =>
+          router.push(
+            redirect
+              ? (`/register?redirect=${encodeURIComponent(redirect)}` as never)
+              : "/register",
+          )
+        }
+      />
 
       <AuthLink label="Privacy" onPress={() => router.push("/privacy")} />
     </AuthShell>

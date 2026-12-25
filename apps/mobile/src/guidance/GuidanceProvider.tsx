@@ -11,66 +11,20 @@ import { usePathname } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useSession } from "@/state/session";
-import { storage } from "@/lib/mmkv";
 import { trackGuidance } from "./analytics";
 import { TOUR_REGISTRY } from "./content";
-import {
-  DEFAULT_GUIDANCE_STATE,
-  ROUTE_TO_PAGE_TOUR,
-  type GuidanceState,
-  type PageGuidanceState,
-  type PageTourId,
-} from "./types";
-
-const SESSION_KEY = "wineops_guidance_session";
-
-type SessionFatigue = {
-  offers: number;
-  skips: number;
-  offeredPageId?: PageTourId;
-};
-
-function readSession(): SessionFatigue {
-  try {
-    const raw = storage.getString(SESSION_KEY);
-    if (!raw) return { offers: 0, skips: 0 };
-    return JSON.parse(raw) as SessionFatigue;
-  } catch {
-    return { offers: 0, skips: 0 };
-  }
-}
-
-function writeSession(s: SessionFatigue) {
-  storage.set(SESSION_KEY, JSON.stringify(s));
-}
-
-function mergeGuidance(raw: unknown): GuidanceState {
-  const g = (raw && typeof raw === "object" ? raw : {}) as Partial<GuidanceState>;
-  return {
-    global: { ...DEFAULT_GUIDANCE_STATE.global, ...g.global },
-    pages: { ...DEFAULT_GUIDANCE_STATE.pages, ...g.pages },
-    guide: { use_cards_seen: g.guide?.use_cards_seen ?? [] },
-  };
-}
-
-function defaultPage(): PageGuidanceState {
-  return { tip: "unseen", tour: "unseen" };
-}
+import { readGuidance, tipFor, withPages } from "./tipRules";
+import { PAGE_TOUR_IDS, type GuidanceState, type PageTourId } from "./types";
 
 interface GuidanceContextValue {
-  state: GuidanceState;
   tipVisibleFor: PageTourId | null;
   activeTour: PageTourId | null;
   tourStepIndex: number;
   startTour: (pageId: PageTourId) => void;
   nextTourStep: () => void;
   skipTour: () => void;
-  snoozeTip: (pageId: PageTourId) => void;
   dismissTip: (pageId: PageTourId) => void;
-  completeTipViaTour: (pageId: PageTourId) => void;
   resetTips: () => void;
-  servicePermissions: Record<string, boolean>;
-  setServicePermission: (key: string, value: boolean) => void;
   onboarding: {
     menu_uploaded: boolean;
     vendor_added: boolean;
@@ -84,14 +38,23 @@ const GuidanceContext = createContext<GuidanceContextValue | null>(null);
 export function GuidanceProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const userId = useSession((s) => s.user?.id);
+  // Not while locked: nothing private is asked for before the gate is passed.
+  const enabled = useSession((s) => s.status === "signedIn") && !!userId;
   const qc = useQueryClient();
-  const [sessionTick, setSessionTick] = useState(0);
+  const [offered, setOffered] = useState<PageTourId | null>(null);
   const [activeTour, setActiveTour] = useState<PageTourId | null>(null);
   const [tourStepIndex, setTourStepIndex] = useState(0);
 
+  useEffect(() => {
+    setOffered(null);
+    setActiveTour(null);
+    setTourStepIndex(0);
+  }, [userId]);
+
+  const prefsKey = useMemo(() => ["user-preferences", userId], [userId]);
   const prefsQuery = useQuery({
-    queryKey: ["user-preferences", userId],
-    enabled: !!userId,
+    queryKey: prefsKey,
+    enabled,
     staleTime: 30_000,
     queryFn: async () => {
       const res = await api<{ preferences: Record<string, unknown> }>(
@@ -103,223 +66,133 @@ export function GuidanceProvider({ children }: { children: ReactNode }) {
 
   const onboardingQuery = useQuery({
     queryKey: ["onboarding-progress", userId],
-    enabled: !!userId,
+    enabled,
     staleTime: 30_000,
     retry: 1,
     queryFn: async () => {
       try {
-        return await api<{
-          menu_uploaded: boolean;
-          vendor_added: boolean;
-          team_member_invited: boolean;
-          completed_at: string | null;
-        }>("/onboarding/progress");
+        return await api<NonNullable<GuidanceContextValue["onboarding"]>>(
+          "/onboarding/progress",
+        );
       } catch {
         return null;
       }
     },
   });
 
-  const state = useMemo(
-    () => mergeGuidance(prefsQuery.data?.guidance),
-    [prefsQuery.data?.guidance],
+  const guidance = useMemo(
+    () => readGuidance(prefsQuery.data),
+    [prefsQuery.data],
   );
 
-  const servicePermissions = useMemo(() => {
-    const raw = (prefsQuery.data?.servicePermissions ?? {}) as Record<string, boolean>;
-    return {
-      email: raw.email !== false,
-      web: raw.web !== false,
-      privacy_analytics: raw.privacy_analytics !== false,
-      privacy_sharing: !!raw.privacy_sharing,
-      ...raw,
-    };
-  }, [prefsQuery.data?.servicePermissions]);
-
-  const persistMutation = useMutation({
-    mutationFn: async (partial: Record<string, unknown>) => {
+  // Only what changed is sent (the server deep-merges), and it shows at once:
+  // a tip that lingers after "Got it" gets pressed again.
+  const { mutate: savePages } = useMutation({
+    mutationFn: async (input: { pages: GuidanceState["pages"]; showTips?: boolean }) => {
       if (!userId) return;
       return api(`/users/${userId}/preferences`, {
         method: "PATCH",
-        body: { preferences: partial },
+        body: {
+          preferences: {
+            guidance: {
+              pages: input.pages,
+              ...(input.showTips ? { global: { hide_all_tips: false } } : {}),
+            },
+          },
+        },
       });
     },
-    onSuccess: () => {
-      if (userId) qc.invalidateQueries({ queryKey: ["user-preferences", userId] });
+    onMutate: async ({ pages }) => {
+      await qc.cancelQueries({ queryKey: prefsKey });
+      qc.setQueryData<Record<string, unknown>>(prefsKey, (saved) =>
+        withPages(saved, pages),
+      );
     },
+    onSuccess: () => qc.invalidateQueries({ queryKey: prefsKey }),
   });
 
-  const persistGuidance = useCallback(
-    (next: GuidanceState) => {
-      persistMutation.mutate({ guidance: next });
-    },
-    [persistMutation],
-  );
-
-  const patchPage = useCallback(
-    (pageId: PageTourId, patch: Partial<PageGuidanceState>) => {
-      const prev = state.pages[pageId] ?? defaultPage();
-      persistGuidance({
-        ...state,
-        pages: { ...state.pages, [pageId]: { ...prev, ...patch } },
-      });
-    },
-    [persistGuidance, state],
-  );
-
-  const tipVisibleFor = useMemo((): PageTourId | null => {
-    if (state.global.hide_all_tips) return null;
-    if (activeTour) return null;
-    if (state.global.tips_snoozed_until) {
-      if (new Date(state.global.tips_snoozed_until).getTime() > Date.now()) return null;
-    }
-    const session = readSession();
-    if (session.skips >= 2) return null;
-
-    const pageId = ROUTE_TO_PAGE_TOUR[pathname];
-    if (!pageId) return null;
-    const page = state.pages[pageId] ?? defaultPage();
-    if (page.tip !== "unseen") return null;
-    if (page.snooze_until && new Date(page.snooze_until).getTime() > Date.now()) return null;
-    if (session.offers >= 1 && session.offeredPageId && session.offeredPageId !== pageId) {
-      return null;
-    }
-    return pageId;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, activeTour, pathname, sessionTick]);
+  const tipVisibleFor = tipFor({
+    pathname,
+    guidance: enabled ? guidance : null,
+    touring: activeTour !== null,
+    offeredThisLaunch: offered,
+  });
 
   useEffect(() => {
-    if (!tipVisibleFor) return;
-    const s = readSession();
-    if (s.offers < 1 || s.offeredPageId !== tipVisibleFor) {
-      s.offers = 1;
-      s.offeredPageId = tipVisibleFor;
-      writeSession(s);
-      trackGuidance("tip_shown", { pageId: tipVisibleFor });
-      setSessionTick((n) => n + 1);
-    }
-  }, [tipVisibleFor]);
+    if (!tipVisibleFor || offered === tipVisibleFor) return;
+    setOffered(tipVisibleFor);
+    trackGuidance("tip_shown", { pageId: tipVisibleFor });
+  }, [tipVisibleFor, offered]);
 
   const startTour = useCallback(
     (pageId: PageTourId) => {
       trackGuidance("tour_started", { pageId });
-      trackGuidance("tour_step", { pageId, step: 0 });
       setActiveTour(pageId);
       setTourStepIndex(0);
-      patchPage(pageId, { tip: "completed", tour: "in_progress" });
+      savePages({ pages: { [pageId]: { tip: "completed", tour: "in_progress" } } });
     },
-    [patchPage],
+    [savePages],
+  );
+
+  const endTour = useCallback(
+    (outcome: "completed" | "skipped") => {
+      if (!activeTour) return;
+      trackGuidance(outcome === "completed" ? "tour_completed" : "tour_skipped", {
+        pageId: activeTour,
+      });
+      savePages({ pages: { [activeTour]: { tour: outcome } } });
+      setActiveTour(null);
+      setTourStepIndex(0);
+    },
+    [activeTour, savePages],
   );
 
   const nextTourStep = useCallback(() => {
     if (!activeTour) return;
-    const steps = TOUR_REGISTRY[activeTour] ?? [];
-    if (tourStepIndex >= steps.length - 1) {
-      trackGuidance("tour_completed", { pageId: activeTour });
-      patchPage(activeTour, { tour: "completed", tip: "completed" });
-      setActiveTour(null);
-      setTourStepIndex(0);
+    const next = tourStepIndex + 1;
+    if (next >= (TOUR_REGISTRY[activeTour] ?? []).length) {
+      endTour("completed");
       return;
     }
-    const next = tourStepIndex + 1;
     trackGuidance("tour_step", { pageId: activeTour, step: next });
     setTourStepIndex(next);
-  }, [activeTour, tourStepIndex, patchPage]);
+  }, [activeTour, tourStepIndex, endTour]);
 
-  const skipTour = useCallback(() => {
-    if (!activeTour) return;
-    const s = readSession();
-    s.skips += 1;
-    writeSession(s);
-    setSessionTick((n) => n + 1);
-    trackGuidance("tour_skipped", { pageId: activeTour });
-    patchPage(activeTour, { tour: "skipped" });
-    setActiveTour(null);
-    setTourStepIndex(0);
-  }, [activeTour, patchPage]);
-
-  const snoozeTip = useCallback(
-    (pageId: PageTourId) => {
-      const s = readSession();
-      s.skips += 1;
-      writeSession(s);
-      setSessionTick((n) => n + 1);
-      trackGuidance("tip_snoozed", { pageId });
-      const until = new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString();
-      patchPage(pageId, { tip: "snoozed", snooze_until: until });
-    },
-    [patchPage],
-  );
+  const skipTour = useCallback(() => endTour("skipped"), [endTour]);
 
   const dismissTip = useCallback(
     (pageId: PageTourId) => {
-      const s = readSession();
-      s.skips += 1;
-      writeSession(s);
-      setSessionTick((n) => n + 1);
       trackGuidance("tip_dismissed", { pageId });
-      patchPage(pageId, { tip: "dismissed" });
+      savePages({ pages: { [pageId]: { tip: "dismissed" } } });
     },
-    [patchPage],
-  );
-
-  const completeTipViaTour = useCallback(
-    (pageId: PageTourId) => {
-      trackGuidance("tip_take_tour", { pageId });
-      startTour(pageId);
-    },
-    [startTour],
+    [savePages],
   );
 
   const resetTips = useCallback(() => {
-    const pages = { ...state.pages };
-    for (const key of Object.keys(pages) as PageTourId[]) {
-      pages[key] = { tip: "unseen", tour: pages[key]?.tour ?? "unseen" };
-    }
-    writeSession({ offers: 0, skips: 0 });
-    setSessionTick((n) => n + 1);
-    persistGuidance({
-      ...state,
-      global: { ...state.global, hide_all_tips: false, tips_snoozed_until: undefined },
-      pages,
+    setOffered(null);
+    savePages({
+      pages: Object.fromEntries(
+        PAGE_TOUR_IDS.map((id) => [id, { tip: "unseen" as const }]),
+      ),
+      showTips: true,
     });
-  }, [persistGuidance, state]);
-
-  const setServicePermission = useCallback(
-    (key: string, value: boolean) => {
-      persistMutation.mutate({
-        servicePermissions: { ...servicePermissions, [key]: value },
-      });
-    },
-    [persistMutation, servicePermissions],
-  );
+  }, [savePages]);
 
   const value: GuidanceContextValue = {
-    state,
     tipVisibleFor,
     activeTour,
     tourStepIndex,
     startTour,
     nextTourStep,
     skipTour,
-    snoozeTip,
     dismissTip,
-    completeTipViaTour,
     resetTips,
-    servicePermissions,
-    setServicePermission,
     onboarding: onboardingQuery.data ?? null,
   };
 
   return (
     <GuidanceContext.Provider value={value}>{children}</GuidanceContext.Provider>
   );
-}
-
-export function useGuidance() {
-  const ctx = useContext(GuidanceContext);
-  if (!ctx) throw new Error("useGuidance must be used within GuidanceProvider");
-  return ctx;
 }
 
 export function useGuidanceOptional() {
