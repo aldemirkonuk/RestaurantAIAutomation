@@ -89,6 +89,11 @@ function harness(options: {
             return { data: options.order ?? null, error: null };
           }
           if (table === "users") return { data: options.user ?? null, error: null };
+          if (table === "one_tap_actions") {
+            const wanted = entry.filters["restaurant_id"];
+            const row = options.action;
+            return { data: row && (wanted == null || row.restaurant_id === wanted) ? row : null, error: null };
+          }
           return { data: null, error: null };
         },
         single: async () => {
@@ -100,13 +105,7 @@ function harness(options: {
               error: null,
             };
           }
-          const wanted = entry.filters["restaurant_id"];
-          const row = options.action;
-          if (wanted != null && row && row.restaurant_id !== wanted)
-            return { data: null, error: { message: "no rows" } };
-          return row
-            ? { data: row, error: null }
-            : { data: null, error: { message: "no rows" } };
+          return { data: null, error: { message: "no rows" } };
         },
       };
       return q;
@@ -670,7 +669,7 @@ function sealedHarness(seed: Row[] = [], action: Row = DELIVERY_CARD): SealedHar
         maybeSingle: async () =>
           table === "procurement_orders"
             ? { data: ORDER, error: null }
-            : { data: null, error: null },
+            : { data: table === "one_tap_actions" ? action : null, error: null },
         single: async () =>
           updatePayload
             ? { data: { ...action, ...updatePayload }, error: null }

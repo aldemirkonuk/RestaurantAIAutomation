@@ -24,6 +24,7 @@ import { receivingPriceNeedsACurrency } from "../price-currency";
 import { Type } from "class-transformer";
 import { ORDER_UNIT_TYPES } from "../order-units";
 import { PRICE_UOM_TYPES } from "../agreed-price";
+import type { ExpectedArrival } from "../delivery-deadline";
 import {
   PENDING_FLAG_REASONS,
   type PendingFlagReason,
@@ -1092,6 +1093,18 @@ export class OrderResponseDto {
 
   @ApiPropertyOptional()
   approvedAt?: string;
+
+  /** The day it is expected, `YYYY-MM-DD`. `null`: none was stated. Absent: this route did not read it. */
+  @ApiPropertyOptional({ nullable: true })
+  expectedDeliveryDate?: string | null;
+
+  /**
+   * What can honestly be said about a CONFIRMED order that has a date. Nothing
+   * moves an order to IN_TRANSIT, because nobody tells this system that a van
+   * left; so this never says "on its way". `null` for every other order.
+   */
+  @ApiPropertyOptional({ nullable: true })
+  expectedArrival?: ExpectedArrival | null;
 
   @ApiPropertyOptional()
   deliveredAt?: string;

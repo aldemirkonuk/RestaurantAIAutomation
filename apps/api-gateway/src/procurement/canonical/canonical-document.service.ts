@@ -15,7 +15,7 @@ import { runInvariants } from "./canonical-invariants";
 import {
   compositeKey,
   LineMappingService,
-  mappingKeyFor,
+  memoryKeyFor,
 } from "./line-mapping.service";
 import { VendorResolutionService } from "../vendor-identity/vendor-resolution.service";
 import {
@@ -841,7 +841,7 @@ export class CanonicalDocumentService {
             ? "order"
             : null;
 
-        const key = mappingKeyFor({
+        const key = memoryKeyFor({
           vendorSku: l.vendor_sku,
           description: l.description,
           vintage: l.vintage,

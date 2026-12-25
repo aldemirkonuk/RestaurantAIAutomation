@@ -241,6 +241,20 @@ describe("the orders routes say when the vendor was removed (r27)", () => {
   });
 });
 
+describe("a confirmed order's day", () => {
+  it("travels with what can be said about it, and an unread date sends neither key", async () => {
+    const db = makeDb({ data: orderRow({ status: "CONFIRMED", expected_delivery_date: "2999-01-02" }) }).db;
+    const order = await service(db).getOrder("rest-1", "ord-1");
+    expect(order.expectedDeliveryDate).toBe("2999-01-02");
+    expect(order.expectedArrival).toMatchObject({ state: "expected", date: "2999-01-02" });
+
+    const notRead: Record<string, unknown> = { ...orderRow() };
+    delete notRead.expected_delivery_date;
+    const wire = JSON.parse(JSON.stringify((service(makeDb({ data: null }).db) as any).mapOrderRow(notRead)));
+    expect("expectedDeliveryDate" in wire || "expectedArrival" in wire).toBe(false);
+  });
+});
+
 describe("what the order received is the ledger's count (ADR 0192)", () => {
   /** A 5-case order at 12 a case, as the line states it. */
   const caseOrder = () =>

@@ -198,9 +198,17 @@ export class OneTapActionsService {
       .eq("id", actionId)
       .eq("restaurant_id", restaurantId)
       .is("deleted_at", null)
-      .single();
+      .maybeSingle();
 
-    if (error || !data) {
+    // An id that is not a uuid (22P02) names no action. Any other failure is a
+    // read that did not happen, which says nothing about the card.
+    if (error && error.code !== "22P02") {
+      this.logger.error(`Failed to read action ${actionId}: ${error.message}`);
+      throw new InternalServerErrorException(
+        "This action could not be read just now, so nothing was changed. Try again.",
+      );
+    }
+    if (!data) {
       throw new NotFoundException(`Action not found: ${actionId}`);
     }
 
@@ -266,6 +274,15 @@ export class OneTapActionsService {
     // Throws 404 unless the action belongs to this restaurant.
     const existing = await this.getAction(actionId, restaurantId);
 
+    // Done and cancelled have their own routes: "done" carries the seal and
+    // books the delivery, so writing the word here would record an act nobody
+    // carried out.
+    if (dto.status !== undefined && dto.status !== existing.status) {
+      throw new BadRequestException(
+        "An edit cannot change whether an action is done or cancelled. Use its own button for that. Nothing was changed.",
+      );
+    }
+
     const updateData: any = {};
     if (dto.title !== undefined) updateData.title = dto.title;
     if (dto.description !== undefined) updateData.description = dto.description;
@@ -273,7 +290,6 @@ export class OneTapActionsService {
     if (dto.priority !== undefined) updateData.priority = dto.priority;
     if (dto.color !== undefined) updateData.color = dto.color;
     if (dto.icon !== undefined) updateData.icon = dto.icon;
-    if (dto.status !== undefined) updateData.status = dto.status;
     if (dto.metadata !== undefined) updateData.metadata = dto.metadata;
 
     const { data, error } = await client
@@ -628,6 +644,13 @@ export class OneTapActionsService {
 
     // Throws 404 unless the action belongs to this restaurant.
     const existing = await this.getAction(actionId, restaurantId);
+    // A completed card is the record that something happened, sometimes a booked
+    // delivery. Cancelling it would only hide that.
+    if (existing.status === OneTapActionStatus.COMPLETED) {
+      throw new BadRequestException(
+        "This action was already completed, so it cannot be cancelled. Nothing was changed.",
+      );
+    }
 
     const { data, error } = await client
       .from("one_tap_actions")

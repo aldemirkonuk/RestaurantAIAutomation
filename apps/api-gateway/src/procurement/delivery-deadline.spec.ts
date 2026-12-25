@@ -8,6 +8,7 @@ import {
   deadlineOf,
   isPastDue,
   landedVerdict,
+  expectedArrivalOf,
 } from "./delivery-deadline";
 
 const at = (iso: string) => Date.parse(iso);
@@ -77,5 +78,26 @@ describe("landedVerdict and isPastDue", () => {
     expect(daysPast(at("2026-09-10T21:00:00Z"), ist)).toBe(1);
     expect(daysPast(at("2026-09-11T20:59:59Z"), ist)).toBe(1);
     expect(daysPast(at("2026-09-11T21:00:00Z"), ist)).toBe(2);
+  });
+});
+
+describe("where a confirmed order is", () => {
+  const at = (iso: string) => Date.parse(iso);
+
+  it("is expected on its date, and never said to be on its way", () => {
+    const a = expectedArrivalOf("CONFIRMED", "2026-12-28", at("2026-12-25T10:00:00Z"));
+    expect(a).toMatchObject({ state: "expected", date: "2026-12-28" });
+    expect(a?.sentence).toContain("Nobody has said it has left the vendor");
+    expect(a?.sentence).not.toMatch(/on its way|in transit|shipped/i);
+  });
+
+  it("has a date that passed only once it passed everywhere", () => {
+    expect(expectedArrivalOf("CONFIRMED", "2026-12-28", at("2026-12-29T11:59:00Z"))?.state).toBe("expected");
+    expect(expectedArrivalOf("CONFIRMED", "2026-12-28", at("2026-12-29T12:00:00Z"))?.state).toBe("date_passed");
+  });
+
+  it("says nothing without a date, or for an order that is not confirmed", () => {
+    for (const [status, date] of [["CONFIRMED", null], ["APPROVED", "2026-12-28"], ["DELIVERED", "2026-12-28"], ["CONFIRMED", "soon"]] as const)
+      expect(expectedArrivalOf(status, date, at("2026-12-25T10:00:00Z"))).toBeNull();
   });
 });
