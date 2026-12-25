@@ -44,14 +44,12 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShieldQuestion } from 'lucide-react';
-import { EM, MONO, SANS, fmtDay } from './pf-format';
+import { EM, fmtDay } from './pf-format';
 import { Btn, ConnectionRow, Note, Register, RetryLink, StatusLine } from './pf-ui';
 import {
   getTextSenders,
   giveTextConsent,
-  withdrawTextConsent,
-} from '../../../services/api/textSenders';
+  withdrawTextConsent } from '../../../services/api/textSenders';
 import type { McpServerVM, ProfileNextData } from './useProfileNextData';
 
 /** How many people, in words a row can carry. */
@@ -144,17 +142,18 @@ function TextConsentRow() {
 
   return (
     <ConnectionRow
-      title="The house may text me at this number"
+      title="Texts to my phone"
+      value={mine ? 'Agreed' : 'Not agreed'}
       subtitle={
         mine ? (
-          <span style={{ fontFamily: MONO, fontSize: 11.5 }}>
+          <>
             {mine.phone} · {mine.channel === 'any' ? 'either channel' : mine.channel} ·
             agreed {fmtDay(mine.consentedAt)}
-          </span>
+          </>
         ) : (
-          <span style={{ fontFamily: SANS, fontSize: 11.5 }}>
+          <>
             You have not agreed. Nobody has agreed on your behalf, and nobody can.
-          </span>
+          </>
         )
       }
       state={mine ? 'connected' : 'available'}
@@ -186,25 +185,17 @@ function TextConsentRow() {
       )}
 
       {!mine && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+        <div className="pf-consent">
           <input
             aria-label="The number this house may text you at"
             placeholder="The number you want to be reached at"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            style={{
-              fontFamily: MONO,
-              fontSize: 12,
-              padding: '5px 7px',
-              minWidth: 220,
-              flex: '1 1 220px',
-            }}
           />
           <select
             aria-label="Which channel"
             value={channel}
             onChange={(e) => setChannel(e.target.value as 'whatsapp' | 'sms' | 'any')}
-            style={{ fontFamily: SANS, fontSize: 12, padding: '5px 7px' }}
           >
             <option value="any">Either</option>
             <option value="whatsapp">WhatsApp only</option>
@@ -241,8 +232,6 @@ function TextConsentRow() {
       {msg && <StatusLine tone={msg.tone}>{msg.text}</StatusLine>}
         </>
       }
-      detailOpen
-      detailLabel="What agreeing means"
     />
   );
 }
@@ -275,17 +264,34 @@ export function ConsentRegister({ data }: { data: ProfileNextData }) {
 
   return (
     <Register
-      eyebrow="Register IV"
-      icon={<ShieldQuestion size={13} aria-hidden />}
       title="What may act as you"
-      lead={
-        <Note>
-          The house declares what it attaches — a model-context server, a text
-          sender — and you decide, one by one, whether any of it may act in{' '}
-          <em>your</em> name or reach <em>your</em> phone. Nothing here is a
-          manager&rsquo;s to give or take away — withdrawing touches neither the
-          house&rsquo;s attachment nor anybody else&rsquo;s agreement.
-        </Note>
+      aboutLabel="Who decides this"
+      about={
+        <>
+          <p>
+            The house declares what it attaches, and you decide, one by one, whether any of it may act in{' '}
+            <em>your</em> name or reach <em>your</em> phone. Nothing here is a manager&rsquo;s to give or take away.
+            Withdrawing touches neither the house&rsquo;s attachment nor anybody else&rsquo;s agreement.
+          </p>
+          <p>
+            {data.isManagerOrOwner ? (
+              <>
+                Declaring a server, giving it a credential, checking it and revoking it are the house&rsquo;s acts, and
+                they are on <a href="/connections#servers">Connections</a>.
+              </>
+            ) : (
+              <>
+                Only managers and owners declare or revoke a server; the gateway refuses those writes for every other
+                role.
+              </>
+            )}
+          </p>
+          <p>
+            {data.mcpRuntime
+              ? data.mcpRuntime.invocation.reason
+              : `${EM} — this deployment did not report whether a tool may be called at all, so nothing is claimed about it.`}
+          </p>
+        </>
       }
     >
       <TextConsentRow />
@@ -306,11 +312,7 @@ export function ConsentRegister({ data }: { data: ProfileNextData }) {
       )}
 
       {data.mcpState === 'ok' && servers.length === 0 && (
-        <Note>
-          This house has declared no model-context server, so there is nothing
-          for you to agree to. That is the register reporting nothing, not the
-          register failing to answer.
-        </Note>
+        <Note>This house has declared no model-context server, so there is nothing for you to agree to.</Note>
       )}
 
       {servers.map((s) => {
@@ -320,12 +322,9 @@ export function ConsentRegister({ data }: { data: ProfileNextData }) {
           <ConnectionRow
             key={s.id}
             title={s.name}
-            subtitle={
-              <span style={{ fontFamily: MONO, fontSize: 11.5, wordBreak: 'break-all' }}>
-                {s.url}
-              </span>
-            }
+            subtitle={s.url}
             state={c === undefined ? 'unknown' : c.given ? 'connected' : 'available'}
+            value={c === undefined ? EM : revoked ? 'Revoked by the house' : c.given ? 'You agreed' : 'Not agreed'}
             reason={
               c === undefined
                 ? 'The register did not report whether you have agreed, so nothing is claimed either way. It is not a "no".'
@@ -358,27 +357,6 @@ export function ConsentRegister({ data }: { data: ProfileNextData }) {
 
       {msg && <StatusLine tone={msg.tone}>{msg.text}</StatusLine>}
 
-      <p style={{ margin: '10px 0 0', fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4)' }}>
-        {data.isManagerOrOwner ? (
-          <>
-            Declaring a server, giving it a credential, checking it and revoking
-            it are the house&rsquo;s acts, and they are on{' '}
-            <a href="/connections#servers" style={{ color: 'var(--seal-deep)' }}>
-              Connections
-            </a>
-            .
-          </>
-        ) : (
-          <>
-            Only managers and owners declare or revoke a server; the gateway
-            refuses those writes for every other role. What is above is yours,
-            and it is the whole of your say in it.
-          </>
-        )}{' '}
-        {data.mcpRuntime
-          ? data.mcpRuntime.invocation.reason
-          : `${EM} — this deployment did not report whether a tool may be called at all, so nothing is claimed about it.`}
-      </p>
     </Register>
   );
 }

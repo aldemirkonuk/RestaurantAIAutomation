@@ -81,9 +81,8 @@
  */
 
 import { useState } from 'react';
-import { CreditCard, KeyRound, Landmark, RefreshCw, Webhook } from 'lucide-react';
 import { HoldToApprove } from '../../../components/mudavym/HoldToApprove';
-import { EM, MONO, SANS, fmtDay, planLabel, roleLabel } from './pf-format';
+import { EM, SANS, fmtDay, planLabel, roleLabel } from './pf-format';
 import {
   Btn,
   Card,
@@ -93,8 +92,7 @@ import {
   Rail,
   Register,
   RetryLink,
-  StatusLine,
-} from './pf-ui';
+  StatusLine } from './pf-ui';
 import { StripeCardPanel } from '../../../components/mudavym/StripeCardPanel';
 import type { PaymentMethodVM, ProfileNextData } from './useProfileNextData';
 
@@ -162,12 +160,12 @@ function Standing({ label, value }: { label: string; value: string }) {
         borderBottom: '1px solid var(--paper-2)',
       }}
     >
-      <span style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2)' }}>{label}</span>
+      <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-2)' }}>{label}</span>
       <span
         style={{
-          fontFamily: MONO,
+          fontFamily: SANS,
           fontVariantNumeric: 'tabular-nums',
-          fontSize: 12,
+          fontSize: 13,
           color: unknown ? 'var(--ink-4)' : 'var(--ink-1)',
         }}
       >
@@ -199,14 +197,14 @@ function Secret({
       <div>
         <span
           style={{
-            fontFamily: MONO,
-            fontSize: 11.5,
+            fontFamily: SANS,
+            fontSize: 13,
             color: 'var(--ink-1)',
           }}
         >
           {name}
         </span>
-        <span style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2)' }}>
+        <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-2)' }}>
           {' '}
           — {present ? 'set' : 'NOT set'} ({where}). {unlocks}
         </span>
@@ -308,16 +306,12 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
 
   return (
     <Register
-      eyebrow="Register V"
-      icon={<CreditCard size={13} aria-hidden />}
       title="How the house pays"
-      lead={
-        <Note>
+      about={<p>
           Four facts, then the rows behind them. This belongs to the restaurant, not to
           you: an instrument added here charges the house, and only its managers and
           owners may add one.
-        </Note>
-      }
+        </p>}
     >
       <Card
         title="Standing"
@@ -341,7 +335,6 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
       {/* ── the provider itself, as a row like any other attachment ────── */}
       <Rail
         title="The provider"
-        icon={<Webhook size={12} aria-hidden />}
         lead="Three secrets in two processes. Each is named, and a secret that is set is not the same as a seam that works."
       >
         {data.paymentsState === 'error' && (
@@ -363,9 +356,9 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
                     ? 'A key is set whose prefix names no mode'
                     : null}
                   {' · API '}
-                  <span style={{ fontFamily: MONO }}>{provider.apiVersion}</span>
+                  <span style={{ fontFamily: SANS }}>{provider.apiVersion}</span>
                   {' · last delivery '}
-                  <span style={{ fontFamily: MONO }}>
+                  <span style={{ fontFamily: SANS }}>
                     {provider.webhookLastReceivedAt
                       ? fmtDay(provider.webhookLastReceivedAt)
                       : EM}
@@ -420,8 +413,6 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
                 </Note>
               </div>
             }
-            detailOpen={providerOpen}
-            onToggleDetail={() => setProviderOpen((v) => !v)}
             detailLabel="Show the three secrets"
           />
         )}
@@ -430,7 +421,6 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
 
       <Rail
         title="Payment methods"
-        icon={<Landmark size={12} aria-hidden />}
         lead="Cards, bank debits and whatever else the provider holds for this restaurant. Each row is Stripe's answer, with the moment we last heard it. Choosing which is charged first, and detaching one, are held rather than clicked: the gesture mints a one-time seal and the write carries it back, so the server can tell a person from a session. Adding one is sealed too, at the door: the panel's first hold mints the permission to store an instrument, and the intent it opens the form with cannot be minted without it."
       >
         {data.paymentsState === 'loading' && <Note>Reading the payment register…</Note>}
@@ -540,10 +530,8 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
                   borderRadius: 8,
                   padding: '22px 14px',
                   textAlign: 'center',
-                  fontFamily: MONO,
-                  fontSize: 11,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
+                  fontFamily: SANS,
+                  fontSize: 13,  
                   color: 'var(--ink-4)',
                 }}
               >
@@ -586,7 +574,6 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
 
       <Rail
         title="Billing contact and plan"
-        icon={<CreditCard size={12} aria-hidden />}
         lead="Where notices go, and which plan the restaurant is on. Both live on the restaurant record."
       >
         {data.isManagerOrOwner ? (
@@ -646,7 +633,7 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
             locReadable ? (
               <>
                 This restaurant is on{' '}
-                <span style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}>
+                <span style={{ fontFamily: SANS, fontVariantNumeric: 'tabular-nums' }}>
                   {planLabel(loc?.subscriptionTier)}
                 </span>
                 , and it already decides something real — the ceiling on model spend.
@@ -654,7 +641,7 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
             ) : (
               <>
                 The plan decides something real — the ceiling on model spend. Its value is{' '}
-                <span style={{ fontFamily: MONO }}>{EM}</span> here.
+                <span style={{ fontFamily: SANS }}>{EM}</span> here.
               </>
             )
           }

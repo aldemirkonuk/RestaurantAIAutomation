@@ -26,7 +26,6 @@
 
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2 } from 'lucide-react';
 import { EM, SANS, isForbidden, roleLabel } from './pf-format';
 import { Btn, Card, ConnectionRow, Field, Note, Register, RetryLink, StatusLine } from './pf-ui';
 import type { ProfileNextData } from './useProfileNextData';
@@ -78,10 +77,8 @@ export function HouseRegister({ data }: { data: ProfileNextData }) {
 
   return (
     <Register
-      eyebrow="Register VI"
-      icon={<Building2 size={13} aria-hidden />}
       title="The house"
-      lead={<Note>The location you are working in, and every location you belong to.</Note>}
+      about={<p>The location you are working in, and every location you belong to.</p>}
     >
       {data.isManagerOrOwner ? (
         <Card
@@ -157,17 +154,17 @@ export function HouseRegister({ data }: { data: ProfileNextData }) {
                   }}
                 >
                   <span>
-                    <span style={{ display: 'block', fontFamily: SANS, fontSize: 13, fontWeight: 600, color: 'var(--ink-1)' }}>
+                    <span style={{ display: 'block', fontFamily: SANS, fontSize: 14, fontWeight: 600, color: 'var(--ink-1)' }}>
                       {r.name}
                     </span>
-                    <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4)' }}>
+                    <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)' }}>
                       {r.city || EM}
                       {active ? ` · ${roleLabel(data.role)}` : ''}
                       {r.chain_name ? ` · ${r.chain_name}` : ''}
                     </span>
                   </span>
                   {active ? (
-                    <span style={{ fontFamily: SANS, fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep)' }}>
+                    <span style={{ fontFamily: SANS, fontSize: 13, fontWeight: 600, color: 'var(--seal-deep)' }}>
                       Active
                     </span>
                   ) : (
@@ -180,7 +177,7 @@ export function HouseRegister({ data }: { data: ProfileNextData }) {
             })}
           </ul>
         )}
-        <p style={{ margin: '10px 0 0', fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4)' }}>
+        <p style={{ margin: '10px 0 0', fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)' }}>
           Invitations and roles live in{' '}
           <Link to="/settings?tab=team" style={{ color: 'var(--seal-deep)' }}>
             Settings → Team

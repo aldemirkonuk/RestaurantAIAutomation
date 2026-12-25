@@ -37,8 +37,7 @@
  */
 
 import { useState } from 'react';
-import { UserRound } from 'lucide-react';
-import { EM, MONO, SANS, roleLabel } from './pf-format';
+import { EM, roleLabel } from './pf-format';
 import { Btn, Card, Field, Note, Register, StatusLine } from './pf-ui';
 import type { ProfileNextData } from './useProfileNextData';
 import {
@@ -46,8 +45,7 @@ import {
   groundIsKnown,
   groundNote,
   setGroundChoice,
-  useGroundState,
-} from '../../../lib/mudavym/groundChoice';
+  useGroundState } from '../../../lib/mudavym/groundChoice';
 
 const SUPPORT_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL as string | undefined;
 
@@ -91,12 +89,9 @@ export function IdentityRegister({ data }: { data: ProfileNextData }) {
 
   return (
     <Register
-      eyebrow="Register I"
-      icon={<UserRound size={13} aria-hidden />}
-      title="Who you are"
-      lead={<Note>Your name, your address, your role, and how the room is lit.</Note>}
+      title="You"
     >
-      <Card title="Account">
+      <Card title="Name, email and phone" value={data.user?.email ?? EM}>
         <Field id="pf-name" label="Display name" value={name} onChange={setNameDraft} />
         <Field
           id="pf-email"
@@ -108,7 +103,7 @@ export function IdentityRegister({ data }: { data: ProfileNextData }) {
               {SUPPORT_EMAIL ? (
                 <>
                   Email is changed by{' '}
-                  <a href={`mailto:${SUPPORT_EMAIL}`} style={{ color: 'var(--seal-deep)' }}>
+                  <a href={`mailto:${SUPPORT_EMAIL}`} className="pf-link">
                     support
                   </a>
                   , not here.
@@ -137,25 +132,9 @@ export function IdentityRegister({ data }: { data: ProfileNextData }) {
             )
           }
         />
-        <div style={{ marginBottom: 12 }}>
-          <span style={{ display: 'block', marginBottom: 4, fontFamily: SANS, fontSize: 11.5, fontWeight: 600, color: 'var(--ink-2)' }}>
-            Role
-          </span>
-          <span
-            style={{
-              display: 'inline-block',
-              padding: '3px 9px',
-              borderRadius: 999,
-              border: '1px solid var(--paper-2)',
-              fontFamily: MONO,
-              fontSize: 10,
-              letterSpacing: '0.1em',
-              textTransform: 'uppercase',
-              color: 'var(--ink-2)',
-            }}
-          >
-            {roleLabel(data.role)}
-          </span>
+        <div className="pf-field">
+          <span className="pf-label">Role</span>
+          <span>{roleLabel(data.role)}</span>
           <Note>Set by your restaurant owner, not from this page.</Note>
         </div>
         <Btn emphasis="seal" onClick={() => void saveAccount()} disabled={savingAccount}>
@@ -164,14 +143,12 @@ export function IdentityRegister({ data }: { data: ProfileNextData }) {
         {accountMsg && <StatusLine tone={accountMsg.tone}>{accountMsg.text}</StatusLine>}
       </Card>
 
-      <Card title="Preferences" lead="Saved to your account, so it follows you to any device you sign in on.">
-        <span
-          id="pf-ground-label"
-          style={{ display: 'block', marginBottom: 6, fontFamily: SANS, fontSize: 11.5, fontWeight: 600, color: 'var(--ink-2)' }}
-        >
-          Theme
-        </span>
-        <div role="group" aria-labelledby="pf-ground-label" style={{ display: 'flex', gap: 8 }}>
+      <Card
+        title="Theme"
+        value={groundKnown ? (GROUND_OPTIONS.find((o) => o.value === ground.setting)?.label ?? EM) : EM}
+        lead="Saved to your account, so it follows you to any device you sign in on."
+      >
+        <div role="group" aria-label="Theme" className="pf-pick">
           {GROUND_OPTIONS.map(({ value, label, hint }) => {
             // Pressed only when the account (or its confirmed mirror) said so:
             // paper painted while the read is pending or failed is not a choice.
@@ -182,22 +159,9 @@ export function IdentityRegister({ data }: { data: ProfileNextData }) {
               <button
                 key={value}
                 type="button"
-                className="pf-btn pf-focus"
                 aria-pressed={pressed}
                 aria-describedby={hint ? `pf-ground-hint-${value}` : undefined}
                 onClick={() => setGroundChoice(value)}
-                style={{
-                  fontFamily: SANS,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  textTransform: 'capitalize',
-                  padding: '6px 12px',
-                  borderRadius: 8,
-                  border: `1px solid ${pressed ? 'var(--seal-ring)' : 'var(--paper-2)'}`,
-                  background: pressed ? 'var(--seal-tint)' : 'transparent',
-                  color: 'var(--ink-1)',
-                  cursor: 'pointer',
-                }}
               >
                 {label}
               </button>
@@ -205,7 +169,7 @@ export function IdentityRegister({ data }: { data: ProfileNextData }) {
           })}
         </div>
         {GROUND_OPTIONS.filter((o) => o.hint).map(({ value, label, hint }) => (
-          <div key={value} id={`pf-ground-hint-${value}`} data-ground-hint style={{ marginTop: 6 }}>
+          <div key={value} id={`pf-ground-hint-${value}`} data-ground-hint>
             <Note>
               {label}: {hint}
             </Note>
@@ -217,7 +181,7 @@ export function IdentityRegister({ data }: { data: ProfileNextData }) {
               <StatusLine tone="error">{groundSays}</StatusLine>
             </div>
           ) : (
-            <div role="status" data-ground-note style={{ marginTop: 8 }}>
+            <div role="status" data-ground-note>
               <Note>{groundSays}</Note>
             </div>
           ))}

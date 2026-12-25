@@ -41,20 +41,19 @@
  */
 
 import { useState } from 'react';
-import { KeyRound, MonitorSmartphone, ShieldCheck, Terminal } from 'lucide-react';
-import { EM, MONO, SANS, fmtMoment } from './pf-format';
-import { Btn, Card, ConnectionRow, Field, Note, Rail, Register, StatusLine } from './pf-ui';
+import { EM, fmtMoment } from './pf-format';
+import { FoldRow } from '../../../components/settings/HouseList';
+import { Btn, Card, ConnectionRow, Field, Note, Register, RetryLink, StatusLine } from './pf-ui';
 import type { ProfileNextData } from './useProfileNextData';
+import { SignInRows } from './ConnectionsRegister';
 import { PasskeyRows } from './PasskeyRows';
 
 /** A label/value pair inside a row's expanded working. */
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div style={{ display: 'contents' }}>
-      <dt style={{ color: 'var(--ink-2)', fontWeight: 600 }}>{label}</dt>
-      <dd style={{ margin: 0, color: 'var(--ink-4)', fontFamily: MONO, fontSize: 11.5 }}>
-        {value}
-      </dd>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }
@@ -67,10 +66,7 @@ export function SecurityRegister({ data }: { data: ProfileNextData }) {
   const [passwordMsg, setPasswordMsg] = useState<{ tone: 'error' | 'done'; text: string } | null>(
     null,
   );
-  const [open, setOpen] = useState<string | null>(null);
-  const [signingOut, setSigningOut] = useState(false);
 
-  const toggle = (id: string) => setOpen((cur) => (cur === id ? null : id));
 
   const changePassword = async () => {
     if (next.length < 8) {
@@ -110,20 +106,30 @@ export function SecurityRegister({ data }: { data: ProfileNextData }) {
 
   return (
     <Register
-      eyebrow="Register II"
-      icon={<ShieldCheck size={13} aria-hidden />}
-      title="What protects this account"
-      lead={
-        <Note>
-          One credential, one session we can prove, your passkeys, and the protections that do
-          not exist yet. Each of those says what is missing rather than offering a switch that
-          would store nothing.
-        </Note>
+      title="Signing in"
+      aboutLabel="About signing in"
+      about={
+        <>
+          <p>The server refuses to remove your last way in.</p>
+          <p>
+            This account can seal a purchase order, so what protects it matters. Passkeys are built; a two-factor code
+            is not. Only this browser is listed, because no record of other sessions is kept.
+          </p>
+        </>
       }
     >
+      {data.meState === 'error' && (
+        <StatusLine tone="error">
+          The account record could not be read ({data.meError}). Phone, password state and
+          linked accounts are unknown — not empty.{' '}
+          <RetryLink onClick={data.refetchMe} />
+        </StatusLine>
+      )}
       <Card
         id="pf-security"
         title="Password"
+        value={data.hasPassword === null ? EM : data.hasPassword ? 'Set' : 'Not set'}
+        tone={data.hasPassword === null ? 'bad' : data.hasPassword ? 'good' : 'quiet'}
         lead={
           data.hasPassword === null
             ? 'Whether this account has a password is unknown — the record has not answered.'
@@ -169,97 +175,54 @@ export function SecurityRegister({ data }: { data: ProfileNextData }) {
         {passwordMsg && <StatusLine tone={passwordMsg.tone}>{passwordMsg.text}</StatusLine>}
       </Card>
 
-      <Rail
-        title="Sessions"
-        icon={<MonitorSmartphone size={12} aria-hidden />}
-        lead="One row, because one is all this product can prove. There is no session table behind it."
-      >
+      <SignInRows data={data} />
+      <PasskeyRows />
         <ConnectionRow
           title="This browser"
+          value="Signed in"
           subtitle={sessionSubtitle}
           state={session.readable ? 'connected' : 'unknown'}
-          controls={
-            <Btn
-              onClick={() => {
-                setSigningOut(true);
-                void data.signOut();
-              }}
-              disabled={signingOut}
-            >
-              {signingOut ? 'Signing out…' : 'Sign out of this browser'}
-            </Btn>
-          }
-          detailOpen={open === 'session'}
-          onToggleDetail={() => toggle('session')}
-          detailLabel="Show the working"
           detail={
             <div>
-              <Note>
-                Everything on this row is read from the token this tab is holding and from the
-                browser itself. No request was made to produce it, and nothing about it is
-                stored.
-              </Note>
-              <dl
-                style={{
-                  margin: '10px 0 0',
-                  display: 'grid',
-                  gridTemplateColumns: 'minmax(120px, max-content) 1fr',
-                  gap: '6px 12px',
-                  fontFamily: SANS,
-                  fontSize: 12,
-                  alignItems: 'baseline',
-                }}
-              >
+              <dl className="pf-facts">
                 <Fact label="Device" value={session.device ?? EM} />
                 <Fact label="Signed in" value={fmtMoment(session.signedInAt)} />
                 <Fact label="Token expires" value={fmtMoment(session.expiresAt)} />
                 <Fact label="Address" value={EM} />
               </dl>
-              <p style={{ margin: '8px 0 0', fontFamily: SANS, fontSize: 12, color: 'var(--ink-4)' }}>
-                The address is a dash because the browser cannot see the address the gateway
-                saw, and no endpoint reports it back.
-              </p>
+              <Note>
+                Read from the token this tab holds. The address is a dash because the browser cannot see the address
+                the gateway saw, and no endpoint reports it back.
+              </Note>
             </div>
           }
         />
 
-        <ConnectionRow
-          title="Other devices"
-          subtitle="Everywhere else this account is signed in."
-          state="unbuilt"
-          reason="The gateway keeps no session register: signing out blacklists only the token presented with the request, and nothing records a device, an address or a last-seen. An empty list here would claim you are signed in nowhere else, which nothing in this product knows."
-          controls={<Btn disabled>Sign out everywhere</Btn>}
-        />
-      </Rail>
-
-      <Rail
-        title="Second factor"
-        icon={<KeyRound size={12} aria-hidden />}
-        lead="This account can seal a purchase order. Passkeys are built; a two-factor code is not."
-      >
-        <ConnectionRow
-          title="Two-factor authentication"
-          subtitle="A code from an authenticator app, on top of the password."
-          state="unbuilt"
-          reason="No second factor exists in the gateway — no secret, no enrolment, no verification step, no recovery codes (measured 2026-09-03 across the whole auth module). A toggle here would turn nothing on, so there is not one."
-          controls={<Btn disabled>Turn on two-factor</Btn>}
-        />
-        <PasskeyRows />
-      </Rail>
-
-      <Rail
-        title="Programmatic access"
-        icon={<Terminal size={12} aria-hidden />}
-        lead="What could call this product as you, without a browser."
-      >
-        <ConnectionRow
-          title="API tokens"
-          subtitle="A long-lived token for a script, a terminal, or another system."
-          state="unbuilt"
-          reason="The gateway issues no personal API tokens. Every call it accepts is authenticated with the short-lived JWT a sign-in produces, so there is nothing here to create, list or revoke — and no token of yours can be outstanding somewhere without your knowing."
-          controls={<Btn disabled>Create a token</Btn>}
-        />
-      </Rail>
+        <FoldRow label="Not possible yet" value="Other devices, two-factor, API tokens" tone="quiet">
+          <div className="pf-gap">
+            <h3>Sign out other devices</h3>
+            <Note>
+              The gateway keeps no session register: signing out blacklists only the token presented with the request,
+              and nothing records a device, an address or a last-seen. An empty list here would claim you are signed in
+              nowhere else, which nothing in this product knows.
+            </Note>
+          </div>
+          <div className="pf-gap">
+            <h3>Two-factor authentication</h3>
+            <Note>
+              No second factor exists in the gateway — no secret, no enrolment, no verification step, no recovery codes
+              (measured 2026-09-03 across the whole auth module). A toggle here would turn nothing on, so there is not one.
+            </Note>
+          </div>
+          <div className="pf-gap">
+            <h3>API tokens</h3>
+            <Note>
+              The gateway issues no personal API tokens. Every call it accepts is authenticated with the short-lived JWT
+              a sign-in produces, so there is nothing here to create, list or revoke — and no token of yours can be
+              outstanding somewhere without your knowing.
+            </Note>
+          </div>
+        </FoldRow>
     </Register>
   );
 }
