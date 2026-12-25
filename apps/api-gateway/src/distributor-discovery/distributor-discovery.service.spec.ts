@@ -11,7 +11,10 @@ function makeDb(opts: {
   rpc?: jest.Mock;
   rows?: Record<string, unknown[]>;
   single?: unknown;
+  /** Tables whose read fails. */
+  fails?: string[];
 }) {
+  const errorOf = (t: string) => (opts.fails?.includes(t) ? { message: "timeout" } : null);
   const rows = opts.rows ?? {};
 
   const makeChain = (table: string): any => {
@@ -21,10 +24,10 @@ function makeDb(opts: {
       order: () => chain,
       maybeSingle: () =>
         Promise.resolve({
-          data: opts.single === undefined ? null : opts.single,
-          error: null,
+          data: opts.single === undefined || errorOf(table) ? null : opts.single,
+          error: errorOf(table),
         }),
-      then: (resolve: any) => resolve({ data: rows[table] ?? [], error: null }),
+      then: (resolve: any) => resolve({ data: errorOf(table) ? null : rows[table] ?? [], error: errorOf(table) }),
     };
     return chain;
   };
@@ -225,5 +228,21 @@ describe("DistributorDiscoveryService", () => {
         { slug: "burgundy", value: "Burgundy", vendors: 4 },
       ]);
     });
+
+    it("a failed read is a 503, never an empty filter rail", async () => {
+      const rpc = jest.fn().mockResolvedValue({ data: null, error: { message: "timeout" } });
+      const svc = new DistributorDiscoveryService(makeDb({ rpc }));
+      await expect(svc.facetCounts(RESTAURANT_ID, {})).rejects.toMatchObject({ status: 503 });
+    });
+  });
+
+  describe("findById when a read fails", () => {
+    it.each(["vendor_catalogue", "vendor_locations", "vendor_service_territories", "vendor_portfolio_facets"])(
+      "%s: 503, not 'not found' and not an empty list",
+      async (table) => {
+        const svc = new DistributorDiscoveryService(makeDb({ single: { id: "v1" }, fails: [table] }));
+        await expect(svc.findById("v1")).rejects.toMatchObject({ status: 503 });
+      },
+    );
   });
 });

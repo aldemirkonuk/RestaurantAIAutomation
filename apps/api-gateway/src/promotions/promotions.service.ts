@@ -372,6 +372,26 @@ export class PromotionsService {
     return out;
   }
 
+  /**
+   * The newest rows up to a stated cap, in pages: one `.limit(2000)` was cut
+   * at 1,000 by PostgREST, so `caps.reached` could never be true.
+   */
+  private async readNewest<T>(
+    register: string,
+    cap: number,
+    page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+  ): Promise<T[]> {
+    const out: T[] = [];
+    while (out.length < cap) {
+      const { data, error } = await page(out.length, Math.min(out.length + PAGE_ROWS, cap) - 1);
+      if (error) throw new Error(`${register} could not be read: ${error.message}`);
+      const rows = (data ?? []) as T[];
+      out.push(...rows);
+      if (rows.length < PAGE_ROWS) break;
+    }
+    return out;
+  }
+
   async readForHouse(
     restaurantId: string,
     opts: { includeDismissed?: boolean; now?: Date } = {},
@@ -448,17 +468,19 @@ export class PromotionsService {
     //    by unit, currency and identity before anything is compared (ADR
     //    0119 Q4, ADR 0117 Q25, ADR 0124 Q5) — `offer-grade.ts` does the
     //    grouping; this only reads the columns it needs to do it.
-    const paidRes = await db
-      .from("price_history")
-      .select(PAID_COLUMNS)
-      .eq("restaurant_id", restaurantId)
-      .gte("effective_date", since)
-      .order("effective_date", { ascending: false })
-      .limit(PAID_LINES_CAP);
-    if (paidRes.error) {
-      throw new Error(`The house's price series (price_history) could not be read: ${paidRes.error.message}`);
-    }
-    const paidRows = (paidRes.data ?? []) as unknown as PaidRow[];
+    const paidRows = await this.readNewest<PaidRow>(
+      "The house's price series (price_history)",
+      PAID_LINES_CAP,
+      (from, to) =>
+        db
+          .from("price_history")
+          .select(PAID_COLUMNS)
+          .eq("restaurant_id", restaurantId)
+          .gte("effective_date", since)
+          .order("effective_date", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+    );
     const paid: LedgerLine[] = [];
     for (const r of paidRows) {
       const price = num(r.price);
@@ -489,18 +511,20 @@ export class PromotionsService {
 
     // 5. What was SEEN — the register, this house's rows plus the open market,
     //    through the one scoping function (ADR 0126/0128).
-    const sightingsRes = await scopePriceRegisterRead(
-      db.from(VENDOR_PRICE_OBSERVATIONS).select(SIGHTING_COLUMNS),
-      VENDOR_PRICE_OBSERVATIONS,
-      { kind: "houseAndOpenMarket", restaurantId },
-    )
-      .gte("observed_at", `${since}T00:00:00Z`)
-      .order("observed_at", { ascending: false })
-      .limit(SIGHTINGS_CAP);
-    if (sightingsRes.error) {
-      throw new Error(`The price register (vendor_price_observations) could not be read: ${sightingsRes.error.message}`);
-    }
-    const sightingRows = (sightingsRes.data ?? []) as unknown as SightingRow[];
+    const sightingRows = await this.readNewest<SightingRow>(
+      "The price register (vendor_price_observations)",
+      SIGHTINGS_CAP,
+      (from, to) =>
+        scopePriceRegisterRead(
+          db.from(VENDOR_PRICE_OBSERVATIONS).select(SIGHTING_COLUMNS),
+          VENDOR_PRICE_OBSERVATIONS,
+          { kind: "houseAndOpenMarket", restaurantId },
+        )
+          .gte("observed_at", `${since}T00:00:00Z`)
+          .order("observed_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+    );
     const sightings: LedgerLine[] = [];
     let skippedSightings = 0;
     let houseSightings = 0;

@@ -5,8 +5,8 @@ import { PAID_LINES_CAP, PromotionsService } from "./promotions.service";
 /**
  * The house-first ladder, end to end through `readForHouse` with the real
  * `MenusService` (founder item 36; research-filters.md adversarial pass test
- * list). The fake HONOURS `limit` and `gt`, so the keyset paging loops really
- * run — a fake that ignored the page size would pass a read that stops at
+ * list). The fake HONOURS `limit` and `gt`, and PostgREST's 1000-row
+ * cap, so the paging loops really run — a fake that ignored the page size would pass a read that stops at
  * 1000 rows, which is the exact silent cap these cases exist to catch.
  */
 
@@ -21,7 +21,8 @@ function fakeSupabase(tables: Record<string, Row[]>, calls: Call[]) {
   function from(table: string) {
     const eqs: Array<[string, unknown]> = [];
     const preds: Array<(r: Row) => boolean> = [];
-    let limit = Infinity;
+    let limit = 1000;
+    let offset = 0;
     const call: Call = { table, eqs };
     calls.push(call);
     const api: any = new Proxy(
@@ -52,7 +53,13 @@ function fakeSupabase(tables: Record<string, Row[]>, calls: Call[]) {
               };
             case "limit":
               return (n: number) => {
-                limit = n;
+                limit = Math.min(n, 1000);
+                return api;
+              };
+            case "range":
+              return (from: number, to: number) => {
+                offset = from;
+                limit = Math.min(to - from + 1, 1000);
                 return api;
               };
             case "then":
@@ -60,7 +67,7 @@ function fakeSupabase(tables: Record<string, Row[]>, calls: Call[]) {
                 const rows = (tables[table] ?? [])
                   .filter((r) => preds.every((p) => p(r)))
                   .sort((a, b) => String(a.id).localeCompare(String(b.id)))
-                  .slice(0, limit);
+                  .slice(offset, offset + limit);
                 resolve({ data: rows, error: null });
               };
             default:
@@ -260,6 +267,7 @@ describe("readForHouse — no silent caps (F12) and the house's own rows only", 
       price_history: paid,
     }).readForHouse(HOUSE, { now: NOW });
     expect(read.ledger.caps.paid_lines).toEqual({ cap: PAID_LINES_CAP, reached: true });
+    expect(read.ledger.paid_lines).toBe(PAID_LINES_CAP);
     expect(read.ledger.caps.sightings.reached).toBe(false);
   });
 
