@@ -90,7 +90,7 @@ export const PROVENANCE_UNKNOWN = {
 
 /**
  * Every `?tab=` id that has ever been linked or bookmarked. The reading order
- * is `SETTINGS_GROUPS`; ids are only ever added here.
+ * is `SETTINGS_GROUP_ORDER`; ids are only ever added here.
  */
 export const SECTION_IDS = [
   'team', 'services', 'email', 'notifications', 'locations',
@@ -195,23 +195,25 @@ export const SECTIONS: SectionSpec[] = [
 export type SettingsGroupId = 'house' | 'buys' | 'own' | 'yours' | 'record';
 
 /** The list on /settings, top to bottom: what a new house needs first is first. */
-export const SETTINGS_GROUPS: ReadonlyArray<{ id: SettingsGroupId; title: string; members: SectionId[] }> = [
-  { id: 'house', title: 'Your restaurant',
+export const SETTINGS_GROUP_ORDER: readonly SettingsGroupId[] = ['house', 'buys', 'own', 'yours', 'record'];
+
+export const SETTINGS_GROUPS: Record<SettingsGroupId, { title: string; members: SectionId[] }> = {
+  house: { title: 'Your restaurant',
     members: ['team', 'hours', 'currency', 'time-zone', 'locations', 'email', 'calendar', 'services', 'pos'] },
-  { id: 'buys', title: 'Buying and prices',
+  buys: { title: 'Buying and prices',
     members: ['thresholds', 'vendor-terms', 'target-margin', 'carrying-cost', 'cellar'] },
-  { id: 'own', title: 'What Mudavym may do',
+  own: { title: 'What Mudavym may do',
     members: ['features', 'mail-reading', 'digest', 'ask-training'] },
-  { id: 'yours', title: 'Just for you', members: ['notifications', 'measurement', 'map'] },
-  { id: 'record', title: 'The record', members: ['ledger'] },
-];
+  yours: { title: 'Just for you', members: ['notifications', 'measurement', 'map'] },
+  record: { title: 'The record', members: ['ledger'] },
+};
 
 /** `/settings#a-<group>`; two older groups were folded into these. */
 export function groupForHash(hash: string): SettingsGroupId | null {
   const id = hash.replace(/^#a-/, '');
   if (id === 'who') return 'house';
   if (id === 'carries') return 'buys';
-  return SETTINGS_GROUPS.find((g) => g.id === id)?.id ?? null;
+  return SETTINGS_GROUP_ORDER.find((g) => g === id) ?? null;
 }
 
 

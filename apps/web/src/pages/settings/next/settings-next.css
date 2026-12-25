@@ -135,7 +135,7 @@ input.st-ink:hover:not(:disabled), select.st-ink:hover:not(:disabled) { border-c
 .st-hours__acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 16px 0 0; border-top: 1px solid var(--paper-2); }
 @media (prefers-reduced-motion: reduce) { .st-day__drop, .st-day__add { transition: none; scale: none !important; } }
 
-.st-registers { margin: 0 0 24px; }
+.st-registers { margin: 0; }
 .st-ledger__what::first-letter { text-transform: uppercase; }
 .st-registers .cl-serif { font-size: 15px !important; }
 .st-registers :is(.cl-note, .cl-note *, .cl-said, .cl-said *, button) { font-size: 13px !important; }

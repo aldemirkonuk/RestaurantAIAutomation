@@ -416,10 +416,19 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
     };
     unread(d.pos, 'Point of sale', 'till');
     unread(d.sender, 'Sender identity', 'sender');
+    // One sender row is drawn, so its two reads never make two lines here.
+    if (!d.sender.error && !d.mailSetup.loading && !d.mailSetup.refused
+      && (d.mailSetup.error || !d.mailSetup.data || d.mailSetup.data.senders.failed)) {
+      rows.push({ label: 'Which mailbox this house sends from', say: 'Could not be read', to: '/connections#sender' });
+    }
     unread(d.textSenders, 'Text messages', 'text');
+    unread(d.ical, 'My calendar link', 'feed');
+    unread(d.provider, 'Payment provider', 'payment-provider');
     unread(d.payments, 'Cards on file', 'payment');
     unread(d.mcp, 'Servers', 'servers');
     unread(d.houseGrants, 'People’s own accounts', 'grants');
+    unread(d.mailArchive, 'The house’s own copy of its vendor mail', 'mail-archive');
+    unread(d.catalog, 'What else can be connected', 'catalogue');
     for (const s of d.mcp.data ?? []) {
       const n = s.toolGrants.filter((g) => g.needsReconsentAt).length;
       if (n && s.status !== 'revoked') {
@@ -427,7 +436,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
       }
     }
     return rows;
-  }, [d.pos, d.sender, d.textSenders, d.payments, d.mcp, d.houseGrants]);
+  }, [d.pos, d.sender, d.mailSetup, d.textSenders, d.ical, d.provider, d.payments, d.mcp, d.houseGrants, d.mailArchive, d.catalog]);
 
   if (!d.isManager) {
     return (
@@ -559,7 +568,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
           ) : d.mailSetup.error || !d.mailSetup.data || d.mailSetup.data.senders.failed ? (
             // Which mailbox a vendor sees is the point of this row, so a choice
             // that could not be read is said, never guessed as "shared".
-            <UnreadRegister
+            <UnreadRegister id="sender"
               name="Which mailbox this house sends from"
               // The gateway's own failure text can be a status code; the
               // house is told what failed, in words (ADR 0020).
@@ -741,7 +750,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
           {d.provider.loading ? (
             <LoadingRegister name="the payment provider" />
           ) : d.provider.error ? (
-            <UnreadRegister
+            <UnreadRegister id="payment-provider"
               name="The payment provider"
               detail={d.provider.error}
               refused={d.provider.refused}
@@ -752,7 +761,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
               owner="the house's"
               chips={[
                 d.provider.data?.connected
-                  ? { label: d.provider.data.mode ?? 'Connected', tone: 'on' as const }
+                  ? { label: d.provider.data.mode === 'live' ? 'Live' : d.provider.data.mode === 'test' ? 'Test mode' : 'Connected', tone: 'on' as const }
                   : { label: 'Not switched on', tone: 'warn' as const },
               ]}
               why={
@@ -1223,7 +1232,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
               {d.mailArchive.loading ? (
                 <LoadingRegister name="the house's mail archive" />
               ) : d.mailArchive.error ? (
-                <UnreadRegister
+                <UnreadRegister id="mail-archive"
                   name="This house's own copy of its vendor mail"
                   detail={d.mailArchive.error}
                   refused={d.mailArchive.refused}
@@ -1305,7 +1314,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
 
             <ListGroup id="more" title="Not connected">
               {d.catalog.error ? (
-                <UnreadRegister name="What else can be connected" detail={d.catalog.error} refused={d.catalog.refused} />
+                <UnreadRegister id="catalogue" name="What else can be connected" detail={d.catalog.error} refused={d.catalog.refused} />
               ) : null}
           <AttachmentRow
             title="Public page for this house"

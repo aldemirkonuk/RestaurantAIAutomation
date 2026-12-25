@@ -20,6 +20,7 @@ import type { ServiceState } from './hp-service';
 vi.mock('./useHelpNextData', () => ({ useHelpNextData: vi.fn() }));
 import { useHelpNextData } from './useHelpNextData';
 import HelpNext from './HelpNext';
+import { GUIDE_ENTRIES } from './hp-guide';
 
 const NOW_ISO = '2026-09-19T12:00:00.000Z';
 const ok = <T,>(data: T): Fetched<T> => ({ status: 'ok', data });
@@ -104,6 +105,11 @@ describe('the "What to do next" rail — ADR 0160 §111, separate from Section I
     expect(within(rail).getByRole('link', { name: 'Reconnect' })).toBeInTheDocument();
   });
 
+  it('says what to do on the closed row, not only what it is about', () => {
+    renderHelp({ mail: ok({ reader: { granted: false, enabled: true, lastReadAt: null, lastError: null } }) });
+    expect(within(railSection()).getByRole('button', { name: 'Reconnect mail reading' })).toBeInTheDocument();
+  });
+
   it('shows the first two things to do and folds the rest behind their count', () => {
     renderHelp({
       mail: ok({ reader: { granted: false, enabled: true, lastReadAt: null, lastError: null } }),
@@ -159,5 +165,19 @@ describe('"Write to support" opens the centred panel — never a bare mailto nav
     fireEvent.click(screen.getAllByRole('button', { name: 'Write to support' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'Write to support with these readings' });
     expect(dialog).toHaveTextContent('No support address was configured for this build.');
+  });
+});
+
+describe('a question named in the address', () => {
+  it('opens on arrival, and is not opened again by clearing a search', () => {
+    vi.mocked(useHelpNextData).mockReturnValue(clearData() as ReturnType<typeof useHelpNextData>);
+    const guide = GUIDE_ENTRIES[0];
+    render(<MemoryRouter initialEntries={[`/help#${guide.slug}`]}><HelpNext /></MemoryRouter>);
+    const row = () => screen.getByRole('button', { name: guide.title });
+    expect(row()).toHaveAttribute('aria-expanded', 'true');
+    const search = screen.getByRole('searchbox', { name: 'Search help' });
+    fireEvent.change(search, { target: { value: 'zzzz' } });
+    fireEvent.change(search, { target: { value: '' } });
+    expect(row()).toHaveAttribute('aria-expanded', 'false');
   });
 });

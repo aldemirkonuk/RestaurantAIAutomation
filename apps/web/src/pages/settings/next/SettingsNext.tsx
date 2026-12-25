@@ -21,7 +21,7 @@ import { useCellarRegisters } from '@/pages/cellar/next/useCellarNextData';
 import { getTargetMargin, type TargetMarginReadout } from '@/services/api/pricing';
 import { useRestaurantSettingsStore } from '@/stores';
 import {
-  CONNECTIONS_ANCHOR, KEPT_NOTE, SETTINGS_GROUPS, errText, groupForHash,
+  CONNECTIONS_ANCHOR, KEPT_NOTE, SETTINGS_GROUPS, SETTINGS_GROUP_ORDER, errText, groupForHash,
   isCollapsedSection, isSectionId, keptTally, sectionSpec, sectionsFor, type SectionId,
 } from './st-format';
 import { useSettingsNextData, type Remote, type SettingsNextData } from './useSettingsNextData';
@@ -139,13 +139,14 @@ function SettingsList({ data, connectionsOn, cameFrom }: { data: SettingsNextDat
     if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' });
   }, [hash]);
 
-  const groups = SETTINGS_GROUPS.map((g) => ({
-    ...g,
-    rows: g.members.filter((id) => live.has(id)).map((id) => ({ spec: sectionSpec(id), value: settingValue(id, data, own) }))
-      .filter(({ spec, value }) => matches(query, g.title, spec.label, spec.title, spec.description, value?.text)),
+  const groups = SETTINGS_GROUP_ORDER.map((group) => ({
+    id: group,
+    title: SETTINGS_GROUPS[group].title,
+    rows: SETTINGS_GROUPS[group].members.filter((id) => live.has(id)).map((id) => ({ spec: sectionSpec(id), value: settingValue(id, data, own) }))
+      .filter(({ spec, value }) => matches(query, SETTINGS_GROUPS[group].title, spec.label, spec.title, spec.description, value?.text)),
   })).filter((g) => g.rows.length > 0);
   const connectionsRow = connectionsOn && matches(query, 'Connections services POS till email calendar cards servers');
-  const unread = SETTINGS_GROUPS.flatMap((g) => g.members).filter((id) => live.has(id) && settingValue(id, data, own)?.tone === 'bad');
+  const unread = SETTINGS_GROUP_ORDER.flatMap((g) => SETTINGS_GROUPS[g].members).filter((id) => live.has(id) && settingValue(id, data, own)?.tone === 'bad');
   const next = nextToSet(data);
   const tally = certaintyTallyLine(data);
 

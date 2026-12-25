@@ -59,6 +59,7 @@ import type {
   VendorTermsRegister,
   VendorTermsRow,
 } from './useSettingsNextData';
+import { termsDisagree } from './settingsValues';
 
 /* ── One cell ────────────────────────────────────────────────────────────── */
 
@@ -332,13 +333,15 @@ export function VendorTermsSection({ data }: { data: SettingsNextData }) {
               <div className="hl-panel st-panel">
                 {reg.vendors.filter((v) => matches(query, v.providerName)).map((v) => {
                   const closes = v.orderCutoff.value;
+                  const said = known(v) === 0 ? 'Nothing known yet'
+                    : closes?.time ? `Closes ${fmtCutoff(closes.time, closes.offsetDays)}` : `${known(v)} of 5 known`;
+                  const clash = termsDisagree(v);
                   return (
                     <FoldRow
                       key={v.providerId}
                       label={v.providerName}
-                      value={known(v) === 0 ? 'Nothing known yet'
-                        : closes?.time ? `Closes ${fmtCutoff(closes.time, closes.offsetDays)}` : `${known(v)} of 5 known`}
-                      tone={known(v) === 0 ? 'quiet' : 'plain'}
+                      value={clash ? `${said} · orders disagree` : said}
+                      tone={clash ? 'warn' : known(v) === 0 ? 'quiet' : 'plain'}
                       onToggle={() => setOpen(null)}
                     >
                       <p className="st-caption">

@@ -7,7 +7,7 @@ import type { RowTone } from '@/components/settings/HouseList';
 import type { TargetMarginReadout } from '@/services/api/pricing';
 import type { SectionId } from './st-format';
 import { fmtWhen, isRedesignFlag } from './st-format';
-import type { Remote, SettingsNextData } from './useSettingsNextData';
+import type { Remote, SettingsNextData, VendorTermsRow } from './useSettingsNextData';
 
 export interface SettingValue { text: string; tone: RowTone }
 
@@ -37,12 +37,15 @@ export function settingValue(id: SectionId, data: SettingsNextData, own: OwnRead
     case 'team':
       return read(data.team, (t) => plain([
         count(t.members.length, 'person', 'people'),
-        t.invites?.length ? count(t.invites.length, 'open invite') : null,
+        t.invites === null ? 'invites not shown to you' : t.invites.length ? count(t.invites.length, 'open invite') : null,
       ].filter(Boolean).join(' · ')));
-    case 'locations':
-      return read(data.chains, (c) => plain([
-        count(data.locations.length, 'location'), c.length ? count(c.length, 'chain') : null,
-      ].filter(Boolean).join(' · ')));
+    case 'locations': {
+      // The branches come with the session, so a chains read that failed takes nothing from them.
+      const branches = count(data.locations.length, 'location');
+      if (data.chains.status === 'error') return { text: `${branches} · chains could not be read`, tone: 'warn' };
+      if (data.chains.status === 'denied') return plain(`${branches} · chains not yours to see`);
+      return read(data.chains, (c) => plain(c.length ? `${branches} · ${count(c.length, 'chain')}` : branches));
+    }
     case 'currency':
       return read(data.houseCurrency, (r) => (r.code ? plain(r.code) : UNSET));
     case 'time-zone':
@@ -62,7 +65,10 @@ export function settingValue(id: SectionId, data: SettingsNextData, own: OwnRead
       return read(data.vendorTerms, (r) => {
         if (!r.sources.providers.readable || !r.sources.statedTerms.readable) return UNREAD;
         const stated = r.vendors.filter((v) => v.statedAt).length;
-        return r.vendors.length === 0 ? off('No vendors yet') : plain(`${stated} of ${r.vendors.length} vendors stated`);
+        if (r.vendors.length === 0) return off('No vendors yet');
+        const clash = r.vendors.filter(termsDisagree).length;
+        const said = `${stated} of ${r.vendors.length} vendors stated`;
+        return clash ? { text: `${said} · orders disagree with ${clash}`, tone: 'warn' } : plain(said);
       });
     case 'thresholds':
       return read(data.thresholds, (r) => {
@@ -111,6 +117,11 @@ export function settingValue(id: SectionId, data: SettingsNextData, own: OwnRead
   }
 }
 
+/** Some term this vendor stated is contradicted by what its orders and deliveries did. */
+export function termsDisagree(v: VendorTermsRow): boolean {
+  return [v.orderCutoff, v.deliveryWeekdays, v.minimumOrder, v.leadTimeDays, v.paymentTerms].some((c) => Boolean(c.contradiction));
+}
+
 /** The one thing a new house should set next, in the order the numbers depend on it. */
 export function nextToSet(data: SettingsNextData): { id: SectionId; say: string; why: string } | null {
   if (!data.canManage) return null;
@@ -121,7 +132,7 @@ export function nextToSet(data: SettingsNextData): { id: SectionId; say: string;
   if (data.hours.status === 'ok' && data.hours.data && data.hours.data.operatingHours === null && !data.hours.data.storedHoursErrors) {
     return { id: 'hours', say: 'Add your opening hours', why: 'Until then, nothing here knows when you are open.' };
   }
-  if (data.team.status === 'ok' && data.team.data?.members.length === 1 && !data.team.data.invites?.length) {
+  if (data.team.status === 'ok' && data.team.data?.members.length === 1 && data.team.data.invites?.length === 0) {
     return { id: 'team', say: 'Invite your people', why: 'You are the only one here.' };
   }
   return null;

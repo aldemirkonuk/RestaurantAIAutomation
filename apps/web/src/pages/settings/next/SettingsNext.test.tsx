@@ -565,6 +565,38 @@ describe('SettingsNext — the editorial spine', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/settings?tab=hours');
   });
 
+  it('says a read that answered but could not see the value was not read, on the closed row', () => {
+    mock.current = base({ houseCurrency: remote(currencyRegister({ readable: false, reason: 'HTTP 500' })) });
+    mount();
+    expect(screen.getByTestId('st-row-currency')).toHaveTextContent(/Could not be read/);
+    expect(screen.getByTestId('st-row-currency')).not.toHaveTextContent(/Not set/);
+    expect(screen.queryByTestId('st-next')).not.toHaveTextContent(/currency/i);
+  });
+
+  it('still counts the locations when only the chains read failed or was refused', () => {
+    const locations = [{ id: 'b1', name: 'Kaya' }, { id: 'b2', name: 'Moda' }];
+    mock.current = base({ locations, chains: remote(null, 'error') });
+    const { unmount } = mount();
+    expect(screen.getByTestId('st-row-locations')).toHaveTextContent('2 locations · chains could not be read');
+    unmount();
+    mock.current = base({ locations, chains: remote(null, 'denied') });
+    mount();
+    expect(screen.getByTestId('st-row-locations')).toHaveTextContent('2 locations · chains not yours to see');
+  });
+
+  it('never counts unread invites as none', () => {
+    const settled = { houseCurrency: remote(currencyRegister({ code: 'TRY' })), hours: remote({ restaurantId: 'r1', timezone: null, operatingHours: { mon: [] }, updatedAt: null }) };
+    const members = [{ userId: 'u1', name: 'Deniz', role: 'owner' }];
+    mock.current = base({ ...settled, team: remote({ members, invites: [], invitesDenied: false }) });
+    const { unmount } = mount();
+    expect(screen.getByTestId('st-next')).toHaveTextContent('Invite your people');
+    unmount();
+    mock.current = base({ ...settled, team: remote({ members, invites: null, invitesDenied: true }) });
+    mount();
+    expect(screen.getByTestId('st-row-team')).toHaveTextContent('1 person · invites not shown to you');
+    expect(screen.queryByTestId('st-next')).not.toBeInTheDocument();
+  });
+
   it('puts you back on the row you came from', () => {
     mount('/settings?tab=currency');
     fireEvent.click(screen.getByRole('link', { name: 'All settings' }));
@@ -1058,6 +1090,30 @@ describe('SettingsNext — vendor terms', () => {
     mount('/settings?tab=vendor-terms');
     expect(screen.getByText('inferred · 214 · high')).toBeInTheDocument();
     expect(screen.getByText('inferred · 96 · high')).toBeInTheDocument();
+  });
+
+  it('marks the closed row of a vendor whose orders contradict what was stated, and only that one', () => {
+    const [vendor] = vendorTermsRegister().vendors;
+    const clash = 'the last 40 deliveries landed on Wednesday';
+    mock.current = base({
+      vendorTerms: remote(vendorTermsRegister({
+        vendors: [
+          vendor,
+          { ...vendor, providerId: 'p2', providerName: 'Ege Balık', deliveryWeekdays: { value: [2, 5], source: 'stated', contradiction: clash } },
+        ],
+      })),
+    });
+    const { unmount } = mount('/settings?tab=vendor-terms');
+    const row = (name: RegExp) => screen.getByRole('button', { name });
+    expect(row(/Ege Balık/)).toHaveTextContent('Closes 14:00, the day before · orders disagree');
+    expect(row(/Ege Balık/).querySelector('.hl-state')).toHaveAttribute('data-tone', 'warn');
+    expect(row(/Anadolu/)).not.toHaveTextContent(/disagree/);
+    expect(row(/Anadolu/).querySelector('.hl-state')).toHaveAttribute('data-tone', 'plain');
+    expect(screen.getByText(clash)).toBeInTheDocument();
+    unmount();
+    mount();
+    expect(screen.getByTestId('st-row-vendor-terms')).toHaveTextContent('2 of 2 vendors stated · orders disagree with 1');
+    expect(screen.getByTestId('st-row-vendor-terms').querySelector('.hl-state')).toHaveAttribute('data-tone', 'warn');
   });
 
   it('says the stated-terms book could not be READ rather than showing nothing stated', () => {

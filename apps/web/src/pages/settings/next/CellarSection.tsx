@@ -35,7 +35,8 @@ import {
   type HoldCeremony,
 } from '@/pages/cellar/next/useCellarNextData';
 import '@/pages/cellar/next/cellar-next.css';
-import { About, Choice, Micro, Note, SaveFailure, Toggle } from './SectionKit';
+import { FoldRow, type RowTone } from '@/components/settings/HouseList';
+import { About, Choice, Note, SaveFailure, Toggle } from './SectionKit';
 
 // FIXED 2026-09-19 (cellar re-verification, blocking): `auto` used to read
 // "Click sends it" — the exact no-hold design ADR 0160 sec110 item 6's
@@ -107,9 +108,16 @@ function CellarSettingsControls() {
   // actually answered.
   const readFailed = !settings.loading && !s.readable;
 
+  const stands = (say: string): { value: string; tone: RowTone } => (
+    settings.loading ? { value: 'Loading…', tone: 'quiet' }
+      : readFailed ? { value: 'Could not be read', tone: 'bad' }
+        : { value: say, tone: 'plain' }
+  );
+  const shown = GAZETTEER_MEASURE_IDS.filter((id) => s.gazetteerMeasures.includes(id)).length;
+
   return (
     <>
-      <Micro>Sending an order</Micro>
+      <FoldRow label="Sending an order" {...stands(CEREMONY_LABEL[s.holdCeremony])}>
       {readFailed ? (
         <p role="alert" className="st-failed">
           This house's cellar settings could not be read{s.readError ? ` — ${s.readError}` : ''}. The
@@ -145,8 +153,9 @@ function CellarSettingsControls() {
         failed={settings.save.isError ? { message: settings.save.error instanceof Error ? settings.save.error.message : 'no reason given' } : null}
         what="The ceremony on the cellar page did not change."
       />
+      </FoldRow>
 
-      <Micro>In the building tonight</Micro>
+      <FoldRow label="In the building tonight" {...stands(`${shown} of ${GAZETTEER_MEASURE_IDS.length} shown`)}>
       <Note>
         What the cellar overview shows. Off means not drawn, never drawn as zero.
       </Note>
@@ -170,8 +179,20 @@ function CellarSettingsControls() {
           Never configured — the cellar page is showing its own default four.
         </p>
       ) : null}
+      </FoldRow>
     </>
   );
+}
+
+function registersStand(registers: ReturnType<typeof useCellarRegisters>): { value: string; tone: RowTone } {
+  if (registers.loading) return { value: 'Loading…', tone: 'quiet' };
+  if (registers.error || !registers.data) return { value: 'Could not be read', tone: 'bad' };
+  const rows = registers.data.registers;
+  const kept = rows.filter((r) => r.carried);
+  const look = rows.filter((r) => r.needsEvidence || (!r.carried && (r.strandedItems ?? 0) > 0)).length;
+  const said = kept.length ? `${kept.length} of ${rows.length} kept` : 'Nothing chosen yet';
+  if (look) return { value: `${said} · ${look} to look at`, tone: 'warn' };
+  return { value: said, tone: kept.length ? 'plain' : 'quiet' };
 }
 
 export function CellarSection() {
@@ -179,6 +200,8 @@ export function CellarSection() {
 
   return (
     <>
+      <div className="hl-panel st-panel">
+      <FoldRow label="Lists you keep" {...registersStand(registers)}>
       <div className="st-registers"><CellarRegistersControl
         readout={registers.data}
         loading={registers.loading}
@@ -187,6 +210,9 @@ export function CellarSection() {
         saveError={registers.save.error instanceof Error ? registers.save.error.message : null}
         onChange={(rows, source) => registers.save.mutateAsync({ registers: rows, source })}
       /></div>
+      </FoldRow>
+      <CellarSettingsControls />
+      </div>
 
       <About label="How these are used">
         <p>
@@ -198,8 +224,6 @@ export function CellarSection() {
           line can read “the books suggest this” and still have no answer behind it. No date is kept for each answer.
         </p>
       </About>
-
-      <CellarSettingsControls />
     </>
   );
 }

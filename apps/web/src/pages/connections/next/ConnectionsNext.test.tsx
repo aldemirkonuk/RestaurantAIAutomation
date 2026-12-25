@@ -1547,6 +1547,33 @@ describe('the sender identity', () => {
     expect(screen.queryByText(/status code|503/)).toBeNull();
   });
 
+  it('keeps /connections#sender landing on the row when the choice could not be read, and asks for a look', () => {
+    mockData.current.mailSetup = reg(null, { error: 'Request failed with status code 503' });
+    const { container } = render(<ConnectionsNext />);
+    expect(container.querySelectorAll('#sender')).toHaveLength(1);
+    const needs = screen.getByRole('region', { name: 'Needs a look' });
+    expect(within(needs).getByRole('link', { name: /Which mailbox this house sends from/ })).toHaveAttribute('href', '/connections#sender');
+  });
+
+  it('lists every failed read under "Needs a look", each pointing at a row that exists', () => {
+    for (const k of ['pos', 'sender', 'textSenders', 'ical', 'provider', 'payments', 'mcp', 'houseGrants', 'catalog'] as const) {
+      const d = base();
+      (d as unknown as Record<string, unknown>)[k] = reg(null, { error: 'Request failed with status code 503' });
+      mockData.current = d;
+      const { container, unmount } = render(<ConnectionsNext />);
+      const links = within(screen.getByRole('region', { name: 'Needs a look' })).getAllByRole('link');
+      expect(links, k).toHaveLength(1);
+      expect(container.querySelector(links[0].getAttribute('href')!.replace('/connections', '')), k).not.toBeNull();
+      unmount();
+    }
+    const d = base();
+    d.mailArchive = reg(null, { error: 'Request failed with status code 503' });
+    mockData.current = d;
+    const { container } = render(<ConnectionsNext />);
+    expect(within(screen.getByRole('region', { name: 'Needs a look' })).getAllByRole('link')).toHaveLength(1);
+    expect(container.querySelector('#mail-archive')).not.toBeNull();
+  });
+
   it('a person who may not change it is told who can', () => {
     mockData.current.mailSetup = reg(mailSetup({ canChange: false }));
     show();

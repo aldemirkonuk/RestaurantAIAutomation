@@ -14,6 +14,9 @@ export type RowTone = 'plain' | 'good' | 'quiet' | 'warn' | 'bad';
 
 const fold = (v: string) => v.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 
+/** The address the reader has searched at: rows coming back from that search are not a fresh arrival at its `#id`. */
+let searchedAt: string | null = null;
+
 /** Every word typed must appear; Turkish letters match their plain ones. */
 export function matches(query: string, ...hay: Array<string | null | undefined>): boolean {
   const text = fold(hay.filter(Boolean).join(' '));
@@ -23,15 +26,18 @@ export function matches(query: string, ...hay: Array<string | null | undefined>)
 export function SearchField({ value, onChange, label, placeholder }: {
   value: string; onChange: (v: string) => void; label: string; placeholder?: string;
 }) {
+  const { key } = useLocation();
+  useEffect(() => () => { searchedAt = null; }, []);
+  const change = (v: string) => { searchedAt = key; onChange(v); };
   const clearOnEscape = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && value) { e.stopPropagation(); onChange(''); }
+    if (e.key === 'Escape' && value) { e.stopPropagation(); change(''); }
   };
   return (
     <div className="hl-search">
       <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 4 4" /></svg>
       <input type="search" value={value} aria-label={label} placeholder={placeholder ?? label}
-        onChange={(e) => onChange(e.target.value)} onKeyDown={clearOnEscape} />
-      {value ? <button type="button" onClick={() => onChange('')}>Clear</button> : null}
+        onChange={(e) => change(e.target.value)} onKeyDown={clearOnEscape} />
+      {value ? <button type="button" onClick={() => change('')}>Clear</button> : null}
     </div>
   );
 }
@@ -92,7 +98,7 @@ export function FoldRow({ id, label, value, tone = 'plain', open, defaultOpen = 
   const told = useRef(onToggle);
   told.current = onToggle;
   useEffect(() => {
-    if (!id || hash !== `#${id}`) return;
+    if (!id || hash !== `#${id}` || searchedAt === key) return;
     setOwn(true);
     told.current?.(true);
     if (typeof row.current?.scrollIntoView === 'function') row.current.scrollIntoView({ block: 'start' });

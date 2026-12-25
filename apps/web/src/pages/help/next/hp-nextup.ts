@@ -84,7 +84,7 @@ export function nextUpEntries(input: {
   for (const [group, items] of groups) {
     for (const item of items) {
       if (item.tone !== 'attention') continue;
-      const entry: NextUpEntry = { id: `${group}:${item.id}`, title: item.label, body: item.detail };
+      const entry: NextUpEntry = { id: `${group}:${item.id}`, title: item.todo ?? item.label, body: item.detail };
       // Assigned only when present, not copied as `undefined` — an entry
       // with no link should not claim an actionUrl key any more than a
       // ReadinessItem with none does (same absence-is-shown-as-one rule,
