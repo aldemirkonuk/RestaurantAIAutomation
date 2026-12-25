@@ -17,6 +17,7 @@
  * opacity only) when the holder changes; no slide, no exit, and nothing at all
  * under reduced motion. The "Give to…" list opens and closes without motion.
  */
+import './communications.css';
 import { useEffect, useRef, useState } from 'react';
 import { SANS } from './cm-format';
 import { heldByWords, type MailHeldBy } from './mail-format';
@@ -83,7 +84,7 @@ export function MailThreadHold({
       key={heldBy.by}
       data-testid="thread-held-by"
       className={fade}
-      style={{ fontFamily: SANS, fontSize: 12.5, color: heldBy.mine ? 'var(--seal-deep, #14515C)' : 'var(--ink-2, #4F473C)' }}
+      style={{ fontFamily: SANS, fontSize: 13, color: heldBy.mine ? 'var(--seal-deep, #14515C)' : 'var(--ink-2, #4F473C)' }}
     >
       {heldByWords(heldBy)}
     </span>
@@ -117,7 +118,7 @@ export function MailThreadHold({
     >
       {line}
       {!heldBy && (
-        <button type="button" data-testid="thread-take" className="max-sm:min-h-[44px]" style={ACT} disabled={busy} onClick={() => hold.mutate({ kind: 'take' })}>
+        <button type="button" data-testid="thread-take" className="cx-btn" disabled={busy} onClick={() => hold.mutate({ kind: 'take' })}>
           Take it
         </button>
       )}
@@ -125,8 +126,7 @@ export function MailThreadHold({
         <button
           type="button"
           data-testid="thread-take-over"
-          className="max-sm:min-h-[44px]"
-          style={ACT}
+          className="cx-btn"
           disabled={busy}
           onClick={() => hold.mutate({ kind: 'take_over', expect: heldBy.by })}
         >
@@ -137,8 +137,7 @@ export function MailThreadHold({
         type="button"
         ref={giveRef}
         data-testid="thread-give"
-        className="max-sm:min-h-[44px]"
-        style={ACT}
+        className="cx-btn"
         aria-expanded={giving}
         aria-controls="thread-give-list"
         disabled={busy}
@@ -150,8 +149,7 @@ export function MailThreadHold({
         <button
           type="button"
           data-testid="thread-let-go"
-          className="max-sm:min-h-[44px]"
-          style={ACT}
+          className="cx-btn"
           disabled={busy}
           onClick={() => hold.mutate({ kind: 'let_go', expect: heldBy.by })}
         >

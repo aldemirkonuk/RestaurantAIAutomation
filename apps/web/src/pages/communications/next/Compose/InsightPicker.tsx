@@ -24,10 +24,11 @@
  * send is one the engine still stands behind.
  */
 
+import '../communications.css';
 import { useMemo, useState } from 'react';
 import { Quote, Search } from 'lucide-react';
 import type { InsightSentence } from './useComposeData';
-import { MONO, SANS, fmtDay, fmtWindow } from './compose-format';
+import { SANS, fmtDay, fmtWindow } from './compose-format';
 
 const ICON = { size: 12, strokeWidth: 1.75 } as const;
 
@@ -41,10 +42,8 @@ export function ProvenanceChip({ insight }: { insight: InsightSentence }) {
         display: 'inline-flex',
         alignItems: 'center',
         gap: 5,
-        fontFamily: MONO,
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: 600,
-        letterSpacing: '0.04em',
         padding: '2px 7px',
         borderRadius: 4,
         background: 'var(--seal-tint, rgba(26,94,107,.10))',
@@ -89,18 +88,11 @@ export function InsightPicker({
     <div style={{ fontFamily: SANS }}>
       <div className="flex items-baseline justify-between gap-2">
         <span
-          style={{
-            fontFamily: MONO,
-            fontSize: 11,
-            fontWeight: 600,
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-            color: 'var(--ink-4, #665D50)',
-          }}
+          className="cx-label"
         >
           What the house knows
         </span>
-        <span style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+        <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           whole sentences, each saying where it came from
         </span>
       </div>
@@ -123,7 +115,7 @@ export function InsightPicker({
                   type="button"
                   onClick={() => onRemove(i.candidateKey)}
                   style={{
-                    fontSize: 11,
+                    fontSize: 12,
                     padding: '2px 8px',
                     borderRadius: 8,
                     border: '1px solid var(--paper-2, #EAE4D8)',
@@ -141,17 +133,17 @@ export function InsightPicker({
       )}
 
       {failed ? (
-        <p role="alert" style={{ fontSize: 11.5, color: 'var(--alarm-deep, #8C3322)', margin: '8px 0 0' }}>
+        <p role="alert" style={{ fontSize: 12, color: 'var(--alarm-deep, #8C3322)', margin: '8px 0 0' }}>
           The house's own sentences could not be read ({error ?? 'unknown error'}). Nothing may be
           merged into this letter until they can be — a figure typed by hand cannot say where it came
           from, and this letter will not pretend it can.
         </p>
       ) : insights === null ? (
-        <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}>
+        <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}>
           Reading what the house knows…
         </p>
       ) : insights.length === 0 ? (
-        <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}>
+        <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}>
           Nothing the house noticed is waiting to be written about.
         </p>
       ) : (
@@ -200,8 +192,7 @@ export function InsightPicker({
                     <span
                       style={{
                         display: 'block',
-                        fontFamily: MONO,
-                        fontSize: 11,
+                        fontSize: 12,
                         color: 'var(--ink-4, #665D50)',
                         marginTop: 2,
                       }}

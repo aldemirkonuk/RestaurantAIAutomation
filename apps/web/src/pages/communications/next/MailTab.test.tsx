@@ -536,7 +536,7 @@ describe("a person's threads (spec b)", () => {
     expect(calls('/mail/threads')[0]).toMatchObject({ with: 'vendor:p1' });
     expect(row).toHaveTextContent('Standing order');
     expect(row).toHaveTextContent('order PO-014');
-    expect(row).toHaveTextContent('3 letters · Bodega Álvaro wrote last');
+    expect(row).toHaveTextContent('3 letters · The vendor wrote last');
     fireEvent.click(row);
     expect(screen.getByTestId('where')).toHaveTextContent('with=vendor%3Ap1&thread=gm%3Aabc');
     fireEvent.click(await screen.findByRole('button', { name: /Back to their threads/ }));
@@ -861,7 +861,6 @@ describe('the setup path', () => {
     routes['/mail/summary'] = () => ({ ...SUMMARY, address: { configured: true, address: null } });
     routes['/mail/people'] = () => ({ people: [], next: null, storedKinds: ['vendor'] });
     mount();
-    expect(await screen.findByTestId('status-setup')).toHaveTextContent(/^See how mail reaches the house$/);
     expect(await screen.findByTestId('empty-setup')).toHaveTextContent(/^See how mail reaches the house$/);
     expect(screen.queryByText('Set up how mail reaches the house')).toBeNull();
     fireEvent.click(screen.getByTestId('empty-setup'));
@@ -895,13 +894,13 @@ describe('the setup path', () => {
     expect(await screen.findByRole('img', { name: 'waiting on the house' })).toBeInTheDocument();
   });
 
-  it('an owner or a manager is offered to set it up, on both ways in', async () => {
+  it('an owner or a manager is offered to set it up, once, where the letters will be', async () => {
     routes['/communications/letters/sender'] = () => ({ ...SENDER, reader: { ...SENDER.reader, granted: false } });
     routes['/mail/summary'] = () => ({ ...SUMMARY, address: { configured: true, address: null } });
     routes['/mail/people'] = () => ({ people: [], next: null, storedKinds: ['vendor'] });
     mount();
-    expect(await screen.findByTestId('status-setup')).toHaveTextContent(/^Set up how mail reaches the house$/);
     expect(await screen.findByTestId('empty-setup')).toHaveTextContent(/^Set up how mail reaches the house$/);
+    expect(screen.queryByTestId('status-setup')).toBeNull();
   });
 
   it('an empty list offers the setup', async () => {

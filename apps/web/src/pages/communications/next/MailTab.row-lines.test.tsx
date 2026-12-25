@@ -46,7 +46,9 @@ describe('the people list', () => {
     const row = await screen.findByTestId('mail-person');
     const lineOne = row.children[0] as HTMLElement;
     const facts = within(row).getByTestId('person-facts');
-    expect(row.children[1]).toBe(facts);
+    // their words, then what is out of the ordinary
+    expect(row.children[1]).toHaveClass('cx-row__line');
+    expect(row.children[2]).toBe(facts);
     // line one: waiting dot, New dot, name, time; nothing else
     expect(within(lineOne).getByRole('img', { name: /waiting on/ })).toBeTruthy();
     expect(within(lineOne).getByText('Vendor 1')).toBeTruthy();
@@ -58,13 +60,13 @@ describe('the people list', () => {
     expect(within(facts).getByText('order PO-7')).toBeTruthy();
     expect(within(facts).getByText('2 open threads')).toBeTruthy();
     expect(within(facts).getByTestId('mail-unsent')).toBeTruthy();
-    // New is a 6px dot that still says "New" to a reader
+    // New is said, in a tag
     const dot = within(lineOne).getByTestId('new-to-you');
-    expect(dot.style.width).toBe('6px');
+    expect(dot).toHaveClass('cx-tag');
     expect(dot).toHaveTextContent('New');
-    // the type floor: chips 11px, meta 12px
-    expect((within(facts).getByText('order PO-7') as HTMLElement).style.fontSize).toBe('11px');
-    expect((within(facts).getByTestId('mail-unsent') as HTMLElement).style.fontSize).toBe('11px');
+    // the type floor: both classes are 12px
+    expect(within(facts).getByText('order PO-7')).toHaveClass('cx-meta');
+    expect(within(facts).getByTestId('mail-unsent')).toHaveClass('cx-tag');
     expect(row.style.minHeight).toBe('60px');
   });
 

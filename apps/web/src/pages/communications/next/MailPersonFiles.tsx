@@ -24,14 +24,14 @@ import { FileRow } from './LetterFiles';
 import { houseDay } from './MailPersonCard';
 import { useMailPersonFiles, type MailPersonFile } from './useMailData';
 
-const QUIET = { margin: 0, fontSize: 12.5, color: 'var(--ink-4, #665D50)' } as const;
-const SAID = { margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' } as const;
+const QUIET = { margin: 0, fontSize: 13, color: 'var(--ink-4, #665D50)' } as const;
+const SAID = { margin: 0, fontSize: 13, color: 'var(--ink-2, #4F473C)' } as const;
 const LINK = {
   background: 'none',
   border: 0,
   padding: 0,
   cursor: 'pointer',
-  fontSize: 11.5,
+  fontSize: 12,
   fontWeight: 600,
   color: 'var(--seal-deep, #14515C)',
 } as const;
@@ -89,7 +89,7 @@ export function PersonFiles({
           const key = f.letter.threadKey;
           return (
             <FileRow key={f.id} f={f} onPreview={mayPreview(f) ? () => setShown(showable.indexOf(f)) : undefined}>
-              <span data-testid="person-file-letter" className="flex flex-wrap items-baseline gap-x-2" style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+              <span data-testid="person-file-letter" className="flex flex-wrap items-baseline gap-x-2" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                 <span>
                   {whoSent(f, name)},{' '}
                   <time dateTime={f.letter.at ?? f.at ?? undefined} title={day.title}>
@@ -107,7 +107,7 @@ export function PersonFiles({
         })}
       </ul>
       {q.hasNextPage && (
-        <button type="button" onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage} style={{ ...LINK, fontSize: 12.5, justifySelf: 'start' }}>
+        <button type="button" onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage} style={{ ...LINK, fontSize: 13, justifySelf: 'start' }}>
           {q.isFetchingNextPage ? 'Reading older files…' : 'Show older files'}
         </button>
       )}

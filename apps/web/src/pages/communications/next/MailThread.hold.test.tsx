@@ -134,6 +134,7 @@ describe('who has a Mail thread, in the thread', () => {
     heldNow = AYSE;
     api.post.mockResolvedValue({ data: { key: 'gm:t1', with: 'vendor:p1', heldBy: { ...AYSE, name: 'Selin', by: 'u-selin' } } });
     mount();
+    fireEvent.click(await screen.findByTestId('thread-more'));
     const give = await screen.findByTestId('thread-give');
     expect(api.get.mock.calls.some(([u]) => u === '/mail/thread/hold/people')).toBe(false);
     fireEvent.click(give);
@@ -156,6 +157,7 @@ describe('who has a Mail thread, in the thread', () => {
   it('the open "Give to…" list has a Cancel, and Escape closes only that list wherever focus is (r113 mail-r113-6)', async () => {
     heldNow = AYSE;
     mount();
+    fireEvent.click(await screen.findByTestId('thread-more'));
     const give = await screen.findByTestId('thread-give');
     fireEvent.click(give);
     await screen.findByRole('list', { name: 'Give this thread to' });
@@ -184,6 +186,7 @@ describe('who has a Mail thread, in the thread', () => {
   it('giving a thread nobody has sends no take-over', async () => {
     api.post.mockResolvedValue({ data: { key: 'gm:t1', with: 'vendor:p1', heldBy: AYSE } });
     mount();
+    fireEvent.click(await screen.findByTestId('thread-more'));
     fireEvent.click(await screen.findByTestId('thread-give'));
     fireEvent.click(within(await screen.findByRole('list', { name: 'Give this thread to' })).getByText('Ayşe'));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/mail/thread/hold', { key: 'gm:t1', with: 'vendor:p1', to: 'u-ayse' }));

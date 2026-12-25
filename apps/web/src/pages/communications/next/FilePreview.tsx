@@ -105,7 +105,7 @@ const ACT = {
   padding: '10px 4px',
   minHeight: 44,
   cursor: 'pointer',
-  fontSize: 12.5,
+  fontSize: 13,
   fontWeight: 600,
   color: 'var(--seal-deep, #14515C)',
 } as const;
@@ -155,7 +155,7 @@ export function FilePreviewSheet({
   return (
     <Sheet open onClose={onClose} label={`${f.filename}, shown here as the letter carried it. Closing it changes nothing.`} eyebrow="Mail" title={f.filename} detents={FULL}>
       <div data-testid="file-preview" className="grid gap-3" style={{ padding: '4px 16px 24px' }}>
-        {shown.state === 'reading' && <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>Reading the file…</p>}
+        {shown.state === 'reading' && <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-4, #665D50)' }}>Reading the file…</p>}
         {shown.state === 'shown' &&
           (shown.kind === 'pdf' ? (
             <iframe
@@ -173,7 +173,7 @@ export function FilePreviewSheet({
             />
           ))}
         {shown.state === 'not-shown' && (
-          <p data-testid="file-preview-not-shown" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+          <p data-testid="file-preview-not-shown" style={{ margin: 0, fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>
             {NOT_SHOWN_WORDS[shown.why]}{' '}
             <a href={shown.url} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}>
               Open {f.filename} in a new tab
@@ -182,7 +182,7 @@ export function FilePreviewSheet({
           </p>
         )}
         {shown.state === 'failed' && (
-          <p role="alert" data-testid="file-preview-failed" style={{ margin: 0, fontSize: 12.5, color: 'var(--alarm-deep, #8C3322)' }}>
+          <p role="alert" data-testid="file-preview-failed" style={{ margin: 0, fontSize: 13, color: 'var(--alarm-deep, #8C3322)' }}>
             {shown.words}
           </p>
         )}

@@ -20,7 +20,7 @@
 import { useState, type CSSProperties } from 'react';
 import { HoldToApprove, Panel } from '@/components/mudavym';
 import type { ProspectDto, SenderReputationDto } from '../../../hooks/queries/usePromotionsQueries';
-import { EM, MONO, SANS } from './cm-format';
+import { EM, SANS } from './cm-format';
 import { fmtCount, fmtDay, promoteOutcome, readFailure, senderState, writeFailureSentence } from './senders-format';
 
 export const BTN: CSSProperties = {
@@ -46,10 +46,7 @@ export const BTN_QUIET: CSSProperties = {
 };
 
 const EYEBROW: CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9.5,
-  letterSpacing: '0.12em',
-  textTransform: 'uppercase',
+  fontSize: 12,
   color: 'var(--ink-4, #665D50)',
 };
 /** The overlay body is unpadded by design (`.mdv-ovl__body`); the head and foot inset 16px, so the content does too. */
@@ -67,8 +64,8 @@ function Kv({ rows }: { rows: [string, string][] }) {
     <dl style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: '4px 12px', margin: '0 0 10px', fontSize: 12 }}>
       {rows.map(([k, v]) => (
         <div key={k} style={{ display: 'contents' }}>
-          <dt style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>{k}</dt>
-          <dd style={{ fontFamily: MONO, fontSize: 11.5, margin: 0, color: 'var(--ink-1, #211C16)' }}>{v}</dd>
+          <dt style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>{k}</dt>
+          <dd style={{ fontSize: 12, margin: 0, color: 'var(--ink-1, #211C16)' }}>{v}</dd>
         </div>
       ))}
     </dl>
@@ -117,7 +114,7 @@ export function TrustPanel({ sender, houseName, onClose, onTrust }: TrustPanelPr
               }
             }}
           />
-          <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+          <span style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
             You can undo it from the same row; the date is kept.
           </span>
         </div>
@@ -144,7 +141,7 @@ export function TrustPanel({ sender, houseName, onClose, onTrust }: TrustPanelPr
           ['Last changed', fmtDay(sender.updated_at)],
         ]}
       />
-      <p style={{ ...NOTE, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+      <p style={{ ...NOTE, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
         Saved for this house, then read back. If it does not read back, it says not saved.
       </p>
       {landed && (
@@ -193,8 +190,8 @@ export function AddVendorPanel({ prospect, houseName, onClose, onAdd }: AddVendo
 
   const field = (label: string, value: string | null) => (
     <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 12, marginBottom: 6, alignItems: 'baseline' }}>
-      <span style={{ ...EYEBROW, fontSize: 9 }}>{label}</span>
-      <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-1, #211C16)' }}>{value || EM}</span>
+      <span style={{ ...EYEBROW, fontSize: 12 }}>{label}</span>
+      <span style={{ fontSize: 12, color: 'var(--ink-1, #211C16)' }}>{value || EM}</span>
     </div>
   );
 

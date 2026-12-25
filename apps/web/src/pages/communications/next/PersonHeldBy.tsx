@@ -20,7 +20,7 @@ export function PersonHeldBy({ heldBy, fade }: { heldBy: MailHeldBy | null | und
   return (
     <span
       data-testid="person-held-slot"
-      className="ml-auto"
+      className="cx-meta ml-auto"
       style={{ width: `${HELD_SLOT_CH}ch`, flex: 'none', textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
       title={words || undefined}
     >

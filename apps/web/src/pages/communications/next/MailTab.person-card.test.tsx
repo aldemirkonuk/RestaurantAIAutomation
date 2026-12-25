@@ -5,7 +5,7 @@
  * late fades in (mail-fade-in), and the gateway's numbers are shown whole.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
@@ -82,6 +82,12 @@ afterEach(cleanup);
 
 const vendorPage = `/communications?tab=mail&with=vendor%3A${VENDOR}`;
 
+/** Who they are is one tap under the threads. */
+const openCard = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Who they are' }));
+  return screen.findByRole('region', { name: 'Who they are' });
+};
+
 describe('Who they are on a person page', () => {
   it('asks GET /mail/person for this person, with the threads', async () => {
     mount(vendorPage);
@@ -91,7 +97,7 @@ describe('Who they are on a person page', () => {
 
   it('says the addresses whole, in the house zone, then the house addresses, the book and the portals', async () => {
     mount(vendorPage);
-    const card = await screen.findByRole('region', { name: 'Who they are' });
+    const card = await openCard();
     const from = await within(card).findByTestId('person-writes-from');
     // 1,200 is the gateway's SQL count, shown whole (no 1000-row cap on the page).
     expect(from).toHaveTextContent('sales@anatolia.example · 1,200 letters · last 4 Feb 2027');
@@ -104,20 +110,20 @@ describe('Who they are on a person page', () => {
     expect(within(card).getByTestId('person-open-orders')).toHaveTextContent('2 open orders');
   });
 
-  it('sits under the h2, before the thread list', async () => {
+  it('sits after the thread list, which comes first', async () => {
     mount(vendorPage);
-    const card = await screen.findByRole('region', { name: 'Who they are' });
+    const card = await openCard();
     const h2 = screen.getByRole('heading', { name: /Anatolia Wines/ });
     const list = screen.getAllByTestId('mail-thread-row')[0];
     expect(h2.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(card.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it('holds its slot while the answer is pending, and fades the late text in', async () => {
     let land!: (v: unknown) => void;
     person = () => new Promise((r) => (land = r));
     mount(vendorPage);
-    const card = await screen.findByRole('region', { name: 'Who they are' });
+    const card = await openCard();
     expect(card).toHaveStyle({ minHeight: `${personCardReservePx('vendor', true)}px` });
     expect(personCardReservePx('vendor', true)).toBe(92);
     expect(within(card).getByTestId('person-card-pending')).toBeInTheDocument();
@@ -148,7 +154,7 @@ describe('Who they are on a person page', () => {
     role.value = 'staff';
     person = async () => ({ ...CARD, writesTo: null });
     mount(vendorPage);
-    const card = await screen.findByRole('region', { name: 'Who they are' });
+    const card = await openCard();
     await within(card).findByTestId('person-writes-from');
     expect(within(card).queryByTestId('person-writes-to')).toBeNull();
     expect(card.textContent).not.toMatch(/Writes to/);
@@ -159,7 +165,7 @@ describe('Who they are on a person page', () => {
   it('a guest page for an owner has no vendor block and no Vendors link', async () => {
     person = async () => ({ ...CARD, key: 'guest:jane@x.example', writesFrom: [{ address: 'jane@x.example', letters: 2, lastAt: '2027-01-06T10:00:00Z' }], lettersWithNoAddress: 0, vendor: null });
     mount('/communications?tab=mail&with=guest%3Ajane%40x.example');
-    const card = await screen.findByRole('region', { name: 'Who they are' });
+    const card = await openCard();
     await within(card).findByTestId('person-writes-from');
     expect(within(card).queryByTestId('person-open-in-vendors')).toBeNull();
     expect(within(card).queryByTestId('person-no-address')).toBeNull();
@@ -175,6 +181,7 @@ describe('Who they are on a person page', () => {
     expect(alert).toHaveTextContent(/Who they are could not be read/);
     // Polite: a side block failing must not interrupt like the page's own failures (role=alert).
     expect(alert).toHaveAttribute('role', 'status');
+    await openCard();
     expect(within(alert).getByRole('button', { name: 'Read again' })).toBeInTheDocument();
     expect(screen.getAllByTestId('mail-thread-row')).toHaveLength(1);
   });

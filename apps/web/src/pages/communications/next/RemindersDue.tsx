@@ -96,7 +96,7 @@ export function RemindersDue({ onOpenPerson }: { onOpenPerson: (key: string) => 
               padding: '6px 10px',
               borderRadius: 8,
               border: '1px solid var(--paper-2, #EAE4D8)',
-              fontSize: 12.5,
+              fontSize: 13,
               color: 'var(--ink-1, #211C16)',
             }}
           >

@@ -309,9 +309,7 @@ describe('the ink and the outline (COMMS-W36)', () => {
     api.get.mockResolvedValue({ data: { requests: [{ ...REQ, payload: { ...REQ.payload, body: 'Hello,\n\nOne case.' } }] } });
     draw(false);
     const heading = await screen.findByRole('heading', { level: 3, name: 'Letters waiting for a manager · 1' });
-    // Only its level changed: the line it had as an h2 is kept, so nothing below it moves.
-    expect(heading.style.lineHeight).toBe('2rem');
-    expect(heading.style.letterSpacing).toBe('-0.02em');
+    expect(heading).toHaveClass('cx-h3');
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
     const paras = [...screen.getByTestId('letter-request-paper').querySelectorAll('p')];
     expect(paras.map((p) => p.textContent)).toEqual(['Hello,', 'One case.']);

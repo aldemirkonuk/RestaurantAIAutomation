@@ -23,7 +23,7 @@
  */
 import { useRef, useState } from 'react';
 import { apiClient } from '../../../../services/api/client';
-import { MONO, SANS } from './compose-format';
+import { SANS } from './compose-format';
 import { errText } from './useComposeData';
 
 /** One stored file, as POST /communications/letters/files returns it. */
@@ -156,7 +156,7 @@ export function MailFilePicker({
         >
           {busy ? 'Uploading…' : 'Attach files'}
         </button>
-        <span data-testid="letter-files-total" style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+        <span data-testid="letter-files-total" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           {files.length} of {MAX_LETTER_FILES} files · {megabytes(total)} MB of 5 MB
         </span>
       </div>
@@ -174,7 +174,7 @@ export function MailFilePicker({
               style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, fontSize: 13, color: 'var(--ink-2, #3B342B)' }}
             >
               <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
-              <span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>{megabytes(f.size)} MB</span>
+              <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>{megabytes(f.size)} MB</span>
               <button
                 type="button"
                 aria-label={`Remove ${f.name}`}

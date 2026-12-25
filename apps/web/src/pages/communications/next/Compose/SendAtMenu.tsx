@@ -78,7 +78,7 @@ export function SendAtMenu({ disabled, onChoose }: { disabled: boolean; onChoose
         onClick={() => setOpen((v) => !v)}
         className="inline-flex items-center gap-1.5"
         style={{
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: 600,
           padding: '7px 12px',
           borderRadius: 9,
@@ -136,7 +136,7 @@ export function SendAtMenu({ disabled, onChoose }: { disabled: boolean; onChoose
                 textAlign: 'left',
                 minHeight: 36,
                 padding: '8px 10px',
-                fontSize: 12.5,
+                fontSize: 13,
                 borderRadius: 8,
                 border: '1px solid transparent',
                 background: 'transparent',

@@ -33,7 +33,7 @@ import { ReplyHoldsContext } from './held-words';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, MessageCircle } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
-import { EM, MONO, SANS, failedReadWords, fmtWhen, managesHouse } from './cm-format';
+import { EM, SANS, failedReadWords, fmtWhen, managesHouse } from './cm-format';
 import { IntakeHealthSheet } from './IntakeHealthSheet';
 import { FadeAway, MailMotionStyles, enterDelay, prefersReducedMotion, useArriveFocus, useEnteringKeys, useViewPlace } from './mail-motion';
 import { PersonHeldBy } from './PersonHeldBy';
@@ -113,23 +113,49 @@ import { useMailSetup } from './useMailSetup';
 import { RetryRead, useReadAgain } from './MailRetry';
 import { hasModifier, inOverlay, isTypingTarget, listMove } from './mail-keys';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Collapse } from '../../../components/mudavym/Collapse';
+import { Why } from '../../../components/mudavym/Why';
+import './communications.css';
 import { RemindersDue, remindersQueryOptions } from './RemindersDue';
 import { TheyAreAVendor } from './GuestIsVendor';
 import { MailPersonCard } from './MailPersonCard';
 import { ChooseBox, MailChoose, useChooseRow, useGoneKeys } from './MailChoose';
 import { PersonFiles } from './MailPersonFiles';
 
-const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
-const QUIET = { fontSize: 11.5, color: 'var(--ink-4, #665D50)' } as const;
+const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', padding: 0 } as const;
+const QUIET = { fontSize: 12, color: 'var(--ink-4, #665D50)' } as const;
 const LINK_BUTTON = {
   background: 'none',
   border: 0,
   padding: 0,
   cursor: 'pointer',
-  fontSize: 12,
+  fontSize: 13,
   fontWeight: 600,
   color: 'var(--seal-deep, #14515C)',
 } as const;
+
+/** Room for the list beside the conversation; where the width cannot be read, one at a time. */
+const SPLIT_QUERY = '(min-width: 1180px)';
+function useSplit(): boolean {
+  const read = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(SPLIT_QUERY)?.matches === true;
+  const [split, setSplit] = useState(read);
+  useEffect(() => {
+    const m = typeof window.matchMedia === 'function' ? window.matchMedia(SPLIT_QUERY) : null;
+    if (!m?.addEventListener) return;
+    const on = () => setSplit(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return split;
+}
+
+/** The start of a letter, cut at a word: one line on a row, the whole of it a tap away. */
+const LINE_MAX = 72;
+function rowLine(line: string): string {
+  if (line.length <= LINE_MAX) return line;
+  const cut = line.slice(0, LINE_MAX);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), LINE_MAX - 16)).trimEnd()}…`;
+}
 
 function Glyphs({ channels }: { channels: string[] }) {
   return (
@@ -150,7 +176,7 @@ function WaitingDot({ on }: { on: WaitingOn }) {
     <span
       role="img"
       aria-label={`waiting on ${on}`}
-      style={{ width: 8, height: 8, borderRadius: 999, background: 'var(--seal, #1A5E6B)', flex: 'none', alignSelf: 'center' }}
+      className="cx-dot"
     />
   );
 }
@@ -163,39 +189,26 @@ function WaitingDot({ on }: { on: WaitingOn }) {
 function NewChip({ on }: { on: boolean | null | undefined }) {
   return (
     <FadeAway show={on === true}>
-      <span
-        data-testid="new-to-you"
-        style={{ width: 6, height: 6, borderRadius: 999, background: 'var(--seal, #1A5E6B)', alignSelf: 'center', flex: 'none', position: 'relative' }}
-      >
+      <span data-testid="new-to-you" className="cx-tag" style={{ alignSelf: 'center', flex: 'none', position: 'relative' }}>
+        <span aria-hidden="true">New</span>
         <span style={SR_ONLY}>{NEW_TO_YOU}</span>
       </span>
     </FadeAway>
   );
 }
 
-/** The newest letter to this person has not left; the row says so (r43 w3 finding 4). */
 /** "No answer · 4 days": quiet, still, and only when the house wrote last (r108 mail-gap g7). */
 function NoAnswerChip({ p }: { p: MailPersonRow }) {
   const words = noAnswerWords(p, Date.now());
   if (words === null) return null;
   return (
-    <span
-      data-testid="mail-no-answer"
-      style={{
-        fontFamily: MONO,
-        fontSize: 11,
-        padding: '2px 7px',
-        borderRadius: 4,
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        color: 'var(--ink-4, #665D50)',
-        alignSelf: 'center',
-      }}
-    >
+    <span data-testid="mail-no-answer" className="cx-tag">
       {words}
     </span>
   );
 }
 
+/** The newest letter to this person has not left; the row says so (r43 w3 finding 4). */
 function UnsentChip({ status }: { status: string | null | undefined }) {
   const words = unsentChipText(status);
   if (words === null) return null;
@@ -205,15 +218,7 @@ function UnsentChip({ status }: { status: string | null | undefined }) {
     <span
       data-testid="mail-unsent"
       data-tone={refused ? 'refused' : 'pending'}
-      style={{
-        fontFamily: MONO,
-        fontSize: 11,
-        padding: '2px 7px',
-        borderRadius: 4,
-        border: refused ? '1px solid var(--alarm-deep, #8C3322)' : '1px dashed var(--ink-4, #665D50)',
-        color: refused ? 'var(--alarm-deep, #8C3322)' : 'var(--ink-2, #4F473C)',
-        alignSelf: 'center',
-      }}
+      className="cx-tag"
     >
       {words}
     </span>
@@ -334,20 +339,19 @@ function PeoplePlaceholder({ rows, heldHeight }: { rows: number; heldHeight: num
         role="status"
         aria-live="polite"
         data-testid="people-placeholder-status"
-        style={{ position: 'absolute', top: 8, right: 4, margin: 0, padding: '0 4px', background: 'var(--paper-0, #FAF7F1)', ...QUIET }}
+        style={{ position: 'absolute', top: 12, right: 12, margin: 0, padding: '0 4px', background: 'var(--paper-0, #FAF7F1)', ...QUIET }}
       >
         Reading the mail…
       </p>
-      <ul aria-hidden="true" style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
+      <ul aria-hidden="true" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {Array.from({ length: rows }, (_, i) => i).map((i) => (
           <li
             key={i}
             data-testid="people-placeholder-row"
             aria-hidden="true"
-            style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)', padding: '10px 4px', display: 'grid', gap: 6, minHeight: PERSON_ROW_MIN }}
+            style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)', padding: 12, display: 'grid', alignContent: 'center', gap: 8, minHeight: PERSON_ROW_MIN }}
           >
             <span style={{ height: 13, width: `${42 + ((i * 17) % 30)}%`, borderRadius: 4, background: 'var(--paper-2, #EAE4D8)' }} />
-            <span style={{ height: 11, width: '30%', borderRadius: 4, background: 'var(--paper-2, #EAE4D8)', opacity: 0.4 }} />
             <span style={{ height: 11, width: '70%', borderRadius: 4, background: 'var(--paper-2, #EAE4D8)', opacity: 0.6 }} />
           </li>
         ))}
@@ -363,6 +367,9 @@ const NO_NAME = {
   guest: 'A guest with no name on file',
 } as const;
 
+/** Rows kept beside an open conversation; the whole list is one press away. */
+const BESIDE_ROWS = 5;
+
 function PersonRow({
   p,
   on,
@@ -371,6 +378,8 @@ function PersonRow({
   enterPlace,
   tabStop = true,
   term = '',
+  current = false,
+  slim = false,
 }: {
   p: MailPersonRow;
   on: WaitingOn;
@@ -381,9 +390,24 @@ function PersonRow({
   enterPlace?: number;
   /** The one row in the Tab order; the arrows reach the rest (roving tabindex). */
   tabStop?: boolean;
+  /** Their conversation is the one open beside the list. */
+  current?: boolean;
+  /** Beside an open conversation: who and when, no more. */
+  slim?: boolean;
 }) {
   const unsent = unsentWords(p.unsentStatus ?? null);
   const draft = useContext(ReplyHoldsContext)?.people.has(p.key) ?? false;
+  const kindOf = mailKindOf(p);
+  const roads = p.channels.length > 1 || p.channels.some((c) => c.toLowerCase() !== 'email');
+  const bare =
+    kindOf === 'vendor' &&
+    !roads &&
+    !p.newestOpenOrderNumber &&
+    !((typeof p.heldThreads === 'number' ? p.heldThreads : p.openThreads) > 1) &&
+    unsentChipText(p.unsentStatus) === null &&
+    noAnswerWords(p, Date.now()) === null &&
+    !p.backFromNotNow &&
+    !p.heldBy;
   // r114 mail-gap g4: in Choose the whole row is the checkbox; it fades out after "No reply needed".
   const choose = useChooseRow(p.key);
   const choosing = choose?.choosing === true;
@@ -391,7 +415,7 @@ function PersonRow({
     <li
       className={choose?.leaving ? 'mail-leave' : enterPlace === undefined ? undefined : 'mail-fade-in'}
       data-entering={enterPlace === undefined ? undefined : ''}
-      style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)', ...(enterPlace === undefined ? {} : enterDelay(enterPlace)) }}
+      style={enterPlace === undefined ? undefined : enterDelay(enterPlace)}
     >
       <button
         type="button"
@@ -410,69 +434,35 @@ function PersonRow({
           warmMailThread();
         }}
         onTouchStart={onLook}
-        className="cm-row grid w-full gap-0.5 px-1 py-2.5 text-left"
-        style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: SANS, minHeight: PERSON_ROW_MIN }}
+        className="cx-row"
+        aria-current={current ? 'true' : undefined}
+        style={slim ? { minHeight: 44, padding: '8px 12px' } : { minHeight: PERSON_ROW_MIN }}
       >
         {/* Line one holds three things: the waiting dot, the name, the time (r102 critic 4). */}
-        <span className="flex items-baseline gap-2">
+        <span className="cx-row__top">
           {choosing && <ChooseBox checked={choose!.checked} />}
           {p.waiting && <WaitingDot on={on} />}
-          <NewChip on={p.newToYou} />
-          <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
+          <span className="cx-row__name" data-strong={p.waiting || p.newToYou === true || undefined}>
             {p.name ?? NO_NAME[mailKindOf(p)]}
           </span>
+          {!slim && <NewChip on={p.newToYou} />}
           {draft && (
             // r109 mail-gap g2: a reply to them is held in this tab. Quiet, and drawn with no motion.
-            <span data-testid="mail-person-draft" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', flex: 'none' }}>
+            <span data-testid="mail-person-draft" className="cx-tag" style={{ flex: 'none' }}>
               Draft
             </span>
           )}
-          <span className="ml-auto" style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)', flex: 'none' }}>
+          <span className="cx-when">
             {fmtWhen(p.lastAt)}
           </span>
         </span>
-        {/* Line two is quiet: what kind, by what road, which order, how many threads, unsent. */}
-        <span data-testid="person-facts" className="flex flex-wrap items-center gap-x-2 gap-y-0.5" style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
-          <span data-testid="person-kind" style={QUIET}>
-            {KIND_WORD[mailKindOf(p)]}
-          </span>
-          <Glyphs channels={p.channels} />
-          {p.newestOpenOrderNumber && (
-            <span
-              style={{
-                fontFamily: MONO,
-                fontSize: 11,
-                letterSpacing: '0.06em',
-                padding: '2px 7px',
-                borderRadius: 4,
-                border: '1px solid var(--paper-2, #EAE4D8)',
-                color: 'var(--ink-2, #4F473C)',
-              }}
-            >
-              order {p.newestOpenOrderNumber}
-            </span>
-          )}
-          {typeof p.heldThreads === 'number' ? (
-            p.heldThreads > 1 && <span style={QUIET}>{p.heldThreads} threads you have</span>
-          ) : (
-            p.openThreads > 1 && <span style={QUIET}>{p.openThreads} open threads</span>
-          )}
-          <UnsentChip status={p.unsentStatus} />
-          <NoAnswerChip p={p} />
-          {p.backFromNotNow && (
-            <span data-testid="person-back-from-not-now" style={QUIET}>
-              {BACK_FROM_NOT_NOW}
-            </span>
-          )}
-          <PersonHeldBy heldBy={p.heldBy} fade={!prefersReducedMotion()} />
-        </span>
-        {term && p.hitLine ? (
+        {slim ? null : term && p.hitLine ? (
           // The words that matched, in the newest letter that holds them: the term is marked, nothing animates.
           // It may run to three lines, so a match in the middle is never cut off at a phone's width.
           <span
             data-testid="person-hit"
             style={{
-              fontSize: 12,
+              fontSize: 13,
               color: 'var(--ink-2, #4F473C)',
               display: '-webkit-box',
               WebkitLineClamp: 3,
@@ -496,24 +486,40 @@ function PersonRow({
             )}
           </span>
         ) : (
-          <span
-            style={{
-              fontSize: 12,
-              color: 'var(--ink-2, #4F473C)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              maxWidth: '100%',
-            }}
-          >
-            {p.lastLine ?? EM}
-          </span>
+          <span className="cx-row__line">{p.lastLine == null ? EM : rowLine(p.lastLine)}</span>
         )}
-        {unsent && (
-          <span data-testid="person-unsent" style={{ fontSize: 11.5, color: 'var(--warn, #96601A)', overflowWrap: 'anywhere' }}>
-            {unsent}
+        {/* What is out of the ordinary, only when something is. A vendor is the usual case, so its kind is said to a reader, not drawn. */}
+        <span
+          data-testid="person-facts"
+          data-bare={bare || slim || undefined}
+          className={bare || slim ? undefined : 'cx-row-of'}
+          style={bare || slim ? SR_ONLY : { gap: '4px 8px', position: 'relative' }}
+        >
+          <span data-testid="person-kind" className={kindOf === 'vendor' ? undefined : 'cx-tag'} style={kindOf === 'vendor' ? SR_ONLY : undefined}>
+            {KIND_WORD[kindOf]}
           </span>
-        )}
+          <Glyphs channels={p.channels} />
+          <UnsentChip status={p.unsentStatus} />
+          <NoAnswerChip p={p} />
+          {p.newestOpenOrderNumber && <span className="cx-meta">order {p.newestOpenOrderNumber}</span>}
+          {typeof p.heldThreads === 'number' ? (
+            p.heldThreads > 1 && <span className="cx-meta">{p.heldThreads} threads you have</span>
+          ) : (
+            p.openThreads > 1 && <span className="cx-meta">{p.openThreads} open threads</span>
+          )}
+          {p.backFromNotNow && (
+            <span data-testid="person-back-from-not-now" className="cx-meta">
+              {BACK_FROM_NOT_NOW}
+            </span>
+          )}
+          <PersonHeldBy heldBy={p.heldBy} fade={!prefersReducedMotion()} />
+          {unsent && (
+            // The mark says it in two words; the whole sentence is for a reader and the open thread.
+            <span data-testid="person-unsent" style={SR_ONLY}>
+              {unsent}
+            </span>
+          )}
+        </span>
       </button>
     </li>
   );
@@ -579,19 +585,19 @@ function PersonThreads({
   const again = useReadAgain(q, headingRef, withKey);
   const arrive = useArriveFocus();
   return (
-    <section aria-label="Threads" className="grid gap-3" style={{ fontFamily: SANS }}>
-      <button type="button" onClick={onBack} className="mail-act" style={{ ...LINK_BUTTON, justifySelf: 'start' }}>
+    <section aria-label="Threads" className="cx cx-stack" style={{ gap: 16 }}>
+      <button type="button" onClick={onBack} className="cx-link cx-back-all" style={{ justifySelf: 'start' }}>
         ← Everyone
       </button>
       {again.failed ? (
-        <p role="alert" data-testid="threads-unread" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p role="alert" data-testid="threads-unread" style={{ margin: 0, fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
           These threads could not be read ({failedReadWords(again.error)}). That does not mean there are none.{' '}
           <RetryRead testId="threads-read-again" busy={again.busy} onClick={again.onPress} onRetry={() => void q.refetch()} />
         </p>
       ) : !q.data ? (
         <p style={{ margin: 0, ...QUIET }}>Reading the threads…</p>
       ) : !person ? (
-        <p role="status" data-testid="threads-missing" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p role="status" data-testid="threads-missing" style={{ margin: 0, fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
           This house has no mail with that person.
         </p>
       ) : (
@@ -601,19 +607,18 @@ function PersonThreads({
               headingRef.current = el;
               arrive(el);
             }}
-            tabIndex={-1} style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere', outline: 'none' }}>
-            {person.name ?? 'A vendor with no name on file'} <span style={QUIET}>{KIND_WORD[mailKindOf(person)]}</span>
+            tabIndex={-1} className="cx-h2">
+            {person.name ?? 'A vendor with no name on file'} <span className="cx-meta" style={{ fontFamily: SANS, fontWeight: 500, letterSpacing: 0 }}>{KIND_WORD[mailKindOf(person)]}</span>
           </h2>
-          <MailPersonCard withKey={withKey} kind={mailKindOf(person)} mayReadHouseAddresses={mayReadHouseAddresses} />
           {onWriteTo && mailKindOf(person) === 'vendor' && person.providerId ? (
             <button
               type="button"
               data-testid="mail-write-to"
               onClick={() => onWriteTo(person.providerId as string)}
-              className="mail-act"
-              style={{ ...LINK_BUTTON, justifySelf: 'start' }}
+              className="cx-btn"
+              style={{ justifySelf: 'start' }}
             >
-              Write to {person.name ?? 'this vendor'}
+              Write to them
             </button>
           ) : null}
           {onRefiled && mailKindOf(person) === 'guest' ? (
@@ -634,7 +639,7 @@ function PersonThreads({
           ) : (
           <>
           {search !== '' && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="threads-search-line" style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="threads-search-line" style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
               <span>Words: “{search}”</span>
               {hits === null ? (
                 <span role="alert" data-testid="threads-hits-unread">
@@ -654,7 +659,7 @@ function PersonThreads({
             </div>
           )}
           {hitSet && hitSet.size === 0 && (
-            <p role="status" data-testid="threads-no-hits" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+            <p role="status" data-testid="threads-no-hits" style={{ margin: 0, fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
               No thread with this person holds those words.
             </p>
           )}
@@ -663,9 +668,9 @@ function PersonThreads({
               Reading on for the threads that hold the words…
             </p>
           )}
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
+          <ul className="cx-list">
             {threads.map((t) => (
-              <li key={t.key} style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}>
+              <li key={t.key}>
                 <button
                   type="button"
                   data-testid="mail-thread-row"
@@ -680,31 +685,28 @@ function PersonThreads({
                     warmMailThread();
                   }}
                   onTouchStart={() => lookAhead.thread(t.key, withKey)}
-                  className={`cm-row grid w-full gap-0.5 px-1 py-2.5 text-left${arrivedKey === t.key ? ' mail-arrive' : ''}`}
-                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: SANS }}
+                  className={`cx-row${arrivedKey === t.key ? ' mail-arrive' : ''}`}
                 >
-                  <span className="flex flex-wrap items-baseline gap-2">
+                  <span className="cx-row__top">
                     {t.waiting && <WaitingDot on={on} />}
-                    <NewChip on={t.newToYou} />
-                    <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
+                    <span className="cx-row__name" data-strong={t.waiting || t.newToYou === true || undefined}>
                       <ThreadRowTitle subject={t.subject} name={person.name} words={t.firstWords} notesOnly={t.notesOnly === true} />
                     </span>
-                    {t.orderNumber && (
-                      <span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-2, #4F473C)' }}>order {t.orderNumber}</span>
-                    )}
-                    <span className="ml-auto" style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
+                    <NewChip on={t.newToYou} />
+                    <span className="cx-when">
                       {fmtWhen(t.lastAt)}
                     </span>
                   </span>
-                  <span data-testid="mail-thread-count" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
+                  <span data-testid="mail-thread-count" className="cx-small">
                     {threadCountWords(t) && <>{threadCountWords(t)} · </>}
-                    {t.notesOnly ? NOTES_ONLY_WORDS : lastWriterWords(t.lastDirection, person.name, t.messageCount, mailKindOf(person))}
+                    {t.notesOnly ? NOTES_ONLY_WORDS : lastWriterWords(t.lastDirection, null, t.messageCount, mailKindOf(person))}
                     {hitSet?.has(t.key) && <span data-testid="thread-row-hit"> · Holds the words</span>}
                     {t.backFromNotNow ? (
                       <span data-testid="thread-back-from-not-now"> · {BACK_FROM_NOT_NOW}</span>
                     ) : t.notNowUntil ? (
                       <span data-testid="thread-not-now-until"> · Not now until {fmtWhen(t.notNowUntil)}</span>
                     ) : null}
+                    {t.orderNumber && <span> · order {t.orderNumber}</span>}
                   </span>
                 </button>
               </li>
@@ -715,19 +717,22 @@ function PersonThreads({
               type="button"
               onClick={() => void q.fetchNextPage()}
               disabled={q.isFetchingNextPage}
-              className="mail-act"
-              style={{ ...LINK_BUTTON, justifySelf: 'start' }}
+              className="cx-btn"
+              style={{ justifySelf: 'start' }}
             >
               {q.isFetchingNextPage ? 'Reading older threads…' : 'Show older threads'}
             </button>
           )}
           {q.isFetchNextPageError && (
-            <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+            <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--alarm-deep, #8C3322)' }}>
               The older threads could not be read ({failedReadWords(q.error)}).
             </p>
           )}
           </>
           )}
+          <Why label="Who they are">
+            <MailPersonCard withKey={withKey} kind={mailKindOf(person)} mayReadHouseAddresses={mayReadHouseAddresses} />
+          </Why>
         </>
       )}
     </section>
@@ -753,7 +758,18 @@ function People({
   setupWords,
   onSettled,
   onStoredKinds,
+  openKey = null,
+  onEmpty,
+  oldestWaitAt = null,
+  onLongest,
 }: {
+  /** The person whose conversation is open beside the list. */
+  openKey?: string | null;
+  /** Whether this house has nobody at all to list (null while that is not known). */
+  onEmpty?: (empty: boolean | null) => void;
+  /** The house's oldest wait, and who it is when they are in the rows read so far. */
+  oldestWaitAt?: string | null;
+  onLongest?: (key: string | null) => void;
   /** The list has answered, with people or with a failure (r107 g6: "Who is writing" waits for it). */
   onSettled?: () => void;
   /** Who a waiting vendor waits on, in this reader's words (r36 mail gap 14). */
@@ -819,23 +835,31 @@ function People({
   useEffect(() => {
     if (settled && peopleListRef.current) rememberListHeight(house, peopleListRef.current.getBoundingClientRect().height);
   }, [settled, house, firstPageCount]);
+  const unfiltered = kind === 'all' && !waitingOnly && !awaiting && !mine && !search;
+  const nobody = !unfiltered || (!q.data && !q.isError) ? null : ready && !q.hasNextPage && firstPageCount === 0 && !storedKinds?.some((k) => k !== 'vendor');
+  useEffect(() => {
+    if (nobody !== null) onEmpty?.(nobody);
+  }, [nobody]); // eslint-disable-line react-hooks/exhaustive-deps
+  const longestKey = oldestWaitAt ? (people.find((p) => p.waiting && p.waitingSince === oldestWaitAt)?.key ?? null) : null;
+  useEffect(() => {
+    onLongest?.(longestKey);
+  }, [longestKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const settledNow = Boolean(q.data) || q.isError;
   useEffect(() => {
     if (settledNow) onSettled?.();
   }, [settledNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // Roving tabindex: the row last focused (else the first) is the list's one Tab stop.
   const [roving, setRoving] = useState<string | null>(null);
-  const tabStopKey = people.some((p) => p.key === roving) ? roving : (people[0]?.key ?? null);
+  // Beside an open conversation the list is who comes next: the first few, and the open one.
+  const rows = openKey === null ? people : people.filter((p, i) => i < BESIDE_ROWS || p.key === openKey);
+  const tabStopKey = rows.some((p) => p.key === roving) ? roving : (rows[0]?.key ?? null);
   const listRef = useRef<HTMLElement>(null);
   const again = useReadAgain(q, listRef, listIdentity);
   return (
-    <section ref={listRef} tabIndex={-1} aria-label="People" className="grid gap-2" style={{ fontFamily: SANS, outline: 'none' }}>
+    <section ref={listRef} tabIndex={-1} aria-label="People" className="cx" style={{ outline: 'none' }}>
       <MailMotionStyles />
-      <p data-testid="stored-kinds" style={{ ...QUIET, margin: 0 }}>
-        {storedKindsLine(storedKinds)}
-      </p>
       {again.failed ? (
-        <p role="alert" data-testid="people-unread" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p role="alert" data-testid="people-unread" style={{ margin: 0, fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
           The people this house has mail with could not be read ({failedReadWords(again.error)}). That does not mean there
           are none.{' '}
           <RetryRead testId="people-read-again" busy={again.busy} onClick={again.onPress} onRetry={() => void q.refetch()} />
@@ -843,7 +867,7 @@ function People({
       ) : !q.data || holdForReminders ? (
         <PeoplePlaceholder rows={readLastRowCount(house)} heldHeight={readLastListHeight(house)} />
       ) : people.length === 0 && search ? (
-        <p data-testid="search-empty" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch', overflowWrap: 'anywhere' }}>
+        <p data-testid="search-empty" role="status" style={{ margin: 0, fontSize: 14, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch', overflowWrap: 'anywhere' }}>
           {searchEmptyWords(search, { waitingOnly, on })}{' '}
           <button type="button" data-testid="search-clear-empty" onClick={onClearSearch} className="mail-act mail-act-inline" style={LINK_BUTTON}>
             Clear the search
@@ -851,38 +875,46 @@ function People({
         </p>
       ) : people.length === 0 && kind !== 'all' && q.hasNextPage ? (
         // More people are still to be read: not "none" (ADR 0020).
-        <p data-testid="people-partial-kind" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
+        <p data-testid="people-partial-kind" role="status" style={{ margin: 0, fontSize: 14, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
           {kindPartialWords(kind)}
         </p>
       ) : people.length === 0 && mine ? (
-        <p data-testid="people-empty-mine" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
+        <p data-testid="people-empty-mine" role="status" style={{ margin: 0, fontSize: 14, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
           You have no threads. Open one and choose Take it, or ask to be given one.
         </p>
       ) : people.length === 0 && awaiting ? (
-        <p data-testid="people-empty-awaiting" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
+        <p data-testid="people-empty-awaiting" role="status" style={{ margin: 0, fontSize: 14, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
           {NO_ANSWER_EMPTY}
         </p>
       ) : people.length === 0 && kind !== 'all' ? (
-        <p data-testid="people-empty-kind" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
+        <p data-testid="people-empty-kind" role="status" style={{ margin: 0, fontSize: 14, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
           {kindEmptyWords(kind, readsEverything, { canReply, waitingOnly })}
         </p>
       ) : people.length === 0 ? (
-        <p data-testid="people-empty" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
-          {emptyListWords(reader, summary, { waitingOnly, on, reading })}{' '}
-          {!waitingOnly && (
-            <button type="button" data-testid="empty-setup" onClick={onSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} className="mail-act mail-act-inline" style={LINK_BUTTON}>
+        waitingOnly ? (
+          <p data-testid="people-empty" className="cx-say">
+            {emptyListWords(reader, summary, { waitingOnly, on, reading })}
+          </p>
+        ) : (
+          // A new house: what will be here, and the one thing to do next.
+          <div className="cx-empty" data-testid="people-empty">
+            <h2 className="cx-h2">Your vendors&rsquo; letters will be here</h2>
+            <p className="cx-say">
+              {canReply ? 'Connect the mailbox your vendors write to. Their letters then arrive here, and you answer from here.' : 'Nothing has arrived yet. An owner or manager connects the mailbox.'}
+            </p>
+            <button type="button" data-testid="empty-setup" onClick={onSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} className={canReply ? 'cx-btn cx-btn--main' : 'cx-btn'}>
               {setupWords}
             </button>
-          )}
-        </p>
+            <Why label="What is connected now">{emptyListWords(reader, summary, { waitingOnly, on, reading })}</Why>
+          </div>
+        )
       ) : (
         <ul
           // A new search, filter or kind is a different list: it crossfades in as a whole. More of the same list
           // adds only the new rows, each fading in; the rows already there never move (r102 mail-motion-4).
           key={shown.current}
           ref={peopleListRef}
-          className="mail-fade-in"
-          style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}
+          className="cx-list mail-fade-in"
           onFocus={(e) => {
             const k = (e.target as HTMLElement).getAttribute?.('data-mail-key');
             if (k) setRoving(k);
@@ -896,7 +928,7 @@ function People({
             rows[to].focus();
           }}
         >
-          {people.map((p) => (
+          {rows.map((p) => (
             <PersonRow
               key={p.key}
               p={p}
@@ -906,6 +938,8 @@ function People({
               enterPlace={entering.get(p.key)}
               tabStop={p.key === tabStopKey}
               term={search}
+              current={p.key === openKey}
+              slim={openKey !== null}
             />
           ))}
         </ul>
@@ -915,19 +949,19 @@ function People({
           The list could not be read again just now ({failedReadWords(q.error)}). It is as it was.
         </p>
       )}
-      {q.hasNextPage && (
+      {q.hasNextPage && openKey === null && (
         <button
           type="button"
           onClick={() => void q.fetchNextPage()}
           disabled={q.isFetchingNextPage}
-          className="mail-act"
-          style={{ ...LINK_BUTTON, justifySelf: 'start' }}
+          className="cx-btn"
+          style={{ justifySelf: 'start', margin: '8px 0' }}
         >
           {q.isFetchingNextPage ? 'Reading older people…' : 'Show older people'}
         </button>
       )}
       {q.isFetchNextPageError && (
-        <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+        <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--alarm-deep, #8C3322)' }}>
           The older people could not be read ({failedReadWords(q.error)}).
         </p>
       )}
@@ -950,17 +984,7 @@ function Chip({ on, onClick, onWarm, children }: { on: boolean; onClick: () => v
       onClick={onClick}
       onPointerEnter={onWarm}
       onFocus={onWarm}
-      className="mail-chip max-md:inline-flex max-md:min-h-[44px] max-md:items-center"
-      style={{
-        fontSize: 12,
-        fontWeight: 600,
-        padding: '4px 12px',
-        borderRadius: 999,
-        cursor: 'pointer',
-        border: on ? '1px solid var(--seal-ring, rgba(26,94,107,.32))' : '1px solid var(--paper-2, #EAE4D8)',
-        background: on ? 'var(--seal-tint, rgba(26,94,107,.1))' : 'transparent',
-        color: on ? 'var(--seal-deep, #14515C)' : 'var(--ink-2, #4F473C)',
-      }}
+      className="cx-chip mail-chip"
     >
       {children}
     </button>
@@ -1041,7 +1065,7 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
           className="grid gap-2 rounded-lg px-3 py-2.5"
           style={{ background: 'var(--paper-1, #F3EFE6)', border: '1px solid var(--paper-2, #EAE4D8)', maxWidth: '68ch' }}
         >
-          <p data-testid="read-all-text" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: 'var(--ink-2, #4F473C)' }}>
+          <p data-testid="read-all-text" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-2, #4F473C)' }}>
             {READ_ALL_OFFER_WORDS}
           </p>
           <div className="flex flex-wrap items-center gap-3">
@@ -1070,7 +1094,7 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
         </div>
       )}
       {stop.isError && (
-        <p role="alert" data-testid="read-all-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+        <p role="alert" data-testid="read-all-failed" style={{ margin: 0, fontSize: 13, color: 'var(--alarm-deep, #8C3322)' }}>
           That was not saved ({failedReadWords(stop.error)}). The tab still reads every conversation.
         </p>
       )}
@@ -1323,18 +1347,33 @@ export function MailTab({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // Beside each other only when there is somebody to list; the setup page takes the whole width.
+  const [nobody, setNobody] = useState<boolean | null>(null);
+  const split = useSplit() && !setup && nobody !== true;
+  const listShown = view === 'list' || split;
+  const beside = split && view !== 'list';
+  const [longest, setLongest] = useState<string | null>(null);
+  const [details, setDetails] = useState(false);
+  const [kindsOpen, setKindsOpen] = useState(false);
+  const kindLabel = kind === 'all' ? 'Everyone' : (MAIL_KIND_FILTERS.find((f) => f.id === kind)?.label ?? 'Everyone');
+  const pickKind = (id: MailKindFilter) => {
+    setKind(id);
+    setKindsOpen(false);
+  };
   const tone = status.tone === 'warn' ? 'var(--warn, #96601A)' : status.tone === 'alarm' ? 'var(--alarm, #A33A2B)' : 'var(--ink-2, #4F473C)';
 
   return (
-    <div ref={place.root} className="grid gap-4" data-testid="mail-tab" style={{ fontFamily: SANS }}>
+    <div ref={place.root} className="cx cx-stack cx-page" data-testid="mail-tab">
       <MailMotionStyles />
+      {/* With a conversation open, a quiet mailbox leaves the room to the letters. */}
+      <div className="cx-head" data-quiet={(view !== 'list' && status.tone !== 'warn' && status.tone !== 'alarm' && !summaryQ.isError) || undefined}>
       <header
         ref={headerRef}
-        className={`grid gap-1 content-start ${headerHeld ? MAIL_HEADER_RESERVE_HELD : MAIL_HEADER_RESERVE}`}
+        className={`grid gap-2 content-start ${headerHeld ? MAIL_HEADER_RESERVE_HELD : MAIL_HEADER_RESERVE}`}
         style={headerHeld ? ({ '--mail-held': `${headerHeld}px` } as CSSProperties) : undefined}
         data-testid="mail-header-block"
       >
-        <p data-testid="mail-header" className={MAIL_HEADLINE_HOLD} style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+        <p data-testid="mail-header" className={MAIL_HEADLINE_HOLD} style={{ fontSize: 17, lineHeight: 1.35, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
           {headerSentence(summary, {
             failed: summaryQ.isError,
             reason: summaryQ.isError ? failedReadWords(summaryQ.error) : undefined,
@@ -1342,54 +1381,38 @@ export function MailTab({
             on,
           })}
         </p>
-        <p data-testid="mail-today" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-          {todayLine(summary)}
-        </p>
-        <p data-tour="mail-status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1" style={{ margin: 0 }}>
-          <span data-testid="mail-status" data-state={status.state} role="status" style={{ fontSize: 12.5, fontWeight: 500, color: tone }}>
+        <div data-tour="mail-status" className="cx-row-of" style={{ columnGap: 16, rowGap: 4 }}>
+          <span data-testid="mail-status" data-state={status.state} role="status" className="cx-small" style={{ color: tone }}>
             {status.words}
           </span>
-          <button
+          {!setup && <button
             type="button"
-            data-testid="intake-line"
-            onClick={() => setSheet(true)}
-            className="mail-act"
-            style={{ ...LINK_BUTTON, fontWeight: 500, textDecoration: 'underline', textUnderlineOffset: 3 }}
+            data-testid="mail-details"
+            aria-expanded={details}
+            aria-controls="mail-details-body"
+            onClick={() => setDetails((v) => !v)}
+            className="cx-link"
           >
-            How mail reaches the house
-          </button>
+            Details
+            <span aria-hidden="true" className="cx-caret" />
+          </button>}
           {!setup && (
-            <button type="button" data-testid="setup-link" onClick={openSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} className="mail-act" style={{ ...LINK_BUTTON, fontWeight: 500 }}>
-              Mail setup
-            </button>
+            // Always in the page, so a polite reader hears it, on a line that is already there: nothing moves.
+            <span data-testid="mail-announce" aria-live="polite" className="cx-small" style={{ minHeight: 18 }}>
+              {announced && !threadKey ? announced.words : ''}
+            </span>
           )}
-          <MailNoticeAct />
-        </p>
-        {!setup && (
-          // A fixed-height slot, there before it is used, so a polite reader hears it and nothing below moves.
-          <p data-testid="mail-announce" aria-live="polite" style={{ margin: 0, minHeight: 18, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-            {announced && !threadKey ? announced.words : ''}
-          </p>
-        )}
-        {!setup && (status.state === 'not_connected' || status.state === 'switched_off' || status.state === 'unproven') && (
+        </div>
+        {/* A house with nobody to list has the same button, larger, in its empty list. */}
+        {!setup && (view !== 'list' || (peopleSettled && nobody === false)) && (status.state === 'not_connected' || status.state === 'switched_off' || status.state === 'unproven') && (
           <button
             type="button"
             data-testid="status-setup"
             onClick={openSetup}
             onPointerEnter={warmMailSetup}
             onFocus={warmMailSetup}
-            style={{
-              justifySelf: 'start',
-              marginTop: 4,
-              fontSize: 12,
-              fontWeight: 600,
-              padding: '5px 12px',
-              borderRadius: 999,
-              border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-              background: 'transparent',
-              color: 'var(--seal-deep, #14515C)',
-              cursor: 'pointer',
-            }}
+            className="cx-btn"
+            style={{ justifySelf: 'start' }}
           >
             {setupLinkWords(canReply)}
           </button>
@@ -1402,25 +1425,170 @@ export function MailTab({
             type="button"
             data-testid="status-vendors"
             onClick={() => navigate('/vendors')}
-            style={{
-              justifySelf: 'start',
-              marginTop: 4,
-              fontSize: 12,
-              fontWeight: 600,
-              padding: '5px 12px',
-              borderRadius: 999,
-              border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-              background: 'transparent',
-              color: 'var(--seal-deep, #14515C)',
-              cursor: 'pointer',
-            }}
+            className="cx-btn"
+            style={{ justifySelf: 'start' }}
           >
             Add a vendor&apos;s email address
           </button>
         )}
       </header>
+      <div id="mail-details-body">
+        <Collapse open={details && !setup}>
+          <div className="cx-note cx-tight" style={{ marginTop: 8 }}>
+            <p data-testid="mail-today" className="cx-small">
+              {todayLine(summary)}
+            </p>
+            <ReadScope canAnswer={canReply} inboxSwitchedOff={mailboxDoor.state === 'switched_off'} storedKinds={storedKinds} />
+            <p data-testid="stored-kinds" className="cx-small" style={{ maxWidth: '72ch' }}>
+              {storedKindsLine(storedKinds)}
+            </p>
+            <div className="cx-row-of" style={{ columnGap: 24, rowGap: 0 }}>
+              <button type="button" data-testid="intake-line" onClick={() => setSheet(true)} className="cx-link">
+                How mail reaches the house
+              </button>
+              {!setup && (
+                <button type="button" data-testid="setup-link" onClick={openSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} className="cx-link">
+                  Mail setup
+                </button>
+              )}
+              <MailNoticeAct />
+            </div>
+          </div>
+        </Collapse>
+      </div>
+      </div>
 
-      <div key={view} className={`grid gap-4 ${place.fade ?? ''}`.trim()}>
+      <div className="cx-mail" data-split={split || undefined}>
+      {listShown && (
+        <div key="list" className={`cx-people cx-stack ${split ? '' : (place.fade ?? '')}`.trim()} style={{ gap: 16 }}>
+          {beside ? (
+            <button type="button" data-testid="beside-all" onClick={() => back({ with: null, thread: null, files: null })} className="cx-link" style={{ justifySelf: 'start' }}>
+              ← Everyone
+            </button>
+          ) : nobody === true && !typed && !search ? null : (
+          <>
+          <div>
+          <div className="cx-row-of" role="search">
+            <input
+              type="search"
+              data-testid="mail-search"
+              ref={searchRef}
+              aria-label="Search mail"
+              placeholder={readAll.reads || storesNonVendor(storedKinds) ? SEARCH_PLACEHOLDER_ALL : SEARCH_PLACEHOLDER_VENDOR}
+              value={typed}
+              maxLength={MAIL_SEARCH_MAX}
+              onChange={(e) => setTyped(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') clearSearch();
+              }}
+              className="cx-field"
+              style={{ flex: '1 1 10rem' }}
+            />
+            {typed && (
+              <button type="button" data-testid="search-clear" onClick={clearSearch} className="cx-link">
+                Clear
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="kind-toggle"
+              aria-expanded={kindsOpen}
+              aria-controls="mail-kinds"
+              aria-label={`Who the mail is with: ${kindLabel}`}
+              onClick={() => setKindsOpen((v) => !v)}
+              className="cx-chip"
+              data-on={kind !== 'all' || undefined}
+              style={kind !== 'all' ? { color: 'var(--seal-deep, #14515C)' } : undefined}
+            >
+              {kindLabel}
+              <span aria-hidden="true" className="cx-caret" />
+            </button>
+          </div>
+          <div id="mail-kinds">
+          <Collapse open={kindsOpen}>
+          <div className="cx-row-of" style={{ paddingTop: 12 }} role="group" aria-label="Who the mail is with" data-testid="kind-filter">
+            {MAIL_KIND_FILTERS.map((f) => (
+              <Chip key={f.id} on={kind === f.id} onClick={() => pickKind(f.id)}>
+                {f.label}
+              </Chip>
+            ))}
+          </div>
+          </Collapse>
+          </div>
+          </div>
+          <div className="cx-row-of cx-chips" role="group" aria-label="Show">
+            <Chip on={!waitingOnly && !awaiting && !mine} onClick={() => setShow('all')}>
+              All
+            </Chip>
+            <Chip on={waitingOnly} onClick={() => setShow('waiting')}>
+              {waitingChipWords(on)}
+            </Chip>
+            {canReply && (
+              <Chip
+                on={awaiting}
+                onClick={() => setShow('awaiting')}
+                onWarm={() => void queryClient.prefetchQuery(remindersQueryOptions(headerHouse)).catch(() => {})}
+              >
+                {NO_ANSWER_CHIP}
+              </Chip>
+            )}
+            {canReply && (
+              <Chip on={mine} onClick={() => setShow('mine')}>
+                Mine
+              </Chip>
+            )}
+          </div>
+          </>
+          )}
+          {/* r114 mail-gap g4: Choose many waiting people; the bar sits under the chips. */}
+          <MailChoose enabled={canReply && waitingOnly}>
+          {/* r112 g3: the caller's own due reminders top the "No answer yet" view. */}
+          {awaiting && !search && (
+            <RemindersDue
+              onOpenPerson={(key) => {
+                place.remember(key);
+                go({ with: key, files: null });
+              }}
+            />
+          )}
+          <div
+            ref={peopleRef}
+            data-testid="people-hold"
+            style={search && peopleHeld > 0 ? { minHeight: Math.min(peopleHeld, window.innerHeight) } : undefined}
+          >
+          <People
+            on={on}
+            waitingOnly={waitingOnly}
+            awaiting={awaiting}
+            mine={mine}
+            kind={kind}
+            readsEverything={readAll.reads}
+            canReply={canReply}
+            search={search}
+            onClearSearch={clearSearch}
+            reader={reader}
+            summary={summary}
+            holdForReminders={holdForReminders}
+            reading={{ reader: senderQ.isPending, summary: summaryQ.isPending }}
+            onOpenPerson={(key) => {
+              place.remember(key);
+              go({ with: key, files: null });
+            }}
+            onSetup={openSetup}
+            setupWords={setupLinkWords(canReply)}
+            onSettled={() => setPeopleSettled(true)}
+            onStoredKinds={setStoredKinds}
+            openKey={split ? withKey : null}
+            onEmpty={setNobody}
+            oldestWaitAt={summary?.oldestWaitAt ?? null}
+            onLongest={setLongest}
+          />
+          </div>
+          </MailChoose>
+        </div>
+      )}
+      {(view !== 'list' || split) && (
+      <div key={view} className={`cx-stack ${place.fade ?? ''}`.trim()} style={{ gap: 16 }}>
       {setup ? (
         <Suspense fallback={<CodeHold testId="setup-opening" height={CODE_HOLD_PANEL_PX}>Opening the setup…</CodeHold>}>
           <MailSetup
@@ -1474,119 +1642,33 @@ export function MailTab({
           onShowFiles={(on) => go({ files: on ? '1' : null }, 'replace')}
         />
       ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2" role="search">
-            <input
-              type="search"
-              data-testid="mail-search"
-              ref={searchRef}
-              aria-label="Search mail"
-              placeholder={readAll.reads || storesNonVendor(storedKinds) ? SEARCH_PLACEHOLDER_ALL : SEARCH_PLACEHOLDER_VENDOR}
-              value={typed}
-              maxLength={MAIL_SEARCH_MAX}
-              onChange={(e) => setTyped(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') clearSearch();
+        <div className="cx-pick" data-testid="mail-pick">
+          <p className="cx-h3">Pick a conversation</p>
+          <p className="cx-small">Their letters open here.</p>
+          {longest && (
+            <button
+              type="button"
+              className="cx-btn"
+              onClick={() => {
+                place.remember(longest);
+                go({ with: longest, files: null });
               }}
-              style={{
-                flex: '1 1 16rem',
-                minWidth: 0,
-                fontSize: 13,
-                fontFamily: SANS,
-                padding: '6px 10px',
-                borderRadius: 8,
-                border: '1px solid var(--paper-2, #EAE4D8)',
-                background: 'var(--paper-0, #FAF7F1)',
-                color: 'var(--ink-1, #211C16)',
-              }}
-            />
-            {typed && (
-              <button type="button" data-testid="search-clear" onClick={clearSearch} className="mail-act" style={LINK_BUTTON}>
-                Clear
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
-            <Chip on={!waitingOnly && !awaiting && !mine} onClick={() => setShow('all')}>
-              All
-            </Chip>
-            <Chip on={waitingOnly} onClick={() => setShow('waiting')}>
-              {waitingChipWords(on)}
-            </Chip>
-            {canReply && (
-              <Chip
-                on={awaiting}
-                onClick={() => setShow('awaiting')}
-                onWarm={() => void queryClient.prefetchQuery(remindersQueryOptions(headerHouse)).catch(() => {})}
-              >
-                {NO_ANSWER_CHIP}
-              </Chip>
-            )}
-            {canReply && (
-              <Chip on={mine} onClick={() => setShow('mine')}>
-                Mine
-              </Chip>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Who the mail is with" data-testid="kind-filter">
-            {MAIL_KIND_FILTERS.map((f) => (
-              <Chip key={f.id} on={kind === f.id} onClick={() => setKind(f.id)}>
-                {f.label}
-              </Chip>
-            ))}
-          </div>
-          {/* r114 mail-gap g4: Choose many waiting people; the bar sits under the chips. */}
-          <MailChoose enabled={canReply && waitingOnly}>
-          <ReadScope canAnswer={canReply} inboxSwitchedOff={mailboxDoor.state === 'switched_off'} storedKinds={storedKinds} />
-          {/* r112 g3: the caller's own due reminders top the "No answer yet" view. */}
-          {awaiting && !search && (
-            <RemindersDue
-              onOpenPerson={(key) => {
-                place.remember(key);
-                go({ with: key, files: null });
-              }}
-            />
+            >
+              Open the longest wait
+            </button>
           )}
-          <div
-            ref={peopleRef}
-            data-testid="people-hold"
-            style={search && peopleHeld > 0 ? { minHeight: Math.min(peopleHeld, window.innerHeight) } : undefined}
-          >
-          <People
-            on={on}
-            waitingOnly={waitingOnly}
-            awaiting={awaiting}
-            mine={mine}
-            kind={kind}
-            readsEverything={readAll.reads}
-            canReply={canReply}
-            search={search}
-            onClearSearch={clearSearch}
-            reader={reader}
-            summary={summary}
-            holdForReminders={holdForReminders}
-            reading={{ reader: senderQ.isPending, summary: summaryQ.isPending }}
-            onOpenPerson={(key) => {
-              place.remember(key);
-              go({ with: key, files: null });
-            }}
-            onSetup={openSetup}
-            setupWords={setupLinkWords(canReply)}
-            onSettled={() => setPeopleSettled(true)}
-            onStoredKinds={setStoredKinds}
-          />
-          </div>
-          </MailChoose>
-          {whoIsWriting && (
+        </div>
+      )}
+      </div>
+      )}
+      </div>
+      {view === 'list' && whoIsWriting && (
             // r109 mail-6: the strip's place is kept from the first frame on a wide page, so it
             // arriving (and its code's hold) moves nothing below the Mail column. No motion.
             <div data-testid="who-is-writing-slot" style={{ minHeight: whoSlotPx() }}>
               {whoOn ? whoIsWriting : null}
             </div>
-          )}
-        </>
       )}
-      </div>
 
       <IntakeHealthSheet
         open={sheet}

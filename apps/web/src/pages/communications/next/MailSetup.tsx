@@ -195,7 +195,7 @@ function Senders({
                 key={c.connectionId}
                 data-testid="setup-sender-choice"
                 className="flex items-baseline gap-2"
-                style={{ fontSize: 12.5, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}
+                style={{ fontSize: 13, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}
               >
                 <input
                   type="radio"
@@ -308,7 +308,7 @@ export function MailSetup({
         ← Back to the mail
       </button>
       <ConsentReturn />
-      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>Mail setup</h2>
+      <h2 className="cx-h2">Mail setup</h2>
       <p data-testid="setup-status" data-state={status.state} style={{ ...TEXT, fontWeight: 600, color: TONE[status.tone] }}>
         {status.words}
       </p>

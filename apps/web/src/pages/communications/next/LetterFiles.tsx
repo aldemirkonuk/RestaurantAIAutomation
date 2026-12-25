@@ -23,7 +23,7 @@ import { apiClient } from '../../../services/api/client';
 import { fmtWhen } from './cm-format';
 import { fileFateWords, fileKindWords, fileOpenFailWords, fileSizeWords, type MailAttachment } from './mail-format';
 
-const QUIET = { fontSize: 11, color: 'var(--ink-4, #665D50)' } as const;
+const QUIET = { fontSize: 12, color: 'var(--ink-4, #665D50)' } as const;
 
 interface Link {
   url: string;
@@ -80,7 +80,7 @@ export function FileRow({ f, onPreview, children }: { f: MailAttachment; onPrevi
             onClick={() => void open()}
             disabled={opening}
             aria-label={`Open ${f.filename}`}
-            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
           >
             {opening ? 'Opening…' : 'Open'}
           </button>
@@ -95,7 +95,7 @@ export function FileRow({ f, onPreview, children }: { f: MailAttachment; onPrevi
               data-testid="letter-file-paper"
               aria-label={`Open the paper of ${f.filename} in Receipts`}
               className="inline-flex min-h-[24px] items-center max-md:min-h-[44px]"
-              style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+              style={{ fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
             >
               Open the paper
             </PageLink>
@@ -103,7 +103,7 @@ export function FileRow({ f, onPreview, children }: { f: MailAttachment; onPrevi
         </span>
       )}
       {failed && (
-        <span role="alert" data-testid="letter-file-failed" style={{ fontSize: 11.5, color: 'var(--alarm-deep, #8C3322)' }}>
+        <span role="alert" data-testid="letter-file-failed" style={{ fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
           {failed}
         </span>
       )}

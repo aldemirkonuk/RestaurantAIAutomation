@@ -69,7 +69,7 @@ describe('Write to a vendor from its person page', () => {
     await settled();
     fireEvent.click(await screen.findByTestId('mail-write-to'));
     expect(onWriteTo).toHaveBeenCalledWith('p1');
-    expect(screen.getByTestId('mail-write-to')).toHaveTextContent('Write to Fikri Tarim');
+    expect(screen.getByTestId('mail-write-to')).toHaveTextContent('Write to them');
   });
 
   it('is absent for staff', async () => {

@@ -31,6 +31,8 @@
  * `letters`, so the composer, its preview and the seal never see it.
  */
 
+import { Collapse } from '../../../components/mudavym/Collapse';
+import './communications.css';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -38,7 +40,7 @@ import { MailThreadHold } from './MailThreadHold';
 import { useThreadWriters, writersLine } from './useMailWriters';
 import { Stub } from '@/components/mudavym';
 import { ArrowLeft } from 'lucide-react';
-import { EM, MONO, SANS, SERIF, failedReadWords, fmtWhen, heldBecause } from './cm-format';
+import { EM, SANS, failedReadWords, fmtWhen, heldBecause } from './cm-format';
 import { CopyThreadLink } from './CopyThreadLink';
 import { PrintThreadAct } from './MailThreadPrint';
 import {
@@ -68,6 +70,8 @@ import {
   type MailMessage,
   type MailThreadsPage,
   threadHeading,
+  heldByWords,
+  doorWords,
 } from './mail-format';
 import type { MailForward } from './Compose/ForwardBits';
 import { heldLine, ReplyHoldsContext } from './held-words';
@@ -169,57 +173,42 @@ function Letter({
       data-testid="mail-letter"
       data-letter-id={m.id}
       tabIndex={-1}
-      className={`grid gap-1.5 rounded-lg px-3 py-2.5${unfolded && !prefersReducedMotion() ? ' mail-fade-in' : ''}`}
+      className={`cx-letter${unfolded && !prefersReducedMotion() ? ' mail-fade-in' : ''}`}
       style={{
         background: inbound ? 'var(--paper-1, #F3EFE6)' : 'var(--paper-0, #FAF7F1)',
         border: look.dashed ? '1px dashed var(--ink-3, #7C7365)' : '1px solid var(--paper-2, #EAE4D8)',
-        marginLeft: inbound ? 0 : 'min(10%, 48px)',
-        marginRight: inbound ? 'min(10%, 48px)' : 0,
-        outline: 'none',
+        marginLeft: inbound ? 0 : 'min(8%, 48px)',
+        marginRight: inbound ? 'min(8%, 48px)' : 0,
       }}
     >
       <div className="flex flex-wrap items-baseline gap-2">
-        <span data-letter-name={m.id} tabIndex={-1} style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)', outline: 'none' }}>
+        <span data-letter-name={m.id} tabIndex={-1} className="cx-h3" style={{ outline: 'none' }}>
           {inbound ? vendor : 'The house'}
         </span>
-        <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>{fmtWhen(letterAt(m))}</span>
+        <span className="cx-when">{fmtWhen(letterAt(m))}</span>
         {look.chip && (
           <span
             data-testid="letter-chip"
-            style={{
-              marginLeft: 'auto',
-              fontFamily: MONO,
-              fontSize: 11,
-              fontWeight: 600,
-              letterSpacing: '0.06em',
-              textTransform: 'uppercase',
-              padding: '2px 7px',
-              borderRadius: 4,
-              color: 'var(--ink-2, #4F473C)',
-              border: look.dashed ? '1px dashed var(--ink-3, #7C7365)' : '1px solid var(--paper-2, #EAE4D8)',
-              whiteSpace: 'nowrap',
-            }}
+            className="cx-tag"
+            data-tone={m.status === 'RELAY_REFUSED' ? 'refused' : undefined}
+            style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}
           >
             {look.chip}
           </span>
         )}
       </div>
-      {addresses && (
-        <p data-testid="letter-addresses" style={{ ...QUIET, margin: 0, overflowWrap: 'anywhere' }}>
-          {addresses}
-        </p>
-      )}
       {m.text ? (
         <LetterText text={m.text} term={term} />
       ) : (
         <p style={{ ...QUIET, margin: 0 }}>{look.removed ? '' : 'No text was recorded for this letter.'}</p>
       )}
       <LetterFiles files={m.attachments} />
-      <div className="flex flex-wrap items-center gap-x-2">
-        <p data-testid="letter-provenance" style={{ ...QUIET, margin: 0 }}>
+      <div className="flex flex-wrap items-center gap-x-2" style={{ position: 'relative' }}>
+        {/* The usual way in is said under Details; anything else stays on the letter. */}
+        <p data-testid="letter-provenance" className={look.line === doorWords('house_mailbox') ? 'sr-only' : undefined} style={{ ...QUIET, margin: 0 }}>
           {look.line}
         </p>
-        {inbound && (
+        {(inbound || addresses) && (
           <button
             type="button"
             data-testid="letter-details-toggle"
@@ -228,7 +217,7 @@ function Letter({
             onClick={() => setOpen((v) => !v)}
             className="inline-flex items-center"
             // A 44 px hit area that does not make the line 44 px tall.
-            style={{ minHeight: 44, margin: '-14px 0', background: 'none', border: 0, padding: '0 6px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+            style={{ minHeight: 44, margin: '-14px 0', background: 'none', border: 0, padding: '0 8px', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
           >
             Details
           </button>
@@ -239,7 +228,7 @@ function Letter({
             data-testid="letter-forward"
             onClick={onForward}
             className="inline-flex items-center"
-            style={{ minHeight: 44, margin: '-14px 0', background: 'none', border: 0, padding: '0 6px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+            style={{ minHeight: 44, margin: '-14px 0', background: 'none', border: 0, padding: '0 8px', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
           >
             Forward
           </button>
@@ -272,17 +261,18 @@ function Letter({
               onClick={onWriteAgain}
               className="inline-flex items-center"
               // A 44 px hit area that does not make the line 44 px tall.
-              style={{ minHeight: 44, margin: '-14px 0', background: 'none', border: 0, padding: '0 6px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+              style={{ minHeight: 44, margin: '-14px 0', background: 'none', border: 0, padding: '0 8px', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
             >
               Write again
             </button>
           )}
         </p>
       )}
-      {inbound && open && (
+      {open && (
         // In place, under the provenance line: one 160 ms opacity fade in, no exit, no height animation (ADR 0112).
-        <ul id={detailsId} data-testid="letter-details" className="mail-fade-in grid gap-0.5" style={{ ...QUIET, margin: 0, padding: 0, listStyle: 'none', overflowWrap: 'anywhere' }}>
-          {letterDetails(m, house).map((line) => (
+        <ul id={detailsId} data-testid="letter-details" className="mail-fade-in grid gap-1" style={{ ...QUIET, margin: 0, padding: 0, listStyle: 'none', overflowWrap: 'anywhere' }}>
+          {addresses && <li data-testid="letter-addresses">{addresses}</li>}
+          {(inbound ? letterDetails(m, house) : []).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
@@ -320,7 +310,7 @@ function Letter({
       )}
       {look.queued && <QueuedPullBack id={m.id} />}
       <FadeAway block show={Boolean(inbound && m.noReplyMarkedAt)}>
-        <p data-testid="letter-no-reply" className="flex flex-wrap items-baseline gap-2" style={{ ...QUIET, margin: 0 }}>
+        <p data-testid="letter-no-reply" className="cx-row-of" style={{ ...QUIET, margin: 0 }}>
           <span>Marked as needing no reply, {fmtWhen(m.noReplyMarkedAt)}.</span>
           {onTakeBack && (
             <button
@@ -328,7 +318,7 @@ function Letter({
               data-testid="letter-no-reply-undo"
               onClick={onTakeBack}
               disabled={takingBack}
-              style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+              className="cx-link"
             >
               {takingBack ? 'Taking it back…' : 'It needs a reply after all'}
             </button>
@@ -345,25 +335,26 @@ const FOLD_BUTTON = {
   textAlign: 'left',
   background: 'none',
   border: 0,
-  borderTop: '1px solid var(--paper-2, #EAE4D8)',
   cursor: 'pointer',
   fontFamily: SANS,
-  fontSize: 12.5,
+  fontSize: 13,
   color: 'var(--ink-2, #4F473C)',
 } as const;
 
 /** One earlier letter, folded to a single 44 px row. */
 function FoldedLetter({ m, vendor, onOpen, onFound }: { m: MailMessage; vendor: string; onOpen: () => void; onFound: () => void }) {
   return (
-    <li data-testid="mail-letter-folded" data-letter-id={m.id} style={{ listStyle: 'none' }}>
+    <li data-testid="mail-letter-folded" data-letter-id={m.id} style={{ listStyle: 'none', position: 'relative' }}>
       <button type="button" aria-expanded={false} onClick={onOpen} className="flex items-baseline gap-2" style={FOLD_BUTTON}>
         <span style={{ fontWeight: 600, color: 'var(--ink-1, #211C16)', whiteSpace: 'nowrap' }}>
           {m.direction === 'inbound' ? vendor : 'The house'}
         </span>
-        <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)', whiteSpace: 'nowrap' }}>{fmtWhen(letterAt(m))}</span>
+        <span className="cx-when">{fmtWhen(letterAt(m))}</span>
         <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{foldedLine(m)}</span>
       </button>
-      <FindableWords text={m.text} onMatch={onFound} testId="folded-findable" />
+      <span className="cx-find">
+        <FindableWords text={m.text} onMatch={onFound} testId="folded-findable" />
+      </span>
     </li>
   );
 }
@@ -611,6 +602,7 @@ export function MailThread({
   // No motion: the choices and the line appear and go at once (ADR 0112).
   const notNow = useNotNow();
   const [choosing, setChoosing] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const notNowOpenRef = useRef<HTMLButtonElement | null>(null);
   // r112 mail-r112-8: with the Not now choices open, Escape closes them and nothing else; the page's
   // own Escape (Back) comes on the next press. Capture phase, so it runs first and marks the key
@@ -652,15 +644,15 @@ export function MailThread({
   }, [markId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section ref={scopeRef} aria-label="Thread" className="mail-thread grid gap-3" style={{ fontFamily: SANS }}>
+    <section ref={scopeRef} aria-label="Thread" className="mail-thread cx cx-stack" style={{ gap: 16 }}>
       <style>{MAIL_THREAD_PAGE_CSS}</style>
       <MailMotionStyles />
       {!missing && (
       <button
         type="button"
         onClick={() => onBack()}
-        className="flex items-center gap-1"
-        style={{ justifySelf: 'start', background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+        className="cx-link"
+        style={{ justifySelf: 'start' }}
       >
         <ArrowLeft size={13} strokeWidth={1.75} aria-hidden />
         {backLabel}
@@ -668,23 +660,22 @@ export function MailThread({
       )}
 
       {again.failed ? (
-        <p role="alert" data-testid="thread-unread" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p role="alert" data-testid="thread-unread" style={{ margin: 0, fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>
           This thread could not be read ({failedReadWords(again.error)}). That does not mean it is empty.{' '}
           <RetryRead testId="thread-read-again" busy={again.busy} onClick={again.onPress} onRetry={() => void q.refetch()} />
         </p>
       ) : !q.data ? (
-        <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>Reading the thread…</p>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-4, #665D50)' }}>Reading the thread…</p>
       ) : !head || (!head.person && letters.length === 0) ? (
         <div className="grid gap-2">
-          <p role="status" data-testid="thread-missing" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+          <p role="status" data-testid="thread-missing" style={{ margin: 0, fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>
             This thread is not in your house's mail.
           </p>
           <button
             type="button"
             data-testid="thread-missing-back"
             onClick={onBackToMail ?? (() => onBack())}
-            className="flex items-center gap-1"
-            style={{ justifySelf: 'start', background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+            className="cx-link" style={{ justifySelf: 'start' }}
           >
             <ArrowLeft size={13} strokeWidth={1.75} aria-hidden />
             Back to Mail
@@ -699,15 +690,7 @@ export function MailThread({
                 arrive(el);
               }}
               tabIndex={-1}
-              style={{
-                outline: 'none',
-                fontFamily: SERIF,
-                fontSize: 20,
-                fontWeight: 600,
-                margin: 0,
-                color: 'var(--ink-1, #211C16)',
-                overflowWrap: 'anywhere',
-              }}
+              className="cx-h2"
             >
               {heading.title}
               {heading.quiet && (
@@ -719,14 +702,12 @@ export function MailThread({
                 </span>
               )}
             </h2>
-            {/* r112 g2: who else in the house has seen it; the slot is held from first paint. */}
-            {canReply && <SeenByLine seenBy={head.seenBy} />}
-            <p className="flex flex-wrap items-baseline gap-2" style={{ margin: 0, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
+            <div className="cx-row-of cx-small" style={{ columnGap: 12, rowGap: 0 }}>
               {head.person ? (
                 <button
                   type="button"
                   onClick={() => onOpenPerson(head.person!.key)}
-                  style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+                  className="cx-link"
                 >
                   {vendor}
                 </button>
@@ -735,13 +716,12 @@ export function MailThread({
               )}
               <span data-testid="thread-kind" style={QUIET}>{mailKindOf(head.person)}</span>
               {order && (
-                <Link to={`/orders/${order.id}`} style={{ fontFamily: MONO, fontSize: 11, color: 'var(--seal-deep, #14515C)' }}>
+                <Link to={`/orders/${order.id}`} className="cx-link">
                   order {order.number ?? EM}
                 </Link>
               )}
-              <CopyThreadLink threadKey={threadKey} vendorKey={vendorWith} />
-              <PrintThreadAct q={q} title={heading.title} person={vendor} zone={houseZone} />
-            </p>
+              {head.heldBy && <span data-testid="thread-held-fact">{heldByWords(head.heldBy)}</span>}
+            </div>
           </header>
           {term !== '' && onClearTerm && (
             <ThreadHitBar term={term} scope={scopeRef} threadKey={threadKey} earlierNotOpen={q.hasNextPage} onClear={onClearTerm} />
@@ -759,7 +739,7 @@ export function MailThread({
                 type="button"
                 onClick={() => void q.fetchNextPage()}
                 disabled={q.isFetchingNextPage}
-                style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+                className="cx-link"
               >
                 {q.isFetchingNextPage ? 'Reading earlier letters…' : 'Show earlier letters'}
               </button>
@@ -834,7 +814,7 @@ export function MailThread({
               ) : r.kind === 'fold' ? (
                 <FoldedLetter key={r.m.id} m={r.m} vendor={vendor} onOpen={() => unfold([r.m.id])} onFound={() => unfoldFound([r.m.id])} />
               ) : (
-                <li key={`stack-${r.ms[0]!.id}`} data-testid="mail-letter-stack" style={{ listStyle: 'none' }}>
+                <li key={`stack-${r.ms[0]!.id}`} data-testid="mail-letter-stack" style={{ listStyle: 'none', position: 'relative' }}>
                   <button
                     type="button"
                     aria-expanded={false}
@@ -844,12 +824,9 @@ export function MailThread({
                     {r.ms.length} earlier letters
                   </button>
                   {r.ms.map((x) => (
-                    <FindableWords
-                      key={x.id}
-                      text={x.text}
-                      testId="stack-findable"
-                      onMatch={() => unfoldFound(r.ms.map((y) => y.id))}
-                    />
+                    <span key={x.id} className="cx-find">
+                      <FindableWords text={x.text} testId="stack-findable" onMatch={() => unfoldFound(r.ms.map((y) => y.id))} />
+                    </span>
                   ))}
                 </li>
               );
@@ -892,7 +869,7 @@ export function MailThread({
                   background: 'var(--paper-0, #FAF7F1)',
                   color: 'var(--seal-deep, #14515C)',
                   fontFamily: SANS,
-                  fontSize: 12.5,
+                  fontSize: 13,
                   fontWeight: 600,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
@@ -936,20 +913,17 @@ export function MailThread({
             />
           )}
 
-          <MailThreadHold threadKey={threadKey} personKey={head?.person?.key ?? withKey} heldBy={head?.heldBy} canDecide={canReply} />
-
           <ThreadWriters threadKey={threadKey} personKey={head?.person?.key ?? withKey} enabled={canReply && Boolean(head)} />
 
           {putOffUntil && vendorWith && head && (
-            <p data-testid="thread-not-now" className="flex flex-wrap items-baseline gap-2" style={{ ...QUIET, margin: 0 }}>
+            <p data-testid="thread-not-now" className="cx-row-of" style={{ ...QUIET, margin: 0 }}>
               <span>Not now until {fmtWhen(putOffUntil)}.</span>
               <button
                 type="button"
                 data-testid="thread-not-now-undo"
-                className="max-sm:min-h-[44px]"
                 onClick={() => notNow.mutate({ key: head.key, with: vendorWith, choice: null })}
                 disabled={notNow.isPending}
-                style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+                className="cx-link"
               >
                 {notNow.isPending && notNow.variables?.choice === null ? 'Taking it back…' : 'Undo'}
               </button>
@@ -962,24 +936,14 @@ export function MailThread({
             </p>
           )}
 
-          {(replyOrder || answer || settleId || unseenMark) && (
-            <div className="flex flex-wrap gap-2">
+          <div className="cx-bar" data-open={moreOpen || undefined}>
+            <div className="cx-row-of">
               {replyOrder && (
                 <button
                   type="button"
                   data-testid="open-thread-reply"
-                  className="max-sm:min-h-[44px]"
                   onClick={() => onOpenReply(replyOrder)}
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    padding: '6px 12px',
-                    borderRadius: 8,
-                    border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                    background: 'var(--seal-tint, rgba(26,94,107,.1))',
-                    color: 'var(--seal-deep, #14515C)',
-                    cursor: 'pointer',
-                  }}
+                  className="cx-btn cx-btn--main"
                 >
                   Open the drafted reply
                 </button>
@@ -989,18 +953,8 @@ export function MailThread({
                   type="button"
                   data-testid="write-thread-reply"
                   ref={writeReplyRef}
-                  className="max-sm:min-h-[44px]"
                   onClick={() => onAnswer?.(answer, at)}
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    padding: '6px 12px',
-                    borderRadius: 8,
-                    border: '1px solid var(--rule, rgba(33,28,22,.14))',
-                    background: 'transparent',
-                    color: 'var(--seal-deep, #14515C)',
-                    cursor: 'pointer',
-                  }}
+                  className={replyOrder ? 'cx-btn cx-bar__second' : 'cx-btn cx-btn--main'}
                 >
                   Write a reply
                 </button>
@@ -1016,7 +970,6 @@ export function MailThread({
                 <button
                   type="button"
                   data-testid="draft-thread-reply"
-                  className="max-sm:min-h-[44px]"
                   disabled={drafting.isPending}
                   aria-busy={drafting.isPending || undefined}
                   onClick={() =>
@@ -1025,16 +978,7 @@ export function MailThread({
                       { onSuccess: (drafted) => onAnswer?.({ ...answer, drafted }, at) },
                     )
                   }
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    padding: '6px 12px',
-                    borderRadius: 8,
-                    border: '1px solid var(--rule, rgba(33,28,22,.14))',
-                    background: 'transparent',
-                    color: 'var(--seal-deep, #14515C)',
-                    cursor: drafting.isPending ? 'default' : 'pointer',
-                  }}
+                  className={replyOrder ? 'cx-btn cx-bar__third' : 'cx-btn cx-bar__second'}
                 >
                   {drafting.isPending ? 'Drafting\u2026' : 'Draft a reply'}
                 </button>
@@ -1043,72 +987,26 @@ export function MailThread({
                 <button
                   type="button"
                   data-testid="thread-no-reply"
-                  className="max-sm:min-h-[44px]"
                   onClick={() => noReply.mutate({ id: settleId, marked: true })}
                   disabled={noReply.isPending}
                   title="The newest letter and the ones before it stop waiting. A later letter waits again."
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    padding: '6px 12px',
-                    borderRadius: 8,
-                    border: '1px solid var(--rule, rgba(33,28,22,.14))',
-                    background: 'transparent',
-                    color: 'var(--ink-2, #4F473C)',
-                    cursor: 'pointer',
-                  }}
+                  className="cx-btn cx-bar__second"
                 >
                   {noReply.isPending && noReply.variables?.marked ? 'Saving…' : 'No reply needed'}
                 </button>
               )}
-              {canPutOff && (
-                <button
-                  type="button"
-                  data-testid="thread-not-now-open"
-                  ref={notNowOpenRef}
-                  className="max-sm:min-h-[44px]"
-                  aria-expanded={choosing}
-                  onClick={() => setChoosing((v) => !v)}
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    padding: '6px 12px',
-                    borderRadius: 8,
-                    border: '1px solid var(--rule, rgba(33,28,22,.14))',
-                    background: 'transparent',
-                    color: 'var(--ink-2, #4F473C)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Not now
-                </button>
-              )}
-              {unseenMark && (
-                <button
-                  type="button"
-                  data-testid="thread-mark-new"
-                  className="max-sm:min-h-[44px]"
-                  onClick={markNew}
-                  disabled={unseen.isPending || seen.isPending}
-                  aria-keyshortcuts="u"
-                  title="Keep this thread as new for you, and go back to the list."
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    padding: '6px 12px',
-                    borderRadius: 8,
-                    border: '1px solid var(--rule, rgba(33,28,22,.14))',
-                    background: 'transparent',
-                    color: 'var(--ink-2, #4F473C)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {unseen.isPending ? 'Saving…' : 'Mark as new'}
-                </button>
-              )}
+              <button
+                type="button"
+                data-testid="thread-more"
+                aria-expanded={moreOpen}
+                aria-controls="thread-more-body"
+                onClick={() => setMoreOpen((v) => !v)}
+                className="cx-btn"
+              >
+                More
+                <span aria-hidden="true" className="cx-caret" />
+              </button>
             </div>
-          )}
-
           {/* Below the action row, not above it: a failure arriving above would push the buttons 32 px
               down under the cursor (r113 walk F-B). No fade: nothing moves, nothing animates. */}
           {drafting.isError && (
@@ -1117,6 +1015,38 @@ export function MailThread({
             </p>
           )}
 
+            <div id="thread-more-body">
+              <Collapse open={moreOpen}>
+                <div className="cx-stack" style={{ gap: 16, paddingTop: 16 }}>
+                  {(canPutOff || unseenMark) && (
+                    <div className="cx-row-of">
+              {canPutOff && (
+                <button
+                  type="button"
+                  data-testid="thread-not-now-open"
+                  ref={notNowOpenRef}
+                  aria-expanded={choosing}
+                  onClick={() => setChoosing((v) => !v)}
+                  className="cx-btn"
+                >
+                  Not now
+                </button>
+              )}
+              {unseenMark && (
+                <button
+                  type="button"
+                  data-testid="thread-mark-new"
+                  onClick={markNew}
+                  disabled={unseen.isPending || seen.isPending}
+                  aria-keyshortcuts="u"
+                  title="Keep this thread as new for you, and go back to the list."
+                  className="cx-btn"
+                >
+                  {unseen.isPending ? 'Saving…' : 'Mark as new'}
+                </button>
+              )}
+                    </div>
+                  )}
           {canPutOff && choosing && vendorWith && head && (
             <div role="group" aria-label="Not now until" data-testid="thread-not-now-choices" className="flex flex-wrap items-center gap-2">
               {NOT_NOW_CHOICES.map((c) => (
@@ -1124,7 +1054,6 @@ export function MailThread({
                   key={c.choice}
                   type="button"
                   data-testid={`thread-not-now-${c.choice}`}
-                  className="max-sm:min-h-[44px]"
                   disabled={notNow.isPending}
                   onClick={() =>
                     notNow.mutate(
@@ -1132,15 +1061,7 @@ export function MailThread({
                       { onSuccess: () => setChoosing(false) },
                     )
                   }
-                  style={{
-                    fontSize: 12,
-                    padding: '6px 10px',
-                    borderRadius: 8,
-                    border: '1px solid var(--rule, rgba(33,28,22,.14))',
-                    background: 'transparent',
-                    color: 'var(--ink-2, #4F473C)',
-                    cursor: 'pointer',
-                  }}
+                  className="cx-chip"
                 >
                   {c.label}
                 </button>
@@ -1149,6 +1070,9 @@ export function MailThread({
             </div>
           )}
 
+                  <MailThreadHold threadKey={threadKey} personKey={head?.person?.key ?? withKey} heldBy={head?.heldBy} canDecide={canReply} />
+                  {/* r112 g2: who else in the house has seen it. */}
+                  {canReply && <SeenByLine seenBy={head.seenBy} />}
           {canReply && head.person && (
             <NoteWriter
               pending={addNote.isPending}
@@ -1160,6 +1084,14 @@ export function MailThread({
               {noteFailWords(addNote.error, false)}
             </p>
           )}
+                  <div className="cx-row-of" style={{ columnGap: 24 }}>
+                    <CopyThreadLink threadKey={threadKey} vendorKey={vendorWith} />
+                    <PrintThreadAct q={q} title={heading.title} person={vendor} zone={houseZone} />
+                  </div>
+                </div>
+              </Collapse>
+            </div>
+          </div>
         </>
       )}
     </section>

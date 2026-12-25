@@ -134,7 +134,7 @@ describe("the person's row", () => {
     const chip = await screen.findByTestId('mail-unsent');
     expect(chip).toHaveTextContent('Did not arrive');
     expect(chip).toHaveAttribute('data-tone', 'refused');
-    expect(chip).toHaveStyle({ color: 'var(--alarm-deep, #8C3322)' });
+    expect(chip).toHaveClass('cx-tag');
   });
 
   it('the words and tones, by status', () => {

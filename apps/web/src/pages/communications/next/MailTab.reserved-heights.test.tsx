@@ -63,7 +63,7 @@ beforeEach(() => {
 
 describe('the reserved heights are pinned', () => {
   it('names the header block and the two read-scope holds', () => {
-    expect(MAIL_HEADER_RESERVE).toBe('min-h-[176px] md:min-h-[112px]');
+    expect(MAIL_HEADER_RESERVE).toBe('min-h-[98px] md:min-h-[64px]');
     expect(READ_SCOPE_HOLD).toEqual({
       one: 'min-h-[39px] md:min-h-[20px]',
       two: 'min-h-[127px] md:min-h-[46px]',
@@ -72,9 +72,9 @@ describe('the reserved heights are pinned', () => {
 });
 
 describe('the header holds the height it settled at (r108 mail-r108-6)', () => {
-  it('reserves 176 px below md for the three-line time-zone sentence, and the headline holds two lines', async () => {
-    expect(MAIL_HEADER_RESERVE).toContain('min-h-[176px]');
-    expect(MAIL_HEADLINE_HOLD).toBe('min-h-[45px] md:min-h-0');
+  it('reserves 98 px below md: the headline and the status row, and the headline holds two lines', async () => {
+    expect(MAIL_HEADER_RESERVE).toContain('min-h-[98px]');
+    expect(MAIL_HEADLINE_HOLD).toBe('min-h-[46px] md:min-h-0');
     mount();
     expect((await screen.findByTestId('mail-header')).className).toContain(MAIL_HEADLINE_HOLD);
   });
@@ -94,7 +94,7 @@ describe('the header holds the height it settled at (r108 mail-r108-6)', () => {
       const held = await screen.findByTestId('mail-header-block');
       expect(held.style.getPropertyValue('--mail-held')).toBe('163px');
       // A floor on top of the reserve, never an inline height that replaces it: a short visit's
-      // 163 px must not let the next load reserve less than the 176 px a wrapped sentence needs.
+      // 163 px must not let the next load reserve less than the 98 px a wrapped sentence needs.
       expect(held.style.minHeight).toBe('');
       expect(held.className).toContain(MAIL_HEADER_RESERVE_HELD);
       expect(held.className).not.toContain(MAIL_HEADER_RESERVE);
@@ -105,7 +105,7 @@ describe('the header holds the height it settled at (r108 mail-r108-6)', () => {
   });
 
   it('holds the reserve at both widths, with the remembered height only as a floor over it', () => {
-    expect(MAIL_HEADER_RESERVE_HELD).toBe('min-h-[max(176px,var(--mail-held,0px))] md:min-h-[max(112px,var(--mail-held,0px))]');
+    expect(MAIL_HEADER_RESERVE_HELD).toBe('min-h-[max(98px,var(--mail-held,0px))] md:min-h-[max(64px,var(--mail-held,0px))]');
   });
 
   it('keeps nothing when the height is nonsense', () => {

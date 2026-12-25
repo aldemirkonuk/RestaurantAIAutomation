@@ -50,6 +50,7 @@ function mount() {
 }
 const root = () => document.querySelector('[data-testid="mail-print-root"]') as HTMLElement | null;
 const clickPrint = async () => {
+  fireEvent.click(await screen.findByTestId('thread-more'));
   fireEvent.click(await screen.findByRole('button', { name: 'Print' }));
 };
 
@@ -155,6 +156,7 @@ describe('Print a thread', () => {
   it('keeps the 44 px touch floor on a phone and under a coarse pointer', async () => {
     pages = { '': () => page([letter('new', '2026-11-06T11:00:00Z')], null) };
     mount();
+    fireEvent.click(await screen.findByTestId('thread-more'));
     const b = await screen.findByRole('button', { name: 'Print' });
     expect(b.className).toContain('max-md:min-h-[44px]');
     expect(b.className).toContain('[@media(pointer:coarse)]:min-h-[44px]');

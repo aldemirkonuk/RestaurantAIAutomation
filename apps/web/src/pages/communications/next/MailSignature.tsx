@@ -85,7 +85,7 @@ export function SignatureEditor({ address }: { address: string }) {
         save.mutate(value);
       }}
     >
-      <label htmlFor={id} style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
+      <label htmlFor={id} style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
         Signature for {address}
       </label>
       {q.isError ? (

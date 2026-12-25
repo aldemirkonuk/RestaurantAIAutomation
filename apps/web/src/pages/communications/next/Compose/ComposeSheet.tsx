@@ -34,6 +34,8 @@
  * had accepted, and it may not offer to undo something that already happened.
  */
 
+import { Why } from '../../../../components/mudavym/Why';
+import '../communications.css';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Info, Undo2 } from 'lucide-react';
@@ -42,9 +44,7 @@ import { apiClient } from '../../../../services/api/client';
 import { aboveSignature, signatureBlock, swapSignature, wordsAbove } from '../MailSignature';
 import { ink } from '../../../../lib/mudavym/motion';
 import {
-  MONO,
   SANS,
-  SERIF,
   categoryLabel,
   fmtDay,
   fmtWindowLength,
@@ -663,6 +663,54 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   const replyLabel = replyName ? `Write a reply to ${replyName} from the house` : 'Write a reply from the house';
   const replyEyebrow = answered?.at ? `Answers the letter of ${fmtDay(answered.at)}` : 'Answers a letter of theirs';
 
+  // The house's templates: beside the letter for a new one, under the optional fold for a reply.
+  const templateField = (
+        <div>
+          <label
+            htmlFor="cmp-template"
+            className="cx-label"
+          >
+            Start from
+          </label>
+          {data.templatesFailed ? (
+            <p role="alert" style={{ fontSize: 12, color: 'var(--alarm-deep, #8C3322)', margin: 0 }}>
+              {/* The server's own sentence, verbatim, then the consequence it
+                  cannot know. Restating the failure here printed it twice,
+                  nested inside itself, in the first browser capture. */}
+              {data.templatesError} The library is unknown, not empty — write from a blank letter,
+              or retry.
+            </p>
+          ) : (
+            <>
+              <select
+                id="cmp-template"
+                value={templateId}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setTemplateId(next);
+                  applyTemplate(templates.find((t) => t.id === next));
+                }}
+                className="cx-field"
+              >
+                <option value="">A blank letter</option>
+                {templateOptions.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                    {t.lastUsed ? ` · last used ${fmtDay(t.lastUsed)}` : ' · never used'}
+                  </option>
+                ))}
+              </select>
+              {templates.length === 0 && (
+                <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
+                  This house has written no template yet. A template is a letter you have already
+                  written twice — write the letter first.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+  );
+
   return (
     <Sheet
       open={open}
@@ -682,7 +730,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
         @media (prefers-reduced-motion: reduce) { .cmp-pick { transition: none } }
       `}</style>
 
-      <div className="grid gap-4" style={{ fontFamily: SANS }}>
+      <div className="cx cx-sheet cx-stack" style={{ gap: 16 }}>
         <SenderLine
           sender={sender}
           failed={senderFailed}
@@ -723,82 +771,12 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           onRemove={(a) => setDropped((d) => [...d, a])}
         />
 
-        {/* the house's templates */}
-        <div>
-          <label
-            htmlFor="cmp-template"
-            style={{
-              display: 'block',
-              fontFamily: MONO,
-              fontSize: 11,
-              fontWeight: 600,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              color: 'var(--ink-4, #665D50)',
-              marginBottom: 4,
-            }}
-          >
-            Start from
-          </label>
-          {data.templatesFailed ? (
-            <p role="alert" style={{ fontSize: 11.5, color: 'var(--alarm-deep, #8C3322)', margin: 0 }}>
-              {/* The server's own sentence, verbatim, then the consequence it
-                  cannot know. Restating the failure here printed it twice,
-                  nested inside itself, in the first browser capture. */}
-              {data.templatesError} The library is unknown, not empty — write from a blank letter,
-              or retry.
-            </p>
-          ) : (
-            <>
-              <select
-                id="cmp-template"
-                value={templateId}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setTemplateId(next);
-                  applyTemplate(templates.find((t) => t.id === next));
-                }}
-                style={{
-                  width: '100%',
-                  fontSize: 12.5,
-                  padding: '6px 9px',
-                  borderRadius: 8,
-                  border: '1px solid var(--paper-2, #EAE4D8)',
-                  background: 'var(--paper-0, #FAF7F1)',
-                  color: 'var(--ink-1, #211C16)',
-                }}
-              >
-                <option value="">A blank letter</option>
-                {templateOptions.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label}
-                    {t.lastUsed ? ` · last used ${fmtDay(t.lastUsed)}` : ' · never used'}
-                  </option>
-                ))}
-              </select>
-              {templates.length === 0 && (
-                <p style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', margin: '5px 0 0' }}>
-                  This house has written no template yet. A template is a letter you have already
-                  written twice — write the letter first.
-                </p>
-              )}
-            </>
-          )}
-        </div>
+        {!isReply && templateField}
 
         <div>
           <label
             htmlFor="cmp-subject"
-            style={{
-              display: 'block',
-              fontFamily: MONO,
-              fontSize: 11,
-              fontWeight: 600,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              color: 'var(--ink-4, #665D50)',
-              marginBottom: 4,
-            }}
+            className="cx-label"
           >
             Subject
           </label>
@@ -806,37 +784,19 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             id="cmp-subject"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
-            style={{
-              width: '100%',
-              fontFamily: SERIF,
-              fontSize: 15,
-              padding: '7px 10px',
-              borderRadius: 8,
-              border: '1px solid var(--paper-2, #EAE4D8)',
-              background: 'var(--paper-0, #FAF7F1)',
-              color: 'var(--ink-1, #211C16)',
-            }}
+            className="cx-field"
           />
         </div>
 
         <div>
           <label
             htmlFor="cmp-body"
-            style={{
-              display: 'block',
-              fontFamily: MONO,
-              fontSize: 11,
-              fontWeight: 600,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              color: 'var(--ink-4, #665D50)',
-              marginBottom: 4,
-            }}
+            className="cx-label"
           >
             The letter
           </label>
           {prefill?.draftNotices !== undefined && (
-            <p data-testid="compose-drafted" role="note" style={{ margin: '0 0 6px', fontSize: 11.5, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}>
+            <p data-testid="compose-drafted" role="note" style={{ margin: '0 0 6px', fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}>
               {prefill.draftNotices.length
                 ? `Written for you; read it before sending. It says ${prefill.draftNotices
                     .map((n) => `\u201c${n}\u201d`)
@@ -853,17 +813,8 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               onTyping?.();
             }}
             rows={12}
-            style={{
-              width: '100%',
-              fontSize: 13,
-              lineHeight: 1.55,
-              padding: '10px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--paper-2, #EAE4D8)',
-              background: 'var(--paper-0, #FAF7F1)',
-              color: 'var(--ink-1, #211C16)',
-              resize: 'vertical',
-            }}
+            className="cx-field"
+            style={{ lineHeight: 1.55, resize: 'vertical' }}
           />
         </div>
 
@@ -878,14 +829,19 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           />
         )}
 
-        <InsightPicker
-          insights={data.insights}
-          failed={data.insightsFailed}
-          error={data.insightsError}
-          chosen={chosen}
-          onInsert={insertSentence}
-          onRemove={removeSentence}
-        />
+        <Why label={chosen.length > 0 ? `What the house knows · ${chosen.length} added` : isReply ? 'Start from a template, or add what the house knows' : 'Add what the house knows'}>
+          <div className="cx-stack" style={{ gap: 16 }}>
+            {isReply && templateField}
+            <InsightPicker
+              insights={data.insights}
+              failed={data.insightsFailed}
+              error={data.insightsError}
+              chosen={chosen}
+              onInsert={insertSentence}
+              onRemove={removeSentence}
+            />
+          </div>
+        </Why>
 
         {/* ── See it as it leaves (r109 mail-gap g6) ───────────────────────── */}
         <div className="grid gap-2">
@@ -896,18 +852,8 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             disabled={!letter || !!seeWhy || see.kind === 'loading'}
             aria-describedby={seeWhy ? 'letter-see-why' : undefined}
             aria-expanded={see.kind === 'shown'}
-            style={{
-              justifySelf: 'start',
-              background: 'none',
-              border: 'none',
-              padding: 0,
-              fontSize: 12.5,
-              fontWeight: 600,
-              textDecoration: 'underline',
-              textUnderlineOffset: 3,
-              color: letter ? 'var(--seal-deep, #14515C)' : 'var(--ink-4, #665D50)',
-              cursor: letter ? 'pointer' : 'not-allowed',
-            }}
+            className="cx-link"
+            style={{ justifySelf: 'start' }}
           >
             {see.kind === 'loading' ? 'Reading it…' : 'See it as it leaves'}
           </button>
@@ -924,7 +870,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           {see.kind === 'shown' && (
             <div
               data-testid="letter-as-it-leaves"
-              className="mail-fade-in rounded-xl px-3 py-2.5"
+              className="mail-fade-in rounded-xl px-4 py-3"
               style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
             >
               <MailMotionStyles />
@@ -962,7 +908,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               </dl>
               <pre
                 data-testid="letter-as-sent-body"
-                style={{ margin: '8px 0 0', whiteSpace: 'pre-wrap', fontFamily: SANS, fontSize: 12.5, lineHeight: 1.55, color: 'var(--ink-1, #211C16)' }}
+                style={{ margin: '8px 0 0', whiteSpace: 'pre-wrap', fontFamily: SANS, fontSize: 13, lineHeight: 1.55, color: 'var(--ink-1, #211C16)' }}
               >
                 {see.letter.body}
               </pre>
@@ -975,7 +921,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           <div
             role="alert"
             data-testid="letter-refused"
-            className="rounded-xl px-3 py-2.5"
+            className="rounded-xl px-4 py-3"
             style={{
               border: '1px solid var(--alarm-ring, rgba(155,58,42,.3))',
               background: 'var(--alarm-tint, rgba(155,58,42,.08))',
@@ -987,7 +933,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
                 {send.message}
               </p>
             </div>
-            <p style={{ margin: '5px 0 0', fontSize: 11, color: 'var(--ink-2, #4F473C)' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
               Nothing was queued and nothing was sent.
             </p>
           </div>
@@ -997,7 +943,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           <div
             role="status"
             data-testid="letter-queued"
-            className="rounded-xl px-3 py-2.5"
+            className="rounded-xl px-4 py-3"
             style={{ border: '1px solid var(--seal-ring, rgba(26,94,107,.32))', background: 'var(--seal-tint, rgba(26,94,107,.08))' }}
           >
             <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--seal-deep, #14515C)' }}>
@@ -1006,7 +952,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             {send.notices.map((n) => (
               <p
                 key={n.rule}
-                style={{ margin: '5px 0 0', fontSize: 11, color: 'var(--ink-2, #4F473C)' }}
+                style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}
               >
                 <Info {...ICON} aria-hidden style={{ verticalAlign: '-2px', marginRight: 4 }} />
                 {n.says}
@@ -1018,7 +964,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
                 onClick={cancel}
                 className="mt-2 inline-flex items-center gap-1.5"
                 style={{
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: 600,
                   padding: '5px 11px',
                   borderRadius: 8,
@@ -1035,7 +981,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               </button>
             )}
             {remaining === 0 && (
-              <p style={{ margin: '5px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                 The window has closed. Whether it left is what the conversation book says, not this
                 panel.
               </p>
@@ -1044,7 +990,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
         )}
 
         {draftId && (
-          <p data-testid="letter-draft-note" style={{ margin: 0, fontSize: 11.5, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}>
+          <p data-testid="letter-draft-note" style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}>
             {discarded ??
               (prefill?.to
                 ? 'Mudavym drafted this letter; it has not been sent. Read it, change what you want, and send it — sending is the approval.'
@@ -1076,7 +1022,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               data-testid="answer-unseen"
               role="note"
               className="flex items-start gap-1.5"
-              style={{ margin: 0, fontSize: 11.5, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}
+              style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}
             >
               <Info size={13} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
               <span>
@@ -1116,31 +1062,50 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
 
         {/* ── Send ────────────────────────────────────────────────────────── */}
         {sendsLine && (
-          <p data-testid="forward-sends" style={{ margin: 0, fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+          <p data-testid="forward-sends" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
             {sendsLine}
           </p>
         )}
-        <div
-          className="flex flex-wrap items-center gap-3 pt-1"
-          style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}
-        >
+        {/* Remind me if silent (r112 g3): an owner's or a manager's own letter, either ceremony. */}
+        {!mayAsk && (standing?.basis === 'owner' || standing?.basis === 'manager') && send.kind !== 'queued' && (
+          <RemindField value={remind} disabled={send.kind === 'queueing'} onChange={setRemind} />
+        )}
+        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '65ch' }}>
+          {senderFailed
+            ? 'Send is disabled: which mailbox this house sends from could not be read, and a letter is never sent from a mailbox we cannot name.'
+            : !sender
+              ? 'Send is disabled until the sender line has answered.'
+              : !sender.sendable
+                ? sender.kind === 'none'
+                  ? 'Send is disabled until this house has a mailbox to send from.'
+                  : `Send is disabled: ${sender.words}`
+                : !standing
+                  ? 'Send is disabled: whether you may send letters to vendors has not been answered yet.'
+                  : mayAsk
+                    ? (standing.sentence ??
+                      'Your letter will be kept exactly as you wrote it and a manager asked to send it.')
+                  : !maySend
+                    ? `Send is disabled: ${standing.sentence ?? 'whether you may send letters to vendors could not be read.'}`
+                : standing.basis === 'grant' && standing.grant
+                  ? `You send under a grant from ${standing.grant.grantedBy.name ?? 'an owner'}. ${
+                      ceremony === 'seal'
+                        ? 'Held under the seal because a letter on the shared Mudavym domain affects every other house that sends from it.'
+                        : `Sends after ${fmtWindowLength(sender.undoMs)}.`
+                    }`
+                : ceremony === 'seal'
+                  ? 'Held under the seal because a letter on the shared Mudavym domain affects every other house that sends from it.'
+                  : `Sends after ${fmtWindowLength(sender.undoMs)}. Nothing is sent automatically, and nothing is sent to ${
+                      person ? 'any address but the one that wrote' : 'an address the book does not hold'
+                    }.`}
+        </p>
+        <div className="cx-send">
           {mayAsk ? (
             <button
               type="button"
               data-testid="letter-ask"
               onClick={() => void ask()}
               disabled={!canAsk}
-              style={{
-                fontSize: 12.5,
-                fontWeight: 600,
-                padding: '7px 16px',
-                borderRadius: 9,
-                border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                background: canAsk ? 'var(--seal, #1A5E6B)' : 'transparent',
-                color: canAsk ? 'var(--paper-0, #FAF7F1)' : 'var(--ink-4, #665D50)',
-                cursor: canAsk ? 'pointer' : 'not-allowed',
-                opacity: canAsk ? 1 : 0.7,
-              }}
+              className="cx-btn cx-btn--main"
             >
               {send.kind === 'queueing' ? 'Asking…' : 'Ask a manager to send it'}
             </button>
@@ -1158,17 +1123,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               data-testid="letter-send"
               onClick={() => void queue()}
               disabled={!canSend}
-              style={{
-                fontSize: 12.5,
-                fontWeight: 600,
-                padding: '7px 16px',
-                borderRadius: 9,
-                border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                background: canSend ? 'var(--seal, #1A5E6B)' : 'transparent',
-                color: canSend ? 'var(--paper-0, #FAF7F1)' : 'var(--ink-4, #665D50)',
-                cursor: canSend ? 'pointer' : 'not-allowed',
-                opacity: canSend ? 1 : 0.7,
-              }}
+              className="cx-btn cx-btn--main"
             >
               {send.kind === 'queueing' ? 'Queueing…' : 'Send'}
             </button>
@@ -1178,57 +1133,16 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           {!mayAsk && ceremony !== 'seal' && (standing?.basis === 'owner' || standing?.basis === 'manager') && (
             <SendAtMenu disabled={!canSend} onChoose={(choice) => void queue(undefined, choice)} />
           )}
-          {/* Remind me if silent (r112 g3): an owner's or a manager's own letter, either ceremony. */}
-          {!mayAsk && (standing?.basis === 'owner' || standing?.basis === 'manager') && send.kind !== 'queued' && (
-            <RemindField value={remind} disabled={send.kind === 'queueing'} onChange={setRemind} />
-          )}
           {draftId && send.kind !== 'queued' && discarded === null && (
             <button
               type="button"
               data-testid="letter-discard"
               onClick={discard}
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                padding: '7px 12px',
-                borderRadius: 9,
-                border: '1px solid var(--paper-2, #EAE4D8)',
-                background: 'transparent',
-                color: 'var(--ink-2, #4F473C)',
-                cursor: 'pointer',
-              }}
+              className="cx-btn"
             >
               Discard the draft
             </button>
           )}
-          <p style={{ margin: 0, fontSize: 11, lineHeight: 1.45, color: 'var(--ink-4, #665D50)', maxWidth: '52ch' }}>
-            {senderFailed
-              ? 'Send is disabled: which mailbox this house sends from could not be read, and a letter is never sent from a mailbox we cannot name.'
-              : !sender
-                ? 'Send is disabled until the sender line has answered.'
-                : !sender.sendable
-                  ? sender.kind === 'none'
-                    ? 'Send is disabled until this house has a mailbox to send from.'
-                    : `Send is disabled: ${sender.words}`
-                  : !standing
-                    ? 'Send is disabled: whether you may send letters to vendors has not been answered yet.'
-                    : mayAsk
-                      ? (standing.sentence ??
-                        'Your letter will be kept exactly as you wrote it and a manager asked to send it.')
-                    : !maySend
-                      ? `Send is disabled: ${standing.sentence ?? 'whether you may send letters to vendors could not be read.'}`
-                  : standing.basis === 'grant' && standing.grant
-                    ? `You send under a grant from ${standing.grant.grantedBy.name ?? 'an owner'}. ${
-                        ceremony === 'seal'
-                          ? 'Held under the seal because a letter on the shared Mudavym domain affects every other house that sends from it.'
-                          : `Sends after ${fmtWindowLength(sender.undoMs)}.`
-                      }`
-                  : ceremony === 'seal'
-                    ? 'Held under the seal because a letter on the shared Mudavym domain affects every other house that sends from it.'
-                    : `Sends after ${fmtWindowLength(sender.undoMs)}. Nothing is sent automatically, and nothing is sent to ${
-                        person ? 'any address but the one that wrote' : 'an address the book does not hold'
-                      }.`}
-          </p>
         </div>
       </div>
     </Sheet>
@@ -1258,13 +1172,13 @@ function AnsweredLetterRow({ letter }: { letter: AnsweredLetter }) {
           border: '1px solid var(--paper-2, #EAE4D8)',
           background: 'var(--paper-1, #F3EFE6)',
           color: 'var(--ink-2, #4F473C)',
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: 600,
           cursor: 'pointer',
         }}
       >
         <span>The letter you are answering</span>
-        <span aria-hidden style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+        <span aria-hidden style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           {shown ? 'Hide' : 'Show'}
         </span>
       </button>
@@ -1282,7 +1196,7 @@ function AnsweredLetterRow({ letter }: { letter: AnsweredLetter }) {
             border: '1px solid var(--paper-2, #EAE4D8)',
             background: 'var(--paper-0, #FAF7F1)',
             color: 'var(--ink-1, #211C16)',
-            fontSize: 12.5,
+            fontSize: 13,
             lineHeight: 1.5,
             whiteSpace: 'pre-wrap',
             overflowWrap: 'anywhere',

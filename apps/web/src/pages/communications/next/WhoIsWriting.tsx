@@ -22,7 +22,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
 import type { ProspectDto, SenderReputationDto } from '../../../hooks/queries/usePromotionsQueries';
-import { EM, MONO, SANS, failedReadWords, fmtAsOf, managesHouse, readAgainFailed } from './cm-format';
+import { EM, SANS, failedReadWords, fmtAsOf, managesHouse, readAgainFailed } from './cm-format';
 import { AddVendorPanel, BTN_PRIMARY, BTN_QUIET, TrustPanel } from './SenderActs';
 import {
   fmtCount,
@@ -47,23 +47,17 @@ import {
 } from './useSendersDeskData';
 
 const H3: CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9.5,
+  fontSize: 12,
   fontWeight: 600,
-  letterSpacing: '0.14em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
   margin: '0 0 6px',
 };
 const LEDE: CSSProperties = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 10px', maxWidth: '62ch' };
-const HONEST: CSSProperties = { fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '10px 0 0', maxWidth: '62ch' };
+const HONEST: CSSProperties = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '10px 0 0', maxWidth: '62ch' };
 const ALERT: CSSProperties = { fontFamily: SANS, fontSize: 12, color: 'var(--alarm-deep, #8C3322)', margin: '8px 0 0' };
 const ROW: CSSProperties = { borderBottom: '1px solid var(--paper-2, #EAE4D8)', padding: '9px 0' };
 const CHIP: CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
+  fontSize: 12,
   padding: '1px 6px',
   borderRadius: 4,
   border: '1px solid var(--paper-2, #EAE4D8)',
@@ -95,7 +89,7 @@ function staleRead(q: { isError: boolean; error: unknown; data?: readonly unknow
 
 function Stale({ q, what, children }: { q: { error: unknown; dataUpdatedAt: number; data?: readonly unknown[] }; what?: string; children?: ReactNode }) {
   return (
-    <p role="status" style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '6px 0 0' }}>
+    <p role="status" style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '6px 0 0' }}>
       {readAgainFailed(failedReadWords(q.error), q.dataUpdatedAt, (q.data?.length ?? 0) === 0, what)}
       {children}
     </p>
@@ -181,13 +175,13 @@ function TrustedSenders({
               <div key={s.id} style={{ ...ROW, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                   {/* COMMS-W30: a long domain or address wraps instead of pushing the page sideways. */}
-                  <span style={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>{s.domain}</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>{s.domain}</span>
                   <span
                     data-tone={st.tone}
                     style={{
                       display: 'block',
                       fontFamily: SANS,
-                      fontSize: 11.5,
+                      fontSize: 12,
                       color:
                         st.tone === 'suspended'
                           ? 'var(--alarm-deep, #8C3322)'
@@ -198,7 +192,7 @@ function TrustedSenders({
                   >
                     {st.word} · updated {fmtDay(s.updated_at)}
                   </span>
-                  <span style={{ display: 'block', fontFamily: MONO, fontSize: 11, color: 'var(--ink-2, #4F473C)', marginTop: 2 }} title="Completed orders · mail that tried to give Mudavym instructions · mail that looked like spam — as Mudavym counted them, not a judgement of the vendor">
+                  <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-2, #4F473C)', marginTop: 2 }} title="Completed orders · mail that tried to give Mudavym instructions · mail that looked like spam — as Mudavym counted them, not a judgement of the vendor">
                     {fmtCount(s.completed_orders)} orders · {fmtCount(s.injection_signals)} with hidden instructions · {fmtCount(s.spam_signals)} spam
                   </span>
                 </div>
@@ -348,7 +342,7 @@ function Strangers({
               <div key={p.id} style={ROW}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontFamily: SANS, fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>{name}</span>
-                  <span style={{ fontFamily: MONO, fontSize: 10.5, color: 'var(--ink-4, #665D50)', overflowWrap: 'anywhere', minWidth: 0 }}>
+                  <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', overflowWrap: 'anywhere', minWidth: 0 }}>
                     {p.sender_email ? `<${p.sender_email}>` : p.domain || EM} · {fmtDay(p.last_seen_at ?? p.first_seen_at)}
                   </span>
                 </div>
@@ -382,7 +376,7 @@ function Strangers({
                       Put away
                     </button>
                     {!manages && !p.held_reason && (
-                      <span id={`add-why-${p.id}`} style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+                      <span id={`add-why-${p.id}`} style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                         Only an owner or manager can add a vendor.
                       </span>
                     )}
@@ -487,8 +481,8 @@ export default function WhoIsWriting() {
       style={{ marginTop: 40, minHeight: held ?? undefined }}
     >
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap', marginBottom: open ? 14 : 0 }}>
-        <h2 style={{ ...H3, fontSize: 11, margin: 0 }}>Who is writing</h2>
-        <span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-2, #4F473C)' }} data-testid="who-summary">
+        <h2 style={{ ...H3, fontSize: 12, margin: 0 }}>Who is writing</h2>
+        <span style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }} data-testid="who-summary">
           {whoIsWritingSummary(
             senders.isError && !sendersStale ? undefined : senders.data,
             strangers.isError && !strangersStale ? undefined : strangers.data,

@@ -23,7 +23,7 @@ import { errText, useQueuedLetters } from './Compose/useComposeData';
 import { SANS } from './cm-format';
 import { leavesAt } from './Compose/SendAtMenu';
 
-const NOTE: CSSProperties = { margin: 0, fontSize: 11, lineHeight: 1.45, color: 'var(--ink-4, #665D50)' };
+const NOTE: CSSProperties = { margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-4, #665D50)' };
 
 export function QueuedPullBack({ id }: { id: string }) {
   const { restaurantId, queued, failed } = useQueuedLetters();
@@ -84,7 +84,7 @@ export function QueuedPullBack({ id }: { id: string }) {
           className="inline-flex items-center gap-1.5"
           style={{
             fontFamily: SANS,
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: 600,
             padding: '4px 10px',
             borderRadius: 8,

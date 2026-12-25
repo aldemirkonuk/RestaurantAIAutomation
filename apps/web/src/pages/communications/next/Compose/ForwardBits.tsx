@@ -8,9 +8,10 @@
  * from the stored row (house-letters.service.ts, `forwardOf`). The writer sees
  * that the letter goes below their words, and Preview shows it as it will leave.
  */
+import '../communications.css';
 import { useEffect, useRef, useState } from 'react';
 import { apiClient } from '../../../../services/api/client';
-import { MONO, SANS } from './compose-format';
+import { SANS } from './compose-format';
 import type { LetterFile } from './MailFilePicker';
 import type { Recipient } from './RecipientField';
 import { errText } from './useComposeData';
@@ -116,15 +117,7 @@ export function ForwardMemberPick({
   return (
     <div data-testid="forward-members" style={{ fontFamily: SANS }}>
       <p
-        style={{
-          fontFamily: MONO,
-          fontSize: 11,
-          fontWeight: 600,
-          letterSpacing: '0.08em',
-          textTransform: 'uppercase',
-          color: 'var(--ink-4, #665D50)',
-          margin: '0 0 4px',
-        }}
+        className="cx-label"
       >
         Or someone who works here
       </p>
@@ -136,7 +129,7 @@ export function ForwardMemberPick({
             onClick={() => onChoose({ providerId: null, providerName: m.name ?? m.email, email: m.email })}
             style={{
               minHeight: 44,
-              fontSize: 12.5,
+              fontSize: 13,
               padding: '0 12px',
               borderRadius: 8,
               border: '1px solid var(--paper-2, #EAE4D8)',

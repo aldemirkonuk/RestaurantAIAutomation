@@ -34,7 +34,7 @@ describe('Mail text-link targets', () => {
     const src = readFileSync(join(__dirname, 'MailTab.tsx'), 'utf8');
     const uses = [...src.matchAll(/LINK_BUTTON/g)].map((m) => m.index as number);
     // The first is the definition; the rest are uses.
-    expect(uses.length).toBeGreaterThanOrEqual(8);
+    expect(uses.length).toBeGreaterThanOrEqual(7);
     for (const at of uses.slice(1)) {
       const tag = src.slice(src.lastIndexOf('<button', at), at);
       expect(tag).toContain('mail-act');

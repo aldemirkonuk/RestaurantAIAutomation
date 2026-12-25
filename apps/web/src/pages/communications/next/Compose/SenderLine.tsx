@@ -25,10 +25,11 @@
  * they named an internal address, DNS records, a permission URL and routes.
  */
 
+import '../communications.css';
 import { Ban, KeyRound, Mail, ShieldQuestion } from 'lucide-react';
 import { useLetterSenderStanding, type ReplyFrom, type SenderIdentity } from './useComposeData';
 import { Check, ConnectLink, Recheck } from '../LetterRequestsPanel';
-import { EM, MONO, SANS, fmtWindowLength } from './compose-format';
+import { EM, fmtWindowLength } from './compose-format';
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
 
@@ -109,33 +110,20 @@ export function SenderLine({
   return (
     <div
       role="status"
-      className="rounded-xl px-3 py-2.5"
-      style={{
-        fontFamily: SANS,
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        background: 'var(--paper-1, #F3EFE6)',
-      }}
+      className="cx cx-note"
     >
-      <div className="flex items-baseline gap-2">
+      <div className="cx-row-of" style={{ alignItems: 'baseline' }}>
         <span style={{ color: tone, transform: 'translateY(2px)' }}>
           <Icon {...ICON} aria-hidden />
         </span>
         <span
-          style={{
-            fontFamily: MONO,
-            fontSize: 11,
-            fontWeight: 600,
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-            color: 'var(--ink-4, #665D50)',
-          }}
+          className="cx-meta"
         >
           Leaves from
         </span>
         <span
           data-testid="sender-address"
           style={{
-            fontFamily: MONO,
             fontSize: 12,
             fontWeight: 600,
             color: address ? 'var(--ink-1, #211C16)' : 'var(--ink-4, #665D50)',
@@ -146,7 +134,7 @@ export function SenderLine({
       </div>
       {kind === 'none' ? (
         <div data-testid="sender-readiness" style={{ marginTop: 6 }}>
-          <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
+          <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
             Before it can leave
           </p>
           <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 4 }}>
@@ -160,7 +148,7 @@ export function SenderLine({
           <Recheck mailbox={mailbox} />
         </div>
       ) : (
-        <p style={{ margin: '5px 0 0', fontSize: 11.5, lineHeight: 1.45, color: tone }}>{words}</p>
+        <p className="cx-small" style={{ marginTop: 4, color: tone }}>{words}</p>
       )}
 
       {/* Only while the read runs, or once it named a reason: a reply whose letter
@@ -171,7 +159,7 @@ export function SenderLine({
         <div
           data-testid="sender-reply-from"
           className="flex flex-wrap items-center gap-x-2"
-          style={{ marginTop: 5, minHeight: 44, fontSize: 11.5, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}
+          style={{ marginTop: 5, minHeight: 44, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}
         >
           <span>{reply.from ? replyFromWords(reply.from) : 'Reading where their letter came…'}</span>
           {reply.from &&
@@ -186,7 +174,7 @@ export function SenderLine({
                   padding: '0 4px',
                   background: 'none',
                   border: 0,
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: 600,
                   color: 'var(--seal-deep, #14515C)',
                   textDecoration: 'underline',
@@ -200,9 +188,8 @@ export function SenderLine({
       )}
 
       {sender && sender.ceremony === 'undo' && (
-        <p style={{ margin: '5px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
-          Send holds the letter for {fmtWindowLength(sender.undoMs)} before it leaves. Until then
-          it can be pulled back, and the book shows it as queued, never as sent.
+        <p className="cx-small" style={{ marginTop: 4 }}>
+          Send holds it for {fmtWindowLength(sender.undoMs)}, so you can still pull it back.
         </p>
       )}
 

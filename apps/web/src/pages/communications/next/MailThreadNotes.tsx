@@ -9,10 +9,11 @@
  * over 180 ms on cubic-bezier(0.16, 1, 0.3, 1). Deleting is instant, with no
  * exit animation. Under reduced motion nothing animates.
  */
+import './communications.css';
 import { useState } from 'react';
 import { type InfiniteData, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../services/api/client';
-import { MONO, fmtWhen } from './cm-format';
+import { fmtWhen } from './cm-format';
 import { prefersReducedMotion } from './mail-motion';
 import { mailKeys, useHouse } from './useMailData';
 import type { MailThreadNote, MailThreadPage } from './mail-format';
@@ -121,8 +122,8 @@ export function NoteItem({
       style={{
         listStyle: 'none',
         background: 'var(--paper-2, #EAE4D8)',
-        borderRadius: 8,
-        padding: '8px 12px',
+        borderRadius: 12,
+        padding: '12px 16px',
         display: 'grid',
         gap: 4,
       }}
@@ -131,7 +132,7 @@ export function NoteItem({
         <span data-testid="mail-note-label" style={{ fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
           {noteLabel(note)}
         </span>
-        <span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>{fmtWhen(note.createdAt)}</span>
+        <span className="cx-when">{fmtWhen(note.createdAt)}</span>
         {onDelete && (
           <button
             type="button"
@@ -144,7 +145,7 @@ export function NoteItem({
           </button>
         )}
       </div>
-      <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-1, #211C16)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+      <p style={{ margin: 0, fontSize: 14, color: 'var(--ink-1, #211C16)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
         {note.body}
       </p>
     </li>
@@ -165,7 +166,7 @@ export function NoteWriter({ onKeep, pending }: { onKeep: (body: string) => Prom
         void onKeep(words).then(() => setBody(''), () => undefined);
       }}
     >
-      <label htmlFor="mail-note-body" style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
+      <label htmlFor="mail-note-body" className="cx-label" style={{ margin: 0 }}>
         A note for the house · not sent
       </label>
       <textarea
@@ -175,14 +176,15 @@ export function NoteWriter({ onKeep, pending }: { onKeep: (body: string) => Prom
         maxLength={NOTE_MAX}
         rows={2}
         onChange={(e) => setBody(e.target.value)}
-        style={{ fontSize: 13, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--rule, rgba(33,28,22,.14))', background: 'var(--paper-2, #EAE4D8)', resize: 'vertical' }}
+        className="cx-field"
+        style={{ background: 'var(--paper-1, #F3EFE6)', resize: 'vertical' }}
       />
       <button
         type="submit"
         data-testid="mail-note-keep"
         disabled={!words || pending}
-        className="max-sm:min-h-[44px]"
-        style={{ justifySelf: 'start', fontSize: 12, fontWeight: 600, padding: '6px 12px', borderRadius: 8, border: '1px solid var(--rule, rgba(33,28,22,.14))', background: 'transparent', color: 'var(--seal-deep, #14515C)', cursor: 'pointer' }}
+        className="cx-btn"
+        style={{ justifySelf: 'start' }}
       >
         {pending ? 'Keeping…' : 'Keep note'}
       </button>

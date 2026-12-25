@@ -178,7 +178,7 @@ export function MailChoose({ enabled, children }: { enabled: boolean; children: 
     <ChooseContext.Provider value={state}>
       {enabled && (
         // One line held from first paint, so the bar, the Undo line and a failure never move the list.
-        <div data-testid="choose-slot" className="flex flex-wrap items-center gap-x-3" style={{ minHeight: 28, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+        <div data-testid="choose-slot" className="flex flex-wrap items-center gap-x-3" style={{ minHeight: 28, fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>
           {choosing ? (
             <>
               <span role="status" data-testid="choose-count">
@@ -254,7 +254,7 @@ export function ChooseBox({ checked }: { checked: boolean }) {
         borderRadius: 3,
         background: checked ? 'var(--ink-1, #2A251E)' : 'transparent',
         color: 'var(--paper-0, #FBF8F2)',
-        fontSize: 11,
+        fontSize: 12,
         lineHeight: 1,
       }}
     >
