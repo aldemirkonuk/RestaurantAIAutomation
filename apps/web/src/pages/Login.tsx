@@ -57,8 +57,7 @@ function signInNote(refusal: Refusal, message: string): { pause: boolean; title:
   if (refusal === 'throttled') {
     return {
       pause: true,
-      title: 'Too many tries — wait a moment.',
-      detail: 'To get in now, email yourself a sign-in code below.',
+      title: 'Too many tries: paused for a few minutes. Use a code below.',
     }
   }
   return { pause: false, title: 'Sign-in didn’t go through.', detail: message }

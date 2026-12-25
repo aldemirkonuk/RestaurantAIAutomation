@@ -222,6 +222,19 @@ export function ChooseHouse() {
       navigate(destination, { replace: true });
       return;
     }
+    // Joined is joined, even if the quiet re-read below fails: never offer it again.
+    setLoad((now) =>
+      now.state === "ready"
+        ? {
+            ...now,
+            held: now.held.filter((h) => h.id !== house.id),
+            houses: [
+              ...now.houses.filter((h) => h.id !== house.id),
+              { id: house.id, name: house.name, city: house.city },
+            ],
+          }
+        : now,
+    );
     // The join was made; only the opening failed. Saying nothing left the
     // person on a list with no word of why they were not let in.
     setRefused({

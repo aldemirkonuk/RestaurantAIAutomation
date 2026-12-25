@@ -95,10 +95,10 @@ describe('the refusal note on the endpaper', () => {
     h.auth.login.mockRejectedValue(new h.LoginError('Too many requests', undefined, undefined, 429))
     await atPasswordStep()
     await submitPassword()
-    expect(await screen.findByText('Too many tries — wait a moment.')).toBeInTheDocument()
+    expect(await screen.findByText(/^Too many tries: paused for a few minutes\./)).toBeInTheDocument()
     // QA round 21: the 429 may be a stranger filling this address's bucket,
     // not this connection; the emailed code is the way in either way.
-    expect(screen.getByText(/email yourself a sign-in code below/)).toBeInTheDocument()
+    expect(screen.getByText(/Use a code below\./)).toBeInTheDocument()
     expect(screen.queryByText(/This connection has made/)).toBeNull()
     expect(screen.getByRole('button', { name: /Email me a sign-in code/ })).toBeInTheDocument()
   })

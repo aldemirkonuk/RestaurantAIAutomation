@@ -169,6 +169,74 @@ describe('/register', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The account was not made.')
   })
 
+  describe.each([
+    ['create', '/register?type=new', /create account/i, h.auth.registerAccount],
+    ['join', '/register?type=join', /^join/i, h.auth.joinViaInvite],
+  ] as const)('a taken address corrected and sent at once (%s)', (path, url, press, send) => {
+    const toTheForm = async () => {
+      h.auth.registerAccount.mockResolvedValue(undefined)
+      h.auth.joinViaInvite.mockResolvedValue(undefined)
+      at(url, '/register', <Register />)
+      if (path === 'join') {
+        fireEvent.change(await screen.findByLabelText(/invite code/i), { target: { value: 'KAYA2026' } })
+        const on = screen.getByRole('button', { name: /continue/i })
+        await waitFor(() => expect(on).toBeEnabled(), { timeout: 3000 })
+        fireEvent.click(on)
+      }
+      await screen.findByLabelText('Full Name *')
+      type('Full Name *', 'Deniz')
+      type('Password *', 'long-enough-1')
+      type('Confirm Password *', 'long-enough-1')
+      type('Email *', 'taken@house.test')
+    }
+    const answers = (check: (email: string) => unknown) =>
+      h.get.mockImplementation(async (url: string) =>
+        url.includes('check-email')
+          ? check(new URL(url, 'http://x').searchParams.get('email')!)
+          : { data: { valid: true, restaurantName: 'Kaya', role: 'staff' } },
+      )
+
+    it('is asked about again, and goes', async () => {
+      answers((email) => ({ data: { available: email !== 'taken@house.test', email } }))
+      await toTheForm()
+      await screen.findByText(/already registered/, undefined, { timeout: 3000 })
+      type('Email *', 'free@house.test')
+      expect(screen.queryByText(/already registered/)).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: press }))
+      await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ email: 'free@house.test' })))
+      expect(screen.queryByText(/already registered/)).toBeNull()
+    })
+
+    it('is not refused by the slow answer about the address before it', async () => {
+      let late = () => {}
+      answers((email) =>
+        email === 'taken@house.test'
+          ? new Promise((yes) => (late = () => yes({ data: { available: false, email } })))
+          : { data: { available: true, email } },
+      )
+      await toTheForm()
+      await waitFor(() => expect(h.get).toHaveBeenCalledWith(expect.stringContaining('taken')), { timeout: 3000 })
+      type('Email *', 'free@house.test')
+      await act(async () => late())
+      expect(screen.queryByText(/already registered/)).toBeNull()
+      expect(screen.getByLabelText('Email *')).toBeValid()
+    })
+  })
+
+  it('goes to the taken address when it is sent as it is, and sends nothing', async () => {
+    h.get.mockResolvedValue({ data: { available: false, email: 'x' } })
+    await open()
+    type('Full Name *', 'Deniz')
+    type('Email *', 'taken@house.test')
+    type('Password *', 'long-enough-1')
+    type('Confirm Password *', 'long-enough-1')
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('already registered')
+    expect(screen.getByLabelText('Email *')).toHaveFocus()
+    expect(screen.getByLabelText('Email *')).toBeInvalid()
+    expect(h.auth.registerAccount).not.toHaveBeenCalled()
+  })
+
   it('goes to the next field on Enter, as the phone key says', async () => {
     const name = await open()
     expect(name).toHaveAttribute('enterkeyhint', 'next')
@@ -198,6 +266,15 @@ describe('/verify-email', () => {
     fireEvent.click(again)
     const line = await screen.findByRole('alert')
     expect(again.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('does not point below for a button that stands above', async () => {
+    h.post.mockResolvedValue({ data: { success: true, sent: false, verificationMail: 'not_sent' } })
+    at('/verify-email', '/verify-email', <VerifyEmail />)
+    fireEvent.click(screen.getByRole('button', { name: 'Resend verification email' }))
+    const line = await screen.findByRole('alert')
+    expect(line).toHaveTextContent('Nothing was sent; try again in a minute.')
+    expect(line).not.toHaveTextContent('below')
   })
 })
 

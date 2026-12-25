@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, type Dispatch, type SetStateAction } from 'react'
 import { DraftKeptNote } from '../components/onboarding/DraftKeptNote'
 import { clearRegisterDraft, readRegisterDraft, writeRegisterDraft, type RegisterDraft } from '../lib/registerDraft'
 import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom'
@@ -71,10 +71,14 @@ const HOUSE_BUTTON = 'h-12 text-base bg-seal text-paper-0 hover:bg-seal-deep sha
 
 // Email availability check result
 type EmailAvailability = {
+  /** The address this answer is about. */
+  email: string
   checking: boolean
   available: boolean | null
   error: string | null
 }
+
+const NOT_ASKED: EmailAvailability = { email: '', checking: false, available: null, error: null }
 
 type Path = 'join' | 'create'
 type PathAStep = 1 | 2
@@ -193,35 +197,41 @@ export function Register() {
   }
 
   // Email availability checking state
-  const [joinEmailCheck, setJoinEmailCheck] = useState<EmailAvailability>({ checking: false, available: null, error: null })
-  const [createEmailCheck, setCreateEmailCheck] = useState<EmailAvailability>({ checking: false, available: null, error: null })
+  const [joinEmailAnswer, setJoinEmailCheck] = useState<EmailAvailability>(NOT_ASKED)
+  const [createEmailAnswer, setCreateEmailCheck] = useState<EmailAvailability>(NOT_ASKED)
+  // An answer counts only for the address it was given for, never for the one typed over it.
+  const joinEmailCheck = joinEmailAnswer.email === joinEmail ? joinEmailAnswer : NOT_ASKED
+  const createEmailCheck = createEmailAnswer.email === createEmail ? createEmailAnswer : NOT_ASKED
   const emailDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Email availability check — returns true=available, false=taken, null=error/unknown
   const checkEmailAvailability = useCallback(async (
     email: string,
-    setEmailCheck: (check: EmailAvailability) => void,
+    setEmailCheck: Dispatch<SetStateAction<EmailAvailability>>,
   ): Promise<boolean | null> => {
+    if (emailDebounceRef.current) clearTimeout(emailDebounceRef.current)
     if (!email || !email.includes('@')) {
-      setEmailCheck({ checking: false, available: null, error: null })
+      setEmailCheck(NOT_ASKED)
       return null
     }
 
-    setEmailCheck({ checking: true, available: null, error: null })
+    setEmailCheck({ email, checking: true, available: null, error: null })
+    // A slow answer about an earlier address must not replace a newer one.
+    const settle = (answer: Omit<EmailAvailability, 'email' | 'checking'>) =>
+      setEmailCheck((now) => (now.email === email ? { email, checking: false, ...answer } : now))
 
     try {
       const { data } = await apiClient.get<{ available: boolean; email: string }>(
         `/auth/check-email?email=${encodeURIComponent(email)}`,
       )
-      setEmailCheck({
-        checking: false,
+      settle({
         available: data.available,
         error: data.available ? null : 'This email is already registered. Please sign in instead.',
       })
       return data.available
     } catch {
       // Network / server error — don't block registration, let the backend validate
-      setEmailCheck({ checking: false, available: null, error: null })
+      settle({ available: null, error: null })
       return null
     }
   }, [])
@@ -458,8 +468,6 @@ export function Register() {
   )
 
   // PATH A — Step 2: Account fields + submit
-  const TAKEN = 'This email is already registered. Please sign in instead.'
-
   /** Says the first refusal beside its field and goes there; false when nothing was wrong. */
   const refuse = (what: { at: Field | 'form'; say: string } | null) => {
     setRefused(what)
@@ -473,7 +481,8 @@ export function Register() {
     // If the debounced check hasn't settled, ask now, before the join.
     const available = joinEmailCheck.available ?? (await checkEmailAvailability(joinEmail, setJoinEmailCheck))
     if (available === false) {
-      refuse({ at: 'email', say: TAKEN })
+      // The check itself says so under the field, for as long as that address is in it.
+      goToField(`${path}-email`)
       return false
     }
     try {
@@ -496,7 +505,8 @@ export function Register() {
     if (refuse(firstMissing(createName, createEmail, createPassword, createConfirm))) return false
     const available = createEmailCheck.available ?? (await checkEmailAvailability(createEmail, setCreateEmailCheck))
     if (available === false) {
-      refuse({ at: 'email', say: TAKEN })
+      // The check itself says so under the field, for as long as that address is in it.
+      goToField(`${path}-email`)
       return false
     }
     try {

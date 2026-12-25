@@ -152,6 +152,8 @@ export function VerifyEmail() {
   // A resend that did not leave says so under its own button. The first mail
   // did go out, so the page keeps saying where to look for it.
   const firstMail = useRef<VerificationMail | null>(null)
+  // Which address a resend was asked for: an answer about the one before is dropped.
+  const mailTurn = useRef(0)
   // The address is verified but the session read after it failed (ADR 0020:
   // a failed read says it failed). The pair is kept for "Try again".
   const [sessionReadFailed, setSessionReadFailed] = useState(false)
@@ -475,10 +477,12 @@ export function VerifyEmail() {
     // button itself, so a press inside it is dropped, not scolded.
     if (cooling) return false
     setResendError(null)
+    const turn = mailTurn.current
     try {
       const { data } = await apiClient.post<VerificationResendAnswer>(
         '/auth/resend-verification',
       )
+      if (turn !== mailTurn.current) return false
       // Said from what the mailer answered (round 2 B-5, round 6 #789):
       // one state, so a newer answer replaces an older note instead of
       // stacking beside it. A send that did not leave, or was not confirmed,
@@ -503,6 +507,7 @@ export function VerifyEmail() {
         startCooldown(retryAfterSeconds(err) ?? RESEND_WAIT_SECONDS)
         return false
       }
+      if (turn !== mailTurn.current) return false
       // Inline only, under the button: a toast here duplicated the same
       // failure as a second, dismissable surface.
       setResendError(getErrorMessage(err))
@@ -512,6 +517,15 @@ export function VerifyEmail() {
   const resending = resendAct.state === 'busy'
   const resendLocked = codeBusy || verifying || verified || cooling
   const handleResend = () => void resendAct.go()
+  // The old address's answer is not the new one's: nothing of it stays.
+  const addressChanged = () => {
+    mailTurn.current += 1
+    resendAct.reset()
+    setResendError(null)
+    setLastTried(null)
+    setMailState(null)
+    setLastResent(new Date())
+  }
 
   const mailBeside = lastTried !== null && (firstMail.current === null || firstMail.current === 'sent')
   const topMail = mailBeside ? 'sent' : mailState
@@ -533,7 +547,8 @@ export function VerifyEmail() {
               className={mailState === 'not_sent' ? 'door-say__bad mdv-arrive' : 'mdv-arrive'}
               role={mailState === 'not_sent' ? 'alert' : 'status'}
             >
-              {mailSentence}
+              {/* The button is above this line, so it cannot say "send it again below". */}
+              {mailState === 'not_sent' ? verificationMailSentence('not_sent') : mailSentence}
             </p>
           )}
           {triedLine}
@@ -811,12 +826,7 @@ export function VerifyEmail() {
                   {user && (
                     <WrongAddress
                       signInWithSession={signInWithSession}
-                      onChanged={() => {
-                    // The old address's answer is not the new one's: nothing of it stays.
-                    setLastTried(null)
-                    setMailState(null)
-                    setLastResent(new Date())
-                  }}
+                      onChanged={addressChanged}
                     />
                   )}
                 </>
@@ -994,12 +1004,7 @@ export function VerifyEmail() {
               <div className="text-center">
                 <WrongAddress
                   signInWithSession={signInWithSession}
-                  onChanged={() => {
-                    // The old address's answer is not the new one's: nothing of it stays.
-                    setLastTried(null)
-                    setMailState(null)
-                    setLastResent(new Date())
-                  }}
+                  onChanged={addressChanged}
                 />
               </div>
             )}

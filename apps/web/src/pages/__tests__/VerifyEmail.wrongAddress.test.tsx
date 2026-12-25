@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi, describe } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -97,6 +97,35 @@ describe('Wrong address? Change it', () => {
     await waitFor(() => expect(h.auth.signInWithSession).toHaveBeenCalled())
     await waitFor(() => expect(screen.queryByTestId('verify-resend-tried')).toBeNull())
     expect(screen.queryByText(/Nothing was sent|Still not/)).toBeNull()
+  })
+
+  const changeTheAddress = async () => {
+    h.post.mockResolvedValueOnce({ data: { accessToken: 'a2', refreshToken: 'r2', email: 'selin@house.test' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Wrong address? Change it' }))
+    await userEvent.type(screen.getByLabelText('The address you meant'), 'selin@house.test')
+    await userEvent.click(screen.getByRole('button', { name: 'Send it to this address' }))
+    await waitFor(() => expect(screen.queryByLabelText('The address you meant')).toBeNull())
+  }
+
+  it('a failed resend for the old address gives way to the mail sent to the new one', async () => {
+    h.post.mockRejectedValueOnce(new Error('network'))
+    mount()
+    await userEvent.click(screen.getByRole('button', { name: /^Resend/ }))
+    expect(await screen.findByText('Request failed. Try again.')).toBeInTheDocument()
+    await changeTheAddress()
+    expect(screen.queryByText('Request failed. Try again.')).toBeNull()
+    expect(screen.getByText(/Another verification email was sent at/)).toBeInTheDocument()
+  })
+
+  it('a resend for the old address that fails after the change says nothing about the new one', async () => {
+    let fail = (_: Error) => {}
+    h.post.mockReturnValueOnce(new Promise((_, no) => (fail = no)))
+    mount()
+    await userEvent.click(screen.getByRole('button', { name: /^Resend/ }))
+    await changeTheAddress()
+    await act(async () => fail(new Error('network')))
+    expect(screen.queryByText('Request failed. Try again.')).toBeNull()
+    expect(screen.getByText(/Another verification email was sent at/)).toBeInTheDocument()
   })
 
   it('a taken address says so in its own sentence and keeps the form open', async () => {

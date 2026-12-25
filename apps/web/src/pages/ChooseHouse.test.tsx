@@ -411,6 +411,23 @@ describe("ChooseHouse", () => {
       expect(screen.queryByTestId("where")).toBeNull();
     });
 
+    it("never offers to join again a house already joined, even when the list cannot be read again", async () => {
+      housesAnswer([], { held: [HELD], accessEnded: false });
+      vi.mocked(apiClient.post).mockResolvedValue({ data: { success: true } } as any);
+      setActiveRestaurantId.mockResolvedValue(false);
+      renderAt();
+      const join = await screen.findByRole("button", { name: /^Join / });
+      vi.mocked(apiClient.get).mockRejectedValue(new Error("503"));
+      fireEvent.click(join);
+      const said = await screen.findByRole("alert");
+      expect(screen.queryByRole("button", { name: /^Join / })).toBeNull();
+      const mine = screen.getByRole("list", { name: "Your houses" });
+      expect(mine).toContainElement(said);
+      expect(
+        within(mine).getByRole("button", { name: HELD.name }),
+      ).toBeEnabled();
+    });
+
     it("with nothing waiting and no house, it still leaves for /get-started", async () => {
       housesAnswer([], { held: [], accessEnded: false });
       renderAt();
