@@ -8,6 +8,7 @@ import {
 import { Cron } from "@nestjs/schedule";
 import { ConfigService } from "@nestjs/config";
 import { DatabaseService } from "../database/database.service";
+import { readWholeWindow } from "../common/read-whole-window";
 import { CRITICAL_RATIO, classifyStock } from "../common/stock-status";
 import { NotificationsService } from "./notifications.service";
 import { GmailService } from "../communications/gmail.service";
@@ -222,11 +223,18 @@ export class LowStockAlertsService {
       const byRestaurant = await this.getLowStockByRestaurant();
       const names = await this.getRestaurantNames([...byRestaurant.keys()]);
       for (const [restaurantId, rows] of byRestaurant) {
-        await this.evaluateRestaurant(
-          restaurantId,
-          rows,
-          names.get(restaurantId),
-        );
+        try {
+          await this.evaluateRestaurant(
+            restaurantId,
+            rows,
+            names.get(restaurantId),
+          );
+        } catch (e: any) {
+          // One house's fault must not cost the others their alerts.
+          this.logger.error(
+            `low-stock sweep skipped ${restaurantId} this tick: ${e?.message}`,
+          );
+        }
       }
       // Reconcile restocks even for restaurants that dropped off the low list.
       await this.reconcileRecoveries(byRestaurant, lowReadStartedAt);
@@ -1169,17 +1177,21 @@ export class LowStockAlertsService {
   // DATA HELPERS
   // ==========================================================================
 
-  /** All currently-low wines across every restaurant, grouped by restaurant. */
+  /**
+   * All currently-low wines across every restaurant, grouped by restaurant.
+   *
+   * Read whole, or it throws: a wine missing from this map is taken as
+   * restocked, its alert state is cleared, and the next good read alerts on it
+   * again. An empty map from a failed read re-alerted every house.
+   */
   private async getLowStockByRestaurant(): Promise<Map<string, LowStockRow[]>> {
     const map = new Map<string, LowStockRow[]>();
-    const { data, error } = await this.db.supabase
-      .from("v_low_stock_items")
-      .select("*");
-    if (error) {
-      this.logger.warn(`v_low_stock_items query failed: ${error.message}`);
-      return map;
-    }
-    for (const raw of data || []) {
+    const data = await readWholeWindow("low-stock items", () =>
+      this.db.supabase
+        .from("v_low_stock_items")
+        .select("*", { count: "exact" }),
+    );
+    for (const raw of data) {
       const restaurantId = raw.restaurant_id;
       if (!restaurantId) continue;
       const row = this.mapRow(raw);
@@ -1253,20 +1265,18 @@ export class LowStockAlertsService {
     };
   }
 
-  /** Currently-low wines for a single restaurant (used by the real-time path). */
+  /** Currently-low wines for a single restaurant; whole or it throws, as above. */
   private async getLowStockForRestaurant(
     restaurantId: string,
   ): Promise<LowStockRow[]> {
-    const { data, error } = await this.db.supabase
-      .from("v_low_stock_items")
-      .select("*")
-      .eq("restaurant_id", restaurantId);
-    if (error) {
-      this.logger.warn(`v_low_stock_items (single) failed: ${error.message}`);
-      return [];
-    }
+    const data = await readWholeWindow("this house's low-stock items", () =>
+      this.db.supabase
+        .from("v_low_stock_items")
+        .select("*", { count: "exact" })
+        .eq("restaurant_id", restaurantId),
+    );
     const rows: LowStockRow[] = [];
-    for (const raw of data || []) {
+    for (const raw of data) {
       const row = this.mapRow(raw);
       if (row) rows.push(row);
     }
@@ -1312,10 +1322,12 @@ export class LowStockAlertsService {
     restaurantId: string,
   ): Promise<Map<string, { level: AlertLevel }>> {
     const map = new Map<string, { level: AlertLevel }>();
-    const { data } = await this.db.supabase
+    const { data, error } = await this.db.supabase
       .from("inventory_alert_state")
       .select("inventory_id, last_alert_level")
       .eq("restaurant_id", restaurantId);
+    // Read as empty, every low wine would look like a new crossing.
+    if (error) throw new Error(`alert ledger unreadable: ${error.message}`);
     for (const r of data || []) {
       map.set(r.inventory_id, {
         level: (r.last_alert_level || "ok") as AlertLevel,

@@ -20,7 +20,12 @@ import { ScheduledTenantsService } from "./scheduled-tenants.service";
 import type { ScheduledTenant } from "./scheduled-tenants.service";
 // ORDER_ARRIVED_STATUSES went with the payment-due reminder — it was that job's
 // only consumer here. See the tombstone below and ADR 0077.
-import { ORDER_IN_FLIGHT_STATUSES } from "../procurement/order-status";
+import {
+  ORDER_AWAITING_APPROVAL_STATUSES,
+  ORDER_IN_FLIGHT_STATUSES,
+} from "../procurement/order-status";
+import { LETTER_STATUS } from "./letters/house-letters.service";
+import { readWholeWindow } from "../common/read-whole-window";
 import {
   RECURRING_REMINDER_FLAG,
   describeRecurringOrder,
@@ -50,7 +55,12 @@ export function computeNextFireAt(
 
     // Monthly: specific day of month (e.g. "0 9 1 * *")
     if (dom !== "*" && dow === "*") {
+      // Day 1 first: a bare setMonth turns Jan 31 into Mar 3.
+      const day = Number(dom) > 28 ? Number(dom) : from.getDate();
+      next.setDate(1);
       next.setMonth(next.getMonth() + 1);
+      const last = new Date(next.getFullYear(), next.getMonth() + 1, 0);
+      next.setDate(Math.min(day, last.getDate()));
       return next;
     }
 
@@ -63,7 +73,8 @@ export function computeNextFireAt(
     // Minute step (e.g. "*/30 * * * *")
     const minuteMatch = minute.match(/^\*\/(\d+)$/);
     if (minuteMatch && hour === "*") {
-      next.setMinutes(next.getMinutes() + parseInt(minuteMatch[1], 10));
+      const step = Math.max(1, parseInt(minuteMatch[1], 10));
+      next.setMinutes(next.getMinutes() + step);
       return next;
     }
 
@@ -80,6 +91,25 @@ export function computeNextFireAt(
   return next;
 }
 
+/** Letters that never left the house, so they are not "messages this week". */
+const UNSENT_LETTER_STATUSES = new Set<string>([
+  LETTER_STATUS.DRAFT,
+  LETTER_STATUS.QUEUED,
+  LETTER_STATUS.CANCELLED,
+  LETTER_STATUS.FAILED,
+]);
+
+/** How many addresses a resolve produced on the channels a job asked for. */
+function addressCount(
+  recipients: ResolvedRecipients,
+  channels: NotificationChannel[],
+): number {
+  return (
+    (channels.includes("email") ? recipients.emails.length : 0) +
+    (channels.includes("sms") ? recipients.phones.length : 0)
+  );
+}
+
 /**
  * OD-87 / ADR 0022 — every job in this file runs once per tenant.
  *
@@ -93,17 +123,6 @@ export function computeNextFireAt(
  * restaurant: the legacy default. They are never applied to any other tenant —
  * see `recipientsFor`.
  */
-/** How many addresses a resolve produced on the channels a job asked for. */
-function addressCount(
-  recipients: ResolvedRecipients,
-  channels: NotificationChannel[],
-): number {
-  return (
-    (channels.includes("email") ? recipients.emails.length : 0) +
-    (channels.includes("sms") ? recipients.phones.length : 0)
-  );
-}
-
 @Injectable()
 export class ScheduledTasksService implements OnModuleInit {
   private readonly logger = new Logger(ScheduledTasksService.name);
@@ -868,9 +887,9 @@ export class ScheduledTasksService implements OnModuleInit {
   /**
    * Custom Reminders Check - Runs every 15 minutes.
    * Fires any custom reminders that are due:
-   *   1. Sends a Gmail email to recipients.
-   *   2. Writes a `notifications` DB row so the alert appears in the in-app inbox.
-   *   3. Advances next_fire_at based on the cron expression (not a crude +7 days).
+   *   1. Claims the reminder (`claimReminder`), so it can never go out twice.
+   *   2. Sends a Gmail email to recipients.
+   *   3. Writes a `notifications` DB row so the alert appears in the in-app inbox.
    */
   @Cron("*/15 * * * *", {
     name: "custom-reminders-check",
@@ -919,39 +938,7 @@ export class ScheduledTasksService implements OnModuleInit {
               this.logger.log(
                 `Custom reminder "${reminder.title}" (${reminder.id}) skipped: no inventory rows (${reminder.reminder_type})`,
               );
-              if (reminder.is_recurring && reminder.schedule_cron) {
-                const nextFire = this.computeNextFireAt(
-                  reminder.schedule_cron,
-                  now,
-                );
-                this.wrote(
-                  "custom-reminders-check",
-                  "custom_reminders",
-                  `the advance of reminder ${reminder.id} to ${nextFire.toISOString()} — ` +
-                    "it stays due, so the 15-minute cron will send it again",
-                  await client
-                    .from("custom_reminders")
-                    .update({
-                      last_fired_at: now.toISOString(),
-                      next_fire_at: nextFire.toISOString(),
-                    })
-                    .eq("id", reminder.id),
-                );
-              } else {
-                this.wrote(
-                  "custom-reminders-check",
-                  "custom_reminders",
-                  `the deactivation of one-off reminder ${reminder.id} — ` +
-                    "it stays active and due, so it will be sent again",
-                  await client
-                    .from("custom_reminders")
-                    .update({
-                      last_fired_at: now.toISOString(),
-                      is_active: false,
-                    })
-                    .eq("id", reminder.id),
-                );
-              }
+              await this.claimReminder(tenant.id, reminder, now);
               continue;
             }
           }
@@ -971,6 +958,8 @@ export class ScheduledTasksService implements OnModuleInit {
             // for anyone else that address belongs to a different restaurant.
             emails = this.managerEmails;
           }
+
+          if (!(await this.claimReminder(tenant.id, reminder, now))) continue;
 
           // 1. Send email (skip when no recipients — avoids Gmail errors / surprise fallback)
           let emailResult: EmailResult = { success: false };
@@ -1029,38 +1018,6 @@ export class ScheduledTasksService implements OnModuleInit {
               );
             }
           }
-
-          // 3. Advance or deactivate
-          if (reminder.is_recurring && reminder.schedule_cron) {
-            const nextFire = this.computeNextFireAt(
-              reminder.schedule_cron,
-              now,
-            );
-            this.wrote(
-              "custom-reminders-check",
-              "custom_reminders",
-              `the advance of reminder ${reminder.id} to ${nextFire.toISOString()} — ` +
-                "it stays due, so the 15-minute cron will send it again",
-              await client
-                .from("custom_reminders")
-                .update({
-                  last_fired_at: now.toISOString(),
-                  next_fire_at: nextFire.toISOString(),
-                })
-                .eq("id", reminder.id),
-            );
-          } else {
-            this.wrote(
-              "custom-reminders-check",
-              "custom_reminders",
-              `the deactivation of one-off reminder ${reminder.id} — ` +
-                "it stays active and due, so it will be sent again",
-              await client
-                .from("custom_reminders")
-                .update({ last_fired_at: now.toISOString(), is_active: false })
-                .eq("id", reminder.id),
-            );
-          }
         }
 
         this.logger.log(
@@ -1071,57 +1028,43 @@ export class ScheduledTasksService implements OnModuleInit {
   }
 
   /**
-   * Compute the next fire time for a recurring reminder by parsing the cron expression.
+   * Take one due reminder before anything is sent for it, by moving it off the
+   * time it was read at. False means it must not be sent now: another run took
+   * it, or the write failed and it stays due for the next tick.
    *
-   * Supported patterns (covers the common Outlook-like frequencies):
-   *   - Every N minutes: * /N * * * *  → advance by N minutes
-   *   - Hourly:          0 * * * *      → advance by 1 hour
-   *   - Daily at HH:MM:  MM HH * * *   → advance by 1 day
-   *   - Weekly (any dow): MM HH * * N  → advance by 7 days
-   *   - Monthly (dom N): MM HH N * *  → advance by ~30 days (next same DOM)
-   *
-   * Falls back to +1 day when the expression cannot be parsed.
+   * The next time steps from the scheduled one, not from the clock, so a daily
+   * 09:00 reminder does not slide by one tick every day.
    */
-  computeNextFireAt(cronExpr: string, from: Date = new Date()): Date {
-    const next = new Date(from);
-    try {
-      const parts = cronExpr.trim().split(/\s+/);
-      if (parts.length !== 5) throw new Error("non-standard cron");
-
-      const [minute, hour, dom, month, dow] = parts;
-
-      // Monthly: specific day of month (e.g. "0 9 1 * *" = 1st of month at 9am)
-      if (dom !== "*" && dow === "*") {
-        next.setMonth(next.getMonth() + 1);
-        return next;
-      }
-
-      // Weekly: specific day of week (e.g. "0 9 * * 1" = every Monday)
-      if (dom === "*" && dow !== "*") {
-        next.setDate(next.getDate() + 7);
-        return next;
-      }
-
-      // Hourly step (e.g. "*/30 * * * *" = every 30 minutes)
-      const minuteMatch = minute.match(/^\*\/(\d+)$/);
-      if (minuteMatch && hour === "*") {
-        next.setMinutes(next.getMinutes() + parseInt(minuteMatch[1], 10));
-        return next;
-      }
-
-      // Fixed hour, any minute = daily
-      if (hour !== "*") {
-        next.setDate(next.getDate() + 1);
-        return next;
-      }
-
-      // Default: daily
-      next.setDate(next.getDate() + 1);
-    } catch {
-      // Fallback: +1 day
-      next.setDate(next.getDate() + 1);
+  private async claimReminder(
+    restaurantId: string,
+    reminder: any,
+    now: Date,
+  ): Promise<boolean> {
+    const recurring = Boolean(reminder.is_recurring && reminder.schedule_cron);
+    let next = new Date(reminder.next_fire_at);
+    while (recurring && next <= now) {
+      next = computeNextFireAt(reminder.schedule_cron, next);
     }
-    return next;
+    const { data, error } = await this.databaseService
+      .getClient()
+      .from("custom_reminders")
+      .update({
+        last_fired_at: now.toISOString(),
+        next_fire_at: next.toISOString(),
+        is_active: recurring,
+      })
+      .eq("id", reminder.id)
+      .eq("restaurant_id", restaurantId)
+      .eq("is_active", true)
+      .eq("next_fire_at", reminder.next_fire_at)
+      .select("id");
+    const written = this.wrote(
+      "custom-reminders-check",
+      "custom_reminders",
+      `the claim of reminder ${reminder.id} — it was not sent and stays due`,
+      { error },
+    );
+    return written && (data?.length ?? 0) > 0;
   }
 
   /**
@@ -1192,14 +1135,11 @@ export class ScheduledTasksService implements OnModuleInit {
    * under OD-85; the SMS path was missed.
    *
    * WHERE THE THROW COMES FROM (ADR 0084 — the comment used to say "it now
-   * throws" without saying that, and a reader checking the body found no
-   * `throw` and reasonably concluded the fix had never landed). There is no
-   * `throw` here and there should not be: both reads throw for us.
-   * `DatabaseService.getLowStockItems` and `.getProcurementOrders` each end
-   * `if (error) throw error`, so a failed query propagates out of this method
-   * and `runPerTenant` counts the tenant `failed`. The `|| 0`s below are
-   * reached only on a SUCCESSFUL read that returned no rows, where zero is the
-   * measured answer.
+   * throws" without saying that). `DatabaseService.getLowStockItems` ends
+   * `if (error) throw error` and the pending-order count throws below, so a
+   * failed query propagates out of this method and `runPerTenant` counts the
+   * tenant `failed`. The `|| 0` below is reached only on a SUCCESSFUL read that
+   * returned no rows, where zero is the measured answer.
    *
    * `deliveriesToday` is gone (ADR 0084). It was the literal `0` that the
    * removed fixture's `1` had been replaced with, carrying the comment "Would
@@ -1212,14 +1152,21 @@ export class ScheduledTasksService implements OnModuleInit {
   }> {
     const lowStockItems =
       await this.databaseService.getLowStockItems(restaurantId);
-    const pendingOrders = await this.databaseService.getProcurementOrders(
-      restaurantId,
-      "pending",
-    );
+    const { count, error } = await this.databaseService
+      .getClient()
+      .from("procurement_orders")
+      .select("id", { count: "exact", head: true })
+      .eq("restaurant_id", restaurantId)
+      .in("status", [...ORDER_AWAITING_APPROVAL_STATUSES]);
+    if (error || count == null) {
+      throw new Error(
+        `pending orders could not be counted: ${error?.message ?? "no count"}`,
+      );
+    }
 
     return {
       lowStockCount: lowStockItems?.length || 0,
-      pendingOrders: pendingOrders?.length || 0,
+      pendingOrders: count,
     };
   }
 
@@ -1261,25 +1208,26 @@ export class ScheduledTasksService implements OnModuleInit {
    * drops it on an empty array).
    *
    * Never throws: a failure here must not cost the manager the rest of the
-   * report, and an empty list is the honest answer to "we could not read it".
+   * report. `null` means the read failed, and the email says so.
    */
   private async getWeeklyTopSellers(
     restaurantId: string,
-  ): Promise<Array<{ name: string; sold: number; revenue: number }>> {
+  ): Promise<Array<{ name: string; sold: number; revenue: number }> | null> {
     try {
       const sevenDaysAgo = new Date();
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
-      const { data, error } = await this.databaseService
-        .getClient()
-        .from("wine_consumption_log")
-        .select("wine_name, quantity, total_revenue")
-        .eq("restaurant_id", restaurantId)
-        .gte("created_at", sevenDaysAgo.toISOString());
-      if (error) throw new Error(error.message);
+      const rows = await readWholeWindow("the week's sales", () =>
+        this.databaseService
+          .getClient()
+          .from("wine_consumption_log")
+          .select("id, wine_name, quantity, total_revenue", { count: "exact" })
+          .eq("restaurant_id", restaurantId)
+          .gte("created_at", sevenDaysAgo.toISOString()),
+      );
 
       const byWine = new Map<string, { sold: number; revenue: number }>();
-      for (const row of data || []) {
+      for (const row of rows) {
         if (row.total_revenue == null) continue;
         const revenue = Number(row.total_revenue);
         if (!Number.isFinite(revenue)) continue;
@@ -1296,9 +1244,9 @@ export class ScheduledTasksService implements OnModuleInit {
         .slice(0, 5);
     } catch (error: any) {
       this.logger.warn(
-        `Weekly top sellers unavailable (section omitted): ${error?.message}`,
+        `Weekly top sellers could not be read: ${error?.message}`,
       );
-      return [];
+      return null;
     }
   }
 
@@ -1311,6 +1259,10 @@ export class ScheduledTasksService implements OnModuleInit {
    * had no way to tell them from measured numbers. When the data is missing the
    * section is now ABSENT: the template omits Top Sellers and the low-stock
    * table on an empty array, which is a truthful email.
+   *
+   * A failed inventory or low-stock read THROWS: no report goes out and
+   * `runPerTenant` counts the house failed. "0 bottles, $0" is not a blank
+   * report, it is a wrong one.
    */
   private async getWeeklyReportData(restaurantId: string): Promise<{
     totalBottles: number;
@@ -1324,56 +1276,39 @@ export class ScheduledTasksService implements OnModuleInit {
       status: string;
       messageCount: number;
     }>;
+    /** What could not be read, in the words the email prints. */
+    unread: string[];
   }> {
-    /** Nothing measured, nothing claimed. */
-    const nothingToReport = {
-      totalBottles: 0,
-      lowStockCount: 0,
-      totalValue: 0,
-      topSellers: [],
-      lowStockItems: [],
-      conversationSummaries: [],
+    const inventory =
+      await this.databaseService.getRestaurantInventory(restaurantId);
+    const lowStockItems =
+      await this.databaseService.getLowStockItems(restaurantId);
+
+    const totalBottles =
+      inventory?.reduce((sum, item) => sum + (item.stock_live || 0), 0) || 0;
+
+    const [topSellers, conversationSummaries] = await Promise.all([
+      this.getWeeklyTopSellers(restaurantId),
+      this.getRecentConversationSummaries(restaurantId),
+    ]);
+
+    return {
+      totalBottles,
+      lowStockCount: lowStockItems?.length || 0,
+      totalValue: this.valueInventory(inventory),
+      topSellers: topSellers ?? [],
+      lowStockItems:
+        lowStockItems?.slice(0, 5).map((item) => ({
+          name: item.wine_name || "Unknown Wine",
+          current: item.stock_live || 0,
+          threshold: item.threshold_min || 10,
+        })) || [],
+      conversationSummaries: conversationSummaries ?? [],
+      unread: [
+        ...(topSellers ? [] : ["top sellers"]),
+        ...(conversationSummaries ? [] : ["vendor messages"]),
+      ],
     };
-
-    try {
-      const inventory =
-        await this.databaseService.getRestaurantInventory(restaurantId);
-      const lowStockItems =
-        await this.databaseService.getLowStockItems(restaurantId);
-
-      const totalBottles =
-        inventory?.reduce((sum, item) => sum + (item.stock_live || 0), 0) || 0;
-
-      const totalValue = this.valueInventory(inventory);
-
-      const [topSellers, conversationSummaries] = await Promise.all([
-        this.getWeeklyTopSellers(restaurantId),
-        this.getRecentConversationSummaries(restaurantId),
-      ]);
-
-      return {
-        totalBottles,
-        lowStockCount: lowStockItems?.length || 0,
-        totalValue,
-        topSellers,
-        lowStockItems:
-          lowStockItems?.slice(0, 5).map((item) => ({
-            name: item.wine_name || "Unknown Wine",
-            current: item.stock_live || 0,
-            threshold: item.threshold_min || 10,
-          })) || [],
-        conversationSummaries,
-      };
-    } catch (error: any) {
-      // Previously this fell through to a fixture (1,247 bottles, $42,850,
-      // three named wines) and mailed it. A blank report is a worse email and
-      // a true one.
-      this.logger.error(
-        `Weekly report data unavailable — sending an empty report rather than ` +
-          `placeholder figures: ${error?.message}`,
-      );
-      return nothingToReport;
-    }
   }
 
   /**
@@ -1395,10 +1330,9 @@ export class ScheduledTasksService implements OnModuleInit {
    * conversation rows. Class **O** in [[absence-reported-as-health]]: nothing
    * was corrupted, a section was simply never there, and nothing said so.
    *
-   * The error branch is now separate from the empty branch. Conflating them is
-   * what made this invisible for as long as it was: one `return []` served
-   * "the query failed" and "there is nothing to report", and only one of those
-   * two is a fact about the restaurant.
+   * The error branch (`null`) is separate from the empty branch (`[]`):
+   * conflating them is what made this invisible for as long as it was. The
+   * email prints which of the two it was.
    */
   private async getRecentConversationSummaries(restaurantId: string): Promise<
     Array<{
@@ -1406,7 +1340,7 @@ export class ScheduledTasksService implements OnModuleInit {
       summary: string;
       status: string;
       messageCount: number;
-    }>
+    }> | null
   > {
     try {
       const client = this.databaseService.getClient();
@@ -1425,24 +1359,33 @@ export class ScheduledTasksService implements OnModuleInit {
       // ?? ""`, so the 14 of production's 27 rows that carry no subject print
       // `Latest: "" (general)`. The body is the only other thing the row has
       // to say, so it supplies the fallback below.
-      const read = this.readRows<any>(
-        "weekly-email-report",
-        "procurement_conversations",
-        await client
-          .from("procurement_conversations")
-          .select(
-            "id, provider_id, direction, channel, detected_intent, detected_sentiment, delivery_status, message_text, email_headers, created_at",
-          )
-          .eq("restaurant_id", restaurantId)
-          .gte("created_at", sevenDaysAgo.toISOString())
-          .order("created_at", { ascending: false })
-          .limit(50),
-      );
-      // A failed read is NOT an empty week. It is logged by readRows and returns
-      // the same [] the caller already handled, but the two are no longer
-      // indistinguishable in the log.
-      if (!read.ok) return [];
-      const conversations = read.rows;
+      // Whole, not the newest 50: the count below is printed as the week's.
+      // Vendor letters only, and none that never left (drafts, cancelled).
+      let conversations: any[];
+      try {
+        conversations = await readWholeWindow("the week's vendor letters", () =>
+          client
+            .from("procurement_conversations")
+            .select(
+              "id, provider_id, direction, channel, detected_intent, detected_sentiment, status, delivery_status, message_text, email_headers, created_at",
+              { count: "exact" },
+            )
+            .eq("restaurant_id", restaurantId)
+            .eq("kind", "vendor")
+            .gte("created_at", sevenDaysAgo.toISOString()),
+        );
+      } catch (err: any) {
+        // A failed read is NOT an empty week, and the log says which it was.
+        this.logger.error(
+          `weekly-email-report: read of \`procurement_conversations\` FAILED — ${err?.message} — this is a FAILED read, not an empty one`,
+        );
+        return null;
+      }
+      conversations = conversations
+        .filter((c) => !UNSENT_LETTER_STATUSES.has(c.status))
+        .sort((x, y) =>
+          String(y.created_at).localeCompare(String(x.created_at)),
+        );
       if (conversations.length === 0) {
         this.logger.log(
           `No vendor conversations in the last 7 days for restaurant ${restaurantId} — ` +
@@ -1546,7 +1489,7 @@ export class ScheduledTasksService implements OnModuleInit {
       this.logger.warn(
         `Failed to fetch conversation summaries: ${err?.message}`,
       );
-      return [];
+      return null;
     }
   }
 

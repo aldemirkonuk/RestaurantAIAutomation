@@ -102,7 +102,7 @@ export function composerGuardrails(params: {
     });
   }
 
-  const token = UNRESOLVED_TOKEN_RE.exec(params.body);
+  const token = UNRESOLVED_TOKEN_RE.exec(text);
   if (token) {
     hits.push({
       rule: "unresolved_merge_field",

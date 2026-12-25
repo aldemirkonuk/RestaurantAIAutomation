@@ -50,6 +50,9 @@ const execContext = (req: any = { method: "POST", url: "/x" }) =>
 
 /** Every route that is developer scaffolding over live data. */
 const TEST_ROUTE_HANDLERS = [
+  // Not scaffolding, but no caller: the body named the address and the words.
+  "sendLowStockAlert",
+  "sendDailySummary",
   "testLowStockAlert",
   "testEmail",
   "sendTemplateEmail",

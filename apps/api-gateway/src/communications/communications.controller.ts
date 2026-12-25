@@ -309,6 +309,9 @@ export class CommunicationsController {
   /**
    * Send a low stock alert via all channels
    */
+  // No caller sends here, and the body names both the address and the words, so
+  // in production this was a relay open to any signed-in user (ADR 0084).
+  @UseGuards(NonProductionGuard)
   @Post("alerts/low-stock")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -381,6 +384,9 @@ export class CommunicationsController {
   /**
    * Send a daily summary SMS
    */
+  // No caller sends here, and the body names both the address and the words, so
+  // in production this was a relay open to any signed-in user (ADR 0084).
+  @UseGuards(NonProductionGuard)
   @Post("alerts/daily-summary")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Send daily summary SMS to manager" })
@@ -1332,8 +1338,18 @@ export class CommunicationsController {
         this.configService.get<string>("GMAIL_SENDER_EMAIL") ||
         "wineops.ai@gmail.com";
 
+      let failed = 0;
       for (const msg of newMessages) {
-        await this.relayInboundGmail(msg, senderEmail, "push");
+        const relayed = await this.relayInboundGmail(msg, senderEmail, "push");
+        if (relayed === "failed") failed++;
+      }
+      if (failed > 0) {
+        // The fetch already moved the cursor past these letters. Put it back so
+        // the next push reads them again; the bridge drops the ones it stored.
+        await this.gmailWatchService.updateHistoryId(lastHistoryId);
+        this.logger.error(
+          `${failed} inbound letter(s) not handed on; the cursor was put back so the next push retries`,
+        );
       }
 
       return { status: "processed", messages: newMessages.length } as any;
@@ -1443,7 +1459,7 @@ export class CommunicationsController {
         if (relayed === "published") processed++;
       }
 
-      // Update historyId to current so next push notification works correctly
+      // Renew the subscription; the push cursor stays where it was.
       await this.gmailWatchService.startWatch();
 
       return { status: "ok", fetched: ids.length, processed };
@@ -1475,56 +1491,58 @@ export class CommunicationsController {
     senderEmail: string,
     via: "push" | "force-fetch",
   ): Promise<"skipped" | "published" | "failed"> {
-    const headers = msg.payload?.headers || [];
-    // Every From header, not the first (QA round 22, N-1).
-    const from = fromHeader(headers);
-    const subject =
-      headers.find((h) => h.name?.toLowerCase() === "subject")?.value || "";
-    const messageId =
-      headers.find((h) => h.name?.toLowerCase() === "message-id")?.value || "";
-    const inReplyTo =
-      headers.find((h) => h.name?.toLowerCase() === "in-reply-to")?.value || "";
-    const references =
-      headers.find((h) => h.name?.toLowerCase() === "references")?.value || "";
-
-    // Skip our own outbound letters. An empty sender skips nothing (an empty
-    // string is in every From).
-    if (senderEmail && from.includes(senderEmail)) return "skipped";
-
-    this.logger.log(
-      `Inbound email (${via}): from=${from}, subject=${subject}, gmailId=${msg.id}`,
-    );
-
-    // Extract body (recursively — the text nests under multipart when an
-    // attachment is present) plus any image/PDF attachments (e.g. a receipt).
-    const { text: extractedText, attachmentRefs } = this.extractEmailContent(
-      msg.payload,
-    );
-    let bodyText = extractedText;
-    if (!bodyText && msg.payload?.body?.data) {
-      bodyText = Buffer.from(msg.payload.body.data, "base64url").toString(
-        "utf-8",
-      );
-    }
-    const attachments = attachmentRefs.length
-      ? await this.collectAttachments(msg.id!, attachmentRefs)
-      : [];
-    if (attachments.length) {
-      bodyText =
-        `${bodyText}\n\n[Attachments: ${attachments.map((a) => a.filename).join(", ")}]`.trim();
-    }
-
-    // The house this letter was written to (QA round 25): the shared mailbox
-    // belongs to no house, so the event carries the one `receivingHouse`
-    // finds, or null, and a consumer that gets null attributes nothing. The
-    // force-fetch caller's own house is not used: whoever recovers the shared
-    // mailbox recovers every house's letters.
-    const house = await receivingHouse(this.databaseService.supabase, {
-      from,
-      gmailThreadId: msg.threadId,
-    });
-
+    // One try around the whole letter: one that cannot be read is "failed" like
+    // one that cannot be published, so the caller keeps it and goes on.
     try {
+      const headers = msg.payload?.headers || [];
+      // Every From header, not the first (QA round 22, N-1).
+      const from = fromHeader(headers);
+      const subject =
+        headers.find((h) => h.name?.toLowerCase() === "subject")?.value || "";
+      const messageId =
+        headers.find((h) => h.name?.toLowerCase() === "message-id")?.value || "";
+      const inReplyTo =
+        headers.find((h) => h.name?.toLowerCase() === "in-reply-to")?.value || "";
+      const references =
+        headers.find((h) => h.name?.toLowerCase() === "references")?.value || "";
+
+      // Skip our own outbound letters. An empty sender skips nothing (an empty
+      // string is in every From).
+      if (senderEmail && from.includes(senderEmail)) return "skipped";
+
+      this.logger.log(
+        `Inbound email (${via}): from=${from}, subject=${subject}, gmailId=${msg.id}`,
+      );
+
+      // Extract body (recursively — the text nests under multipart when an
+      // attachment is present) plus any image/PDF attachments (e.g. a receipt).
+      const { text: extractedText, attachmentRefs } = this.extractEmailContent(
+        msg.payload,
+      );
+      let bodyText = extractedText;
+      if (!bodyText && msg.payload?.body?.data) {
+        bodyText = Buffer.from(msg.payload.body.data, "base64url").toString(
+          "utf-8",
+        );
+      }
+      const attachments = attachmentRefs.length
+        ? await this.collectAttachments(msg.id!, attachmentRefs)
+        : [];
+      if (attachments.length) {
+        bodyText =
+          `${bodyText}\n\n[Attachments: ${attachments.map((a) => a.filename).join(", ")}]`.trim();
+      }
+
+      // The house this letter was written to (QA round 25): the shared mailbox
+      // belongs to no house, so the event carries the one `receivingHouse`
+      // finds, or null, and a consumer that gets null attributes nothing. The
+      // force-fetch caller's own house is not used: whoever recovers the shared
+      // mailbox recovers every house's letters.
+      const house = await receivingHouse(this.databaseService.supabase, {
+        from,
+        gmailThreadId: msg.threadId,
+      });
+
       await this.orchestratorService.publishEvent(
         "email.events",
         "email.inbound.received",
@@ -1548,9 +1566,9 @@ export class CommunicationsController {
         },
       );
       return "published";
-    } catch (pubErr) {
+    } catch (err) {
       this.logger.error(
-        `Failed to publish inbound email (${via}) to RabbitMQ: ${pubErr}`,
+        `Inbound email ${msg.id} (${via}) was not handed on: ${err}`,
       );
       return "failed";
     }

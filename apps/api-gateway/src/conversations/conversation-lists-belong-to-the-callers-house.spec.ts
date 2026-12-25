@@ -132,6 +132,8 @@ function makeBuilder(table: string) {
   const b: any = {
     select: () => b,
     order: () => b,
+    limit: () => b,
+    gt: () => b,
     range: () => b,
     ilike: () => b,
     gte: () => b,

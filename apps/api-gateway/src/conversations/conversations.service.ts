@@ -8,6 +8,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { readWholeWindow } from "../common/read-whole-window";
 import axios from "axios";
 import { SealChallengeService } from "../common/seal/seal-challenge.service";
 import { VendorSendAuthorityService } from "../organizations/vendor-send-authority.service";
@@ -240,12 +241,16 @@ export class ConversationsService {
 
   /**
    * The message an approval would release: the manager's edit when there is
-   * one, else the agent's own words on the row. Read ONCE per call, from this
+   * one, else the edit already saved on the row (`editMessage`), which the
+   * agent sends ahead of its own words, else the agent's own words. Read ONCE per call, from this
    * house's row, so the mint and the redemption hash the same words.
    */
   private approvalTarget(conversation: any, modifiedMessage?: string | null) {
     const message =
       (modifiedMessage && modifiedMessage.trim() ? modifiedMessage : null) ??
+      (conversation?.manager_approved_message?.trim()
+        ? conversation.manager_approved_message
+        : null) ??
       conversation?.content ??
       conversation?.message_text ??
       "";
@@ -547,7 +552,10 @@ export class ConversationsService {
       const sortField = validSortFields.includes(sortBy)
         ? sortBy
         : "created_at";
-      query = query.order(sortField, { ascending: sortOrder === "asc" });
+      const ascending = sortOrder === "asc";
+      // `id` breaks ties, so letters stored at one instant cannot repeat on one
+      // page and go missing from the next.
+      query = query.order(sortField, { ascending }).order("id", { ascending });
 
       // Pagination
       query = query.range(offset, offset + limit - 1);
@@ -645,37 +653,36 @@ export class ConversationsService {
       };
     }
 
-    let messagesQuery = this.databaseService.supabase
-      .from("procurement_conversations")
-      .select(
-        `
+    // Whole: a page of long threads passes the 1,000-row cap, and the rows it
+    // dropped were each thread's oldest letters.
+    const data = await readWholeWindow<any>("these threads' letters", () => {
+      let messagesQuery = this.databaseService.supabase
+        .from("procurement_conversations")
+        .select(
+          `
         *,
         providers (id, name),
         procurement_orders (id, order_number, quantity, status, negotiated_price, final_price, inventory:inventory_id(wine_name))
       `,
-      )
-      .eq("restaurant_id", options.restaurantId)
-      .in("thread_key", keys);
-    // A thread the RPC returned may still hold a withheld letter (a vendor
-    // reply beside a draft): every message of the thread is fetched here, so
-    // the same rule is applied again to the messages themselves.
-    if (!isOwnerOrManager(options.callerRole)) {
-      messagesQuery = messagesQuery
-        .or(WITHHOLD_HOUSE_DRAFT)
-        .or(WITHHOLD_HOUSE_CANCELLED)
+          { count: "exact" },
+        )
+        .eq("restaurant_id", options.restaurantId)
+        .in("thread_key", keys);
+      // A thread the RPC returned may still hold a withheld letter (a vendor
+      // reply beside a draft): every message of the thread is fetched here, so
+      // the same rule is applied again to the messages themselves.
+      if (!isOwnerOrManager(options.callerRole)) {
+        messagesQuery = messagesQuery
+          .or(WITHHOLD_HOUSE_DRAFT)
+          .or(WITHHOLD_HOUSE_CANCELLED)
           .or(WITHHOLD_NON_VENDOR);
-    }
-    const { data, error } = await messagesQuery.order("created_at", {
-      ascending: false,
+      }
+      return messagesQuery;
     });
-
-    if (error) {
-      this.logger.error(`List thread messages error: ${error.message}`);
-      throw new Error(error.message);
-    }
+    data.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 
     return {
-      conversations: flattenWineName(data || []),
+      conversations: flattenWineName(data),
       threads: threads.map((t) => ({
         key: t.thread_key,
         messageCount: Number(t.message_count),
@@ -845,23 +852,20 @@ export class ConversationsService {
     // house's messages for a session that named none.
     this.requireHouse(restaurantId);
     try {
-      const { data, error } = await this.databaseService.supabase
-        .from("procurement_conversations")
-        .select(
-          "id, channel, direction, provider_id, detected_sentiment, created_at",
-        )
-        // These are the vendor negotiation's numbers; a team or guest message
-        // (`gmail_read_all`) is not part of them and is not counted.
-        .or(WITHHOLD_NON_VENDOR)
-        // The house filter closes the chain, so ADR-0171's claim reads it as
-        // the statement's last call; the filters AND either way.
-        .eq("restaurant_id", restaurantId);
-
-      if (error) {
-        throw new Error(error.message);
-      }
-
-      const conversations = data || [];
+      const conversations = await readWholeWindow<any>("this house's letters", () => {
+        return this.databaseService.supabase
+          .from("procurement_conversations")
+          .select(
+            "id, channel, direction, provider_id, detected_sentiment, created_at",
+            { count: "exact" },
+          )
+          // These are the vendor negotiation's numbers; a team or guest message
+          // (`gmail_read_all`) is not part of them and is not counted.
+          .or(WITHHOLD_NON_VENDOR)
+          // The house filter closes the chain, so ADR-0171's claim reads it as
+          // the statement's last call; the filters AND either way.
+          .eq("restaurant_id", restaurantId);
+      });
 
       // Aggregate stats
       const byChannel: Record<string, number> = {};

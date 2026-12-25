@@ -29,7 +29,8 @@ function svc(db: StubDb): ExpoPushService {
   // The token fan-out is Expo's HTTP call and is not what this suite is about.
   // Stubbed so a green run can never depend on a network being up — a test that
   // passed because a network was down would be the first thing here to lie.
-  (s as unknown as { sendToTokens: () => Promise<void> }).sendToTokens = async () => {};
+  (s as unknown as { sendToTokens: (t: string[]) => Promise<unknown> }).sendToTokens =
+    async (tokens) => ({ accepted: tokens.length, gone: 0, failure: null });
   return s;
 }
 
@@ -109,5 +110,78 @@ describe("ExpoPushService.sendToUsers reports what push actually did", () => {
     const out = await s.sendToUsers(["u1"], PAYLOAD);
     expect(out.outcome).toBe("read_failed");
     expect(out.tokens).toBe(0);
+  });
+});
+
+describe("what Expo answers decides the outcome", () => {
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+  });
+
+  const attempt = async (
+    answer: () => Promise<any>,
+    tokens = ["ExponentPushToken[a]", "ExponentPushToken[b]"],
+  ) => {
+    const calls: any[] = [];
+    global.fetch = (async (...args: any[]) => (calls.push(args), answer())) as any;
+    const s = new ExpoPushService(
+      asDatabaseService(
+        makeStubDb({
+          mobile_devices: tokens.map((t) => ({ user_id: "u1", expo_push_token: t })),
+        }),
+      ),
+    );
+    jest.spyOn((s as any).logger, "warn").mockImplementation(() => undefined);
+    return { out: await s.sendToUsers(["u1"], PAYLOAD), calls };
+  };
+  const tickets = (...data: any[]) => async () => ({ ok: true, json: async () => ({ data }) });
+  const GONE = { status: "error", details: { error: "DeviceNotRegistered" } };
+
+  it("counts only the devices Expo took, and gives up on a hung request", async () => {
+    const { out, calls } = await attempt(tickets({ status: "ok" }, GONE));
+    expect(out).toMatchObject({ outcome: "accepted_by_service", tokens: 1 });
+    expect(out.detail).toMatch(/1 other device/);
+    expect(calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it.each([
+    ["an HTTP error", async () => ({ ok: false, status: 500 }), /HTTP 500/],
+    [
+      "a network fault",
+      async () => {
+        throw new Error("socket hang up");
+      },
+      /socket hang up/,
+    ],
+    [
+      "every ticket refused",
+      tickets(
+        { status: "error", details: { error: "InvalidCredentials" } },
+        { status: "error", details: { error: "InvalidCredentials" } },
+      ),
+      /InvalidCredentials/,
+    ],
+  ])("%s is not `accepted_by_service`", async (_n, answer, why) => {
+    const { out } = await attempt(answer);
+    expect(out).toMatchObject({ outcome: "read_failed", tokens: 0 });
+    expect(out.detail).toMatch(why);
+  });
+
+  it("devices that are all gone, or no Expo token at all, is `no_device_registered`", async () => {
+    expect((await attempt(tickets(GONE, GONE))).out.outcome).toBe("no_device_registered");
+    const { out, calls } = await attempt(tickets(), ["fcm-raw"]);
+    expect(out.outcome).toBe("no_device_registered");
+    expect(calls).toEqual([]);
+  });
+
+  it("a device that could not be removed at sign-out is said, not hidden", async () => {
+    const s = new ExpoPushService(
+      asDatabaseService(
+        makeStubDb({ mobile_devices: [] }, { "mobile_devices:delete": { message: "down" } }),
+      ),
+    );
+    jest.spyOn((s as any).logger, "warn").mockImplementation(() => undefined);
+    await expect(s.unregisterDevice("u1", "ExponentPushToken[a]")).rejects.toThrow("down");
   });
 });
