@@ -241,31 +241,31 @@ export function HousePriceCell({
             void save()
           }}
         >
-          <label className="flex items-center gap-1 text-[10px] text-gray-500">
+          <label className="flex items-center gap-1 text-[12px] text-gray-500">
             btl
             <input
               aria-label={`Bottle price for ${wineName}`}
               inputMode="decimal"
               value={bottleText}
               onChange={(e) => setBottleText(e.target.value)}
-              className="w-[68px] rounded border border-gray-300 px-1.5 py-0.5 text-right font-mono text-xs"
+              className="w-[68px] rounded border border-gray-300 px-1.5 py-0.5 text-right text-[14px] tabular-nums"
               autoFocus
             />
           </label>
-          <label className="flex items-center gap-1 text-[10px] text-gray-500">
+          <label className="flex items-center gap-1 text-[12px] text-gray-500">
             gl
             <input
               aria-label={`Glass price for ${wineName}`}
               inputMode="decimal"
               value={glassText}
               onChange={(e) => setGlassText(e.target.value)}
-              className="w-[68px] rounded border border-gray-300 px-1.5 py-0.5 text-right font-mono text-xs"
+              className="w-[68px] rounded border border-gray-300 px-1.5 py-0.5 text-right text-[14px] tabular-nums"
             />
           </label>
           {/* Only when this wine's pour is known (the advice read it): an empty
               field would otherwise read as "the house's pour" when it may not be. */}
           {advice.status === 'ready' && (
-            <label className="flex items-center gap-1 text-[10px] text-gray-500" title="This wine's own pour, for glass advice. Empty = the house's pour.">
+            <label className="flex items-center gap-1 text-[12px] text-gray-500" title="This wine's own pour, for glass advice. Empty = the house's pour.">
               pour ml
               <input
                 aria-label={`Pour in ml for ${wineName} (empty = the house's pour)`}
@@ -273,7 +273,7 @@ export function HousePriceCell({
                 placeholder="house"
                 value={pourText}
                 onChange={(e) => setPourText(e.target.value)}
-                className="w-[68px] rounded border border-gray-300 px-1.5 py-0.5 text-right font-mono text-xs"
+                className="w-[68px] rounded border border-gray-300 px-1.5 py-0.5 text-right text-[14px] tabular-nums"
               />
             </label>
           )}
@@ -281,14 +281,14 @@ export function HousePriceCell({
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="rounded px-1.5 py-0.5 text-[10.5px] text-gray-500 hover:text-gray-800"
+              className="rounded px-1.5 py-0.5 text-[12px] text-gray-500 hover:text-gray-800"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="rounded bg-wine-700 px-1.5 py-0.5 text-[10.5px] font-semibold text-white disabled:opacity-50"
+              className="rounded bg-wine-700 px-1.5 py-0.5 text-[12px] font-semibold text-white disabled:opacity-50"
             >
               {busy ? 'Saving' : 'Save'}
             </button>
@@ -300,22 +300,22 @@ export function HousePriceCell({
           onClick={open}
           title="Change your price"
           aria-label={`Change your price for ${wineName}`}
-          className="font-mono text-xs text-gray-800 hover:text-wine-700 hover:underline decoration-dotted"
+          className="text-[14px] tabular-nums text-gray-800 hover:text-wine-700 hover:underline decoration-dotted"
         >
-          {money(bottle)} <span className="text-[9.5px] text-gray-400">btl</span>
+          {money(bottle)} <span className="text-[12px] text-gray-400">btl</span>
           {' · '}
-          {money(glass)} <span className="text-[9.5px] text-gray-400">gl</span>
+          {money(glass)} <span className="text-[12px] text-gray-400">gl</span>
         </button>
       ) : (
-        <span className="font-mono text-xs text-gray-800">
-          {money(bottle)} <span className="text-[9.5px] text-gray-400">btl</span>
+        <span className="text-[14px] tabular-nums text-gray-800">
+          {money(bottle)} <span className="text-[12px] text-gray-400">btl</span>
           {' · '}
-          {money(glass)} <span className="text-[9.5px] text-gray-400">gl</span>
+          {money(glass)} <span className="text-[12px] text-gray-400">gl</span>
         </span>
       )}
 
       {!editing && (
-        <div className="mt-0.5 flex flex-col items-end gap-0.5 text-[10.5px] leading-tight">
+        <div className="mt-0.5 flex flex-col items-end gap-0.5 text-[12px] leading-tight">
           {advice.status === 'loading' && <span className="text-gray-300">advice…</span>}
           {advice.status === 'error' && (
             <span className="text-gray-400" title={advice.message}>
@@ -370,7 +370,7 @@ export function HousePriceCell({
       {note && (
         <p
           role={note.tone === 'error' ? 'alert' : undefined}
-          className={cn('mt-0.5 text-[10.5px] leading-tight', note.tone === 'error' ? 'text-rose-600' : 'text-gray-500')}
+          className={cn('mt-0.5 text-[12px] leading-tight', note.tone === 'error' ? 'text-rose-600' : 'text-gray-500')}
         >
           {note.text}
         </p>
@@ -397,7 +397,7 @@ function QuietState({ lines, targetSet, hideNoTarget }: { lines: PriceAdvice[]; 
       </span>
     )
   if (lines.every((l) => l.state === 'on_target' || l.state === 'no_price') && states.has('on_target'))
-    return <span className="text-emerald-600">on target</span>
+    return <span className="text-emerald-700">on target</span>
   // Glass advice waits for the house's pour (founder, 2026-09-21): said, so a
   // quiet glass is never read as on target.
   if (states.has('pour_unconfirmed'))

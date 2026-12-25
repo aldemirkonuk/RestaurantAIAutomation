@@ -32,6 +32,13 @@ export interface InventoryTableProps extends Omit<RowDropdownProps, 'row'> {
   onUsedIn?: (id: string) => void;
   /** What one row is called in the table's caption: "title" for a drink, "good" for a house of goods. */
   thing?: string;
+  /**
+   * False: only what says how the stock stands (name, zone, on hand of par, how long it lasts, status).
+   * Every other column, and the price editor, come back with `full`.
+   */
+  full?: boolean;
+  /** The one column the short list still shows, because the list is sorted or filtered by it. */
+  keep?: string;
   /** The wine library did not answer: a missing type is unknown, not "not recorded" (INV-W28). */
   libraryUnread?: boolean;
   /** Head the rows by severity (the "Needs you first" sort). */
@@ -61,6 +68,9 @@ export const WARM_REST_MS = 120;
 
 const COLUMNS = ['Title', 'Type', 'Zone', 'Live / shadow · par', 'Vel/day', 'Runway', 'Your price', 'Value', 'Used in', 'Status'];
 
+/** What the short list leaves out. */
+const EXTRA_COLUMNS = ['Type', 'Vel/day', 'Your price', 'Value', 'Used in'];
+
 /** The headers that sort, and the sort each one sets. */
 const HEADER_SORT: Partial<Record<string, SortId>> = { Title: 'name', 'Vel/day': 'pace', Value: 'value', 'Used in': 'used' };
 
@@ -72,6 +82,20 @@ function ParBar({ row, still }: { row: InvRow; still: boolean }) {
     <span className="iv-parbar" aria-hidden>
       <i data-still={still ? 'true' : undefined} data-standing={row.standing} style={{ transform: `scaleX(${pct / 100})` }} />
     </span>
+  );
+}
+
+/** "3 of 12": what is there against par, and what came in but was never counted onto the shelf. */
+function OnHand({ row }: { row: InvRow }) {
+  const tail = listUnitTail(row.uom, row.stock);
+  return (
+    <>
+      <span title={row.par === null ? undefined : `${listFigure(row.stock, row.uom)}${tail === null ? '' : ` ${tail}`} on hand, par ${listFigure(row.par, row.uom)}`}>
+        <span className="iv-live">{listFigure(row.stock, row.uom)}</span>
+        {row.par === null ? null : <span className="iv-dim"> of {listFigure(row.par, row.uom)}</span>}
+      </span>
+      {row.shadow !== null && row.shadow > 0 ? <span className="iv-shadow">+{listFigure(row.shadow, row.uom)} to count in</span> : null}
+    </>
   );
 }
 
@@ -104,6 +128,7 @@ interface TableRowProps {
   thing: string;
   nameHead: string;
   hidden: ReadonlySet<string>;
+  full: boolean;
   currency: InventoryTableProps['currency'];
   canManage: boolean;
   advice: AdviceLoad;
@@ -128,7 +153,7 @@ interface RowFns {
 }
 
 const TableRow = memo(function TableRow(p: TableRowProps) {
-  const { row, open, selecting, selected, span, rowIndex, groupSev, groupCount, thing, nameHead, hidden, currency, canManage, advice, libraryUnread, locationsUnavailable, toggle, still, fns } = p;
+  const { row, open, selecting, selected, span, rowIndex, groupSev, groupCount, thing, nameHead, hidden, full, currency, canManage, advice, libraryUnread, locationsUnavailable, toggle, still, fns } = p;
   // A counted good's unit is said once, after its last figure; nothing read, nothing to say.
   const tail = row.par === null && row.stock === null ? null : listUnitTail(row.uom, row.par ?? row.stock);
   return (
@@ -178,7 +203,7 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
                     >
                       <span className="iv-name">
                         {row.name ?? `Unnamed ${thing}`}
-                        {row.abc ? (
+                        {row.abc && full ? (
                           <span className="iv-abc" data-testid="inv-abc" title={`ABC class ${row.abc}`}>
                             {row.abc}
                           </span>
@@ -204,9 +229,13 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
                   </td>
  ) : null}
 {!hidden.has('Zone') ? (
-                  <td data-label="Zone">{zoneCell(row, fns.current.zoneName, locationsUnavailable)}</td>
+                  <td data-label="Zone">
+                    {/* The 0 beside it already says none is on hand. */}
+                    {!full && row.stock === 0 && !locationsUnavailable && row.zones !== null ? null : zoneCell(row, fns.current.zoneName, locationsUnavailable)}
+                  </td>
  ) : null}
-                  <td data-label="Live / shadow · par" className="iv-r iv-num">
+                  <td data-label={full ? 'Live / shadow · par' : 'On hand'} className="iv-r iv-num">
+                    {full ? (
                     <span>
                       <span className="iv-live">{listFigure(row.stock, row.uom)}</span>
                       <span className="iv-dim"> / {listFigure(row.shadow, row.uom)}</span>
@@ -214,6 +243,9 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
                       {listFigure(row.par, row.uom)}
                       {tail === null ? null : ` ${tail}`}
                     </span>
+                    ) : (
+                      <OnHand row={row} />
+                    )}
                     <ParBar row={row} still={still} />
                   </td>
 {!hidden.has('Vel/day') ? (
@@ -223,7 +255,7 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
  ) : null}
 {!hidden.has('Runway') ? (
                   <td data-label="Runway" className="iv-r iv-num">
-                    {row.runway === null ? EM : `${fmtCount(Math.round(row.runway))}d`}
+                    {row.runway === null ? EM : full ? `${fmtCount(Math.round(row.runway))}d` : fmtCount(Math.round(row.runway))}
                   </td>
  ) : null}
 {!hidden.has('Your price') ? (
@@ -299,7 +331,9 @@ export default function InventoryTable(props: InventoryTableProps) {
     libraryUnread: props.libraryUnread === true,
     locationsUnavailable: props.locationsUnavailable,
   });
-  const hidden = showEmpty ? new Set<string>() : empty;
+  const full = props.full !== false;
+  const hidden = new Set<string>(showEmpty ? [] : empty);
+  if (!full) for (const c of EXTRA_COLUMNS) if (c !== props.keep) hidden.add(c);
   const cols = COLUMNS.filter((c) => !hidden.has(c));
   // A new Set each render would redraw every row; the names are the identity.
   const hiddenKey = [...hidden].sort().join('|');
@@ -385,6 +419,8 @@ export default function InventoryTable(props: InventoryTableProps) {
         onSelectAll={props.onSelectAll}
         prefetch={prefetch}
         onUsedIn={props.onUsedIn}
+        full={full}
+        keep={props.keep}
       />
     );
   }
@@ -408,7 +444,7 @@ export default function InventoryTable(props: InventoryTableProps) {
       onPointerUp={prefetch.onPointerUp}
       onPointerCancel={prefetch.onPointerCancel}
     >
-      {empty.size > 0 ? (
+      {full && empty.size > 0 ? (
         <div className="iv-colsbar">
           <button
             type="button"
@@ -423,7 +459,7 @@ export default function InventoryTable(props: InventoryTableProps) {
           </button>
         </div>
       ) : null}
-      <table className="iv-table" data-testid="inventory-table" aria-rowcount={rows.length + groupHeads + 1}>
+      <table className="iv-table" data-full={full} data-testid="inventory-table" aria-rowcount={rows.length + groupHeads + 1}>
         {/* INV-W39: the book had no name and no heading, so a screen reader
             went from the page title straight to Tools. */}
         <caption className="sr-only">The book: every {thing} on hand</caption>
@@ -460,6 +496,10 @@ export default function InventoryTable(props: InventoryTableProps) {
                   </>
                 ) : c === 'Title' ? (
                   nameHead
+                ) : !full && c === 'Live / shadow · par' ? (
+                  'On hand'
+                ) : !full && c === 'Runway' ? (
+                  'Days left'
                 ) : (
                   c
                 );
@@ -479,16 +519,8 @@ export default function InventoryTable(props: InventoryTableProps) {
                   >
                     {label}
                   </button>
-                ) : c === 'Your price' ? (
-                  <>
-                    Your price <span className="iv-dim">btl · glass</span>
-                  </>
-                ) : c === 'Value' ? (
-                  <>
-                    Value <span className="iv-dim">at cost</span>
-                  </>
                 ) : (
-                  c
+                  label
                 )}
               </th>
               );
@@ -519,6 +551,7 @@ export default function InventoryTable(props: InventoryTableProps) {
                 thing={thing}
                 nameHead={nameHead}
                 hidden={stableHidden}
+                full={full}
                 currency={currency}
                 canManage={canManage}
                 advice={advice}

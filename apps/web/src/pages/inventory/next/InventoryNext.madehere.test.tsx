@@ -185,6 +185,7 @@ function answers() {
 }
 
 async function openMade() {
+  fireEvent.click(await screen.findByTestId('inventory-filters-toggle'));
   fireEvent.click(await screen.findByRole('button', { name: 'Made here' }));
   return screen.findByTestId('made-here-table');
 }
@@ -270,6 +271,7 @@ describe('Made here on /inventory', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Every kind' }));
     expect(await screen.findByTestId('inventory-table')).toBeTruthy();
     expect(screen.getByTestId('inventory-table').textContent).not.toMatch(/House syrup|Veal stock/);
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export count sheet' }));
     });

@@ -7,87 +7,52 @@
    ============================================================ */
 
 .iv-wrap {
-  max-width: 1200px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 22px 16px 40px;
+  padding: 24px 16px 48px;
 }
 
 /* ── type ──────────────────────────────────────────────────────────────── */
-.iv-crumb {
-  margin: 0 0 4px;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-4);
-}
-.iv-h1 {
-  margin: 4px 0 0;
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 40px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.05;
-  color: var(--ink-1);
-}
 .iv-h2 {
-  margin: 0 0 6px;
+  margin: 0;
   font-family: 'Fraunces', Georgia, serif;
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1.2;
-  color: var(--ink-1);
-}
-.iv-h3 {
-  margin: 0 0 4px;
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 16px;
-  font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1.25;
   color: var(--ink-1);
 }
 .iv-lead {
-  margin: 12px 0 6px;
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 1.3;
+  margin: 8px 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--ink-1);
 }
-.iv-read {
-  margin: 10px 0 0;
-  max-width: 78ch;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--ink-2);
-}
 .iv-sec {
-  margin: 0 0 10px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--ink-4);
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-1);
 }
 /* --ink-4 for captions on paper, as cellar-next.css's `.cl-note` argues. */
 .iv-note {
-  margin: 10px 0 0;
-  font-size: 11.5px;
+  margin: 8px 0 0;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--ink-4);
 }
 .iv-said,
 .iv-sheet-body .cl-said {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--ink-2);
 }
 .iv-dim {
   color: var(--ink-4);
 }
 .iv-num {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
@@ -103,13 +68,7 @@
   border: 0;
 }
 .iv-footer {
-  margin: 28px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--paper-2);
-  max-width: 90ch;
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: var(--ink-4);
+  margin: 12px 0 0;
 }
 
 /* ── focus: always on a paper gap, never on the seal fill ──────────────── */
@@ -128,23 +87,25 @@
 .iv-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 14px;
+  gap: 8px;
 }
 .iv-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 11px;
+  height: 36px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--paper-2);
   background: var(--paper-0);
   color: var(--ink-2);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   white-space: nowrap;
   cursor: pointer;
+}
+.iv-chip:active:not(:disabled) {
+  transform: scale(0.97);
 }
 @media (hover: hover) and (pointer: fine) {
   .iv-chip:hover:not(:disabled) {
@@ -161,15 +122,14 @@
   color: var(--ink-4);
 }
 .iv-chip .iv-num {
-  font-size: 11px;
+  font-weight: 600;
 }
 
 .iv-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
-  margin-top: 14px;
+  align-items: center;
+  gap: 8px;
 }
 .iv-search {
   display: flex;
@@ -180,10 +140,6 @@
 }
 .iv-search .iv-field {
   width: 100%;
-}
-.iv-hint {
-  font-size: 10.5px;
-  color: var(--ink-4);
 }
 .iv-toggle {
   display: inline-flex;
@@ -196,6 +152,7 @@
    2 px padding won and the pill measured 48 px with a 36 px thumb: the pill
    names both classes to win on specificity, not on order. */
 .mdv-pill.iv-view-pill {
+  gap: 0;
   padding: 0;
   background: transparent;
   margin-block: -6px;
@@ -213,19 +170,20 @@
   bottom: 6px;
 }
 .iv-view-pill .mdv-pill__opt {
+  font-size: 14px;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
   padding-block: 0;
 }
 .iv-field {
-  height: 32px;
-  padding: 0 9px;
+  height: 36px;
+  padding: 0 12px;
   border: 1px solid var(--paper-2);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--paper-1);
   color: var(--ink-1);
-  font-size: 12.5px;
+  font-size: 14px;
   font-family: inherit;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -249,23 +207,24 @@
   background: none;
 }
 .iv-toolbar .mdv-select__control {
-  min-width: 150px;
-  height: 32px;
-  padding: 0 9px;
-  font-size: 12.5px;
+  min-width: 160px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
 }
 .iv-btn,
 .iv-sheet-body .cl-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
   border: 1px solid var(--paper-2);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--paper-1);
-  color: var(--ink-2);
-  font-size: 12px;
+  color: var(--ink-1);
+  font-size: 14px;
   font-weight: 600;
   font-family: inherit;
   text-decoration: none;
@@ -318,26 +277,144 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 16px;
 }
 
 /* ── the quiet line: shown only when something waits ───────────────────── */
 .iv-quiet {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  margin: 14px 0 0;
-  padding: 8px 12px;
-  border: 1px dashed var(--paper-2);
-  border-radius: 8px;
-  font-size: 12px;
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ink-2);
 }
 
+/* ── what waits on a person, and the other folds ───────────────────────── */
+.iv-waits {
+  margin-bottom: 16px;
+  border: 1px solid var(--paper-2);
+  border-radius: 12px;
+  background: var(--paper-1);
+}
+.iv-waits__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink-1);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+.iv-waits__body {
+  display: grid;
+  gap: 12px;
+  padding: 4px 16px 16px;
+}
+.iv-turn {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.iv-turn[data-open='true'] {
+  transform: translateY(2px) rotate(-135deg);
+}
+.iv-filters {
+  display: grid;
+  gap: 16px;
+  padding: 16px 0 0;
+}
+.iv-filters__row {
+  align-items: flex-end;
+}
+.iv-unread {
+  margin: 16px 0 0;
+  background: none;
+}
+.iv-waits__body .iv-btn {
+  justify-self: start;
+}
+.iv-sel input[type='checkbox'] {
+  display: block;
+}
+.iv-btn--main {
+  min-height: 44px;
+  font-size: 14px;
+}
+.iv-press {
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.iv-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.iv-empty {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  max-width: 560px;
+}
+.iv-empty .mdv-why {
+  width: 100%;
+}
+.iv-picks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.iv-picks > li + li {
+  border-top: 1px solid var(--paper-2);
+}
+.iv-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-1);
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.iv-pick:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.iv-pick:disabled {
+  color: var(--ink-4);
+  cursor: not-allowed;
+}
+@media (hover: hover) and (pointer: fine) {
+  .iv-pick:hover:not(:disabled) {
+    color: var(--seal-deep);
+  }
+  .iv-waits__head:hover {
+    color: var(--seal-deep);
+  }
+}
+
 /* ── the table ─────────────────────────────────────────────────────────── */
 .iv-tablewrap {
-  margin-top: 14px;
+  margin-top: 16px;
   border: 1px solid var(--paper-2);
   border-radius: 10px;
   overflow: hidden;
@@ -345,29 +422,23 @@
 .iv-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 14px;
 }
 .iv-table th {
   position: sticky;
   top: 0;
   z-index: 1;
   text-align: left;
-  padding: 8px 10px;
+  padding: 8px 16px;
   background: var(--paper-1);
   border-bottom: 1px solid var(--paper-2);
   white-space: nowrap;
   font-weight: 600;
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 12px;
   color: var(--ink-4);
 }
-.iv-table th .iv-dim {
-  text-transform: none;
-  letter-spacing: 0;
-}
 .iv-table td {
-  padding: 0 10px;
+  padding: 4px 16px;
   border-bottom: 1px solid var(--paper-2);
   vertical-align: middle;
 }
@@ -388,12 +459,10 @@
 }
 .iv-group td {
   height: 30px;
-  padding: 0 10px;
+  padding: 0 16px;
   background: var(--paper-0);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--ink-4);
 }
 .iv-title {
@@ -413,13 +482,18 @@
   cursor: pointer;
 }
 .iv-name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
   color: var(--ink-1);
 }
+.iv-shadow {
+  display: block;
+  font-size: 12px;
+  color: var(--warn);
+}
 .iv-producer {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-4);
 }
 .iv-status {
@@ -442,7 +516,7 @@
 .iv-parbar {
   display: block;
   height: 6px;
-  margin-top: 5px;
+  margin-top: 4px;
   margin-left: auto;
   width: 72px;
   border-radius: 3px;
@@ -517,7 +591,7 @@
   border-radius: 6px;
   background: none;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-4);
   cursor: pointer;
 }
@@ -562,14 +636,12 @@
   margin: 0 0 8px;
 }
 .iv-kv dt {
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 12px;
   color: var(--ink-4);
 }
 .iv-kv dd {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--ink-1);
 }
 .iv-drop-cols {
@@ -668,7 +740,7 @@
   margin: 6px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .iv-ldays {
@@ -687,8 +759,8 @@
   display: flex;
   justify-content: space-between;
   margin-top: 3px;
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
   color: var(--ink-4);
 }
 .iv-heat {
@@ -698,8 +770,8 @@
 }
 .iv-heat-h,
 .iv-heat-d {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
   color: var(--ink-4);
 }
 .iv-heat-c {
@@ -721,10 +793,8 @@
 .iv-papertable th {
   text-align: left;
   padding: 4px 8px 4px 0;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--ink-4);
   border-bottom: 1px solid var(--paper-2);
 }
@@ -763,7 +833,7 @@
   background: none;
   color: var(--ink-1);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   text-align: left;
   cursor: pointer;
 }
@@ -809,7 +879,7 @@
   margin: 0;
   padding: 0 10px 6px;
   color: var(--ink-4);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.4;
 }
 .iv-sheet-fields {
@@ -841,9 +911,8 @@
   gap: 14px;
   margin-bottom: 14px;
 }
-.iv-tools {
-  margin-top: 28px;
-  scroll-margin-top: 16px;
+.iv-tools > .iv-picks {
+  margin-bottom: 24px;
 }
 
 /* ── tablet: the dropdown's three columns fold to one ──────────────────── */
@@ -855,9 +924,6 @@
 
 /* ── phone: rows stack, nothing scrolls sideways ───────────────────────── */
 @media (max-width: 640px) {
-  .iv-h1 {
-    font-size: 34px;
-  }
   .iv-tablewrap {
     border: 0;
     border-radius: 0;
@@ -901,10 +967,8 @@
   .iv-table td::before {
     content: attr(data-label);
     flex: none;
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--ink-4);
+    font-size: 12px;
+        color: var(--ink-4);
     text-align: left;
   }
   .iv-table td.iv-title {
@@ -1026,7 +1090,7 @@
   background: var(--paper-1);
   color: var(--ink-1);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.55;
   white-space: pre-wrap;
   resize: vertical;
@@ -1043,12 +1107,6 @@
 }
 .iv-sheet-body .iv-sheet-fields {
   margin-top: 12px;
-}
-.iv-sheet-body .iv-sec {
-  font-family: var(--mdv-mono, 'JetBrains Mono', ui-monospace, monospace);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
 }
 /* <Select> and <CountInput> wrap their control in a span named `.mdv-select` /
    `.mdv-count`; sheet.css styles a bare `.mdv-select` as a boxed input and
@@ -1071,11 +1129,9 @@ html .mdv-ovl .iv-sheet-body .mdv-count {
 .iv-letter-label {
   display: block;
   margin: 0 0 4px;
-  font-family: var(--mdv-mono, 'JetBrains Mono', ui-monospace, monospace);
-  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--ink-4);
 }
 html .mdv-ovl .iv-sheet-body .mdv-select__control {
@@ -1089,7 +1145,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   color: var(--ink-1) !important;
   -webkit-text-fill-color: var(--ink-1) !important;
   color-scheme: inherit !important;
-  font-size: 13px;
+  font-size: 14px;
 }
 .iv-sheet-body .mdv-count__control {
   align-self: flex-start;
@@ -1108,7 +1164,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
 }
 /* OrderCeremony's failure line has no .iv-said under it, so it takes its size here. */
 .iv-sheet-body .cl-note[role='alert'] {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.55;
 }
 
@@ -1121,19 +1177,12 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   color: var(--ink-2);
 }
 
-/* INV-W40: "/" focuses the search from a keyboard; a phone has no such key. */
-@media (hover: none) and (pointer: coarse) {
-  .iv-hint .iv-key {
-    display: none;
-  }
-}
-
 /* ADR 0192's naming flag (NameThisWine.tsx): a caption under the title, and
    a quiet band at the head of the opened row. */
 .iv-namehint {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--warn);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1160,15 +1209,13 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
 }
 /* The legacy AbcBadge (command/bits.tsx:178), in the mono label style. */
 .iv-abc {
-  margin-left: 6px;
-  padding: 0 5px;
+  margin-left: 8px;
+  padding: 0 4px;
   border: 1px solid var(--paper-2);
   border-radius: 4px;
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--ink-2);
-  vertical-align: 1px;
 }
 /* A sortable column header (InventoryTable HEADER_SORT): the header's own type, as a button. */
 .iv-thsort {
@@ -1262,14 +1309,18 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   .iv-page .iv-chips {
     flex-wrap: nowrap;
     gap: 8px;
-    margin-inline: -16px;
+    margin: 12px -16px 0;
     padding-inline: 16px;
     overflow-x: auto;
+    scroll-padding-inline: 16px;
     scroll-snap-type: x proximity;
     scrollbar-width: none;
   }
   .iv-page .iv-chips::-webkit-scrollbar {
     display: none;
+  }
+  .iv-page .mdv-head__acts .iv-btn[data-seal='true'] {
+    flex: 1;
   }
   .iv-page .iv-chips > .iv-chip {
     flex: none;
@@ -1279,24 +1330,21 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
 
 /* ── phone cards: a good is two lines (PhoneRows.tsx) ────────────────────── */
 .ivc-list {
-  margin-top: 14px;
-  border-top: 1px solid var(--paper-2);
+  margin-top: 0;
 }
 .ivc-group {
   margin: 0;
-  padding: 16px 0 6px;
-  font-size: 11px;
+  padding: 24px 0 8px;
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-4);
+  color: var(--ink-1);
 }
 .ivc-selectall {
   display: flex;
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 /* A card is a grid so the name owns the full width of line one, and the price
@@ -1346,7 +1394,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   border: 0;
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 .ivc-used--tap {
@@ -1394,7 +1442,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   line-height: 1.3;
 }
 .ivc-sub {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-4);
   justify-content: flex-start;
   flex-wrap: wrap;
@@ -1406,13 +1454,13 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 8px;
+  font-size: 14px;
   color: var(--ink-4);
 }
 .ivc-dot {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
   background: var(--ink-4);
 }
@@ -1446,8 +1494,35 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   text-align: right;
   min-height: 44px;
   padding: 0 0 10px 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
+}
+/* The short card: what is on the shelf stands at the right edge, where the eye runs down it. */
+.ivc-card[data-full='false'] .ivc-main {
+  position: relative;
+  padding-right: 88px;
+}
+.ivc-card[data-full='false'] .ivc-sub {
+  padding-right: 0;
+}
+.ivc-hand {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.ivc-hand__n {
+  font-size: 20px;
+  font-weight: 600;
+}
+.ivc-card[data-standing='out'] .ivc-hand__n {
+  color: var(--alarm);
 }
 .ivc-card .iv-namehint {
   grid-column: 1 / -1;
@@ -1462,8 +1537,8 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
 
 /* A target that is not set is said once above the cards, not on each one. */
 .ivc-target {
-  margin: 10px 0 0;
-  font-size: 13px;
+  margin: 12px 0 0;
+  font-size: 14px;
   color: var(--ink-4);
 }
 .ivc-target a {
@@ -1499,8 +1574,8 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
 .iv-toolbar--phone .iv-search {
   min-width: 0;
 }
-.iv-toolbar--phone .iv-hint {
-  display: none;
+.iv-page .iv-toolbar--phone .iv-search .iv-field {
+  height: 48px;
 }
 .iv-toolbar--phone[data-solo='true'] {
   grid-template-columns: minmax(0, 1fr);
@@ -1680,4 +1755,19 @@ html .iv-page .iv-field {
   .iv-wherewent-list li {
     min-height: 44px;
   }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .iv-page .iv-key {
+    display: none;
+  }
+}
+.iv-pick-note {
+  padding: 8px 4px 12px;
+  border-bottom: 1px solid var(--paper-2);
+}
+/* The shared panel's count chip mixes to an unreadable tint on this ground. */
+.iv-page .ci-head .ci-chip {
+  background: var(--paper-2);
+  color: var(--ink-1);
 }

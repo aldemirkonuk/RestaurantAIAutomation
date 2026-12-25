@@ -20,14 +20,17 @@
  *  - ready    — the book.
  * A figure that is pending or failed is "—", never 0.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { scrollBehavior } from '../../../lib/mudavym/motion';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTypedInventorySubscription } from '../../../contexts/RealtimeContext';
 import { getUnresolvedLines } from '../../../services/api/posHub';
 import { toast } from 'sonner';
-import { Select } from '@/components/mudavym';
+import { Select, Sheet } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { Why } from '@/components/mudavym/Why';
 import { DeliveriesToName } from '@/components/mudavym/DeliveriesToName';
 import { ContextualInsights } from '@/components/insights/ContextualInsights';
 import { NamingUnread } from './NameThisWine';
@@ -62,6 +65,7 @@ import CarryThis from './CarryThis';
 import { LooseFoodsChip, LooseFoodsSheet, useLooseFoods } from './LooseFoods';
 import MadeHere, { MADE_LIST_UNREAD, useMadeList } from './MadeHere';
 import CountMany from './CountMany';
+import CountWhere, { type CountChoice } from './CountWhere';
 import CarryMany from './CarryMany';
 import { removeBlocked, removeTarget } from './RowDropdown';
 import { RemoveFromInventoryModal } from '../../../components/inventory/RemoveFromInventoryModal';
@@ -82,6 +86,8 @@ import {
   inZone,
   latestCount,
   noZoneWord,
+  severity,
+  countDue,
   searchHit,
   recipeNoteOf,
   ofType,
@@ -124,14 +130,6 @@ function useLadder(active: boolean): 'silent' | 'reading' | 'slow' {
     };
   }, [active]);
   return stage;
-}
-
-function Headline() {
-  return (
-    <h1 className="iv-h1" data-testid="inventory-headline">
-      Inventory<span style={{ color: 'var(--seal)' }}>.</span>
-    </h1>
-  );
 }
 
 /* ── the quiet line ─────────────────────────────────────────────────────── */
@@ -195,6 +193,28 @@ function QuietLine({
         </span>
       ))}
     </p>
+  );
+}
+
+/**
+ * What waits on a person, folded to one line that says how many things. A
+ * check that could not be read is said on that line, never folded away.
+ */
+function Waits({ what, unread, open, onToggle, children }: { what: string[]; unread: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
+  if (what.length === 0 && !unread) return null;
+  return (
+    <section className="iv-waits" data-testid="inventory-waits">
+      <button type="button" className="iv-waits__head iv-focus" aria-expanded={open} onClick={onToggle}>
+        <span>
+          {what.length > 0 ? `To settle: ${what.join(', ')}` : null}
+          {unread ? (what.length > 0 ? '. Another check could not be read' : 'What waits to be settled could not be read') : null}
+        </span>
+        <span className="iv-turn" data-open={open} aria-hidden="true" />
+      </button>
+      <Collapse open={open}>
+        <div className="iv-waits__body">{children}</div>
+      </Collapse>
+    </section>
   );
 }
 
@@ -262,7 +282,14 @@ export default function InventoryNext() {
   const [naming, setNaming] = useState(() => params.has('name-delivery'));
   const termsBusy = useDataTermsSignInBusy();
   const searchRef = useRef<HTMLInputElement>(null);
-  const toolsRef = useRef<HTMLElement>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [waitsOpen, setWaitsOpen] = useState(() => params.has('name-delivery'));
+  const [unreadOpen, setUnreadOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // The list says what is running low; every other column is one tap away.
+  const [fullList, setFullList] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [askCount, setAskCount] = useState(false);
   const ladder = useLadder(data.state === 'reading');
 
   const rows = data.rows;
@@ -729,7 +756,33 @@ export default function InventoryNext() {
   const exportValuation = () =>
     runExport(visible, valuation, `inventory-valuation-${today()}`, 'Inventory valuation');
 
-  const showTools = () => toolsRef.current?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'start' });
+  // A tool opens its own sheet, so the tools close first: one overlay at a time.
+  const tool = (act: () => void) => () => {
+    setToolsOpen(false);
+    act();
+  };
+
+  const listedWhat = visible.length === 1 ? `the listed ${words.one}` : `the ${fmtCount(visible.length)} listed ${words.many}`;
+  const countChoices = (): CountChoice[] => {
+    const now = Date.now();
+    const all = sortRows(rows ?? [], 'needs');
+    const low = all.filter((r) => severity(r) < 2);
+    const due = all.filter((r) => countDue(r, now));
+    return [
+      { key: 'low', label: 'Running low', rows: low, what: 'what is running low' },
+      { key: 'due', label: 'Count due', rows: due, what: 'what is due' },
+      ...(locs.unavailable || locs.loading ? [] : locs.list)
+        .map((l) => ({ key: l.id, label: l.name, rows: all.filter((r) => inZone(r, l.id)), what: l.name }))
+        .filter((c) => c.rows.length > 0),
+      { key: 'listed', label: visible.length === all.length ? 'Everything' : 'What is listed now', rows: visible, what: listedWhat },
+    ];
+  };
+
+  // The prices sit in the list under this sheet: they are shown, and brought into view.
+  const showPrices = () => {
+    setFullList(true);
+    document.querySelector('.iv-page .iv-toolbar')?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'start' });
+  };
 
   const nameable = useMemo(() => data.rawItems.map((i) => ({ inventoryId: i.id, name: i.wineName ?? null })), [data.rawItems]);
 
@@ -741,10 +794,32 @@ export default function InventoryNext() {
   if (verifyOrder) return <Navigate to={`/receiving?order=${encodeURIComponent(verifyOrder)}`} replace />;
 
   const countMode = phone && !data.canManage;
+  const lowCounts = [0, 0, 0];
+  for (const r of rows ?? []) lowCounts[severity(r)] += 1;
+  const headStatus = [
+    lowCounts[0] > 0 ? `${fmtCount(lowCounts[0])} out` : null,
+    lowCounts[1] > 0 ? `${fmtCount(lowCounts[1])} below par` : null,
+    lowCounts[0] + lowCounts[1] === 0 ? 'Nothing seen running low' : null,
+    crumb ? `last count ${fmtWhen(crumb)}` : 'nothing counted yet',
+  ]
+    .filter((w): w is string => w !== null)
+    .join(' · ');
+  const many = (n: number | null, one: string, more: string, floor = false) =>
+    n === null || n === 0 ? null : `${fmtCount(n)}${floor ? '+' : ''} ${n === 1 ? one : more}`;
+  const waitsFor = [
+    many(data.waiting.invoices.n, 'invoice', 'invoices', data.waiting.invoices.capped),
+    many(data.waiting.deliveries.n, 'delivery', 'deliveries'),
+    many(posQueue.isError ? 0 : posOpen, 'till line', 'till lines', posFloor),
+    many(data.waiting.outbox.n, 'count on this device', 'counts on this device'),
+  ].filter((w): w is string => w !== null);
+  const waitsUnread = data.waiting.invoices.failed || data.waiting.deliveries.failed || data.waiting.outbox.failed || posQueue.isError;
   const clearAll = () => setV({ chip: IV_DEFAULT.chip, kind: IV_DEFAULT.kind, zone: '', type: '', sort: IV_DEFAULT.sort, view: IV_DEFAULT.view });
-  const chipsEl = (
-    <div className="iv-chips" role="group" aria-label="Show only" data-testid="inventory-chips">
-      {CHIPS.map((c) =>
+  const isMain = (id: ChipId) => id === 'all' || id === 'out' || id === 'below' || id === 'count';
+  // What the closed Filters fold is holding, said on its button.
+  const foldedFilters = activeFilterCount({ chip: isMain(activeChip) ? 'all' : activeChip, kind, zone, type, sort, view });
+  const chipSet = (which: (id: ChipId) => boolean, label: string) => (
+    <div className="iv-chips" role="group" aria-label={label}>
+      {CHIPS.filter((c) => which(c.id)).map((c) =>
         c.id === 'dead' && data.paceUnread ? (
           <button
             key={c.id}
@@ -822,9 +897,11 @@ export default function InventoryNext() {
           </button>
         ),
       )}
-      {data.canManage ? <LooseFoodsChip load={looseFoods} onOpen={() => setPanel('loosefoods')} /> : null}
+      {which('nutrition') && data.canManage ? <LooseFoodsChip load={looseFoods} onOpen={() => setPanel('loosefoods')} /> : null}
     </div>
   );
+  const mainChips = chipSet(isMain, 'Show only');
+  const moreChips = chipSet((id) => !isMain(id), 'Show only, more');
   // r108 g14: "Fill what's in it" starts from the Nutrition not recorded chip; owners and managers only.
   const laneEl =
     activeChip === 'nutrition' && data.canManage && visible.length > 0 ? (
@@ -865,9 +942,6 @@ export default function InventoryNext() {
         value={query}
         onChange={(e) => setV({ q: e.target.value })}
       />
-      <span className="iv-hint">
-        accents ignored<span className="iv-key"> · /</span>
-      </span>
       {recipesUnread && query.trim() !== '' ? (
         <span className="iv-note" role="status" data-testid="inv-search-recipes-unread">
           Recipes could not be read, so search finds goods by their own names.
@@ -918,21 +992,33 @@ export default function InventoryNext() {
           { value: 'map', label: words.map },
         ]}
       />
+      <button type="button" className="iv-btn iv-focus" aria-pressed={fullList} data-on={fullList} onClick={() => setFullList((v) => !v)}>
+        Prices and every column
+      </button>
     </>
   );
 
   return (
     <div className="mudavym iv-page min-h-full" style={{ background: 'var(--paper-0)', color: 'var(--ink-1)', fontFamily: SANS }}>
       <div className="iv-wrap">
-        <p className="iv-crumb">
-          {rows === null ? 'Inventory' : `The ${words.place} · Inventory`}
-          {data.state === 'ready' && rows !== null
-            ? crumb
-              ? ` · last count ${fmtWhen(crumb)}`
-              : ' · nothing counted yet'
-            : ''}
-        </p>
-        <Headline />
+        <PageHead
+          title={<span data-testid="inventory-headline">Inventory</span>}
+          status={data.state === 'ready' && rows !== null && rows.length > 0 ? headStatus : undefined}
+          action={
+            data.state === 'ready' && rows !== null && rows.length > 0 ? (
+              <button type="button" className="iv-btn iv-btn--main iv-press iv-focus" data-seal="true" onClick={() => setAskCount(true)}>
+                Count a shelf
+              </button>
+            ) : undefined
+          }
+          more={
+            data.state === 'ready' && rows !== null && rows.length > 0 && !countMode ? (
+              <button type="button" className="iv-btn iv-btn--main iv-press iv-focus" aria-haspopup="dialog" onClick={() => setToolsOpen(true)}>
+                Tools
+              </button>
+            ) : undefined
+          }
+        />
 
         {data.state === 'reading' ? (
           <div role="status" aria-live="polite" data-testid="inventory-reading">
@@ -971,79 +1057,59 @@ export default function InventoryNext() {
           </div>
         ) : rows !== null && rows.length === 0 ? (
           /* ── the empty house (sketch frame 2) ───────────────────────── */
-          <div data-testid="inventory-empty">
-            <p className="iv-lead">No bottles on the books yet.</p>
-            <p className="iv-said">
-              The cellar starts with its first evidence: a delivery at the door, or the invoice that came with it.
-              Figures appear once there is something to count. Until then the page shows nothing it would have to state
-              as zero.
-            </p>
+          <div data-testid="inventory-empty" className="iv-empty">
+            <h2 className="iv-h2">No bottles on the books yet.</h2>
+            <p className="iv-said">Receive your first delivery and what came in starts the list.</p>
+            <Link to="/receiving" className="iv-btn iv-btn--main iv-press iv-focus" data-seal="true">
+              Receive a delivery
+            </Link>
             <QuietLine {...data.waiting} naming={naming} onName={() => setNaming((v) => !v)} />
             {naming ? <DeliveriesToName items={nameable} /> : null}
-            <section className="iv-card iv-card-lead">
-              <h2 className="iv-h2">Receive a delivery or upload an invoice</h2>
-              <p className="iv-said">
-                Count the cases at the door, or photograph or forward the invoice. The bottles on it arrive as shadow
-                stock, and they become live when someone counts them onto the shelf. Nothing enters the cellar without a
-                person’s seal.
+            <Why label="Other ways to start">
+              <ul className="iv-picks">
+                <li>
+                  <Link to="/receiving" className="iv-pick iv-focus">
+                    Upload an invoice
+                  </Link>
+                </li>
+                <li>
+                  <button type="button" className="iv-pick iv-focus" onClick={() => setPanel('receipt')}>
+                    A delivery without an order
+                  </button>
+                </li>
+                <li>
+                  <Link to="/wines" className="iv-pick iv-focus" aria-describedby="iv-first-bottle">
+                    Add a bottle
+                  </Link>
+                  <p id="iv-first-bottle" className="iv-note iv-pick-note">
+                    Carry one wine into the book with its first count. Other drinks come in from a scanned menu.
+                  </p>
+                </li>
+                <li>
+                  <button type="button" className="iv-pick iv-focus" onClick={() => setPanel('scanner')}>
+                    Scan your menu
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="iv-pick iv-focus" onClick={() => setPanel('auction')}>
+                    Start an auction lot
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="iv-pick iv-focus" onClick={() => setPanel('locations')}>
+                    Set up storage locations
+                  </button>
+                </li>
+              </ul>
+              <p>
+                What a delivery or an invoice brings waits until someone counts it onto the shelf. A scanned menu is kept as a draft on Menu
+                and adds no stock.
               </p>
-              <div className="iv-row-controls">
-                <Link to="/receiving" className="iv-btn iv-focus" data-seal="true">
-                  Receive a delivery
-                </Link>
-                <Link to="/receiving" className="iv-btn iv-focus">
-                  Upload an invoice
-                </Link>
-                <button type="button" className="iv-btn iv-focus" onClick={() => setPanel('receipt')}>
-                  A delivery without an order
-                </button>
-              </div>
-              <p className="iv-note">
-                An invoice is uploaded at the door of its delivery, on Receiving. A delivery nobody ordered is written
-                in here, line by line.
-              </p>
-            </section>
-            <div className="iv-starts">
-              <section className="iv-card">
-                <h3 className="iv-h3">Add one bottle</h3>
-                <p className="iv-said">
-                  Carry one wine into the book with its first count. It is the wine register’s own “Bring into the
-                  cellar”, and it makes one write. Other drinks come in from a scanned menu.
-                </p>
-                <Link to="/wines" className="iv-btn iv-focus">
-                  Add a bottle
-                </Link>{' '}
-                <button type="button" className="iv-btn iv-focus" onClick={() => setPanel('auction')}>
-                  Start an auction lot
-                </button>
-              </section>
-              <section className="iv-card">
-                <h3 className="iv-h3">Scan your menu</h3>
-                <p className="iv-said">
-                  Read your menu. It is kept as a draft on the Menu page and adds nothing to the book: bottles come
-                  in where they are counted.
-                </p>
-                <button type="button" className="iv-btn iv-focus" onClick={() => setPanel('scanner')}>
-                  Scan your menu
-                </button>
-              </section>
-            </div>
-            <p className="iv-said">
-              Want the rooms first?{' '}
-              <button type="button" className="iv-linkish iv-focus" onClick={() => setPanel('locations')}>
-                Set up storage locations
-              </button>
-              . Zones and racks are yours to name, and the page never invents one.
-            </p>
+            </Why>
           </div>
         ) : rows !== null ? (
           /* ── the book ───────────────────────────────────────────────── */
           <>
-            {countMode ? null : (
-              <p className="iv-read" data-testid="inventory-read-sentence">
-                {readSentence(rows, data.currency, !locs.unavailable, words, goodOf, data.canManage)}
-              </p>
-            )}
             {data.stale ? (
               <p className="iv-note" role="status">
                 The last re-read of the stock failed, so these figures are from the read before it.{' '}
@@ -1053,99 +1119,116 @@ export default function InventoryNext() {
               </p>
             ) : null}
 
-            {phone ? null : chipsEl}
-
-            {phone ? null : kindsEl}
-
-            {laneEl}
+            {countMode ? null : (
+              <Waits what={waitsFor} unread={waitsUnread} open={waitsOpen} onToggle={() => setWaitsOpen((v) => !v)}>
+                <QuietLine {...data.waiting} naming={naming} onName={() => setNaming((v) => !v)} />
+                {naming ? <DeliveriesToName items={nameable} /> : null}
+                {posQueue.isError ? (
+                  <p className="iv-said" data-testid="inv-pos-queue">
+                    Whether POS lines are moving no stock could not be read. That is not a claim that none are.{' '}
+                    <button type="button" className="iv-linkish iv-focus" onClick={() => void posQueue.refetch()}>
+                      Read again
+                    </button>
+                  </p>
+                ) : posOpen > 0 ? (
+                  <p className="iv-said" data-testid="inv-pos-queue">
+                    {posFloor ? 'At least ' : ''}
+                    {fmtCount(posOpen)} POS {posOpen === 1 ? 'line rang up and moved' : 'lines rang up and moved'} no stock.{' '}
+                    {data.canManage ? (
+                      <button type="button" className="iv-linkish iv-focus" onClick={() => setPanel('pos')}>
+                        Map them
+                      </button>
+                    ) : (
+                      'An owner or a manager maps them.'
+                    )}
+                  </p>
+                ) : null}
+              </Waits>
+            )}
 
             {countMode ? (
-              <div className="iv-toolbar iv-toolbar--phone" data-solo="true" data-testid="inventory-toolbar">
+              <div className="iv-toolbar" data-solo="true" data-testid="inventory-toolbar">
                 {searchEl}
               </div>
             ) : phone ? (
-              <div className="iv-toolbar iv-toolbar--phone" data-testid="inventory-toolbar">
-                {searchEl}
-                <PhoneFilter active={activeFilterCount({ chip: activeChip, kind, zone, type, sort, view })} onClear={clearAll}>
-                  {(close) => (
-                  <>
-                  <div>
-                    <h3 className="iv-sec">Show only</h3>
-                    {chipsEl}
-                  </div>
-                  {kindsEl}
-                  {controlsEl}
-                  <div className="iv-row-controls">
-                    <button
-                      type="button"
-                      className="iv-btn iv-focus"
-                      onClick={() => {
-                        close();
-                        setTimeout(showTools, 0);
-                      }}
-                    >
-                      Tools
-                    </button>
-                    <Link to="/wines" className="iv-btn iv-focus" data-seal="true">
-                      Add a bottle
-                    </Link>
-                  </div>
-                  </>
-                  )}
-                </PhoneFilter>
-              </div>
-            ) : (
-            <div className="iv-toolbar" data-testid="inventory-toolbar">
-              {searchEl}
-              {controlsEl}
-              <button type="button" className="iv-btn iv-focus" onClick={showTools}>
-                Tools
-              </button>
-              <Link to="/wines" className="iv-btn iv-focus" data-seal="true" title="Opens the wine register, where a wine is brought into the cellar. Other drinks come in from a scanned menu.">
-                Add a bottle
-              </Link>
-            </div>
-            )}
-            {data.unread.length > 0 ? (
-              <p className="iv-note" data-testid="inv-unread">
-                {data.unread.length === 1 ? 'One read did not answer: ' : 'Some reads did not answer: '}
-                {data.unread.join('; ')}.{' '}
-                <button type="button" className="iv-linkish iv-focus" onClick={data.rereadUnread}>
-                  Read again
-                </button>
-              </p>
-            ) : null}
-
-            {countMode ? null : (
               <>
-            <QuietLine {...data.waiting} naming={naming} onName={() => setNaming((v) => !v)} />
-            {naming ? <DeliveriesToName items={nameable} /> : null}
-            {posQueue.isError ? (
-              <p className="iv-note" data-testid="inv-pos-queue">
-                Whether POS lines are moving no stock could not be read. That is not a claim that none are.{' '}
-                <button type="button" className="iv-linkish iv-focus" onClick={() => void posQueue.refetch()}>
-                  Read again
-                </button>
-              </p>
-            ) : posOpen > 0 ? (
-              <p className="iv-note" data-testid="inv-pos-queue">
-                {posFloor ? 'At least ' : ''}
-                {fmtCount(posOpen)} POS {posOpen === 1 ? 'line rang up and moved' : 'lines rang up and moved'} no stock.{' '}
-                {data.canManage ? (
-                  <button type="button" className="iv-linkish iv-focus" onClick={() => setPanel('pos')}>
-                    Map them
+                <div className="iv-toolbar iv-toolbar--phone" data-testid="inventory-toolbar">
+                  {searchEl}
+                  <PhoneFilter active={activeFilterCount({ chip: activeChip, kind, zone, type, sort, view })} onClear={clearAll}>
+                    {(close) => (
+                      <>
+                        <div data-testid="inventory-chips">
+                          <h3 className="iv-sec">Show only</h3>
+                          {moreChips}
+                        </div>
+                        {kindsEl}
+                        {controlsEl}
+                        <button
+                          type="button"
+                          className="iv-btn iv-focus"
+                          onClick={() => {
+                            setPicking((v) => !v);
+                            close();
+                          }}
+                        >
+                          {picking ? `Stop picking ${words.many}` : `Pick ${words.many}`}
+                        </button>
+                      </>
+                    )}
+                  </PhoneFilter>
+                </div>
+                {mainChips}
+              </>
+            ) : (
+              <>
+                <div className="iv-toolbar" data-testid="inventory-toolbar">
+                  {searchEl}
+                  {mainChips}
+                  <button
+                    type="button"
+                    className="iv-btn iv-press iv-focus"
+                    aria-expanded={filtersOpen}
+                    data-testid="inventory-filters-toggle"
+                    onClick={() => setFiltersOpen((v) => !v)}
+                  >
+                    Filters
+                    {foldedFilters > 0 ? (
+                      <span className="iv-filterbtn__n iv-num" aria-label={`${foldedFilters} set`}>
+                        {foldedFilters}
+                      </span>
+                    ) : null}
+                    <span className="iv-turn" data-open={filtersOpen} aria-hidden="true" />
                   </button>
-                ) : (
-                  'An owner or a manager maps them.'
-                )}
-              </p>
-            ) : null}
-            {/* The insights rail: the legacy page's only mount
-                (InventoryCommandPage.tsx:1087), same props. Its one-tap acts
-                are live since #483. */}
-            {phone ? null : <ContextualInsights host="inventory" defaultOpen={false} className="iv-insights" />}
+                </div>
+                <Collapse open={filtersOpen}>
+                  <div className="iv-filters" data-testid="inventory-chips">
+                    {moreChips}
+                    {kindsEl}
+                    <div className="iv-filters__row iv-toolbar">{controlsEl}</div>
+                  </div>
+                </Collapse>
               </>
             )}
+            {laneEl}
+            {data.unread.length > 0 ? (
+              <section className="iv-waits iv-unread" aria-live="polite">
+                <button type="button" className="iv-waits__head iv-focus" aria-expanded={unreadOpen} onClick={() => setUnreadOpen((v) => !v)}>
+                  <span>Some figures could not be read</span>
+                  <span className="iv-turn" data-open={unreadOpen} aria-hidden="true" />
+                </button>
+                <Collapse open={unreadOpen}>
+                  <div className="iv-waits__body" data-testid="inv-unread">
+                    <p className="iv-said">
+                      {data.unread.length === 1 ? 'One read did not answer: ' : 'Some reads did not answer: '}
+                      {data.unread.join('; ')}.
+                    </p>{' '}
+                    <button type="button" className="iv-btn iv-press iv-focus" onClick={data.rereadUnread}>
+                      Read again
+                    </button>
+                  </div>
+                </Collapse>
+              </section>
+            ) : null}
 
             {kind === 'made' ? (
               made.isError ? (
@@ -1262,9 +1345,11 @@ export default function InventoryNext() {
               ) : null}
               <InventoryTable
                 thing={words.one}
-                selected={countMode ? undefined : selected}
-                onSelect={countMode ? undefined : toggleSelect}
-                onSelectAll={countMode ? undefined : selectAllVisible}
+                full={fullList}
+                keep={sort === 'value' ? 'Value' : sort === 'pace' ? 'Vel/day' : sort === 'used' || activeChip === 'unused' ? 'Used in' : activeChip === 'price' ? 'Your price' : undefined}
+                selected={countMode || (phone && !picking) ? undefined : selected}
+                onSelect={countMode || (phone && !picking) ? undefined : toggleSelect}
+                onSelectAll={countMode || (phone && !picking) ? undefined : selectAllVisible}
                 rows={visible}
                 libraryUnread={!data.libraryAnswered}
                 grouped={sort === 'needs'}
@@ -1302,7 +1387,7 @@ export default function InventoryNext() {
                 }}
               />
             ) : null}
-            {phone && !countMode ? <ContextualInsights host="inventory" defaultOpen={false} className="iv-insights" /> : null}
+            {!countMode ? <ContextualInsights host="inventory" defaultOpen={false} className="iv-insights" /> : null}
             <NamingUnread />
             {zoneUnread > 0 ? (
               <p className="iv-note">
@@ -1313,70 +1398,10 @@ export default function InventoryNext() {
 
             {countMode ? null : (
               <>
-            {/* ── tools ──────────────────────────────────────────────── */}
-            <section ref={toolsRef} id="iv-tools" className="iv-tools" aria-labelledby="iv-tools-h">
-              <h2 id="iv-tools-h" className="iv-sec">
-                Tools
-              </h2>
-              <div className="iv-row-controls">
-                <button type="button" className="iv-btn iv-focus" onClick={() => setPanel('scanner')}>
-                  Scan a menu
-                </button>
-                {data.canManage ? (
-                  <button type="button" className="iv-btn iv-focus" onClick={() => setPanel('carry')}>
-                    Carry a food or supply
-                  </button>
-                ) : null}
-                {data.canManage ? (
-                  <button type="button" className="iv-btn iv-focus" onClick={() => setCarryingMany(true)}>
-                    Carry many at once
-                  </button>
-                ) : null}
-                <button type="button" className="iv-btn iv-focus" onClick={() => setPanel('locations')}>
-                  Storage locations
-                </button>
-                <button
-                  type="button"
-                  className="iv-btn iv-focus"
-                  disabled={visible.length === 0}
-                  onClick={() =>
-                    setCounting({
-                      rows: visible,
-                      what: visible.length === 1 ? `the listed ${words.one}` : `the ${fmtCount(visible.length)} listed ${words.many}`,
-                    })
-                  }
-                >
-                  Count the listed {words.many}
-                </button>
-                {/* A mapping decides what a sale takes off the shelf: a manager's,
-                    as the gateway now says too (inventory r28, gap 6). */}
-                {data.canManage ? (
-                  <button type="button" className="iv-btn iv-focus" onClick={() => setPanel('pos')}>
-                    Map POS buttons
-                  </button>
-                ) : null}
-                <button type="button" className="iv-btn iv-focus" onClick={() => setPanel('receipt')}>
-                  A delivery without an order
-                </button>
-                <button type="button" className="iv-btn iv-focus" onClick={() => setPanel('auction')}>
-                  Start an auction lot
-                </button>
-                <button type="button" className="iv-btn iv-focus" onClick={() => void exportCountSheet()}>
-                  Export count sheet
-                </button>
-                <button type="button" className="iv-btn iv-focus" onClick={() => void exportValuation()}>
-                  Export valuation
-                </button>
-                {/* INV-W18: "Export all locations" read every house from this one session; since
-                    ADR 0164 a session reads only its own house, so it failed on the first other
-                    house every time. A cross-house export is gateway work (F-10). */}
-              </div>
-              <p className="iv-note">
-                Exports are CSV of the {words.many} listed above. A figure that could not be read is left blank in the file,
-                never written as 0; a cost that could not be read says so in its cell.
-              </p>
-            </section>
-
+            <Why label="About these numbers">
+            <p data-testid="inventory-read-sentence">
+              {readSentence(rows, data.currency, !locs.unavailable, words, goodOf, data.canManage)}
+            </p>
             <p className="iv-footer" data-testid="inventory-footer">
               {visible.length === rows.length ? `All ${fmtCount(rows.length)}` : fmtCount(visible.length)} of {fmtCount(rows.length)} {words.many} are
               listed{filterWords ? ` (${filterWords})` : ''}, {sortWords(sort, visible, words)}.
@@ -1398,18 +1423,126 @@ export default function InventoryNext() {
                   : ' Every figure on this page was read.'}{' '}
               A figure the house could not read is —, never 0, and nothing on this page is a default.
             </p>
+            <p>
+              Search ignores accents<span className="iv-key">; press / to reach it</span>.
+            </p>
             {/* The legacy footer's tip (InventoryCommandPage.tsx:1602-1606), only when dead stock was read. */}
             {!data.paceUnread && (chipCounts.get('dead') ?? 0) > 0 ? (
               <p className="iv-note" data-testid="inv-dead-tip">
                 Dead stock tip: feature slow movers by the glass this weekend.
               </p>
             ) : null}
+            </Why>
               </>
             )}
           </>
         ) : null}
       </div>
 
+      {askCount ? (
+        <CountWhere
+          choices={countChoices()}
+          zonesUnread={locs.unavailable}
+          onClose={() => setAskCount(false)}
+          onPick={(c) => {
+            setAskCount(false);
+            setCounting({ rows: c.rows, what: c.what });
+          }}
+        />
+      ) : null}
+      {toolsOpen ? (
+        <Sheet open onClose={() => setToolsOpen(false)} label="Tools for the stock" title="Tools" bodyClassName="iv-sheet-body">
+          <div id="iv-tools" className="iv-tools">
+            <h3 className="iv-sec">Add to the book</h3>
+            <ul className="iv-picks">
+              <li>
+                <Link
+                  to="/wines"
+                  className="iv-pick iv-focus"
+                  title="Opens the wine register, where a wine is brought into the cellar. Other drinks come in from a scanned menu."
+                >
+                  Add a bottle
+                </Link>
+              </li>
+              <li>
+                <button type="button" className="iv-pick iv-focus" onClick={tool(() => setPanel('scanner'))}>
+                  Scan a menu
+                </button>
+              </li>
+              {data.canManage ? (
+              <li>
+                <button type="button" className="iv-pick iv-focus" onClick={tool(() => setPanel('carry'))}>
+                  Carry a food or supply
+                </button>
+              </li>
+              ) : null}
+              {data.canManage ? (
+              <li>
+                <button type="button" className="iv-pick iv-focus" onClick={tool(() => setCarryingMany(true))}>
+                  Carry many at once
+                </button>
+              </li>
+              ) : null}
+              <li>
+                <button type="button" className="iv-pick iv-focus" onClick={tool(() => setPanel('receipt'))}>
+                  A delivery without an order
+                </button>
+              </li>
+              <li>
+                <button type="button" className="iv-pick iv-focus" onClick={tool(() => setPanel('auction'))}>
+                  Start an auction lot
+                </button>
+              </li>
+            </ul>
+            <h3 className="iv-sec">Set up</h3>
+            <ul className="iv-picks">
+              <li>
+                <button type="button" className="iv-pick iv-focus" onClick={tool(() => setPanel('locations'))}>
+                  Storage locations
+                </button>
+              </li>
+              {/* A mapping decides what a sale takes off the shelf: a manager's,
+                  as the gateway now says too (inventory r28, gap 6). */}
+              {data.canManage ? (
+              <li>
+                <button type="button" className="iv-pick iv-focus" onClick={tool(() => setPanel('pos'))}>
+                  Map POS buttons
+                </button>
+              </li>
+              ) : null}
+              {data.canManage ? (
+              <li>
+                <button type="button" className="iv-pick iv-focus" onClick={tool(showPrices)}>
+                  Change your prices
+                </button>
+              </li>
+              ) : null}
+            </ul>
+            <h3 className="iv-sec">The list below, {fmtCount(visible.length)} {visible.length === 1 ? words.one : words.many}</h3>
+            <ul className="iv-picks">
+              <li>
+                <button type="button" className="iv-pick iv-focus" disabled={visible.length === 0} onClick={tool(() => setCounting({ rows: visible, what: listedWhat }))}>
+                  Count the listed {words.many}
+                </button>
+              </li>
+              <li>
+                <button type="button" className="iv-pick iv-focus" onClick={tool(() => void exportCountSheet())}>
+                  Export count sheet
+                </button>
+              </li>
+              <li>
+                <button type="button" className="iv-pick iv-focus" onClick={tool(() => void exportValuation())}>
+                  Export valuation
+                </button>
+              </li>
+            </ul>
+            <p className="iv-note">
+              Exports are CSV of the {words.many} listed above. A figure that could not be read is left blank in the file, never written as 0; a cost
+              that could not be read says so in its cell.
+            </p>
+          </div>
+        </Sheet>
+      ) : null}
       {lane ? (
         <PanelSuspense
           onFail={() => {

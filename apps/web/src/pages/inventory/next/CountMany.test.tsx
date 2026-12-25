@@ -89,6 +89,28 @@ describe('CountMany: before the seal', () => {
     expect(api.submit).not.toHaveBeenCalled();
   });
 
+  it('steps a whole count by one, from blank and never below 0', () => {
+    mount([BAROLO, FLOUR]);
+    const fewer = screen.getByRole('button', { name: 'One fewer Barolo' });
+    expect(fewer).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'One more Barolo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'One more Barolo' }));
+    expect(box('Barolo').value).toBe('2');
+    fireEvent.click(fewer);
+    fireEvent.click(fewer);
+    expect(box('Barolo').value).toBe('0');
+    expect(fewer).toBeDisabled();
+    // A weighed good has no "one more": its box is typed.
+    expect(screen.queryByRole('button', { name: 'One more Flour' })).toBeNull();
+  });
+
+  it('Enter moves on to the next box', () => {
+    mount([BAROLO, CHABLIS]);
+    box('Barolo').focus();
+    fireEvent.keyDown(box('Barolo'), { key: 'Enter' });
+    expect(document.activeElement).toBe(box('Chablis'));
+  });
+
   it('says how many boxes carry an amount and how many are blank', () => {
     mount([BAROLO, CHABLIS, RIOJA]);
     type('Barolo', '5');

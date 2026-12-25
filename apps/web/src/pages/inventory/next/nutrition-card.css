@@ -13,7 +13,7 @@
   gap: 12px;
   padding: 4px 0;
   border-bottom: 1px solid var(--paper-2);
-  font-size: 13px;
+  font-size: 14px;
 }
 .ivn-fig dt {
   color: var(--ink-2);
@@ -36,7 +36,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 .ivn-acts {
