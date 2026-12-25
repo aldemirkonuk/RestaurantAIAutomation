@@ -137,6 +137,8 @@ function makeBuilder() {
   const b: any = {
     select: () => b,
     order: () => b,
+    limit: () => b,
+    gt: () => b,
     eq: (col: string, val: unknown) => {
       filters.push([col, val]);
       return b;
