@@ -23,7 +23,7 @@ hold-to-approve gesture becomes a two-step press-to-arm / press-to-confirm.
 | 9c | `orders.responses.step` | Stepping between answers | `ResponsesSheet` — nothing moves; "Answer 1 of 2" changes. The answer itself does NOT slide: a record you are comparing must not move under the eye, and a horizontal transition would imply the answers are pages of one letter rather than separate ones. | none |
 | 9d | `orders.responses.reject` | Reject opens | `ResponsesSheet` — "Reject this order" opens its reason and its hold in place of the confirm hold, so one hold is on screen at a time. | the house `Collapse` · 280ms |
 | 9e | `orders.lists.arrive` | The lists arrive | `OrdersNext` — once, when the order book first lands, in reading order. | `useArrive` · `settle` 320ms, 36ms apart |
-| 9f | `orders.lists.reflow` | A row leaves its list | `OrdersNext` lists, `DraftRail` cards, `NewOrderSheet` lines — when one goes, the rest travel to their new places and a new one fades in. A row with an act in flight keeps its place until the gateway answers. | `useReflow` · `settle` 320ms / `ink` 160ms |
+| 9f | `orders.lists.reflow` | A row leaves its list | `OrdersNext` lists, `DraftRail` cards, `NewOrderSheet` lines — when one goes, the rest travel to their new places and a new one fades in. A row with an act in flight keeps its place until the gateway answers. A letter that is being edited, sent or was refused is never moved out of view. | `useReflow` · `settle` 320ms / `ink` 160ms |
 | 10 | `orders.micro.ink` | Micro-states | Hovers, chip borders, the deliver button's pressed/disabled states, the error banner's retry. Nothing travels more than 2px. | `ink` — house curve · 160ms |
 
 Not used on this page, on purpose: no shake anywhere (a refusal is stated as a

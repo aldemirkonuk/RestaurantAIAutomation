@@ -49,6 +49,7 @@
   .od-grid > * { grid-column: 1; }
   .od-grid > .od-letters { grid-column: 2; grid-row: 1 / span 3; }
   .od-grid[data-one] { grid-template-columns: minmax(0, 1fr); }
+  .od-grid[data-one] > .od-letters { grid-column: 1; grid-row: auto; }
 }
 
 .od-wait { display: flex; align-items: center; justify-content: space-between; height: 64px; }
@@ -107,7 +108,6 @@
 .od-letter__top { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: var(--ink-4); }
 .od-letter__top b { color: var(--ink-2); font-weight: 600; }
 .od-letter__words { color: var(--ink-1); white-space: pre-wrap; overflow-wrap: anywhere; }
-.od-letter__sum { margin-bottom: 8px !important; font-weight: 600; }
 .od-thread { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .od-thread li { display: grid; gap: 2px; }
 .od-clock { display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--seal-ring); border-radius: 10px; }

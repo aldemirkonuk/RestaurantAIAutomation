@@ -96,6 +96,12 @@ export interface LedgerRowProps {
   onActing?: (on: boolean) => void;
   /** The gateway accepted it. */
   onDone?: (what: 'approved' | 'delivered') => void;
+  /** The gateway did not accept it, in the words the row prints. */
+  onRefused?: (words: string) => void;
+  /** The page is still waiting for this order's answer, whichever mount asked. */
+  acting?: boolean;
+  /** The last refusal, kept by the page across a remount. */
+  refusal?: string | null;
 }
 
 /** What stands under the amount: what this order waits for, or when it last moved. */
@@ -149,6 +155,9 @@ export function LedgerRow({
   approvalGateError,
   onActing,
   onDone,
+  onRefused,
+  acting = false,
+  refusal = null,
 }: LedgerRowProps) {
   const approve = useApproveOrder();
   const deliver = useMarkOrderDelivered();
@@ -182,55 +191,53 @@ export function LedgerRow({
    */
   const onChallenge = () => ordersApi.mintOrderSeal(row.id);
 
-  const onApprove = (challenge?: string | null) => {
+  // Awaited, not per-call `mutate` callbacks: those are dropped once this row
+  // unmounts, and choosing another stage unmounts it mid-answer.
+  const onApprove = async (challenge?: string | null) => {
     setApproveError(null);
     onActing?.(true);
-    approve.mutate({ orderId: row.id, challenge }, {
-      onSettled: () => onActing?.(false),
-      onSuccess: () => onDone?.('approved'),
-      onError: (err) => {
-        // Since ADR 0116 a refusal's `message` IS the explanation — which rule
-        // fired, what the number was, who may sign (`services/api/orders.ts`
-        // promotes the 403 body onto it). Wrapping that in "The gateway refused
-        // (…)" would bury a sentence written to be read. A 403 is printed
-        // verbatim; anything else keeps the old framing, because a network
-        // error's message is not an explanation of anything.
-        const status = (err as { response?: { status?: number } })?.response?.status;
-        const msg = (err as { message?: string })?.message ?? 'request failed';
-        setApproveError(
-          status === 403
-            ? msg
-            : `The gateway refused (${msg}) — still pending, nothing approved.`,
-        );
-        setAttempt((a) => a + 1);
-      },
-    });
+    try {
+      await approve.mutateAsync({ orderId: row.id, challenge });
+      onDone?.('approved');
+    } catch (err) {
+      // Since ADR 0116 a refusal's `message` IS the explanation — which rule
+      // fired, what the number was, who may sign (`services/api/orders.ts`
+      // promotes the 403 body onto it). Wrapping that in "The gateway refused
+      // (…)" would bury a sentence written to be read. A 403 is printed
+      // verbatim; anything else keeps the old framing, because a network
+      // error's message is not an explanation of anything.
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const msg = (err as { message?: string })?.message ?? 'request failed';
+      const words = status === 403 ? msg : `The gateway refused (${msg}) — still pending, nothing approved.`;
+      setApproveError(words);
+      onRefused?.(words);
+      setAttempt((a) => a + 1);
+    } finally {
+      onActing?.(false);
+    }
   };
 
-  const onDeliver = () => {
+  const onDeliver = async () => {
     setDeliverError(null);
     onActing?.(true);
-    deliver.mutate(
-      { orderId: row.id },
-      {
-        onSettled: () => onActing?.(false),
-        onSuccess: () => onDone?.('delivered'),
-        onError: (err) => {
-          // An order already delivered is not a refused request, and this desk
-          // stops calling it one (founder, 2026-09-05, batch 46): a 409 carries
-          // the earlier delivery, so the row shows who booked it in and when
-          // rather than "the gateway refused". Nothing retries — repeating a
-          // well-formed request cannot change the order's state.
-          const refused = alreadyDeliveredRefusal(err);
-          if (refused) {
-            setDeliverError(alreadyDeliveredWords(refused));
-            return;
-          }
-          const msg = (err as { message?: string })?.message ?? 'request failed';
-          setDeliverError(`Not recorded — the gateway refused (${msg}).`);
-        },
-      },
-    );
+    try {
+      await deliver.mutateAsync({ orderId: row.id });
+      onDone?.('delivered');
+    } catch (err) {
+      // An order already delivered is not a refused request, and this desk
+      // stops calling it one (founder, 2026-09-05, batch 46): a 409 carries
+      // the earlier delivery, so the row shows who booked it in and when
+      // rather than "the gateway refused". Nothing retries — repeating a
+      // well-formed request cannot change the order's state.
+      const already = alreadyDeliveredRefusal(err);
+      const words = already
+        ? alreadyDeliveredWords(already)
+        : `Not recorded — the gateway refused (${(err as { message?: string })?.message ?? 'request failed'}).`;
+      setDeliverError(words);
+      onRefused?.(words);
+    } finally {
+      onActing?.(false);
+    }
   };
 
   const money = (v: number | null) => fmtMoney(v, row.currency);
@@ -328,15 +335,16 @@ export function LedgerRow({
                   key={`die-${row.id}-${attempt}`}
                   label={`Hold to approve · ${money(row.total)}`}
                   approvedLabel="Approved"
-                  disabled={bulkRunning || approve.isPending || heldForApproval}
-                  onApprove={onApprove}
+                  disabled={bulkRunning || acting || approve.isPending || heldForApproval}
+                  onApprove={(challenge) => void onApprove(challenge)}
                   onChallenge={onChallenge}
                 />
-                {approveError && <p role="alert" className="od-said-line">{approveError}</p>}
+                {(approveError ?? refusal) && <p role="alert" className="od-said-line">{approveError ?? refusal}</p>}
                 {approvalGateError && (
                   <p role="status" className="od-said-line">
-                    This house&rsquo;s approval rules could not be read ({approvalGateError}). The gateway still
-                    decides, and will say so if it refuses.
+                    This house&rsquo;s approval rules could not be read ({approvalGateError}), so
+                    nothing here says whether you may seal this. The gateway still decides, and will say so if it
+                    refuses.
                   </p>
                 )}
                 {approval && approval.untestable.length > 0 && (
@@ -355,18 +363,19 @@ export function LedgerRow({
                 <span>At the door?</span>
                 <button
                   type="button"
-                  onClick={onDeliver}
-                  disabled={deliver.isPending}
-                  aria-busy={deliver.isPending}
+                  onClick={() => void onDeliver()}
+                  disabled={acting || deliver.isPending}
+                  aria-busy={acting || deliver.isPending}
                   className="od-btn"
                   data-main
                 >
-                  {deliver.isPending ? 'Recording…' : 'Mark delivered'}
+                  {acting || deliver.isPending ? 'Recording…' : 'Mark delivered'}
                 </button>
-                {deliverError && <p role="alert" className="od-said-line">{deliverError}</p>}
+                {(deliverError ?? refusal) && <p role="alert" className="od-said-line">{deliverError ?? refusal}</p>}
               </div>
             )}
-            {row.stage === 'approved' && (
+            {row.stage === 'approved' && acting && <p role="status">Waiting for the gateway&rsquo;s answer…</p>}
+            {row.stage === 'approved' && !acting && (
               <p>
                 Approved {fmtDate(row.approvedAt)}. The house places it with {row.providerName ?? 'the vendor'}.
               </p>
