@@ -27,7 +27,7 @@
  */
 
 import { useState } from 'react';
-import { Panel } from '@/components/mudavym';
+import { ActButton, Panel } from '@/components/mudavym';
 import { addProviderFromCatalogue } from '@/services/api/vendors';
 import { getErrorMessage } from '@/services/api/client';
 import type { DuplicateMatch } from '@/hooks/useDuplicateVendorCheck';
@@ -178,9 +178,10 @@ export function VendorTwinPanel({
 
         {canAddCatalogue && (
           <div className="mt-4">
-            <button
-              type="button"
-              disabled={adding}
+            <ActButton
+              tone="none"
+              state={adding ? 'busy' : failure ? 'failed' : 'idle'}
+              failedLabel="Not added"
               data-testid="twin-use-existing"
               onClick={() => void takeTheOneOnFile()}
               style={{
@@ -190,13 +191,13 @@ export function VendorTwinPanel({
                 padding: '7px 14px',
                 borderRadius: 3,
                 border: '1px solid var(--seal, #1A5E6B)',
-                background: adding ? 'transparent' : 'var(--seal, #1A5E6B)',
-                color: adding ? 'var(--ink-4, #665D50)' : 'var(--paper-0, #FBF8F1)',
-                cursor: adding ? 'not-allowed' : 'pointer',
+                background: 'var(--seal, #1A5E6B)',
+                color: 'var(--paper-0, #FBF8F1)',
+                cursor: 'pointer',
               }}
             >
-              {adding ? 'Adding it…' : 'Use the one on file'}
-            </button>
+              Use the one on file
+            </ActButton>
           </div>
         )}
       </div>

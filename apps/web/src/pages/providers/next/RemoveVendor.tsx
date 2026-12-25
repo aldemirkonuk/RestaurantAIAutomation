@@ -10,7 +10,7 @@
  *   refusal stays in the panel, which stays open.
  */
 import { useState } from 'react';
-import { Panel } from '../../../components/mudavym';
+import { ActButton, Panel } from '../../../components/mudavym';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useDeleteProvider } from '../../../hooks/queries/useProviderQueries';
 import type { Provider } from '../../../services/api/providers';
@@ -50,7 +50,7 @@ export function RemoveVendor({
   if (!canRemove) return null;
 
   return (
-    <div className="px-4 pb-6" style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)', fontFamily: SANS }}>
+    <div style={{ marginTop: 24, borderTop: '1px solid var(--paper-2, #EAE4D8)', fontFamily: SANS }}>
       <h3
         style={{
           fontSize: 14,
@@ -145,11 +145,12 @@ function RemoveVendorAsk({
           >
             Keep them
           </button>
-          <button
-            type="button"
+          <ActButton
+            tone="none"
+            state={remove.isPending ? 'busy' : problem ? 'failed' : 'idle'}
+            failedLabel="Not removed"
             data-testid="vendor-remove-confirm"
             onClick={confirm}
-            disabled={remove.isPending}
             style={{
               fontSize: 12,
               fontWeight: 600,
@@ -158,11 +159,11 @@ function RemoveVendorAsk({
               border: '1px solid var(--alarm, #8C3A2B)',
               background: 'var(--alarm, #8C3A2B)',
               color: 'var(--paper-0, #FBF8F1)',
-              cursor: remove.isPending ? 'wait' : 'pointer',
+              cursor: 'pointer',
             }}
           >
-            {remove.isPending ? 'Removing…' : `Remove ${provider.name}`}
-          </button>
+            {`Remove ${provider.name}`}
+          </ActButton>
         </div>
       }
     >

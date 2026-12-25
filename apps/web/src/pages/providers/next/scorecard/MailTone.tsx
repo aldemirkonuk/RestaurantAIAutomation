@@ -24,20 +24,20 @@
  * The honest states: loading (the rows drawn, no words), could not read (the
  * gateway's reason, Try again), no mail yet, too few, tone not assessed.
  *
- * Motion: none of its own. The act crosses on `ink` (ADR 0134's token); the
+ * Motion: none of its own. The act eases (`.mt-act`, vendors.css); the
  * section arrives with the sheet; reduced motion renders nothing.
  */
 
+import { ActButton, useAct } from '../../../../components/mudavym';
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { ink } from '../../../../lib/mudavym/motion';
 import { SANS, SERIF } from '../pv-format';
 import { SC } from './sc-copy';
 import { dayLabel, formatsOf } from './sc-format';
 import type { Formats } from './sc-format';
 import type { MailMessage } from './scorecard-types';
-import { serverMessage, useVendorCard, useVendorMail } from './useVendorScorecard';
+import { reread, serverMessage, useVendorCard, useVendorMail } from './useVendorScorecard';
 
 const WINDOW = 90 as const;
 
@@ -113,14 +113,13 @@ export function MailTone({ providerId }: { providerId: string }) {
   const q = useVendorMail(providerId, WINDOW, true);
   const card = useVendorCard(providerId, WINDOW);
   const f = formatsOf(card.data?.house ?? null);
+  const again = useAct(() => reread(q));
 
   return (
     <section data-testid="mail-tone" style={{ fontFamily: SANS }}>
       <style>{`
-        .mt-act { transition: color ${ink.ms}ms ${ink.easing} }
         .mt-act:hover { text-decoration: underline }
         .mt-act:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: 2px }
-        @media (prefers-reduced-motion: reduce) { .mt-act { transition: none !important } }
       `}</style>
       <h3 style={eyebrow}>{SC.mail.heading}</h3>
 
@@ -142,9 +141,11 @@ export function MailTone({ providerId }: { providerId: string }) {
               {serverMessage(q.error, SC.mail.readFailed)} {SC.mail.readFailedTail}
             </span>
           </p>
-          <button
-            type="button"
-            onClick={() => void q.refetch()}
+          <ActButton
+            tone="none"
+            state={again.state}
+            doneLabel="Read"
+            onClick={() => void again.go()}
             className="mt-act"
             style={{
               marginTop: 6,
@@ -159,7 +160,7 @@ export function MailTone({ providerId }: { providerId: string }) {
             }}
           >
             {SC.mail.tryAgain}
-          </button>
+          </ActButton>
         </div>
       ) : !q.data ? (
         <div data-testid="mail-loading" aria-busy="true">
@@ -176,9 +177,11 @@ export function MailTone({ providerId }: { providerId: string }) {
           <p style={{ margin: '6px 0 0', fontSize: 12, lineHeight: 1.45, color: 'var(--alarm, #A33A2B)' }}>
             {q.data.note}
           </p>
-          <button
-            type="button"
-            onClick={() => void q.refetch()}
+          <ActButton
+            tone="none"
+            state={again.state}
+            doneLabel="Read"
+            onClick={() => void again.go()}
             className="mt-act"
             style={{
               marginTop: 6,
@@ -193,7 +196,7 @@ export function MailTone({ providerId }: { providerId: string }) {
             }}
           >
             {SC.mail.tryAgain}
-          </button>
+          </ActButton>
         </div>
       ) : q.data.state === 'no_mail' ? (
         <p data-testid="mail-note" style={{ ...note, marginTop: 4 }}>

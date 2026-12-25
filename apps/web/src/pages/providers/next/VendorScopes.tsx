@@ -12,6 +12,7 @@
  * item 4's filter-bar row, not something to guess at from one caller.
  */
 
+import { ActButton, SkeletonRows } from '../../../components/mudavym';
 import { useState } from 'react';
 import { SlidingPill } from '../../../components/mudavym/SlidingPill';
 import { Why } from '../../../components/mudavym/Why';
@@ -266,10 +267,12 @@ export function FindNewVendors({
   const qc = useQueryClient();
   const [adding, setAdding] = useState<string | null>(null);
   const [added, setAdded] = useState<Set<string>>(() => new Set());
+  const [refused, setRefused] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
 
   const add = async (v: CatalogueVendorLike) => {
     setAdding(v.id);
+    setRefused(null);
     setAddError(null);
     try {
       await addProviderFromCatalogue(v.id);
@@ -280,6 +283,7 @@ export function FindNewVendors({
         setAdded((s) => new Set(s).add(v.id));
       } else {
         const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        setRefused(v.id);
         setAddError(`${v.name} could not be added (${typeof msg === 'string' && msg ? msg : 'unknown error'}).`);
       }
     } finally {
@@ -324,10 +328,16 @@ export function FindNewVendors({
         find={find}
         isYours={(id) => addedCatalogueIds.has(id) || added.has(id)}
         adding={adding}
+        refused={refused}
         onAdd={(v) => void add(v)}
       />
 
-      {find.status === 'loading' && !result && <p className="pv-quiet">Searching the catalogue…</p>}
+      {find.status === 'loading' && !result && (
+        <div className="pv-wait mdv-sk" aria-busy="true">
+          <span className="sr-only" role="status">Searching the catalogue…</span>
+          <SkeletonRows rows={8} />
+        </div>
+      )}
       {find.status === 'error' && (
         <p role="alert" className="pv-note pv-note--bad">
           The catalogue could not be searched ({find.message}). That is a failed search, not an empty
@@ -355,6 +365,7 @@ export function FindNewVendors({
                 v={v}
                 yours={addedCatalogueIds.has(v.id) || added.has(v.id)}
                 adding={adding}
+                refused={refused}
                 onAdd={() => void add(v)}
               />
             ))}
@@ -379,12 +390,14 @@ function CatalogueRow({
   v,
   yours,
   adding,
+  refused,
   onAdd,
   tag,
 }: {
   v: CatalogueVendorLike;
   yours: boolean;
   adding: string | null;
+  refused: string | null;
   onAdd: () => void;
   tag?: string;
 }) {
@@ -402,17 +415,19 @@ function CatalogueRow({
         </span>
       </div>
       {yours ? (
-        <span className="pv-quiet">In your vendors</span>
+        <span className="pv-quiet mdv-arrive">In your vendors</span>
       ) : (
-        <button
-          type="button"
+        <ActButton
+          tone="none"
+          state={adding === v.id ? 'busy' : refused === v.id ? 'failed' : 'idle'}
+          failedLabel={`${v.name} was not added`}
           className="pv-btn pv-btn--quiet"
           onClick={onAdd}
-          disabled={adding !== null}
+          disabled={adding !== null && adding !== v.id}
           aria-label={`Add ${v.name} to my vendors`}
         >
-          {adding === v.id ? 'Adding…' : 'Add'}
-        </button>
+          Add
+        </ActButton>
       )}
     </li>
   );
@@ -429,11 +444,13 @@ function CatalogueWineResults({
   find,
   isYours,
   adding,
+  refused,
   onAdd,
 }: {
   find: CatalogueSearch;
   isYours: (id: string) => boolean;
   adding: string | null;
+  refused: string | null;
   onAdd: (v: CatalogueVendorLike) => void;
 }) {
   const w = find.wine;
@@ -475,6 +492,7 @@ function CatalogueWineResults({
             v={l.vendor}
             yours={isYours(l.vendor.id)}
             adding={adding}
+            refused={refused}
             onAdd={() => onAdd(l.vendor)}
             tag={listedTag(l.wines)}
           />

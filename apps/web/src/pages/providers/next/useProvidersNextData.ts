@@ -70,9 +70,10 @@ export function useProvidersNextData() {
     ordersKnown: openByProvider !== null,
     /** The count was asked for and refused — said in words, not as a wait. */
     ordersFailed: openByProvider === null && ordersQ.isError,
-    refetch: () => {
-      void providersQ.refetch();
-      void ordersQ.refetch();
+    /** Settles when both have answered; rejects when the book itself did not. */
+    refetch: async () => {
+      const [book] = await Promise.all([providersQ.refetch(), ordersQ.refetch()]);
+      if (book?.isError) throw book.error;
     },
   };
 }

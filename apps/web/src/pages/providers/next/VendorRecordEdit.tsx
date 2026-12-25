@@ -21,6 +21,7 @@
  *   - A failed save keeps what was typed and says nothing changed.
  */
 
+import { ActButton, useAct } from '../../../components/mudavym';
 import { useMemo, useState } from 'react';
 import { updateProvider, type Provider } from '../../../services/api/providers';
 import { getErrorMessage } from '../../../services/api/client';
@@ -58,8 +59,8 @@ export function VendorRecordEdit({
   const nameChanged = name.trim() !== provider.name && name.trim() !== '';
   const canSave = !busy && (typeChanged || nameChanged) && name.trim() !== '';
 
-  const save = async () => {
-    if (!canSave) return;
+  const save = useAct(async () => {
+    if (!canSave) return false;
     setBusy(true);
     setProblem(null);
     setSays(null);
@@ -74,10 +75,11 @@ export function VendorRecordEdit({
       onSaved({ ...provider, ...updated });
     } catch (e) {
       setProblem(`Nothing was changed (${getErrorMessage(e)}). What you typed is still here.`);
+      throw e;
     } finally {
       setBusy(false);
     }
-  };
+  });
 
   const label: React.CSSProperties = {
     fontSize: 14,
@@ -91,10 +93,13 @@ export function VendorRecordEdit({
         <span style={label}>Business type</span>
         <span style={{ fontFamily: SANS, fontSize: 14, color: 'var(--ink-1, #211C16)' }}>
           {businessTypeLabel(provider.primaryBusinessType)}{' '}
-          <button
-            type="button"
+          <ActButton
+            tone="none"
+            state={save.state === 'done' ? 'done' : 'idle'}
+            doneLabel="Saved"
             data-testid="vendor-record-edit"
             onClick={() => {
+              save.reset();
               setType(current);
               setName(provider.name);
               setEditing(true);
@@ -114,7 +119,7 @@ export function VendorRecordEdit({
             }}
           >
             Edit the record
-          </button>
+          </ActButton>
         </span>
         {says && (
           <span role="status" data-testid="vendor-record-says" style={{ fontSize: 12 }}>
@@ -155,24 +160,27 @@ export function VendorRecordEdit({
         }}
       />
       <div className="flex gap-2" style={{ marginTop: 10 }}>
-        <button
-          type="button"
+        <ActButton
+          tone="none"
+          state={save.state}
+          doneLabel="Saved"
+          failedLabel="Nothing was changed"
           data-testid="vendor-record-save"
-          onClick={() => void save()}
-          disabled={!canSave}
+          onClick={() => void save.go()}
+          disabled={!canSave && !busy}
           style={{
             fontSize: 12,
             fontWeight: 600,
             padding: '5px 12px',
             borderRadius: 8,
             border: '1px solid var(--seal, #1A5E6B)',
-            background: canSave ? 'var(--seal, #1A5E6B)' : 'transparent',
-            color: canSave ? 'var(--paper-0, #FBF8F1)' : 'var(--ink-4, #665D50)',
-            cursor: canSave ? 'pointer' : 'not-allowed',
+            background: canSave || busy ? 'var(--seal, #1A5E6B)' : 'transparent',
+            color: canSave || busy ? 'var(--paper-0, #FBF8F1)' : 'var(--ink-4, #665D50)',
+            cursor: canSave || busy ? 'pointer' : 'not-allowed',
           }}
         >
-          {busy ? 'Saving…' : 'Save'}
-        </button>
+          Save
+        </ActButton>
         <button
           type="button"
           onClick={() => setEditing(false)}

@@ -6,11 +6,14 @@ and the page kit (`SlidingPill`, `Why`, `Collapse`).
 
 | what moves | helper | fires |
 |---|---|---|
-| the page body | `useArrive` | once, when the first read answers |
+| the page body | `useArrive` | once, when the book and what sorts it (menu supply, scorecard) have answered; after 1.2 s the book is drawn without them |
+| waiting | shared skeleton rows at the rows' own height | the foot (usual currencies) is drawn only with the list, so nothing jumps |
+| a save, an add, a removal, a retry | `ActButton`, `useAct` | busy while the gateway thinks; the tick only after its yes; a refusal shakes and says why |
+| the two group counts | `Figure` | the count changes |
 | vendor rows, Roll Call rows | `useReflow` | a scope, a filter or a sort changes the order: rows slide to their new places |
 | the scope, view, window and sheet-tab pills | `SlidingPill` | the choice changes |
 | "See the N without one", "How this is scored" | `Collapse`, `Why` | opened or closed by hand |
-| row hover and focus | 160 ms ground tint | nothing translates or scales |
+| row hover and focus | `--dur-hover` ground tint | nothing translates or scales |
 
 Deliberate non-motions: open-order counts do not tally (they are counts of
 record, not live figures); the sheet's close is instant.

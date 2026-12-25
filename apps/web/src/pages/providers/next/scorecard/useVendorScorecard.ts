@@ -30,6 +30,12 @@ import type {
   WindowDays,
 } from './scorecard-types';
 
+/** Read again, and reject when the read failed again: a retry's tick is the answer, not the press. */
+export async function reread(q: { refetch: () => Promise<{ isError?: boolean; error?: unknown }> }): Promise<void> {
+  const out = await q.refetch();
+  if (out?.isError) throw out.error;
+}
+
 export function serverMessage(e: unknown, fallback: string): string {
   const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
   if (typeof msg === 'string' && msg.trim()) return msg;

@@ -28,6 +28,7 @@
  * the JWT, never sent by this form. Recorded, not restricted.
  */
 
+import { ActButton, useAct, type ActState } from '../../../components/mudavym';
 import { useState } from 'react';
 import { AlertTriangle, ExternalLink } from 'lucide-react';
 import {
@@ -205,15 +206,21 @@ function Btn({
   onClick,
   disabled,
   quiet,
+  state = 'idle',
+  doneLabel,
 }: {
   children: React.ReactNode;
   onClick: () => void;
   disabled?: boolean;
   quiet?: boolean;
+  state?: ActState;
+  doneLabel?: string;
 }) {
   return (
-    <button
-      type="button"
+    <ActButton
+      tone="none"
+      state={state}
+      doneLabel={doneLabel}
       onClick={onClick}
       disabled={disabled}
       className="pv-terms-btn"
@@ -231,7 +238,7 @@ function Btn({
       }}
     >
       {children}
-    </button>
+    </ActButton>
   );
 }
 
@@ -258,6 +265,7 @@ function Editor({
   row,
   currency,
   busy,
+  state,
   onSave,
   onClose,
 }: {
@@ -265,6 +273,7 @@ function Editor({
   /** `null` when the house has not been asked what money it reports in. */
   currency: string | null;
   busy: boolean;
+  state: ActState;
   onSave: (body: SetVendorTermsBody) => void;
   onClose: () => void;
 }) {
@@ -382,8 +391,8 @@ function Editor({
       </div>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
-        <Btn onClick={() => onSave(body)} disabled={busy || nothingChanged}>
-          {busy ? 'Recording…' : 'Record what they said'}
+        <Btn onClick={() => onSave(body)} state={state} disabled={nothingChanged && !busy}>
+          Record what they said
         </Btn>
         <Btn quiet onClick={onClose}>
           Close
@@ -420,6 +429,11 @@ function Words({ children, alert }: { children: React.ReactNode; alert?: boolean
 export function TermsSection({ providerId, providerName }: { providerId: string; providerName: string }) {
   const terms = useProviderTerms(providerId);
   const [editing, setEditing] = useState(false);
+  // The tick lands on the button that takes the editor's place.
+  const save = useAct(async (body: SetVendorTermsBody) => {
+    if (!(await terms.save(body))) throw new Error('not recorded');
+    setEditing(false);
+  });
   const reg = terms.register;
   const row = terms.row;
   // The house's reporting currency, or `null` when nobody has been asked. It
@@ -554,16 +568,22 @@ export function TermsSection({ providerId, providerName }: { providerId: string;
               row={row}
               currency={currency}
               busy={terms.saving}
+              state={save.state}
               onClose={() => setEditing(false)}
-              onSave={(body) => {
-                void terms.save(body).then((ok) => {
-                  if (ok) setEditing(false);
-                });
-              }}
+              onSave={(body) => void save.go(body)}
             />
           ) : (
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
-              <Btn onClick={() => setEditing(true)}>Record what they said</Btn>
+              <Btn
+                state={save.state === 'done' ? 'done' : 'idle'}
+                doneLabel="Recorded"
+                onClick={() => {
+                  save.reset();
+                  setEditing(true);
+                }}
+              >
+                Record what they said
+              </Btn>
               <a
                 href="/settings?tab=vendor-terms"
                 style={{
