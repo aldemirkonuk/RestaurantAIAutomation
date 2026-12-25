@@ -291,6 +291,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
   /**
    * Bring the fragment's register into view once its register has answered.
    *
+   * Waits for `settled` too: the registers are not in the page before it.
    * Depends on the four register reads rather than on mount alone: a `#payment`
    * arriving while the payment register is still loading would scroll to a
    * skeleton and then be left behind when the real rows pushed the page down.
@@ -301,7 +302,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
   const anchorReady =
     !d.pos.loading && !d.payments.loading && !d.mcp.loading && !d.houseGrants.loading;
   useEffect(() => {
-    if (!hash || !anchorReady) return;
+    if (!hash || !settled || !anchorReady) return;
     if (!(REGISTER_ANCHORS as readonly string[]).includes(hash)) return;
     const el = document.getElementById(hash);
     if (!el?.scrollIntoView) return;
@@ -309,7 +310,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-  }, [hash, anchorReady]);
+  }, [hash, settled, anchorReady]);
 
   /* The reader's own calendar link (ADR 0111, 2026-09-21). The address is on
      the answer to the LATEST act that made a secret, and only there — the

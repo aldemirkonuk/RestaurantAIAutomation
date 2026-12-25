@@ -212,7 +212,15 @@ function RuleEditor({
 }
 
 export function ThresholdsSection({ data }: { data: SettingsNextData }) {
-  const currency = data.houseCurrency.data?.code ?? null;
+  const read = data.houseCurrency;
+  const currency = read.data?.readable ? read.data.code : null;
+  // Only a read that answered with no code is a house with no currency (ADR 0020).
+  const unnamed =
+    read.status === 'idle' || read.status === 'loading'
+      ? ''
+      : read.status === 'ok' && read.data?.readable
+        ? ', no currency recorded,'
+        : ', currency could not be read,';
   return (
     <Register<ThresholdsRegister> remote={data.thresholds} name="the approval thresholds" rows={4} rowHeight={200}>
       {(reg) => (
@@ -264,8 +272,8 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
                 label={spec.label}
                 say={row
                   ? row.enabled
-                    ? describe(spec.kind, row, currency)
-                    : `${describe(spec.kind, row, currency)} — switched off, and the number is kept`
+                    ? describe(spec.kind, row, currency, unnamed)
+                    : `${describe(spec.kind, row, currency, unnamed)} — switched off, and the number is kept`
                   : `${EM} not set`}
                 consequence={spec.description}
                 provenance={
@@ -349,12 +357,12 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
   );
 }
 
-function describe(kind: 'amount' | 'always' | 'percent', row: ThresholdRow, currency: string | null): string {
+function describe(kind: 'amount' | 'always' | 'percent', row: ThresholdRow, currency: string | null, unnamed: string): string {
   const who = row.requiredRole === 'owner' ? 'an owner' : 'a manager';
   if (kind === 'amount') {
     return row.amountLimit === null
       ? `${EM} no amount is recorded`
-      : `over ${currency ? formatMoney(row.amountLimit, currency) : `${row.amountLimit.toLocaleString('en-GB')}, no currency recorded,`} — ${who} must sign`;
+      : `over ${currency ? formatMoney(row.amountLimit, currency) : `${row.amountLimit.toLocaleString('en-GB')}${unnamed}`} — ${who} must sign`;
   }
   if (kind === 'percent') {
     return row.percentLimit === null

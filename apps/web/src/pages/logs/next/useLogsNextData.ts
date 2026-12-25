@@ -193,6 +193,8 @@ export function useLogsNextData(correlationId: string | null, from: string | nul
   const refetch = useCallback(async () => {
     const r = await q.refetch();
     if (r.isError) throw new Error(getErrorMessage(r.error));
+    // The timeline answers 200 with the registers it could not read named.
+    if (r.data?.pages.some((p) => p.failedSources?.length)) throw new Error('');
   }, [q]);
 
   if (!rid) {

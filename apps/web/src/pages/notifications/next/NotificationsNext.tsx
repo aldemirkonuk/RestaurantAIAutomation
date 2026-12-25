@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { RotateCw, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { Answer } from '@/components/house/Answer';
+import { useSettled } from '@/components/house/useSettled';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { SlidingPill, type SlidingPillOption } from '@/components/mudavym/SlidingPill';
@@ -332,7 +333,9 @@ function Book({ ground }: NotificationsNextProps) {
   const ready = data.book.register.state === 'ready';
   const failure = data.book.register.state === 'unreadable' ? data.book.register.failure : null;
 
-  const settled = (ready || failure !== null) && held.state !== 'loading';
+  // A held read that hangs must not hide the lines that did arrive.
+  const heldIn = useSettled(held.state !== 'loading');
+  const settled = (ready || failure !== null) && heldIn;
 
   const narrowed = [
     data.filters.type && (TYPE_CHOICES.find((c) => c.type === data.filters.type)?.label ?? data.filters.type),
@@ -437,6 +440,11 @@ function Book({ ground }: NotificationsNextProps) {
                   setCursor(firstLine.id);
                 }}
               >
+                Start with the first
+              </button>
+            ) : data.book.register.state === 'loading' && tab === 'needs' ? (
+              // Holds its place, so Find does not jump when the lines arrive.
+              <button type="button" className="nt-btn nt-btn--main" style={{ visibility: 'hidden' }} tabIndex={-1} aria-hidden>
                 Start with the first
               </button>
             ) : null

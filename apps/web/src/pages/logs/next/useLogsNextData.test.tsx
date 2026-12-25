@@ -294,6 +294,17 @@ describe('useLogsNextData — honesty', () => {
     expect(result.current.failure?.message).toBe('Network Error');
   });
 
+  it('a second read that still misses a register is not a read that landed', async () => {
+    const page = (failedSources: string[]) => ({
+      data: { events: [], correlationId: null, sourcesQueried: SIX, failedSources, window: 100, hasMore: false, nextCursor: null },
+    });
+    api.get.mockResolvedValueOnce(page(['pos_checks'])).mockResolvedValueOnce(page(['pos_checks'])).mockResolvedValueOnce(page([]));
+    const { result } = renderHook(() => useLogsNextData(null), { wrapper });
+    await waitFor(() => expect(result.current.failedSources).toEqual(['pos_checks']));
+    await act(async () => expect(result.current.refetch()).rejects.toThrow());
+    await act(async () => expect(result.current.refetch()).resolves.toBeUndefined());
+  });
+
   it('makes no request and says so when no house is selected', async () => {
     auth.current = { activeRestaurantId: null };
     const { result } = renderHook(() => useLogsNextData(null), { wrapper });

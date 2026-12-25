@@ -90,6 +90,20 @@ export function useTourEngine(handlers: {
           await new Promise((r) => setTimeout(r, 0))
         }
 
+        // One step at a time: a second press while a tab opens would move the
+        // ring past the tab that was opened for it.
+        let moving = false
+        const go = async (index: number, move: () => void) => {
+          if (moving) return
+          moving = true
+          try {
+            await bringUp(index)
+            move()
+          } finally {
+            moving = false
+          }
+        }
+
         const restoreFocus = () => {
           // Defer past driver teardown so focus isn't stolen back to overlay.
           window.requestAnimationFrame(() => focusTourHelpButton())
@@ -132,14 +146,14 @@ export function useTourEngine(handlers: {
               return
             }
             const next = (drv.getActiveIndex() ?? 0) + 1
-            void bringUp(next).then(() => {
+            void go(next, () => {
               if (drv.isActive()) drv.moveNext()
             })
           },
           onPrevClick: (_el, _step, { driver: drv }) => {
             const at = drv.getActiveIndex() ?? 0
             if (at === 0) return
-            void bringUp(at - 1).then(() => {
+            void go(at - 1, () => {
               if (drv.isActive()) drv.movePrevious()
             })
           },

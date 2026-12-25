@@ -20,7 +20,7 @@
 
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { openRows } from '@/components/settings/houseListTestKit';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
@@ -2472,5 +2472,44 @@ describe('the page says how it reads in the owner\'s words (r58 N-04)', () => {
     const note = document.getElementById(button.getAttribute('aria-controls')!);
     expect(note?.textContent).toContain('A dash means not known, never zero.');
     expect(note?.textContent).not.toMatch(/row component|em dash|a save could write back/i);
+  });
+});
+
+describe('a link into one register, with a slow read elsewhere on the page', () => {
+  const into = vi.fn();
+  const own = Element.prototype.scrollIntoView;
+  beforeEach(() => {
+    into.mockReset();
+    Element.prototype.scrollIntoView = function (this: Element) { into(this.id); };
+    window.history.replaceState(null, '', '/connections#grants');
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = own;
+    window.history.replaceState(null, '', '/');
+  });
+
+  const slow = () => ({ ...base(), mailArchive: reg(null, { loading: true }) });
+  const page = () => <MemoryRouter><ConnectionsNext /></MemoryRouter>;
+
+  it('goes there once the page is drawn, not while the register is still absent', () => {
+    mockData.current = slow();
+    const view = rtlRender(page());
+    expect(document.getElementById('grants')).toBeNull();
+    mockData.current = base();
+    view.rerender(page());
+    expect(into.mock.calls).toEqual([['grants']]);
+  });
+
+  it('goes there when the page stops waiting for a read that hangs', () => {
+    vi.useFakeTimers();
+    try {
+      mockData.current = slow();
+      rtlRender(page());
+      expect(into).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(2500));
+      expect(into.mock.calls).toEqual([['grants']]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

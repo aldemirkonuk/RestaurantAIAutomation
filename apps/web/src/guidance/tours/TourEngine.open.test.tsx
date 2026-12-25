@@ -75,6 +75,27 @@ describe('the dashboard tour', () => {
     expect(pressed[3]).toBe('dn-tab-low')
   })
 
+  it('takes a fast double press as one step', async () => {
+    desk(['orders', 'tasks', 'low'])
+    const tours = engine()
+    await act(() => tours.startTour('dashboard'))
+    const config = made.config as Config
+    const drv = {
+      isLastStep: () => false,
+      isActive: () => true,
+      getActiveIndex: () => made.at,
+      moveNext: () => void (made.at += 1),
+      movePrevious: () => void (made.at -= 1),
+    }
+    config.onNextClick(null, null, { driver: drv })
+    config.onNextClick(null, null, { driver: drv })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(made.at).toBe(1)
+    expect(pressed).toEqual(['dn-tab-orders'])
+    config.onNextClick(null, null, { driver: drv })
+    await waitFor(() => expect(made.at).toBe(2))
+  })
+
   it('leaves out a step whose tab is not on the page', async () => {
     desk(['orders'])
     const tours = engine()

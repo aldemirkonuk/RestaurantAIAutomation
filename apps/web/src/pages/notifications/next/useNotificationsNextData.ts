@@ -395,7 +395,7 @@ export function useNotificationsNextData(): NotificationsNextData {
 
   const markRead = useCallback(
     (id: string) =>
-      patchRow(id, 'read', () => apiClient.patch(`/notifications/${id}/read`), 'rule this off'),
+      patchRow(id, 'read', () => apiClient.patch(`/notifications/${id}/read`), 'mark this done'),
     [patchRow],
   );
   const markUnread = useCallback(
