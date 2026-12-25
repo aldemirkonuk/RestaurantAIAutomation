@@ -1,5 +1,5 @@
 /**
- * p16-s3: the /cellar overview shows one library figure, "Titles in the book",
+ * p16-s3: the /cellar overview shows one library figure, "in the book",
  * and used to read 500 wine rows (318 KB) to take `.length`. With `open` null (the overview)
  * the hook reads `GET /wines/count` instead and never asks for the rows; the
  * wine register ('wines') pages the rows as before. A failed count says so.

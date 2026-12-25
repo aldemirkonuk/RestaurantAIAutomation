@@ -26,6 +26,7 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
+import { Why } from '@/components/mudavym/Why';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient, isUnconfirmedWrite } from '../../../services/api/client';
 import { failureReason, writeFailure } from '../../inventory/next/iv-failure';
@@ -101,7 +102,7 @@ function Notes({ bottle }: { bottle: BottleVM }) {
         <span className="cl-chip" data-seal={bottle.knowledge === 'known' ? 'true' : 'false'}>
           {knowledgeLabel(bottle.knowledge)}
         </span>{' '}
-        <span className="cl-dim" style={{ fontSize: 11.5 }}>
+        <span className="cl-dim" style={{ fontSize: 12 }}>
           {composed
             ? 'Composed from this wine’s recorded structure (body, acidity, sweetness) — not a tasting.'
             : knowledgeNote(bottle.knowledge)}
@@ -113,7 +114,7 @@ function Notes({ bottle }: { bottle: BottleVM }) {
         </p>
       ) : (
         blocks.map((b) => (
-          <div key={b.id} style={{ marginBottom: 10 }}>
+          <div key={b.id} style={{ marginBottom: 12 }}>
             <p className="cl-sec" style={{ margin: '0 0 2px' }}>
               {b.label}
             </p>
@@ -172,7 +173,7 @@ function WineStructureSection({ structure }: { structure: WineStructureVM | null
         <StructureFact label="Tannin" word={structure.tannins} ticks={tanninTicks(structure.tannins)} />
         <Fact label="Sweetness">{structure.sweetness ?? EM}</Fact>
       </dl>
-      <p className="cl-said" style={{ marginTop: 10 }} data-testid="wine-structure-handling">
+      <p className="cl-said" style={{ marginTop: 12 }} data-testid="wine-structure-handling">
         {handlingSentence(structure.handling) ?? 'How to serve it is not recorded.'}
       </p>
     </>
@@ -241,13 +242,18 @@ export default function BottleLeaf({
     : !vendorId
       ? 'Choose the vendor this order goes to.'
       : null;
+  const unset = !cellar ? [] : [
+    cellar.thresholdMin === null ? 'a par' : null,
+    cellar.menuPriceBottle === null ? 'a bottle price' : null,
+    cellar.menuPriceGlass === null ? 'a glass price' : null,
+  ].filter(Boolean);
 
   return (
     <div className="cl-panel" data-testid="bottle-leaf">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, alignItems: 'start' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'start' }}>
         <div style={{ minWidth: 0 }}>
           <h2 className="cl-h2">{bottle.name}</h2>
-          <p className="cl-dim" style={{ margin: '3px 0 0', fontSize: 12.5 }}>
+          <p className="cl-sub" style={{ margin: '4px 0 0' }}>
             {[byWhom(bottle), bottle.grape, bottle.appellation].filter(Boolean).join(' · ') ||
               'No producer, grape or appellation recorded'}
           </p>
@@ -257,103 +263,15 @@ export default function BottleLeaf({
         </button>
       </div>
 
-      <dl className="cl-facts" style={{ marginTop: 14 }}>
-        <Fact label="Style">{bottle.style ?? EM}</Fact>
-        <Fact label="Vintage">
-          <span className="cl-num">{year(bottle.vintage)}</span>
-        </Fact>
-        <Fact label="Origin">{[bottle.region, bottle.country].filter(Boolean).join(', ') || EM}</Fact>
-        <Fact label="Format">
-          <span className="cl-num">{volume(bottle.bottleSizeMl)}</span>
-        </Fact>
-        <Fact label="Market average">
-          <span className="cl-num">{sayReference(bottle.listPrice)}</span>
-        </Fact>
-        <Fact label="Market price">
-          <span className="cl-num">{sayReference(bottle.marketPrice)}</span>
-        </Fact>
-      </dl>
-
-      {/* RELABELLED 2026-09-19 (founder, 19-lane blocking round, batch 4):
-          "our library price will be just the average price that will be
-          updating daily." This is a wording fix, not a data change — the
-          figure above is `price_reference`, unchanged. It was labelled "List
-          price", which reads as a fixed, definitive figure; "Market average"
-          is the founder's own name for it. This is a DIFFERENT column from
-          the "Market price" fact beside it (`retail_price_avg`), which the
-          note right below still explains on its own — two figures, two
-          provenances, kept distinct rather than merged into one because they
-          happen to share the word "market".
-
-          [CORRECTED 2026-09-21 — round 5 must_fix. This comment and the note
-          below it originally claimed `price_reference` "was always the
-          library's own reference across houses and vendors" — nothing in
-          the tree computes that. Today the column is an imported reference
-          hint, passed straight through with no cross-house/vendor
-          computation: the JSONL import writes it unchanged
-          (`import_master_wine_library.py:149,168`, `price_reference =
-          EXCLUDED.price_reference`) and so does a submission payload
-          (`wines.service.ts:420`, `payload?.price_reference ??
-          payload?.price ?? null`). The sibling column on `beverages` is
-          commented "Market hint only, never a restaurant's actual price"
-          (`20260817070000_beverages_table.sql:230-232`) — the same fact,
-          named plainly, on the neighbouring table. The founder's
-          daily-refreshed, cross-house/vendor average is real intent, not
-          built yet (see wines.md's Seventh pass, same dated bracket). The
-          "Market average" label he asked for is unchanged; only the claim
-          about what computes the number under it is corrected.] */}
-      <p className="cl-note">
-        Market average, above, is a reference price imported with this wine — not something
-        Mudavym computes across houses or vendors today, and not this house's own price. A
-        daily, cross-house average is planned, not built yet. Market price is{' '}
-        <span className="cl-num">{EM}</span> because nothing writes it: the scoring job that
-        fills <span className="cl-num">retail_price_avg</span> is scheduled but has no deployed
-        worker, so the column is null on every row in the library.
-      </p>
-
-      <hr className="cl-rule-thin" style={{ margin: '16px 0' }} />
-
-      <div style={{ display: 'grid', gap: 18 }}>
-        <section>
-          <h3 className="cl-sec">What the library knows</h3>
-          <Notes bottle={bottle} />
-        </section>
-
-        {/* ADR 0160 sec110 Owed #4/#11 — the founder's own words: "it came
-            from this area, this vintage, formats, the taste notes ... the
-            machine learning side, the details, the features of those wines
-            ... it's only going to be for wines." Drawn now: he asked for a
-            new drawing before this was built, and got one (sketch 121,
-            `.band`/`.struct`), then answered its questions 2026-09-18 —
-            "show, labelled honestly". Region/vintage/format are already on
-            this leaf above (Style/Vintage/Origin/Format); this section is
-            body, acidity, tannin and sweetness (`wine_structure`, a word and
-            a 5-tick bar where the word is on a known scale) and the serving
-            handling sentence (temperature/glass/decanting/ageing), which
-            sketch 121 draws whole or not at all — see `handlingSentence`,
-            `cellar-format.ts`. `ml_derived_features` is not drawn: it is
-            null on every stocked wine this build could read (0 of 95,
-            `cellar-121/integration-sota-first.sql`), so a section for it
-            would be empty on every bottle in the building today — the
-            founder's own rule for exactly this ("if the value is not shown
-            there ... don't even include them"). A features pipeline, and the
-            foundations document mapping the library to every endpoint and
-            insight type, are a separate, already-scoped piece of work
-            (`docs/wine-ml-foundations`) — see this build's report. */}
-        <section data-testid="wine-structure">
-          <h3 className="cl-sec">The wine's own detail</h3>
-          <WineStructureSection structure={bottle.structure} />
-        </section>
-
+      <div style={{ display: 'grid', gap: 24, marginTop: 16 }}>
         <section>
           <h3 className="cl-sec">In this house</h3>
           {!cellar ? (
             <>
-              <p className="cl-said" style={{ marginBottom: 10 }}>
-                Not in the building. The cellar holds no row for this bottle — which is not the same
-                as holding none of it.
+              <p className="cl-said" style={{ marginBottom: 12 }}>
+                Not in the building. The cellar holds no row for this bottle.
               </p>
-              <div className="cl-row-controls">
+              <div className="cl-find">
                 <label className="cl-dim" style={{ fontSize: 12 }} htmlFor="cl-bring-qty">
                   Bottles
                 </label>
@@ -364,7 +282,7 @@ export default function BottleLeaf({
                   min={1}
                   value={qty}
                   onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
-                  style={{ width: 74 }}
+                  style={{ width: 80 }}
                 />
                 <button
                   type="button"
@@ -456,21 +374,11 @@ export default function BottleLeaf({
               </dl>
               {/* ADR 0193 round 3, L8: a locked price is said wherever the price is shown. */}
               <PriceLockNote inventoryId={cellar.inventoryId} />
-              {cellar.thresholdMin === null || cellar.menuPriceBottle === null || cellar.menuPriceGlass === null ? (
-                <p className="cl-note" style={{ marginTop: 4 }}>
-                  {cellar.thresholdMin === null ? 'No par recorded on this row. ' : ''}
-                  {cellar.menuPriceBottle === null
-                    ? 'No by-the-bottle price recorded on this row — set one in Inventory to show it here. '
-                    : ''}
-                  {cellar.menuPriceGlass === null
-                    ? 'No by-the-glass price recorded on this row — set one in Inventory to show it here.'
-                    : ''}
-                </p>
+              {unset.length > 0 ? (
+                <p className="cl-note" style={{ marginTop: 8 }}>Set {unset.join(' and ')} in Inventory.</p>
               ) : null}
 
-              <hr className="cl-rule-thin" style={{ margin: '12px 0' }} />
-
-              <p className="cl-said" data-testid="bottle-leaf-sold-line" role={cellar.analyticsReadable ? undefined : 'alert'}>
+              <p className="cl-said" style={{ margin: '12px 0' }} data-testid="bottle-leaf-sold-line" role={cellar.analyticsReadable ? undefined : 'alert'}>
                 {!cellar.analyticsReadable
                   ? 'Selling pace could not be read — the analytics join failed for this batch. This is a read error, not a row with nothing sold.'
                   : cellar.velocityPerDay === null
@@ -479,8 +387,6 @@ export default function BottleLeaf({
                       ? `Selling ~${cellar.velocityPerDay.toFixed(1)}/day.`
                       : `Selling ~${cellar.velocityPerDay.toFixed(1)}/day · last sold ${cellar.daysSinceSale} ${cellar.daysSinceSale === 1 ? 'day' : 'days'} ago.`}
               </p>
-
-              <hr className="cl-rule-thin" style={{ margin: '12px 0' }} />
 
               <dl className="cl-facts" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>
                 <Fact label="Vendor on the row">{cellar.providerName ?? EM}</Fact>
@@ -508,7 +414,7 @@ export default function BottleLeaf({
             </p>
           ) : null}
 
-          <div className="cl-row-controls">
+          <div className="cl-find">
             <label className="cl-dim" style={{ fontSize: 12 }} htmlFor="cl-vendor">
               Vendor
             </label>
@@ -539,7 +445,7 @@ export default function BottleLeaf({
               min={1}
               value={qty}
               onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
-              style={{ width: 74 }}
+              style={{ width: 80 }}
             />
           </div>
 
@@ -550,13 +456,13 @@ export default function BottleLeaf({
             </p>
           ) : null}
 
-          <div style={{ marginTop: 10 }}>
+          <div style={{ marginTop: 12 }}>
             {orderBlocked ? (
               <>
                 <button type="button" className="cl-btn" disabled>
                   Order {qty}
                 </button>
-                <p className="cl-note" style={{ marginTop: 6 }}>
+                <p className="cl-note" style={{ marginTop: 8 }}>
                   {orderBlocked}
                 </p>
               </>
@@ -598,7 +504,8 @@ export default function BottleLeaf({
             )}
           </div>
           {!settings.loading && settings.data.holdCeremonyConfigured ? (
-            <p className="cl-note" style={{ marginTop: 6 }} data-testid="order-ceremony-note">
+            <Why label="What happens when you hold">
+            <p data-testid="order-ceremony-note">
               {
                 // FIXED 2026-09-19 (cellar re-verification, blocking): the
                 // `auto` line used to say "sends an order on one click, no
@@ -610,8 +517,65 @@ export default function BottleLeaf({
                   : 'This house holds every order, then sends the moment the hold completes — no "are you sure?" — changed in Settings › Cellar.'
               }
             </p>
+            </Why>
           ) : null}
         </section>
+
+        <div>
+        <details className="cl-fold">
+          <summary className="cl-focus">The bottle</summary>
+          <div>
+      <dl className="cl-facts">
+        <Fact label="Style">{bottle.style ?? EM}</Fact>
+        <Fact label="Vintage">
+          <span className="cl-num">{year(bottle.vintage)}</span>
+        </Fact>
+        <Fact label="Origin">{[bottle.region, bottle.country].filter(Boolean).join(', ') || EM}</Fact>
+        <Fact label="Format">
+          <span className="cl-num">{volume(bottle.bottleSizeMl)}</span>
+        </Fact>
+        <Fact label="Market average">
+          <span className="cl-num">{sayReference(bottle.listPrice)}</span>
+        </Fact>
+        <Fact label="Market price">
+          <span className="cl-num">{sayReference(bottle.marketPrice)}</span>
+        </Fact>
+      </dl>
+
+          {/* `price_reference` is the library's imported hint, computed by nothing here; the
+              founder's name for it is "Market average" (2026-09-19). `retail_price_avg`, beside
+              it, is a different column: the two are kept apart (wines.md, seventh pass). */}
+          <Why label="What the market figures are">
+      <p>
+        Market average, above, is a reference price imported with this wine — not something
+        Mudavym computes across houses or vendors today, and not this house's own price. A
+        daily, cross-house average is planned, not built yet. Market price is{' '}
+        <span className="cl-num">{EM}</span> because nothing writes it: the scoring job that
+        fills <span className="cl-num">retail_price_avg</span> is scheduled but has no deployed
+        worker, so the column is null on every row in the library.
+      </p>
+          </Why>
+          </div>
+        </details>
+
+        <details className="cl-fold">
+          <summary className="cl-focus">Taste and character</summary>
+          <div className="cl-stack">
+        <section>
+          <h4 className="cl-card-title">What the library knows</h4>
+          <Notes bottle={bottle} />
+        </section>
+
+        {/* Body, acidity, tannin, sweetness and serving, or the sentence that none is recorded
+            (ADR 0160 sec110, sketch 121). `ml_derived_features` is null on every stocked wine, so
+            it is not drawn. */}
+        <section data-testid="wine-structure">
+          <h4 className="cl-card-title">The wine's own detail</h4>
+          <WineStructureSection structure={bottle.structure} />
+        </section>
+          </div>
+        </details>
+        </div>
       </div>
 
       {said ? (

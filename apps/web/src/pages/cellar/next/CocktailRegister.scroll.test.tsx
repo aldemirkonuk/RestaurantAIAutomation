@@ -99,7 +99,7 @@ describe('an opened drink is brought into view', () => {
     click('Gin Sour');
     expect(scrolled).toHaveBeenCalledTimes(2);
     // Typing a search that keeps the open drink re-renders the list, not the open.
-    fireEvent.change(screen.getByPlaceholderText('Search cocktail, section, method…'), { target: { value: 'Gin' } });
+    fireEvent.change(screen.getByPlaceholderText('Find a cocktail or what is in it'), { target: { value: 'Gin' } });
     expect(screen.getByTestId('cocktail-leaf')).toBeInTheDocument();
     expect(scrolled).toHaveBeenCalledTimes(2);
   });
@@ -107,7 +107,7 @@ describe('an opened drink is brought into view', () => {
   it('a drink hidden by a search and shown again is brought into view again', () => {
     mount();
     click('House G&T');
-    const search = screen.getByPlaceholderText('Search cocktail, section, method…');
+    const search = screen.getByPlaceholderText('Find a cocktail or what is in it');
     fireEvent.change(search, { target: { value: 'Sour' } });
     expect(screen.queryByTestId('cocktail-leaf')).toBeNull();
     fireEvent.change(search, { target: { value: '' } });

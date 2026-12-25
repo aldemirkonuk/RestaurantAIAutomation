@@ -52,7 +52,7 @@ export function allergenSentence(a: RowAllergens | null | undefined): string | n
 export function AllergenCell({ id, a }: { id: string; a: RowAllergens | null | undefined }) {
   const said = allergenSentence(a);
   return (
-    <td data-testid={`allergens-${id}`} style={{ fontSize: 12.5 }}>
+    <td data-testid={`allergens-${id}`} style={{ fontSize: 12 }}>
       {said === null ? (
         <span className="cl-dim">{EM}</span>
       ) : a && a.readable ? (

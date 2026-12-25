@@ -1,6 +1,5 @@
 /**
  * r113 drinks: layout pins, as CSS and source text (the CLS itself is measured by the walk on a production build).
- *  - drinks-2: a manager's room for the gone-good chip is held from first paint, inert and invisible.
  *  - drinks-3: a "Not known: ..." allergen cell is clamped to two lines, a stated allergen is not.
  *  - drinks-5: the register's search box, allergen select, sort heads and "only" boxes reach a thumb on touch.
  */
@@ -12,18 +11,13 @@ import { AllergenCell } from './recipe/ListAllergens';
 
 const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
 const tsx = readFileSync(resolve(__dirname, 'CocktailRegister.tsx'), 'utf8');
-const touch = css.match(/@media \(max-width: 719px\), \(pointer: coarse\) \{\s*\.cl-cocktails \.cl-btn,[\s\S]*?\n\}\n/)?.[0] ?? '';
+const touch = css.match(/@media \(max-width: 719px\), \(pointer: coarse\) \{\s*\.cl-cocktails \.cl-btn \{[\s\S]*?\n\}\n/)?.[0] ?? '';
 
-describe('the gone-good chip holds its room (drinks-2)', () => {
-  it('a manager with no chip yet gets an invisible, inert, aria-hidden box the chip\'s size', () => {
-    expect(tsx).toMatch(/\) : manages \? \(\s*\/\/[\s\S]*?<span className="cl-btn cl-gone-room" aria-hidden="true" data-testid="cocktails-gone-room">\s*Pours a good off the shelf \(0\)/);
-    expect(css).toMatch(/\.cl-gone-room \{ visibility: hidden; pointer-events: none; \}/);
-  });
-  it('the chip itself is still the manager-and-gone one', () => {
-    expect(tsx).toMatch(/\{manages && goneIds\.length > 0 \? \(/);
-  });
-  it('moves nothing, animates nothing', () => {
-    expect(css.match(/\.cl-gone-room \{[^}]*\}/)?.[0]).not.toMatch(/transition|animation|opacity/);
+describe('the gone-good chip pushes nothing when it lands (drinks-2)', () => {
+  it('is the manager-and-gone one, in the "To finish" fold, not in a row of buttons beside it', () => {
+    const fold = tsx.slice(tsx.indexOf('data-testid="cocktails-to-finish"'), tsx.indexOf('</details>'));
+    expect(fold).toMatch(/\{manages && goneIds\.length > 0 \? \(/);
+    expect(tsx.match(/data-testid="cocktails-gone-chip"/g)).toHaveLength(1);
   });
 });
 

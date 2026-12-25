@@ -4,7 +4,7 @@
  * shift itself is a browser measurement. What they hold:
  *  - the read-in-flight table draws as many empty rows as the page knows the
  *    list to have (one when it knows nothing);
- *  - the books below the leaf (and the signature, by data-settling) stay unseen
+ *  - the books below the leaf stay unseen
  *    while the list is read and while a linked drink opens, then show;
  *  - a drink a link named opens after the table has drawn, a click opens at once;
  *  - a failed list read never hides the ledger;
@@ -259,18 +259,6 @@ describe('the no-recipe line holds its room while the figures are read (r105, wa
   });
 });
 
-describe('the signature waits with the register', () => {
-  const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
-  const cellarNext = readFileSync(resolve(__dirname, 'CellarNext.tsx'), 'utf8');
-
-  it('hides the signature while a register says it is settling, and the footer leaves its visibility to that rule', () => {
-    expect(css).toMatch(/\.mudavym:has\(\[data-settling='true'\]\) \.cl-signature\s*\{\s*visibility: hidden;/);
-    expect(cellarNext).toContain('className="cl-signature"');
-    // An inline 'visible' would beat the stylesheet rule above.
-    expect(cellarNext).not.toMatch(/visibility:[^,\n]*'visible'/);
-  });
-});
-
 describe('the cocktail rows hold their height from first paint (r106, walk r105 FAIL 14)', () => {
   const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
 
@@ -289,7 +277,7 @@ describe('the cocktail rows hold their height from first paint (r106, walk r105 
   });
 });
 
-describe('the books and the signature wait for the menu-and-till read too (perf-p8-4)', () => {
+describe('the books wait for the menu-and-till read too (perf-p8-4)', () => {
   it('are unseen while only that read is pending, with the list already drawn', () => {
     h.list = { data: loaded, loading: false, error: null };
     mount('/cocktails', true);

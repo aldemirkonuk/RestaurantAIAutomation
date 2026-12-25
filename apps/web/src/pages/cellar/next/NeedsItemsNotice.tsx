@@ -40,6 +40,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Archive, PackagePlus, X } from 'lucide-react';
+import { Why } from '@/components/mudavym/Why';
 import {
   REGISTER_TITLE,
   addRowsPrompt,
@@ -125,6 +126,29 @@ export default function RegisterNotice({
         ? `${listNames(registers)} are on, and the books have nothing of those kinds yet.`
         : `${REGISTER_TITLE[registers[0]]} is on, and the books have nothing of the kind yet.`;
 
+  const detail = (
+    <>
+      <ul style={{ margin: 0, paddingLeft: 16, display: 'grid', gap: 8 }}>
+        {registers.map((r) => (
+          <li key={r}>
+            {kind === 'stranded'
+              ? strandedPrompt(r, counts[r] ?? 0)
+              : many
+                ? `${REGISTER_TITLE[r]}: ${addRowsPrompt(r)}`
+                : addRowsPrompt(r)}
+          </li>
+        ))}
+      </ul>
+      <p style={{ marginTop: 8 }}>
+        {kind === 'stranded'
+          ? 'Nothing was deleted and nothing is hidden: those items keep showing in the cellar under “not on the list”. Switch the register back on when the season comes round, or move the items.'
+          : 'The register stays on either way — this is the house telling the software something the software cannot see.'}{' '}
+        Dismissing hides this line on this browser only; the register keeps
+        saying what the books do and do not hold.
+      </p>
+    </>
+  );
+
   return (
     <div
       role="status"
@@ -136,36 +160,20 @@ export default function RegisterNotice({
       }
       style={{
         display: 'flex',
-        gap: 10,
+        gap: 12,
         alignItems: 'flex-start',
-        marginTop: 12,
+        padding: '12px 16px',
         borderStyle: variant === 'interrupt' ? 'solid' : 'dashed',
         borderColor: variant === 'interrupt' ? 'var(--seal-ring)' : 'var(--paper-2)',
       }}
     >
-      <Icon size={16} aria-hidden style={{ color: 'var(--ink-4)', flex: '0 0 auto', marginTop: 1 }} />
+      <Icon size={16} aria-hidden style={{ color: 'var(--ink-4)', flex: '0 0 auto', marginTop: 4 }} />
       <div style={{ minWidth: 0 }}>
         <p className="cl-said" style={{ color: 'var(--ink-1)' }}>
           <strong style={{ fontWeight: 600 }}>{headline}</strong>
         </p>
-        <ul style={{ margin: '6px 0 0', paddingLeft: 16, display: 'grid', gap: 4 }}>
-          {registers.map((r) => (
-            <li key={r} className="cl-said">
-              {kind === 'stranded'
-                ? strandedPrompt(r, counts[r] ?? 0)
-                : many
-                  ? `${REGISTER_TITLE[r]}: ${addRowsPrompt(r)}`
-                  : addRowsPrompt(r)}
-            </li>
-          ))}
-        </ul>
-        <p className="cl-note" style={{ marginTop: 6 }}>
-          {kind === 'stranded'
-            ? 'Nothing was deleted and nothing is hidden: those items keep showing in the cellar under “not on the list”. Switch the register back on when the season comes round, or move the items.'
-            : 'The register stays on either way — this is the house telling the software something the software cannot see.'}{' '}
-          Dismissing hides this line on this browser only; the register keeps
-          saying what the books do and do not hold.
-        </p>
+        {/* Onboarding asks once and cannot be dismissed, so there it says the whole of it. */}
+        {dismissible ? <Why label="What to do">{detail}</Why> : detail}
       </div>
       {dismissible ? (
         <button
@@ -173,7 +181,7 @@ export default function RegisterNotice({
           className="cl-btn cl-ink cl-focus"
           onClick={dismiss}
           aria-label={`Dismiss the ${many ? listNames(registers) : REGISTER_TITLE[registers[0]]} notice`}
-          style={{ marginLeft: 'auto', flex: '0 0 auto', padding: '4px 6px' }}
+          style={{ marginLeft: 'auto', flex: '0 0 auto', padding: '4px 12px' }}
         >
           <X size={13} aria-hidden />
         </button>

@@ -45,7 +45,8 @@
  * between this page and the one it replaced.
  */
 
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
+import { Why } from '@/components/mudavym/Why';
 import { AlertTriangle, Ban, LineChart } from 'lucide-react';
 import { EM, money, shortDate, type RegisterId } from './cellar-format';
 import { velocity, whenItSells, type TillLine } from './rowSeries';
@@ -62,10 +63,10 @@ function Card({
 }) {
   return (
     <div className="cl-card">
-      <h5 className="cl-card-title">
+      <h3 className="cl-card-title">
         {title}
         {right}
-      </h5>
+      </h3>
       {children}
     </div>
   );
@@ -73,10 +74,10 @@ function Card({
 
 function KV({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="cl-kv">
+    <p className="cl-kv">
       <span>{k}</span>
-      <span className="cl-num">{v}</span>
-    </div>
+      <span>{v}</span>
+    </p>
   );
 }
 
@@ -84,10 +85,10 @@ function KV({ k, v }: { k: string; v: React.ReactNode }) {
 function Withheld({ title, reason }: { title: string; reason: string }) {
   return (
     <div className="cl-card" data-withheld="true" data-testid={`withheld-${title.toLowerCase().replace(/\W+/g, '-')}`}>
-      <h5 className="cl-card-title">
+      <h3 className="cl-card-title">
         {title}
-        <Ban size={12} aria-hidden />
-      </h5>
+        <Ban size={14} aria-hidden />
+      </h3>
       <p className="cl-said cl-dim" style={{ margin: 0 }}>
         {reason}
       </p>
@@ -187,7 +188,7 @@ function FactStrip({ row, register }: { row: RegisterRowVM; register: RegisterId
       {facts.map((f) => {
         const v = f.read(row);
         return (
-          <div key={f.label} className="cl-fact">
+          <p key={f.label} className="cl-fact">
             <span className="cl-fact-k">{f.label}</span>
             <span
               className="cl-fact-v"
@@ -196,10 +197,10 @@ function FactStrip({ row, register }: { row: RegisterRowVM; register: RegisterId
             >
               {v ?? EM}
             </span>
-          </div>
+          </p>
         );
       })}
-      <div className="cl-fact">
+      <p className="cl-fact">
         <span className="cl-fact-k">Counted</span>
         <span
           className="cl-fact-v"
@@ -208,7 +209,7 @@ function FactStrip({ row, register }: { row: RegisterRowVM; register: RegisterId
         >
           never counted
         </span>
-      </div>
+      </p>
     </div>
   );
 }
@@ -268,7 +269,7 @@ export default function RowExpander({
   if (error !== null) {
     return (
       <p className="cl-said" role="alert" data-testid="expander-error">
-        <AlertTriangle size={13} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />
+        <AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />
         The record behind {row.name} could not be read ({error}). Every card below
         would have been arithmetic on nothing, so none is drawn.
       </p>
@@ -279,21 +280,11 @@ export default function RowExpander({
     <div data-testid="row-expander">
       <FactStrip row={row} register={register} />
       <div className="cl-cards">
-      {/* ── the two cards /inventory fills and this register cannot ──────── */}
-      <Withheld
-        title="Live vs shadow"
-        reason={`${stockingReason} There is no live count here to hold a shadow count against, so neither figure is drawn.`}
-      />
-      <Withheld
-        title="Par and reorder"
-        reason="A par is kept on the item’s stock row, and this kind has no stock row. Suggested order, reorder point and runway are all arithmetic over that par, so all four are withheld together rather than one of them being guessed."
-      />
-
       {/* ── market price: real where the books answer ────────────────────── */}
       <Card
         title="What it costs and what it makes"
         right={
-          <span className="cl-dim" style={{ fontSize: 10, textTransform: 'none', letterSpacing: 0 }}>
+          <span className="cl-dim" style={{ fontSize: 12, textTransform: 'none', letterSpacing: 0 }}>
             {invoice?.readable === false ? 'invoices unread' : `${invoice?.rows ?? 0} invoice lines`}
           </span>
         }
@@ -302,13 +293,15 @@ export default function RowExpander({
         <KV k="On our list" v={money(listPrice)} />
         <KV k="Catalogue reference" v={money(reference)} />
         <KV k="Markup" v={markup === null ? EM : `${markup.toFixed(1)}x`} />
-        <p className="cl-note" style={{ marginTop: 6 }}>
+        <Why label="How to read this">
+          <p>
           {paidUnit === null
             ? 'No invoice line carries a unit price for this, so the markup is unknown rather than 0.'
             : listPrice === null
               ? 'It is bought but not listed: no menu line names it, so there is nothing to divide by.'
               : 'Markup is our list price over the last unit price we were invoiced. Neither figure is a default.'}
         </p>
+        </Why>
       </Card>
 
       {/* ── velocity, clipped to the days there is evidence for ──────────── */}
@@ -321,7 +314,7 @@ export default function RowExpander({
             onClick={() => onOpenSeries('pos')}
             aria-label="Open the till series"
           >
-            <LineChart size={12} aria-hidden />
+            <LineChart size={14} aria-hidden />
           </button>
         }
       >
@@ -348,11 +341,13 @@ export default function RowExpander({
               <span>{vel.to}</span>
             </div>
             <KV k="Per day, over that span" v={vel.perDay === null ? EM : vel.perDay.toFixed(1)} />
-            <p className="cl-note" style={{ marginTop: 4 }}>
+            <Why label="How to read this">
+              <p>
               {vel.days.length} day{vel.days.length === 1 ? '' : 's'} of evidence
               {vel.clipped ? ', capped at the last 14' : ''}. Days before the first
               till line are not drawn as zeroes — they are days nobody was reading.
             </p>
+            </Why>
           </>
         )}
       </Card>
@@ -373,8 +368,8 @@ export default function RowExpander({
                 </span>
               ))}
               {DOW.map((label, dow) => (
-                <>
-                  <span key={`l${dow}`} className="cl-heat-d">
+                <Fragment key={label}>
+                  <span className="cl-heat-d">
                     {label}
                   </span>
                   {hours.hours.map((h) => {
@@ -388,16 +383,18 @@ export default function RowExpander({
                       />
                     );
                   })}
-                </>
+                </Fragment>
               ))}
             </div>
-            <p className="cl-note">
+            <Why label="How to read this">
+              <p>
               {hours.peak
                 ? `Busiest: ${DOW[hours.peak.dow]} at ${hours.peak.hour}:00.`
                 : ''}{' '}
               Only the hours this house has actually sold in are drawn — there is
               no fixed service window here.
             </p>
+            </Why>
           </>
         )}
       </Card>
@@ -412,7 +409,7 @@ export default function RowExpander({
             onClick={() => onOpenSeries('invoice')}
             aria-label="Open the invoice series"
           >
-            <LineChart size={12} aria-hidden />
+            <LineChart size={14} aria-hidden />
           </button>
         }
       >
@@ -425,63 +422,32 @@ export default function RowExpander({
         ) : (
           <div>
             {(order?.ledger ?? []).slice(0, 4).map((l, i) => (
-              <div className="cl-ledgerline" key={`o${i}`}>
+              <p className="cl-ledgerline" key={`o${i}`}>
                 <span className="cl-num">{shortDate(l.at)}</span>
                 <span>{l.who ?? EM}</span>
                 <span className="cl-num">{l.qty ?? EM}</span>
                 <span className="cl-tag">ordered</span>
-              </div>
+              </p>
             ))}
             {(invoice?.ledger ?? []).slice(0, 4).map((l, i) => (
-              <div className="cl-ledgerline" key={`i${i}`}>
+              <p className="cl-ledgerline" key={`i${i}`}>
                 <span className="cl-num">{shortDate(l.at)}</span>
                 <span>{l.who ?? EM}</span>
                 <span className="cl-num">{money(l.total)}</span>
                 <span className="cl-tag" data-paid="true">
                   invoiced
                 </span>
-              </div>
+              </p>
             ))}
-            <p className="cl-note">
+            <Why label="How to read this">
+              <p>
               An order is what we asked for; an invoice is what we were charged.
               Whether an invoice has been SETTLED is not in these books —{' '}
               <span className="cl-num">procurement_documents</span> carries a
               status but no payment date, so no line here claims &ldquo;paid&rdquo;.
             </p>
+            </Why>
           </div>
-        )}
-      </Card>
-
-      {/* ── its own kind: the per-register columns, as a card ─────────────── */}
-      <Card title={`Where a ${register === 'soft_drinks' ? 'soft drink' : register.replace('_', '-')}'s facts come from`}>
-        {register === 'cocktails' ? (
-          <p className="cl-said cl-dim" style={{ margin: 0 }}>
-            A cocktail’s own facts are its build, its glass and its garnish, and
-            they are on the cocktail register rather than here.
-          </p>
-        ) : (
-          <>
-            {/* Not a second copy of the strip above: the strip shows the
-                VALUES, this shows where each one would come FROM. It is the
-                "research" half of the founder's ask, attached to the row. */}
-            {(KIND_FIELDS[register] ?? []).map((f) => (
-              <div key={f.label} className="cl-kv">
-                <span>{f.label}</span>
-                <span className="cl-num" data-filled={f.read(row) === null ? undefined : 'true'}>
-                  {f.read(row) === null ? 'no writer' : 'read'}
-                </span>
-              </div>
-            ))}
-            <p className="cl-note" style={{ marginTop: 6 }}>
-              Every dash above is a real column of{' '}
-              <span className="cl-num">public.beverages</span> with no writer —
-              measured 0 of 609 rows on 2026-09-03. None of them needs a
-              migration; all of them need somebody to fill them.
-              {register === 'beer'
-                ? ' Carbonation and yeast are not listed at all: BJCP keeps both in prose, and prose does not go in a field.'
-                : ''}
-            </p>
-          </>
         )}
       </Card>
 
@@ -495,7 +461,7 @@ export default function RowExpander({
             onClick={() => onOpenSeries('quote')}
             aria-label="Open the quote series"
           >
-            <LineChart size={12} aria-hidden />
+            <LineChart size={14} aria-hidden />
           </button>
         }
       >
@@ -512,6 +478,55 @@ export default function RowExpander({
         )}
       </Card>
       </div>
+      <details className="cl-fold" style={{ marginTop: 16 }}>
+        <summary className="cl-focus">What cannot be filled yet</summary>
+        <div className="cl-cards">
+      {/* ── the two cards /inventory fills and this register cannot ──────── */}
+      <Withheld
+        title="Live vs shadow"
+        reason={`${stockingReason} There is no live count here to hold a shadow count against, so neither figure is drawn.`}
+      />
+      <Withheld
+        title="Par and reorder"
+        reason="A par is kept on the item’s stock row, and this kind has no stock row. Suggested order, reorder point and runway are all arithmetic over that par, so all four are withheld together rather than one of them being guessed."
+      />
+
+      {/* ── its own kind: the per-register columns, as a card ─────────────── */}
+      <Card title={`Where a ${register === 'soft_drinks' ? 'soft drink' : register.replace('_', '-')}'s facts come from`}>
+        {register === 'cocktails' ? (
+          <p className="cl-said cl-dim" style={{ margin: 0 }}>
+            A cocktail’s own facts are its build, its glass and its garnish, and
+            they are on the cocktail register rather than here.
+          </p>
+        ) : (
+          <>
+            {/* Not a second copy of the strip above: the strip shows the
+                VALUES, this shows where each one would come FROM. It is the
+                "research" half of the founder's ask, attached to the row. */}
+            {(KIND_FIELDS[register] ?? []).map((f) => (
+              <p key={f.label} className="cl-kv">
+                <span>{f.label}</span>
+                <span className="cl-num" data-filled={f.read(row) === null ? undefined : 'true'}>
+                  {f.read(row) === null ? 'no writer' : 'read'}
+                </span>
+              </p>
+            ))}
+            <Why label="How to read this">
+              <p>
+              Every dash above is a real column of{' '}
+              <span className="cl-num">public.beverages</span> with no writer —
+              measured 0 of 609 rows on 2026-09-03. None of them needs a
+              migration; all of them need somebody to fill them.
+              {register === 'beer'
+                ? ' Carbonation and yeast are not listed at all: BJCP keeps both in prose, and prose does not go in a field.'
+                : ''}
+            </p>
+            </Why>
+          </>
+        )}
+      </Card>
+        </div>
+      </details>
     </div>
   );
 }

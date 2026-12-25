@@ -9,15 +9,16 @@ import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
 const tsx = readFileSync(resolve(__dirname, 'CocktailRegister.tsx'), 'utf8');
-const touch = css.match(/@media \(max-width: 719px\), \(pointer: coarse\) \{\s*\.cl-cocktails \.cl-btn,[\s\S]*?\n\}\n/)?.[0] ?? '';
+const touch = css.match(/@media \(max-width: 719px\), \(pointer: coarse\) \{\s*\.cl-cocktails \.cl-btn \{[\s\S]*?\n\}\n/)?.[0] ?? '';
 
 describe('the register is scoped, and its buttons and labels are 44 px on touch', () => {
   it('the register root carries the scope class', () => {
     expect(tsx).toMatch(/<div className="cl-cocktails cl-touch" data-testid="cocktail-register"/);
   });
 
-  it('every .cl-btn and the Export button are 44 px at <=719px or a coarse pointer', () => {
-    expect(touch).toMatch(/\.cl-cocktails \.cl-btn,\s*\.cl-cocktails \.cl-strip button \{ min-height: 44px; \}/);
+  it('every .cl-btn and every tool button are 44 px at a phone or a coarse pointer', () => {
+    expect(touch).toMatch(/\.cl-cocktails \.cl-btn \{ min-height: 44px; \}/);
+    expect(readFileSync(resolve(__dirname, 'cellar-page.css'), 'utf8')).toMatch(/\(pointer: coarse\) \{ \.cl-tools button \{ min-height: 44px; \} \}/);
   });
 
   it('the two filter labels are 44 px tall and give back the height their line already had', () => {
@@ -27,14 +28,13 @@ describe('the register is scoped, and its buttons and labels are 44 px on touch'
   });
 
   it('the rooms held from first paint rise with the controls, a phone first', () => {
-    expect(touch).toMatch(/\.cl-strip \{ min-height: 44px; \}/);
     expect(touch).toMatch(/\.cl-loose-room \{ min-height: 44px; \}/);
-    const phone = css.match(/@media \(max-width: 640px\) \{\s*\.cl-strip \{ min-height: 92px; \}[^}]*\}\s*\}/)?.[0] ?? '';
+    const phone = css.match(/@media \(max-width: 640px\) \{\s*\.cl-loose-room \{[^}]*\}\s*\}/)?.[0] ?? '';
     expect(phone).toMatch(/\.cl-loose-room \{ min-height: calc\(1lh \+ 44px\); \}/);
   });
 
   it('moves nothing and animates nothing', () => {
-    const phone = css.match(/@media \(max-width: 640px\) \{\s*\.cl-strip \{ min-height: 92px; \}[^}]*\}\s*\}/)?.[0] ?? '';
+    const phone = css.match(/@media \(max-width: 640px\) \{\s*\.cl-loose-room \{[^}]*\}\s*\}/)?.[0] ?? '';
     expect(touch + phone).not.toMatch(/transition|animation|opacity/);
   });
 });

@@ -293,6 +293,6 @@ describe('WineRegister — the house’s own wine is not unattributed', () => {
   it('a producer, when recorded, still leads', () => {
     mount([bottle({ id: 'h2', name: 'House White', producer: 'Kavaklıdere', houseOwn: true, grape: 'Narince' })]);
     const row = screen.getByText('House White').closest('tr')!;
-    expect(within(row).getByText('Kavaklıdere · Narince')).toBeInTheDocument();
+    expect(within(row).getByText('Kavaklıdere · Narince · 2021')).toBeInTheDocument();
   });
 });

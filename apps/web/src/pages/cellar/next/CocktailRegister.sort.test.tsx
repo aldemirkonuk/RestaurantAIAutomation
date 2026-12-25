@@ -81,7 +81,7 @@ function mount() {
   return render(<CocktailRegister register={null} registerLoading={false} />, { wrapper: wrap });
 }
 
-const order = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent);
+const order = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.querySelector('.cl-name')?.textContent);
 const ready = () => waitFor(() => expect(screen.getByTestId(`drink-share-${id(1)}`).textContent).toBe('20.0%'));
 
 describe('sorting the cocktail list', () => {
@@ -119,17 +119,12 @@ describe('the list in figures, in place of the strip sentence (r113 drinks-g1)',
     expect(screen.getByTestId('cocktails-strip').textContent).not.toMatch(/Average pour cost/);
   });
 
-  it('holds the strip room and the same four cards, reading, while the list is read', () => {
+  it('while the list is read, holds the list its own room and claims no figure', () => {
     h.loading = true;
-    const { unmount } = mount();
-    const room = screen.getByTestId('cocktails-strip-room');
-    expect(room).toHaveClass('cl-strip');
-    expect(screen.getByTestId('cocktails-kpi').querySelectorAll('li')).toHaveLength(4);
-    expect(screen.getByTestId('kpi-pour').textContent).toContain('Reading…');
-    unmount();
-    h.loading = false;
     mount();
-    return waitFor(() => expect(screen.getByTestId('cocktails-strip')).toHaveClass('cl-strip'));
+    expect(screen.getByTestId('cocktails-reading-room')).toBeInTheDocument();
+    expect(screen.queryByTestId('cocktails-kpi')).toBeNull();
+    h.loading = false;
   });
 });
 
@@ -162,5 +157,16 @@ describe('exporting the list', () => {
     await waitFor(() => expect(h.exported).toHaveBeenCalled());
     const o = h.exported.mock.calls[0][0] as { columns: { header: string }[] };
     expect(o.columns.map((c) => c.header)).toEqual(['Cocktail', 'Section', 'Method', 'Glass', 'Garnish', 'Price', 'Sold, 30 days', 'Till lines unread, 30 days']);
+  });
+
+  it('keeps the explaining figures behind one press, and a sort by one of them brings them out', async () => {
+    mount();
+    const table = (await screen.findByText('Bravo')).closest('table')!;
+    expect(table).toHaveAttribute('data-every', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Show cost, margin and earned' }));
+    expect(table).toHaveAttribute('data-every', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Fewer figures' }));
+    fireEvent.click(screen.getByTestId('sort-cost'));
+    expect(table).toHaveAttribute('data-every', 'true');
   });
 });

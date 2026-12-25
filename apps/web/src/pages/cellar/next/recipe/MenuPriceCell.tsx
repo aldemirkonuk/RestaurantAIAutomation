@@ -34,7 +34,7 @@ export function MenuPriceCell({
       {menu.agrees === false ? (
         <span
           className="cl-dim"
-          style={{ display: 'block', fontSize: 11, color: 'var(--warn)' }}
+          style={{ display: 'block', fontSize: 12, color: 'var(--warn)' }}
           data-testid={`menu-differs-${id}`}
         >
           {MENU_DIFFERS}

@@ -178,15 +178,15 @@ describe('BottleLeaf — bottle price vs. the library\'s market average', () => 
     expect(marketAvgDd).toHaveTextContent('62.00 (currency not stated)');
   });
 
-  it('shows the em dash, and the "set one in Inventory" note, when no bottle price is recorded', () => {
+  it('shows the em dash, and the "set it in Inventory" note, when no bottle price is recorded', () => {
     mount(bottle({ cellar: cellarRow({ menuPriceBottle: null, menuPriceGlass: 15 }) }));
     const facts = screen.getByTestId('bottle-leaf-fact-set');
     const bottlePriceDd = within(facts).getByText('Bottle price (this house)').nextElementSibling!;
     expect(bottlePriceDd).toHaveTextContent(EM);
-    expect(screen.getByText(/No by-the-bottle price recorded on this row/)).toBeInTheDocument();
+    expect(screen.getByText('Set a bottle price in Inventory.')).toBeInTheDocument();
     // The glass note is independent: set here, so it must NOT also claim no
     // glass price is recorded — the two facts are not fate-shared.
-    expect(screen.queryByText(/No by-the-glass price recorded/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Set .*glass price/)).not.toBeInTheDocument();
   });
 
   it('never uses the library\'s market average as a fallback for an unset house bottle price', () => {

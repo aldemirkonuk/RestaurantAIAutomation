@@ -179,7 +179,7 @@ function BinderSheet({ onClose, onList, listComplete }: { onClose: () => void; o
                   ))}
                   {blocked ? <span style={{ display: 'block', color: 'var(--warn)' }} data-testid="binder-blocked">Not made: {blocked}.</span> : null}
                   {d.cut ? <span className="cl-note" style={{ display: 'block' }}>Only the first 40 lines are kept; {d.cut} more were left out.</span> : null}
-                  <ul style={{ listStyle: 'none', paddingLeft: 22, margin: 0, fontSize: 12.5 }}>
+                  <ul style={{ listStyle: 'none', paddingLeft: 22, margin: 0, fontSize: 12 }}>
                     {d.lines.map((l, k) => {
                       const m = links.get(l.label.trim());
                       const item = linkOf(links, l.label);

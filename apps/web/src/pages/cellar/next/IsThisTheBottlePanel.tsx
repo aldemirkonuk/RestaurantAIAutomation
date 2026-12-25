@@ -221,7 +221,7 @@ export function IsThisTheBottlePanel({
       closeLabel="Not now"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span style={{ fontSize: 11.5, color: 'var(--ink-4)' }}>
+          <span style={{ fontSize: 12, color: 'var(--ink-4)' }}>
             Confirming adds it to the house library. It puts no bottle on a shelf.
           </span>
           <span style={{ display: 'inline-flex', gap: 6 }}>
@@ -278,7 +278,7 @@ export function IsThisTheBottlePanel({
             <div key={key} data-testid={`bottle-field-${key}`}>
               <dt
                 style={{
-                  fontSize: 9,
+                  fontSize: 12,
                   fontWeight: 600,
                   letterSpacing: '0.11em',
                   textTransform: 'uppercase',
@@ -333,7 +333,7 @@ export function IsThisTheBottlePanel({
                   <p
                     role="status"
                     data-testid={`bottle-problem-${key}`}
-                    style={{ margin: '3px 0 0', fontSize: 11, color: 'var(--ink-2)' }}
+                    style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--ink-2)' }}
                   >
                     {refusals[key]}
                   </p>

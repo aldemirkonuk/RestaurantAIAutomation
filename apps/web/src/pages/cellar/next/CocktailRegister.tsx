@@ -31,7 +31,9 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSortFlip } from './useSortFlip';
 import { foldDishText } from '../../dishes/fold';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Check, Copy, GlassWater, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, GlassWater, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { Why } from '@/components/mudavym/Why';
 import { lazyWithRefresh } from '../../../lib/lazyWithRefresh';
 import { LoadBoundary } from '../../inventory/next/LazyPanels';
 import {
@@ -42,6 +44,7 @@ import {
   shortDate,
   type HouseBookId,
 } from './cellar-format';
+import Sift from './Sift';
 import RecipeSheet from './recipe/RecipeSheet';
 import RecipeBook from './recipe/RecipeBook';
 import LearnSpecs from './recipe/LearnSpecs';
@@ -74,7 +77,7 @@ import { useSayServes } from './recipe/DrinkSold';
 import { MENU_PRICES_UNREAD, MenuPriceCell } from './recipe/MenuPriceCell';
 import UseMenuPrice from './recipe/UseMenuPrice';
 import { useHousePercent, type SayPercent } from './recipe/useHousePercent';
-import type { DrinkFigureRow } from '../../../services/api/recipes';
+import type { DrinkFigureRow, MenuPrice } from '../../../services/api/recipes';
 import { SHEET_HOLD_ROOM } from './recipe/holdRoom';
 import {
   useCocktailManages,
@@ -113,7 +116,7 @@ function Field({
 }) {
   return (
     <span style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      <label htmlFor={id} className="cl-dim" style={{ fontSize: 10.5, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+      <label htmlFor={id} className="cl-dim" style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
         {label}
       </label>
       <input
@@ -131,6 +134,10 @@ function Field({
     </span>
   );
 }
+
+const menuDiffers = (m: MenuPrice | undefined) => m?.found === 'one' && m.agrees === false;
+/** Figures a desk shows only when asked: they explain the price and the pour cost beside them. */
+const QUIET_FIGURES: SortKey[] = ['cost', 'margin', 'earned'];
 
 /** Said under a cost some of whose lines are priced from part of the stock only. */
 const PARTLY_INVOICED = 'partly invoiced';
@@ -180,7 +187,7 @@ function drinkCells(
       ) : part > 0 ? (
         <>
           {say(per)}
-          <span className="cl-dim" style={{ display: 'block', fontSize: 11 }} data-testid={`drink-partly-${id}`}>
+          <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-partly-${id}`}>
             {PARTLY_INVOICED}
           </span>
         </>
@@ -269,6 +276,7 @@ export default function CocktailRegister({
     }
   };
   const leafRef = useRef<HTMLDivElement | null>(null);
+  const findRef = useRef<HTMLDivElement | null>(null);
   const [confirmRetire, setConfirmRetire] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   // A line about the last save or refusal is about the form as it was; opening,
@@ -422,8 +430,11 @@ export default function CocktailRegister({
   };
   // Opened from the card, the list runs from the most serves left out down until a sort is chosen.
   const shown = leftOn && !sort ? [...rows].sort((a, b) => (leftReasons.get(b.id)?.serves ?? 0) - (leftReasons.get(a.id)?.serves ?? 0)) : sortDrinks(rows, sort?.key ?? null, sort?.dir ?? 'asc', numbersOf);
+  // The figures that explain the others wait behind one press; a sort by one of them brings them out.
+  const [everyFigure, setEveryFigure] = useState(false);
+  const allFigures = everyFigure || (sort != null && QUIET_FIGURES.includes(sort.key));
   const sortHead = (key: SortKey, label: string) => (
-    <th scope="col" style={{ textAlign: 'right' }} aria-sort={sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <th scope="col" className={QUIET_FIGURES.includes(key) ? 'cl-quiet' : undefined} style={{ textAlign: 'right' }} aria-sort={sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="cl-sort cl-focus" onClick={() => pressSort(key)} data-testid={`sort-${key}`}>
         {label}
         <span aria-hidden className="cl-sort-mark">{sort?.key === key ? (sort.dir === 'asc' ? '\u2191' : '\u2193') : ''}</span>
@@ -543,74 +554,43 @@ export default function CocktailRegister({
     }
   };
 
+  // The act that starts the list: in the head, and again in an empty list where the eye already is.
+  const addButton = (
+    <button
+      type="button"
+      className="cl-btn cl-focus"
+      data-on={draft !== null && editId === null && copyOf === null}
+      onClick={() => {
+        changeDraft(draft && editId === null && copyOf === null ? null : {});
+        setEditId(null);
+        setCopyOf(null);
+      }}
+      data-main="true"
+          >
+      <Plus size={13} aria-hidden />
+      Add a cocktail
+          </button>
+  );
+  const toFinish = new Set([...bareIds, ...uncostedIds, ...unpricedIds, ...goneIds]).size;
+
   return (
     <div className="cl-cocktails cl-touch" data-testid="cocktail-register" data-settling={settling ? 'true' : undefined}>
-      <div className="cl-row-controls">
-        <label htmlFor="cl-ck-search" className="cl-sr">Search this house’s cocktails</label>
-        <input
-          id="cl-ck-search"
-          className="cl-field cl-focus"
-          type="search"
-          placeholder="Search cocktail, section, method…"
-          value={query}
-          onChange={(e) => { flip.before(); setQuery(e.target.value); }}
-          style={{ minWidth: 220, flex: '1 1 220px' }}
-        />
-        {/* Every role, from first paint: the house's allergens on one printable sheet (r112 inventory-g5). */}
-        <AllergenChartButton />
-        {manages ? (
-          <button
-            type="button"
-            className="cl-btn cl-focus"
-            data-on={draft !== null && editId === null && copyOf === null}
-            onClick={() => {
-              changeDraft(draft && editId === null && copyOf === null ? null : {});
-              setEditId(null);
-              setCopyOf(null);
-            }}
-            style={{ marginLeft: 'auto' }}
-          >
-            <Plus size={13} aria-hidden />
-            Add a cocktail
+      <PageHead
+        title="Cocktails"
+        status={loading ? 'Reading the list…' : error || !data ? 'Not read just now.' : data.rows.length === 0 ? 'None on your list yet.' : <><b>{count(data.rows.length)}</b> on your list</>}
+        more={
+          <button type="button" className="cl-btn cl-focus" onClick={() => setBarOpen(true)} data-testid="bar-open">
+            <GlassWater size={13} aria-hidden />
+            At the bar
           </button>
-        ) : null}
-      </div>
-      {manages ? null : (
-        <p className="cl-note" data-testid="cocktail-who-writes">
-          An owner or a manager keeps this list: adding, amending or taking a
-          cocktail off, and writing its recipe, are theirs.
-        </p>
-      )}
-
-      {said ? <p className="cl-note" role="status" data-testid="cocktail-said">{said}</p> : null}
-
-      {seesCost ? <MenuDrinksOffer /> : null}
-      {/* Star, Plowhorse, Puzzle, Dog from the till's 30 days (DD-r114-52); owners and managers. */}
-      <MenuClassCard seesCost={seesCost} />
-      {/* Every drink's lines with no shelf good, in one queue (r108 drinks-g9); owners and managers. */}
-      <LooseLines manages={manages} />
-      {/* What the drinks poured against what was counted, per good (r114 drinks-r114-1); owners and managers. */}
-      <PouredVsCounted manages={manages} />
-      {/* "At the bar" (r114 drinks-g2): mounted, from its own file, the first time it is pressed; it stays mounted and closed after. */}
-      {barOpen || barMounted.current ? (
-        <LoadBoundary onFail={BAR_LOAD_FAILED}>
-          <Suspense fallback={null}>
-            <AtTheBar open={barOpen} onClose={() => setBarOpen(false)} shownIds={shown.map((c) => c.id)} openId={shownId} />
-          </Suspense>
-        </LoadBoundary>
-      ) : null}
-      {/* Swap one good for another in every drink (r108 drinks-g10); owners and managers. */}
-      <SwapGood manages={manages} figures={figures.byId && !figures.goodsUnread ? [...figures.byId.values()] : null} />
-      {/* A whole spec binder pasted at once (r111 drinks-g4); owners and managers. */}
-      <ImportBinder
-        manages={manages}
-        onList={(data?.rows ?? []).flatMap((c) => [c.name, c.display_name ?? ''].filter(Boolean))}
-        listComplete={Boolean(data && !data.truncated)}
+        }
+        action={manages && (loading || !data || data.rows.length > 0) ? addButton : undefined}
       />
+      {said ? <p className="cl-said" style={{ marginBottom: 12 }} role="status" data-testid="cocktail-said">{said}</p> : null}
 
       {draft && manages ? (
-        <div className="cl-panel" style={{ marginTop: 12 }} data-testid="cocktail-draft">
-          <h3 className="cl-h2" style={{ fontSize: 19 }}>
+        <div className="cl-panel" style={{ marginBottom: 16 }} data-testid="cocktail-draft">
+          <h3 className="cl-h2">
             {editId
               ? 'Amend this cocktail'
               : copyOf
@@ -619,7 +599,7 @@ export default function CocktailRegister({
           </h3>
           <div
             style={{
-              display: 'grid', gap: 10, marginTop: 12,
+              display: 'grid', gap: 12, marginTop: 12,
               gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
             }}
           >
@@ -644,7 +624,7 @@ export default function CocktailRegister({
             A blank price is unpriced — it is never recorded as zero, which on a
             list reads as “free”.
           </p>
-          <span style={{ display: 'inline-flex', gap: 6, marginTop: 10 }}>
+          <span style={{ display: 'inline-flex', gap: 8, marginTop: 12 }}>
             <button
               type="button"
               className="cl-btn cl-focus"
@@ -668,61 +648,68 @@ export default function CocktailRegister({
         </div>
       ) : null}
 
-      {loading || (data && !error) ? (
-        // The list in figures (r113 drinks-g1), in place of the strip's sentence: the same cards from the first paint,
-        // reading until the list, its figures and its sales land, so nothing below them moves. Over the whole list,
-        // never only the drinks a search or a filter shows.
-        <ListKpiCards
-          drinks={data ? data.rows.map((c) => ({ id: c.id, price: c.price ?? null })) : null}
-          truncated={Boolean(data?.truncated)}
-          figures={figures}
-          tax={tax}
-          seesMoney={seesCost}
-          sayPct={sayPct}
-          sayMoney={money}
-          onLeftOut={seesCost ? () => { flip.before(); setParams((prev) => { const next = new URLSearchParams(prev); next.set('left', '1'); return next; }); } : undefined}
-          leftOn={leftOn}
+      <div ref={findRef} className="cl-find" style={{ marginBottom: 12 }}>
+        <label htmlFor="cl-ck-search" className="cl-sr">Search this house’s cocktails</label>
+        <span className="cl-find__search">
+          <Search size={16} aria-hidden />
+        <input
+          id="cl-ck-search"
+          className="cl-field cl-focus"
+          type="search"
+          placeholder="Find a cocktail or what is in it"
+          value={query}
+          onChange={(e) => { flip.before(); setQuery(e.target.value); }}
         />
+        </span>
+        {data && data.rows.length > 0 ? (
+          <AllergenCheck value={allergen} onChange={slid(setAllergen)} hidden={byGone.length - byAllergen.length} noun="drinks" />
+        ) : null}
+        {/* On a phone the column heads are not drawn, so ordering the list is asked here. */}
+        {data && data.rows.length > 1 ? (
+          <span className="cl-phone-only">
+            <Sift
+              id="cl-ck-sort"
+              label="Sort by"
+              value={sort?.key ?? 'list'}
+              onChange={(v) => { flip.before(); setSort(v === 'list' ? null : { key: v as SortKey, dir: FIRST_DIR[v as SortKey] }); }}
+              options={[{ value: 'list', label: 'List order' }, { value: 'price', label: 'Price' }, { value: 'sold', label: 'Sold, 30 days' },
+                ...(seesCost ? [{ value: 'cost', label: 'Cost per serve' }, { value: 'share', label: 'Pour cost' }, { value: 'margin', label: 'Margin' }, { value: 'earned', label: 'Earned, 30 days' }] : [])]}
+            />
+          </span>
+        ) : null}
+      </div>
+      {/* "At the bar" (r114 drinks-g2): mounted, from its own file, the first time it is pressed; it stays mounted and closed after. */}
+      {barOpen || barMounted.current ? (
+        <LoadBoundary onFail={BAR_LOAD_FAILED}>
+          <Suspense fallback={null}>
+            <AtTheBar open={barOpen} onClose={() => setBarOpen(false)} shownIds={shown.map((c) => c.id)} openId={shownId} />
+          </Suspense>
+        </LoadBoundary>
       ) : null}
-
       {loading ? (
         <>
-          {/* The loaded page opens with the scope note (two lines) over the
-              table, so the read in flight holds that same room: the note's own
-              class and height, then the table's head and as many empty rows as the
-              page already knows the list to have (one when it knows nothing;
-              readingRows.ts). First paint is the loaded
-              layout, so the books below it do not move when the list lands. */}
-          <p className="cl-note" role="status" style={{ minHeight: '2lh' }}>
-            Reading this house’s cocktails…
-          </p>
-          <div aria-hidden="true" className="cl-strip" data-testid="cocktails-strip-room" />
+          {/* The list's own frame, head and as many empty rows as the page already knows it to have,
+              so nothing moves when it lands (readingRows.ts). */}
           <div
             aria-hidden="true"
             data-testid="cocktails-reading-room"
-            style={{ marginTop: 12, overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}
+            className="cl-frame"
           >
-            <table className="cl-table cl-table--drinks">
+            <table className="cl-table cl-rows cl-table--drinks">
               <thead>
                 <tr>
                   <th scope="col">Cocktail</th>
-                  <th scope="col">Section</th>
-                  <th scope="col">Method</th>
-                  <th scope="col">Glass</th>
-                  <th scope="col">Garnish</th>
                   <th scope="col" style={{ textAlign: 'right' }}>Price</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>Kept</th>
                 </tr>
               </thead>
               <tbody>
                 {Array.from({ length: readingRowCount(figures.byId?.size) }, (_, i) => i).map((i) => (
                   <tr key={i} style={{ cursor: 'default' }}>
                     <td>
-                      <span className="cl-serif" style={{ display: 'block', fontWeight: 600, fontSize: 13.5 }}>
-                        &nbsp;
-                      </span>
+                      <span className="cl-name">&nbsp;</span>
+                      <span className="cl-sub">&nbsp;</span>
                     </td>
-                    <td colSpan={6} />
+                    <td />
                   </tr>
                 ))}
               </tbody>
@@ -742,39 +729,36 @@ export default function CocktailRegister({
         </p>
       ) : (
         <>
-          <p className="cl-note">
-            {data.scopeNote}{' '}
-            {data.referenceRows === null
-              ? 'The count of unattributed reference cocktails could not be read.'
-              : `${count(data.referenceRows)} unattributed reference cocktails from the demo corpus exist and are deliberately not listed as this house’s.`}
-          </p>
-
           {linkedMissing ? (
-            <p className="cl-said" role="status" style={{ marginTop: 12 }} data-testid="cocktails-link-missing">
+            <p className="cl-said" role="status" style={{ margin: '12px 0' }} data-testid="cocktails-link-missing">
               The drink that link names is not on this house’s list. It may have been taken off it.
             </p>
           ) : null}
 
           {seesCost && menu.error ? (
-            <p className="cl-said" role="status" style={{ marginTop: 12 }} data-testid="cocktails-menu-unread">
+            <p className="cl-said" role="status" style={{ margin: '12px 0' }} data-testid="cocktails-menu-unread">
               {MENU_PRICES_UNREAD}
             </p>
           ) : null}
 
           {seesCost && (figures.error || figures.costsUnread) ? (
-            <p className="cl-said" role="status" style={{ marginTop: 12 }} data-testid="cocktails-costs-unread">
+            <p className="cl-said" role="status" style={{ margin: '12px 0' }} data-testid="cocktails-costs-unread">
               {DRINK_COSTS_UNREAD}
             </p>
           ) : null}
 
           {figures.error ? (
-            <p className="cl-said" role="status" style={{ marginTop: 12 }} data-testid="cocktails-allergens-unread">
+            <p className="cl-said" role="status" style={{ margin: '12px 0' }} data-testid="cocktails-allergens-unread">
               {DRINK_ALLERGENS_UNREAD}
             </p>
           ) : null}
 
-          {data.rows.length > 0 ? (
-            <>
+          {seesCost && data.rows.length > 0 ? (
+            <details className="cl-fold cl-fold--finish" data-testid="cocktails-to-finish">
+              <summary className="cl-focus">
+                To finish <small>{!listFiguresRead ? '' : toFinish === 0 ? 'nothing on these drinks' : `${toFinish} of ${data.rows.length} drinks`}</small>
+              </summary>
+              <div className="cl-stack">
               {seesCost ? (
                 // The line lands when the figures do (about 225 ms in), so its room is held from the first paint:
                 // empty while they load and for a house where every drink has a recipe, never given back (r104 FAIL 14).
@@ -793,19 +777,41 @@ export default function CocktailRegister({
                   <NoPriceYet unpriced={unpricedIds.length} of={data.rows.length} only={onlyNoPrice} read={costsRead} onOnly={(v) => { flip.before(); setOnlyNoPrice(v); if (v) { setOnlyBare(false); setOnlyUncosted(false); } }} />
                 </div>
               ) : null}
-              <AllergenCheck value={allergen} onChange={slid(setAllergen)} hidden={byGone.length - byAllergen.length} noun="drinks" />
-            </>
+              {manages && goneIds.length > 0 ? (
+                <button
+                  type="button"
+                  className="cl-btn cl-focus"
+                  data-testid="cocktails-gone-chip"
+                  aria-pressed={goneOn}
+                  onClick={() => {
+                    flip.before();
+                    setParams((prev) => {
+                      const kept = new URLSearchParams(prev);
+                      if (goneOn) kept.delete('gone');
+                      else kept.set('gone', '1');
+                      return kept;
+                    }, { replace: true });
+                  }}
+                >
+                  Pours a good off the shelf ({goneIds.length})
+                </button>
+              ) : null}
+      <MenuDrinksOffer />
+      {/* Every drink's lines with no shelf good, in one queue (r108 drinks-g9); owners and managers. */}
+      <LooseLines manages={manages} />
+              </div>
+            </details>
           ) : null}
 
           {folded && !goodParam ? (
             // Room is held as soon as something is typed, so the sentence never moves the rows (CLS 0).
-            <p className="cl-said" style={{ marginTop: 8, minHeight: '1.5em' }} data-testid="cocktails-search-goods-unread">
+            <p className="cl-said" style={{ margin: '8px 0', minHeight: '1.5em' }} data-testid="cocktails-search-goods-unread">
               {figures.goodsUnread ? 'Goods were not read, so drinks are matched by name only.' : ''}
             </p>
           ) : null}
 
           {goodParam ? (
-            <div className="cl-said" style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-good">
+            <div className="cl-said" style={{ margin: '12px 0', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-good">
               {(goodsRead && goodName) || figures.goodsUnread || figures.error ? (
                 <button
                   type="button"
@@ -837,7 +843,7 @@ export default function CocktailRegister({
           ) : null}
 
           {leftAsked ? (
-            <div className="cl-said" style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-left">
+            <div className="cl-said" style={{ margin: '12px 0', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-left">
               <button
                 type="button"
                 className="cl-btn cl-focus"
@@ -868,7 +874,7 @@ export default function CocktailRegister({
           ) : null}
 
           {goneAsked && !goodsRead ? (
-            <div className="cl-said" style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-gone">
+            <div className="cl-said" style={{ margin: '12px 0', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-gone">
               <button
                 type="button"
                 className="cl-btn cl-focus"
@@ -893,72 +899,33 @@ export default function CocktailRegister({
           ) : null}
 
           {rows.length === 0 ? (
-            <p className="cl-said" style={{ marginTop: 12 }} data-testid="cocktails-empty">
+            <div className="cl-start">
+            <p style={{ margin: 0 }} data-testid="cocktails-empty">
               {data.rows.length === 0
                 ? manages
-                  ? 'This house has recorded no cocktails. That read succeeded — the list is empty, not unread. Add one above and it becomes this house’s own row, with a recipe if you want one.'
-                  : 'This house has recorded no cocktails. That read succeeded — the list is empty, not unread.'
+                  ? 'This house has recorded no cocktails. The list is empty, not unread.'
+                  : 'This house has recorded no cocktails. The list is empty, not unread.'
                 : 'No cocktail matches this reading.'}
             </p>
+            {data.rows.length === 0 && manages ? addButton : null}
+            {/* A menu that already names cocktails is the quickest start there is. */}
+            {data.rows.length === 0 && seesCost ? <MenuDrinksOffer /> : null}
+            </div>
           ) : (
             <>
-            <div className="cl-strip" data-testid="cocktails-strip">
-              {/* The strip's sentence is the cards above now (r113 drinks-g1); its room keeps the buttons where they were. */}
-              <span aria-hidden="true" style={{ flex: '1 1 240px' }} />
-              {manages && goneIds.length > 0 ? (
-                <button
-                  type="button"
-                  className="cl-btn cl-focus"
-                  data-testid="cocktails-gone-chip"
-                  aria-pressed={goneOn}
-                  onClick={() => {
-                    flip.before();
-                    setParams((prev) => {
-                      const kept = new URLSearchParams(prev);
-                      if (goneOn) kept.delete('gone');
-                      else kept.set('gone', '1');
-                      return kept;
-                    }, { replace: true });
-                  }}
-                >
-                  Pours a good off the shelf ({goneIds.length})
-                </button>
-              ) : manages ? (
-                // The chip lands with the goods read, and the buttons after it moved by its width (r113 drinks-2: CLS 0.055
-                // against 0.005, Export x889 to x248). A manager's room for it is held from first paint, invisible and
-                // inert; a house with no good off the shelf keeps the gap rather than give it back.
-                <span className="cl-btn cl-gone-room" aria-hidden="true" data-testid="cocktails-gone-room">
-                  Pours a good off the shelf (0)
-                </span>
-              ) : null}
-              <ExportMenu variant="soft" size="sm" label="Export" count={rows.length} onExport={exportList} title="Export the drinks shown, in the order shown" />
-              <RecipeBook />
-              <LearnSpecs />
-              <button type="button" className="cl-btn cl-focus" onClick={() => setBarOpen(true)} data-testid="bar-open">
-                <GlassWater size={13} aria-hidden />
-                At the bar
-              </button>
-              <SpendByGood />
-              <PlanPrep />
-            </div>
-            <div style={{ marginTop: 12, overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}>
-              <table className="cl-table cl-table--drinks">
+            <div className="cl-frame">
+              <table className="cl-table cl-rows cl-table--drinks" data-every={allFigures ? 'true' : 'false'}>
                 <thead>
                   <tr>
                     <th scope="col">Cocktail</th>
-                    <th scope="col">Section</th>
-                    <th scope="col">Method</th>
-                    <th scope="col">Glass</th>
-                    <th scope="col">Garnish</th>
                     {sortHead('price', 'Price')}
-                    {showMenu ? <th scope="col" style={{ textAlign: 'right' }}>Menu</th> : null}
+                    {showMenu ? <th scope="col" className="cl-quiet" style={{ textAlign: 'right' }}>Menu</th> : null}
                     {sortHead('sold', 'Sold, 30 days')}
                     {seesCost ? sortHead('cost', 'Cost per serve') : null}
                     {seesCost ? sortHead('share', 'Pour cost') : null}
                     {seesCost ? sortHead('margin', 'Margin') : null}
                     {seesCost ? sortHead('earned', 'Earned, 30 days') : null}
                     <th scope="col" className="cl-col-allergens">Allergens</th>
-                    <th scope="col" style={{ textAlign: 'right' }}>Kept</th>
                   </tr>
                 </thead>
                 <tbody ref={bodyRef}>
@@ -981,60 +948,61 @@ export default function CocktailRegister({
                       }}
                     >
                       <td>
-                        <span className="cl-serif" style={{ display: 'block', fontWeight: 600, fontSize: 13.5 }}>
-                          {c.display_name ?? c.name}
+                        <span className="cl-name">{c.display_name ?? c.name}</span>
+                        <span className="cl-sub">
+                          {[c.menu_section, c.glass].filter(Boolean).join(' · ') || 'No section or glass yet'}
                         </span>
                         {matchedGoods(c.id)[0] ? (
-                          <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-good-${c.id}`}>
+                          <span className="cl-sub" data-testid={`drink-good-${c.id}`}>
                             {sayPour(matchedGoods(c.id))}
                           </span>
                         ) : null}
                         {leftReasons.get(c.id) ? (
-                          <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-left-${c.id}`}>
+                          <span className="cl-sub" data-testid={`drink-left-${c.id}`}>
                             {LEFT_WORDS[leftReasons.get(c.id)!.why]}
                             {/* Only unread lines: how many serves is not known, so no "0 serves". */}
                             {leftReasons.get(c.id)!.serves > 0 ? <> · {sayServes(leftReasons.get(c.id)!.serves)} {leftReasons.get(c.id)!.serves === 1 ? 'serve' : 'serves'}</> : null}
                           </span>
                         ) : null}
                         {goneOn && goneIn(goodsOf(c.id)).length ? (
-                          <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-gone-${c.id}`}>
+                          <span className="cl-sub" data-testid={`drink-gone-${c.id}`}>
                             {sayGone(goneIn(goodsOf(c.id)))}
                           </span>
                         ) : null}
                       </td>
-                      <td>{c.menu_section ?? <span className="cl-dim">{EM}</span>}</td>
-                      <td>{c.method ?? <span className="cl-dim">{EM}</span>}</td>
-                      <td>{c.glass ?? <span className="cl-dim">{EM}</span>}</td>
-                      <td>{c.garnish ?? <span className="cl-dim">{EM}</span>}</td>
-                      <td className="cl-num" style={{ textAlign: 'right' }}>{money(c.price)}</td>
+                      <td className="cl-num" data-key="true" style={{ textAlign: 'right' }}>{money(c.price)}
+                        {showMenu && menuDiffers(menu.byId?.get(c.id)) ? <span className="cl-sub cl-low cl-menu-off">menu differs</span> : null}
+                      </td>
                       {showMenu ? (
-                        <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-menu-${c.id}`}>
+                        <td className="cl-num cl-quiet" style={{ textAlign: 'right' }} data-testid={`drink-menu-${c.id}`}>
                           <MenuPriceCell id={c.id} menu={menu.byId?.get(c.id)} say={money} />
                         </td>
                       ) : null}
                       <td className="cl-num cl-col-sold" style={{ textAlign: 'right' }} data-testid={`drink-sold-${c.id}`}>{soldCell(c.id)}</td>
                       {fc ? (
-                        <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-cost-${c.id}`}>{fc.cost}</td>
+                        <td className="cl-num cl-quiet" style={{ textAlign: 'right' }} data-testid={`drink-cost-${c.id}`}>{fc.cost}</td>
                       ) : null}
                       {fc ? (
                         <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-share-${c.id}`}>{fc.share}</td>
                       ) : null}
                       {fc ? (
-                        <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-margin-${c.id}`}>{fc.margin}</td>
+                        <td className="cl-num cl-quiet" style={{ textAlign: 'right' }} data-testid={`drink-margin-${c.id}`}>{fc.margin}</td>
                       ) : null}
                       {fc ? (
-                        <td className="cl-num cl-col-earned" style={{ textAlign: 'right' }} data-testid={`drink-earned-${c.id}`}>{earnedCell(c)}</td>
+                        <td className="cl-num cl-col-earned cl-quiet" style={{ textAlign: 'right' }} data-testid={`drink-earned-${c.id}`}>{earnedCell(c)}</td>
                       ) : null}
                       <AllergenCell id={c.id} a={figures.byId?.get(c.id)?.allergens} />
-                      <td className="cl-num cl-dim" style={{ textAlign: 'right' }}>
-                        {shortDate((c as { created_at?: string }).created_at)}
-                      </td>
                     </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
+            {showMenu || seesCost ? (
+              <button type="button" className="cl-btn cl-focus cl-desk-only" style={{ marginTop: 12 }} aria-pressed={allFigures} onClick={() => setEveryFigure((v) => !v)}>
+                {allFigures ? 'Fewer figures' : `Show ${[showMenu ? 'menu price' : null, seesCost ? 'cost, margin and earned' : null].filter(Boolean).join(', ')}`}
+              </button>
+            ) : null}
             {seesCost ? <ShareBasisCaption tax={tax} /> : null}
             {seesCost && figuresRead && sold.status === 'read' && soldBySeveral(data.rows, sold.data.drinks) ? (
               <p className="cl-note" data-testid="earned-per-serve">Earned is counted {LIST_PRICE_PER_SERVE}</p>
@@ -1044,7 +1012,7 @@ export default function CocktailRegister({
 
           {/* the leaf: recipe + the two acts a house can take on its own row */}
           {/* Only a drink the list shows opens: an id from a link or a filtered-out row leaves no empty panel. */}
-          <div ref={standRef} className="cl-stand" data-open={openShown && laid ? 'true' : 'false'} style={{ marginTop: openShown && laid ? 14 : 0 }}>
+          <div ref={standRef} className="cl-stand" data-open={openShown && laid ? 'true' : 'false'} style={{ marginTop: openShown && laid ? 16 : 0 }}>
             <div>
               {openShown ? (
                 <div className="cl-panel" data-testid="cocktail-leaf" ref={leafRef}>
@@ -1056,15 +1024,16 @@ export default function CocktailRegister({
                         {/* The title keeps a reading width (12rem) before the acts sit
                             beside it: on a phone the acts wrap under the title instead of
                             squeezing it to two letters (B2 verify, 375px). */}
-                        <div data-testid="cocktail-leaf-head" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
+                        <div data-testid="cocktail-leaf-head" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' }}>
                           <div style={{ flex: '1 1 12rem', minWidth: 0 }}>
-                            <h3 className="cl-h2" style={{ fontSize: 21, overflowWrap: 'anywhere' }}>{c.display_name ?? c.name}</h3>
+                            <h3 className="cl-h2" style={{ overflowWrap: 'anywhere' }}>{c.display_name ?? c.name}</h3>
+                            <p className="cl-sub" style={{ margin: '4px 0 0' }}>On the list since {shortDate((c as { created_at?: string }).created_at)}</p>
                             {c.description ? (
                               <p className="cl-said" style={{ marginTop: 4 }}>{c.description}</p>
                             ) : null}
                           </div>
                           {manages ? (
-                          <span data-testid="cocktail-leaf-acts" style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 6 }}>
+                          <span data-testid="cocktail-leaf-acts" style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 8 }}>
                             <button
                               type="button"
                               className="cl-btn cl-focus"
@@ -1120,7 +1089,7 @@ export default function CocktailRegister({
                             slice 2). Not while the drink's own form is open: a price taken
                             here would leave the form's box saying the old one. */}
                         {showMenu && editId !== c.id ? (
-                          <div style={{ marginTop: 10 }}>
+                          <div style={{ marginTop: 12 }}>
                             <UseMenuPrice
                               key={c.id}
                               name={c.display_name ?? c.name}
@@ -1143,12 +1112,79 @@ export default function CocktailRegister({
               ) : null}
             </div>
           </div>
+
+          <div className="cl-folds">
+            <details className="cl-fold">
+              <summary className="cl-focus">The list in figures</summary>
+              <div className="cl-stack">
+      {loading || (data && !error) ? (
+        // The list in figures (r113 drinks-g1), in place of the strip's sentence: the same cards from the first paint,
+        // reading until the list, its figures and its sales land, so nothing below them moves. Over the whole list,
+        // never only the drinks a search or a filter shows.
+        <ListKpiCards
+          drinks={data ? data.rows.map((c) => ({ id: c.id, price: c.price ?? null })) : null}
+          truncated={Boolean(data?.truncated)}
+          figures={figures}
+          tax={tax}
+          seesMoney={seesCost}
+          sayPct={sayPct}
+          sayMoney={money}
+          onLeftOut={seesCost ? () => { flip.before(); bringIntoView(findRef.current); setParams((prev) => { const next = new URLSearchParams(prev); next.set('left', '1'); return next; }); } : undefined}
+          leftOn={leftOn}
+        />
+      ) : null}
+
+      {/* Star, Plowhorse, Puzzle, Dog from the till's 30 days (DD-r114-52); owners and managers. */}
+      <MenuClassCard seesCost={seesCost} />
+              </div>
+            </details>
+            <details className="cl-fold">
+              <summary className="cl-focus">Print, plan and tidy</summary>
+              <div className="cl-tools" data-testid="cocktails-strip">
+              <ExportMenu variant="soft" size="sm" label="Export" count={rows.length} onExport={exportList} title="Export the drinks shown, in the order shown" />
+              <RecipeBook />
+              <LearnSpecs />
+              <SpendByGood />
+              <PlanPrep />
+              <AllergenChartButton />
+      {/* What the drinks poured against what was counted, per good (r114 drinks-r114-1); owners and managers. */}
+      <PouredVsCounted manages={manages} />
+      {/* Swap one good for another in every drink (r108 drinks-g10); owners and managers. */}
+      <SwapGood manages={manages} figures={figures.byId && !figures.goodsUnread ? [...figures.byId.values()] : null} />
+      {/* A whole spec binder pasted at once (r111 drinks-g4); owners and managers. */}
+      <ImportBinder
+        manages={manages}
+        onList={(data?.rows ?? []).flatMap((c) => [c.name, c.display_name ?? ''].filter(Boolean))}
+        listComplete={Boolean(data && !data.truncated)}
+      />
+
+              </div>
+            </details>
+          </div>
+          <Why label="What this list leaves out">
+          <p>
+            {data.scopeNote}{' '}
+            {data.referenceRows === null
+              ? 'The count of unattributed reference cocktails could not be read.'
+              : `${count(data.referenceRows)} unattributed reference cocktails from the demo corpus exist and are deliberately not listed as this house’s.`}
+          </p>
+
+          </Why>
         </>
       )}
 
+      {manages ? null : (
+        <p className="cl-note" data-testid="cocktail-who-writes">
+          An owner or a manager keeps this list: adding, amending or taking a
+          cocktail off, and writing its recipe, are theirs.
+        </p>
+      )}
+
       {/* ── the other books ──────────────────────────────────────────────── */}
-      <section style={{ marginTop: 26, visibility: settling ? 'hidden' : undefined }} data-testid="cocktail-ledger">
-        <h2 className="cl-sec">What the rest of this house’s books say</h2>
+      <details className="cl-fold">
+        <summary className="cl-focus">Cocktails on your menu and till <small>{register?.house.readable ? count(register.counts.houseRows) : ''}</small></summary>
+      <section style={{ visibility: settling ? 'hidden' : undefined }} data-testid="cocktail-ledger">
+        <h2 className="cl-sr">What the rest of this house’s books say</h2>
         {registerLoading ? (
           <p className="cl-said" role="status">Reading the menu and the till…</p>
         ) : !register ? (
@@ -1173,7 +1209,7 @@ export default function CocktailRegister({
               house’s menu and till. They are shown as those books name them,
               beside the list above rather than joined to a row of it.
             </p>
-            <div style={{ marginTop: 10, overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}>
+            <div className="cl-frame" style={{ margin: '12px 0' }}>
               <table className="cl-table">
                 <thead>
                   <tr>
@@ -1190,7 +1226,7 @@ export default function CocktailRegister({
                     .map((r) => (
                       <tr key={r.key}>
                         <td>{r.name}</td>
-                        <td className="cl-dim" style={{ fontSize: 11 }}>
+                        <td className="cl-dim" style={{ fontSize: 12 }}>
                           {(r.house?.books ?? [])
                             .map((b) => BOOK_LABEL[b as HouseBookId])
                             .join(', ') || EM}
@@ -1216,6 +1252,7 @@ export default function CocktailRegister({
           </>
         )}
       </section>
+      </details>
     </div>
   );
 }

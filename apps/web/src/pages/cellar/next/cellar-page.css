@@ -1,0 +1,248 @@
+/* The cellar and its registers as a page (ADR 0443): one column, one type scale
+   (12, 14, 18, 20 and the head), one spacing scale (4, 8, 12, 16, 24, 32, 48).
+   Everything here is under .cl-page, so the recipe sheets that other pages draw
+   with the shared cl- classes keep their own sizes. */
+.cl-page {
+  max-width: 1200px;
+  min-height: 75dvh;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.cl-page .mdv-head { margin: 0 0 16px; }
+.cl-page .mdv-why > button, .cl-way { font-size: 14px; }
+.cl-way { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-1); text-decoration: underline; text-underline-offset: 4px; }
+.cl-page :is(h2, h3):has(+ .cl-sub) { margin-bottom: 0; }
+.cl-page .mdv-why > button { min-width: 24px; }
+.cl-section { margin-top: 32px; }
+.cl-section > h2, .cl-page .cl-sec, .cl-page .cl-h2 {
+  margin: 0 0 12px;
+  font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  text-transform: none;
+  color: var(--ink-1);
+}
+.cl-page .cl-said, .cl-page .cl-note { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); max-width: 65ch; }
+.cl-page .cl-note { color: var(--ink-4); }
+.cl-page :is(.cl-said, .cl-note) + :is(.cl-said, .cl-note) { margin-top: 8px; }
+.cl-page p > svg { display: inline-block; }
+.cl-page .cl-floor { gap: 12px; }
+.cl-page .cl-floor + * { margin-top: 12px; }
+.cl-page .cl-zone { gap: 4px; padding: 12px; border-radius: 12px; }
+.cl-page .cl-zone > b { font-size: 14px; }
+.cl-page .cl-zone-n { font-family: inherit; font-size: 20px; font-weight: 600; line-height: 1.3; }
+.cl-page .cl-unplaced { margin-top: 12px; }
+.cl-stack { display: grid; gap: 16px; }
+.cl-stack > * { min-width: 0; }
+.cl-small { font-size: 12px; color: var(--ink-4); }
+
+/* What a control does under the hand: 160 ms, colour and transform only. */
+.cl-page :is(.cl-btn, .cl-tab, .cl-reg, .cl-fold > summary) {
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms cubic-bezier(0.16, 1, 0.3, 1), color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cl-page :is(.cl-btn, .cl-tab, .cl-reg):active:not(:disabled) { transform: scale(0.98); }
+.cl-page .cl-btn { height: auto; min-height: 36px; padding: 4px 12px; gap: 8px; border-radius: 8px; font-size: 14px; }
+.cl-page .cl-btn[data-main='true'] { border-color: var(--seal); background: var(--seal); color: #fff; }
+.cl-page .cl-btn[data-main='true']:hover:not(:disabled) { border-color: var(--seal-deep); background: var(--seal-deep); color: #fff; }
+.mudavym[data-ground='charcoal'] .cl-btn[data-main='true'],
+html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .cl-btn[data-main='true'] { color: var(--paper-0); }
+.cl-page .cl-field { height: 36px; padding: 0 12px; border-radius: 8px; font-size: 14px; }
+.cl-page textarea.cl-field { height: auto; padding: 8px 12px; }
+.cl-page .mdv-pill__opt { min-height: 36px; padding: 4px 12px; font-size: 14px; white-space: nowrap; }
+
+/* ── the way between registers: one row, never wrapped ─────────────────── */
+.cl-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--paper-2);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.cl-tabs::-webkit-scrollbar { display: none; }
+.cl-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.cl-tab:hover { color: var(--ink-1); border-bottom-color: var(--seal-ring); }
+.cl-tab[aria-current='page'] { color: var(--ink-1); font-weight: 600; border-bottom-color: var(--seal); }
+.cl-tab:focus-visible { outline-offset: -2px; }
+.cl-tabs-phone { display: none; }
+
+/* ── finding something: search, whose, filters ─────────────────────────── */
+.cl-find { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cl-find__search { position: relative; flex: 1 1 240px; min-width: 0; }
+.cl-find__search > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ink-4); pointer-events: none; }
+.cl-page .cl-find__search > input { width: 100%; min-width: 0; padding-left: 36px; }
+.cl-find > .cl-allergen-check > label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.cl-find > .cl-allergen-check { margin: 0 !important; }
+.cl-sifts { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; padding: 12px 0 4px; }
+.cl-sifts > label, .cl-sift { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--ink-4); }
+.cl-sifts select { width: 100%; }
+.cl-count { margin: 0; font-size: 12px; line-height: 20px; min-height: 20px; color: var(--ink-4); }
+
+/* ── a list: rows on a desk are a table, on a phone a name over its figure ── */
+.cl-frame { border: 1px solid var(--paper-2); border-radius: 12px; overflow-x: auto; }
+.cl-frame[data-wait='true'] { min-height: 60vh; }
+.cl-page .cl-table { font-size: 14px; }
+.cl-page .cl-table th { position: static; padding: 8px 12px; font-size: 12px; letter-spacing: 0; text-transform: none; }
+.cl-page .cl-table th button { min-height: 28px; }
+.cl-page .cl-table td { padding: 12px; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.cl-page .cl-table tbody tr:last-child > td { border-bottom: 0; }
+.cl-page .cl-table tbody tr:focus-visible { outline: 2px solid var(--seal); outline-offset: -2px; }
+.cl-page .cl-table .cl-gap, .cl-page .cl-table .cl-gap > td { padding: 0; border: 0; background: none; cursor: default; }
+.cl-page .cl-num { font-family: inherit; font-variant-numeric: tabular-nums lining-nums; }
+.cl-page .cl-table tbody td.cl-num { text-align: right; }
+.cl-name { display: block; font-weight: 600; color: var(--ink-1); }
+.cl-sub { display: block; font-size: 12px; color: var(--ink-4); }
+.cl-page .cl-table--drinks :is(td, th) { padding-inline: 8px; }
+.cl-page .cl-table--drinks :is(td, th):first-child { min-width: 200px; padding-left: 12px; }
+.cl-page .cl-table--drinks td .cl-sub { white-space: normal; }
+.cl-table--drinks[data-every='false'] .cl-quiet, .cl-table--drinks[data-every='true'] .cl-menu-off { display: none; }
+.cl-page .cl-chip { font-size: 12px; padding: 0 8px; }
+.cl-low { color: var(--warn); font-weight: 600; }
+
+/* ── a register on the front page: one row to press ────────────────────── */
+.cl-regs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.cl-reg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: center;
+  gap: 4px 12px;
+  min-height: 72px;
+  padding: 12px 16px;
+  border: 1px solid var(--paper-2);
+  border-radius: 12px;
+  background: var(--paper-1);
+  color: inherit;
+  text-decoration: none;
+}
+.cl-reg:hover { border-color: var(--seal-ring); background: var(--paper-0); }
+.cl-reg[data-held='true'] { background: transparent; }
+.cl-reg__figs { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-4); }
+.cl-reg__figs b { font-size: 14px; font-weight: 600; color: var(--ink-1); }
+.cl-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; margin: 0; }
+.cl-page .cl-tile { padding: 0; border: 0; background: none; }
+.cl-page .cl-tile-label { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.cl-page .cl-tile-fig { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; }
+
+/* ── the first thing to do, for a house with nothing here yet ──────────── */
+.cl-start { display: grid; gap: 16px; justify-items: start; padding: 24px; border: 1px solid var(--paper-2); border-radius: 12px; background: var(--paper-1); }
+.cl-start h2 { margin: 0; font-family: 'Fraunces', Georgia, serif; font-size: 18px; font-weight: 600; line-height: 1.3; }
+.cl-start p { margin: 4px 0 0; max-width: 48ch; color: var(--ink-2); }
+
+/* ── a fold: what is here but not needed to act ────────────────────────── */
+.cl-fold { border-top: 1px solid var(--paper-2); }
+.cl-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  color: var(--ink-1);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.cl-fold > summary::-webkit-details-marker { display: none; }
+.cl-fold > summary:hover { color: var(--seal-deep); }
+.cl-fold > summary > small { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--ink-4); }
+.cl-fold > summary::after { content: ''; flex: 0 0 auto; width: 7px; height: 7px; margin-right: 4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.cl-fold[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.cl-fold > :not(summary) { margin: 4px 0 24px; }
+.cl-folds { margin-top: 32px; border-bottom: 1px solid var(--paper-2); }
+
+/* ── a record beside its list ──────────────────────────────────────────── */
+.cl-page .cl-split { margin-top: 0; }
+.cl-page .cl-split-grid { gap: 16px; }
+.cl-page .cl-split-index { max-height: min(calc(100vh - 220px), 460px); }
+.cl-page .cl-split-leaf :is(.cl-facts .cl-num) { white-space: normal; }
+.cl-page .cl-split-leaf .cl-stack { grid-template-columns: minmax(0, 1fr); }
+.cl-page .cl-index-row { min-height: 60px; justify-content: center; gap: 4px; padding: 8px 12px; }
+.cl-page .cl-index-row-name { font-family: inherit; font-size: 14px; }
+.cl-page .cl-index-row-meta { font-size: 12px; }
+.cl-page .cl-panel { padding: 16px; }
+.cl-page .cl-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 12px 16px; margin: 0; padding: 0; border: 0; }
+.cl-page :is(.cl-facts dt, .cl-fact-k) { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.cl-page :is(.cl-facts dd, .cl-fact-v) { margin: 0; font-family: inherit; font-size: 14px; }
+.cl-page :is(.cl-card-title, .cl-tag) { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.cl-page .cl-table .cl-openrow > td { padding: 0; border-bottom: 1px solid var(--paper-2); white-space: normal; }
+.cl-page .cl-openrow > td > div { padding: 16px; }
+.cl-page :is(.cl-kv, .cl-fact, .cl-ledgerline) { margin: 0; }
+.cl-page .cl-kv { align-items: baseline; gap: 12px; padding: 4px 0; font-size: 14px; font-variant-numeric: tabular-nums lining-nums; }
+.cl-page .cl-kv > span:first-child { flex: 0 0 auto; }
+.cl-page .cl-kv > span:last-child { min-width: 0; text-align: right; }
+.cl-page .cl-ledgerline { grid-template-columns: 88px minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 0; font-size: 14px; }
+.cl-page .cl-ledgerline > .cl-num { text-align: right; }
+.cl-page .cl-ledgerline > .cl-num:first-child { text-align: left; }
+.cl-page .cl-ledgerline > .cl-tag { grid-column: 2 / -1; justify-self: end; padding: 0; border: 0; }
+.cl-page :is(.cl-heat-h, .cl-heat-d, .cl-barscale) { font-family: inherit; font-variant-numeric: tabular-nums; }
+.cl-page .cl-card-title { min-height: 24px; margin: 0 0 8px; font-size: 14px; color: var(--ink-1); }
+.cl-page .cl-book > .cl-card-title { display: block; }
+.cl-page .cl-book > .cl-card-title::first-letter { text-transform: uppercase; }
+.cl-page .cl-linkish { align-items: center; justify-content: center; }
+.cl-page .cl-book { padding-left: 0; border-left: 0; }
+.cl-page .cl-cards, .cl-page .cl-books { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 24px; }
+.cl-page .cl-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
+.cl-page .cl-facts + .cl-cards { margin-top: 16px; }
+.cl-page .cl-books > :only-child { max-width: 360px; }
+.cl-page .cl-kv .cl-door { display: block; font-weight: 400; }
+.cl-page .cl-card { padding: 12px; }
+/* A narrow box shows one thing at a time: the record, and Close goes back to the list. */
+@container cl-split (max-width: 619px) { .cl-page .cl-split-index { display: none; } }
+
+@media (max-width: 767px), (pointer: coarse) {
+  .cl-page :is(.cl-btn, .cl-field, .mdv-pill__opt, .cl-linkish, .cl-caret) { min-height: 44px; }
+  .cl-page :is(.cl-caret, .cl-linkish) { min-width: 44px; }
+  .cl-page textarea.cl-field { min-height: 88px; }
+  .cl-page .cl-table th button { min-height: 44px; }
+}
+@media (max-width: 767px) {
+  .cl-page { padding-top: 12px; }
+  .cl-tabs { display: none; }
+  .cl-tabs-phone { display: block; margin-bottom: 16px; }
+  .cl-tabs-phone > select { width: 100%; font-weight: 600; }
+  .cl-find > :is(.cl-allergen-check, .cl-phone-only) { flex: 1 1 0; min-width: 0; }
+  .cl-find > .cl-allergen-check > label { display: grid; gap: 4px; font-size: 12px; color: var(--ink-4); }
+  .cl-page .cl-find > :is(.cl-allergen-check, .cl-phone-only) select { width: 100%; min-width: 0; }
+  .cl-page .mdv-head__acts > * { flex: 1 1 0; justify-content: center; }
+  .cl-find__search { flex-basis: 100%; }
+  .cl-split-leaf .cl-find > select { flex: 1 1 100%; min-width: 0; width: 100%; }
+  .cl-sifts { grid-template-columns: 1fr 1fr; }
+  /* One line per bottle: its name and who made it, then the figure that matters. */
+  .cl-rows, .cl-rows tbody, .cl-rows tbody tr { display: block; }
+  .cl-rows thead { display: none; }
+  .cl-rows tbody tr:not(.cl-gap, .cl-openrow) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; height: auto; min-height: 60px; padding: 8px 12px; border-bottom: 1px solid var(--paper-2); }
+  .cl-page .cl-rows tbody tr:not(.cl-gap, .cl-openrow) > td { display: none; padding: 0; border: 0; }
+  .cl-page .cl-rows tbody tr:not(.cl-gap, .cl-openrow) > :is(td:first-child, td[data-key='true']) { display: block; }
+  .cl-page .cl-rows tbody tr[data-ours] > td:first-child { box-shadow: none; }
+  .cl-rows .cl-gap > td, .cl-rows .cl-openrow > td { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cl-page :is(.cl-btn, .cl-tab, .cl-reg, .cl-fold > summary, .cl-table td), .cl-fold > summary::after { transition: none; }
+}
+@media (max-width: 767px) {
+  /* The headings are off screen here, so the one figure left says what it is. */
+  .cl-page .cl-rows td[data-label] { font-weight: 600; }
+  .cl-page .cl-rows td[data-label]::after { content: attr(data-label); display: block; font-size: 12px; font-weight: 400; color: var(--ink-4); }
+}
+.cl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cl-page .cl-tools > :is(p, button, .cl-said) { margin: 0 !important; }
+.cl-fold--finish { border-top: 0; }
+.cl-fold--finish > summary { min-height: 44px; }
+.cl-phone-only { display: none; }
+@media (max-width: 767px) { .cl-phone-only { display: block; } .cl-page .cl-desk-only { display: none; } .cl-page .cl-table--drinks .cl-menu-off { display: block; } }
+@media (max-width: 767px), (pointer: coarse) { .cl-tools button { min-height: 44px; } }

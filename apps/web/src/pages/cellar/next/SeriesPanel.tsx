@@ -212,13 +212,13 @@ function BookBlock({
                     <td>
                       {e.label}
                       {e.matchedBy === 'contains' ? (
-                        <span className="cl-dim" style={{ fontSize: 11 }}>
+                        <span className="cl-dim" style={{ fontSize: 12 }}>
                           {' '}
                           · matched loosely
                         </span>
                       ) : null}
                       {e.note ? (
-                        <span className="cl-dim" style={{ fontSize: 11 }}> · {e.note}</span>
+                        <span className="cl-dim" style={{ fontSize: 12 }}> · {e.note}</span>
                       ) : null}
                     </td>
                     <td>{e.who ?? <span className="cl-dim">{EM}</span>}</td>

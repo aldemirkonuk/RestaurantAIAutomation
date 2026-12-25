@@ -26,7 +26,7 @@ export function costWaits(cost: ListCost | undefined): string | null {
 export function CostWaits({ id, cost }: { id: string; cost: ListCost | undefined }) {
   const said = costWaits(cost);
   return said ? (
-    <span className="cl-dim" style={{ display: 'block', fontSize: 11 }} data-testid={`cost-waits-${id}`}>
+    <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`cost-waits-${id}`}>
       {said}
     </span>
   ) : null;

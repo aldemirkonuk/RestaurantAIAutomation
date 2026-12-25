@@ -252,7 +252,7 @@ export default function OrderCeremony({
             style={{ display: 'inline-flex', gap: 8, alignItems: 'center', marginTop: 6 }}
             data-testid="order-ceremony-asking"
           >
-            <span className="cl-said" style={{ fontSize: 12.5 }} role="status">
+            <span className="cl-said" style={{ fontSize: 12 }} role="status">
               {askWord}
             </span>
             <button
