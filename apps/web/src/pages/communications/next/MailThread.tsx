@@ -74,6 +74,8 @@ import { heldLine, ReplyHoldsContext } from './held-words';
 import { LetterFiles } from './LetterFiles';
 import { LetterText } from './LetterText';
 import { FindableWords } from './FindableWords';
+import { ThreadHitBar } from './MailThreadHits';
+import { holdsWords } from './mail-hit-style';
 import { FadeAway, MailMotionStyles, prefersReducedMotion, useArriveFocus, useEnteringKeys } from './mail-motion';
 import { QueuedPullBack } from './QueuedPullBack';
 import { SeenByLine } from './SeenByLine';
@@ -137,8 +139,11 @@ function Letter({
   unfolded,
   onWriteAgain,
   onForward,
+  term = '',
 }: {
   m: MailMessage;
+  /** The search term whose words are marked in this letter (r115 mail-r115-4); '' for none. */
+  term?: string;
   /** Set for an owner or manager: Forward this letter (r112 g5). Shown on a letter that arrived or left. */
   onForward?: () => void;
   /** Opened from a fold by the reader: it fades in once (opacity only, none under reduced motion). */
@@ -205,7 +210,7 @@ function Letter({
         </p>
       )}
       {m.text ? (
-        <LetterText text={m.text} />
+        <LetterText text={m.text} term={term} />
       ) : (
         <p style={{ ...QUIET, margin: 0 }}>{look.removed ? '' : 'No text was recorded for this letter.'}</p>
       )}
@@ -379,8 +384,14 @@ export function MailThread({
   bookFacts,
   houseAddress = null,
   houseZone = null,
+  term = '',
+  onClearTerm,
 }: {
   threadKey: string;
+  /** The search term in the address: its words are marked, the letters that hold them open, a bar steps through them. */
+  term?: string;
+  /** Takes the term out of the address. */
+  onClearTerm?: () => void;
   /** The person the thread was opened from (`vendor:`, `team:` or `guest:`); null reads by key alone. */
   withKey?: string | null;
   /** Back to the list. `announce` is said there once, with the thread's title, when "Mark as new" took. */
@@ -527,17 +538,21 @@ export function MailThread({
     focusAfter.current = null;
     document.querySelector<HTMLElement>(`[data-letter-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }, [opened]);
+  // r115 mail-r115-4: with a search term in the address, the letters that hold its words are drawn
+  // open (no fade: nothing was pressed), so the marked words can be seen and stepped to.
+  const hitIds = new Set(term ? letters.filter((m) => holdsWords(m.text, term)).map((m) => m.id) : []);
+  const scopeRef = useRef<HTMLElement | null>(null);
   // Runs of folded letters; three or more in a row are one stack.
   const rows: Array<{ kind: 'open'; m: MailMessage } | { kind: 'fold'; m: MailMessage } | { kind: 'stack'; ms: MailMessage[] }> = [];
   for (let i = 0; i < letters.length; ) {
     const m = letters[i]!;
-    if (open.has(m.id) || unfoldedIds.has(m.id)) {
+    if (open.has(m.id) || unfoldedIds.has(m.id) || hitIds.has(m.id)) {
       rows.push({ kind: 'open', m });
       i += 1;
       continue;
     }
     const run: MailMessage[] = [];
-    while (i < letters.length && !open.has(letters[i]!.id) && !unfoldedIds.has(letters[i]!.id)) run.push(letters[i++]!);
+    while (i < letters.length && !open.has(letters[i]!.id) && !unfoldedIds.has(letters[i]!.id) && !hitIds.has(letters[i]!.id)) run.push(letters[i++]!);
     if (run.length >= STACK_AT) rows.push({ kind: 'stack', ms: run });
     else run.forEach((r) => rows.push({ kind: 'fold', m: r }));
   }
@@ -637,7 +652,7 @@ export function MailThread({
   }, [markId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section aria-label="Thread" className="mail-thread grid gap-3" style={{ fontFamily: SANS }}>
+    <section ref={scopeRef} aria-label="Thread" className="mail-thread grid gap-3" style={{ fontFamily: SANS }}>
       <style>{MAIL_THREAD_PAGE_CSS}</style>
       <MailMotionStyles />
       {!missing && (
@@ -728,6 +743,9 @@ export function MailThread({
               <PrintThreadAct q={q} title={heading.title} person={vendor} zone={houseZone} />
             </p>
           </header>
+          {term !== '' && onClearTerm && (
+            <ThreadHitBar term={term} scope={scopeRef} threadKey={threadKey} earlierNotOpen={q.hasNextPage} onClear={onClearTerm} />
+          )}
           {head.person && mailKindOf(head.person) !== 'vendor' && (
             <p data-testid="thread-arrived-only" style={{ ...QUIET, margin: 0 }}>
               {ARRIVED_ONLY}
@@ -794,6 +812,7 @@ export function MailThread({
                   m={r.m}
                   vendor={vendor}
                   facts={bookFacts?.get(r.m.id)}
+                  term={term}
                   unfolded={(unfoldedIds.has(r.m.id) && !foundOpen.current.ids.has(r.m.id)) || entering.has(r.m.id)}
                   onTakeBack={r.m.id === undoId ? () => noReply.mutate({ id: r.m.id, marked: false }) : undefined}
                   takingBack={noReply.isPending && noReply.variables?.marked === false}

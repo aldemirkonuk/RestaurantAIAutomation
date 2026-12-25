@@ -1448,6 +1448,8 @@ export function MailTab({
           onAnswer={onAnswer}
           onForward={onForward}
           onOpenThread={(key) => go({ thread: key })}
+          term={search}
+          onClearTerm={clearSearch}
           bookFacts={bookFacts}
           houseAddress={summary?.address?.address ?? null}
           houseZone={summary?.zone?.zone ?? null}
