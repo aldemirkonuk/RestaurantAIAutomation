@@ -12,6 +12,7 @@
  * - Nothing is written before a confirm that names the price and the share
  *   it changes. The write is the row's own PATCH (owner and manager only).
  */
+import { ActButton, useAct } from '../../../../components/mudavym';
 import { useState } from 'react';
 import type { MenuPrice } from '../../../../services/api/recipes';
 import { reason } from './useRecipe';
@@ -43,9 +44,21 @@ export default function UseMenuPrice({
   onUse: (price: number) => Promise<void>;
 }) {
   const [asking, setAsking] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const offer = menuPriceOffer(menu, own);
+
+  const act = useAct(async (price: number) => {
+    setSaid(null);
+    try {
+      await onUse(price);
+      setAsking(null);
+      setSaid({ ok: true, text: `${name} is now ${say(price)}, as on your menu.` });
+    } catch (e) {
+      setSaid({ ok: false, text: `Nothing was changed: ${reason(e)}` });
+      throw e;
+    }
+  });
+  const busy = act.state === 'busy';
 
   // Once taken, the price is said and nothing more is offered: the list is
   // read again, and until it is the old figures must not offer it twice.
@@ -59,20 +72,6 @@ export default function UseMenuPrice({
 
   const ownWords = own == null ? 'it has no price here' : `this list says ${say(own)}`;
   const menuWords = offer.length === 1 ? say(offer[0]) : offer.map((p) => say(p)).join(' or ');
-
-  const use = async (price: number) => {
-    setBusy(true);
-    setSaid(null);
-    try {
-      await onUse(price);
-      setAsking(null);
-      setSaid({ ok: true, text: `${name} is now ${say(price)}, as on your menu.` });
-    } catch (e) {
-      setSaid({ ok: false, text: `Nothing was changed: ${reason(e)}` });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="cl-said" data-testid="use-menu-price" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -92,9 +91,9 @@ export default function UseMenuPrice({
           <span>
             Set {name}’s price to {say(asking)}? Its {share} is then taken over {say(asking)}.
           </span>
-          <button type="button" className="cl-btn cl-focus" disabled={busy} onClick={() => void use(asking)}>
-            {busy ? 'Setting…' : `Yes, use ${say(asking)}`}
-          </button>
+          <ActButton tone="none" className="cl-btn cl-focus" state={act.state} busyLabel="Setting…" doneLabel="Set" onClick={() => void act.go(asking)}>
+            {`Yes, use ${say(asking)}`}
+          </ActButton>
           <button type="button" className="cl-btn cl-focus" disabled={busy} onClick={() => setAsking(null)}>
             {own == null ? 'Leave it unpriced' : `Keep ${say(own)}`}
           </button>

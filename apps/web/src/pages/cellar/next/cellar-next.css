@@ -32,7 +32,7 @@
   overflow: hidden;
 }
 .cl-stand[data-open='true'] > * > * {
-  animation: cl-stand-settle 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: cl-stand-settle var(--dur-settle) var(--ease-house);
 }
 @keyframes cl-stand-settle {
   from { transform: translateY(-8px); }
@@ -61,12 +61,12 @@
      below). Actual layout lives on `.cl-split-grid`, the child. */
   container-type: inline-size;
   container-name: cl-split;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .cl-split-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 14px;
+  gap: 16px;
   align-items: start;
 }
 .cl-split-index {
@@ -84,7 +84,7 @@
   flex-direction: column;
   gap: 3px;
   width: 100%;
-  padding: 7px 9px;
+  padding: 8px 8px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: none;
@@ -145,9 +145,9 @@
 /* ── micro-states: nothing moves more than 2px, 160ms house curve ──────── */
 .cl-ink {
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house),
+    color var(--dur-hover) var(--ease-house);
 }
 
 /* ── focus: always on a paper gap, never on the seal fill (1.00:1) ─────── */
@@ -163,7 +163,7 @@
   top: 0;
   z-index: 1;
   text-align: left;
-  padding: 8px 10px;
+  padding: 8px 8px;
   background: var(--paper-1);
   border-bottom: 1px solid var(--paper-2);
   white-space: nowrap;
@@ -174,7 +174,7 @@
   color: var(--ink-4);
 }
 .cl-table td {
-  padding: 7px 10px;
+  padding: 8px 8px;
   border-bottom: 1px solid var(--paper-2);
   vertical-align: middle;
 }
@@ -214,12 +214,12 @@
 .cl-shelf {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 .cl-bottle {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   padding: 12px 13px;
   text-align: left;
   border: 1px solid var(--paper-2);
@@ -240,8 +240,8 @@
 .cl-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
+  gap: 4px;
+  padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--paper-2);
   background: var(--paper-0);
@@ -309,7 +309,7 @@
 
 /* the standing line — the house speaking, never a figure */
 .cl-standing {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   font-family: 'Fraunces', Georgia, serif;
   font-style: italic;
   font-size: 15px;
@@ -318,7 +318,7 @@
 
 /* a section rule-off label */
 .cl-sec {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -365,7 +365,7 @@
   border: 1px solid var(--paper-2);
   border-radius: 9px;
   background: var(--paper-1);
-  padding: 12px 14px;
+  padding: 12px 16px;
 }
 .cl-tile-label {
   margin: 0;
@@ -380,12 +380,12 @@
   border: 1px solid var(--paper-2);
   border-radius: 12px;
   background: var(--paper-1);
-  padding: 16px 18px 18px;
+  padding: 16px 16px 16px;
 }
 .cl-panel[data-unwired='true'] {
   border-style: dashed;
   background: transparent;
-  padding: 16px 18px;
+  padding: 16px 16px;
 }
 .cl-row-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* /wines before its book lands (walk p12): the control rail is 147px at a phone with only "Any" in each
@@ -435,7 +435,7 @@
 /* ── the reading stand's books, side by side ───────────────────────────── */
 .cl-books {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 .cl-book {
@@ -481,7 +481,7 @@ textarea.cl-field {
   z-index: 40;
   width: 320px;
   max-width: calc(100vw - 16px);
-  padding: 10px;
+  padding: 8px;
   background: var(--paper-0);
   border: 1px solid var(--paper-2);
   border-radius: 10px;
@@ -489,10 +489,10 @@ textarea.cl-field {
 }
 .cl-menuitem {
   display: flex;
-  gap: 7px;
+  gap: 8px;
   align-items: center;
   width: 100%;
-  padding: 6px 8px;
+  padding: 8px 8px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: none;
@@ -512,8 +512,8 @@ textarea.cl-field {
 .cl-menunote,
 .cl-menunote-plain {
   display: flex;
-  gap: 7px;
-  margin: 6px 0 0;
+  gap: 8px;
+  margin: 8px 0 0;
   color: var(--ink-4);
   font-size: 12px;
   line-height: 1.5;
@@ -522,7 +522,7 @@ textarea.cl-field {
   display: block;
 }
 .cl-menuaccount {
-  margin-top: 9px;
+  margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--paper-2);
 }
@@ -540,7 +540,7 @@ textarea.cl-field {
 
 /* The double rule under the series panel: the account is ruled off. */
 .cl-series {
-  padding: 14px 16px 16px;
+  padding: 16px 16px 16px;
   background: var(--paper-1);
   border: 1px solid var(--paper-2);
   border-radius: 10px;
@@ -561,7 +561,7 @@ textarea.cl-field {
   border-bottom: 3px double var(--ink-4);
 }
 .cl-openrow > td > div {
-  padding: 14px 14px 16px;
+  padding: 16px 16px 16px;
 }
 .cl-cards {
   display: grid;
@@ -590,7 +590,7 @@ textarea.cl-field {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 0 0 9px;
+  margin: 0 0 8px;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.11em;
@@ -601,7 +601,7 @@ textarea.cl-field {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   padding: 3px 0;
   font-size: 12px;
   color: var(--ink-4);
@@ -688,7 +688,7 @@ textarea.cl-field {
   color: var(--ink-4);
   border: 1px solid var(--paper-2);
   border-radius: 4px;
-  padding: 1px 5px;
+  padding: 1px 4px;
 }
 .cl-tag[data-paid='true'] {
   border-color: var(--seal-ring);
@@ -701,7 +701,7 @@ textarea.cl-field {
 .cl-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 22px;
+  gap: 24px;
   padding: 0 2px 13px;
   margin-bottom: 13px;
   border-bottom: 1px solid var(--paper-2);
@@ -747,7 +747,7 @@ textarea.cl-field {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 9px 11px;
+  padding: 8px 11px;
   border: 1px solid var(--paper-2);
   border-radius: 10px;
   background: var(--paper-1);
@@ -764,7 +764,7 @@ textarea.cl-field {
   color: var(--ink-1);
 }
 .cl-confirmzones {
-  margin-top: 10px;
+  margin-top: 12px;
   padding: 12px 13px;
   border: 1px solid var(--paper-2);
   border-radius: 10px;
@@ -775,7 +775,7 @@ textarea.cl-field {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  padding: 5px 0;
+  padding: 4px 0;
   border-top: 1px solid var(--paper-2);
 }
 .cl-zonerow:first-child {
@@ -788,7 +788,7 @@ textarea.cl-field {
 
 /* ── the menu lines the register reader could not place (OD-140) ───────── */
 .cl-unplaced {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .cl-unplaced-list {
   margin: 0;
@@ -800,7 +800,7 @@ textarea.cl-field {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 4px 12px;
-  padding: 5px 0;
+  padding: 4px 0;
   border-top: 1px solid var(--paper-2);
   font-size: 12px;
   color: var(--ink-2);
@@ -813,21 +813,21 @@ textarea.cl-field {
    A people page: one column on a phone, one line per ingredient on a desk.
    Tokens only from mudavym.css: --seal for linked and costed, --warn for not
    linked and no price yet. */
-.cl-rcp-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cl-rcp-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .cl-rcp-line {
-  padding: 8px 10px;
+  padding: 8px 8px;
   border: 1px solid var(--paper-2);
   border-radius: 8px;
   background: var(--paper-1);
 }
 .cl-rcp-line[data-role='untracked'] { background: var(--paper-0); }
-.cl-rcp-read { display: flex; gap: 10px; font-size: 12.5px; color: var(--ink-1); }
+.cl-rcp-read { display: flex; gap: 12px; font-size: 12.5px; color: var(--ink-1); }
 .cl-rcp-amt { min-width: 64px; color: var(--ink-2); }
 .cl-rcp-edit {
   display: grid;
   grid-template-columns: 1fr 72px 92px;
   grid-template-areas: 'what what what' 'qty unit unit' 'switch switch remove';
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 .cl-rcp-what { grid-area: what; min-width: 0; }
@@ -846,7 +846,7 @@ textarea.cl-field {
 .cl-rcp-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
   padding: 4px 0;
   border: 0;
@@ -869,18 +869,18 @@ textarea.cl-field {
 }
 .cl-rcp-flag { color: var(--warn); }
 .cl-rcp-kept { display: block; margin-top: 3px; font-size: 12px; opacity: 0.75; }
-.cl-rcp-undo { margin: 6px 0 0; font-size: 12px; color: var(--ink-2); animation: cl-rcp-undo-in 220ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+.cl-rcp-undo { margin: 8px 0 0; font-size: 12px; color: var(--ink-2); animation: cl-rcp-undo-in var(--dur-pill) var(--ease-spring-tuck); }
 .cl-rcp-undo[data-spent='true'] { visibility: hidden; animation: none; }
 .cl-rcp-undo-btn { background: none; border: 0; padding: 0 2px; font: inherit; text-decoration: underline; cursor: pointer; color: inherit; }
 @keyframes cl-rcp-undo-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 /* Cost the garnish (r112 drinks-g2): "1 of N from one Orange" under the good; the line "Cost it" adds enters by opacity
    and a 4 px rise, 180 ms on the house curve. Reduced motion: none (ADR 0112). Nothing leaves with an animation. */
-.cl-rcp-piece { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--ink-1); }
+.cl-rcp-piece { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--ink-1); }
 .cl-rcp-piece .cl-rcp-qty { width: 56px; }
-.cl-rcp-line--in { animation: cl-rcp-line-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.cl-rcp-line--in { animation: cl-rcp-line-in var(--dur-hover) var(--ease-house) both; }
 @keyframes cl-rcp-line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cl-rcp-line--in { animation: none; } }
-.cl-rcp-garnish { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cl-rcp-garnish { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 @media (pointer: coarse), (max-width: 719px) { .cl-rcp-garnish .cl-btn, .cl-rcp-piece .cl-field { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .cl-rcp-undo { animation: none; } }
 /* A linked line leads to its good's drawer on /inventory. */
@@ -897,7 +897,7 @@ textarea.cl-field {
 }
 .cl-rcp-good:hover { color: var(--ink-1); }
 .cl-rcp-read .cl-rcp-good { margin-left: auto; }
-.cl-rcp-note { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--ink-4); }
+.cl-rcp-note { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--ink-4); }
 .cl-rcp-note-warn {
   padding: 4px 8px;
   border-radius: 6px;
@@ -906,10 +906,10 @@ textarea.cl-field {
   border-left: 3px solid var(--warn);
 }
 /* The weight a line waits for (r28 gap 7): label, box, g and Keep wrap on a phone. */
-.cl-rcp-weigh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; }
+.cl-rcp-weigh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; }
 .cl-rcp-weigh .cl-rcp-note { flex-basis: 100%; }
 /* Adding a good from a line that found none (r28 gap 8): one column on a phone. */
-.cl-rcp-add { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 6px 8px; align-items: center; margin-top: 8px; font-size: 12px; }
+.cl-rcp-add { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 8px 8px; align-items: center; margin-top: 8px; font-size: 12px; }
 .cl-rcp-add > span, .cl-rcp-add > .cl-rcp-note { grid-column: 1 / -1; }
 @media (max-width: 480px) { .cl-rcp-add { grid-template-columns: minmax(0, 1fr); } }
 
@@ -917,14 +917,14 @@ textarea.cl-field {
    --seal-deep for a cost that is whole and a save that happened, --alarm only
    for a save that did not happen or a newer version waiting. */
 .cl-rcp { margin-top: 12px; }
-.cl-rcp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 8px; }
+.cl-rcp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 8px; }
 .cl-rcp-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; font-size: 12.5px; }
-.cl-rcp-facts div { display: flex; gap: 6px; }
+.cl-rcp-facts div { display: flex; gap: 8px; }
 .cl-rcp-facts dt { color: var(--ink-4); }
 .cl-rcp-facts dd { margin: 0; color: var(--ink-1); }
-.cl-rcp-legacy { margin-top: 10px; }
+.cl-rcp-legacy { margin-top: 12px; }
 /* The opened drink's cards, then its nutrition card, above its lines. */
-.cl-rcp-kpis { margin-bottom: 10px; }
+.cl-rcp-kpis { margin-bottom: 12px; }
 .cl-rcp-cards {
   list-style: none;
   margin: 0;
@@ -938,7 +938,7 @@ textarea.cl-field {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 8px 8px;
   border: 1px solid var(--paper-2);
   border-radius: 8px;
   background: var(--paper-0);
@@ -950,7 +950,7 @@ textarea.cl-field {
   min-width: 0;
   min-height: 44px;
   margin: -8px -10px;
-  padding: 8px 10px;
+  padding: 8px 8px;
   width: calc(100% + 20px);
   border: 0;
   border-radius: 8px;
@@ -1001,7 +1001,7 @@ textarea.cl-field {
 .cl-rcp-sold-bars > i[data-neg='true'] { border-bottom: 1px dashed var(--warn); }
 .cl-rcp-sold-given b { background: var(--seal-ring); }
 @media (prefers-reduced-motion: no-preference) {
-  .cl-rcp-sold-bars-wrap { animation: cl-rcp-sold-in 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .cl-rcp-sold-bars-wrap { animation: cl-rcp-sold-in var(--dur-pill) var(--ease-house) backwards; }
 }
 @keyframes cl-rcp-sold-in {
   from { opacity: 0; transform: scaleY(0.96); }
@@ -1015,7 +1015,7 @@ textarea.cl-field {
 }
 .cl-rcp-nutrition {
   margin-bottom: 12px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--paper-2);
   border-radius: 8px;
 }
@@ -1023,29 +1023,29 @@ textarea.cl-field {
   .cl-rcp-cards { grid-template-columns: 1fr 1fr; }
 }
 .cl-rcp-foot {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   padding-top: 8px;
   border-top: 1px solid var(--paper-2);
   font-size: 13px;
   color: var(--ink-2);
 }
 .cl-rcp-foot[data-complete='true'] { color: var(--seal-deep); }
-.cl-rcp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cl-rcp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .cl-rcp-save { margin-left: auto; }
 .cl-rcp-said { margin: 8px 0 0; font-size: 12.5px; color: var(--seal-deep); }
 .cl-rcp-said-alarm { color: var(--alarm-deep); }
-.cl-rcp-versions { margin: 6px 0 0 18px; padding: 0; font-size: 12px; line-height: 1.7; color: var(--ink-2); }
+.cl-rcp-versions { margin: 8px 0 0 16px; padding: 0; font-size: 12px; line-height: 1.7; color: var(--ink-2); }
 .cl-rcp-proposed,
-.cl-rcp-paste { margin-top: 10px; padding: 10px; border: 1px dashed var(--warn); border-radius: 8px; background: var(--paper-0); }
+.cl-rcp-paste { margin-top: 12px; padding: 8px; border: 1px dashed var(--warn); border-radius: 8px; background: var(--paper-0); }
 .cl-rcp-paste { border-color: var(--paper-2); }
 .cl-rcp-proposed .cl-rcp-line { background: var(--warn-tint); border-color: transparent; }
 .cl-rcp-proposed .cl-rcp-lines { margin-bottom: 8px; }
 
 /* Round 17 D10: on a bar phone every control on the recipe sheet is a 44 px
    target, and inputs use 16 px type so iOS does not zoom the page on focus. */
-.cl-rcp-meta { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 10px; }
+.cl-rcp-meta { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 12px; }
 .cl-rcp-meta label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-4); }
-.cl-rcp-meta textarea.cl-field { height: auto; padding: 6px 8px; line-height: 1.45; }
+.cl-rcp-meta textarea.cl-field { height: auto; padding: 8px 8px; line-height: 1.45; }
 @media (min-width: 720px) {
   .cl-rcp-meta { grid-template-columns: 120px 1fr 1fr; }
   .cl-rcp-meta .cl-rcp-method { grid-column: 1 / -1; }
@@ -1070,10 +1070,10 @@ textarea.cl-field {
    The card is the inventory drawer's, which words itself in that page's `iv-*`
    classes. This page does not load inventory-next.css, so inside the sheet they
    take the cellar's own rules (same values as the inventory ones). */
-.cl-rcp .iv-note { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-4); }
+.cl-rcp .iv-note { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-4); }
 .cl-rcp .iv-said { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
 .cl-rcp .iv-said-alarm {
-  padding: 9px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--paper-2);
   border-left: 2px solid var(--ink-2);
   border-radius: 10px;
@@ -1083,7 +1083,7 @@ textarea.cl-field {
 .cl-rcp .iv-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   height: 30px;
   padding: 0 11px;
   border: 1px solid var(--paper-2);
@@ -1108,9 +1108,9 @@ textarea.cl-field {
   cursor: pointer;
 }
 .cl-rcp .iv-focus:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
-.cl-rcp-taste { margin: 18px 0 0; }
-.cl-rcp-taste-acts { margin: 10px 0 0; }
-.cl-rcp-taste-line { margin: 0 0 10px; }
+.cl-rcp-taste { margin: 16px 0 0; }
+.cl-rcp-taste-acts { margin: 12px 0 0; }
+.cl-rcp-taste-line { margin: 0 0 12px; }
 @media (max-width: 719px), (pointer: coarse) {
   .cl-rcp .iv-btn,
   .cl-rcp .iv-linkish,
@@ -1152,7 +1152,7 @@ textarea.cl-field {
 /* One sentence under a table of shares (the tax basis, said once). Its room is held from first
    paint, so reading the basis moves nothing: one line wide, two on a phone. No transition (ADR 0112). */
 .cl-share-caption {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   font-size: 12px;
   line-height: 1.4;
   min-height: 1.4em;
@@ -1210,25 +1210,25 @@ textarea.cl-field {
   html[data-print-book] body > *:not(.cl-print-book) { display: none !important; }
   html[data-print-book] .cl-print-book { display: block; width: 100%; box-sizing: border-box; color: #000; background: #fff; font-size: 14px; line-height: 1.5; }
   .cl-print-book .cl-book-page { break-after: page; page-break-after: always; padding: 24px; }
-  .cl-print-book h1 { font-size: 26px; margin: 0 0 6px; }
-  .cl-print-book h2 { font-size: 20px; margin: 0 0 6px; }
-  .cl-print-book ol { padding-left: 18px; margin: 12px 0; }
+  .cl-print-book h1 { font-size: 26px; margin: 0 0 8px; }
+  .cl-print-book h2 { font-size: 20px; margin: 0 0 8px; }
+  .cl-print-book ol { padding-left: 16px; margin: 12px 0; }
   .cl-print-book .cl-print-method { white-space: pre-wrap; }
 }
 
 /* Where the drinks money goes (r114 drinks g1): nothing here animates; rows hold one height so 'Reading…' (3 rows) does not jump. */
 .cl-spend .cl-table tbody > tr:not(.cl-spend-drawn) > * { height: 36px; }
 .cl-spend-open { min-width: 24px; min-height: 24px; border: 0; background: none; font: inherit; cursor: pointer; }
-.cl-spend-drawn ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.cl-spend-drawn ul { margin: 0; padding-left: 16px; font-size: 13px; }
 /* Plan prep (r109 drinks-g3): nothing here animates. */
-.cl-prep { display: grid; gap: 10px; }
+.cl-prep { display: grid; gap: 12px; }
 /* Fill from what sold (r113 drinks-g3): the button and its line hold their room from first paint (two lines). */
 .cl-prep-fill { display: grid; gap: 4px; justify-items: start; }
 .cl-prep-fill .cl-note { margin: 0; min-height: 2lh; }
-.cl-prep-drinks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cl-prep-drinks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .cl-prep-drinks li { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; align-items: center; gap: 8px; font-size: 13px; }
 .cl-prep-in { width: 72px; text-align: right; }
-.cl-prep-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.cl-prep-list { margin: 0; padding-left: 16px; font-size: 13px; line-height: 1.6; }
 @media (max-width: 719px), (pointer: coarse) {
   .cl-prep .cl-field { min-height: 44px; font-size: 16px; }
   .cl-prep .cl-linkish { display: inline-flex; align-items: center; min-height: 44px; }
@@ -1241,9 +1241,9 @@ textarea.cl-field {
 
 /* The recipe card (r104 drinks need 4): hidden on screen; drawn alone on paper
    while the button has set html[data-print-card]. No animation, no overlay. */
-.cl-rcp-print { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 8px; }
+.cl-rcp-print { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 8px 0 8px; }
 /* Measures chips (r110 drinks-g2): the text swaps, nothing moves; 44 px on a phone or a coarse pointer. */
-.cl-measures { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cl-measures { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cl-measure-chip { cursor: pointer; font: inherit; font-size: 12px; min-height: 28px; }
 @media (max-width: 719px), (pointer: coarse) { .cl-measure-chip { min-height: 44px; padding: 0 12px; } }
 .cl-print-card { display: none; }
@@ -1251,9 +1251,9 @@ textarea.cl-field {
    150 ms on the house curve; reduced motion has no fade at all, and nothing animates out (ADR 0112). */
 .cl-photo { aspect-ratio: 4 / 3; width: 100%; max-width: 320px; border-radius: 8px; background: var(--paper-1); overflow: hidden; }
 .cl-photo img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
-.cl-photo img[data-loaded='true'] { opacity: 1; transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1); }
+.cl-photo img[data-loaded='true'] { opacity: 1; transition: opacity var(--dur-hover) var(--ease-house); }
 @media (prefers-reduced-motion: reduce) { .cl-photo img[data-loaded='true'] { transition: none; } }
-.cl-photo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 8px; }
+.cl-photo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 8px; }
 @media (max-width: 719px), (pointer: coarse) { .cl-photo-controls .cl-btn { min-height: 44px; } }
 @media print {
   html[data-print-card] body > *:not(.cl-print-card) { display: none !important; }
@@ -1261,8 +1261,8 @@ textarea.cl-field {
     display: block; width: 100%; box-sizing: border-box;
     padding: 24px; color: #000; background: #fff; font-size: 14px; line-height: 1.5;
   }
-  .cl-print-card h1 { font-size: 26px; margin: 0 0 6px; }
-  .cl-print-card ol { padding-left: 18px; margin: 12px 0; }
+  .cl-print-card h1 { font-size: 26px; margin: 0 0 8px; }
+  .cl-print-card ol { padding-left: 16px; margin: 12px 0; }
   .cl-print-card .cl-print-method { white-space: pre-wrap; }
   .cl-print-card .cl-photo, .cl-print-book .cl-photo { width: 60mm; max-width: 60mm; background: none; }
   .cl-print-card .cl-photo img, .cl-print-book .cl-photo img { opacity: 1; }
@@ -1279,17 +1279,17 @@ textarea.cl-field {
 .cl-learn h3 { margin: 4px 0; font-size: 22px; }
 .cl-learn-room { margin-top: 12px; }
 .cl-learn-probe { position: absolute; visibility: hidden; pointer-events: none; left: 0; right: 0; }
-.cl-learn-lines { margin: 0; padding-left: 18px; line-height: 1.6; }
+.cl-learn-lines { margin: 0; padding-left: 16px; line-height: 1.6; }
 .cl-learn-line { margin: 8px 0 0; }
 .cl-learn-method { white-space: pre-wrap; }
 .cl-learn-actions { display: flex; gap: 8px; margin-top: 16px; }
-.cl-learn-actions kbd { margin-left: 6px; font: inherit; opacity: 0.6; }
+.cl-learn-actions kbd { margin-left: 8px; font: inherit; opacity: 0.6; }
 /* A touch screen has no keyboard: the 1 / 2 / Space keycaps are hidden under (pointer: coarse). */
 @media (pointer: coarse) { .cl-learn-actions kbd { display: none; } }
 /* On a phone or a coarse pointer the drill's buttons are 44 px tall (walk r110: 30 px at 375). The row holds one height whether it shows Show or Knew it / Not yet, so nothing moves. */
 @media (max-width: 719px), (pointer: coarse) { .cl-learn-actions button { min-height: 44px; } }
-.cl-learn-reveal { animation: cl-learn-reveal 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.cl-learn-face--in { animation: cl-learn-face 120ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.cl-learn-reveal { animation: cl-learn-reveal var(--dur-pill) var(--ease-house) both; }
+.cl-learn-face--in { animation: cl-learn-face var(--dur-fade) var(--ease-house) both; }
 @keyframes cl-learn-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes cl-learn-face { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .cl-learn-reveal, .cl-learn-face--in { animation: none; } }
@@ -1297,7 +1297,7 @@ textarea.cl-field {
 /* A past version against the current one (r109 drinks-g4): each difference is
    words plus a 2px rule, never colour alone. It enters by opacity and a 4px
    transform only (r110 drinks-g8); the toggle that opens it is the input. */
-.cl-vdiff { display: grid; gap: 4px; margin-top: 8px; animation: cl-vdiff-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.cl-vdiff { display: grid; gap: 4px; margin-top: 8px; animation: cl-vdiff-in var(--dur-hover) var(--ease-house); }
 @keyframes cl-vdiff-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cl-vdiff { animation: none; } }
 .cl-vdiff ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
@@ -1305,13 +1305,13 @@ textarea.cl-field {
 
 /* Batch for a bottle (r109 drinks-g2): opens at once, nothing animates. */
 .cl-rcp-batch-wrap { margin: 0 0 8px; }
-.cl-rcp-batch { display: grid; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--paper-2); border-radius: 8px; animation: cl-rcp-batch-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+.cl-rcp-batch { display: grid; gap: 8px; margin-top: 8px; padding: 8px; border: 1px solid var(--paper-2); border-radius: 8px; animation: cl-rcp-batch-in var(--dur-hover) var(--ease-house); }
 /* Opens by its own toggle (input, not layout shift); closes at once. Transform and opacity only. */
 @keyframes cl-rcp-batch-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cl-rcp-batch { animation: none; } }
-.cl-rcp-batch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; }
+.cl-rcp-batch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; }
 .cl-rcp-batch-in { width: 72px; text-align: right; }
-.cl-rcp-batch-tick { display: inline-flex; align-items: center; gap: 6px; margin: 0; min-height: 30px; }
+.cl-rcp-batch-tick { display: inline-flex; align-items: center; gap: 8px; margin: 0; min-height: 30px; }
 .cl-rcp-batch-head { margin: 0; font-size: 12.5px; color: var(--ink-1); }
 .cl-rcp-batch .cl-btn[aria-pressed='true'] { border-color: var(--ink-2); font-weight: 600; }
 @media (max-width: 719px), (pointer: coarse) {
@@ -1320,7 +1320,7 @@ textarea.cl-field {
 }
 
 /* Usable share (r109 drinks-g1); 44 px at <=719 via .cl-rcp .cl-field. */
-.cl-rcp-usable { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+.cl-rcp-usable { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
 .cl-rcp-usable-in { width: 72px; text-align: right; }
 .cl-rcp-usable-in[aria-invalid='true'] { border-color: var(--warn); }
 .cl-rcp-usable-bad { color: var(--warn); }
@@ -1380,13 +1380,13 @@ textarea.cl-field {
 .cl-bar { position: relative; }
 .cl-bar-body { touch-action: pan-y; }
 .cl-bar-name { margin: 4px 0; font-size: 28px; line-height: 1.15; }
-.cl-bar-lines { margin: 8px 0 0; padding-left: 22px; font-size: 22px; line-height: 1.5; }
-.cl-bar-line { margin: 10px 0 0; font-size: 16px; }
+.cl-bar-lines { margin: 8px 0 0; padding-left: 24px; font-size: 22px; line-height: 1.5; }
+.cl-bar-line { margin: 12px 0 0; font-size: 16px; }
 .cl-bar-method { white-space: pre-wrap; }
 .cl-bar-probe { position: absolute; visibility: hidden; pointer-events: none; left: 0; right: 0; }
 .cl-bar-tools { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .cl-bar-find { display: flex; flex-direction: column; gap: 4px; }
-.cl-bar-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.cl-bar-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .cl-bar-foot { display: flex; align-items: center; gap: 12px; }
 .cl-bar-step { width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 22px; line-height: 1; }
 .cl-bar-end { margin: 0; min-height: 1.5em; }
@@ -1395,3 +1395,6 @@ textarea.cl-field {
 .cl-table--drinks .cl-col-sold { width: 11ch; min-width: 11ch; }
 .cl-table--drinks .cl-col-earned { width: 12ch; min-width: 12ch; }
 .cl-table--drinks .cl-sub { display: block; font-size: 12px; }
+
+/* The act's own three words share one place (styles/motion.css .mdv-act). */
+.cl-btn.cl-btn.mdv-act { display: inline-grid; }

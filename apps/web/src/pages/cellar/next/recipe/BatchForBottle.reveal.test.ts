@@ -10,8 +10,8 @@ const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${escapeRe(sel)} \\
 const frames = css.match(/@keyframes cl-rcp-batch-in \{(.*)\}\n/)?.[1] ?? '';
 
 describe('the batch box reveal (r110 drinks-g8)', () => {
-  it('enters over 180 ms on the house curve', () => {
-    expect(rule('.cl-rcp-batch')).toContain('animation: cl-rcp-batch-in 180ms cubic-bezier(0.16, 1, 0.3, 1)');
+  it('enters on the house tokens', () => {
+    expect(rule('.cl-rcp-batch')).toContain('animation: cl-rcp-batch-in var(--dur-hover) var(--ease-house)');
   });
   it('moves opacity and a 4 px transform only, never height', () => {
     expect(frames).toContain('opacity: 0');

@@ -43,6 +43,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
+import { Arriving, SkeletonRows } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { SlidingPill } from '@/components/mudavym/SlidingPill';
@@ -372,9 +373,11 @@ export default function CatalogueRegister({
       />
 
       {register.loading ? (
-        <p className="cl-said" role="status" data-testid="register-loading">
-          Reading this house’s books, and the shared catalogue…
-        </p>
+        <div data-testid="register-loading">
+          <Arriving ready={false} label="Reading this house’s books, and the shared catalogue…" shape={<SkeletonRows rows={10} rowHeight={56} />}>
+            {null}
+          </Arriving>
+        </div>
       ) : register.error || !reg ? (
         <p className="cl-said" role="alert" data-testid="register-error">
           <AlertTriangle size={13} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />
@@ -457,7 +460,7 @@ export default function CatalogueRegister({
           </p>
           {shown && shown.length > 0 && columns.some((c) => c.id === 'books') ? (
             <p className="cl-count cl-desk-only" data-testid="book-marks-key">
-              Our record, mark by mark: {BOOK_ORDER.map((b) => BOOK_LABEL[b]).join(', ')}
+              Marks: {BOOK_ORDER.map((b) => BOOK_LABEL[b]).join(', ')}
             </p>
           ) : null}
 

@@ -103,9 +103,9 @@ describe('a garnish line shares a piece', () => {
     expect(screen.getByTestId('recipe-line')).toHaveTextContent('1 of 12 from oneOrange');
   });
 
-  it('the entrance is 180 ms on the house curve and is off under reduced motion', () => {
+  it('the entrance is on the house tokens and is off under reduced motion', () => {
     const css = readFileSync(join(__dirname, '..', 'cellar-next.css'), 'utf8');
-    expect(css).toMatch(/\.cl-rcp-line--in \{ animation: cl-rcp-line-in 180ms cubic-bezier\(0\.16, 1, 0\.3, 1\) both; \}/);
+    expect(css).toMatch(/\.cl-rcp-line--in \{ animation: cl-rcp-line-in var\(--dur-hover\) var\(--ease-house\) both; \}/);
     expect(css).toMatch(/@keyframes cl-rcp-line-in \{ from \{ opacity: 0; transform: translateY\(4px\); \}/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.cl-rcp-line--in \{ animation: none; \} \}/);
   });

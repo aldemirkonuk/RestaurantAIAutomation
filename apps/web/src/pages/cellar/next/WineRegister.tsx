@@ -828,7 +828,7 @@ export default function WineRegister({ data }: { data: CellarData }) {
       ) : null}
 
       {/* The library's prices name no currency, so none is printed beside them. */}
-      <div style={{ marginTop: 16 }}>
+      <div style={{ marginTop: 16, visibility: shown === null && !data.bookError ? 'hidden' : undefined }}>
         <Why label="About these prices and counts">
           <p data-testid="wine-reference-note">
             List and Market are the wine library’s reference prices, not this

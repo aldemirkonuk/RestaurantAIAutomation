@@ -5,6 +5,8 @@
  * it to them alone). The gateway's own refusal is said as it sent it, and a
  * refused save leaves what was typed.
  */
+import { ActButton } from '@/components/mudavym';
+import { useActed } from '../../../inventory/next/useActed';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../../contexts/AuthContext';
@@ -56,6 +58,7 @@ export default function YieldForm({ dishId, current }: { dishId: string; current
   const [unit, setUnit] = useState<RecipeUnit>(shown?.unit ?? 'ml');
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const saved = useActed(busy, said?.ok === true);
   // Said only once the field has been edited, so an untouched form is not scolded.
   const [edited, setEdited] = useState(false);
   const amount = readQty(text, unit);
@@ -109,9 +112,9 @@ export default function YieldForm({ dishId, current }: { dishId: string; current
           ))}
         </select>
       </label>
-      <button type="button" className="cl-btn cl-focus" disabled={amount === null || busy} onClick={() => void save()}>
-        {busy ? 'Saving…' : 'Save what a batch makes'}
-      </button>
+      <ActButton tone="none" className="cl-btn cl-focus" state={saved} busyLabel="Saving…" doneLabel="Saved" disabled={amount === null} onClick={() => void save()}>
+        Save what a batch makes
+      </ActButton>
       {problem ? (
         <p className="cl-rcp-note cl-rcp-note-warn" role="status" data-testid="yield-needs-amount">
           {problem}

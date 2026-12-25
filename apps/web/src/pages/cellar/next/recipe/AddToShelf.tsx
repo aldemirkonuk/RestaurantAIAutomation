@@ -10,6 +10,8 @@
  * bridge. A good the house already carries under that name is linked, not
  * doubled: the route's 409 names it.
  */
+import { ActButton } from '@/components/mudavym';
+import { useActed } from '../../../inventory/next/useActed';
 import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../../contexts/AuthContext';
@@ -76,6 +78,7 @@ export default function AddToShelf({
   const add = useMutation({
     mutationFn: () => recipesApi.addToShelf(activeRestaurantId as string, { kind: goodKind, uom, displayName: displayName.trim() }),
   });
+  const added = useActed(add.isPending, add.isSuccess);
 
   if (!open) {
     return (
@@ -137,9 +140,9 @@ export default function AddToShelf({
         ))}
       </select>
       <span style={{ display: 'flex', gap: 6 }}>
-        <button type="submit" className="cl-btn cl-focus" disabled={add.isPending}>
-          {add.isPending ? 'Adding…' : 'Add and link'}
-        </button>
+        <ActButton type="submit" tone="none" className="cl-btn cl-focus" state={added} busyLabel="Adding…" doneLabel="Added">
+          Add and link
+        </ActButton>
         <button type="button" className="cl-btn cl-focus" onClick={() => setOpen(false)}>
           Cancel
         </button>

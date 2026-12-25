@@ -381,7 +381,10 @@ export default function Registers({ data, name }: { data: CellarData; name: stri
           : fresh ? 'Nothing here yet.'
           : <><b>{count(bottles)}</b> bottles on hand · <b className={belowPar ? 'cl-low' : undefined}>{count(belowPar)}</b> running low</>
         }
-        action={fresh || data.registersLoading ? undefined : wines.belowPar && !data.cellarError && shown.includes('wines') ? (
+        action={data.registersLoading ? (
+          // The button's room, so the cards under the head stay where they are when it comes.
+          <span className="cl-btn" data-main="true" aria-hidden="true" style={{ visibility: 'hidden' }}>Open inventory</span>
+        ) : fresh ? undefined : wines.belowPar && !data.cellarError && shown.includes('wines') ? (
           <Link to="/wines?show=low" className="cl-btn cl-focus" data-main="true" style={{ textDecoration: 'none' }}>See {count(wines.belowPar)} {wines.belowPar === 1 ? 'wine' : 'wines'} running low</Link>
         ) : (
           <Link to="/inventory" className="cl-btn cl-focus" data-main="true" style={{ textDecoration: 'none' }}>Open inventory</Link>
@@ -439,6 +442,8 @@ export default function Registers({ data, name }: { data: CellarData; name: stri
           <section>
             <h2 className="cl-sr">The registers</h2>
             {cards}
+            {/* After the readout: before it, the cards above are not all here and would push this down. */}
+            {data.registersLoading ? null : (
             <div className="cl-stack" style={{ marginTop: 12, gap: 8 }}>
               {/* One ask, however many registers need rows, and only once the readout is in. */}
               {registers && !unread ? (
@@ -458,6 +463,7 @@ export default function Registers({ data, name }: { data: CellarData; name: stri
               {registersWhy}
               <Link to="/menu" className="cl-ink cl-focus cl-way">Open the menu</Link>
             </div>
+            )}
           </section>
 
           {/* The register is off and its items are not lost: counted, reachable. */}

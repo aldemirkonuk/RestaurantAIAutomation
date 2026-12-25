@@ -156,7 +156,7 @@ describe("DrinkCards: 'Sold (30 days)'", () => {
     const css = readFileSync(resolve(__dirname, '../cellar-next.css'), 'utf8');
     const block = css.slice(css.indexOf('.cl-rcp-sold-days'), css.indexOf('@keyframes cl-rcp-sold-in'));
     const anims = [...block.matchAll(/animation:[^;]+;/g)].map((m) => m[0]);
-    expect(anims).toEqual(['animation: cl-rcp-sold-in 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;']);
+    expect(anims).toEqual(['animation: cl-rcp-sold-in var(--dur-pill) var(--ease-house) backwards;']);
     expect(block).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.cl-rcp-sold-bars-wrap \{ animation/);
     expect(block).toContain('.cl-rcp-sold-box { height: 56px; }');
   });

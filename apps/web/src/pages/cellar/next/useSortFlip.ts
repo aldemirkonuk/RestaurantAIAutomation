@@ -4,13 +4,13 @@
  * `transform` moves, so nothing is laid out again. Under reduced motion no
  * animation is made at all: no slide and no fade (MOTIONS.md, ADR 0112). Only
  * rows already on the page move; one that has just arrived does not, and one that
- * left is simply gone, unless `enter` is set: then a new row fades in (opacity 0 to 1, 150 ms, ease-out), no stagger. A filter or the search changing the row set plays the same slide.
+ * left is simply gone, unless `enter` is set: then a new row fades in (opacity 0 to 1, the `ink` token), no stagger. A filter or the search changing the row set plays the same slide.
  */
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { prefersReducedMotion, settle, type MotionToken } from '../../../lib/mudavym/motion';
+import { ink, prefersReducedMotion, settle, type MotionToken } from '../../../lib/mudavym/motion';
 
 export const SORT_FLIP: MotionToken = { easing: settle.easing, ms: 180 };
-export const ENTER_FADE: MotionToken = { easing: 'ease-out', ms: 150 };
+export const ENTER_FADE: MotionToken = ink;
 
 export interface FlipOptions {
   /** The rows to move; defaults to the cocktail list's table rows. */

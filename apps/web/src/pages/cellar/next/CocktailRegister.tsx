@@ -27,11 +27,12 @@
  * a two-step confirm, no wax (MOTIONS.md, "Deliberate non-motions").
  */
 
+import { ActButton } from '@/components/mudavym';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSortFlip } from './useSortFlip';
 import { foldDishText } from '../../dishes/fold';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Check, Copy, GlassWater, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Copy, GlassWater, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { Why } from '@/components/mudavym/Why';
 import { lazyWithRefresh } from '../../../lib/lazyWithRefresh';
@@ -636,17 +637,16 @@ export default function CocktailRegister({
             list reads as “free”.
           </p>
           <span style={{ display: 'inline-flex', gap: 8, marginTop: 12 }}>
-            <button
-              type="button"
+            <ActButton
+              tone="none"
               className="cl-btn cl-focus"
+              state={create.isPending || amend.isPending || copy?.isPending ? 'busy' : 'idle'}
+              busyLabel="Recording…"
               onClick={submit}
-              disabled={!draft.name?.trim() || priceRead.bad || create.isPending || amend.isPending || copy?.isPending}
+              disabled={!draft.name?.trim() || priceRead.bad}
             >
-              <Check size={13} aria-hidden />
-              {create.isPending || amend.isPending || copy?.isPending
-                ? 'Recording…'
-                : editId ? 'Record the amendment' : copyOf ? 'Make the copy' : 'Put it on the list'}
-            </button>
+              {editId ? 'Record the amendment' : copyOf ? 'Make the copy' : 'Put it on the list'}
+            </ActButton>
             <button
               type="button"
               className="cl-btn cl-focus"
@@ -699,6 +699,7 @@ export default function CocktailRegister({
       ) : null}
       {loading ? (
         <>
+          {manages ? <div aria-hidden="true" className="cl-fold cl-fold--finish"><div className="cl-foldroom" /></div> : null}
           {/* The list's own frame, head and as many empty rows as the page already knows it to have,
               so nothing moves when it lands (readingRows.ts). */}
           <div
@@ -961,7 +962,7 @@ export default function CocktailRegister({
                       <td>
                         <span className="cl-name">{c.display_name ?? c.name}</span>
                         <span className="cl-sub">
-                          {[c.menu_section, c.glass].filter(Boolean).join(' · ') || 'No section or glass yet'}
+                          {c.menu_section || c.glass || 'No section or glass yet'}
                         </span>
                         {matchedGoods(c.id)[0] ? (
                           <span className="cl-sub" data-testid={`drink-good-${c.id}`}>
@@ -1194,9 +1195,9 @@ export default function CocktailRegister({
       )}
 
       {/* ── the other books ──────────────────────────────────────────────── */}
-      <details className="cl-fold">
+      <details className="cl-fold" style={{ visibility: settling ? 'hidden' : undefined }} data-testid="cocktail-ledger">
         <summary className="cl-focus">Cocktails on your menu and till <small>{register?.house.readable ? count(register.counts.houseRows) : ''}</small></summary>
-      <section style={{ visibility: settling ? 'hidden' : undefined }} data-testid="cocktail-ledger">
+      <section>
         <h2 className="cl-sr">What the rest of this house’s books say</h2>
         {registerLoading ? (
           <p className="cl-said" role="status">Reading the menu and the till…</p>
