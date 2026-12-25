@@ -128,9 +128,12 @@ export interface SortingOfficeData {
   timelineCapped: boolean;
   todayRoutine: TodayRoutine | null;
   hasData: boolean;
+  /** Every register has answered or failed: nothing more is about to land. */
+  settled: boolean;
   anyError: boolean;
   errorMessage: string;
-  refetch: () => void;
+  /** Rejects when a register still could not be read. */
+  refetch: () => Promise<void>;
 }
 
 /**
@@ -361,20 +364,18 @@ export function useSortingOfficeData(): SortingOfficeData {
     // anything — any answered register keeps the partial branch (Opus
     // review, blocker 2).
     hasData: labelled.some(([, q]) => (q as { data?: unknown }).data !== undefined),
+    // `timelineSourcesQ` is a verdict on the timeline's answer, not a read of its own.
+    settled: labelled.every(([, q]) => q === timelineSourcesQ || (q as { data?: unknown }).data !== undefined || settledError(q)),
     anyError: labelled.some(([, q]) => settledError(q)),
     errorMessage: firstError
       ? `${firstError[0]} — ${
           firstError[1].error instanceof Error ? firstError[1].error.message : 'unknown error'
         }`
       : 'unknown error',
-    refetch: () => {
-      void reportsQ.refetch();
-      void paperQ.refetch();
-      void reviewQ.refetch();
-      void threadsQ.refetch();
-      void activeQ.refetch();
-      void unverifiedQ.refetch();
-      void timelineQ.refetch();
+    refetch: async () => {
+      const read = await Promise.all([reportsQ, paperQ, reviewQ, threadsQ, activeQ, unverifiedQ, timelineQ].map((q) => q.refetch()));
+      const lost = read.some((q) => q?.isError || ((q?.data as TimelineResponse | undefined)?.failedSources?.length ?? 0) > 0);
+      if (lost) throw new Error('A register still could not be read.');
     },
   };
 }

@@ -1,6 +1,6 @@
 .so-page { max-width: 1200px; margin: 0 auto; padding: 24px 24px 64px; font-variant-numeric: tabular-nums; }
 .so-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; align-items: start; }
-.so-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+.so-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; }
 .so-side { border-top: 1px solid var(--paper-2, #eae4d8); }
 .so-note { margin: 0 0 24px; padding: 12px 16px; border-radius: 12px; background: var(--paper-1, #f3efe6); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; font-size: 14px; line-height: 20px; }
 .so-note > span { flex: 1 1 320px; }
@@ -9,6 +9,8 @@
 .so-first { display: grid; justify-items: start; gap: 12px; padding: 32px 24px; border-radius: 16px; background: var(--paper-1, #f3efe6); }
 .so-first h2 { margin: 0; font-family: Fraunces, Georgia, serif; font-size: 20px; line-height: 28px; font-weight: 600; }
 .so-first p { margin: 0; max-width: 48ch; font-size: 14px; line-height: 20px; color: var(--ink-2, #4f473c); }
+
+.bk-btn.mdv-act { display: inline-grid; }
 
 .so-paper { display: grid; gap: 16px; }
 .so-paper h2 { margin: 0; font-family: Fraunces, Georgia, serif; font-size: 28px; line-height: 34px; font-weight: 600; text-wrap: balance; }

@@ -16,8 +16,10 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { apiClient } from '@/services/api/client';
+import { SkeletonRows } from '@/components/mudavym';
 import { SealedRejectDie } from '@/components/orders/SealedRejectDie';
 import { useAuth } from '../../../contexts/AuthContext';
+import { Collapse } from '@/components/mudavym/Collapse';
 import { Why } from '@/components/mudavym/Why';
 
 interface IncompleteOrder {
@@ -80,8 +82,8 @@ function IncompleteOrderRow({ o }: { o: IncompleteOrder }) {
           )}
         </span>
       </div>
-      {cancelling && (
-        <div style={{ marginTop: 8 }}>
+      <Collapse open={cancelling} unmountWhenClosed>
+        <div style={{ paddingTop: 8 }}>
           <SealedRejectDie
             orderId={o.orderId}
             reasonCode="never_arrived"
@@ -100,7 +102,7 @@ function IncompleteOrderRow({ o }: { o: IncompleteOrder }) {
             }
           />
         </div>
-      )}
+      </Collapse>
       {cancelledNote && (
         <p role="status" style={{ margin: '8px 0 0' }}>
           {cancelledNote}
@@ -110,9 +112,9 @@ function IncompleteOrderRow({ o }: { o: IncompleteOrder }) {
   );
 }
 
-export function IncompleteOrders() {
+function useIncompleteOrders() {
   const { activeRestaurantId } = useAuth();
-  const q = useQuery({
+  return useQuery({
     queryKey: ['incomplete-orders', activeRestaurantId ?? ''],
     enabled: Boolean(activeRestaurantId),
     queryFn: async () => {
@@ -120,6 +122,13 @@ export function IncompleteOrders() {
       return data;
     },
   });
+}
+
+/** True once the register has answered or failed. The page asks, so its parts land together. */
+export const useIncompleteOrdersSettled = () => !useIncompleteOrders().isPending;
+
+export function IncompleteOrders() {
+  const q = useIncompleteOrders();
 
   // An empty register is one quiet line, not a section. A later read that failed is not an empty one.
   if (!q.isError && q.data?.forYou && q.data.orders.length === 0)
@@ -140,9 +149,10 @@ export function IncompleteOrders() {
           {message(q.error, 'The incomplete orders could not be read.')} This register is unknown, not empty.
         </p>
       ) : !q.data ? (
-        <p aria-busy="true" className="so-quiet">
-          Reading the orders that never arrived…
-        </p>
+        <div aria-busy="true" className="mdv-sk">
+          <span className="sr-only">Reading the orders that never arrived…</span>
+          <SkeletonRows rows={2} rowHeight={72} />
+        </div>
       ) : !q.data.forYou ? (
         <p className="so-quiet">{q.data.sentence}</p>
       ) : (
