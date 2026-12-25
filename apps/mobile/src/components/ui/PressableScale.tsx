@@ -39,6 +39,7 @@ export function PressableScale({
 
   return (
     <AnimatedPressable
+      accessibilityRole="button"
       {...rest}
       style={[style, animatedStyle]}
       onPressIn={(e) => {

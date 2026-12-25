@@ -1,25 +1,32 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshControl, View } from "react-native";
 import { useRouter } from "expo-router";
-import Animated, {
-  FadeInDown,
-  LinearTransition,
-} from "react-native-reanimated";
+import Animated, { LinearTransition } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "@/components/ui/AppText";
+import { IconButton } from "@/components/ui/IconButton";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { Screen } from "@/components/ui/Screen";
+import { Card, Screen } from "@/components/ui/Screen";
 import { Skeleton } from "@/components/ui/Skeleton";
 import {
   EmptyState,
   ErrorState,
   FreshnessLabel,
 } from "@/components/ui/StateViews";
+import { usePullRefresh } from "@/components/ui/usePullRefresh";
 import { PulseStrip } from "@/components/today/PulseStrip";
 import { DecisionCard } from "@/components/today/DecisionCard";
 import { FeedZero } from "@/components/today/FeedZero";
-import { color, space } from "@/design/tokens";
-import { useFeed, useUnreadCount } from "@/api/queries";
+import {
+  itemKey,
+  pinHidden,
+  restore,
+  todayHeadline,
+  visibleItems,
+} from "@/components/today/feedView";
+import { rise } from "@/design/enter";
+import { color, radius, space, touchTarget } from "@/design/tokens";
+import { useFeed, useTodayPulse, useUnreadCount } from "@/api/queries";
 import { useFeedLocal } from "@/state/feedLocal";
 import { useOutbox } from "@/state/outbox";
 import { useSession } from "@/state/session";
@@ -60,9 +67,11 @@ export default function TodayScreen() {
       router.replace("/choose-house" as never);
     }
   }, [status, user, router]);
-  const { data, isLoading, isError, refetch, isRefetching, dataUpdatedAt } =
-    useFeed();
-  const unread = useUnreadCount().data ?? 0;
+  const { data, isError, refetch, dataUpdatedAt } = useFeed();
+  const pulse = useTodayPulse();
+  const pull = usePullRefresh(refetch, pulse.refetch);
+  // Undefined when it was never read: the bell then says no count at all.
+  const unread = useUnreadCount().data;
   const showActivateBanner =
     !!guidance &&
     guidance.onboarding !== null &&
@@ -72,10 +81,10 @@ export default function TodayScreen() {
   const clearedThisSession = useFeedLocal((s) => s.clearedThisSession);
   const entries = useOutbox((s) => s.entries);
 
-  // Locally-dismissed items that the server hasn't confirmed yet stay hidden.
-  const [locallyGone, setLocallyGone] = useState<Set<string>>(new Set());
+  // Cards filed away here; the server's list catches up on the next read.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const onHidden = useCallback((item: FeedItem) => {
-    setLocallyGone((prev) => new Set(prev).add(item.id));
+    setGone((prev) => new Set(prev).add(itemKey(item)));
   }, []);
 
   // A permanent server rejection resurrects its card with a warning row.
@@ -88,36 +97,38 @@ export default function TodayScreen() {
       e.actorUserId === user?.id &&
       e.restaurantId === user?.restaurantId,
   );
+  const failedIds = failed.map((f) => f.id).join();
   useEffect(() => {
-    if (!failed.length) return;
-    setLocallyGone((prev) => {
-      const next = new Set(prev);
-      for (const f of failed) {
-        if (f.feedItemId) {
-          next.delete(f.feedItemId);
-          useFeedLocal.getState().unhide(f.feedItemId);
-        }
-      }
-      return next;
-    });
-  }, [failed.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    const refused = failed.flatMap((f) => f.feedItemId ?? []);
+    if (!refused.length) return;
+    refused.forEach((id) => useFeedLocal.getState().unhide(id));
+    setGone((prev) => restore(prev, refused));
+  }, [failedIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // hidden = items being handled outside their card (e.g. the draft screen).
-  const items = (data?.items ?? []).filter(
-    (i) => !locallyGone.has(i.id) && !hidden[i.id],
-  );
+  // hidden = items being handled outside their card (e.g. the receive screen).
+  const pins = useRef<Record<string, string>>({});
+  pins.current = pinHidden(data?.items ?? [], hidden, pins.current);
+  const items = visibleItems(data?.items ?? [], gone, pins.current);
+  const headline = todayHeadline({
+    known: !!data,
+    failed: isError,
+    count: items.length,
+  });
 
   // Feed Zero fires when the last visible decision leaves — once per session.
   const [showZero, setShowZero] = useState(false);
   const firedZero = useRef(false);
   const prevCount = useRef(0);
+  const read = !!data;
   useEffect(() => {
+    // Changing house empties the list too, and clears nobody's shift.
+    if (!read) prevCount.current = 0;
     if (prevCount.current > 0 && items.length === 0 && !firedZero.current) {
       firedZero.current = true;
       setShowZero(true);
     }
     prevCount.current = items.length;
-  }, [items.length]);
+  }, [items.length, read]);
 
   const greeting = (() => {
     const h = new Date().getHours();
@@ -134,124 +145,89 @@ export default function TodayScreen() {
         style={{
           flexDirection: "row",
           alignItems: "center",
-          justifyContent: "space-between",
-          paddingHorizontal: space.lg,
-          paddingTop: space.sm,
-          paddingBottom: space.md,
+          paddingLeft: space.lg,
+          paddingRight: space.sm,
+          paddingTop: space.xs,
         }}
       >
-        <View>
-          <AppText variant="title">{greeting}</AppText>
-          <FreshnessLabel updatedAt={dataUpdatedAt || null} />
-        </View>
-        <View
-          style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}
-        >
-          <PressableScale
-            onPress={() => router.push("/notifications")}
-            accessibilityLabel={
-              unread > 0 ? `Notifications, ${unread} unread` : "Notifications"
-            }
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 999,
-              backgroundColor: color.fill,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Ionicons
-              name={unread > 0 ? "notifications" : "notifications-outline"}
-              size={18}
-              color={unread > 0 ? color.wine : color.inkSecondary}
-            />
-            {unread > 0 ? (
-              <View
-                style={{
-                  position: "absolute",
-                  top: 4,
-                  right: 4,
-                  minWidth: 16,
-                  height: 16,
-                  borderRadius: 8,
-                  paddingHorizontal: 4,
-                  backgroundColor: color.wine,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <AppText
-                  variant="caption"
-                  tone="onWine"
-                  style={{ fontSize: 10, lineHeight: 12 }}
-                >
-                  {unread > 99 ? "99+" : unread}
-                </AppText>
-              </View>
-            ) : null}
-          </PressableScale>
-          <PressableScale
-            onPress={() => {
-              trackGuidance("learn_opened", { mode: "today" });
-              router.push("/help");
-            }}
-            accessibilityLabel="Help and Learn"
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 999,
-              backgroundColor: color.fill,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Ionicons
-              name="book-outline"
-              size={18}
-              color={color.inkSecondary}
-            />
-          </PressableScale>
-          <PressableScale
-            onPress={() => router.push("/settings")}
-            accessibilityLabel="Settings"
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 999,
-              backgroundColor: color.wineTint,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <AppText variant="bodyMedium" tone="wine">
-              {(user?.name ?? user?.email ?? "W").slice(0, 1).toUpperCase()}
-            </AppText>
-          </PressableScale>
-        </View>
+        <AppText variant="footnote" tone="tertiary" style={{ flex: 1 }}>
+          {greeting}
+        </AppText>
+        <IconButton
+          icon={unread ? "notifications" : "notifications-outline"}
+          label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+          tint={unread ? color.seal : color.inkSecondary}
+          badge={unread}
+          onPress={() => router.push("/notifications")}
+        />
+        <IconButton
+          icon="book-outline"
+          label="Help"
+          onPress={() => {
+            trackGuidance("learn_opened", { mode: "today" });
+            router.push("/help");
+          }}
+        />
+        <IconButton
+          icon="person-circle-outline"
+          label="Settings"
+          size={24}
+          onPress={() => router.push("/settings")}
+        />
       </View>
 
       <Animated.FlatList
         data={items}
-        keyExtractor={(item) => item.id}
+        keyExtractor={itemKey}
         itemLayoutAnimation={sedimentTransition}
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={refetch}
-            tintColor={color.wine}
+            {...pull}
+            tintColor={color.seal}
+            colors={[color.seal]}
           />
         }
         ListHeaderComponent={
           <>
+            <View
+              style={{
+                paddingHorizontal: space.lg,
+                paddingTop: space.xs,
+                paddingBottom: space.lg,
+              }}
+            >
+              {headline ? (
+                <AppText variant="heading">{headline}</AppText>
+              ) : isError ? (
+                <AppText variant="heading">Today</AppText>
+              ) : (
+                <Skeleton width={230} height={30} />
+              )}
+              <FreshnessLabel
+                updatedAt={dataUpdatedAt || null}
+                failed={isError && !!data}
+                align="left"
+              />
+            </View>
             {legacyQueueCount > 0 ? (
-              <AppText variant="caption" tone="warning">
-                {legacyQueueCount} saved actions from an older app are held
-                because their account and branch were not recorded. They have
-                not been sent; review the original records before submitting
-                again.
-              </AppText>
+              <Card
+                style={{
+                  marginHorizontal: space.lg,
+                  marginBottom: space.md,
+                  backgroundColor: color.warningTint,
+                }}
+              >
+                <AppText variant="footnote" tone="warning">
+                  {legacyQueueCount === 1
+                    ? "One action saved by an older app was not sent."
+                    : `${legacyQueueCount} actions saved by an older app were not sent.`}{" "}
+                  The phone does not know whose they were. Check the original
+                  records before doing them again.
+                </AppText>
+              </Card>
             ) : null}
+            <PulseStrip />
+            <TipStrip pageId="dashboard" />
             {showActivateBanner ? (
               <PressableScale
                 onPress={() => router.push("/get-started")}
@@ -259,7 +235,7 @@ export default function TodayScreen() {
                   marginHorizontal: space.lg,
                   marginBottom: space.md,
                   padding: space.md,
-                  borderRadius: 12,
+                  borderRadius: radius.control,
                   backgroundColor: color.wineTint,
                   borderWidth: 1,
                   borderColor: color.wineTintStrong,
@@ -276,7 +252,7 @@ export default function TodayScreen() {
                 <View style={{ flex: 1 }}>
                   <AppText variant="bodyMedium">Finish setup</AppText>
                   <AppText variant="caption" tone="secondary">
-                    Import your wine list and learn the app — optional, anytime.
+                    Bring in your wine list when you have a minute.
                   </AppText>
                 </View>
                 <Ionicons
@@ -286,8 +262,6 @@ export default function TodayScreen() {
                 />
               </PressableScale>
             ) : null}
-            <TipStrip pageId="dashboard" />
-            <PulseStrip />
             {failed.length > 0 ? (
               <View
                 style={{
@@ -301,8 +275,9 @@ export default function TodayScreen() {
                     key={f.id}
                     style={{
                       backgroundColor: color.dangerTint,
-                      borderRadius: 12,
+                      borderRadius: radius.control,
                       padding: space.md,
+                      paddingRight: 0,
                       flexDirection: "row",
                       alignItems: "center",
                       justifyContent: "space-between",
@@ -318,14 +293,12 @@ export default function TodayScreen() {
                           : `${f.label} didn't go through`}
                       </AppText>
                       {f.lastError ? (
-                        // One line is right for "Request failed (500)" and wrong
-                        // for the earlier delivery, which is the whole answer a
-                        // receiver came for. Three lines fit "Delivered on … by
-                        // … , 12 bottles booked in." without truncating a name.
+                        // Three lines fit "Delivered on … by … , 12 bottles
+                        // booked in.", the whole answer a receiver came for.
                         <AppText
                           variant="caption"
                           tone="tertiary"
-                          numberOfLines={f.alreadyDone ? 3 : 1}
+                          numberOfLines={3}
                         >
                           {f.lastError}
                         </AppText>
@@ -333,6 +306,13 @@ export default function TodayScreen() {
                     </View>
                     <PressableScale
                       onPress={() => useOutbox.getState().dismissFailed(f.id)}
+                      accessibilityLabel={`Dismiss: ${f.label}`}
+                      style={{
+                        width: touchTarget,
+                        height: touchTarget,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
                     >
                       <Ionicons
                         name="close"
@@ -348,42 +328,36 @@ export default function TodayScreen() {
         }
         renderItem={({ item, index }) => (
           <Animated.View
-            entering={FadeInDown.delay(Math.min(index * 40, 240)).duration(300)}
+            // Only the first screenful arrives; cards scrolled back to do not.
+            entering={index < 5 ? rise(index) : undefined}
           >
-            <DecisionCard item={item} onHidden={onHidden} />
+            <DecisionCard item={item} lead={index === 0} onHidden={onHidden} />
           </Animated.View>
         )}
         ListEmptyComponent={
-          isLoading ? (
-            <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
+          !data && !isError ? (
+            <View
+              style={{ paddingHorizontal: space.lg, gap: space.md }}
+              accessibilityLabel="Reading what needs you"
+            >
               {[0, 1, 2].map((i) => (
-                <View
-                  key={i}
-                  style={{
-                    backgroundColor: color.surface,
-                    borderRadius: 16,
-                    borderWidth: 1,
-                    borderColor: color.hairline,
-                    padding: space.lg,
-                    gap: space.sm,
-                  }}
-                >
+                <Card key={i} style={{ gap: space.sm }}>
                   <Skeleton width={80} height={11} />
                   <Skeleton width={220} height={18} />
                   <Skeleton width={160} height={13} />
-                </View>
+                </Card>
               ))}
             </View>
           ) : isError ? (
             <ErrorState
-              title="Couldn't reach the cellar"
-              message="Check your connection. Anything you approve meanwhile is queued safely."
+              title="Could not read what needs you"
+              message="Check your connection. Anything you already did is saved and will be sent."
               onAction={() => refetch()}
             />
           ) : (
             <EmptyState
-              title="Nothing needs you"
-              message="New approvals, deliveries, and alerts land here the moment they exist."
+              title="All caught up"
+              message="Orders, deliveries and alerts appear here as they come in."
             />
           )
         }

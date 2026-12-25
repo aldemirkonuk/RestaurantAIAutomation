@@ -5,92 +5,71 @@ import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Card } from "@/components/ui/Screen";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { color, space } from "@/design/tokens";
+import { UnreadLine } from "@/components/ui/StateViews";
+import { space } from "@/design/tokens";
 import { useHouseCurrency, useTodayPulse } from "@/api/queries";
 import { houseMoney } from "@/lib/houseMoney";
-import { resolvePulseStripView } from "./pulseStripView";
+import { deltaWords, resolvePulseStripView } from "./pulseStripView";
 
-/**
- * The glance that costs zero taps: tonight's revenue, checks, the delta
- * against the same window last week, and how many decisions are pending.
- * Sales data needs a POS feed; when it is not available the strip says so in
- * plain language rather than falling back to a reassuring "All clear" it
- * cannot support (ADR 0020). Tapping the strip opens the Insights tab — the
- * plain-language conclusions + goals home.
- */
+const place = { marginHorizontal: space.lg, marginBottom: space.lg };
+
+/** Today's sales in one glance; opens Insights. */
 export function PulseStrip() {
   const router = useRouter();
-  const { data, isLoading } = useTodayPulse();
+  const { data, isError, refetch } = useTodayPulse();
   const house = useHouseCurrency().data;
-  const money = (value: number) => houseMoney(value, house);
 
-  if (isLoading && !data) {
+  if (!data) {
     return (
-      <Card style={{ marginHorizontal: space.lg, marginBottom: space.md }}>
-        <Skeleton width={90} height={12} />
-        <View style={{ height: space.sm }} />
-        <Skeleton width={160} height={26} />
+      <Card style={place}>
+        {isError ? (
+          <UnreadLine what="Today's sales" onRetry={() => refetch()} />
+        ) : (
+          <View style={{ gap: space.sm }} accessibilityLabel="Reading today's sales">
+            <Skeleton width={90} height={12} />
+            <Skeleton width={160} height={26} />
+          </View>
+        )}
       </Card>
     );
   }
 
-  if (!data) return null;
+  const revenue = resolvePulseStripView(data, new Date());
+  if (revenue.status === "unavailable") {
+    return (
+      <Card style={place}>
+        <AppText variant="footnote" tone="tertiary">
+          {revenue.message}
+        </AppText>
+      </Card>
+    );
+  }
 
-  const view = resolvePulseStripView(data);
+  const detail = [
+    revenue.checksLabel,
+    revenue.deltaPct == null ? null : deltaWords(revenue.deltaPct),
+  ].filter(Boolean);
 
   return (
-    <PressableScale onPress={() => router.push("/insights")}>
-      <Card
-        style={{
-          marginHorizontal: space.lg,
-          marginBottom: space.md,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-      <View>
+    <PressableScale
+      onPress={() => router.push("/insights")}
+      accessibilityHint="Opens Insights"
+      style={place}
+    >
+      <Card>
         <AppText variant="caption" tone="tertiary">
-          Tonight
+          Sales today
         </AppText>
-        {view.revenue.status === "known" ? (
-          <>
-            <AppText variant="display" style={{ marginTop: 2 }}>
-              {money(view.revenue.amount)}
-            </AppText>
-            <AppText variant="footnote" tone="secondary">
-              {view.revenue.checksLabel}
-            </AppText>
-          </>
-        ) : (
-          <AppText variant="footnote" tone="tertiary" style={{ marginTop: 6, maxWidth: 220 }}>
-            {view.revenue.message}
-          </AppText>
-        )}
-        {view.decisionsLabel != null ? (
-          <AppText variant="headline" style={{ marginTop: space.xs }}>
-            {view.decisionsLabel}
-          </AppText>
-        ) : null}
-      </View>
-
-      {view.revenue.status === "known" && view.revenue.deltaPct != null ? (
-        <View
-          style={{
-            backgroundColor: view.revenue.deltaPct >= 0 ? color.successTint : color.dangerTint,
-            paddingHorizontal: space.md,
-            paddingVertical: space.xs,
-            borderRadius: 999,
-          }}
-        >
+        <AppText variant="display" style={{ marginTop: 2, fontVariant: ["tabular-nums"] }}>
+          {houseMoney(revenue.amount, house)}
+        </AppText>
+        {detail.length ? (
           <AppText
-            variant="caption"
-            style={{ color: view.revenue.deltaPct >= 0 ? color.success : color.danger }}
+            variant="footnote"
+            tone={revenue.deltaPct != null && revenue.deltaPct < 0 ? "warning" : "secondary"}
           >
-            {view.revenue.deltaPct >= 0 ? "+" : ""}
-            {view.revenue.deltaPct}% vs last week
+            {detail.join("  ·  ")}
           </AppText>
-        </View>
         ) : null}
       </Card>
     </PressableScale>

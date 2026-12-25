@@ -20,7 +20,7 @@ interface FeedZeroProps {
 
 /**
  * Feed Zero — the once-per-session reward for clearing the last decision.
- * A slow wine-toned wash rises, the serif speaks once, and the app gets out
+ * A slow seal-toned wash rises, the serif speaks once, and the app gets out
  * of the way. Tap anywhere to dismiss early.
  */
 export function FeedZero({ clearedCount, onDone }: FeedZeroProps) {
@@ -56,19 +56,23 @@ export function FeedZero({ clearedCount, onDone }: FeedZeroProps) {
         zIndex: 10,
       }}
     >
-      <Pressable style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} onPress={onDone}>
+      <Pressable
+        accessibilityLabel="Close"
+        style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+        onPress={onDone}
+      >
         <Canvas style={{ flex: 1 }}>
           <Rect x={0} y={0} width={width} height={height}>
             <RadialGradient
               c={vec(width / 2, height * 0.45)}
               r={height * 0.6}
-              colors={["#FDF2F4F2", "#FCE7EBE6", "#FDF2F400"]}
+              colors={[`${color.wineTint}F2`, `${color.wineTintStrong}E6`, `${color.wineTint}00`]}
             />
           </Rect>
         </Canvas>
       </Pressable>
 
-      <Animated.View pointerEvents="none" style={[{ alignItems: "center", gap: space.sm }, textStyle]}>
+      <Animated.View pointerEvents="none" accessibilityLiveRegion="polite" style={[{ alignItems: "center", gap: space.sm }, textStyle]}>
         <AppText variant="signature" tone="wine">
           Shift clear.
         </AppText>

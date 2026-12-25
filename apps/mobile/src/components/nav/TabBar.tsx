@@ -10,7 +10,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { AppText } from "@/components/ui/AppText";
-import { color, space } from "@/design/tokens";
+import { CountBadge } from "@/components/ui/IconButton";
+import { color, space, touchTarget } from "@/design/tokens";
 import { spring } from "@/design/motion";
 import { useFeed } from "@/api/queries";
 
@@ -42,8 +43,10 @@ function TabItem({
     lift.value = withSpring(focused ? 1 : 0, spring.settle);
   }, [focused, lift]);
 
-  const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -1.5 * lift.value }],
+  // The mark grows out from under the icon you chose.
+  const markStyle = useAnimatedStyle(() => ({
+    opacity: lift.value,
+    transform: [{ scaleX: 0.4 + 0.6 * lift.value }],
   }));
 
   if (!meta) return null;
@@ -51,45 +54,45 @@ function TabItem({
   return (
     <PressableScale
       onPress={onPress}
-      style={{ flex: 1, alignItems: "center", paddingVertical: space.sm }}
+      style={{
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        minHeight: touchTarget + space.sm,
+        paddingVertical: space.xs,
+      }}
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
-      accessibilityLabel={meta.label}
+      accessibilityLabel={badge ? `${meta.label}, ${badge} waiting` : meta.label}
     >
-      <Animated.View style={iconStyle}>
+      <View style={{ width: 52, height: 30, alignItems: "center", justifyContent: "center" }}>
+        <Animated.View
+          style={[
+            {
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              borderRadius: 999,
+              backgroundColor: color.wineTintStrong,
+            },
+            markStyle,
+          ]}
+        />
         <Ionicons
           name={focused ? meta.iconActive : meta.icon}
-          size={23}
-          color={focused ? color.wine : color.inkQuaternary}
+          size={22}
+          color={focused ? color.seal : color.inkTertiary}
         />
-        {badge && badge > 0 ? (
-          <View
-            style={{
-              position: "absolute",
-              top: -3,
-              right: -10,
-              minWidth: 16,
-              height: 16,
-              borderRadius: 8,
-              backgroundColor: color.wine,
-              alignItems: "center",
-              justifyContent: "center",
-              paddingHorizontal: 4,
-            }}
-          >
-            <AppText variant="caption" tone="onWine" style={{ fontSize: 10, lineHeight: 12 }}>
-              {badge > 99 ? "99+" : badge}
-            </AppText>
-          </View>
-        ) : null}
-      </Animated.View>
+        <CountBadge count={badge ?? 0} style={{ top: -3, right: 2 }} />
+      </View>
       <AppText
         variant="caption"
-        style={{
-          marginTop: 3,
-          fontSize: 10.5,
-          color: focused ? color.wine : color.inkQuaternary,
-        }}
+        tone={focused ? "wine" : "tertiary"}
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+        style={{ marginTop: 2, fontSize: 11 }}
       >
         {meta.label}
       </AppText>
@@ -104,6 +107,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
 
   return (
     <View
+      accessibilityRole="tablist"
       style={{
         flexDirection: "row",
         backgroundColor: color.surface,
