@@ -8,7 +8,7 @@ import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('recharts', async () => {
@@ -333,20 +333,17 @@ describe('the phone till card with compare off (r109, walk r108 finding 4)', () 
     expect(item(off.container).hasAttribute('data-holds')).toBe(true);
   });
 
-  it('[REVERT-FAILS] the till head is marked for the phone only while reading, so the picker can take its own row', () => {
-    expect(drawTill(false).container.querySelector('.rp-cut__head')?.hasAttribute('data-window')).toBe(true);
+  it('[REVERT-FAILS] the window has a row of its own under the head, only while reading', () => {
+    expect(drawTill(false).container.querySelector('.rp-cut__head + .rp-cut__window-row [role="group"]')).not.toBeNull();
     cleanup();
-    expect(drawTill(true).container.querySelector('.rp-cut__head')?.hasAttribute('data-window')).toBe(false);
+    expect(drawTill(true).container.querySelector('.rp-cut__window-row')).toBeNull();
   });
 
-  it('[REVERT-FAILS] at a phone width the sub-line is one line and the picker has a row of its own', () => {
-    const phoneCss = css.slice(css.indexOf('@media (max-width: 767px)'));
-    expect(phoneCss).toMatch(/\.rp-cut__head\[data-window\]\s*\{[^}]*flex-wrap:\s*wrap/);
-    expect(phoneCss).toMatch(
-      /\.rp-cut__head\[data-window\] > div:first-child,\s*\.rp-cut__head\[data-window\] > \.rp-row\s*\{[^}]*flex:\s*1 1 100%/,
-    );
-    expect(phoneCss).toMatch(/\.rp-cut__head\[data-window\] \.rp-cut__window\s*\{[^}]*white-space:\s*nowrap/);
-    // the rule is the phone's: the 1440 head keeps its two columns
-    expect(css.slice(0, css.indexOf('@media (max-width: 767px)'))).not.toMatch(/\.rp-cut__head\[data-window\]/);
+  it('[REVERT-FAILS] compare, grain and weekdays wait behind one button, and open by themselves when the link uses one', () => {
+    const { container } = drawTill(false);
+    const button = within(container).getByRole('button', { name: 'Compare and filter' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
   });
 });

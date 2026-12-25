@@ -99,7 +99,7 @@ describe('Sheet arranging while stacked', () => {
     for (const kept of [/past the cutting below/, /past the cutting above/, /shorter/, /taller/, /Place it/, /Put it back/]) {
       expect(screen.getByRole('button', { name: kept })).toBeTruthy();
     }
-    expect(screen.getByText(/Or reach a cutting with the keyboard/).textContent).not.toMatch(/column/i);
+    expect(screen.getByText(/Reach a cutting with the keyboard/).textContent).not.toMatch(/column/i);
   });
 
   it('[REVERT-FAILS] Shift+Left/Right do nothing, and the saved desktop slots are not collapsed', () => {

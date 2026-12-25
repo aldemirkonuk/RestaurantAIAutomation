@@ -204,6 +204,8 @@ export default function CuttingFlat({
   besideOptions = [],
   offerBeside = true,
 }: CuttingFlatProps) {
+  /** A phone keeps the drawing first: the ways to change it wait behind one button (reports-flat.css). */
+  const [ways, setWays] = useState(false);
   const [picked, setGraph] = useState<GraphType>(initialGraph);
   // Whether this dialog arrived by a step, latched at mount. The page's window, compare and grain setters
   // replace the entry without the step marker, so reading it live would flip the flag on an open dialog
@@ -479,7 +481,7 @@ export default function CuttingFlat({
           <button
             ref={backRef}
             type="button"
-            className="rp-btn rp-ink rp-focus rp-flat__back rp-hit"
+            className="rp-btn rp-ink rp-focus rp-flat__back"
             onClick={onClose}
           >
             <ArrowLeft size={14} strokeWidth={1.8} aria-hidden />
@@ -530,7 +532,15 @@ export default function CuttingFlat({
               {houseName ? `${houseName} · ${windowLine}` : windowLine}
             </p>
           </div>
-          <div className="rp-flat__controls">
+          <button
+            type="button"
+            className="rp-btn rp-ink rp-focus rp-flat__ways"
+            aria-expanded={ways}
+            onClick={() => setWays((v) => !v)}
+          >
+            Change this view
+          </button>
+          <div className="rp-flat__controls" data-open={ways ? 'true' : undefined}>
             {graphs.length > 0 && (
               <label className="rp-field">
                 <span className="rp-eyebrow">Draw as</span>

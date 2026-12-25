@@ -11,7 +11,7 @@
  */
 
 import { Link } from 'react-router-dom';
-import { EM, MONO, countOf, figure, moneyIn, num, ratioPct, shortLabels, figureTo } from './rp-format';
+import { EM, countOf, figure, moneyIn, num, ratioPct, shortLabels, figureTo } from './rp-format';
 import { FigureRow } from './rp-plot-chrome';
 import { analysis, arr, obj, str } from './rp-spec';
 import { runningShare } from './rp-pareto';
@@ -1073,12 +1073,7 @@ const writing = analysis<null>({
   view: () => ({
     node: (
       <div style={{ display: 'grid', gap: 8 }}>
-        <p className="rp-note">
-          A cutting is written up under the sheet, in “Written up”: the gateway writes it to a CSV
-          and a page laid out for print, from the same register the cutting reads, and shows whether
-          it is being written, ready, or not written and why. A figure the engine could not compute
-          is written <span style={{ fontFamily: MONO }}>withheld</span>, never 0.
-        </p>
+        <p className="rp-note">Reports are written up under this sheet, as a CSV and a page to print.</p>
         <div className="rp-row" style={{ gap: 10 }}>
           <a href="#rp-exports" className="rp-link rp-ink rp-focus rp-no-drag">
             Go to what is written up

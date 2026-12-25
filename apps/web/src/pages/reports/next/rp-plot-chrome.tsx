@@ -15,7 +15,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { turn } from '@/lib/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
 import { EM, failureLine, type Failure } from './rp-format';
 import { workingLines } from './rp-working-words';
 import type { Fig, MatrixSeries, TableSpec } from './rp-view';
@@ -102,9 +102,12 @@ export function RegisterBody<T>({
  */
 export function Working({
   lines,
+  notes = [],
   defaultOpen = false,
 }: {
   lines: Array<string | null | undefined>;
+  /** The caveats of a card's figures, folded with the working; the toggle counts them. */
+  notes?: ReactNode[];
   /** Open on first paint. The flat view starts open: it has the room. */
   defaultOpen?: boolean;
 }) {
@@ -112,35 +115,39 @@ export function Working({
   // The server's sentences, in the house's words (rp-working-words.ts, #1156):
   // the lineage stays, the table names and payload fields do not.
   const real = workingLines(lines);
-  if (real.length === 0) return null;
+  if (real.length === 0 && notes.length === 0) return null;
   return (
     <div style={{ marginTop: 'auto' }}>
       <button
         type="button"
-        className="rp-eyebrow rp-ink rp-focus rp-no-drag rp-working-toggle rp-hit"
+        className="rp-ink rp-focus rp-no-drag rp-working-toggle"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        style={{ background: 'transparent', border: 0, cursor: 'pointer' }}
       >
         {open ? 'Hide the working' : 'Show the working'}
+        {notes.length > 0 && ' '}
+        {notes.length > 0 && <span>· {notes.length === 1 ? '1 note' : `${notes.length} notes`}</span>}
       </button>
-      <div
-        className="rp-working"
-        data-open={open}
-        style={{ transitionDuration: `${turn.ms}ms`, transitionTimingFunction: turn.easing }}
-      >
-        <div>
-          <ul style={{ margin: '4px 0 0', padding: '0 0 0 14px', display: 'grid', gap: 3 }}>
-            {/* Keyed by position AND text: a server can return the same
-                sentence twice, and a text-only key collapsed the pair into one. */}
-            {real.map((l, i) => (
-              <li key={`${i}:${l}`} className="rp-cap">
-                {l}
-              </li>
-            ))}
-          </ul>
+      <Collapse open={open}>
+        <div className="rp-working">
+          {notes.map((n, i) => (
+            <p key={i} className="rp-cap">
+              {n}
+            </p>
+          ))}
+          {real.length > 0 && (
+            <ul>
+              {/* Keyed by position AND text: a server can return the same
+                  sentence twice, and a text-only key collapsed the pair into one. */}
+              {real.map((l, i) => (
+                <li key={`${i}:${l}`} className="rp-cap">
+                  {l}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      </div>
+      </Collapse>
     </div>
   );
 }

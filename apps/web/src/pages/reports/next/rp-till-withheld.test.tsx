@@ -5,7 +5,7 @@
  * that the till rang nothing (ADR 0020), and must not offer a compare.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Cutting from './Cutting';
 import { CATALOGUE } from './rp-catalogue';
@@ -76,6 +76,7 @@ describe('till: a withheld read', () => {
     expect(screen.queryByText(/no check fell/)).toBeNull();
     cleanup();
     drawn({ ...WITHHELD, salesWithheld: false, from: '2026-09-02', to: '2026-10-01', revenue: 100, checkCount: 3, dailySeries: [{ date: '2026-09-02', revenue: 100 }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Compare and filter' }));
     expect(screen.getByRole('button', { name: /Against the prior/ })).toBeTruthy();
   });
 });

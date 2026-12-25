@@ -461,7 +461,7 @@ export function tillAnswersCompare(data: unknown, ctx: { days: number; compare?:
 }
 
 /** The compare answer's label, by what the window is laid beside. */
-const AGAINST = { prior: 'Against the prior window', year: 'Against the same weeks last year' } as const;
+export const AGAINST = { prior: 'Against the prior window', year: 'Against the same weeks last year' } as const;
 
 /**
  * "Same weeks last year" (r114 g4) is one read, `?days=N&compare=year`, never a

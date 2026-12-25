@@ -24,6 +24,7 @@
  * the canvas; remove the keys and every move costs four clicks.
  */
 
+import { Why } from '@/components/mudavym/Why';
 import { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Move, Undo2 } from 'lucide-react';
 import type { ArrangeApi } from './rp-arrange';
@@ -40,10 +41,12 @@ export const ARRANGE_HELP_ID = 'rp-arrange-help';
  */
 export function ArrangeHelp({ stacked = false }: { stacked?: boolean }) {
   return (
-    <p id={ARRANGE_HELP_ID} className="rp-cap rp-arrange__help">
-      Or reach a cutting with the keyboard: Tab to its Move grip, then Space to pick it up.{' '}
-      {stacked ? ARRANGE_STACK_KEY_HELP : ARRANGE_KEY_HELP} Every one of those is also a button, so nothing here needs a drag.
-    </p>
+    <Why label="Arrange with the keyboard">
+      <p id={ARRANGE_HELP_ID}>
+        Reach a cutting with the keyboard: Tab to its Move grip, then Space to pick it up.{' '}
+        {stacked ? ARRANGE_STACK_KEY_HELP : ARRANGE_KEY_HELP} Every one of those is also a button, so nothing here needs a drag.
+      </p>
+    </Why>
   );
 }
 

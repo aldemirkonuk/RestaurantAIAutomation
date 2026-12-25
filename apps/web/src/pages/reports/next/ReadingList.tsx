@@ -19,7 +19,7 @@ export default function ReadingList({ rows }: { rows: ReadingRow[] }) {
   const shown = only ? rows.filter((r) => r.category === only) : rows;
   return (
     <>
-      <div className="rp-row">
+      <div className="rp-row rp-readcats">
         {cats.map((c) => (
           <button
             key={c}
@@ -34,16 +34,18 @@ export default function ReadingList({ rows }: { rows: ReadingRow[] }) {
       </div>
       <ul className="rp-list">
         {shown.slice(0, 24).map((r) => (
-          <li key={r.ruleKey} style={{ display: 'grid', gap: 3 }}>
+          <li key={r.ruleKey} className="rp-read">
             <span className="rp-row">
               <span className="rp-tag">{categoryLabel(r.category)}</span>
-              {r.entityLabel && <span className="rp-cap">{r.entityLabel}</span>}
+              {r.entityLabel && <span className="rp-cap rp-readwho">{r.entityLabel}</span>}
             </span>
             {/* Verbatim engine sentence — never reworded on this page. */}
             <p className="rp-sentence">{r.sentence}</p>
           </li>
         ))}
       </ul>
+      {/* A card shows the three loudest (reports-next.css); full screen shows them all. */}
+      {shown.length > 3 && <p className="rp-cap rp-readmore">{shown.length - 3} more in full screen</p>}
     </>
   );
 }

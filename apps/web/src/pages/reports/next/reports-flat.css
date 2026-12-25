@@ -84,14 +84,14 @@
   flex: 0 0 auto;
   display: grid;
   gap: 8px;
-  padding-bottom: 10px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--paper-2);
 }
 .rp-flat__back {
   justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 /* Back on the left, the sheet's steps on the right. Nothing here moves or fades: a step is a new subject (MOTIONS.md). */
 .rp-flat__bar {
@@ -104,7 +104,7 @@
 .rp-flat__steps {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   flex: 0 0 auto;
 }
 /* An end keeps its 44 px so the marker never shifts; the button is simply not there. */
@@ -136,7 +136,7 @@
   min-width: 0;
 }
 .rp-flat__title {
-  font-size: 20px;
+  font-size: 24px;
 }
 .rp-flat__controls {
   display: flex;
@@ -144,6 +144,18 @@
   align-items: flex-end;
   gap: 8px;
   min-width: 0;
+}
+
+.rp-flat .rp-flat__ways {
+  display: none;
+}
+@media (max-width: 640px) and (min-height: 501px) {
+  .rp-flat .rp-flat__ways {
+    display: inline-flex;
+  }
+  .rp-flat__controls:not([data-open]) {
+    display: none;
+  }
 }
 
 /* The body scrolls under the drawing; the drawing sits in a fixed-height slot. */
@@ -154,7 +166,7 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   padding-top: 12px;
 }
 .rp-flat__body > .rp-standin {
@@ -285,9 +297,9 @@
   .rp-flat__head {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-height: 44px;
-    padding-bottom: 6px;
+    padding-bottom: 8px;
   }
   .rp-flat__back-label {
     position: absolute;
@@ -301,7 +313,7 @@
     flex: 1 1 auto;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   /* The title wins the line and the window sentence wraps under it whole, never cut to an ellipsis with the
      title gone (r101); the pair stays inside the head's 44 px. */
@@ -337,11 +349,11 @@
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .rp-flat__body {
-    padding-top: 6px;
-    gap: 6px;
+    padding-top: 8px;
+    gap: 8px;
   }
   .rp-flat__note {
     margin-top: 4px;
@@ -360,7 +372,7 @@
 .rp-flat__fill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 44px;
   min-width: 44px;
   align-self: flex-end;
@@ -443,7 +455,7 @@
 .rp-flat__beside-slot {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 /* Two stacked halves: each slot is half what one pane would take. Two columns keep the one-pane sizes. */
 @media (max-width: 1023px) and (min-height: 501px) {
@@ -464,4 +476,9 @@
     border-left: 1px solid var(--paper-2);
     padding-left: 12px;
   }
+}
+
+/* A figure stays within reach of its name on a wide screen. */
+.rp-flat .rp-dl {
+  max-width: 480px;
 }

@@ -118,7 +118,7 @@ describe('the weekday chips in the till controls', () => {
     const group = screen.getByRole('group', { name: 'Only these weekdays' });
     const chips = group.querySelectorAll('button');
     expect(chips).toHaveLength(7);
-    for (const c of chips) expect(c.className).toContain('rp-hit');
+    for (const c of chips) expect(c.className).toContain('rp-chip'); // 44px on a phone: rp-hit-area.test.tsx
     expect(screen.getByRole('button', { name: 'Fri' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Sat' }));
     expect(onWeekdays).toHaveBeenCalledWith([4, 5]);

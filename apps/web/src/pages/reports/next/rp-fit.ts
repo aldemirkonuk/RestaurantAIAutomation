@@ -42,7 +42,7 @@ export function naturalPx(root: HTMLElement): number | null {
   const num = (v: string) => Number.parseFloat(v) || 0;
   const kids = Array.from(body.children) as HTMLElement[];
   const blocks = kids.reduce((sum, k) => sum + k.offsetHeight, 0);
-  const gaps = Math.max(0, kids.length - 1) * num(cs.rowGap);
+  const gaps = Math.max(0, kids.filter((k) => k.offsetHeight > 0).length - 1) * num(cs.rowGap);
   const rest = root.offsetHeight - body.offsetHeight;
   const px = rest + num(cs.paddingTop) + num(cs.paddingBottom) + blocks + gaps;
   return px > 0 ? Math.ceil(px) : null;

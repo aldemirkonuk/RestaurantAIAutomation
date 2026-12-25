@@ -1,62 +1,34 @@
 /**
- * ReportsNext — the Mudavym redesign of `/reports` (ADR 0044 p4 wave).
- * Verdict: **MERGE**. Live in code for every house since ADR 0149 row 36
- * (2026-09-17) — `mudavym_design_reports` is no longer read.
+ * ReportsNext, `/reports`.
  *
- *   "Used to like today's drag-to-rearrange canvas — where we can just swipe
- *    and change everything to its place." The new version is "more modern."
- *    Wants: some blocks moved, some actions removed, more graphs, and "more
- *    focus on the insights plus the reports part." Be more creative here.
- *                          — MAKEOVER-VERDICTS.md:177-181, `/reports`
+ * Two views of one set of registers (ADR 0443):
  *
- * Second pass, after the founder read the first one (2026-09-03):
+ *   At a glance   how the house is doing, against what, and what changed
+ *                 (`Overview.tsx`). The landing view.
+ *   Your sheet    the reader's own arranged canvas, `?view=sheet`: cuttings
+ *                 dragged, resized, swapped and redrawn on a twelve-column
+ *                 ruling, then ruled off into their preferences (`Sheet.tsx`).
  *
- *   "…we still need to have those functionality and flexibility, especially
- *    different type of graphs — some people might need lines, some bar charts,
- *    some heat maps… we should ask them either to change the type of graph or
- *    to change the graph or the data analysis itself… are we still able to drag
- *    and drop, or now it's fixed locations? If it's drag and drop and we can
- *    still adjust it, then it's perfect."
+ * Only the till's registers take a window (`?days=`). The others are computed
+ * over windows the server fixes, so there is no page-wide period control: it
+ * would claim to move figures it cannot. Each cutting states its own window.
  *
- * THE STRUCTURE THAT ENFORCES IT — the grid is the paper's ruling, and a
- * cutting is a QUESTION, not a chart.
- * ---------------------------------------------------------------------------
- * A report in this house is a sheet of paper with cuttings laid on it. While
- * you read, the sheet is plain: the cuttings sit flush, no handles, no chrome,
- * each with its window printed under its title. Press "Arrange the sheet" and
- * the twelve-column feint ruling fades up (`settle`), every cutting takes a
- * dashed edge and a grab cursor, one lifted under the finger rises on `tuck` —
- * and each cutting grows two questions: **Show instead** (which of the eleven
- * catalogued analyses occupies this square) and **Draw as** (which of the
- * drawings that are TRUE of that analysis it takes). "Rule it off" writes the
- * whole arrangement — positions, sizes, subjects and drawings — to the reader's
- * own preferences and presses the die dry.
- *
- * Drag and resize are untouched by all of it (`Sheet.tsx`): move by dragging
- * anywhere on a cutting, resize from the bottom-right corner, both live only
- * while arranging, both persisted.
- *
- * The global 7/30/90 selector is still gone on purpose rather than for
- * tidiness: only ONE catalogued register takes a window (`pos-revenue?days=`).
- * The others are computed over windows the server fixes — 90 days of
- * consumption, 180 of purchasing, 365 of COGS, 120 of forecast history. A
- * control that appeared to move all of them would be lying about ten of the
- * eleven, so the window picker lives inside the one cutting it governs, and
- * every other cutting prints its own window under its title.
- *
- * Both grounds ship: paper by default, Warm Charcoal under `.dark .mudavym` or
- * an explicit `ground="charcoal"` (ADR 0042). The root carries `.mudavym`
- * itself so the page stands alone in tests and sandboxes — see PageGate's
- * header for why the ground lives on the page and not on the gate.
+ * The root carries `.mudavym` itself so the page stands alone in tests and
+ * sandboxes; both grounds ship (ADR 0042).
  */
 
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Seal, Wordmark } from '@/components/mudavym';
+import { Seal } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { SlidingPill } from '@/components/mudavym/SlidingPill';
+import { Why } from '@/components/mudavym/Why';
 import { openStack } from '@/components/mudavym/overlayState';
 import { animate, settle } from '@/lib/mudavym';
 import AskTheBook from './AskTheBook';
-import { compareOffered, tillAnswersCompare, yearOffered } from './rp-registers-trade';
+import Overview from './Overview';
+import { compareOffered, tillAnswersCompare, yearOffered, type TillWindow } from './rp-registers-trade';
 import { compareMode, type Compare } from './rp-spec';
 import { GRAIN_PARAM, grainOf, type Grain } from './rp-grain';
 import { WD_PARAM, parseWeekdays, weekdaysOffered, writeWeekdays } from './rp-weekdays';
@@ -66,7 +38,7 @@ import { projectCuttings, tradePlaces, tradedWords, useArrange } from './rp-arra
 import { isUndoKey, pushStep, undoLabel, undoneWords, type UndoStep } from './rp-undo';
 import { readsRegister } from './rp-spec';
 import { CATALOGUE, defaultGraph } from './rp-catalogue';
-import { READING, failureLine, type MoneyIn } from './rp-format';
+import { READING, type MoneyIn } from './rp-format';
 import { warmWords } from './rp-warm';
 import {
   ANALYSIS_IDS,
@@ -75,6 +47,7 @@ import {
   HOUSE_LAYOUT_IDS,
   HOUSE_LAYOUT_NOTE,
   HOUSE_LAYOUT_TITLE,
+  isAnalysisId,
   outlineSlots,
   packSlots,
   slotHeightPx,
@@ -89,11 +62,9 @@ import {
 import { heldMark, layoutFor } from './rp-readable';
 import { flatAsked, flatVisit, refusedFlatSentence } from './rp-flat-visit';
 import { FLAT_PARAM } from './CuttingFlat';
-import { NextStep } from './rp-next-step';
-import { readingAge, withheldSentences, type ReadingRows } from './rp-registers-trade';
+import { BESIDE_PARAM } from './rp-beside';
 import { FIT_IDS, fittedRows, controlRows, COMPARE_ANSWER_PX, COMPARE_GRID_ROWS } from './rp-fit';
-import { isStrip, sparkOf, SPARK_IDS, STRIP_ROWS, type SparkSeries, drawnRegister, type LastRead } from './rp-strip';
-import { Spark } from './rp-spark';
+import { isStrip, STRIP_ROWS, drawnRegister, type LastRead } from './rp-strip';
 import { preloadDrawings } from './rp-plot-lazy';
 import type { ComboPick } from './rp-combo';
 import ExportsShelf from './ExportsShelf';
@@ -106,8 +77,6 @@ export interface ReportsNextProps {
   ground?: 'charcoal';
 }
 
-/** The page's whole action vocabulary: four buttons, down from the legacy
- *  page's edit mode + add block + preset + reset + spotlight + export menu. */
 /** The drawings the lazy chart module serves; reading, goals, tables, figures and heat maps are not among them. */
 const CHART_GRAPHS: ReadonlySet<GraphType> = new Set<GraphType>(['line', 'area', 'bars', 'combo', 'scatter']);
 function sheetDraws(cuttings: readonly { id: AnalysisId; graph?: GraphType }[]): boolean {
@@ -146,6 +115,17 @@ function Action({
   );
 }
 
+/** The page link's name for the arranged canvas: `/reports?view=sheet`. */
+export const VIEW_PARAM = 'view';
+const VIEW_SHEET = 'sheet';
+/** `?compare=off`: the reader let go of the comparison the glance opens with. */
+const COMPARE_OFF = 'off';
+
+const VIEWS = [
+  { value: 'glance', label: 'At a glance' },
+  { value: VIEW_SHEET, label: 'Your sheet' },
+] as const;
+
 /** The house sheet's footprint, drawn as paper while the reader's own is on its way. */
 const OUTLINES = outlineSlots();
 
@@ -167,6 +147,24 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   setParamsRef.current = setParamsNow;
   const setParams = useCallback<typeof setParamsNow>((...a) => setParamsRef.current(...a), []);
   const tillDays = tillDaysOf(params.get(DAYS_PARAM));
+  const [arranging, setArranging] = useState(false);
+  const onSheetView = params.get(VIEW_PARAM) === VIEW_SHEET;
+  const sheetView = arranging || onSheetView;
+  const setView = useCallback(
+    (v: string) => {
+      if ((v === VIEW_SHEET) === onSheetView) return;
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (v === VIEW_SHEET) next.set(VIEW_PARAM, VIEW_SHEET);
+          else next.delete(VIEW_PARAM);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setParams, onSheetView],
+  );
   const setTillDays = useCallback(
     (d: number) =>
       setParams(
@@ -189,7 +187,12 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       ? 'prior'
       : asked === COMPARE_YEAR && yearOffered(tillDays)
         ? 'year'
-        : false;
+        : // "Against what" is part of the glance's answer, so it opens beside the window before it.
+          asked === null && !sheetView && compareOffered(tillDays)
+          ? 'prior'
+          : false;
+  const sheetViewRef = useRef(sheetView);
+  sheetViewRef.current = sheetView;
   const setTillCompare = useCallback(
     (on: Compare) =>
       setParams(
@@ -197,7 +200,8 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
           const next = new URLSearchParams(prev);
           const mode = compareMode(on);
           if (mode) next.set(COMPARE_PARAM, mode === 'year' ? COMPARE_YEAR : COMPARE_PRIOR);
-          else next.delete(COMPARE_PARAM);
+          else if (sheetViewRef.current) next.delete(COMPARE_PARAM);
+          else next.set(COMPARE_PARAM, COMPARE_OFF);
           return next;
         },
         { replace: true },
@@ -265,7 +269,6 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       return next;
     });
   }, []);
-  const [arranging, setArranging] = useState(false);
   const [draft, setDraft] = useState<SheetState | null>(null);
   /* Arranging keeps a step history (r108 g4): each write pushes the WHOLE draft
      it replaced (rp-undo.ts), so an undo puts a displaced neighbour back too.
@@ -334,7 +337,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       stampTimer.current = null;
     };
   }, []);
-  const headRef = useRef<HTMLElement | null>(null);
+  const headRef = useRef<HTMLDivElement | null>(null);
   const tillLast = useRef<LastRead>(null);
 
   /* r113 g1: a sheet that will draw a chart asks for the chart module now, not after the registers answer.
@@ -371,6 +374,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   const arrangingRef = useRef(false);
   arrangingRef.current = arranging;
   useEffect(() => {
+    const CUT = '.rp-cut, [data-rp-cut]';
     let hovered: Element | null = null;
     const fine = () => {
       try {
@@ -380,7 +384,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       }
     };
     const onEnter = (e: Event) => {
-      const cut = e.target instanceof Element ? e.target.closest('.rp-cut') : null;
+      const cut = e.target instanceof Element ? e.target.closest(CUT) : null;
       if (cut && fine()) hovered = cut;
     };
     const onKey = (e: KeyboardEvent) => {
@@ -389,9 +393,9 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       if (arrangingRef.current || openStack.length > 0) return;
       const t = e.target instanceof Element ? e.target : null;
       if (t?.closest('input,select,textarea,[contenteditable="true"],[contenteditable=""]')) return;
-      const focused = document.activeElement instanceof Element ? document.activeElement.closest('.rp-cut') : null;
+      const focused = document.activeElement instanceof Element ? document.activeElement.closest(CUT) : null;
       const cut = focused ?? (hovered?.isConnected ? hovered : null);
-      const opener = cut?.querySelector<HTMLElement>('.rp-flat-open');
+      const opener = cut?.querySelector<HTMLElement>('.rp-flat-open, [data-rp-open]');
       if (!opener) return;
       e.preventDefault();
       opener.click();
@@ -414,6 +418,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   const startArranging = useCallback(() => {
     if (!data.sheetKnown) return;
     setSaveFailed(false);
+    setView(VIEW_SHEET);
     // The history starts empty, after a rule-off too: undoing to the start
     // leaves the sheet as it is now, and a saved sheet is never rewritten by an undo.
     /* The tap's own work (the button answering) stays urgent; the ten cards re-rendering with their controls is a
@@ -424,7 +429,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       writeDraft({ cuttings: data.sheet.cuttings.map((c) => ({ ...c, slot: { ...c.slot } })) });
       setArranging(true);
     });
-  }, [data.sheet, data.sheetKnown, writeDraft]);
+  }, [data.sheet, data.sheetKnown, writeDraft, setView]);
 
   const ruleOff = useCallback(async () => {
     if (saving) return;
@@ -675,30 +680,6 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
     [edit],
   );
 
-  /** The engine's loudest sentence, verbatim, or the truth about its absence. */
-  const opening = useMemo(() => {
-    if (data.reading.failure) return failureLine('insight register', data.reading.failure);
-    if (data.reading.loading || !data.reading.data) return 'Reading the registers…';
-    const rows = data.reading.data as ReadingRows;
-    const top = rows[0];
-    if (top) return top.sentence;
-    // A feed the gateway kept whole from this role is not a quiet house (#2209, r108).
-    const withheld = rows.withheldForRole ?? 0;
-    return withheld > 0 ? withheldSentences(withheld) : 'The engine has nothing to say about this restaurant yet.';
-  }, [data.reading]);
-  /** True when the engine answered and has nothing to say: day 1 for a new house (r36 gap 5).
-      Not when it has sentences this role is not shown: that house is not on day 1. */
-  const openingSilent =
-    !data.reading.failure &&
-    Array.isArray(data.reading.data) &&
-    data.reading.data.length === 0 &&
-    !((data.reading.data as ReadingRows).withheldForRole! > 0);
-  /** When the opening sentence was written; it can be a day older than the registers (r36 gap 4). */
-  const openingAge = useMemo(() => {
-    const top = data.reading.failure ? undefined : data.reading.data?.[0];
-    return top ? readingAge([top]) : null;
-  }, [data.reading]);
-
   const swapOptions = useMemo(
     () => ANALYSIS_IDS.map((id) => ({ id, taken: onSheet.has(id), held: heldMark(id, role) })),
     [onSheet, role],
@@ -736,9 +717,10 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       setPast((p) => pushStep(d ? p : [], { sheet: base, id: cut.id }, next));
       setUndone('');
       writeDraft(next);
+      setView(VIEW_SHEET);
       setArranging(true);
     },
-    [data.sheet, data.sheetKnown, saving, writeDraft],
+    [data.sheet, data.sheetKnown, saving, writeDraft, setView],
   );
   placeRef.current = placeProposed;
 
@@ -765,7 +747,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   // chain in r108). The window and compare matter to the one register that
   // takes a window (ViewCtx says so); the desk to the goals cutting alone;
   // every other cutting gets a context that changes only with the currency.
-  // The page-level reads of the till (its sparkline, the compare hold) keep `ctx`;
+  // The page-level reads of the till (the glance, the compare hold) keep `ctx`;
   // every other card's page-level read uses its own context (pageCtxFor).
   const windowCtx = useMemo(
     () => ({ days: tillDays, compare: tillCompare, currency: currencyMark }),
@@ -803,7 +785,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       >,
     [onGraph, onSwap, onRemove, onComboPick],
   );
-  // The grain is the till card's alone: the sparklines and strips keep their days.
+  // The grain is the till's alone.
   // Built on windowCtx, so a goals or currency change does not redraw the till (perf-p4-5).
   const tillWd = weekdaysOffered(tillDays, tillGrain) ? tillWeekdays : null;
   const tillCtx = useMemo(() => ({ ...windowCtx, grain: tillGrain, weekdays: tillWd }), [windowCtx, tillGrain, tillWd]);
@@ -815,15 +797,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
         ? 'The house’s currency could not be read, so money is printed as plain numbers.'
         : null;
 
-  /* A register read again (the till laid beside the window before it) keeps the
-     sparkline it last drew, so its line is not drawn a second time (r107). Kept
-     only for the house that drew it. */
-  const lastSparks = useRef<{ rid: string | null; byId: Partial<Record<string, SparkSeries>> }>({
-    rid: null,
-    byId: {},
-  });
-  if (lastSparks.current.rid !== data.restaurantId) lastSparks.current = { rid: data.restaurantId, byId: {} };
-  /* Sparklines and strips read a card's own view. A till-window click renders
+  /* Strips read a card's own view. A till-window click renders
      the page again, and reading every card's view again would redo each card's
      work for a window it does not take (perf-p4-5: a click redraws the till and
      no other). A register keeps its object until its read changes, so an
@@ -842,26 +816,6 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   };
   // A card's page-level reads use the context the card itself is drawn with.
   const pageCtxFor = (id: AnalysisId) => (CATALOGUE[id].takesWindow ? ctx : ctxFor(id));
-
-  const sparkKept = (id: (typeof SPARK_IDS)[number]): SparkSeries | null => {
-    const reg = data.registers[id];
-    const at = pageCtxFor(id);
-    const s = keptRead(reg, 'spark', at, () => sparkOf(id, reg, at));
-    if (s) {
-      lastSparks.current.byId[id] = s;
-      return s;
-    }
-    return reg?.loading ? (lastSparks.current.byId[id] ?? null) : null;
-  };
-  const sparks = SPARK_IDS.map((id) => sparkKept(id)).filter((s): s is SparkSeries => s !== null);
-
-  /* While the reads behind the headline are in flight its room is held (r75):
-     the sentence runs to three lines at 40 px and each sparkline is 66 px tall,
-     and a head that grew when they arrived pushed the whole sheet down. */
-  const readingPending = data.reading.loading;
-  const sparksPending = SPARK_IDS.some(
-    (id) => data.registers[id]?.loading && !lastSparks.current.byId[id],
-  );
 
   // The hold follows what the till card draws, stand-in included (Cutting's own rule).
   const tillRead = drawnRegister(!!CATALOGUE.till.takesWindow, data.registers.till as Register<unknown> | undefined, ctx, tillLast, data.restaurantId);
@@ -940,150 +894,166 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       { replace: true },
     );
 
-  const today = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  });
+  /* At a glance no cutting is mounted, so full screen (and the cutting laid beside it) is mounted here
+     for the ids the link names; on the sheet each cutting reads the link itself. */
+  const openFlat = useCallback(
+    (id: AnalysisId) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set(FLAT_PARAM, id);
+          return next;
+        },
+        { state: { rpFlat: id } },
+      ),
+    [setParams],
+  );
+  const glanceFlat = sheetView
+    ? []
+    : [flatParam, flatParam ? params.get(BESIDE_PARAM) : null]
+        .filter((id, i, all): id is AnalysisId => isAnalysisId(id) && onSheet.has(id) && readsRegister(CATALOGUE[id]) && all.indexOf(id) === i);
+  // Closing full screen lands back on the row that opened it.
+  const lastFlat = useRef<string | null>(null);
+  useEffect(() => {
+    const was = lastFlat.current;
+    lastFlat.current = flatParam;
+    if (was && !flatParam && !sheetView) document.querySelector<HTMLElement>(`[data-rp-open="${CSS.escape(was)}"]`)?.focus();
+  }, [flatParam, sheetView]);
+
+  const decided = data.restaurantId !== null && !data.housePending && (data.sheetKnown || Boolean(data.sheetUnread));
+  const tillReg = data.registers.till;
+  const till = tillRead.data as TillWindow | undefined;
+  const status = (() => {
+    if (data.restaurantId === null && !data.housePending) return 'No restaurant picked yet';
+    if (arranging) return 'Arranging your sheet';
+    if (sheetView) return `${view.cuttings.length} on your sheet`;
+    if (tillReg?.failure) return tillReg.failure.forbidden ? null : 'The till could not be read';
+    if (data.salesKept || !tillReg) return null;
+    if (till === undefined) return 'Reading the till';
+    if (!till.posConnected) return 'No till connected yet';
+    const against = compareMode(tillRead.ctx.compare);
+    const days = `The last ${tillRead.ctx.days} days`;
+    return against === 'year' ? `${days} against the same days last year` : against === 'prior' ? `${days} against the ${tillRead.ctx.days} before` : days;
+  })();
 
   return (
     <div className="mudavym rp-page" data-ground={ground}>
       <div className="rp-page__inner">
-        <header ref={headRef} className="rp-head">
-          <div className="rp-head__lead">
-            <Wordmark size={13} />
-            <p className="rp-eyebrow rp-dateline" style={{ display: 'block', margin: '6px 0 0' }}>
-              Reports · {today}
-              {/* A kept read on screen while the page reads again (r108 g8). On
-                  the date line, which never wraps, so it comes and goes without
-                  moving anything below it. */}
-              {data.warmAt != null && <span data-testid="rp-warm"> · {warmWords(data.warmAt)}</span>}
-            </p>
-            <h1 className="rp-title">
-              What the books say<span>.</span>
-            </h1>
-            {/* Fraunces speaks only what the ENGINE said — verbatim, or the truth
-                about why it said nothing. This page never writes a sentence. */}
-            <p className="rp-voice" data-pending={readingPending || undefined}>
-              {opening}
-            </p>
-            {openingSilent && (
-              <p className="rp-cap" data-testid="rp-opening-step">
-                <NextStep source="start" />
-              </p>
-            )}
-            {openingAge && (
-              <p className="rp-cap" data-testid="rp-opening-age">
-                Written by the engine {openingAge}. The registers below are read live.
-              </p>
-            )}
-
-            {(sparks.length > 0 || sparksPending) && (
-              <div className="rp-sparks" data-pending={sparksPending || undefined}>
-                {sparks.map((s) => (
-                  <Spark key={s.id} series={s} />
-                ))}
-              </div>
-            )}
-            {moneyLine && (
-              <p className="rp-cap" data-testid="rp-money-line">
-                {moneyLine}{' '}
-                {data.currency?.state === 'unstated' && (
-                  <Link to="/settings?tab=currency" className="rp-link rp-ink rp-focus">
-                    Record it in Settings
-                  </Link>
+        <div ref={headRef}>
+          <PageHead
+            title="Reports"
+            status={
+              <>
+                {status}
+                {data.warmAt != null && (
+                  <span data-testid="rp-warm">
+                    {status ? ' · ' : ''}
+                    {warmWords(data.warmAt)}
+                  </span>
                 )}
-              </p>
+              </>
+            }
+          >
+            {!arranging && (
+              <SlidingPill
+                className="rp-pill"
+                ariaLabel="How to read the reports"
+                options={VIEWS}
+                value={sheetView ? VIEW_SHEET : 'glance'}
+                onChange={setView}
+              />
             )}
-          </div>
-
-          <div className="rp-row" style={{ gap: 8 }}>
+            <div className="rp-acts">
+              {arranging ? (
+                <>
+                  <Action onClick={undo} disabled={saving || (past.length === 0 && arrange.picked == null)} label={undoName}>
+                    Undo
+                  </Action>
+                  <Action onClick={putBack} disabled={saving}>
+                    Put it all back
+                  </Action>
+                  <Action strong onClick={() => void ruleOff()} disabled={saving}>
+                    {saving ? 'Ruling off…' : 'Rule it off'}
+                  </Action>
+                </>
+              ) : (
+                <>
+                  {sheetView && (
+                    <Action tour="reports-arrange" onClick={startArranging} disabled={!data.sheetKnown}>
+                      Arrange the sheet
+                    </Action>
+                  )}
+                  <Action tour="reports-ask" onClick={() => setAsking(true)}>
+                    Ask the book
+                  </Action>
+                </>
+              )}
+            </div>
             {saveFailed && (
-              <span className="rp-note" role="alert">
+              <span className="rp-alert" role="alert">
                 The sheet was not saved. Try again.
               </span>
             )}
             {ruledOff && (
               <span className="rp-stamp" role="status">
-                {/* The die pressed DRY — no wax. Arranging your own sheet is
-                    routine; wax is reserved for committing to someone else. */}
+                {/* Pressed dry: arranging your own sheet commits nothing to anyone else. */}
                 <Seal size={18} pressed color="var(--paper-2)" />
                 Ruled off.
               </span>
             )}
-            <Action tour="reports-ask" onClick={() => setAsking(true)}>Ask the book</Action>
-            {arranging ? (
-              <>
-                <Action
-                  onClick={undo}
-                  disabled={saving || (past.length === 0 && arrange.picked == null)}
-                  label={undoName}
-                >
-                  Undo
-                </Action>
-                <Action onClick={putBack} disabled={saving}>
-                  Put it all back
-                </Action>
-                <Action strong onClick={() => void ruleOff()} disabled={saving}>
-                  {saving ? 'Ruling off…' : 'Rule it off'}
-                </Action>
-              </>
-            ) : (
-              <Action tour="reports-arrange" onClick={startArranging} disabled={!data.sheetKnown}>
-                Arrange the sheet
-              </Action>
+          </PageHead>
+        </div>
+
+        {moneyLine && (
+          <p className="rp-notice" data-testid="rp-money-line">
+            {moneyLine}{' '}
+            {data.currency?.state === 'unstated' && (
+              <Link to="/settings?tab=currency" className="rp-link rp-ink rp-focus">
+                Record it in Settings
+              </Link>
             )}
-          </div>
-        </header>
+          </p>
+        )}
 
-        <hr className="rp-rule" style={{ marginBottom: 16 }} />
-
-        {editing && (
+        <Collapse open={editing} unmountWhenClosed>
           <div className="rp-arrange">
-            <p className="rp-note" style={{ margin: 0 }}>
-              Drag a cutting anywhere on the ruling; pull its corner to resize. Each one can change
-              what it shows and how it is drawn — a drawing is only offered where it is true of that
-              register.
-            </p>
-            {/* The keyboard sentence lives in ArrangeHelp and nowhere else: it is
-                what every grip's `aria-describedby` points at, so saying it twice
-                would read it twice to the reader who most needs it once. */}
+            <p className="rp-note">Drag a cutting to move it. Pull its corner to resize it.</p>
+            {/* What every grip's `aria-describedby` points at, so it is said here once and nowhere else. */}
             <ArrangeHelp stacked={arrange.cols === 1} />
-            <p className="rp-row" style={{ margin: 0 }}>
-              <span className="rp-eyebrow">Start from a house layout</span>
-              {HOUSE_LAYOUT_IDS.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className="rp-mini rp-ink rp-focus"
-                  title={HOUSE_LAYOUT_NOTE[id]}
-                  onClick={() => applyHouseLayout(id)}
-                >
-                  {HOUSE_LAYOUT_TITLE[id]}
-                </button>
-              ))}
-            </p>
-            {offSheet.length > 0 && (
-              <p className="rp-row" style={{ margin: 0 }}>
-                <span className="rp-eyebrow">Add a cutting</span>
-                {offSheet.map((id) => (
+            <div className="rp-arrange__set">
+              <h2>Start from a house layout</h2>
+              <div className="rp-row">
+                {HOUSE_LAYOUT_IDS.map((id) => (
                   <button
                     key={id}
                     type="button"
-                    className="rp-mini rp-ink rp-focus"
-                    onClick={() => onAdd(id)}
+                    className="rp-btn rp-ink rp-focus"
+                    title={HOUSE_LAYOUT_NOTE[id]}
+                    onClick={() => applyHouseLayout(id)}
                   >
-                    {CATALOGUE[id].title}
-                    {heldMark(id, role)}
+                    {HOUSE_LAYOUT_TITLE[id]}
                   </button>
                 ))}
-              </p>
+              </div>
+            </div>
+            {offSheet.length > 0 && (
+              <div className="rp-arrange__set">
+                <h2>Add a cutting</h2>
+                <div className="rp-row">
+                  {offSheet.map((id) => (
+                    <button key={id} type="button" className="rp-btn rp-ink rp-focus" onClick={() => onAdd(id)}>
+                      {CATALOGUE[id].title}
+                      {heldMark(id, role)}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
-        )}
+        </Collapse>
 
         {visit.kind === 'refused' && (
-          <p role="status" className="rp-note" style={{ marginBottom: 12 }}>
+          <p role="status" className="rp-notice">
             {refusedFlatSentence(visit)}{' '}
             <button type="button" className="rp-link rp-ink rp-focus" onClick={clearFlat}>
               Clear it from the link
@@ -1109,24 +1079,62 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
           />
         )}
 
+        {decided &&
+          glanceFlat.map((id) => (
+            <Cutting
+              key={id}
+              id={id}
+              house={data.restaurantId}
+              graph={view.cuttings.find((c) => c.id === id)?.graph ?? defaultGraph(id)}
+              register={data.registers[id]}
+              ctx={id === 'till' ? tillCtx : ctxFor(id)}
+              arranging={false}
+              swapOptions={swapOptions}
+              arrange={arrange}
+              comboPick={data.sheetKnown ? view.cuttings.find((c) => c.id === id)?.combo : comboHeld[id]}
+              onComboPick={handlers[id].onComboPick}
+              onGraph={() => {}}
+              onSwap={() => {}}
+              onRemove={() => {}}
+              onDays={setTillDays}
+              onCompare={data.salesKept ? undefined : setTillCompare}
+              onWarmDays={data.warmTillWindow}
+              onGrain={setTillGrain}
+              onWeekdays={setTillWeekdays}
+              flatOnly
+              listed
+              flatOrder={flatOrder}
+            />
+          ))}
+
         {data.sheetUnread && data.restaurantId !== null && (
-          <p role="status" className="rp-note" style={{ marginBottom: 12 }}>
+          <p role="status" className="rp-notice">
             {data.sheetUnread}
           </p>
         )}
 
         {data.sheetStale && data.restaurantId !== null && (
-          <p role="status" className="rp-note" style={{ marginBottom: 12 }}>
+          <p role="status" className="rp-notice">
             {data.sheetStale}
           </p>
         )}
 
         {data.restaurantId === null && !data.housePending ? (
-          <p role="status" className="rp-note">
-            No restaurant is active yet, so none of these registers is addressed to anyone. Pick a
-            restaurant and the sheet fills in.
+          <p role="status" className="rp-notice">
+            No restaurant is active yet, so there is nothing to report on. Pick a restaurant and this
+            page fills in.
           </p>
-        ) : data.housePending || (!data.sheetKnown && !data.sheetUnread) ? (
+        ) : !decided && !sheetView ? (
+          <div className="rp-ov" role="status">
+            <span className="sr-only">Reading how you arranged this sheet…</span>
+            <div className="rp-ov-top" aria-hidden="true">
+              <div className="rp-ov-lead rp-ov-hold">
+                <span className="rp-skel" style={{ height: 32, width: '45%' }} />
+                <span className="rp-skel" style={{ height: 160, width: '100%' }} />
+              </div>
+            </div>
+          </div>
+        ) : !decided ? (
           /* The reader's own arrangement is still on its way. Plain paper on the
              house sheet's footprint (r75: its height is held so the paper below
              does not drop when the sheet lands), not the house sheet: drawing the house sheet first and then swapping it
@@ -1152,10 +1160,43 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
             </div>
           </div>
         ) : view.cuttings.length === 0 ? (
-          <p role="status" className="rp-note">
-            Every cutting has been taken off this sheet. Nothing is being read — press “Arrange the
+          <p role="status" className="rp-notice">
+            Every cutting has been taken off this sheet, so nothing is being read. Press “Arrange the
             sheet” and add one back.
           </p>
+        ) : !sheetView ? (
+          <Overview
+            cuttings={view.cuttings}
+            registers={data.registers}
+            ctxFor={ctxFor}
+            tillRead={{
+              data: tillRead.data,
+              ctx: { ...tillRead.ctx, grain: tillGrain, weekdays: tillWd },
+              standIn: tillRead.standIn !== null || Boolean(tillReg?.standIn),
+            }}
+            till={{
+              days: tillDays,
+              onDays: setTillDays,
+              onWarm: data.warmTillWindow,
+              compare: tillCompare,
+              onCompare: data.salesKept ? undefined : setTillCompare,
+              grain: tillGrain,
+              onGrain: setTillGrain,
+              weekdays: tillWd,
+              onWeekdays: setTillWeekdays,
+            }}
+            reading={data.reading}
+            salesKept={data.salesKept}
+            onOpen={openFlat}
+            exports={
+              <ExportsShelf
+                desk={data.exportDesk}
+                onSheet={view.cuttings.map((c) => c.id)}
+                tillDays={tillDays}
+                embedded
+              />
+            }
+          />
         ) : (
           <Sheet
             cuttings={cuttings}
@@ -1168,7 +1209,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
 
         {/* OD-81: the written-up cuttings. Not while arranging — a layout in
             progress is not yet what the reader is exporting. */}
-        {data.restaurantId !== null && !arranging && (
+        {data.restaurantId !== null && sheetView && !arranging && (
           <ExportsShelf
             desk={data.exportDesk}
             onSheet={view.cuttings.map((c) => c.id)}
@@ -1182,12 +1223,10 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
             restaurant, or a failed read, has nothing left to wait for. */}
         {(data.restaurantId === null || !data.reading.loading) && (
           <footer className="rp-foot">
-            <Wordmark size={13} />
-            <p>
-              Spend is money paid to vendors; “through the till” is money taken from guests. This
-              sheet never adds one to the other, and it prints an em dash wherever the engine could
-              not compute a figure.
-            </p>
+            <Why label="How to read these figures">
+              <p>Spend is money paid to vendors. Through the till is money taken from guests. The two are never added together.</p>
+              <p>A dash means the figure could not be worked out. It never means zero.</p>
+            </Why>
           </footer>
         )}
       </div>
