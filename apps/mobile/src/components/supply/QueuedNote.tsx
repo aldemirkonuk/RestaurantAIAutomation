@@ -46,6 +46,7 @@ export function QueuedNote({ entries }: { entries: OutboxEntry[] }) {
                 {!e.alreadyDone ? (
                   <NoteAction
                     label="Try now"
+                    about={e.label}
                     onPress={() =>
                       failed
                         ? useOutbox.getState().retryFailed(e.id)
@@ -56,6 +57,7 @@ export function QueuedNote({ entries }: { entries: OutboxEntry[] }) {
                 {failed ? (
                   <NoteAction
                     label={e.pageKeys?.length ? "Delete photos" : "Dismiss"}
+                    about={e.label}
                     onPress={() => useOutbox.getState().dismissFailed(e.id)}
                   />
                 ) : null}
@@ -68,10 +70,19 @@ export function QueuedNote({ entries }: { entries: OutboxEntry[] }) {
   );
 }
 
-function NoteAction({ label, onPress }: { label: string; onPress: () => void }) {
+function NoteAction({
+  label,
+  about,
+  onPress,
+}: {
+  label: string;
+  about: string;
+  onPress: () => void;
+}) {
   return (
     <PressableScale
       onPress={onPress}
+      accessibilityLabel={`${label}: ${about}`}
       accessibilityRole="button"
       style={{ minHeight: 44, justifyContent: "center" }}
     >
