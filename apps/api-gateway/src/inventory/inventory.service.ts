@@ -1445,7 +1445,7 @@ export class InventoryService {
           actorUserId,
         );
         if (stockNotBooked) {
-          throw this.addedWithoutItsStock(existing.id, dto.stockLive, stockNotBooked);
+          throw this.addedWithoutItsStock(existing.id, dto.stockLive, stockNotBooked, reactPrice);
         }
         const { data: freshReact } = await client
           .from("restaurant_inventory")
@@ -1554,7 +1554,7 @@ export class InventoryService {
 
     const price = await this.priceOnAdd(client, restaurantId, data.id, dto, actorUserId);
     if (stockNotBooked) {
-      throw this.addedWithoutItsStock(data.id, dto.stockLive, stockNotBooked);
+      throw this.addedWithoutItsStock(data.id, dto.stockLive, stockNotBooked, price);
     }
 
     const { data: fresh } = await client
@@ -1580,16 +1580,24 @@ export class InventoryService {
     inventoryId: string,
     stock: number | undefined,
     why: string,
+    price: HousePriceResult | { outcome: "failed"; error: string } | null,
   ): HttpException {
     this.logger.error(
       `item ${inventoryId} was added but its opening stock of ${stock} was not booked: ${why}`,
     );
+    const priceSaid = !price
+      ? ""
+      : price.outcome === "failed"
+        ? "Its price was not saved either. "
+        : "Its price was saved. ";
     return new HttpException(
       {
         message:
           `The wine is on your list, but its opening stock of ${stock} was not recorded. ` +
+          priceSaid +
           "Do not add it again: open it and enter a count.",
         existingId: inventoryId,
+        ...(price ? { priceChange: price } : {}),
       },
       HttpStatus.UNPROCESSABLE_ENTITY,
     );

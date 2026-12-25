@@ -102,6 +102,26 @@ describe("InventoryService", () => {
       expect(JSON.stringify(err.getResponse())).not.toContain("lot refused");
     });
 
+    it.each([
+      ["saved", { data: { outcome: "changed", bottle_price: 62 }, error: null }, "Its price was saved.", "changed"],
+      ["refused", { data: null, error: { message: "no" } }, "Its price was not saved either.", "failed"],
+    ])("a price named with it that was %s is said in the same answer", async (_n, priced, said, outcome) => {
+      queue(null);
+      mockRpc.mockImplementation((fn: string) =>
+        Promise.resolve(
+          fn === "apply_stock_movement" ? { data: null, error: { message: "lot refused" } } : priced,
+        ),
+      );
+      const err = await service
+        .createInventoryItem("rest-1", { wineId: "mw-1", stockLive: 12, menuPriceBottle: 62 } as any, "user-7")
+        .catch((e) => e);
+      expect(err.getStatus()).toBe(422);
+      expect(err.getResponse()).toMatchObject({
+        message: expect.stringContaining(said),
+        priceChange: { outcome },
+      });
+    });
+
     it("bringing a wine back does not write its stock over the lots it still has", async () => {
       queue({ id: "inv-1", is_active: false });
       await add().catch(() => undefined);
