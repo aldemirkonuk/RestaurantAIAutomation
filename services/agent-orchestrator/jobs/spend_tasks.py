@@ -15,8 +15,10 @@ import smtplib
 from datetime import datetime, timezone
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from typing import Optional
 
 from jobs.celery_app import celery_app
+from utils.paging import fetch_all
 
 logger = logging.getLogger(__name__)
 
@@ -32,8 +34,8 @@ def _get_current_month() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m")
 
 
-def _get_monthly_spend(supabase, provider: str, month: str) -> float:
-    """Sum cost_usd from api_spend for a given provider in a given month."""
+def _get_monthly_spend(supabase, provider: str, month: str) -> Optional[float]:
+    """Sum a provider's api_spend for a month. None when it could not be read."""
     try:
         month_start = f"{month}-01T00:00:00+00:00"
         # Get next month start
@@ -43,20 +45,17 @@ def _get_monthly_spend(supabase, provider: str, month: str) -> float:
         else:
             next_month = f"{year}-{mon + 1:02d}-01T00:00:00+00:00"
 
-        resp = (
-            supabase.table("api_spend")
+        rows = fetch_all(
+            lambda: supabase.table("api_spend")
             .select("cost_usd")
             .eq("provider", provider)
             .gte("timestamp", month_start)
             .lt("timestamp", next_month)
-            .execute()
         )
-        if resp.data:
-            return sum(row.get("cost_usd", 0.0) or 0.0 for row in resp.data)
-        return 0.0
+        return sum((row.get("cost_usd") or 0.0 for row in rows), 0.0)
     except Exception as exc:
-        logger.warning("Could not query monthly spend for %s: %s", provider, exc)
-        return 0.0
+        logger.error("Could not query monthly spend for %s: %s", provider, exc)
+        return None
 
 
 def _already_alerted(supabase, provider: str, month: str) -> bool:
@@ -69,7 +68,7 @@ def _already_alerted(supabase, provider: str, month: str) -> bool:
             .maybe_single()
             .execute()
         )
-        if resp.data and resp.data.get("last_alert_month") == month:
+        if resp and resp.data and resp.data.get("last_alert_month") == month:
             return True
         return False
     except Exception as exc:
@@ -98,11 +97,11 @@ def _send_alert_email(
     month: str,
     spend: float,
     threshold: float,
-) -> None:
-    """Send cap alert email via Gmail SMTP. Non-fatal."""
+) -> bool:
+    """Send cap alert email via Gmail SMTP. Non-fatal. True only if it was sent."""
     if not all([settings.manager_email, settings.gmail_user, settings.gmail_password]):
         logger.info("Email credentials not configured — skipping alert email")
-        return
+        return False
     try:
         msg = MIMEMultipart("alternative")
         msg["Subject"] = f"[Mudavym] API Spend Alert — {provider.capitalize()} {month}"
@@ -128,8 +127,10 @@ def _send_alert_email(
         logger.info(
             "Cap alert email sent for %s/%s (spend=%.4f)", provider, month, spend
         )
+        return True
     except Exception as exc:
         logger.warning("Failed to send cap alert email: %s", exc)
+        return False
 
 
 @celery_app.task(name="spend.monthly_cap_check", bind=True, max_retries=0)
@@ -154,6 +155,8 @@ def monthly_cap_check_task(self):
 
         for provider, threshold in MONTHLY_CAP_THRESHOLDS.items():
             spend = _get_monthly_spend(supabase, provider, month)
+            if spend is None:
+                continue  # unknown, not under the cap; the next hour reads again
             logger.debug(
                 "Monthly spend check: provider=%s month=%s spend=%.4f threshold=%.2f",
                 provider,
@@ -176,8 +179,9 @@ def monthly_cap_check_task(self):
                     spend,
                     threshold,
                 )
-                _send_alert_email(settings, provider, month, spend, threshold)
-                _record_alert(supabase, provider, month)
+                # Recording an alert nobody received would silence the whole month.
+                if _send_alert_email(settings, provider, month, spend, threshold):
+                    _record_alert(supabase, provider, month)
 
     except Exception as exc:
         logger.error("monthly_cap_check_task failed (non-fatal): %s", exc)

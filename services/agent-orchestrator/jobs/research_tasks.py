@@ -89,6 +89,7 @@ from services.house_data_terms_gate import SERPER_HOST, outside_lookup_allowed
 from services.serper_client import serper_search
 from utils.safe_fetch import fetch_response, is_url_safe, playwright_route_guard
 from services.spend_logger import estimate_llm_cost, get_spend_logger
+from utils.paging import fetch_all
 
 logger = logging.getLogger(__name__)
 
@@ -1352,11 +1353,10 @@ async def _check_daily_budget() -> bool:
 
     try:
         # Bug #2 fix: sum ALL providers (no provider filter)
-        result = (
-            supabase.table("api_spend")
+        rows = fetch_all(
+            lambda: supabase.table("api_spend")
             .select("cost_usd")
             .gte("timestamp", today)
-            .execute()
         )
         # `or 0` not `, 0` — cost_usd is nullable since OD-61, and NULL means the
         # model had no rate, not that the call was free. `.get("cost_usd", 0)`
@@ -1366,7 +1366,7 @@ async def _check_daily_budget() -> bool:
         # the day. Unknown spend cannot be summed, so it is skipped — the same
         # thing _get_monthly_spend and _preflight_cap_check do, and the same
         # thing SUM() does in SQL.
-        total_today = sum(float(r.get("cost_usd") or 0) for r in (result.data or []))
+        total_today = sum(float(r.get("cost_usd") or 0) for r in rows)
         return total_today < settings.research_daily_budget_usd
     except Exception as exc:
         logger.warning("Budget check failed (fail-open): %s", exc)
@@ -1443,7 +1443,7 @@ async def _research_async(submission_id: str, dry_run: bool) -> None:
             .maybe_single()
             .execute()
         )
-        submission = sub_resp.data
+        submission = sub_resp.data if sub_resp else None
     except Exception as exc:
         logger.error("Failed to load submission %s: %s", submission_id, exc)
         return

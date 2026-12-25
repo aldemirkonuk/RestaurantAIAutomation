@@ -115,7 +115,7 @@ class HaikuEnrichmentService:
             .maybe_single()
             .execute()
         )
-        if sub_resp.data:
+        if sub_resp and sub_resp.data:
             fc = sub_resp.data.get("field_confidence") or {}
             # Already enriched if field_confidence has knowledge-sourced fields
             knowledge_fields = [

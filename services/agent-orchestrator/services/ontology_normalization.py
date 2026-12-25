@@ -197,7 +197,7 @@ def get_region_ancestors(region_id: str) -> List[Dict[str, Any]]:
                 .maybe_single()
                 .execute()
             )
-            if not resp.data:
+            if not resp or not resp.data:
                 break
             row = resp.data
             ancestors.append(row)

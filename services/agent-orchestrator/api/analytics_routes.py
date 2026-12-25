@@ -25,6 +25,7 @@ from pydantic import BaseModel
 
 from api.auth import verify_admin_key
 from services.log_safety import sanitize_for_log
+from utils.paging import fetch_all
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +76,7 @@ def _get_supabase():
 
 
 @router.get("/wine/{wine_id}/scores", response_model=WineScoresResponse)
-async def get_wine_scores(
+def get_wine_scores(
     wine_id: str,
     _key: str = Depends(verify_admin_key),
 ) -> WineScoresResponse:
@@ -109,7 +110,7 @@ async def get_wine_scores(
         .execute()
     )
 
-    if not wine_resp.data:
+    if not wine_resp or not wine_resp.data:
         raise HTTPException(status_code=404, detail=f"Wine {wine_id} not found")
 
     wine = wine_resp.data
@@ -215,8 +216,43 @@ _PERIOD_MAP = {"30d": 30, "60d": 60, "90d": 90}
 # =============================================================================
 
 
+def _wine_ids_in_metro(supabase, city: str) -> set:
+    """Library wines currently on a menu in cities whose name contains `city`."""
+    restaurant_ids = {
+        row["id"]
+        for row in fetch_all(
+            lambda: supabase.table("restaurant_directory")
+            .select("id")
+            .ilike("city", f"%{city}%")
+        )
+    }
+    if not restaurant_ids:
+        return set()
+    # Whole tables joined here: the id and hash lists would overflow an IN() URL.
+    hashes = {
+        row["signature_hash"]
+        for row in fetch_all(
+            lambda: supabase.table("restaurant_wine_roster").select(
+                "restaurant_id, signature_hash"
+            )
+        )
+        if row["restaurant_id"] in restaurant_ids
+    }
+    if not hashes:
+        return set()
+    return {
+        row["matched_master_id"]
+        for row in fetch_all(
+            lambda: supabase.table("master_wine_library_submissions")
+            .select("matched_master_id, signature_hash")
+            .not_.is_("matched_master_id", "null")
+        )
+        if row.get("signature_hash") in hashes
+    }
+
+
 @router.get("/trends", response_model=TrendsResponse)
-async def get_trends(
+def get_trends(
     metro: Optional[str] = None,
     period: str = "90d",
     _key: str = Depends(verify_admin_key),
@@ -245,47 +281,14 @@ async def get_trends(
     # Optional metro filter: find restaurant_ids in the metro area
     metro_wine_ids: Optional[set] = None
     if metro:
-        metro_norm = metro.strip().lower()
         try:
-            rest_resp = (
-                supabase.table("restaurant_directory")
-                .select("id")
-                .ilike("city", f"%{metro_norm}%")
-                .execute()
-            )
-            metro_rest_ids = {row["id"] for row in (rest_resp.data or [])}
-
-            if metro_rest_ids:
-                roster_resp = (
-                    supabase.table("restaurant_wine_roster")
-                    .select("signature_hash")
-                    .in_("restaurant_id", list(metro_rest_ids))
-                    .execute()
-                )
-                metro_hashes = {
-                    row["signature_hash"] for row in (roster_resp.data or [])
-                }
-
-                if metro_hashes:
-                    sub_resp = (
-                        supabase.table("master_wine_library_submissions")
-                        .select("master_wine_id, signature_hash")
-                        .in_("signature_hash", list(metro_hashes))
-                        .not_.is_("master_wine_id", "null")
-                        .execute()
-                    )
-                    metro_wine_ids = {
-                        row["master_wine_id"]
-                        for row in (sub_resp.data or [])
-                        if row.get("master_wine_id")
-                    }
-                else:
-                    metro_wine_ids = set()
-            else:
-                metro_wine_ids = set()
+            metro_wine_ids = _wine_ids_in_metro(supabase, metro.strip().lower())
         except Exception as exc:
-            logger.warning("get_trends: metro filter failed: %s — ignoring metro", exc)
-            metro_wine_ids = None
+            # Dropping the filter would answer for every city under this name.
+            logger.error("get_trends: metro filter failed: %s", exc)
+            raise HTTPException(
+                status_code=503, detail="The city filter could not be read"
+            )
 
     # Fetch trending_wines for the requested window
     try:
@@ -319,8 +322,10 @@ async def get_trends(
             for row in meta_resp.data or []:
                 wine_names[row["id"]] = row.get("name") or ""
                 wine_meta[row["id"]] = row
-        except Exception:
-            pass  # names and meta are optional display data
+        except Exception as exc:
+            # The three shift lists are counted from this read.
+            logger.error("get_trends: failed to fetch wine details: %s", exc)
+            raise HTTPException(status_code=503, detail="Failed to fetch wine details")
 
     # Build response items, applying metro filter if set
     trending_up: List[TrendingWineItem] = []
@@ -387,7 +392,7 @@ async def get_trends(
 
 
 @router.get("/wine/{wine_id}/timeline", response_model=WineTimelineResponse)
-async def get_wine_timeline(
+def get_wine_timeline(
     wine_id: str,
     _key: str = Depends(verify_admin_key),
 ) -> WineTimelineResponse:
@@ -423,17 +428,17 @@ async def get_wine_timeline(
         .maybe_single()
         .execute()
     )
-    if not wine_resp.data:
+    if not wine_resp or not wine_resp.data:
         raise HTTPException(status_code=404, detail=f"Wine {wine_id} not found")
 
     wine_name = wine_resp.data.get("name")
 
-    sig_hashes: List[str] = []
+    # One failed read fails the answer: "carried by 0 restaurants" must mean that.
     try:
         sub_resp = (
             supabase.table("master_wine_library_submissions")
             .select("signature_hash")
-            .eq("master_wine_id", wine_id)
+            .eq("matched_master_id", wine_id)
             .execute()
         )
         sig_hashes = [
@@ -441,18 +446,7 @@ async def get_wine_timeline(
             for row in (sub_resp.data or [])
             if row.get("signature_hash")
         ]
-    except Exception as exc:
-        # The uuid.UUID() guard above is not a newline barrier: int(hex, 16)
-        # strips surrounding whitespace, so e.g. "\n" + 31 hex chars parses and
-        # the original path param — newline intact — is what gets logged here.
-        logger.warning(
-            "get_wine_timeline: could not resolve signature_hashes for %s: %s",
-            sanitize_for_log(wine_id),
-            exc,
-        )
 
-    restaurants_carrying = 0
-    try:
         pop_resp = (
             supabase.table("wine_popularity")
             .select("restaurant_count")
@@ -460,61 +454,51 @@ async def get_wine_timeline(
             .maybe_single()
             .execute()
         )
-        if pop_resp.data:
-            restaurants_carrying = pop_resp.data.get("restaurant_count") or 0
-    except Exception as exc:
-        logger.warning("get_wine_timeline: popularity fetch failed: %s", exc)
+        popularity = (pop_resp.data if pop_resp else None) or {}
+        restaurants_carrying = popularity.get("restaurant_count") or 0
 
-    first_seen_at: Optional[str] = None
-    last_seen_at: Optional[str] = None
-    price_history: List[Dict[str, Any]] = []
-
-    if sig_hashes:
-        try:
-            roster_resp = (
+        roster_rows: List[Dict[str, Any]] = []
+        changes: List[Dict[str, Any]] = []
+        if sig_hashes:
+            roster_rows = (
                 supabase.table("restaurant_wine_roster")
                 .select("restaurant_id, first_seen_at, last_seen_at, price_reference")
                 .in_("signature_hash", sig_hashes)
                 .execute()
-            )
-            roster_rows = roster_resp.data or []
-            if roster_rows:
-                first_seens = [
-                    r["first_seen_at"] for r in roster_rows if r.get("first_seen_at")
-                ]
-                last_seens = [
-                    r["last_seen_at"] for r in roster_rows if r.get("last_seen_at")
-                ]
-                if first_seens:
-                    first_seen_at = min(first_seens)
-                if last_seens:
-                    last_seen_at = max(last_seens)
-                price_history = [
-                    {
-                        "restaurant_id": r.get("restaurant_id"),
-                        "price_reference": r.get("price_reference"),
-                        "last_seen_at": r.get("last_seen_at"),
-                    }
-                    for r in roster_rows
-                    if r.get("price_reference") is not None
-                ]
-        except Exception as exc:
-            logger.warning("get_wine_timeline: roster fetch failed: %s", exc)
-
-    changes: List[Dict[str, Any]] = []
-    if sig_hashes:
-        try:
-            changes_resp = (
+            ).data or []
+            changes = (
                 supabase.table("menu_changes")
                 .select("restaurant_id, change_type, old_value, new_value, detected_at")
                 .in_("wine_signature_hash", sig_hashes)
                 .order("detected_at", desc=True)
                 .limit(200)
                 .execute()
-            )
-            changes = changes_resp.data or []
-        except Exception as exc:
-            logger.warning("get_wine_timeline: menu_changes fetch failed: %s", exc)
+            ).data or []
+    except Exception as exc:
+        # uuid.UUID() strips whitespace, so the raw path param can still hold a newline.
+        logger.error(
+            "get_wine_timeline: read failed for %s: %s", sanitize_for_log(wine_id), exc
+        )
+        raise HTTPException(
+            status_code=503, detail="The wine timeline could not be read"
+        )
+
+    first_seen_at = min(
+        (r["first_seen_at"] for r in roster_rows if r.get("first_seen_at")),
+        default=None,
+    )
+    last_seen_at = max(
+        (r["last_seen_at"] for r in roster_rows if r.get("last_seen_at")), default=None
+    )
+    price_history = [
+        {
+            "restaurant_id": r.get("restaurant_id"),
+            "price_reference": r.get("price_reference"),
+            "last_seen_at": r.get("last_seen_at"),
+        }
+        for r in roster_rows
+        if r.get("price_reference") is not None
+    ]
 
     return WineTimelineResponse(
         wine_id=wine_id,

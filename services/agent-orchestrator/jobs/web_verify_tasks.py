@@ -254,7 +254,7 @@ async def _verify_async(wine_id: str) -> Optional[dict]:
         .maybe_single()
         .execute()
     )
-    if not resp.data:
+    if not resp or not resp.data:
         logger.warning("_verify_async: wine_id=%s not found in submissions", wine_id)
         return None
 
@@ -286,6 +286,7 @@ async def _verify_async(wine_id: str) -> Optional[dict]:
             "_verify_async: wine_id=%s already verified + known producer — skipping",
             wine_id,
         )
+        _queue_ontology(wine_id)
         return {"wine_id": wine_id, "status": "skipped_already_verified"}
 
     updated_fc = dict(existing_fc)
@@ -325,6 +326,7 @@ async def _verify_async(wine_id: str) -> Optional[dict]:
                 "_verify_async: wine_id=%s — daily budget cap reached, skipping web search",
                 wine_id,
             )
+            _queue_ontology(wine_id)
             return {"wine_id": wine_id, "status": "skipped_budget_cap"}
 
         # Build search query per WSRCH-01 spec
@@ -388,6 +390,7 @@ async def _verify_async(wine_id: str) -> Optional[dict]:
                 "_verify_async: wine_id=%s Serper returned 0 results — skipping concordance",
                 wine_id,
             )
+            _queue_ontology(wine_id)
             return {"wine_id": wine_id, "status": "no_search_results"}
 
         # WSRCH-02: Parse snippets via Gemini 2.5 Flash
@@ -417,6 +420,7 @@ async def _verify_async(wine_id: str) -> Optional[dict]:
                 "_verify_async: wine_id=%s Gemini parse returned None — skipping concordance",
                 wine_id,
             )
+            _queue_ontology(wine_id)
             return {"wine_id": wine_id, "status": "parse_failed"}
 
         _log_search("success", {"parsed": True})

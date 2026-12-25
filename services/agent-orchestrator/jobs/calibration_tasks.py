@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 
 from jobs.celery_app import celery_app
 from config.settings import get_settings
+from utils.paging import fetch_all
 from supabase import create_client
 
 logger = logging.getLogger(__name__)
@@ -76,13 +77,11 @@ def calibrate_field_thresholds_task():
 
     # 1. Read all resolved field_review_queue entries
     try:
-        resp = (
-            supabase.table("field_review_queue")
+        resolved = fetch_all(
+            lambda: supabase.table("field_review_queue")
             .select("field_name, confidence, status")
             .in_("status", ["approved", "corrected", "rejected"])
-            .execute()
         )
-        resolved = resp.data or []
     except Exception as exc:
         logger.error("Calibration: failed to read field_review_queue: %s", exc)
         return {"error": str(exc)}
@@ -159,7 +158,7 @@ def calibrate_field_thresholds_task():
                 .maybe_single()
                 .execute()
             )
-            if not t_resp.data:
+            if not t_resp or not t_resp.data:
                 continue
             current_review = float(t_resp.data["review_threshold"])
             current_accept = float(t_resp.data["accept_threshold"])

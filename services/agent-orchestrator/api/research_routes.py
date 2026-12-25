@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from api.health_routes import verify_admin_key
 from services.log_safety import sanitize_for_log
+from utils.paging import fetch_all
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,8 @@ research_router = APIRouter(prefix="/api/v1/research", tags=["research"])
 # One verifier for every admin route (fail-closed, constant-time, AI-06). The old
 # local name is kept so existing Depends(...) references and overrides still bind.
 verify_admin_token = verify_admin_key
+
+METRICS_MAX_ROWS = 10_000
 
 
 # =============================================================================
@@ -121,63 +124,43 @@ def get_research_metrics(_token: str = Depends(verify_admin_token)):
 
     computed_at = datetime.now(timezone.utc).isoformat()
 
-    # --- 1. Query research_run_stats ---
+    # Any failed read is a 503: a rate computed from part of the data, or a zero
+    # standing for "could not read", would look like a measurement.
     try:
-        stats_resp = (
-            supabase.table("research_run_stats")
+        stats_rows = fetch_all(
+            lambda: supabase.table("research_run_stats")
             .select(
                 "fields_targeted, fields_filled, fields_conflicted, "
                 "null_rate_before, null_rate_after, time_to_fill_hours, attempts, cost_usd, "
                 "regression_blocked_count"
             )
-            .order("created_at", desc=True)
-            .limit(10000)
-            .execute()
+            .order("created_at", desc=True),
+            max_rows=METRICS_MAX_ROWS,
         )
-        stats_rows = stats_resp.data or []
-    except Exception as exc:
-        logger.error("get_research_metrics: research_run_stats query failed: %s", exc)
-        stats_rows = []
-
-    # --- 2. Query evidence_citations (narrow select — only columns needed for aggregates) ---
-    try:
-        cit_resp = (
-            supabase.table("evidence_citations")
-            .select("source_tier, fetch_verified, corroboration_count")
-            .limit(10000)
-            .execute()
+        cit_rows = fetch_all(
+            lambda: supabase.table("evidence_citations").select(
+                "source_tier, fetch_verified, corroboration_count"
+            ),
+            max_rows=METRICS_MAX_ROWS,
         )
-        cit_rows = cit_resp.data or []
-    except Exception as exc:
-        logger.error("get_research_metrics: evidence_citations query failed: %s", exc)
-        cit_rows = []
-
-    # --- 3. Query research_runs ---
-    try:
-        runs_resp = (
-            supabase.table("research_runs")
-            .select("records_processed, cost_usd, pii_policy_flags, started_at")
-            .limit(10000)
-            .execute()
+        runs_rows = fetch_all(
+            lambda: supabase.table("research_runs").select(
+                "records_processed, cost_usd, pii_policy_flags, started_at"
+            ),
+            max_rows=METRICS_MAX_ROWS,
         )
-        runs_rows = runs_resp.data or []
-    except Exception as exc:
-        logger.error("get_research_metrics: research_runs query failed: %s", exc)
-        runs_rows = []
-
-    # --- 4. Query field_corrections for human_override_rate ---
-    try:
-        corr_resp = (
-            supabase.table("field_corrections")
+        # field_corrections drives human_override_rate
+        corr_rows = fetch_all(
+            lambda: supabase.table("field_corrections")
             .select("submission_id, field_name")
-            .not_.is_("corrected_by", "null")
-            .limit(10000)
-            .execute()
+            .not_.is_("corrected_by", "null"),
+            max_rows=METRICS_MAX_ROWS,
         )
-        corr_rows = corr_resp.data or []
     except Exception as exc:
-        logger.error("get_research_metrics: field_corrections query failed: %s", exc)
-        corr_rows = []
+        logger.error("get_research_metrics: a read failed: %s", exc)
+        raise HTTPException(
+            status_code=503, detail="Research metrics could not be read"
+        )
 
     # --- Compute: Gap Closure ---
     n_stats = len(stats_rows)

@@ -229,8 +229,8 @@ async def record_prediction_outcome(req: PredictionOutcomeRequest):
         raise HTTPException(status_code=503, detail="Database not available")
 
     # Fetch prediction
-    pred = db.table("prediction_outcomes").select("*").eq("id", req.prediction_id).single().execute()
-    if not pred.data:
+    pred = db.table("prediction_outcomes").select("*").eq("id", req.prediction_id).maybe_single().execute()
+    if not pred or not pred.data:
         raise HTTPException(status_code=404, detail="Prediction not found")
 
     # Calculate accuracy
@@ -276,8 +276,8 @@ async def record_prompt_usage(req: PromptUsageRequest):
             "total_successes": new_successes,
             "total_failures": new_failures,
             "performance_score": new_successes / max(new_total, 1),
-            "avg_tokens_used": int((row.get("avg_tokens_used") or 0 + req.tokens_used) / 2),
-            "avg_latency_ms": int((row.get("avg_latency_ms") or 0 + req.latency_ms) / 2),
+            "avg_tokens_used": _running_mean(row.get("avg_tokens_used"), req.tokens_used, new_total),
+            "avg_latency_ms": _running_mean(row.get("avg_latency_ms"), req.latency_ms, new_total),
         }).eq("id", row["id"]).execute()
     else:
         db.table("prompt_versions").insert({
@@ -420,19 +420,19 @@ async def evaluate_experiment(experiment_id: str):
     if not db:
         raise HTTPException(status_code=503, detail="Database not available")
 
-    exp = db.table("ab_experiments").select("*").eq("id", experiment_id).single().execute()
-    if not exp.data:
+    exp = db.table("ab_experiments").select("*").eq("id", experiment_id).maybe_single().execute()
+    if not exp or not exp.data:
         raise HTTPException(status_code=404, detail="Experiment not found")
 
     data = exp.data
-    total_a = max(data["current_sample_a"], 1)
-    total_b = max(data["current_sample_b"], 1)
-    rate_a = data["success_count_a"] / total_a
-    rate_b = data["success_count_b"] / total_b
+    total_a = data["current_sample_a"] or 0
+    total_b = data["current_sample_b"] or 0
+    rate_a = (data["success_count_a"] or 0) / max(total_a, 1)
+    rate_b = (data["success_count_b"] or 0) / max(total_b, 1)
 
     # Simple winner determination (chi-squared test would go here in production)
     min_samples = data["sample_size_target"]
-    if total_a >= min_samples and total_b >= min_samples:
+    if min(total_a, total_b) >= max(min_samples, 1):
         winner = "A" if rate_a >= rate_b else "B"
         confidence = abs(rate_a - rate_b) / max(rate_a, rate_b, 0.01)
 
@@ -496,22 +496,15 @@ async def get_agent_analytics(agent_name: str):
     feedback_data = feedback.data or []
     pred_data = predictions.data or []
 
-    avg_signal = (
-        sum(f["improvement_signal"] for f in feedback_data if f["improvement_signal"] is not None)
-        / max(len([f for f in feedback_data if f["improvement_signal"] is not None]), 1)
-    )
-
-    avg_accuracy = (
-        sum(p["accuracy_score"] for p in pred_data)
-        / max(len(pred_data), 1)
-    )
+    signals = [f["improvement_signal"] for f in feedback_data if f["improvement_signal"] is not None]
+    scores = [p["accuracy_score"] for p in pred_data]
 
     return {
         "agent_name": agent_name,
         "feedback_count": len(feedback_data),
-        "avg_improvement_signal": round(avg_signal, 3),
+        "avg_improvement_signal": _mean_or_none(signals),
         "prediction_count": len(pred_data),
-        "avg_prediction_accuracy": round(avg_accuracy, 3),
+        "avg_prediction_accuracy": _mean_or_none(scores),
         "correction_breakdown": _count_corrections(feedback_data),
     }
 
@@ -519,6 +512,18 @@ async def get_agent_analytics(agent_name: str):
 # ==========================================================================
 # HELPERS
 # ==========================================================================
+
+def _mean_or_none(values: List[float]) -> Optional[float]:
+    """None when there is nothing to average: 0.0 would read as "always wrong"."""
+    return round(sum(values) / len(values), 3) if values else None
+
+
+def _running_mean(previous: Optional[int], value: int, count: int) -> int:
+    """Mean of `count` values, the last of which is `value`."""
+    if previous is None:
+        return value
+    return round(previous + (value - previous) / count)
+
 
 def _calculate_improvement_signal(correction_type: FeedbackType) -> float:
     """Map correction type to improvement signal"""

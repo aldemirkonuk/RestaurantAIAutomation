@@ -601,7 +601,7 @@ class OntologyValidationService:
             )
             return None
 
-        if not resp.data:
+        if not resp or not resp.data:
             logger.warning("run_ontology_validation: wine_id=%s not found", wine_id)
             return None
 
