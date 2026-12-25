@@ -210,6 +210,11 @@ function makeService(fx: Fixture) {
       return chain;
     }
 
+    // Every pair minted starts a refresh family (ADR 0406).
+    if (table === "auth_refresh_families") {
+      return { insert: () => Promise.resolve({ data: null, error: null }) };
+    }
+
     throw new Error(`unexpected table in this fixture: ${table}`);
   });
 
@@ -989,6 +994,10 @@ describe("unlinkOAuthProvider — leaves no unbound legacy claim", () => {
         chain._patch = patch;
         return chain;
       };
+      chain.insert = () => {
+        chain._op = "insert";
+        return chain;
+      };
 
       const settle = () => {
         if (table === "user_oauth_accounts") {
@@ -1012,6 +1021,9 @@ describe("unlinkOAuthProvider — leaves no unbound legacy claim", () => {
         }
         if (table === "user_roles") return { data: [], error: null };
         if (table === "user_restaurant_access")
+          return { data: null, error: null };
+        // Every pair minted starts a refresh family (ADR 0406).
+        if (table === "auth_refresh_families" && chain._op === "insert")
           return { data: null, error: null };
         throw new Error(`unexpected table in this fixture: ${table}`);
       };
