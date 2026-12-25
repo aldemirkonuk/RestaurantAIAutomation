@@ -208,7 +208,7 @@ export function planOf(menuId, moves) {
 
 /** A settled house: its setup is done and the owner's theme is chosen, so nothing covers the page. */
 export function settledHouse({ path, house, user }) {
-  if (path === `/users/${user.userId}/preferences`) return { ground: 'paper' }
+  if (path === `/users/${user.userId}/preferences`) return { preferences: { ground: 'paper' } }
   if (path === '/onboarding/progress') return { id: 'o1', user_id: user.userId, restaurant_id: house, menu_uploaded: true, menu_current: true, vendor_added: true, team_member_invited: true, checklist_dismissed: true, completed_at: '2026-09-04T09:00:00Z', threshold_configured: true, activated: true }
   return undefined
 }
