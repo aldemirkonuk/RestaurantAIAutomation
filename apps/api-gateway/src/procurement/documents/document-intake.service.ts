@@ -3752,7 +3752,8 @@ export class DocumentIntakeService {
     const { error: tieErr } = await client
       .from("procurement_documents")
       .update({
-        ...(answered ? { extracted: answered } : {}),
+        // Undefined is left out of the request, so the stored reading stays.
+        extracted: answered ?? undefined,
         computed_lines_total: recomputed.computedLinesTotal,
         tie_out_delta: recomputed.tieOutDelta,
         ties_out: recomputed.tiesOut,
