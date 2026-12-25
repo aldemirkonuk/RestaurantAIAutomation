@@ -8,6 +8,9 @@ import { Mail, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { m } from 'framer-motion'
 import { Button } from '../components/ui'
 import { AuthShell, AuthCard } from '../components/brand/AuthShell'
+import { FieldSay } from '../components/auth/FieldSay'
+import { ActButton } from '../components/mudavym/ActButton'
+import { useAct } from '../components/mudavym/useAct'
 
 const API_URL = import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:4000'
 
@@ -23,15 +26,11 @@ export function ForgotPassword() {
   const location = useLocation()
   const prefilledEmail = new URLSearchParams(location.search).get('email') ?? ''
   const [email, setEmail] = useState(prefilledEmail)
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const request = useAct(async () => {
     setError(null)
-    setLoading(true)
-
     try {
       await axios.post(`${API_URL}/api/v1/auth/request-password-reset`, {
         email,
@@ -51,16 +50,20 @@ export function ForgotPassword() {
       } else {
         setError('Something went wrong. Please try again in a moment.')
       }
-    } finally {
-      setLoading(false)
+      throw err
     }
+  })
+  const loading = request.state === 'busy'
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    void request.go()
   }
 
   if (publicDesign) {
     return (
       <PublicShell
         title={submitted ? 'Check your email' : 'Reset your password'}
-        voice={submitted ? undefined : 'Enter the address you use to sign in.'}
+        voice={submitted ? 'The link works for one hour.' : 'Enter the address you use to sign in.'}
         homeHref="/login"
         footer={
           <Link className="mdv-link" to="/login">
@@ -70,10 +73,9 @@ export function ForgotPassword() {
       >
         <div className="mdv-pub__plate door-plate mdv-pub__stack">
           {submitted ? (
-            <p role="status">
+            <p role="status" className="mdv-arrive">
               If an account exists for <strong>{email}</strong>, a password
               reset email has been requested. Not there? Check your spam folder.
-              The link works for one hour.
             </p>
           ) : (
             <form
@@ -81,11 +83,6 @@ export function ForgotPassword() {
               className="mdv-pub__stack"
               aria-busy={loading}
             >
-              {error && (
-                <p className="mdv-alert" role="alert">
-                  {error}
-                </p>
-              )}
               <div>
                 <label className="mdv-label" htmlFor="email">
                   Email address
@@ -95,19 +92,26 @@ export function ForgotPassword() {
                   id="email"
                   type="email"
                   autoComplete="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="send"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  disabled={loading}
                 />
               </div>
-              <button
-                className="mdv-btn mdv-btn--seal"
+              <ActButton
+                tone="seal"
                 type="submit"
-                disabled={loading}
+                state={request.state}
+                busyLabel="Requesting link…"
+                doneLabel="Requested"
+                failedLabel=""
               >
-                {loading ? 'Requesting link…' : 'Send reset link'}
-              </button>
+                Send reset link
+              </ActButton>
+              {error && <FieldSay id="forgot-say" error={error} lines={0} className="door-said" />}
             </form>
           )}
         </div>

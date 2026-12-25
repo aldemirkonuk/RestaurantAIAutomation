@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
  * at sign-out and once the address is verified. A resend the mailer did
  * not confirm in time is said as such, never as sent.
  */
-const notSlot = (els: HTMLElement[]) => els.filter((e) => !e.closest('[data-testid="verify-poll-slot"]'))
+const notSlot = (els: HTMLElement[]) => els.filter((e) => e.textContent !== '' && !e.closest('[data-testid="verify-poll-slot"]'))
 
 const h = vi.hoisted(() => ({
   post: vi.fn(),

@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { AuthShell, AuthCard } from '../components/brand/AuthShell'
 import { useAuth } from '../contexts/AuthContext'
+import { ActButton } from '../components/mudavym/ActButton'
+import { useAct } from '../components/mudavym/useAct'
 import { cachedHouseName, clearHouseEnded, readHouseEnded } from '../lib/houseMemory'
 
 export function NoAccess() {
@@ -13,6 +15,10 @@ export function NoAccess() {
   // Set when the person's access to the house they were in just ended and no
   // house is left (ADR 0164, R5): the same one sentence the chooser shows.
   const endedId = readHouseEnded()
+  const signOut = useAct(() => {
+    clearHouseEnded()
+    return logout()
+  })
   const ended = endedId ? (cachedHouseName(endedId) ?? 'that house') : null
 
   if (publicDesign) {
@@ -56,16 +62,9 @@ export function NoAccess() {
               Opening your own restaurant? Start here.
             </Link>
           </p>
-          <button
-            className="mdv-btn mdv-btn--seal"
-            type="button"
-            onClick={() => {
-              clearHouseEnded()
-              void logout()
-            }}
-          >
+          <ActButton tone="seal" state={signOut.state} doneLabel="Signed out" onClick={() => void signOut.go()}>
             Sign out
-          </button>
+          </ActButton>
         </div>
       </PublicShell>
     )

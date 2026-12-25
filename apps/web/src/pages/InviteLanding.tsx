@@ -7,6 +7,10 @@ import { readInviteMailSecret, withInviteMailSecret } from '../lib/inviteMailSec
 import { useAuth } from '../contexts/AuthContext'
 import { AlertCircle, RefreshCw } from 'lucide-react'
 import { AuthShell, AuthCard } from '../components/brand/AuthShell'
+import { FieldSay } from '../components/auth/FieldSay'
+import { ActButton } from '../components/mudavym/ActButton'
+import { Arriving, SkeletonCards, SkeletonRows } from '../components/mudavym/Skeletons'
+import { useAct } from '../components/mudavym/useAct'
 import { toast } from 'sonner'
 import axios from 'axios'
 import { apiClient, getErrorMessage } from '../services/api/client'
@@ -73,7 +77,6 @@ export function InviteLanding() {
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [loadingPreview, setLoadingPreview] = useState(true)
-  const [accepting, setAccepting] = useState(false)
   const [acceptError, setAcceptError] = useState<string | null>(null)
 
   const loadPreview = useCallback(async () => {
@@ -100,12 +103,11 @@ export function InviteLanding() {
     void loadPreview()
   }, [loadPreview])
 
-  const handleAccept = async () => {
-    if (!code) return
+  const accept = useAct(async () => {
+    if (!code) return false
     const token = localStorage.getItem('accessToken')
-    if (!token) return
+    if (!token) return false
     setAcceptError(null)
-    setAccepting(true)
     try {
       const { data } = await apiClient.post<{ restaurant?: string; restaurantId?: string }>(
         `/auth/invite/${encodeURIComponent(code)}/accept`,
@@ -132,10 +134,11 @@ export function InviteLanding() {
         return
       }
       setAcceptError(getErrorMessage(e))
-    } finally {
-      setAccepting(false)
+      throw e
     }
-  }
+  })
+  const accepting = accept.state === 'busy'
+  const handleAccept = accept.go
 
   const loginHref = `/login?redirect=${encodeURIComponent(`/invite/${code ?? ''}`)}`
 
@@ -157,7 +160,7 @@ export function InviteLanding() {
                 ? unavailable.title
                 : 'You are invited'
         }
-        voice={valid ? `Join ${restaurantName}.` : undefined}
+        voice={valid ? `Join ${restaurantName}.` : loadingPreview ? <span aria-hidden>&nbsp;</span> : undefined}
         homeHref="/login"
         footer={
           <Link className="mdv-link" to="/login">
@@ -166,11 +169,24 @@ export function InviteLanding() {
         }
       >
         <div
-          className="mdv-pub__plate door-plate mdv-pub__stack"
+          key={loadingPreview ? 'reading' : 'read'}
+          className={`mdv-pub__plate door-plate mdv-pub__stack${loadingPreview ? '' : ' mdv-handed'}`}
           aria-busy={loadingPreview || accepting}
         >
           {loadingPreview ? (
-            <p role="status">Loading invitation…</p>
+            <Arriving
+              ready={false}
+              label="Loading invitation…"
+              shape={
+                <>
+                  <SkeletonRows rows={2} rowHeight={48} />
+                  <SkeletonCards cards={1} height={44} />
+                  <SkeletonCards cards={1} height={44} />
+                </>
+              }
+            >
+              {null}
+            </Arriving>
           ) : previewError ? (
             <>
               <p role="alert">{previewError}</p>
@@ -196,20 +212,19 @@ export function InviteLanding() {
                   </dd>
                 </div>
               </dl>
-              {acceptError && (
-                <p className="mdv-alert" role="alert">
-                  {acceptError}
-                </p>
-              )}
               {isAuthenticated ? (
                 <>
-                  <button
-                    className="mdv-btn mdv-btn--seal"
-                    disabled={accepting}
+                  <ActButton
+                    tone="seal"
+                    state={accept.state}
+                    busyLabel="Joining…"
+                    doneLabel="Joined"
+                    failedLabel=""
                     onClick={() => void handleAccept()}
                   >
-                    {accepting ? 'Joining…' : `Join ${restaurantName}`}
-                  </button>
+                    {`Join ${restaurantName}`}
+                  </ActButton>
+                  {acceptError && <FieldSay id="accept-say" error={acceptError} lines={0} className="door-said" />}
                   <button className="mdv-btn" onClick={() => navigate(-1)}>
                     Cancel, go back
                   </button>

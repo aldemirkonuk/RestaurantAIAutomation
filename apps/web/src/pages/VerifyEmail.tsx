@@ -1,7 +1,7 @@
 import { PublicShell } from '../components/mudavym/PublicShell'
 import '@/components/auth/door.css'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { Mail, CheckCircle, AlertCircle } from 'lucide-react'
@@ -30,6 +30,10 @@ import {
   type VerificationResendAnswer,
 } from '../lib/verificationMail'
 import { WrongAddress } from '../components/auth/WrongAddress'
+import { FieldSay, goToField, sayProps } from '../components/auth/FieldSay'
+import { ActButton } from '../components/mudavym/ActButton'
+import { Arriving, SkeletonCards, SkeletonRows } from '../components/mudavym/Skeletons'
+import { useAct } from '../components/mudavym/useAct'
 import { inboxLinkFor } from '../lib/mailProvider'
 import { RESEND_WAIT_SECONDS, retryAfterSeconds, useResendCooldown } from '../lib/useResendCooldown'
 
@@ -62,8 +66,9 @@ const POLL_STOPPED_SENTENCE =
  * The poll's line, with its room held from the first paint. The live region is
  * always there and the words are put into it in place; a hidden copy of the
  * sentence sets the height, so nothing below moves when it is said (r106).
+ * A refused code is said in the same room, in place of the resting line.
  */
-function PollSlot({ trouble, stopped, className }: { trouble: boolean; stopped: boolean; className: string }) {
+function PollSlot({ trouble, stopped, className, refused }: { trouble: boolean; stopped: boolean; className: string; refused?: ReactNode }) {
   return (
     <div data-testid="verify-poll-slot" style={{ display: 'grid' }}>
       <p aria-hidden="true" className={className} style={{ gridArea: '1 / 1', visibility: 'hidden' }}>
@@ -76,11 +81,15 @@ function PollSlot({ trouble, stopped, className }: { trouble: boolean; stopped: 
           <span data-testid="verify-poll-trouble">{POLL_TROUBLE_SENTENCE}</span>
         ) : null}
       </p>
-      {!stopped && !trouble && (
+      {refused ? (
+        <div className="door-say !pt-0" style={{ gridArea: stopped || trouble ? '2 / 1' : '1 / 1' }}>
+          {refused}
+        </div>
+      ) : !stopped && !trouble ? (
         <p className={className} style={{ gridArea: '1 / 1' }}>
           {POLL_RESTING_SENTENCE}
         </p>
-      )}
+      ) : null}
     </div>
   )
 }
@@ -103,15 +112,23 @@ function linkRefusal(err: unknown): 'sign-in' | 'other-account' | null {
   return null
 }
 
+function hasStoredSession(): boolean {
+  try {
+    return Boolean(localStorage.getItem('accessToken'))
+  } catch {
+    return false
+  }
+}
+
 export function VerifyEmail() {
   const publicDesign = usePublicDesign()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const { user, loading, logout, signInWithSession, refreshUser } = useAuth()
   const [verifying, setVerifying] = useState(false)
-  const [resending, setResending] = useState(false)
   const [verified, setVerified] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [resendError, setResendError] = useState<string | null>(null)
   const [lastResent, setLastResent] = useState<Date | null>(null)
   const [lastTried, setLastTried] = useState<Date | null>(null)
   const [refusal, setRefusal] = useState<'sign-in' | 'other-account' | null>(null)
@@ -132,6 +149,9 @@ export function VerifyEmail() {
     ? null
     : resentState ?? readSignUpMail(user?.email)
   const mailSentence = signUpMailSentence(mailState)
+  // A resend that did not leave says so under its own button. The first mail
+  // did go out, so the page keeps saying where to look for it.
+  const firstMail = useRef<VerificationMail | null>(null)
   // The address is verified but the session read after it failed (ADR 0020:
   // a failed read says it failed). The pair is kept for "Try again".
   const [sessionReadFailed, setSessionReadFailed] = useState(false)
@@ -340,6 +360,10 @@ export function VerifyEmail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, loading, user])
 
+  useEffect(() => {
+    if (codeRefused && !codeBusy) goToField('verify-email-code')
+  }, [codeRefused, codeBusy])
+
   /** POST the six digits; never twice at once, never fewer than six. */
   const submitCode = async (digits: string) => {
     if (digits.length !== 6 || codeInFlight.current) return
@@ -363,6 +387,7 @@ export function VerifyEmail() {
   const onCodeChange = (raw: string) => {
     const digits = codeDigits(raw)
     setCode(digits)
+    setCodeRefused(null)
     // Typing the sixth digit, or pasting all six, submits by itself.
     if (digits.length === 6) void submitCode(digits)
   }
@@ -444,15 +469,12 @@ export function VerifyEmail() {
   // address. No resend while a code or link is being checked, or after.
   const { secondsLeft, start: startCooldown } = useResendCooldown()
   const cooling = secondsLeft > 0
-  const resendLocked = resending || codeBusy || verifying || verified || cooling
-
-  const handleResend = async () => {
-    if (codeInFlight.current || verifyInFlight.current || verified) return
+  const resendAct = useAct(async () => {
+    if (codeInFlight.current || verifyInFlight.current || verified) return false
     // Backstop for the disabled button (T-26-05-03): the wait is shown on the
     // button itself, so a press inside it is dropped, not scolded.
-    if (cooling) return
-    setResending(true)
-    setError(null)
+    if (cooling) return false
+    setResendError(null)
     try {
       const { data } = await apiClient.post<VerificationResendAnswer>(
         '/auth/resend-verification',
@@ -462,13 +484,14 @@ export function VerifyEmail() {
       // stacking beside it. A send that did not leave, or was not confirmed,
       // is never "sent" and leaves the resend button enabled.
       const outcome = resendOutcome(data)
+      if (!lastTried) firstMail.current = mailState
       setMailState(outcome)
       noteSignUpMail(outcome, user?.email)
       if (outcome !== 'sent') {
         setLastResent(null)
         // The press is answered even when nothing changed: the time of this try.
         setLastTried(new Date())
-        return
+        return false
       }
       setLastTried(null)
       setLastResent(new Date())
@@ -478,21 +501,58 @@ export function VerifyEmail() {
       // The server's own wait seeds the same countdown (never a toast).
       if ((err as { response?: { status?: number } })?.response?.status === 429) {
         startCooldown(retryAfterSeconds(err) ?? RESEND_WAIT_SECONDS)
-        return
+        return false
       }
-      // Inline only (both renderings already show `error`) — a toast here
-      // duplicated the same failure as a second, dismissable surface.
-      setError(getErrorMessage(err))
-    } finally {
-      setResending(false)
+      // Inline only, under the button: a toast here duplicated the same
+      // failure as a second, dismissable surface.
+      setResendError(getErrorMessage(err))
+      throw err
     }
-  }
+  })
+  const resending = resendAct.state === 'busy'
+  const resendLocked = codeBusy || verifying || verified || cooling
+  const handleResend = () => void resendAct.go()
+
+  const mailBeside = lastTried !== null && (firstMail.current === null || firstMail.current === 'sent')
+  const topMail = mailBeside ? 'sent' : mailState
+  const triedLine = lastTried && (mailState === 'not_sent' || mailState === 'unconfirmed') && (
+    <p className="mdv-note" role="status" data-testid="verify-resend-tried">
+      Tried again at {lastTried.toLocaleTimeString()}. Still not{' '}
+      {mailState === 'unconfirmed' ? 'confirmed' : 'sent'}.
+    </p>
+  )
+  /** What the last press of the resend button came to, under that button. */
+  const resendSaid = (
+    <div className="door-say door-said" style={{ minHeight: 24 }}>
+      {resendError ? (
+        <p role="alert" className="door-say__bad mdv-arrive">{resendError}</p>
+      ) : (
+        <>
+          {mailBeside && mailSentence && (
+            <p
+              className={mailState === 'not_sent' ? 'door-say__bad mdv-arrive' : 'mdv-arrive'}
+              role={mailState === 'not_sent' ? 'alert' : 'status'}
+            >
+              {mailSentence}
+            </p>
+          )}
+          {triedLine}
+          {lastResent && (
+            <p role="status" className="door-say__went mdv-arrive">
+              Another verification email was sent at{' '}
+              {lastResent.toLocaleTimeString()}.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  )
 
   // The code box: signed in, no link in the URL, not yet verified (F3). A
   // signed-out person keeps today's sign-in path and sees no box.
   const canTypeCode = !token && !loading && Boolean(user) && user?.emailVerified !== true
   // A mail the mailer failed to send is in no inbox: no button to open one.
-  const inbox = mailState === 'not_sent' ? null : inboxLinkFor(user?.email)
+  const inbox = topMail === 'not_sent' ? null : inboxLinkFor(user?.email)
   const mailTrouble = mailState === 'not_sent' || mailState === 'unconfirmed'
 
   const codeBox = canTypeCode ? (
@@ -520,37 +580,42 @@ export function VerifyEmail() {
         value={code}
         onChange={(e) => onCodeChange(e.target.value)}
         disabled={codeBusy}
+        enterKeyHint="go"
+        {...sayProps('verify-code-say', codeRefused)}
         className={
           publicDesign
             ? 'block w-full px-3 py-3 rounded-xl border border-paper-2 bg-paper-0 text-inkm-1 placeholder:text-inkm-3 tracking-[0.3em] focus:outline-none disabled:opacity-60'
             : 'block w-full px-3 py-3 rounded-xl border border-gray-200 bg-white text-gray-900 placeholder:text-gray-400 tracking-[0.3em] focus:outline-none focus:border-wine-600 focus:ring-4 focus:ring-wine-600/10 disabled:opacity-60'
         }
       />
-      {codeRefused && (
-        <p
-          role="alert"
-          className={publicDesign ? 'mdv-alert' : 'text-sm text-red-700'}
-          data-testid="verify-code-refusal"
-        >
-          {CODE_REFUSAL_SENTENCE[codeRefused]}
-        </p>
-      )}
-      {codeRefused === 'sign-in' && (
-        <Link
-          className={publicDesign ? 'mdv-link' : 'text-sm text-wine-600 font-semibold'}
-          to="/login?redirect=%2Fverify-email"
-        >
-          Sign in again
-        </Link>
-      )}
+      <PollSlot
+        trouble={pollTrouble}
+        stopped={pollStopped}
+        className="mdv-note door-slot"
+        refused={
+          codeRefused && (
+            <p
+              id="verify-code-say"
+              role="alert"
+              className="door-say__bad mdv-arrive"
+              data-testid="verify-code-refusal"
+            >
+              {CODE_REFUSAL_SENTENCE[codeRefused]}{' '}
+              {codeRefused === 'sign-in' && <Link to="/login?redirect=%2Fverify-email">Sign in again</Link>}
+            </p>
+          )
+        }
+      />
       {publicDesign ? (
-        <button
+        <ActButton
           type="submit"
-          className="mdv-btn"
-          disabled={codeBusy || code.length !== 6}
+          state={codeBusy ? 'busy' : codeRefused ? 'failed' : 'idle'}
+          busyLabel="Checking…"
+          failedLabel=""
+          disabled={code.length !== 6}
         >
-          {codeBusy ? 'Checking…' : 'Verify with this code'}
-        </button>
+          Verify with this code
+        </ActButton>
       ) : (
         <Button
           type="submit"
@@ -565,6 +630,9 @@ export function VerifyEmail() {
     </form>
   ) : null
 
+  // A stored session is still being read: hold the shape the page will have.
+  const settling = loading && !user && !token && !verified && hasStoredSession()
+
   if (publicDesign) {
     return (
       <PublicShell
@@ -573,7 +641,7 @@ export function VerifyEmail() {
             ? 'Email verified'
             : token
               ? 'Verify your email'
-              : mailState === 'not_sent'
+              : topMail === 'not_sent'
                 ? 'Verify your email'
                 : 'Check your email'
         }
@@ -585,8 +653,10 @@ export function VerifyEmail() {
             : token
               ? undefined
               : user?.email
-                ? <>{mailState === 'sent' ? 'We wrote to' : 'Account:'} <strong>{user.email}</strong></>
-                : undefined
+                ? <>{topMail === 'sent' && (mailState === 'sent' || firstMail.current === 'sent') ? 'We wrote to' : 'Account:'} <strong>{user.email}</strong></>
+                : settling
+                  ? <span aria-hidden>&nbsp;</span>
+                  : undefined
         }
         homeHref="/login"
         footer={
@@ -604,7 +674,24 @@ export function VerifyEmail() {
               : undefined
           }
         >
-          {verified ? (
+          {settling ? (
+            <Arriving
+              ready={false}
+              shape={
+                <>
+                  <SkeletonRows rows={1} rowHeight={24} />
+                  <SkeletonCards cards={1} height={48} />
+                  <SkeletonRows rows={2} rowHeight={48} />
+                  <SkeletonCards cards={1} height={44} />
+                  <SkeletonRows rows={1} rowHeight={72} />
+                  <SkeletonCards cards={1} height={44} />
+                  <SkeletonRows rows={1} rowHeight={48} />
+                </>
+              }
+            >
+              {null}
+            </Arriving>
+          ) : verified ? (
             sessionReadFailed ? (
               <>
                 <p className="mdv-alert" role="alert">
@@ -628,7 +715,7 @@ export function VerifyEmail() {
                   {error}
                 </p>
               )}
-              {mailSentence && (
+              {mailSentence && !mailBeside && (
                 <p
                   className={mailState === 'not_sent' ? 'mdv-alert' : 'mdv-note'}
                   role={mailState === 'not_sent' ? 'alert' : 'status'}
@@ -636,44 +723,38 @@ export function VerifyEmail() {
                   {mailSentence}
                 </p>
               )}
-              {lastTried && mailTrouble && (
-                <p className="mdv-note" role="status" data-testid="verify-resend-tried">
-                  Tried again at {lastTried.toLocaleTimeString()}. Still not{' '}
-                  {mailState === 'unconfirmed' ? 'confirmed' : 'sent'}.
-                </p>
-              )}
               {token ? (
                 linkGate ?? (
                   <>
-                    <button
-                      className="mdv-btn mdv-btn--seal"
-                      onClick={handleVerify}
-                      disabled={verifying}
+                    <ActButton
+                      tone="seal"
+                      state={verifying ? 'busy' : error ? 'failed' : 'idle'}
+                      busyLabel="Verifying…"
+                      failedLabel=""
+                      onClick={() => void handleVerify()}
                     >
-                      {verifying ? 'Verifying…' : 'Verify my email'}
-                    </button>
+                      Verify my email
+                    </ActButton>
                     {/* Round 2 B-4: a link the gateway refused (expired,
                         used) offers a fresh one, not only the same button. */}
                     {(error || mailTrouble) && user && (
-                      <button
-                        className="mdv-btn"
+                      <ActButton
+                        state={resendAct.state}
+                        busyLabel="Requesting…"
+                        doneLabel="Sent"
+                        failedLabel=""
                         onClick={handleResend}
                         disabled={resendLocked}
                       >
-                        {resending ? 'Requesting…' : 'Send me a new link'}
-                      </button>
+                        Send me a new link
+                      </ActButton>
                     )}
-                    {lastResent && (
-                      <p role="status" className="mdv-note">
-                        Another verification email was sent at{' '}
-                        {lastResent.toLocaleTimeString()}.
-                      </p>
-                    )}
+                    {(error || mailTrouble || lastResent) && user && resendSaid}
                   </>
                 )
               ) : (
                 <>
-                  {mailState !== 'not_sent' && (
+                  {topMail !== 'not_sent' && (
                     <p>
                       Open the verification link in your inbox, or type the
                       code.
@@ -692,24 +773,27 @@ export function VerifyEmail() {
                     </a>
                   )}
                   {codeBox}
-                  {mailState !== 'not_sent' && (
+                  {topMail !== 'not_sent' && (
                     <p className="door-more">
                       <strong>Not there? Check your spam folder.</strong>
                     </p>
                   )}
                   {user ? (
-                    <button
-                      className={inbox ? 'mdv-btn' : 'mdv-btn mdv-btn--seal'}
-                      style={{ fontVariantNumeric: 'tabular-nums', minWidth: '17rem' }}
-                      onClick={handleResend}
-                      disabled={resendLocked}
-                    >
-                      {resending
-                        ? 'Requesting…'
-                        : cooling
-                          ? `Resend in ${secondsLeft} s`
-                          : 'Resend verification email'}
-                    </button>
+                    <>
+                      <ActButton
+                        tone={inbox ? 'plain' : 'seal'}
+                        state={resendAct.state}
+                        busyLabel="Requesting…"
+                        doneLabel="Sent"
+                        failedLabel=""
+                        style={{ fontVariantNumeric: 'tabular-nums', minWidth: '17rem' }}
+                        onClick={handleResend}
+                        disabled={resendLocked}
+                      >
+                        {cooling ? `Resend in ${secondsLeft} s` : 'Resend verification email'}
+                      </ActButton>
+                      {resendSaid}
+                    </>
                   ) : (
                     <>
                       <Link
@@ -735,15 +819,8 @@ export function VerifyEmail() {
                   }}
                     />
                   )}
-                  {lastResent && (
-                    <p role="status" className="mdv-note">
-                      Another verification email was sent at{' '}
-                      {lastResent.toLocaleTimeString()}.
-                    </p>
-                  )}
                 </>
               )}
-              {waiting && <PollSlot trouble={pollTrouble} stopped={pollStopped} className="mdv-note door-slot" />}
             </>
           )}
         </div>
@@ -808,13 +885,13 @@ export function VerifyEmail() {
           </div>
         </div>
 
-        {error && (
+        {(error || resendError) && (
           <div className="mb-4 p-3 bg-red-50 border border-red-100 rounded-xl flex items-center gap-2">
             <AlertCircle
               className="w-4 h-4 text-red-500 flex-shrink-0"
               strokeWidth={1.75}
             />
-            <p className="text-sm text-red-700">{error}</p>
+            <p className="text-sm text-red-700">{error || resendError}</p>
           </div>
         )}
 
@@ -830,8 +907,6 @@ export function VerifyEmail() {
             {mailSentence}
           </p>
         )}
-
-        {waiting && <PollSlot trouble={pollTrouble} stopped={pollStopped} className="mb-4 text-sm text-gray-600 text-center" />}
 
         <div className="space-y-3 my-6">
           {(mailState === 'not_sent' ? [] : [

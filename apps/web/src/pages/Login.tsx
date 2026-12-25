@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 // A bare /register shows the landing page (ADR 0344); this link asks for the form.
 import { START } from './landing/doors'
 import { useAuth, LoginError } from '../contexts/AuthContext'
-import { Button } from '../components/ui'
-import { Mail, Lock, ArrowRight, KeyRound, Fingerprint } from 'lucide-react'
+import { Button } from '../components/ui/button'
+import { Mail, ArrowRight, KeyRound, Fingerprint } from 'lucide-react'
 import { EndpaperShell } from '../components/brand/EndpaperShell'
 import '../components/brand/auth-house.css'
 import '../components/auth/door.css'
+import { FieldSay, goToField, sayProps } from '../components/auth/FieldSay'
+import { PasswordInput } from '../components/auth/PasswordInput'
 import { GoogleSignInButton, type GoogleSignInHandle } from '../components/auth/GoogleSignInButton'
 import {
   passkeysSupported,
@@ -22,7 +24,8 @@ import {
   type IdentityProviderDescriptor,
   type SignInMethodsResult,
 } from '../lib/identityProviders'
-import { Pending } from '@/components/onboarding/Pending'
+import { ActButton } from '../components/mudavym/ActButton'
+import { useAct } from '../components/mudavym/useAct'
 
 /*
  * The one look (r58: the legacy class fork is gone). Every colour here is a
@@ -33,11 +36,11 @@ import { Pending } from '@/components/onboarding/Pending'
  * `!` on a <p>/<h*> colour outranks globals.css's `.dark p` at (0,1,1).
  */
 const houseFieldClass =
-  'block w-full pl-11 pr-3 py-3 rounded-xl border border-paper-2 bg-paper-0 text-inkm-1 placeholder:text-inkm-3 transition-all focus:outline-none disabled:opacity-60'
+  'block w-full pr-3 py-3 border border-paper-2 bg-paper-0 text-inkm-1 placeholder:text-inkm-3 focus:outline-none'
 
 /** The shared Button merges `className` last (tailwind-merge), so this replaces
  *  its wine fill and its literal-rgba shadow rather than stacking on them. */
-const HOUSE_BUTTON = 'bg-seal text-paper-0 hover:bg-seal-deep shadow-none hover:shadow-none'
+const HOUSE_BUTTON = 'h-12 text-base bg-seal text-paper-0 hover:bg-seal-deep shadow-none hover:shadow-none'
 
 /**
  * What a refused sign-in says on the house path, in the book's voice (sketch
@@ -48,19 +51,23 @@ const HOUSE_BUTTON = 'bg-seal text-paper-0 hover:bg-seal-deep shadow-none hover:
  * so "did not match" is the honest reading of either.
  */
 type Refusal = 'mismatch' | 'throttled' | null
-function signInNote(refusal: Refusal, message: string): { pause: boolean; title: string; detail: string } {
-  if (refusal === 'mismatch') {
-    return { pause: false, title: 'That password did not match.', detail: 'Check it and try again, or reset it below.' }
-  }
+function signInNote(refusal: Refusal, message: string): { pause: boolean; title: string; detail?: string } {
+  // "Forgot password?" stands on the same line as this one.
+  if (refusal === 'mismatch') return { pause: false, title: 'That password did not match.' }
   if (refusal === 'throttled') {
     return {
       pause: true,
       title: 'Too many tries — wait a moment.',
-      detail: 'Password sign-in is paused for a few minutes after too many tries. To get in now, email yourself a sign-in code below.',
+      detail: 'To get in now, email yourself a sign-in code below.',
     }
   }
   return { pause: false, title: 'Sign-in didn’t go through.', detail: message }
 }
+
+/** The act that was refused, so its words stand beside it. `page` is a refusal
+ *  about the account itself, said above whatever methods it turns out to have. */
+type Where = 'page' | 'password' | 'code' | 'send' | 'passkey' | 'google'
+type Problem = { at: Where; message: string; refusal: Refusal }
 
 /**
  * Show every provider the registry declares but has not enabled (today:
@@ -108,87 +115,80 @@ export function Login() {
 
   const [email, setEmail] = useState(prefilledEmail)
   const [password, setPassword] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [resolving, setResolving] = useState(false)
   const [identity, setIdentity] = useState<SignInMethodsResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [refusal, setRefusal] = useState<Refusal>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
   // The two doors that are not a password (ADR 0222 / ADR 0229; founder
   // 2026-09-25, item 29): a passkey on this device, or an emailed code.
   const canUsePasskey = passkeysSupported()
-  const [passkeyBusy, setPasskeyBusy] = useState(false)
   const [codeSentTo, setCodeSentTo] = useState<{ email: string; notice: string } | null>(null)
   const [code, setCode] = useState('')
-  const [codeBusy, setCodeBusy] = useState(false)
 
   const resetNotes = () => {
-    setError(null)
-    setRefusal(null)
+    setProblem(null)
     clearError()
   }
+  /** Puts the refusal beside its act and hands it on, so the button shakes. */
+  const refused = (at: Where, err: unknown, message = getErrorMessage(err)): never => {
+    setProblem({ at, message, refusal: null })
+    throw err
+  }
+  const fieldFor: Partial<Record<Where, string>> = { password: 'password', code: 'sign-in-code' }
+  useEffect(() => {
+    const field = problem && fieldFor[problem.at]
+    if (field) goToField(field)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [problem])
 
-  const handlePasskey = async () => {
+  const passkey = useAct(async () => {
     resetNotes()
-    setPasskeyBusy(true)
     try {
       await signInWithSession(await signInWithPasskey())
       navigate(from, { replace: true })
     } catch (err: any) {
       // A prompt the person closed, or a device with no passkey for Mudavym:
       // not a fault, and the way forward is the emailed code.
-      setError(
-        err?.name === 'NotAllowedError' || err?.name === 'AbortError'
-          ? 'No passkey was used. If this device has none, type your email, continue, and choose “Email me a sign-in code”.'
+      const closed = err?.name === 'NotAllowedError' || err?.name === 'AbortError'
+      setProblem({
+        at: 'passkey',
+        message: closed
+          ? 'No passkey was used. If this device has none, continue with your email and choose “Email me a sign-in code”.'
           : getErrorMessage(err),
-      )
-    } finally {
-      setPasskeyBusy(false)
+        refusal: null,
+      })
+      if (closed) return false
+      throw err
     }
-  }
+  })
 
   const sendCode = async (address: string) => {
     resetNotes()
-    setCodeBusy(true)
     try {
       const res = await requestSignInCode(address)
       setCodeSentTo({ email: address, notice: res.message })
       setCode('')
     } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setCodeBusy(false)
+      refused('send', err)
     }
   }
+  const firstCode = useAct(sendCode)
+  const newCode = useAct(sendCode)
 
-  const handleCode = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!codeSentTo) return
+  const codeSignIn = useAct(async () => {
+    if (!codeSentTo) return false
     resetNotes()
-    setCodeBusy(true)
     try {
       await signInWithSession(await signInWithEmailCode(codeSentTo.email, code))
       navigate(from, { replace: true })
     } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setCodeBusy(false)
+      refused('code', err)
     }
-  }
+  })
 
-  const resolve = useCallback(
-    async (address: string) => {
-      setError(null)
-      setRefusal(null)
-      clearError()
-      setResolving(true)
-      try {
-        setIdentity(await resolveSignInMethods(address))
-      } finally {
-        setResolving(false)
-      }
-    },
-    [resolveSignInMethods, clearError],
-  )
+  const lookUp = useAct(async (address: string) => {
+    resetNotes()
+    setIdentity(await resolveSignInMethods(address))
+  })
+  const resolve = lookUp.go
 
   // A bookmarked deep link may carry the address (`/login?email=…&redirect=…`),
   // e.g. the "set a password" hand-off below. Resolve it straight away so that
@@ -200,18 +200,8 @@ export function Login() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const handleContinue = async (e: React.FormEvent) => {
-    e.preventDefault()
-    await resolve(email)
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError(null)
-    setRefusal(null)
-    clearError()
-    setLoading(true)
-
+  const signIn = useAct(async () => {
+    resetNotes()
     try {
       await login(email, password)
       navigate(from, { replace: true })
@@ -226,29 +216,28 @@ export function Login() {
           // `login()` stashes the raw message in context error state before
           // throwing — clear it so it never flashes before the redirect fires.
           clearError()
-          setLoading(false)
-          return
+          return false
         }
       }
       // Re-resolve so the page catches up with whatever the backend just
       // learned about this identity (e.g. a provider linked in another tab).
-      if (err instanceof LoginError && (err.code === 'OAUTH_ONLY' || err.code === 'NO_SIGNIN_METHOD')) {
-        void resolve(email)
-      }
-      setRefusal(
-        err instanceof LoginError && !err.code
-          ? err.status === 401
-            ? 'mismatch'
-            : err.status === 429
-              ? 'throttled'
-              : null
-          : null,
-      )
-      setError(err.message || 'Login failed')
-    } finally {
-      setLoading(false)
+      const aboutTheAccount = err instanceof LoginError && (err.code === 'OAUTH_ONLY' || err.code === 'NO_SIGNIN_METHOD')
+      if (aboutTheAccount) await resolve(email)
+      setProblem({
+        at: aboutTheAccount ? 'page' : 'password',
+        message: err.message || 'Login failed',
+        refusal:
+          err instanceof LoginError && !err.code
+            ? err.status === 401
+              ? 'mismatch'
+              : err.status === 429
+                ? 'throttled'
+                : null
+            : null,
+      })
+      throw err
     }
-  }
+  })
 
   const methods = identity?.methods ?? []
   const renderable = methods.filter((m) => canRender(m.id))
@@ -273,57 +262,58 @@ export function Login() {
     greyedOut.length === 0
   const setPasswordHref = `/forgot-password?email=${encodeURIComponent(identity?.email ?? email)}`
 
-  // The fields themselves never change with `on` (ADR 0143 row 35 — sketch
-  // 118 — reopens colour-only for exactly this pair of pages, but "same
-  // fields and flow" still holds): this tree is shared by both the endpaper
-  // shell and today's card, and only the chrome around it branches below.
+  const note = (p: Problem): ReactNode => {
+    const { pause, title, detail } = signInNote(p.refusal, p.message)
+    return (
+      <>
+        <p className={pause ? 'door-say__pause' : undefined}>{title}</p>
+        {detail && <p className="door-say__more">{detail}</p>}
+      </>
+    )
+  }
+  const beside = (at: Where) => (problem?.at === at ? (at === 'password' ? note(problem) : <p>{problem.message}</p>) : null)
+  // An error the session kept with nothing on this page to pin it to.
+  const page = problem?.at === 'page' ? problem.message : problem ? null : authError
+  const busy = signIn.state === 'busy' || codeSignIn.state === 'busy' || firstCode.state === 'busy'
+
   const content = (
     <>
-      {(error || authError) && (() => {
-        const note = signInNote(refusal, (error || authError) as string)
-        return (
-          <div role="alert" className={note.pause ? 'mdv-ep-note border-amber-600' : 'mdv-ep-note border-red-700'}>
-            <p className={note.pause ? 'mdv-ep-note-title !text-amber-800' : 'mdv-ep-note-title !text-red-800'}>{note.title}</p>
-            <p className="mdv-ep-note-detail">{note.detail}</p>
-          </div>
-        )
-      })()}
+      {page && (
+        <div role="alert" className="mdv-ep-note border-red-700">
+          <p className="mdv-ep-note-title !text-red-800">Sign-in didn’t go through.</p>
+          <p className="mdv-ep-note-detail">{page}</p>
+        </div>
+      )}
 
       {/* ── Step 1: who are you? ─────────────────────────────────── */}
       {!atMethodStep && (
-          <form onSubmit={handleContinue} className="space-y-5">
+          <form onSubmit={(e) => { e.preventDefault(); void lookUp.go(email) }} className="space-y-5">
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-inkm-2 mb-2">
                 Email Address
               </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                  <Mail className="h-[18px] w-[18px] text-seal" strokeWidth={1.75} />
-                </div>
-                <input
-                  id="email"
-                  type="email"
-                  required
-                  autoFocus
-                  autoComplete="username"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className={houseFieldClass}
-                  placeholder="you@restaurant.com"
-                  disabled={resolving}
-                />
-              </div>
+              <input
+                id="email"
+                type="email"
+                required
+                autoFocus
+                autoComplete="username"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="next"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className={houseFieldClass}
+                placeholder="you@restaurant.com"
+              />
             </div>
 
-            <Button type="submit" variant="default" size="lg" className={`w-full ${HOUSE_BUTTON}`} disabled={resolving}>
-              {resolving ? (
-                <Pending className="text-paper-0" label="Checking..." />
-              ) : (
-                <span className="flex items-center justify-center gap-2">
-                  Continue
-                  <ArrowRight className="h-4 w-4" strokeWidth={2} />
-                </span>
-              )}
+            <Button type="submit" variant="default" size="lg" state={lookUp.state} className={`w-full ${HOUSE_BUTTON}`}>
+              <span className="flex items-center justify-center gap-2">
+                Continue
+                <ArrowRight className="h-4 w-4" strokeWidth={2} />
+              </span>
             </Button>
           </form>
         )}
@@ -332,16 +322,17 @@ export function Login() {
             holds, so it needs no address. Drawn only where the browser can
             run the ceremony at all. */}
         {!atMethodStep && canUsePasskey && (
-          <button
-            type="button"
-            onClick={() => void handlePasskey()}
-            disabled={passkeyBusy || resolving}
+          <ActButton
+            tone="none"
+            state={passkey.state}
+            busyLabel="Waiting for your device…"
+            doneLabel="Signed in"
+            onClick={() => void passkey.go()}
             className="door-quiet mt-3"
-            aria-busy={passkeyBusy || undefined}
           >
             <Fingerprint className="h-[18px] w-[18px] text-seal" strokeWidth={1.75} />
-            {passkeyBusy ? 'Waiting for your device…' : 'Sign in with a passkey'}
-          </button>
+            Sign in with a passkey
+          </ActButton>
         )}
 
         {/* ── Step 2: the methods this identity actually has ───────── */}
@@ -356,9 +347,7 @@ export function Login() {
                   setPassword('')
                   setCodeSentTo(null)
                   setCode('')
-                  setError(null)
-                  setRefusal(null)
-                  clearError()
+                  resetNotes()
                 }}
                 className="door-link shrink-0"
               >
@@ -397,8 +386,8 @@ export function Login() {
             )}
 
             {codeSentTo && (
-              <form onSubmit={handleCode} className="space-y-5">
-                <div>
+              <form onSubmit={(e) => { e.preventDefault(); void codeSignIn.go() }}>
+                <div className="mb-5">
                   <p className="text-sm !text-inkm-2">{codeSentTo.notice}</p>
                   <p className="door-aside mt-1">Not there in a minute? Look in your spam folder.</p>
                 </div>
@@ -406,44 +395,46 @@ export function Login() {
                   <label htmlFor="sign-in-code" className="block text-sm font-medium text-inkm-2 mb-2">
                     Sign-in code
                   </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                      <KeyRound className="h-[18px] w-[18px] text-seal" strokeWidth={1.75} />
-                    </div>
-                    <input
-                      id="sign-in-code"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      required
-                      autoFocus
-                      maxLength={7}
-                      value={code}
-                      onChange={(e) => setCode(e.target.value)}
-                      className={houseFieldClass}
-                      placeholder="123456"
-                      disabled={codeBusy}
-                    />
-                  </div>
+                  <input
+                    id="sign-in-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    enterKeyHint="go"
+                    required
+                    autoFocus
+                    maxLength={7}
+                    value={code}
+                    onChange={(e) => {
+                      setCode(e.target.value)
+                      if (problem?.at === 'code') resetNotes()
+                    }}
+                    className={houseFieldClass}
+                    placeholder="123456"
+                    {...sayProps('sign-in-code-say', beside('code'))}
+                  />
+                  <FieldSay id="sign-in-code-say" error={beside('code')} className="pb-2" />
                 </div>
                 <Button
                   type="submit"
                   variant="default"
                   size="lg"
+                  state={codeSignIn.state}
                   className={`w-full ${HOUSE_BUTTON}`}
-                  disabled={codeBusy || code.replace(/\s+/g, '').length !== 6}
+                  disabled={code.replace(/\s+/g, '').length !== 6}
                 >
-                  {codeBusy ? 'Checking…' : 'Sign In'}
+                  Sign In
                 </Button>
-                <div className="flex flex-wrap justify-between gap-x-4">
-                  <button
-                    type="button"
-                    onClick={() => void sendCode(codeSentTo.email)}
-                    disabled={codeBusy}
+                <div className="mt-2 flex flex-wrap justify-between gap-x-4">
+                  <ActButton
+                    tone="none"
+                    state={newCode.state}
+                    doneLabel="Sent again"
+                    onClick={() => void newCode.go(codeSentTo.email)}
                     className="door-link"
                   >
                     Send a new code
-                  </button>
+                  </ActButton>
                   <button
                     type="button"
                     onClick={() => {
@@ -456,34 +447,32 @@ export function Login() {
                     Sign in another way
                   </button>
                 </div>
+                <FieldSay id="new-code-say" error={beside('send')} lines={0} />
               </form>
             )}
 
             {!codeSentTo && showPassword && (
-              <form onSubmit={handleSubmit} className="space-y-5">
-                <div>
-                  <label htmlFor="password" className="block text-sm font-medium text-inkm-2 mb-2">
-                    Password
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                      <Lock className="h-[18px] w-[18px] text-seal" strokeWidth={1.75} />
-                    </div>
-                    <input
-                      id="password"
-                      type="password"
-                      required
-                      autoFocus
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className={refusal === 'mismatch' ? houseFieldClass.replace('border-paper-2', 'border-red-700') : houseFieldClass}
-                      placeholder="••••••••"
-                      disabled={loading}
-                    />
-                  </div>
-                </div>
-
+              <form onSubmit={(e) => { e.preventDefault(); void signIn.go() }}>
+                {/* The address, for a password manager that saves the pair. */}
+                <input type="email" name="username" autoComplete="username" value={identity?.email ?? email} readOnly hidden />
+                <label htmlFor="password" className="block text-sm font-medium text-inkm-2 mb-2">
+                  Password
+                </label>
+                <PasswordInput
+                  id="password"
+                  required
+                  autoFocus
+                  autoComplete="current-password"
+                  enterKeyHint="go"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    if (problem?.at === 'password' && problem.refusal !== 'throttled') resetNotes()
+                  }}
+                  className={houseFieldClass}
+                  placeholder="••••••••"
+                  {...sayProps('password-say', beside('password'))}
+                />
                 {/*
                   "Remember me" was removed 2026-07-31 (v3.0 task 44.15) and stays
                   removed: it had no `checked`/`onChange`, and binding it would need a
@@ -498,18 +487,15 @@ export function Login() {
                   reasoning behind the always-succeeds response — that endpoint stays
                   enumeration-safe even though this page reveals methods (ADR 0024).
                 */}
-                <Button type="submit" variant="default" size="lg" className={`w-full ${HOUSE_BUTTON}`} disabled={loading}>
-                  {loading ? (
-                    <Pending className="text-paper-0" label="Signing in..." />
-                  ) : (
-                    'Sign In'
-                  )}
-                </Button>
-                <div className="!mt-2 flex justify-center">
-                  <Link to={setPasswordHref} className="door-link">
+                <div className="mb-1 flex items-start justify-between gap-4">
+                  <FieldSay id="password-say" error={beside('password')} className="pt-3" />
+                  <Link to={setPasswordHref} className="door-link shrink-0">
                     Forgot password?
                   </Link>
                 </div>
+                <Button type="submit" variant="default" size="lg" state={signIn.state} className={`w-full ${HOUSE_BUTTON}`}>
+                  Sign In
+                </Button>
               </form>
             )}
 
@@ -556,16 +542,19 @@ export function Login() {
                 The gateway answers the same whether or not the address has
                 an account (ADR 0229), so offering it reveals nothing. */}
             {!codeSentTo && (
-              <button
-                type="button"
-                onClick={() => void sendCode(identity?.email ?? email)}
-                disabled={codeBusy || loading}
-                className="door-quiet"
-                aria-busy={codeBusy || undefined}
-              >
-                <Mail className="h-[18px] w-[18px] text-seal" strokeWidth={1.75} />
-                {codeBusy ? 'Sending…' : 'Email me a sign-in code'}
-              </button>
+              <div>
+                <ActButton
+                  tone="none"
+                  state={firstCode.state}
+                  doneLabel="Sent"
+                  onClick={() => void firstCode.go(identity?.email ?? email)}
+                  className="door-quiet"
+                >
+                  <Mail className="h-[18px] w-[18px] text-seal" strokeWidth={1.75} />
+                  Email me a sign-in code
+                </ActButton>
+                <FieldSay id="send-code-say" error={beside('send')} lines={0} />
+              </div>
             )}
           </div>
         )}
@@ -582,7 +571,10 @@ export function Login() {
             under the address (founder, 2026-09-19). A Google account with no
             Mudavym account is refused by the gateway exactly as before. */}
         {!atMethodStep && (
-          <div className="door-or" aria-hidden>or</div>
+          <div className="door-or-room">
+            <div className="door-or" aria-hidden style={beside('passkey') ? { visibility: 'hidden' } : undefined}>or</div>
+            <FieldSay id="passkey-say" error={beside('passkey')} lines={0} />
+          </div>
         )}
         <div
           className={
@@ -595,16 +587,18 @@ export function Login() {
           <GoogleSignInButton
             ref={googleRef}
             enableOneTap
-            disabled={loading}
+            disabled={busy}
             onSuccess={() => navigate(from, { replace: true })}
             onError={(message) => {
               // A Google refusal is its own message: never let a password
               // mismatch from earlier on this step dress it as one.
-              setRefusal(null)
-              setError(message)
+              clearError()
+              setProblem({ at: 'google', message, refusal: null })
             }}
           />
         </div>
+
+        <FieldSay id="google-say" error={beside('google')} lines={0} />
 
         <div className="door-foot">
           No account yet?
