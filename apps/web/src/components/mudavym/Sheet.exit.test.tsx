@@ -1,10 +1,10 @@
 /**
- * The clean leave obeys MOTIONS.md (ADR 0112): "No exit animation" and "No
- * scrim fade". A Close, Esc or scrim click closes at once, with motion on and
- * with it off; the tear of a dirty Sheet is the one exit motion and still
- * runs. Design critic N-12 (875a267b3) had added a 140 ms leave and a scrim
- * fade; r114 reports-g5 took them out. jsdom has no Web Animations, so the
- * tests stub `animate` on the elements and read what the primitive scheduled.
+ * The clean leave: a Close, Esc or scrim click closes at once, with motion on
+ * and with it off. `onClose` fires on the gesture, the dialog is gone, the page
+ * takes the next tap. What still moves is a picture of the sheet, put back
+ * inert for 160 ms (`leavePicture`); under reduced motion there is none. The
+ * tear of a dirty Sheet keeps its own way out. jsdom has no Web Animations, so
+ * the tests stub `animate` and read what the primitive scheduled.
  */
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,39 +65,51 @@ beforeEach(() => {
 });
 afterEach(() => {
   delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
+  act(() => void vi.runOnlyPendingTimers());
   vi.useRealTimers();
 });
+
+const picture = () => document.querySelector('.mdv-ovl[data-leaving="true"]') as HTMLElement | null;
 
 describe('the clean leave', () => {
   for (const reduce of [false, true]) {
     const mode = reduce ? 'with motion off' : 'with motion on';
 
-    it(`Close closes at once ${mode}, and nothing animates on the way out`, () => {
-      setReduced(reduce);
-      render(<Harness />);
-      animateSpy.mockClear(); // the open animation is not the leave
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-      expect(onClose).toHaveBeenCalledTimes(1);
-      expect(animateSpy).not.toHaveBeenCalled();
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
-
-    it(`the scrim click and Escape close at once too ${mode}, with no scrim fade`, () => {
-      setReduced(reduce);
-      const { unmount } = render(<Harness />);
-      animateSpy.mockClear();
-      fireEvent.click(document.querySelector('.mdv-ovl__scrim') as HTMLElement);
-      expect(onClose).toHaveBeenCalledTimes(1);
-      expect(animateSpy).not.toHaveBeenCalled();
-      unmount();
-      onClose.mockClear();
-      render(<Harness />);
-      animateSpy.mockClear();
-      fireEvent.keyDown(window, { key: 'Escape' });
-      expect(onClose).toHaveBeenCalledTimes(1);
-      expect(animateSpy).not.toHaveBeenCalled();
-    });
+    for (const [way, leave] of [
+      ['Close', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
+      ['the scrim click', () => fireEvent.click(document.querySelector('.mdv-ovl__scrim') as HTMLElement)],
+      ['Escape', () => fireEvent.keyDown(window, { key: 'Escape' })],
+    ] as const) {
+      it(`${way} closes at once ${mode}`, () => {
+        setReduced(reduce);
+        render(<Harness />);
+        animateSpy.mockClear(); // the open animation is not the leave
+        leave();
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+        if (reduce) {
+          expect(animateSpy).not.toHaveBeenCalled();
+          expect(picture()).toBeNull();
+        } else {
+          expect(animateSpy).toHaveBeenCalledTimes(1);
+          expect((animateSpy.mock.calls[0] as unknown as [unknown, KeyframeAnimationOptions])[1].duration).toBe(160);
+        }
+      });
+    }
   }
+
+  it('the picture takes no tap, no focus and no reader, has no scrim, and is gone after 160 ms', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const p = picture()!;
+    expect(p.getAttribute('aria-hidden')).toBe('true');
+    expect(p.hasAttribute('inert')).toBe(true);
+    expect(p.style.pointerEvents).toBe('none');
+    expect(p.querySelector('.mdv-ovl__scrim')).toBeNull();
+    act(() => void vi.advanceTimersByTime(161));
+    expect(picture()).toBeNull();
+  });
 
   it('under reduced motion it closes at once and animates nothing (ADR 0112)', () => {
     setReduced(true);
@@ -117,7 +129,7 @@ describe('the clean leave', () => {
   });
 });
 
-describe('the tear, the one exit motion', () => {
+describe('the tear', () => {
   it('a dirty Sheet still tears on Escape: it animates out on tuck, then closes', () => {
     render(<Harness dirty />);
     animateSpy.mockClear();
@@ -131,5 +143,8 @@ describe('the tear, the one exit motion', () => {
     expect(opts.duration).toBe(300);
     act(() => void vi.advanceTimersByTime(301));
     expect(onClose).toHaveBeenCalledTimes(1);
+    // It has made its own way out: no second picture leaves.
+    expect(picture()).toBeNull();
+    expect(animateSpy).toHaveBeenCalledTimes(1);
   });
 });
