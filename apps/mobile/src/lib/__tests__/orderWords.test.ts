@@ -1,5 +1,4 @@
 import {
-  canCountIn,
   isOpenOrder,
   orderQuantityWords,
   threadLines,
@@ -8,9 +7,8 @@ import {
 const order = (over: Record<string, unknown>) =>
   ({ id: "o1", status: "PENDING", ...over }) as any;
 
-it("a part-received order is still open and can be counted in", () => {
+it("a part-received order is still open", () => {
   expect(isOpenOrder("PARTIALLY_RECEIVED")).toBe(true);
-  expect(canCountIn("PARTIALLY_RECEIVED")).toBe(true);
   expect(isOpenOrder("COMPLETED")).toBe(false);
 });
 it("states the order's own unit, never a guessed bottle", () => {

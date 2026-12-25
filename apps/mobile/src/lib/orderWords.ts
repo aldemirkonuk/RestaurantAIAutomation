@@ -15,12 +15,6 @@ const OPEN = new Set([
 
 export const isOpenOrder = (status: string): boolean => OPEN.has(status);
 
-/** Goods can be counted in from the truck's arrival until the order closes. */
-export const canCountIn = (status: string): boolean =>
-  ["APPROVED", "CONFIRMED", "IN_TRANSIT", "DELIVERED", "PARTIALLY_RECEIVED"].includes(
-    status,
-  );
-
 const PLURAL: Record<string, [string, string]> = {
   bottle: ["bottle", "bottles"],
   each: ["bottle", "bottles"],
