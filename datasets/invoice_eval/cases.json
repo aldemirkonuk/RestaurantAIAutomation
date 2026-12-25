@@ -1,0 +1,1670 @@
+{
+ "note": "Hand-written replies of the kind a vision model gives, and what the gateway must make of each. Synthetic: no real vendor, no real paper. `secondReply` answers the focused second read; a case without one has that call fail.",
+ "cases": [
+  {
+   "id": "clean-us",
+   "about": "A clean US invoice: cases and bottles, freight on the paper. Nothing to say.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "INV-88213",
+    "docDate": "2026-07-15",
+    "currency": "USD",
+    "freight": 48,
+    "total": 1104,
+    "lines": [
+     {
+      "description": "Barolo 2019",
+      "qty": 24,
+      "uom": "bottles",
+      "unitPrice": 22,
+      "lineTotal": 528
+     },
+     {
+      "description": "Sancerre 12/750ml",
+      "qty": 2,
+      "uom": "CS",
+      "unitPrice": 264,
+      "lineTotal": 528,
+      "packSize": 12
+     }
+    ]
+   },
+   "expected": {
+    "total": 1104,
+    "tiesOut": true,
+    "silent": true,
+    "checks": [],
+    "lines": [
+     {
+      "qty": 24,
+      "uom": "bottle",
+      "qtyBottles": 24
+     },
+     {
+      "qty": 2,
+      "uom": "case",
+      "packSize": 12,
+      "qtyBottles": 24
+     }
+    ]
+   }
+  },
+  {
+   "id": "clean-tr-two-rates",
+   "about": "A Turkish invoice with KDV %10 and %20, printed figures kept as printed.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 3529.8,
+    "lines": [
+     {
+      "description": "Kavaklıdere Öküzgözü 75cl",
+      "qty": 12,
+      "uom": "şişe",
+      "unitPrice": 142,
+      "lineTotal": 1704,
+      "printed": {
+       "unitPrice": "142,00",
+       "lineTotal": "1.704,00"
+      }
+     },
+     {
+      "description": "Beyaz peynir",
+      "qty": 3,
+      "uom": "KG",
+      "unitPrice": 450,
+      "lineTotal": 1350,
+      "printed": {
+       "lineTotal": "1.350,00"
+      }
+     }
+    ],
+    "subtotal": 3054,
+    "tax": 475.8,
+    "taxBreakdown": [
+     {
+      "rate": 20,
+      "taxableBase": 1704,
+      "amount": 340.8
+     },
+     {
+      "rate": 10,
+      "taxableBase": 1350,
+      "amount": 135
+     }
+    ],
+    "printed": {
+     "total": "3.529,80",
+     "tax": "475,80"
+    }
+   },
+   "expected": {
+    "total": 3529.8,
+    "tax": 475.8,
+    "tiesOut": true,
+    "silent": true,
+    "checks": [],
+    "lines": [
+     {
+      "unitPrice": 142,
+      "lineTotal": 1704,
+      "uom": "bottle"
+     },
+     {
+      "qty": 3,
+      "uom": "kg",
+      "lineTotal": 1350
+     }
+    ]
+   }
+  },
+  {
+   "id": "tr-thousands-dot",
+   "about": "The reader took the thousands dot for a decimal point: 1.704,00 came back as 1.704. The printed text settles it.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 2.0448,
+    "lines": [
+     {
+      "description": "Öküzgözü",
+      "qty": 12,
+      "uom": "şişe",
+      "unitPrice": 142,
+      "lineTotal": 1.704,
+      "printed": {
+       "unitPrice": "142,00",
+       "lineTotal": "1.704,00"
+      }
+     }
+    ],
+    "tax": 340.8,
+    "printed": {
+     "total": "2.044,80",
+     "tax": "340,80"
+    }
+   },
+   "expected": {
+    "total": 2044.8,
+    "tiesOut": true,
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "lineTotal"
+     },
+     {
+      "lineNo": null,
+      "field": "total"
+     }
+    ],
+    "lines": [
+     {
+      "unitPrice": 142,
+      "lineTotal": 1704
+     }
+    ]
+   }
+  },
+  {
+   "id": "tr-numbers-as-text",
+   "about": "Figures came back as Turkish text. \"12,50\" is twelve and a half, never 1250.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": "2.600,00",
+    "lines": [
+     {
+      "description": "Domates",
+      "qty": 8,
+      "uom": "KG",
+      "unitPrice": "12,50",
+      "lineTotal": "100,00"
+     },
+     {
+      "description": "Zeytinyağı",
+      "qty": 2,
+      "uom": "adet",
+      "unitPrice": "1.250,00",
+      "lineTotal": "2.500,00"
+     }
+    ]
+   },
+   "expected": {
+    "total": 2600,
+    "tiesOut": true,
+    "silent": true,
+    "lines": [
+     {
+      "unitPrice": 12.5,
+      "lineTotal": 100
+     },
+     {
+      "unitPrice": 1250,
+      "lineTotal": 2500
+     }
+    ]
+   }
+  },
+  {
+   "id": "weight-three-decimals",
+   "about": "0,750 KG of saffron-priced goods as text.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": "1.350,00",
+    "lines": [
+     {
+      "description": "Pastırma",
+      "qty": "0,750",
+      "uom": "KG",
+      "unitPrice": "1.800,00",
+      "lineTotal": "1.350,00"
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "lines": [
+     {
+      "qty": 0.75,
+      "uom": "kg",
+      "unitPrice": 1800,
+      "lineTotal": 1350
+     }
+    ]
+   }
+  },
+  {
+   "id": "price-per-case-of-twelve",
+   "about": "142,00 / KS(12) on twelve bottles is 142, not 1704.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 142,
+    "lines": [
+     {
+      "description": "Papazkarası",
+      "qty": 12,
+      "uom": "şişe",
+      "unitPrice": 142,
+      "lineTotal": null,
+      "priceBaseQty": 12,
+      "priceBaseUom": "bottle",
+      "packSize": 12
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "lines": [
+     {
+      "qtyBottles": 12,
+      "priceBaseQty": 12,
+      "lineTotal": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "case-price-is-a-bottle-price",
+   "about": "Two cases at 22.00 come to 528: 22.00 is the price of a bottle, and nothing on the paper said so.",
+   "reply": {
+    "docType": "invoice",
+    "docDate": "2026-07-15",
+    "currency": "USD",
+    "total": 528,
+    "lines": [
+     {
+      "description": "Barolo",
+      "qty": 2,
+      "uom": "case",
+      "unitPrice": 22,
+      "lineTotal": 528,
+      "packSize": 12
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [
+     {
+      "lineNo": 1,
+      "qty": 2,
+      "unitPrice": 22,
+      "lineTotal": 528
+     }
+    ],
+    "document": {}
+   },
+   "expected": {
+    "tiesOut": true,
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "unitPrice"
+     }
+    ],
+    "says": [
+     "price of one bottle"
+    ],
+    "lines": [
+     {
+      "qty": 2,
+      "unitPrice": 22,
+      "qtyBottles": 24
+     }
+    ]
+   }
+  },
+  {
+   "id": "quantity-misread-sum-still-right",
+   "about": "72 read for 12. The line total and the sum are right, so only the line's own arithmetic can tell. The second look reads 12.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1400,
+    "lines": [
+     {
+      "description": "Rakı 70cl",
+      "qty": 72,
+      "uom": "şişe",
+      "unitPrice": 100,
+      "lineTotal": 1200
+     },
+     {
+      "description": "Şalgam",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 20,
+      "lineTotal": 200
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [
+     {
+      "lineNo": 1,
+      "qty": 12,
+      "unitPrice": 100,
+      "lineTotal": 1200
+     }
+    ],
+    "document": {}
+   },
+   "expected": {
+    "tiesOut": true,
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "qty"
+     }
+    ],
+    "says": [
+     "read twice, first as 72 and then as 12"
+    ],
+    "lines": [
+     {
+      "qty": 12,
+      "qtyBottles": 12
+     },
+     {
+      "qty": 10
+     }
+    ]
+   }
+  },
+  {
+   "id": "second-look-repeats-the-mistake",
+   "about": "The second look says 72 again. The line stays as read and a person is sent to it.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1200,
+    "lines": [
+     {
+      "description": "Rakı 70cl",
+      "qty": 72,
+      "uom": "şişe",
+      "unitPrice": 100,
+      "lineTotal": 1200
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [
+     {
+      "lineNo": 1,
+      "qty": 72,
+      "unitPrice": 100,
+      "lineTotal": 1200
+     }
+    ],
+    "document": {}
+   },
+   "expected": {
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "qty"
+     }
+    ],
+    "says": [
+     "comes to 7200.00, but the line says 1200.00"
+    ],
+    "lines": [
+     {
+      "qty": 72,
+      "lineTotal": 1200
+     }
+    ]
+   }
+  },
+  {
+   "id": "second-look-guesses",
+   "about": "The second look gives other figures that do not add up either. Neither is taken as a fact; the first stays.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1200,
+    "lines": [
+     {
+      "description": "Rakı 70cl",
+      "qty": 72,
+      "uom": "şişe",
+      "unitPrice": 100,
+      "lineTotal": 1200
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [
+     {
+      "lineNo": 1,
+      "qty": 17,
+      "unitPrice": 100,
+      "lineTotal": 1200
+     }
+    ],
+    "document": {}
+   },
+   "expected": {
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "qty"
+     }
+    ],
+    "says": [
+     "neither reading makes the paper add up"
+    ],
+    "lines": [
+     {
+      "qty": 72,
+      "unitPrice": 100
+     }
+    ]
+   }
+  },
+  {
+   "id": "second-look-unavailable",
+   "about": "The second look fails. The first reading stands, marked.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1200,
+    "lines": [
+     {
+      "description": "Rakı 70cl",
+      "qty": 72,
+      "uom": "şişe",
+      "unitPrice": 100,
+      "lineTotal": 1200
+     }
+    ]
+   },
+   "expected": {
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "qty"
+     }
+    ],
+    "lines": [
+     {
+      "qty": 72
+     }
+    ]
+   }
+  },
+  {
+   "id": "line-missing-price-digit",
+   "about": "A smudged unit price: 45 read for 450, and the total 90 for 900. The sum is off by 810, the second look finds the digit.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1400,
+    "lines": [
+     {
+      "description": "Dana bonfile",
+      "qty": 2,
+      "uom": "KG",
+      "unitPrice": 45,
+      "lineTotal": 900
+     },
+     {
+      "description": "Kuzu",
+      "qty": 1,
+      "uom": "KG",
+      "unitPrice": 500,
+      "lineTotal": 500
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [
+     {
+      "lineNo": 1,
+      "qty": 2,
+      "unitPrice": 450,
+      "lineTotal": 900
+     }
+    ],
+    "document": {}
+   },
+   "expected": {
+    "tiesOut": true,
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "unitPrice"
+     }
+    ],
+    "lines": [
+     {
+      "unitPrice": 450,
+      "lineTotal": 900
+     },
+     {
+      "unitPrice": 500
+     }
+    ]
+   }
+  },
+  {
+   "id": "total-misread",
+   "about": "Every line adds up and the total does not: 1.840 read for 1.480. Only the totals block is read again.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1840,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 1000
+     },
+     {
+      "description": "Şeker",
+      "qty": 4,
+      "uom": "adet",
+      "unitPrice": 120,
+      "lineTotal": 480
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [],
+    "document": {
+     "total": 1480
+    }
+   },
+   "expected": {
+    "total": 1480,
+    "tiesOut": true,
+    "checks": [
+     {
+      "lineNo": null,
+      "field": "total"
+     }
+    ],
+    "says": [
+     "Check it against the paper"
+    ]
+   }
+  },
+  {
+   "id": "vendor-really-made-a-mistake",
+   "about": "The paper itself does not add up and both reads agree. It must come back not adding up.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1100,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 1000
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [],
+    "document": {
+     "total": 1100
+    }
+   },
+   "expected": {
+    "total": 1100,
+    "tiesOut": false,
+    "tieOutDelta": 100,
+    "says": [
+     "off by 100.00"
+    ]
+   }
+  },
+  {
+   "id": "unread-quantity",
+   "about": "A quantity lost in a fold. It is unread, never a count of none.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": null,
+    "lines": [
+     {
+      "description": "Zeytin",
+      "qty": null,
+      "uom": "KG",
+      "unitPrice": 200,
+      "lineTotal": null
+     }
+    ],
+    "unreadable": [
+     "line 1 quantity, on the fold"
+    ],
+    "photoProblems": [
+     {
+      "problem": "folded",
+      "where": "across line 1"
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [
+     {
+      "lineNo": 1,
+      "qty": null
+     }
+    ],
+    "document": {}
+   },
+   "expected": {
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "qty"
+     }
+    ],
+    "says": [
+     "unread quantity and not a count of none",
+     "Flatten it and take it again (across line 1)"
+    ],
+    "lines": [
+     {
+      "qty": 0,
+      "unreadQty": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "quantity-is-not-a-number",
+   "about": "\"1O\" (a letter O) is not a number, and is said.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 2000,
+    "lines": [
+     {
+      "description": "Zeytin",
+      "qty": "1O",
+      "uom": "KG",
+      "unitPrice": 200,
+      "lineTotal": 2000
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [
+     {
+      "lineNo": 1,
+      "qty": null
+     }
+    ],
+    "document": {}
+   },
+   "expected": {
+    "tiesOut": true,
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "qty"
+     }
+    ],
+    "says": [
+     "came back as \"1O\""
+    ],
+    "lines": [
+     {
+      "qty": 0,
+      "lineTotal": 2000
+     }
+    ]
+   }
+  },
+  {
+   "id": "handwritten-quantity",
+   "about": "The driver crossed out 12 and wrote 10. The printed figure stays, both are shown.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1200,
+    "lines": [
+     {
+      "description": "Rakı 70cl",
+      "qty": 12,
+      "uom": "şişe",
+      "unitPrice": 100,
+      "lineTotal": 1200
+     }
+    ],
+    "handwritten": [
+     {
+      "lineNo": 1,
+      "field": "qty",
+      "printed": "12",
+      "written": "10"
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "qty"
+     }
+    ],
+    "says": [
+     "changed by hand from \"12\" to \"10\""
+    ],
+    "lines": [
+     {
+      "qty": 12
+     }
+    ]
+   }
+  },
+  {
+   "id": "date-day-first",
+   "about": "05.08.2026 is 5 August. Filed as it is, the database reads 8 May.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "05.08.2026",
+    "currency": "TRY",
+    "total": 1000,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 1000
+     }
+    ],
+    "deliveredDate": "01.08.2026"
+   },
+   "expected": {
+    "docDate": "2026-08-05",
+    "deliveredDate": "2026-08-01",
+    "silent": true
+   }
+  },
+  {
+   "id": "date-two-readings",
+   "about": "05/08/2026 is two days. It is left empty and said.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "05/08/2026",
+    "currency": "TRY",
+    "total": 1000,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 1000
+     }
+    ]
+   },
+   "expected": {
+    "docDate": null,
+    "checks": [
+     {
+      "lineNo": null,
+      "field": "docDate"
+     }
+    ],
+    "says": [
+     "does not say one day"
+    ]
+   }
+  },
+  {
+   "id": "date-not-a-day",
+   "about": "A date no calendar holds used to refuse the whole paper.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-02-31",
+    "currency": "TRY",
+    "total": 1000,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 1000
+     }
+    ]
+   },
+   "expected": {
+    "docDate": null,
+    "total": 1000,
+    "checks": [
+     {
+      "lineNo": null,
+      "field": "docDate"
+     }
+    ]
+   }
+  },
+  {
+   "id": "year-misread",
+   "about": "2062 read for 2026.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2062-08-05",
+    "currency": "TRY",
+    "total": 1000,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 1000
+     }
+    ]
+   },
+   "expected": {
+    "docDate": "2062-08-05",
+    "checks": [
+     {
+      "lineNo": null,
+      "field": "docDate"
+     }
+    ],
+    "says": [
+     "has not come yet"
+    ]
+   }
+  },
+  {
+   "id": "line-discount",
+   "about": "A 10 % iskonto on the line, its amount printed with a minus, the total after it.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 432,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": 24,
+      "uom": "adet",
+      "unitPrice": 20,
+      "lineTotal": 432,
+      "allowance": "-48,00",
+      "printed": {
+       "allowance": "-48,00"
+      }
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "lines": [
+     {
+      "allowance": 48,
+      "lineTotal": 432
+     }
+    ]
+   }
+  },
+  {
+   "id": "line-discount-percent-only",
+   "about": "The line prints %10 and no amount: 10 x 100 is 900 after it. Nothing to say.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 900,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 900,
+      "discountPercent": "%10",
+      "printed": {
+       "allowance": "%10"
+      }
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "checks": [],
+    "lines": [
+     {
+      "allowance": null,
+      "lineTotal": 900
+     }
+    ]
+   }
+  },
+  {
+   "id": "line-discount-percent-as-amount",
+   "about": "The percentage came back in the amount field. 10 for a printed %10 is not 10 lira.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 900,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 900,
+      "allowance": 10,
+      "printed": {
+       "allowance": "%10"
+      }
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "checks": [],
+    "lines": [
+     {
+      "allowance": null,
+      "lineTotal": 900
+     }
+    ]
+   }
+  },
+  {
+   "id": "line-discount-two-percents",
+   "about": "iskonto 10+5: 1000 less 10 % is 900, less 5 % is 855.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 855,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 855,
+      "discountPercent": "10+5"
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "checks": [],
+    "lines": [
+     {
+      "lineTotal": 855
+     }
+    ]
+   }
+  },
+  {
+   "id": "line-discount-percent-does-not-explain",
+   "about": "%10 is printed and the line total is 25 % lower. The percentage excuses only its own amount.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 750,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 750,
+      "discountPercent": "%10"
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [
+     {
+      "lineNo": 1,
+      "qty": 10,
+      "unitPrice": 100,
+      "lineTotal": 750
+     }
+    ],
+    "document": {}
+   },
+   "expected": {
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "qty"
+     }
+    ],
+    "says": [
+     "10 × 100.00 less 10% comes to 900.00, but the line says 750.00"
+    ],
+    "lines": [
+     {
+      "qty": 10,
+      "lineTotal": 750
+     }
+    ]
+   }
+  },
+  {
+   "id": "credit-line-discount-negative",
+   "about": "A credit line in negatives with its own discount: -1000 and 100 back is -900.",
+   "reply": {
+    "docType": "credit_memo",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": -900,
+    "lines": [
+     {
+      "description": "Kola",
+      "qty": -10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": -900,
+      "allowance": -100
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "checks": [],
+    "lines": [
+     {
+      "lineTotal": -900
+     }
+    ]
+   }
+  },
+  {
+   "id": "paper-discount-printed-negative",
+   "about": "İskonto -50,00 in the totals block takes 50 off. It was added.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 950,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 1000
+     }
+    ],
+    "discountTotal": -50
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "total": 950
+   }
+  },
+  {
+   "id": "free-goods-line",
+   "about": "Twelve bought and one free, the free one on its own line at zero.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1200,
+    "lines": [
+     {
+      "description": "Şarap",
+      "qty": 12,
+      "uom": "şişe",
+      "unitPrice": 100,
+      "lineTotal": 1200
+     },
+     {
+      "description": "Şarap (bedelsiz)",
+      "qty": 1,
+      "uom": "şişe",
+      "unitPrice": 0,
+      "lineTotal": 0
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "lines": [
+     {
+      "qty": 12
+     },
+     {
+      "qty": 1,
+      "lineTotal": 0,
+      "freeGoodsQty": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "deposit-printed-twice",
+   "about": "The depozito is a line and a totals row. It is counted once.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 5000,
+    "lines": [
+     {
+      "description": "Fıçı bira",
+      "qty": 2,
+      "uom": "KEG",
+      "unitPrice": 2000,
+      "lineTotal": 4000
+     },
+     {
+      "description": "Depozito",
+      "qty": 2,
+      "uom": "adet",
+      "unitPrice": 500,
+      "lineTotal": 1000,
+      "lineKind": "deposit"
+     }
+    ],
+    "depositTotal": 1000
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "computedLinesTotal": 4000
+   }
+  },
+  {
+   "id": "freight-printed-twice",
+   "about": "Nakliye is a line and a totals row for the same amount. It is one fee.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1150,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 1000
+     },
+     {
+      "description": "Nakliye",
+      "qty": 1,
+      "uom": "adet",
+      "unitPrice": 150,
+      "lineTotal": 150,
+      "lineKind": "fee"
+     }
+    ],
+    "freight": 150
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true
+   }
+  },
+  {
+   "id": "prices-with-tax-inside",
+   "about": "A till receipt: prices with KDV inside, and the printed bases prove it.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 230,
+    "lines": [
+     {
+      "description": "Süt",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 11,
+      "lineTotal": 110
+     },
+     {
+      "description": "Deterjan",
+      "qty": 1,
+      "uom": "adet",
+      "unitPrice": 120,
+      "lineTotal": 120
+     }
+    ],
+    "tax": 30,
+    "taxBreakdown": [
+     {
+      "rate": 10,
+      "taxableBase": 100,
+      "amount": 10
+     },
+     {
+      "rate": 20,
+      "taxableBase": 100,
+      "amount": 20
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "total": 230
+   }
+  },
+  {
+   "id": "tax-or-pretax-total",
+   "about": "The same shape without bases: the total could be the one before tax. It does not add up, and says why.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 110,
+    "lines": [
+     {
+      "description": "Süt",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 11,
+      "lineTotal": 110
+     }
+    ],
+    "tax": 10
+   },
+   "secondReply": {
+    "lines": [],
+    "document": {
+     "total": 110,
+     "tax": 10
+    }
+   },
+   "expected": {
+    "tiesOut": false,
+    "says": [
+     "The difference is exactly the tax"
+    ]
+   }
+  },
+  {
+   "id": "credit-negative",
+   "about": "A credit printed all in negatives, with accounting brackets.",
+   "reply": {
+    "docType": "credit_memo",
+    "docNumber": "CR-7",
+    "docDate": "2026-08-05",
+    "currency": "USD",
+    "referencesDocNumber": "INV-88213",
+    "total": "(120.00)",
+    "lines": [
+     {
+      "description": "Barolo returned",
+      "qty": 6,
+      "uom": "bottle",
+      "unitPrice": 20,
+      "lineTotal": "(120.00)"
+     }
+    ]
+   },
+   "expected": {
+    "docType": "credit_memo",
+    "total": -120,
+    "tiesOut": true,
+    "silent": true,
+    "lines": [
+     {
+      "qty": 6,
+      "lineTotal": -120
+     }
+    ]
+   }
+  },
+  {
+   "id": "overlapping-photos",
+   "about": "The last row of page 1 is the first of page 2 and was read twice. The paper is over by exactly that row.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1480,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 1000
+     },
+     {
+      "description": "Şeker",
+      "qty": 4,
+      "uom": "adet",
+      "unitPrice": 120,
+      "lineTotal": 480
+     },
+     {
+      "description": "Şeker",
+      "qty": 4,
+      "uom": "adet",
+      "unitPrice": 120,
+      "lineTotal": 480
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [],
+    "document": {
+     "total": 1480
+    }
+   },
+   "expected": {
+    "tiesOut": false,
+    "checks": [
+     {
+      "lineNo": 3,
+      "field": "line"
+     }
+    ],
+    "says": [
+     "one printed row read twice"
+    ]
+   }
+  },
+  {
+   "id": "same-row-honestly-twice",
+   "about": "The same goods on two rows, and the sum holds. Nothing to say.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 960,
+    "lines": [
+     {
+      "description": "Şeker",
+      "qty": 4,
+      "uom": "adet",
+      "unitPrice": 120,
+      "lineTotal": 480
+     },
+     {
+      "description": "Şeker",
+      "qty": 4,
+      "uom": "adet",
+      "unitPrice": 120,
+      "lineTotal": 480
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "lines": [
+     {
+      "qty": 4
+     },
+     {
+      "qty": 4
+     }
+    ]
+   }
+  },
+  {
+   "id": "printed-and-number-differ",
+   "about": "The text says 1.480,00 and the number says 1840. Neither is trusted alone.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 1840,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 148,
+      "lineTotal": 1480
+     }
+    ],
+    "printed": {
+     "total": "1.480,00"
+    }
+   },
+   "expected": {
+    "total": 1840,
+    "tiesOut": false,
+    "checks": [
+     {
+      "lineNo": null,
+      "field": "total"
+     }
+    ],
+    "says": [
+     "is printed \"1.480,00\" but was read as 1840"
+    ]
+   }
+  },
+  {
+   "id": "vintage-and-size-out-of-range",
+   "about": "A vintage of 22 and a size of 0.75 are not a year and not millilitres.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 600,
+    "lines": [
+     {
+      "description": "Barolo",
+      "qty": 6,
+      "uom": "şişe",
+      "unitPrice": 100,
+      "lineTotal": 600,
+      "vintage": 22,
+      "formatMl": 0.75
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "checks": [
+     {
+      "lineNo": 1,
+      "field": "vintage"
+     },
+     {
+      "lineNo": 1,
+      "field": "formatMl"
+     }
+    ],
+    "lines": [
+     {
+      "vintage": null,
+      "formatMl": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "currency-word",
+   "about": "The paper says TL where the code belongs. TL is one currency; $ is seven and is not chosen for.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TL",
+    "total": 1000,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": 100,
+      "lineTotal": 1000
+     }
+    ]
+   },
+   "expected": {
+    "currency": "TRY",
+    "silent": true
+   }
+  },
+  {
+   "id": "words-around-the-json",
+   "about": "The reply wraps its JSON in a sentence.",
+   "reply": "Here is the document:\n{\"docType\": \"invoice\", \"docNumber\": \"A-1\", \"docDate\": \"2026-08-05\", \"currency\": \"TRY\", \"total\": 1000, \"lines\": [{\"description\": \"Un\", \"qty\": 10, \"uom\": \"adet\", \"unitPrice\": 100, \"lineTotal\": 1000}]}\nLet me know if you need more.",
+   "expected": {
+    "docType": "invoice",
+    "total": 1000,
+    "tiesOut": true,
+    "silent": true
+   }
+  },
+  {
+   "id": "prose-only",
+   "about": "No JSON at all. The paper is unknown, not an empty invoice.",
+   "reply": "I cannot read this image.",
+   "expected": {
+    "docType": "unknown",
+    "total": null,
+    "says": [
+     "did not return readable JSON"
+    ],
+    "lines": []
+   }
+  },
+  {
+   "id": "rounded-unit-price",
+   "about": "144 bottles at a price rounded to the cent: 3.33 × 144 is 479.52 and the line says 480.00. That is honest.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": 480,
+    "lines": [
+     {
+      "description": "Su",
+      "qty": 144,
+      "uom": "adet",
+      "unitPrice": 3.33,
+      "lineTotal": 480
+     }
+    ]
+   },
+   "expected": {
+    "tiesOut": true,
+    "silent": true,
+    "lines": [
+     {
+      "qty": 144,
+      "lineTotal": 480
+     }
+    ]
+   }
+  },
+  {
+   "id": "cut-off-photo",
+   "about": "The right edge is outside the picture: no totals. The person is told what to photograph.",
+   "reply": {
+    "docType": "invoice",
+    "docNumber": "A-1",
+    "docDate": "2026-08-05",
+    "currency": "TRY",
+    "total": null,
+    "lines": [
+     {
+      "description": "Un",
+      "qty": 10,
+      "uom": "adet",
+      "unitPrice": null,
+      "lineTotal": null
+     }
+    ],
+    "photoProblems": [
+     {
+      "problem": "cut_off",
+      "where": "the right edge"
+     }
+    ]
+   },
+   "secondReply": {
+    "lines": [
+     {
+      "lineNo": 1
+     }
+    ],
+    "document": {}
+   },
+   "expected": {
+    "tiesOut": null,
+    "says": [
+     "all four edges in the picture (the right edge)"
+    ]
+   }
+  }
+ ]
+}

@@ -75,6 +75,8 @@ export interface ParsedLine {
 
   /** Quantity in the unit the document stated it in. */
   qty: number;
+  /** The quantity was not read, so `qty` 0 is an absence and never a count of none. */
+  unreadQty?: true;
   uom: Uom;
   /** Bottles per case/pack. 1 when the document sells by the bottle. */
   packSize: number;
@@ -87,6 +89,12 @@ export interface ParsedLine {
   lineTotal?: number | null;
   /** Post-offs, depletion allowances, bill-backs. A discount, not an error. */
   allowance?: number | null;
+  /**
+   * The discount a line prints only as a percentage: [10] for "%10", [10, 5]
+   * for "10+5", each taken off what the one before left. No amount is worked
+   * out of it; it only says which line total is honest.
+   */
+  discountPercents?: number[];
   /**
    * A deposit charged on THIS line IN ADDITION to its net — the ₺5-per-bottle
    * crate charge printed beside twelve bottles of wine. It ADDS to the line.
@@ -380,6 +388,11 @@ export interface ParsedDocument {
 
   /** 0..1. Never used to auto-accept anything; it decides what a human sees first. */
   confidence: number;
+  /**
+   * Which figures to look at on the paper, line by line. The same facts are in
+   * `warnings` as sentences; this names the field, so a screen can mark it.
+   */
+  fieldChecks?: Array<{ lineNo: number | null; field: string; why: string }>;
   /** Human-readable reasons this parse might be wrong. Surfaced, never swallowed. */
   warnings: string[];
 
@@ -561,6 +574,13 @@ export function statedTax(doc: ParsedDocument): number {
   return rows.reduce((acc, r) => acc + (r.amount as number), 0);
 }
 
+/** Every tax row prints its base, and the bases come to `net`. */
+function basesAddUpTo(doc: ParsedDocument, net: number, toleranceCents: number): boolean {
+  const rows = doc.taxBreakdown ?? [];
+  if (!rows.length || !rows.every((r) => r.taxableBase != null)) return false;
+  return moneyEquals(rows.reduce((acc, r) => acc + (r.taxableBase as number), 0), net, toleranceCents);
+}
+
 /** Fill in computedLinesTotal / tieOutDelta / tiesOut. */
 export function applyTieOut(doc: ParsedDocument): ParsedDocument {
   const priceBaseProblems: string[] = [];
@@ -588,15 +608,30 @@ export function applyTieOut(doc: ParsedDocument): ParsedDocument {
     0,
   );
 
-  const charges =
+  // A fee printed as a line AND in the totals block is one fee. Only when both
+  // say the same amount, and only when counting it twice is what breaks the sum.
+  const feeLines = doc.lines.reduce(
+    (acc, l) => (l.lineKind === "fee" ? acc + (l.lineTotal ?? 0) : acc),
+    0,
+  );
+  const headerFees =
     (doc.freight ?? 0) +
     (doc.fuelSurcharge ?? 0) +
     (doc.splitCaseFee ?? 0) +
     (doc.deliveryFee ?? 0) +
+    (doc.otherCharges ?? 0);
+  // A discount lowers the bill however its sign was printed ("İskonto -50,00").
+  // A credit prints every figure negative, and there the sign is its own.
+  const discount =
+    doc.total != null && doc.total < 0
+      ? (doc.discountTotal ?? 0)
+      : Math.abs(doc.discountTotal ?? 0);
+
+  const charges =
+    headerFees +
     (doc.depositTotal ?? depositLinesTotal) +
-    statedTax(doc) +
-    (doc.otherCharges ?? 0) -
-    (doc.discountTotal ?? 0);
+    statedTax(doc) -
+    discount;
 
   const computedLinesTotal = Math.round(lineSum * 100) / 100;
   const warnings = priceBaseProblems.length
@@ -615,10 +650,28 @@ export function applyTieOut(doc: ParsedDocument): ParsedDocument {
     };
   }
 
-  const expected = computedLinesTotal + charges;
-  const delta = Math.round((doc.total - expected) * 100) / 100;
+  const total = doc.total;
   const toleranceCents = tieOutToleranceCents(doc.lines.length);
-  const tiesOut = Math.abs(Math.round(delta * 100)) <= toleranceCents;
+  const off = (expected: number) => Math.round((total - expected) * 100) / 100;
+  const holds = (d: number) => Math.abs(Math.round(d * 100)) <= toleranceCents;
+
+  let expected = computedLinesTotal + charges;
+  if (
+    !holds(off(expected)) &&
+    feeLines !== 0 &&
+    moneyEquals(feeLines, headerFees) &&
+    holds(off(expected - headerFees))
+  )
+    expected -= headerFees;
+  // Prices with the tax inside. Proven only by the printed bases: a paper whose
+  // pre-tax figure was read as its total has lines that add up to it as well.
+  const tax = statedTax(doc);
+  const taxIsInside = tax !== 0 && holds(off(expected - tax));
+  if (!holds(off(expected)) && taxIsInside && basesAddUpTo(doc, total - tax, toleranceCents))
+    expected -= tax;
+
+  const delta = off(expected);
+  const tiesOut = holds(delta);
 
   return {
     ...doc,
@@ -629,7 +682,11 @@ export function applyTieOut(doc: ParsedDocument): ParsedDocument {
       ? warnings
       : [
           ...warnings,
-          `Lines plus charges come to ${expected.toFixed(2)} but the document states ${doc.total.toFixed(2)} (off by ${delta.toFixed(2)}).`,
+          `Lines plus charges come to ${expected.toFixed(2)} but the document states ${doc.total.toFixed(2)} (off by ${delta.toFixed(2)}).${
+            taxIsInside
+              ? ` The difference is exactly the tax: either the prices already include it, or the total read is the one before tax. Check which on the paper.`
+              : ""
+          }`,
         ],
   };
 }

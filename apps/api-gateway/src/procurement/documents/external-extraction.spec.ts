@@ -284,7 +284,9 @@ describe("DocumentIntakeService.applyExternalExtraction — the extraction door"
     expect(update.printed).toEqual({ subtotal: "1.704,00", total: "1.704,00" });
     expect(update.extraction_confidence).toBeGreaterThan(0);
     expect(update.ties_out).toBe(true);
-    expect(update.status).toBe("received");
+    // 12 bottles at 142,00 per 12 are 142, and the line says 1704: they may be
+    // 12 cases. The sum of the paper holds, so only the line can say it.
+    expect(update.status).toBe("needs_review");
 
     // ---- the revision was appended, as `extracted` (ADR 0104 D1/D5) -------
     expect(canonical.persistRevision).toHaveBeenCalledTimes(1);
@@ -297,7 +299,9 @@ describe("DocumentIntakeService.applyExternalExtraction — the extraction door"
       tieOutDelta: 0,
       tiesOut: true,
     });
-    expect(result.warnings).toEqual([]);
+    expect(result.warnings).toEqual([
+      expect.stringMatching(/^Line 1: 12 × 142\.00 per 12 comes to 142\.00, but the line says 1704\.00/),
+    ]);
     expect(result.revision).toEqual({
       ok: true,
       value: { id: "rev-1", revision: 1 },

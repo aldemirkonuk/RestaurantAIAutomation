@@ -104,6 +104,11 @@ const STOPWORDS = new Set([
  * are the two things that should NOT drive textual similarity — leaving "2022"
  * in the string makes a 2022 and a 2023 of the same wine look less alike than
  * two unrelated 2022s, which is exactly backwards for substitution detection.
+ *
+ * FROZEN, faults included: `mappingKeyFor` (canonical/line-mapping.service.ts)
+ * stores this output as the key of a pairing a person made on a line with no
+ * vendor SKU. Another spelling, or another stop word, orphans those pairings with nothing said. To
+ * compare two descriptions use `describeGoods`.
  */
 export function normalizeDescription(raw?: string | null): {
   tokens: string[];
@@ -125,6 +130,60 @@ export function normalizeDescription(raw?: string | null): {
     formatMl = Math.round(Number(litres[1].replace(",", ".")) * 1000);
 
   const tokens = text
+    // Keep letters and digits; everything else is punctuation noise that varies
+    // between a distributor's system and ours for the same wine.
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length > 1)
+    .filter((t) => !STOPWORDS.has(t))
+    .filter((t) => !(yearMatch && t === yearMatch[1]))
+    .filter((t) => !/^\d{3,4}$/.test(t));
+
+  return { tokens, normalized: tokens.join(" "), vintage, formatMl };
+}
+
+/**
+ * The same reduction for comparing two descriptions, never for storing one:
+ * accents are folded, and a size is read whole and taken out of the words.
+ */
+export function describeGoods(raw?: string | null): {
+  tokens: string[];
+  normalized: string;
+  vintage: number | null;
+  formatMl: number | null;
+} {
+  // Accents folded, not dropped: "Öküzgözü" must meet "OKUZGOZU" and "Château"
+  // must stay one word.
+  const text = (raw || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ı/g, "i")
+    .replace(/ß/g, "ss")
+    .replace(/ø/g, "o")
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae");
+
+  // Vintage: a plausible wine year, not any four digits (SKUs are full of them).
+  const yearMatch = text.match(/\b(19[5-9]\d|20[0-4]\d)\b/);
+  const vintage = yearMatch ? Number(yearMatch[1]) : null;
+
+  let formatMl: number | null = null;
+  // The whole number, never its tail: "0,75 L" read from "5 L" on is 5000 ml.
+  // A size outside a vial and a tank is something else ("2022 L'Ermite").
+  let sizeText: string | null = null;
+  for (const m of text.matchAll(
+    /(?<![\d.,])(\d{1,5}(?:[.,]\d{1,3})?)\s*(ml|cl|lt|ltr|liters?|litres?|l)\b/g,
+  )) {
+    const n = Number(m[1].replace(",", "."));
+    const ml = Math.round(n * (m[2] === "ml" ? 1 : m[2] === "cl" ? 10 : 1000));
+    if (ml < 20 || ml > 60_000) continue;
+    formatMl = ml;
+    sizeText = m[0];
+    break;
+  }
+
+  const tokens = (sizeText ? text.replace(sizeText, " ") : text)
     // Keep letters and digits; everything else is punctuation noise that varies
     // between a distributor's system and ours for the same wine.
     .replace(/[^a-z0-9\s]/g, " ")
@@ -163,8 +222,8 @@ function scorePair(doc: MatchableLine, order: MatchableLine): Candidate | null {
   const skuA = (doc.vendorSku || "").trim().toLowerCase();
   const skuB = (order.vendorSku || "").trim().toLowerCase();
 
-  const nd = normalizeDescription(doc.description);
-  const no = normalizeDescription(order.description);
+  const nd = describeGoods(doc.description);
+  const no = describeGoods(order.description);
   const docVintage = doc.vintage ?? nd.vintage;
   const orderVintage = order.vintage ?? no.vintage;
   const docFormat = doc.formatMl ?? nd.formatMl;

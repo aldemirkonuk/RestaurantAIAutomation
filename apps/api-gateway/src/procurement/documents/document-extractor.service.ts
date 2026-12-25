@@ -11,6 +11,7 @@ import {
   CurrencySeen,
   LINE_KINDS,
   LineKind,
+  moneyEquals,
   ParsedDocument,
   ParsedLine,
   ParsedTaxBreakdownRow,
@@ -22,6 +23,31 @@ import {
   RECONCILIATION_BASIS,
 } from "./reconciliation-verdict";
 import { DocType } from "./document-types";
+import { seenCodes } from "./invoice-currency";
+import {
+  changeCheck,
+  checkSentence,
+  FieldCheck,
+  fieldWords,
+  lineAddsUp,
+  lineArithmeticChecks,
+  planReread,
+  rereadChanges,
+  RereadChange,
+  RereadPlan,
+  rereadQuestion,
+} from "./field-checks";
+import { assertReadable, fileKind, quarterTurn, uprightPdf } from "./photo-file";
+import { comparePrinted, decimalMarkOf, DecimalMark, readDay, readNumber } from "./printed-number";
+
+/** A second read is one short answer about a few figures; past this it is not worth waiting for. */
+const REREAD_TIMEOUT_MS = 45_000;
+/** Both reads together. The upload screen gives up at 150 s, and the paper still has to be filed. */
+const READ_BUDGET_MS = 130_000;
+/** With less than this left the second read would only be cut off. */
+const REREAD_MIN_MS = 10_000;
+/** How far ahead a paper's date may honestly be. */
+const FUTURE_DAYS = 31;
 
 /**
  * How long an extraction will wait for its own footprint row id before giving
@@ -124,12 +150,18 @@ RULES
 - "currencySeen": the currency THIS PAGE shows, as EVIDENCE, with where you saw it. {"code": the ISO 4217 alpha-3 if the page prints one ("EUR", "TRY", "USD") else null, "asPrinted": the literal glyph or word exactly as printed ("EUR", "€", "TL", "₺", "Türk Lirası", "$", "£"), "where": the place on the page in a few words ("beside the grand total", "the KDV row", "the column header")}. Null for the whole object when the page shows NO currency anywhere — that is a real answer and you must give it rather than guessing one. Never infer a currency from the vendor's country, the language, or the date format: transcribe only a glyph, code or word that is actually printed.
 - "printed": alongside each line and alongside the document totals, return the LITERAL text the page shows for money and quantity fields, exactly as printed — keep the vendor's own grouping and decimal marks ("1.704,00" stays "1.704,00", "142,00 / KS(12)" stays whole). Line keys: qty, unitPrice, lineTotal, allowance, deposit. Document keys: subtotal, tax, freight, total. Omit a key you did not read; never write "" and never rewrite the number into our format.
 - vendorTaxId / buyerTaxId: transcribe, NEVER construct. If the page prints no tax number, return null — a resolved vendor keyed on a number you assembled would put a guess under every price we ever record for them. If you cannot tell which of two printed numbers belongs to the seller, return null for both and say so in "unreadable".
-- Anything illegible: null, and say so in "unreadable".
+- Anything illegible: null, and say so in "unreadable". A quantity you cannot read is null, never 0. A digit you are not sure of makes the whole figure null: a wrong figure costs more than a missing one.
+- ROWS THAT ARE NOT LINES: a page subtotal, "carried forward" / "brought forward" / "nakli yekün" / "devreden", an "ara toplam", a tax row and the totals block are never lines. When two photos overlap, or a table's last row is repeated at the top of the next page, a row that is the same printed row is ONE line.
+- Discounts: "iskonto", "indirim", "isk.", "discount", "rabatt". One printed on a line goes in that line's "allowance" as a positive amount; one printed for the whole paper goes in "discountTotal" as a positive amount. Never make a line of a discount that is already inside a line's total. When a line prints only a percentage ("%10", "10+5"), put it in that line's "discountPercent" exactly as printed and leave "allowance" null: do not work the amount out.
+- "TOPLAM", "KDV DAHİL", "GENEL TOPLAM", "ÖDENECEK TUTAR": "total" is the amount to pay WITH tax. "subtotal" is the amount before tax ("ARA TOPLAM", "KDV MATRAHI", "MAL HİZMET TOPLAM TUTARI").
+- Dates are printed day first in Turkey and most of Europe: 05.08.2026 is 5 August, "2026-08-05". When the page does not let you tell day from month, return the text exactly as printed.
+- "handwritten": one row per PRINTED figure that somebody changed by hand (crossed out, overwritten, a new figure beside it): {"lineNo": the line's place in your "lines" or null for the paper's own totals, "field": "qty", "unitPrice", "lineTotal" or "total", "printed": the figure as printed, "written": the figure as written by hand}. The field itself keeps the PRINTED figure: a person decides which one counts. Empty array when nothing was changed by hand.
+- "photoProblems": what about the PICTURE kept you from reading it, as {"problem": one of "blurred", "cut_off", "glare", "folded", "too_dark", "too_far", "page_missing", "where": the place on the paper in a few words}. "page_missing" only when the paper itself says so ("page 1 of 2") or a table plainly runs on. Empty array when the picture is good.
 - "statementEntries": ONLY when docType is "statement", one row per document the statement lists: {"docNumber": the invoice or credit number exactly as printed (keep leading zeros), "docDate": ISO, "amount": the amount printed for that row as a plain unsigned number, "kind": "invoice", "credit" or "payment"}. A balance, an ageing bucket or a total is not a row. Omit the key on every other document type.
 - "salesReport": ONLY when docType is "sales_report", {"reportDate": the business day the report covers as ISO YYYY-MM-DD (null if not printed), "lines": one row per item or PLU line, {"name": the item name exactly as printed, "qty": the quantity sold as printed, "net": that line's sales amount as printed}, "printedTotal": the total the report prints FOR THESE ITEM LINES (an item or PLU total), not a grand total that adds tax, tips, discounts or payments, null if none is printed, "printedQtyTotal": the total quantity (item count) the report prints for these item lines, null if none is printed}. Transcribe only; a value you cannot read is null and the row stays. A department, category, tax, payment or total row is not an item line. For a sales_report, "lines" is an empty array. Omit the key on every other document type.
 
 OUTPUT only valid JSON:
-{"docType":"invoice","docNumber":null,"docDate":null,"deliveredDate":null,"poNumber":null,"referencesDocNumber":null,"vendorName":null,"vendorTaxId":null,"vendorTaxOffice":null,"vendorAddress":null,"vendorCountry":null,"buyerName":null,"buyerTaxId":null,"currency":null,"currencySeen":null,"subtotal":null,"freight":null,"fuelSurcharge":null,"splitCaseFee":null,"deliveryFee":null,"depositTotal":null,"tax":null,"otherCharges":null,"discountTotal":null,"total":null,"taxBreakdown":[],"statementEntries":[],"printed":{},"lines":[{"vendorSku":null,"description":null,"vintage":null,"formatMl":null,"qty":0,"uom":"bottle","packSize":null,"unitPrice":null,"priceBaseQty":null,"priceBaseUom":null,"lineTotal":null,"allowance":null,"deposit":null,"lineKind":"goods","vatRatePercent":null,"printed":{}}],"unreadable":[]}`;
+{"docType":"invoice","docNumber":null,"docDate":null,"deliveredDate":null,"poNumber":null,"referencesDocNumber":null,"vendorName":null,"vendorTaxId":null,"vendorTaxOffice":null,"vendorAddress":null,"vendorCountry":null,"buyerName":null,"buyerTaxId":null,"currency":null,"currencySeen":null,"subtotal":null,"freight":null,"fuelSurcharge":null,"splitCaseFee":null,"deliveryFee":null,"depositTotal":null,"tax":null,"otherCharges":null,"discountTotal":null,"total":null,"taxBreakdown":[],"statementEntries":[],"printed":{},"handwritten":[],"photoProblems":[],"lines":[{"vendorSku":null,"description":null,"vintage":null,"formatMl":null,"qty":0,"uom":"bottle","packSize":null,"unitPrice":null,"priceBaseQty":null,"priceBaseUom":null,"lineTotal":null,"allowance":null,"discountPercent":null,"deposit":null,"lineKind":"goods","vatRatePercent":null,"printed":{}}],"unreadable":[]}`;
 
 /**
  * The fence-stripping `normalize` applies before `JSON.parse`.
@@ -202,7 +234,8 @@ export class DocumentExtractorService {
     const apiKey = this.configService.get<string>("ANTHROPIC_API_KEY");
     if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not configured");
 
-    const mediaType = this.detectMediaType(base64, declaredMime);
+    const startedAt = Date.now();
+    const { mediaType, data } = await this.fileFor(base64, declaredMime);
 
     // PDFs go in a `document` block and images in an `image` block. Sending a
     // PDF as an image is rejected outright, which would silently route every
@@ -212,14 +245,14 @@ export class DocumentExtractorService {
         ? [
             {
               type: "document",
-              source: { type: "base64", media_type: mediaType, data: base64 },
+              source: { type: "base64", media_type: mediaType, data },
             },
             { type: "text", text: "Classify and extract this document." },
           ]
         : [
             {
               type: "image",
-              source: { type: "base64", media_type: mediaType, data: base64 },
+              source: { type: "base64", media_type: mediaType, data },
             },
             { type: "text", text: "Classify and extract this document." },
           ];
@@ -253,8 +286,7 @@ export class DocumentExtractorService {
       },
     });
 
-    const text =
-      (payload.content || []).find((b: any) => b.type === "text")?.text ?? "{}";
+    const text = textOf(payload) ?? "{}";
 
     // r106 g1: a reply cut off at the token budget is a paper read in part.
     // The model client already reports it (`stop_reason`, model-client.service
@@ -262,9 +294,8 @@ export class DocumentExtractorService {
     // reached and silently lose the rest. Hold the whole paper with a sentence
     // that names the cut. No second payload parser, no continuation call.
     const truncated = payload?.stop_reason === "max_tokens";
-    const doc = truncated
-      ? this.heldForLength()
-      : this.normalize(text, this.model());
+    const draft = truncated ? null : this.draftOf(text, this.model());
+    let doc = draft ? this.finish(draft) : this.heldForLength();
 
     // The tie-out is already computed by `normalize`; this only carries it into
     // the footprint as a task-level verdict. `null` means this grader has no
@@ -284,9 +315,134 @@ export class DocumentExtractorService {
     // measuring — the exact inversion this module's own comments forbid. So:
     // wait briefly, then give up and record no attribution. A missing event_id
     // costs gradability; a hung request costs the delivery.
-    doc.eventId = await settledEventId(eventRef);
+    const eventId = await settledEventId(eventRef);
 
+    if (draft) doc = await this.readAgain(draft, doc, content[0], restaurantId ?? null, READ_BUDGET_MS - (Date.now() - startedAt));
+    doc.eventId = eventId;
     return doc;
+  }
+
+  /**
+   * One second look, only when the first read contradicts itself, and only at
+   * the figures that do.
+   *
+   * The second reading is kept only when the whole paper then adds up. Two
+   * reads that merely differ prove nothing, so the first stays and both figures
+   * are shown. Either way the figure is marked for a person, and the paper
+   * waits for review.
+   */
+  private async readAgain(
+    draft: ParsedDocument,
+    first: ParsedDocument,
+    file: unknown,
+    restaurantId: string | null,
+    leftMs: number,
+  ): Promise<ParsedDocument> {
+    const plan = planReread(first);
+    if (!plan || leftMs < REREAD_MIN_MS) return first;
+    const eventRef = new NfEventRef();
+    let answer: unknown;
+    try {
+      const payload: any = await this.modelClient.call({
+        body: {
+          model: this.model(),
+          max_tokens: 2048,
+          messages: [
+            { role: "user", content: [file, { type: "text", text: rereadQuestion(plan, first.lines) }] },
+          ],
+        },
+        timeoutMs: Math.min(REREAD_TIMEOUT_MS, leftMs),
+        retry: false,
+        // An extra call, so a house past its allowance goes without it.
+        gateFirstAttempt: true,
+        nf: {
+          subjectId: "DocumentExtractor",
+          taskType: "document_extraction",
+          stimulus: "procurement_doc",
+          choice: "second_read",
+          restaurantId,
+          context: { lines: plan.lineNos.length, totals: plan.totals },
+          eventRef,
+        },
+      });
+      if (payload?.stop_reason === "max_tokens") return first;
+      answer = parseJson(textOf(payload) ?? "");
+    } catch (err: any) {
+      this.logger.warn(`the second read did not happen, the first stands: ${err?.message}`);
+      return first;
+    }
+    const doc = this.settleReread(draft, first, plan, rereadChanges(first, plan, answer, num));
+    const verdict = reconciliationVerdict(doc);
+    if (verdict) this.nfVerdicts.record(eventRef, RECONCILIATION_BASIS, verdict);
+    return doc;
+  }
+
+  private settleReread(
+    draft: ParsedDocument,
+    first: ParsedDocument,
+    plan: RereadPlan,
+    changes: RereadChange[],
+  ): ParsedDocument {
+    if (!changes.length) return first;
+    const touched = (lineNo: number | null, field: string) =>
+      changes.some((c) => c.lineNo === lineNo && c.field === field);
+    // A changed figure never stands beside the text of the reading it replaced.
+    const retold = (printed: Record<string, string> | undefined, lineNo: number | null) => {
+      const out = Object.fromEntries([
+        ...Object.entries(printed ?? {}).filter(([k]) => !touched(lineNo, k)),
+        ...changes.filter((c) => c.lineNo === lineNo && c.printed).map((c) => [c.field, c.printed as string]),
+      ]);
+      return Object.keys(out).length ? { printed: out } : { printed: undefined };
+    };
+
+    const second: ParsedDocument = {
+      ...draft,
+      ...Object.fromEntries(changes.filter((c) => c.lineNo === null).map((c) => [c.field, c.to])),
+      ...retold(draft.printed, null),
+      lines: draft.lines.map((l) => {
+        const mine = changes.filter((c) => c.lineNo === l.lineNo);
+        if (!mine.length) return l;
+        const { unreadQty, ...line } = {
+          ...l,
+          ...Object.fromEntries(mine.map((c) => [c.field, c.to])),
+          ...retold(l.printed, l.lineNo),
+        } as ParsedLine;
+        return {
+          ...line,
+          ...(unreadQty && !touched(l.lineNo, "qty") ? { unreadQty } : {}),
+          qtyBottles: toBottles(line.qty, line.uom, line.packSize),
+        };
+      }),
+    };
+    const asked = second.lines.filter((l) => plan.lineNos.includes(l.lineNo));
+    const holds =
+      asked.every((l) => lineAddsUp(l)?.ok === true) && applyTieOut(second).tiesOut !== false && (asked.length > 0 || !!second.total);
+    const kept = holds ? second : draft;
+    return this.finish({
+      ...kept,
+      fieldChecks: [
+        ...(kept.fieldChecks ?? []).filter((c) => !holds || !touched(c.lineNo, c.field)),
+        ...changes.map((c) => changeCheck(c, holds)),
+      ],
+    });
+  }
+
+  /** The bytes as the reader takes them: the true media type, and a sideways phone photo stood up. */
+  private async fileFor(
+    base64: string,
+    declared?: string | null,
+  ): Promise<{ mediaType: MediaType; data: string }> {
+    const bytes = Buffer.from(base64, "base64");
+    const kind = fileKind(bytes);
+    assertReadable(kind);
+    const turn = kind === "image/jpeg" ? quarterTurn(bytes) : 0;
+    if (turn)
+      try {
+        return { mediaType: "application/pdf", data: (await uprightPdf(bytes, turn)).toString("base64") };
+      } catch (err: any) {
+        this.logger.warn(`a sideways photo could not be turned, sent as it is: ${err?.message}`);
+      }
+    return { mediaType: this.detectMediaType(kind, declared), data: base64 };
   }
 
   /** The paper ran past what one read can hold: unknown, nothing kept, said so. */
@@ -305,19 +461,25 @@ export class DocumentExtractorService {
    * becomes a warning rather than a quiet default.
    */
   normalize(rawText: string, model: string): ParsedDocument {
+    return this.finish(this.draftOf(rawText, model));
+  }
+
+  /** The reading before its arithmetic: every value, and what is doubtful about each. */
+  private draftOf(rawText: string, model: string): ParsedDocument {
     const warnings: string[] = [];
+    const checks: FieldCheck[] = [];
     // Keys the `printed` maps offered that `PRINTED_KEYS` does not accept.
     // Collected across every line AND the document so the count below is one
     // sentence, not one per line — but never merely swallowed.
     const droppedPrintedKeys: string[] = [];
     let parsed: any = {};
     try {
-      parsed = JSON.parse(stripJsonFence(rawText));
+      parsed = parseJson(rawText);
     } catch {
       // A model that returned prose instead of JSON has told us nothing usable.
       // Returning an empty invoice here would read downstream as a vendor who
       // billed nothing, so it comes back explicitly unknown.
-      return applyTieOut({
+      return {
         docType: "unknown",
         docNumber: null,
         docDate: null,
@@ -356,11 +518,13 @@ export class DocumentExtractorService {
         // whole point on this branch: an unattributed failure cannot be
         // compared against the same model's successes (ADR 0059).
         extractionModel: model,
-      });
+      };
     }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) parsed = {};
 
     const docType = this.coerceDocType(parsed.docType, warnings);
 
+    const mark = decimalMarkOf(printedMoney(parsed));
     // A till report's item lines are sales, not purchases: they never become
     // purchase lines, whatever the reader put there (r113 invoices-r113-7).
     const lines: ParsedLine[] = docType !== "sales_report" && Array.isArray(parsed.lines)
@@ -372,8 +536,33 @@ export class DocumentExtractorService {
               `Line ${i + 1}: unrecognised unit "${rawUom}" — quantity left unconverted.`,
             );
           const resolved: Uom = uom ?? "each";
-          const qty = num(l?.qty) ?? 0;
+          const lineNo = i + 1;
+          const figure = (field: string, v: unknown): number | null => {
+            const n = num(v, mark);
+            if (n === null && str(v) !== null)
+              checks.push({ lineNo, field, why: `the ${fieldWords(field)} came back as "${String(v).slice(0, 40)}", which is not one number, so it was left empty.` });
+            return n;
+          };
+          const statedQty = figure("qty", l?.qty);
+          const qty = statedQty ?? 0;
+          if (statedQty === null)
+            checks.push({ lineNo, field: "qty", why: "the quantity could not be read. It is filed as 0, which is an unread quantity and not a count of none." });
           const packSize = Math.max(1, Math.round(num(l?.packSize) ?? 1));
+          const unitPrice = figure("unitPrice", l?.unitPrice);
+          const lineTotal = figure("lineTotal", l?.lineTotal);
+          const percents = percentsOf(l);
+          if (!percents && str(l?.discountPercent) !== null)
+            checks.push({ lineNo, field: "allowance", why: `the discount came back as "${String(l.discountPercent).slice(0, 40)}", which is not a percentage, so it was not counted.` });
+          const allowance = percents?.inAllowance ? null : figure("allowance", l?.allowance);
+          const negative = qty < 0 || (unitPrice ?? 0) < 0 || (lineTotal ?? 0) < 0;
+          const vintage = int(l?.vintage);
+          const goodVintage = vintage !== null && vintage >= 1900 && vintage <= new Date().getUTCFullYear() + 1;
+          if (vintage !== null && !goodVintage)
+            checks.push({ lineNo, field: "vintage", why: `"${vintage}" is not a vintage year, so it was left empty.` });
+          const formatMl = int(l?.formatMl);
+          const goodFormat = formatMl !== null && formatMl >= 20 && formatMl <= 60_000;
+          if (formatMl !== null && !goodFormat)
+            checks.push({ lineNo, field: "formatMl", why: `a bottle size of ${String(l.formatMl)} ml is not a size, so it was left empty.` });
 
           // BT-149/BT-150. Only what the page printed: `priceBaseQty` stays
           // NULL when the model did not read one, exactly as `packSize` does,
@@ -422,27 +611,31 @@ export class DocumentExtractorService {
             );
 
           return {
-            lineNo: i + 1,
+            lineNo,
             vendorSku: str(l?.vendorSku),
             description: str(l?.description),
-            vintage: int(l?.vintage),
-            formatMl: int(l?.formatMl),
+            vintage: goodVintage ? vintage : null,
+            formatMl: goodFormat ? formatMl : null,
             qty,
+            ...(statedQty === null ? { unreadQty: true as const } : {}),
             uom: resolved,
             packSize,
             qtyBottles: toBottles(qty, resolved, packSize),
             // Never inferred from a photograph. Netting quantity out of the
             // billable comparison on a model's guess would hide a real overbill.
             freeGoodsQty: 0,
-            unitPrice: num(l?.unitPrice),
+            unitPrice,
             priceBaseQty,
             priceBaseUom,
-            lineTotal: num(l?.lineTotal),
-            allowance: num(l?.allowance),
+            lineTotal,
+            // Subtracted wherever it is used, so "-50,00" is 50 off; on a line
+            // printed negative the sign is the credit's own.
+            allowance: allowance !== null && !negative ? Math.abs(allowance) : allowance,
+            ...(percents ? { discountPercents: percents.values } : {}),
             // A line that IS the deposit carries no `deposit` amount: its own
             // total is the deposit, and keeping both would add it twice —
             // the `line_net_amount` 360-against-180 failure of 2026-09-04.
-            deposit: lineKind === "deposit" ? null : num(l?.deposit),
+            deposit: lineKind === "deposit" ? null : figure("deposit", l?.deposit),
             lineKind,
             ...(vatRatePercent != null ? { vatRatePercent } : {}),
             ...(Object.keys(printed).length ? { printed } : {}),
@@ -456,6 +649,9 @@ export class DocumentExtractorService {
         `Unreadable on the document: ${parsed.unreadable.slice(0, 5).join("; ")}`,
       );
 
+    warnings.push(...photoWarnings(parsed.photoProblems));
+    checks.push(...handwrittenChecks(parsed.handwritten, lines));
+
     if (docType === "invoice" && lines.every((l) => l.unitPrice == null))
       warnings.push(
         "Classified as an invoice but no line carries a price — it may actually be a packing slip.",
@@ -468,13 +664,19 @@ export class DocumentExtractorService {
           `${[...new Set(droppedPrintedKeys)].slice(0, 8).join(", ")}.`,
       );
 
+    const money = (field: string): number | null => {
+      const n = num(parsed[field], mark);
+      if (n === null && str(parsed[field]) !== null)
+        checks.push({ lineNo: null, field, why: `The paper's ${fieldWords(field)} came back as "${String(parsed[field]).slice(0, 40)}", which is not one number, so it was left empty.` });
+      return n;
+    };
     const doc: ParsedDocument = {
       docType,
       docNumber: str(parsed.docNumber),
-      docDate: str(parsed.docDate),
+      docDate: day(parsed.docDate, "docDate", checks),
       // BG-13 / BT-72. NULL when the paper printed no delivery date — never
       // `docDate`, which is the issuance date and can be a week later.
-      deliveredDate: str(parsed.deliveredDate),
+      deliveredDate: day(parsed.deliveredDate, "deliveredDate", checks),
       referencesDocNumber: str(parsed.referencesDocNumber),
       poNumber: str(parsed.poNumber),
       vendorName: str(parsed.vendorName),
@@ -493,18 +695,18 @@ export class DocumentExtractorService {
       // for a page that prints no currency — produced a document denominated
       // in dollars, and `applyCurrencyRules` downstream would then have taken
       // that as the vendor's own statement and never consulted the house.
-      currency: str(parsed.currency) ?? "",
+      currency: isoCurrency(str(parsed.currency)),
       currencySeen: normalizeCurrencySeen(parsed.currencySeen, warnings),
-      subtotal: num(parsed.subtotal),
-      freight: num(parsed.freight),
-      fuelSurcharge: num(parsed.fuelSurcharge),
-      splitCaseFee: num(parsed.splitCaseFee),
-      deliveryFee: num(parsed.deliveryFee),
-      depositTotal: num(parsed.depositTotal),
-      tax: num(parsed.tax),
-      otherCharges: num(parsed.otherCharges),
-      discountTotal: num(parsed.discountTotal),
-      total: num(parsed.total),
+      subtotal: money("subtotal"),
+      freight: money("freight"),
+      fuelSurcharge: money("fuelSurcharge"),
+      splitCaseFee: money("splitCaseFee"),
+      deliveryFee: money("deliveryFee"),
+      depositTotal: money("depositTotal"),
+      tax: money("tax"),
+      otherCharges: money("otherCharges"),
+      discountTotal: money("discountTotal"),
+      total: money("total"),
       taxBreakdown: normalizeTaxBreakdown(parsed.taxBreakdown, warnings),
       ...(docType === "statement"
         ? { statementEntries: normalizeStatementEntries(parsed.statementEntries, warnings) }
@@ -515,10 +717,7 @@ export class DocumentExtractorService {
       computedLinesTotal: null,
       tieOutDelta: null,
       tiesOut: null,
-      // Deliberately lower than the EDI parsers' ceiling. EDI is structured data
-      // straight from the source system; this is a model reading a photograph
-      // that may have been taken in a stairwell, and the confidence should say so.
-      confidence: Math.max(0.1, 0.8 - warnings.length * 0.1),
+      confidence: 0,
       warnings,
       // ADR 0059 (L5). The value was already in hand — `model` is this
       // function's own parameter and has been logged on the line below since
@@ -526,18 +725,34 @@ export class DocumentExtractorService {
       // `extraction_model` was NULL on every row that ever existed.
       extractionModel: model,
     };
+    settlePrinted(doc, mark, checks);
+    return { ...doc, fieldChecks: checks };
+  }
 
-    const withTieOut = applyTieOut(doc);
-    if (withTieOut.tiesOut === false)
-      // The arithmetic broke, which is the strongest signal available that a
-      // number was misread. Drop confidence hard so it sorts to the top of the
-      // review queue rather than sitting mid-list looking ordinary.
-      withTieOut.confidence = Math.min(withTieOut.confidence, 0.35);
-
+  /** The draft with its sums tried, its doubts said, and its confidence set from both. */
+  private finish(draft: ParsedDocument): ParsedDocument {
+    // A model that returned prose read nothing: there is nothing to add up.
+    if (!draft.fieldChecks) return applyTieOut(draft);
+    const summed = applyTieOut(draft);
+    const checks = [
+      ...draft.fieldChecks,
+      ...lineArithmeticChecks(summed.lines),
+      ...repeatedRowChecks(summed),
+    ];
+    const warnings = [...summed.warnings, ...new Set(checks.map(checkSentence))];
+    const { fieldChecks: _draftChecks, ...rest } = summed;
+    // Deliberately lower than the EDI parsers' ceiling. EDI is structured data
+    // straight from the source system; this is a model reading a photograph
+    // that may have been taken in a stairwell, and the confidence should say so.
+    let confidence = Math.max(0.1, 0.8 - warnings.length * 0.1);
+    // Arithmetic that breaks is the strongest sign a number was misread, so the
+    // paper goes to the top of the review queue.
+    if (summed.tiesOut === false || summed.lines.some((l) => lineAddsUp(l)?.ok === false))
+      confidence = Math.min(confidence, 0.35);
     this.logger.debug(
-      `extracted ${withTieOut.docType} via ${model}: ${withTieOut.lines.length} lines, ties out ${withTieOut.tiesOut}`,
+      `extracted ${summed.docType} via ${summed.extractionModel}: ${summed.lines.length} lines, ties out ${summed.tiesOut}`,
     );
-    return withTieOut;
+    return { ...rest, ...(checks.length ? { fieldChecks: checks } : {}), warnings, confidence };
   }
 
   /**
@@ -562,31 +777,70 @@ export class DocumentExtractorService {
     return "unknown";
   }
 
-  private detectMediaType(base64: string, declared?: string | null): MediaType {
+  /** The bytes say what the file is; the declared type is asked only when they do not. */
+  private detectMediaType(kind: string, declared?: string | null): MediaType {
+    const known = MEDIA_TYPES.find((t) => t === kind);
+    if (known) return known;
     const d = (declared || "").toLowerCase();
     if (d.includes("pdf")) return "application/pdf";
     if (d.includes("png")) return "image/png";
     if (d.includes("webp")) return "image/webp";
     if (d.includes("gif")) return "image/gif";
-    if (d.includes("jpeg") || d.includes("jpg")) return "image/jpeg";
-
-    // Fall back to magic bytes: a declared content-type from an email header is
-    // frequently wrong or absent, and the file itself does not lie.
-    if (base64.startsWith("JVBERi")) return "application/pdf"; // %PDF
-    if (base64.startsWith("/9j/")) return "image/jpeg";
-    if (base64.startsWith("iVBORw")) return "image/png";
-    if (base64.startsWith("UklGR")) return "image/webp";
-    if (base64.startsWith("R0lGOD")) return "image/gif";
     return "image/jpeg";
   }
 }
 
-/** Number or null. Rejects NaN and strips currency noise the prompt asked not to send. */
-function num(v: unknown): number | null {
-  if (v == null || v === "") return null;
-  const n =
-    typeof v === "number" ? v : Number(String(v).replace(/[$,\s]/g, ""));
-  return Number.isFinite(n) ? n : null;
+const MEDIA_TYPES: readonly MediaType[] = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif"];
+
+const textOf = (payload: any): string | undefined =>
+  (payload?.content || []).find((b: any) => b.type === "text")?.text;
+
+/** The JSON a reply holds, alone or with words around it. Throws when there is none. */
+function parseJson(rawText: string): any {
+  const s = stripJsonFence(rawText);
+  try {
+    return JSON.parse(s);
+  } catch (err) {
+    const from = s.indexOf("{");
+    const to = s.lastIndexOf("}");
+    if (from < 0 || to <= from || (from === 0 && to === s.length - 1)) throw err;
+    return JSON.parse(s.slice(from, to + 1));
+  }
+}
+
+/**
+ * Number or null. The contract asks for plain numbers, so a lone dot is a
+ * decimal point. A lone comma is read with the paper's own decimal mark, and as
+ * a thousands separator when the paper does not show one.
+ */
+function num(v: unknown, mark: DecimalMark | null = null): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string" || v.trim() === "") return null;
+  const comma = v.includes(",");
+  const r = readNumber(v, comma ? mark : null);
+  if (!r) return null;
+  return r.other !== null && comma ? r.other : r.value;
+}
+
+/** "%10", "10", "10+5": percentages as a line prints them, or null when the text is anything else. */
+function percentages(v: unknown): number[] | null {
+  const text = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "";
+  if (!text || text.length > 40 || !/^[\d.,+%\s]+$/.test(text)) return null;
+  const out = text.split("+").map((p) => readNumber(p.replace(/%/g, ""))?.value ?? NaN);
+  return out.every((n) => n > 0 && n <= 100) ? out : null;
+}
+
+/**
+ * A line's percentage discount, wherever the reading put it. `inAllowance` when
+ * the amount field holds the percentage itself: 10 for "%10" is not 10 lira.
+ */
+function percentsOf(l: any): { values: number[]; inAllowance: boolean } | null {
+  const asPercent = (v: unknown) => (typeof v === "string" && v.includes("%") ? percentages(v) : null);
+  const inAmount = asPercent(l?.allowance);
+  if (inAmount) return { values: inAmount, inAllowance: true };
+  const values = asPercent(l?.printed?.allowance) ?? percentages(l?.discountPercent);
+  if (!values) return null;
+  return { values, inAllowance: asPercent(l?.printed?.allowance) !== null && num(l?.allowance) === values[0] };
 }
 
 function int(v: unknown): number | null {
@@ -674,6 +928,159 @@ function spreadPrinted(
   for (const key of Object.keys(src))
     if (!PRINTED_KEY_SET.has(key)) dropped.push(key);
   return Object.keys(out).length ? { printed: out } : {};
+}
+
+/** Every money figure this reading shows as printed: what says which decimal mark the paper uses. */
+function printedMoney(parsed: any): string[] {
+  const maps = [parsed?.printed, ...(Array.isArray(parsed?.lines) ? parsed.lines.map((l: any) => l?.printed) : [])];
+  const out: string[] = [];
+  for (const m of maps)
+    if (m && typeof m === "object")
+      for (const [k, v] of Object.entries(m)) if (k !== "qty" && k !== "uom" && typeof v === "string") out.push(v);
+  return out;
+}
+
+const PRINTED_LINE_MONEY = ["unitPrice", "lineTotal", "allowance", "deposit"] as const;
+const PRINTED_DOC_MONEY = [
+  "subtotal",
+  "freight",
+  "fuelSurcharge",
+  "splitCaseFee",
+  "deliveryFee",
+  "depositTotal",
+  "tax",
+  "otherCharges",
+  "discountTotal",
+  "total",
+] as const;
+
+/**
+ * Each number against the text it was read from.
+ *
+ * "1.704,00" returned as 1.704 is the same digits with the mark misplaced, and
+ * the text settles which number it is, so that number is used and said. A text
+ * and a number that are different figures settle nothing: the number stays and
+ * a person is sent to that field.
+ */
+function settlePrinted(doc: ParsedDocument, mark: DecimalMark | null, checks: FieldCheck[]): void {
+  const settle = (lineNo: number | null, field: string, value: number | null | undefined, text: string | undefined, by: DecimalMark | null) => {
+    if (value == null || !text || text.includes("%")) return null;
+    const r = comparePrinted(value, text, by);
+    const words = lineNo === null ? `The paper's ${fieldWords(field)}` : `the ${fieldWords(field)}`;
+    if (r.kind === "misread") {
+      checks.push({ lineNo, field, why: `${words} is printed "${text}" and was read as ${value}. ${r.value} was used. Check it against the paper.` });
+      return r.value;
+    }
+    if (r.kind === "differs")
+      checks.push({ lineNo, field, why: `${words} is printed "${text}" but was read as ${value}. Check it against the paper.` });
+    return null;
+  };
+  for (const l of doc.lines) {
+    const p = l.printed;
+    if (!p) continue;
+    // A quantity's own "1.000" may be a thousand or one: the money's mark does not settle it.
+    if (!l.unreadQty) {
+      const qty = settle(l.lineNo, "qty", l.qty, p.qty, null);
+      if (qty !== null) {
+        l.qty = qty;
+        l.qtyBottles = toBottles(qty, l.uom, l.packSize);
+      }
+    }
+    // The mark settles a text with two readings, unless the line already adds up as read.
+    const by = lineAddsUp(l)?.ok ? null : mark;
+    for (const f of PRINTED_LINE_MONEY) {
+      const v = settle(l.lineNo, f, l[f], p[f], by);
+      if (v !== null) l[f] = v;
+    }
+  }
+  for (const f of PRINTED_DOC_MONEY) {
+    const v = settle(null, f, doc[f], doc.printed?.[f], mark);
+    if (v !== null) doc[f] = v;
+  }
+}
+
+/** The same row twice, and the paper over by exactly that row: a row read twice where two photos overlap. */
+function repeatedRowChecks(doc: ParsedDocument): FieldCheck[] {
+  if (doc.tiesOut !== false || doc.tieOutDelta == null) return [];
+  const seen = new Map<string, number>();
+  const out: FieldCheck[] = [];
+  for (const l of doc.lines) {
+    if (!l.lineTotal || !(l.description || l.vendorSku)) continue;
+    const key = JSON.stringify([l.vendorSku, l.description, l.vintage, l.qty, l.uom, l.unitPrice, l.lineTotal]);
+    const first = seen.get(key);
+    if (first === undefined) seen.set(key, l.lineNo);
+    else if (moneyEquals(-doc.tieOutDelta, l.lineTotal))
+      out.push({ lineNo: l.lineNo, field: "line", why: `this line repeats line ${first}, and the paper is over by exactly its amount. It may be one printed row read twice.` });
+  }
+  return out;
+}
+
+const PHOTO_PROBLEMS: Record<string, string> = {
+  blurred: "is blurred. Hold the phone still over the paper and take it again",
+  cut_off: "cuts part of the paper off. Take it again with all four edges in the picture",
+  glare: "has a bright reflection on it. Take it again away from the lamp, or tilt the paper",
+  folded: "shows a folded or crumpled paper. Flatten it and take it again",
+  too_dark: "is too dark. Take it again in better light",
+  too_far: "was taken from too far away to read. Fill the picture with the paper",
+  page_missing: "does not show every page of this paper. Send all its pages together as one paper",
+};
+
+/** What was wrong with the picture, and what to do about it, one sentence each. */
+function photoWarnings(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const said = new Map<string, string>();
+  for (const raw of v) {
+    const row = (raw && typeof raw === "object" ? raw : { problem: raw }) as Record<string, unknown>;
+    const code = str(row.problem)?.toLowerCase() ?? "";
+    if (!Object.prototype.hasOwnProperty.call(PHOTO_PROBLEMS, code) || said.has(code)) continue;
+    const where = str(row.where)?.slice(0, 80);
+    said.set(code, `The photo ${PHOTO_PROBLEMS[code]}${where ? ` (${where})` : ""}.`);
+  }
+  return [...said.values()];
+}
+
+/** A figure changed by hand: both are said, the printed one is kept, a person decides. */
+function handwrittenChecks(v: unknown, lines: ParsedLine[]): FieldCheck[] {
+  if (!Array.isArray(v)) return [];
+  const out: FieldCheck[] = [];
+  for (const raw of v.slice(0, 50)) {
+    const row = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const written = str(row.written)?.slice(0, 40);
+    if (!written) continue;
+    const at = num(row.lineNo);
+    const lineNo = at !== null && lines.some((l) => l.lineNo === at) ? at : null;
+    const field = ["qty", "unitPrice", "lineTotal", "total"].find((f) => f === str(row.field)) ?? "line";
+    const printed = str(row.printed)?.slice(0, 40);
+    out.push({
+      lineNo,
+      field,
+      why: `${lineNo === null ? "The paper's" : "the"} ${field === "line" ? "figure" : fieldWords(field)} was changed by hand${printed ? ` from "${printed}"` : ""} to "${written}". The printed figure was kept. Decide which one counts.`,
+    });
+  }
+  return out;
+}
+
+/**
+ * A day the database takes as the day the paper means. "12.08.2026" sent as it
+ * is would be filed as 8 December, and "25.08.2026" would refuse the whole paper.
+ */
+function day(v: unknown, field: "docDate" | "deliveredDate", checks: FieldCheck[]): string | null {
+  const text = str(v);
+  if (!text) return null;
+  const iso = readDay(text);
+  const words = fieldWords(field);
+  if (!iso)
+    checks.push({ lineNo: null, field, why: `The paper's ${words} reads "${text.slice(0, 40)}", which does not say one day, so it was left empty. Enter it from the paper.` });
+  else if (Date.parse(iso) > Date.now() + FUTURE_DAYS * 86_400_000)
+    checks.push({ lineNo: null, field, why: `The paper's ${words} was read as ${iso}, which has not come yet. Check the year.` });
+  return iso;
+}
+
+/** A code as it is; "TL" or "€" as the one currency it can be; "$", which can be seven, as stated. */
+function isoCurrency(stated: string | null): string {
+  if (!stated || /^[A-Za-z]{3}$/.test(stated)) return stated ?? "";
+  const codes = seenCodes({ code: null, asPrinted: stated, where: "" });
+  return codes?.length === 1 ? codes[0] : stated;
 }
 
 function str(v: unknown): string | null {
@@ -799,7 +1206,7 @@ function normalizeTaxBreakdown(
   for (const raw of v) {
     const row =
       raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
-    const rate = num(row?.rate);
+    const rate = num(typeof row?.rate === "string" ? row.rate.replace(/%/g, "") : row?.rate);
     const taxableBase = num(row?.taxableBase);
     const amount = num(row?.amount);
     const category = str(row?.category);
