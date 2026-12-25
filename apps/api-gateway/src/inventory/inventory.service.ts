@@ -38,6 +38,7 @@ import {
   type HouseItemResearchView,
 } from "./house-item-research";
 import { classifyStock } from "../common/stock-status";
+import { countsAsBottles, sumBottles } from "../common/counts-as-bottles";
 import { seesHouseAmounts } from "../dashboard/amounts-for-role";
 import {
   SETTLED_PRICES,
@@ -2060,10 +2061,9 @@ export class InventoryService {
     const lowStock = rawLowStock ?? [];
 
     const totalItems = inventory.length;
-    const totalBottles = inventory.reduce(
-      (sum: number, item: any) => sum + (item.stock_live || 0),
-      0,
-    );
+    // Only goods kept in bottles add: 2,000 g of flour is not 2,000 bottles.
+    const totalBottles = sumBottles(inventory);
+    const itemsInBottles = inventory.filter(countsAsBottles).length;
 
     // ONE definition, from common/stock-status.ts, over the SAME rows.
     //
@@ -2105,6 +2105,8 @@ export class InventoryService {
     return {
       totalItems,
       totalBottles,
+      itemsInBottles,
+      itemsInOtherUnits: totalItems - itemsInBottles,
       lowStockCount,
       criticalCount,
       atParCount,

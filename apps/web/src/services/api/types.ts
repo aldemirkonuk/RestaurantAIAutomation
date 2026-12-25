@@ -118,7 +118,12 @@ export interface WineLocationBreakdown {
 
 export interface InventorySummary {
   totalItems: number;
+  /** Stock of the drinks kept in bottles only; other units are not added in. */
   totalBottles: number;
+  /** Goods whose stock is a count of bottles; absent from an older gateway. */
+  itemsInBottles?: number;
+  /** Goods kept in another unit, counted but not summed; absent from an older gateway. */
+  itemsInOtherUnits?: number;
   totalVolumeMl: number;
   totalVolumeOz: number;
   lowStockCount: number;

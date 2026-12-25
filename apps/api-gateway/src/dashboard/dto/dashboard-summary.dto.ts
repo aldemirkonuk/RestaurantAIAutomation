@@ -4,7 +4,7 @@ export class InventorySummaryDto {
   @ApiProperty({ description: "Total number of inventory items" })
   totalItems: number;
 
-  @ApiProperty({ description: "Total number of bottles in stock" })
+  @ApiProperty({ description: "Bottles in stock, over the goods kept in bottles only" })
   totalBottles: number;
 
   @ApiProperty({ description: "Number of low stock items" })

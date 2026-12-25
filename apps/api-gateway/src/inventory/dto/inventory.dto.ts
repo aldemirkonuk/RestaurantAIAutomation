@@ -685,8 +685,14 @@ export class InventorySummaryResponseDto {
   @ApiProperty({ description: "Total number of inventory items" })
   totalItems: number;
 
-  @ApiProperty({ description: "Total bottles across all items" })
+  @ApiProperty({ description: "Bottles on hand, over the goods kept in bottles only" })
   totalBottles: number;
+
+  @ApiProperty({ description: "Goods whose stock is a count of bottles (totalBottles sums these)" })
+  itemsInBottles: number;
+
+  @ApiProperty({ description: "Goods kept in another unit (g, ml, each, keg...), counted but not added to totalBottles" })
+  itemsInOtherUnits: number;
 
   @ApiProperty({ description: "Number of low stock items" })
   lowStockCount: number;

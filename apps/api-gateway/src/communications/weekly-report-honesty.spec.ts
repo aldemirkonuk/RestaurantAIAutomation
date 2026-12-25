@@ -175,6 +175,8 @@ describe("weekly manager email — no fabricated figures", () => {
         { stock_live: 4, last_purchase_price: null, custom_price: 25 },
         // No price on record anywhere — contributes bottles but no value.
         { stock_live: 6, last_purchase_price: null },
+        // Worth money, but not bottles.
+        { stock_live: 2000, last_purchase_price: 0.01, kind: "food", uom: "g" },
       ],
       consumption: [],
     });
@@ -182,7 +184,7 @@ describe("weekly manager email — no fabricated figures", () => {
     const data = await weekly(service);
 
     expect(data.totalBottles).toBe(20);
-    expect(data.totalValue).toBe(10 * 12 + 4 * 25);
+    expect(data.totalValue).toBe(10 * 12 + 4 * 25 + 20);
     // 20 * 50 = 1000 was the old invented figure.
     expect(data.totalValue).not.toBe(1000);
   });

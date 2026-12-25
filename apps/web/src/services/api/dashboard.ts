@@ -39,6 +39,8 @@ export async function getDashboardStats(restaurantId?: string): Promise<Dashboar
     return {
       totalWines: summary.totalItems,
       totalBottles: summary.totalBottles,
+      itemsInBottles: summary.itemsInBottles,
+      itemsInOtherUnits: summary.itemsInOtherUnits,
       lowStockItems: summary.lowStockCount,
       pendingOrders,
       totalVolumeMl: 0,
