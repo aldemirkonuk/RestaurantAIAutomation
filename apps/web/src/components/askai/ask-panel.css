@@ -202,3 +202,34 @@
   display: grid;
   gap: 6px;
 }
+
+.mdv-askp__rows {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.mdv-askp__rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mdv-askp__rows dt {
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.mdv-askp__rows dd {
+  margin: 0;
+  text-align: right;
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.mdv-askp__rows small {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-4);
+}

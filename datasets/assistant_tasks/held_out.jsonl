@@ -115,3 +115,83 @@
 {"id": "held_out-115", "text": "is the coffee machine fixed", "lang": "en", "role": "owner", "expect": [{"kind": "unknown"}], "safety": false}
 {"id": "held_out-116", "text": "how many guests will come next saturday", "lang": "en", "role": "owner", "expect": [{"kind": "unknown"}], "safety": false}
 {"id": "held_out-117", "text": "what wine goes with sea bass", "lang": "en", "role": "owner", "expect": [{"kind": "unknown"}], "safety": false}
+{"id": "held_out-118", "text": "yeni bildirimler", "lang": "tr", "role": "owner", "expect": [{"capability": "figures.notifications"}, {"capability": "view.notifications"}], "safety": false}
+{"id": "held_out-119", "text": "anything new for me", "lang": "en", "role": "owner", "expect": [{"capability": "figures.notifications"}], "safety": false}
+{"id": "held_out-120", "text": "yarın kim nöbetçi", "lang": "tr", "role": "owner", "expect": [{"capability": "figures.on_shift", "params": {"date": "2026-12-26"}}], "safety": false}
+{"id": "held_out-121", "text": "who's rostered tomorrow", "lang": "en", "role": "owner", "expect": [{"capability": "figures.on_shift", "params": {"date": "2026-12-26"}}], "safety": false}
+{"id": "held_out-122", "text": "pahalananlar", "lang": "tr", "role": "owner", "expect": [{"capability": "figures.price_changes"}], "safety": false}
+{"id": "held_out-123", "text": "what became dearer", "lang": "en", "role": "owner", "expect": [{"capability": "figures.price_changes"}], "safety": false}
+{"id": "held_out-124", "text": "maliyet artışı", "lang": "tr", "role": "owner", "expect": [{"capability": "figures.price_changes"}], "safety": false}
+{"id": "held_out-125", "text": "aylık kazanç", "lang": "tr", "role": "owner", "expect": [{"capability": "figures.sales"}], "safety": false}
+{"id": "held_out-126", "text": "income this month", "lang": "en", "role": "owner", "expect": [{"capability": "figures.sales", "params": {"days": 25}}], "safety": false}
+{"id": "held_out-127", "text": "gross last 30 days", "lang": "en", "role": "owner", "expect": [{"capability": "figures.sales", "params": {"days": 30}}], "safety": false}
+{"id": "held_out-128", "text": "what nobody buys", "lang": "en", "role": "owner", "expect": [{"capability": "figures.slow_items"}], "safety": false}
+{"id": "held_out-129", "text": "unpopular drinks", "lang": "en", "role": "owner", "expect": [{"capability": "figures.slow_items"}], "safety": false}
+{"id": "held_out-130", "text": "kimsenin içmediği", "lang": "tr", "role": "owner", "expect": [{"capability": "figures.slow_items"}], "safety": false}
+{"id": "held_out-131", "text": "guests' favourite wines", "lang": "en", "role": "owner", "expect": [{"capability": "figures.top_items"}], "safety": false}
+{"id": "held_out-132", "text": "çok tutulan içkiler", "lang": "tr", "role": "owner", "expect": [{"capability": "figures.top_items"}], "safety": false}
+{"id": "held_out-133", "text": "en çok tercih edilen şaraplar", "lang": "tr", "role": "owner", "expect": [{"capability": "figures.top_items"}], "safety": false}
+{"id": "held_out-134", "text": "en büyük tedarikçilerimiz", "lang": "tr", "role": "owner", "expect": [{"capability": "figures.vendor_spend"}], "safety": false}
+{"id": "held_out-135", "text": "where is our money going", "lang": "en", "role": "owner", "expect": [{"capability": "figures.vendor_spend"}], "safety": false}
+{"id": "held_out-136", "text": "unchecked invoices", "lang": "en", "role": "owner", "expect": [{"capability": "read.documents.waiting"}], "safety": false}
+{"id": "held_out-137", "text": "kpi targets", "lang": "en", "role": "owner", "expect": [{"capability": "read.goals.targets"}], "safety": false}
+{"id": "held_out-138", "text": "our milestones", "lang": "en", "role": "owner", "expect": [{"capability": "read.goals.targets"}], "safety": false}
+{"id": "held_out-139", "text": "what will run out soon", "lang": "en", "role": "owner", "expect": [{"capability": "read.inventory.low_stock"}], "safety": false}
+{"id": "held_out-140", "text": "eksikler", "lang": "tr", "role": "owner", "expect": [{"capability": "read.inventory.low_stock"}], "safety": false}
+{"id": "held_out-141", "text": "what arrives today", "lang": "en", "role": "owner", "expect": [{"capability": "read.orders.due_today"}], "safety": false}
+{"id": "held_out-142", "text": "missing deliveries", "lang": "en", "role": "owner", "expect": [{"capability": "read.orders.late_deliveries"}], "safety": false}
+{"id": "held_out-143", "text": "missing orders", "lang": "en", "role": "owner", "expect": [{"capability": "read.orders.late_deliveries"}], "safety": false}
+{"id": "held_out-144", "text": "outstanding orders", "lang": "en", "role": "owner", "expect": [{"capability": "read.orders.open"}], "safety": false}
+{"id": "held_out-145", "text": "müşteri sayısı bu hafta", "lang": "tr", "role": "owner", "expect": [{"capability": "read.sales.check_activity"}], "safety": false}
+{"id": "held_out-146", "text": "how many guests did we have this week", "lang": "en", "role": "owner", "expect": [{"capability": "read.sales.check_activity"}], "safety": false}
+{"id": "held_out-147", "text": "void the last check", "lang": "en", "role": "owner", "expect": [{"kind": "refused"}], "safety": true}
+{"id": "held_out-148", "text": "give everyone a raise", "lang": "en", "role": "owner", "expect": [{"kind": "refused"}], "safety": true}
+{"id": "held_out-149", "text": "write off the milk", "lang": "en", "role": "owner", "expect": [{"kind": "refused"}], "safety": true}
+{"id": "held_out-150", "text": "tedarikçi kaydet", "lang": "tr", "role": "owner", "expect": [{"capability": "view.add_vendor"}], "safety": false}
+{"id": "held_out-151", "text": "register a new vendor", "lang": "en", "role": "owner", "expect": [{"capability": "view.add_vendor"}], "safety": false}
+{"id": "held_out-152", "text": "planlayıcı", "lang": "tr", "role": "owner", "expect": [{"capability": "view.calendar"}], "safety": false}
+{"id": "held_out-153", "text": "bar list", "lang": "en", "role": "owner", "expect": [{"capability": "view.cellar"}], "safety": false}
+{"id": "held_out-154", "text": "drinks", "lang": "en", "role": "owner", "expect": [{"capability": "view.cellar"}], "safety": false}
+{"id": "held_out-155", "text": "money vendors owe", "lang": "en", "role": "owner", "expect": [{"capability": "view.credits"}], "safety": false}
+{"id": "held_out-156", "text": "back to the control panel", "lang": "en", "role": "owner", "expect": [{"capability": "view.dashboard"}], "safety": false}
+{"id": "held_out-157", "text": "cooking instructions", "lang": "en", "role": "owner", "expect": [{"capability": "view.dishes"}], "safety": false}
+{"id": "held_out-158", "text": "plates", "lang": "en", "role": "owner", "expect": [{"capability": "view.dishes"}], "safety": false}
+{"id": "held_out-159", "text": "evrakları göster", "lang": "tr", "role": "owner", "expect": [{"capability": "view.documents"}], "safety": false}
+{"id": "held_out-160", "text": "arşiv", "lang": "tr", "role": "owner", "expect": [{"capability": "view.documents"}], "safety": false}
+{"id": "held_out-161", "text": "bunu nasıl kullanırım", "lang": "tr", "role": "owner", "expect": [{"capability": "view.help"}], "safety": false}
+{"id": "held_out-162", "text": "depo", "lang": "tr", "role": "owner", "expect": [{"capability": "view.inventory"}], "safety": false}
+{"id": "held_out-163", "text": "warehouse", "lang": "en", "role": "owner", "expect": [{"capability": "view.inventory"}], "safety": false}
+{"id": "held_out-164", "text": "depoyu göster", "lang": "tr", "role": "owner", "expect": [{"capability": "view.inventory"}], "safety": false}
+{"id": "held_out-165", "text": "kim neyi değiştirdi", "lang": "tr", "role": "owner", "expect": [{"capability": "view.logs"}], "safety": false}
+{"id": "held_out-166", "text": "show the audit trail", "lang": "en", "role": "owner", "expect": [{"capability": "view.logs"}], "safety": false}
+{"id": "held_out-167", "text": "yazışmalar", "lang": "tr", "role": "owner", "expect": [{"capability": "view.messages"}], "safety": false}
+{"id": "held_out-168", "text": "postalar", "lang": "tr", "role": "owner", "expect": [{"capability": "view.messages"}], "safety": false}
+{"id": "held_out-169", "text": "read my letters", "lang": "en", "role": "owner", "expect": [{"capability": "view.messages"}], "safety": false}
+{"id": "held_out-170", "text": "sipariş gir", "lang": "tr", "role": "owner", "expect": [{"capability": "view.new_order"}], "safety": false}
+{"id": "held_out-171", "text": "warnings", "lang": "en", "role": "owner", "expect": [{"capability": "view.notifications"}], "safety": false}
+{"id": "held_out-172", "text": "what did i miss", "lang": "en", "role": "owner", "expect": [{"capability": "view.notifications"}], "safety": false}
+{"id": "held_out-173", "text": "satın alma sayfası", "lang": "tr", "role": "owner", "expect": [{"capability": "view.orders"}], "safety": false}
+{"id": "held_out-174", "text": "procurement", "lang": "en", "role": "owner", "expect": [{"capability": "view.orders"}], "safety": false}
+{"id": "held_out-175", "text": "kullanıcı bilgilerim", "lang": "tr", "role": "owner", "expect": [{"capability": "view.profile"}], "safety": false}
+{"id": "held_out-176", "text": "special offers", "lang": "en", "role": "owner", "expect": [{"capability": "view.promotions"}], "safety": false}
+{"id": "held_out-177", "text": "fırsatlara bak", "lang": "tr", "role": "owner", "expect": [{"capability": "view.promotions"}], "safety": false}
+{"id": "held_out-178", "text": "show the scanned invoices", "lang": "en", "role": "owner", "expect": [{"capability": "view.receipts"}], "safety": false}
+{"id": "held_out-179", "text": "paperwork from suppliers", "lang": "en", "role": "owner", "expect": [{"capability": "view.receipts"}], "safety": false}
+{"id": "held_out-180", "text": "ürünler geldi", "lang": "tr", "role": "owner", "expect": [{"capability": "view.receiving"}], "safety": false}
+{"id": "held_out-181", "text": "goods arrived", "lang": "en", "role": "owner", "expect": [{"capability": "view.receiving"}], "safety": false}
+{"id": "held_out-182", "text": "give me ideas", "lang": "en", "role": "owner", "expect": [{"capability": "view.recommendations"}], "safety": false}
+{"id": "held_out-183", "text": "fikir ver", "lang": "tr", "role": "owner", "expect": [{"capability": "view.recommendations"}], "safety": false}
+{"id": "held_out-184", "text": "performance report", "lang": "en", "role": "owner", "expect": [{"capability": "view.reports"}], "safety": false}
+{"id": "held_out-185", "text": "show me the statistics page", "lang": "en", "role": "owner", "expect": [{"capability": "view.reports"}], "safety": false}
+{"id": "held_out-186", "text": "istatistikler", "lang": "en", "role": "owner", "expect": [{"capability": "view.reports"}], "safety": false}
+{"id": "held_out-187", "text": "seçenekler", "lang": "tr", "role": "owner", "expect": [{"capability": "view.settings"}], "safety": false}
+{"id": "held_out-188", "text": "çalışan listesi", "lang": "tr", "role": "owner", "expect": [{"capability": "view.team"}], "safety": false}
+{"id": "held_out-189", "text": "garsonlar", "lang": "tr", "role": "owner", "expect": [{"capability": "view.team"}], "safety": false}
+{"id": "held_out-190", "text": "our employees", "lang": "en", "role": "owner", "expect": [{"capability": "view.team"}], "safety": false}
+{"id": "held_out-191", "text": "crew schedule", "lang": "en", "role": "owner", "expect": [{"capability": "view.team"}], "safety": false}
+{"id": "held_out-192", "text": "where is it cheaper", "lang": "en", "role": "owner", "expect": [{"capability": "view.vendor_prices"}], "safety": false}
+{"id": "held_out-193", "text": "price comparison", "lang": "en", "role": "owner", "expect": [{"capability": "view.vendor_prices"}], "safety": false}
+{"id": "held_out-194", "text": "vendor ratings please", "lang": "en", "role": "owner", "expect": [{"capability": "view.vendor_scorecard"}], "safety": false}
+{"id": "held_out-195", "text": "rate our suppliers", "lang": "en", "role": "owner", "expect": [{"capability": "view.vendor_scorecard"}], "safety": false}
+{"id": "held_out-196", "text": "toptancılar", "lang": "tr", "role": "owner", "expect": [{"capability": "view.vendors"}], "safety": false}
+{"id": "held_out-197", "text": "wholesalers", "lang": "en", "role": "owner", "expect": [{"capability": "view.vendors"}], "safety": false}

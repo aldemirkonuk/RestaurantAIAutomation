@@ -6,7 +6,7 @@
  *    focus trap, focus restore on close, reduced-motion aware.
  *  • Keyboard: ↑/↓ move, Enter run, Esc close, Home/End, wrap-around.
  *  • Recents (NEW-004): last-used commands persisted to localStorage, pinned top.
- *  • Instant local fuzzy ranking; no network on keystroke.
+ *  • Instant local fuzzy ranking. Mail people and the "Ask" row are asked for after a pause in typing.
  *  • Unique edge: surfaces the engine's top recommendation as a live "Act"
  *    suggestion (fetched once per open, fails quiet) — the palette is
  *    insight-aware, not just a nav switcher.
@@ -34,7 +34,8 @@ import {
   staticCommands,
 } from "./commands";
 import { apiClient } from "../../services/api/client";
-import { ASK_AI_OPEN_EVENT } from "../askai/events";
+import { ASK_AI_OPEN_EVENT, openAskAi } from "../askai/events";
+import { askRouteApi, openPage, type AskDecision } from "../askai/ask-route";
 import { Panel } from "../mudavym/Sheet";
 import { useMudavymShell } from "../../lib/mudavym/shellGround";
 import { useShellPalette } from "../mudavym/shellPalette";
@@ -47,6 +48,7 @@ const MAX_RECENTS = 5;
 // the counter is the palette's first section, then the rooms); outside it the
 // order is the original four, unchanged.
 const SECTION_ORDER: CommandSection[] = [
+  "Ask",
   "On the counter",
   "Recent",
   "Goods",
@@ -162,6 +164,45 @@ export function CommandPalette({
       ctl.abort();
     };
   }, [open, mailTerm, mailHouse, mailRole, mailWaiting]);
+
+  // What the typed words ask for, decided by code at the gateway (no model, nothing saved).
+  const here = `${location.pathname}${location.search}`;
+  const [routed, setRouted] = useState<{ words: string; decision: AskDecision } | null>(null);
+  useEffect(() => {
+    if (!open || mailTerm.length < 3 || !mailHouse || !mailRole) return;
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      askRouteApi
+        .route(mailTerm, here, ctl.signal)
+        .then((decision) => {
+          if (!ctl.signal.aborted) setRouted({ words: mailTerm, decision });
+        })
+        .catch(() => {});
+    }, 300);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [open, mailTerm, mailHouse, mailRole, here]);
+
+  /** One row: the page these words open, or the panel with the words in it. */
+  const askRow = useMemo<Command | null>(() => {
+    if (mailTerm.length < 3 || !mailHouse || !mailRole) return null;
+    const d = routed?.words === mailTerm ? routed.decision : null;
+    if (d?.kind === "open") {
+      return {
+        id: "ask-routed", title: `Open ${d.title}`, subtitle: d.said.replace(/^Opened [^:.]*[:.]\s*/, "") || undefined,
+        section: "Ask", icon: ArrowRight,
+        action: () => openPage(navigate, here, d),
+      };
+    }
+    const knows = d && (d.kind === "figures" || d.kind === "read" || d.kind === "propose");
+    return {
+      id: "ask-routed", title: knows ? d.title : `Ask Mudavym: “${mailTerm}”`, subtitle: knows ? mailTerm : undefined,
+      section: "Ask", icon: Sparkles,
+      action: () => openAskAi({ ask: mailTerm }),
+    };
+  }, [mailTerm, mailHouse, mailRole, routed, navigate, here]);
 
   // Reset + focus management on open/close.
   useEffect(() => {
@@ -286,17 +327,24 @@ export function CommandPalette({
       if (mailRows.length && mailTerm.length >= 2) g.Mail = mailRows;
     }
     if (goods.length) g.Goods = goods;
+    if (askRow) g.Ask = [askRow];
     return g;
-  }, [allCommands, query, recentIds, goods, mailRows, mailTerm]);
+  }, [allCommands, query, recentIds, goods, mailRows, mailTerm, askRow]);
+
+  // A sentence is a request; one word is a search, and its own matches come first.
+  const sections = useMemo(() => {
+    const known = routed?.words === mailTerm && !["unknown", "ask_back", "refused"].includes(routed.decision.kind);
+    return /\s/.test(mailTerm) && known ? SECTION_ORDER : [...SECTION_ORDER.filter((x) => x !== "Ask"), "Ask" as const];
+  }, [mailTerm, routed]);
 
   // Flatten in display order for keyboard navigation.
   const flat = useMemo(() => {
     const out: Command[] = [];
-    for (const section of SECTION_ORDER) {
+    for (const section of sections) {
       for (const cmd of groups[section] ?? []) out.push(cmd);
     }
     return out;
-  }, [groups]);
+  }, [groups, sections]);
 
   useEffect(() => {
     setActive((a) => Math.min(a, Math.max(0, flat.length - 1)));
@@ -309,7 +357,7 @@ export function CommandPalette({
       // record that is gone once it is sealed, so it is never a "recent".
       // A good is found again by its name, so it is not kept among the recents either;
       // nor is a Mail row, which is found again by its search.
-      if (cmd.section !== "On the counter" && cmd.section !== "Goods" && cmd.section !== "Mail") pushRecent(cmd.id);
+      if (cmd.section !== "On the counter" && cmd.section !== "Goods" && cmd.section !== "Mail" && cmd.section !== "Ask") pushRecent(cmd.id);
       onClose();
       if (cmd.action) cmd.action();
       else if (cmd.href) navigate(cmd.href);
@@ -397,7 +445,7 @@ export function CommandPalette({
           {flat.length === 0 ? (
             <p className="mdv-quiet">Nothing here matches “{query}”.</p>
           ) : (
-            SECTION_ORDER.filter((sec) => groups[sec]?.length).map((section) => (
+            sections.filter((sec) => groups[sec]?.length).map((section) => (
               <div key={section}>
                 <span className="mdv-sect">{section}</span>
                 {groups[section].map((cmd) => {
@@ -508,7 +556,7 @@ export function CommandPalette({
               No matches for “{query}”.
             </div>
           ) : (
-            SECTION_ORDER.filter((s) => groups[s]?.length).map((section) => (
+            sections.filter((s) => groups[s]?.length).map((section) => (
               <div key={section} className="mb-1">
                 <div className="px-4 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
                   {section}

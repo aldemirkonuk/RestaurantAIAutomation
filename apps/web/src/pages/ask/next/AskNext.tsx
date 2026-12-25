@@ -57,6 +57,9 @@ import {
 } from './ask-format';
 import { useAskNextData } from './useAskNextData';
 import { openAskAi } from '@/components/askai/events';
+import { offerOf, type AskDecision } from '@/components/askai/ask-route';
+import { RoutedAnswer } from '@/components/askai/RoutedAnswer';
+import { useAskRoute } from '@/components/askai/useAskRoute';
 
 export interface AskNextProps {
   /** Force a ground regardless of the person's choice (ADR 0042). */
@@ -69,29 +72,29 @@ export { STAFF_LINE };
 const PAGE_CSS = `
 .mudavym .ak-root { max-width: 1180px; margin: 0 auto; padding: 28px 16px 64px; display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1024px) { .mudavym .ak-root { grid-template-columns: minmax(0, 1fr) 300px; padding: 36px 32px 72px; } }
-.mudavym .ak-eyebrow { font: 500 11px/1.4 ${MONO}; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); margin: 0; }
+.mudavym .ak-eyebrow { font: 500 12px/1.4 ${MONO}; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); margin: 0; }
 .mudavym .ak-h1 { font: 400 40px/1.1 ${SERIF}; color: var(--ink-1); margin: 6px 0 8px; letter-spacing: -.01em; }
 .mudavym .ak-lede { font: 400 14px/1.6 ${SANS}; color: var(--ink-2); margin: 0; max-width: 60ch; }
-.mudavym .ak-note { font: 400 12.5px/1.55 ${SANS}; color: var(--ink-4); margin: 8px 0 0; }
+.mudavym .ak-note { font: 400 13px/1.55 ${SANS}; color: var(--ink-4); margin: 8px 0 0; }
 .mudavym .ak-form { display: flex; gap: 8px; margin-top: 18px; }
-.mudavym .ak-input { flex: 1; min-width: 0; font: 400 15px/1.4 ${SANS}; color: var(--ink-1); background: var(--paper-1); border: 1px solid var(--paper-2); border-radius: 8px; padding: 11px 13px; }
+.mudavym .ak-input { flex: 1; min-width: 0; font: 400 16px/1.4 ${SANS}; color: var(--ink-1); background: var(--paper-1); border: 1px solid var(--paper-2); border-radius: 8px; padding: 11px 13px; }
 .mudavym .ak-input:focus-visible, .mudavym .ak-btn:focus-visible, .mudavym .ak-card:focus-visible, .mudavym .ak-link:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 .mudavym .ak-btn { font: 500 13px/1 ${SANS}; color: var(--ink-1); background: transparent; border: 1px solid var(--ink-3); border-radius: 8px; padding: 10px 14px; cursor: pointer; white-space: nowrap; }
 .mudavym .ak-btn:hover { background: var(--paper-1); border-color: var(--ink-2); }
 .mudavym .ak-btn:disabled { color: var(--ink-4); border-color: var(--paper-2); cursor: default; background: transparent; }
 .mudavym .ak-band { border: 1px solid var(--paper-2); border-radius: 10px; padding: 14px 16px; margin-top: 16px; }
-.mudavym .ak-band p { margin: 0; font: 400 13.5px/1.55 ${SANS}; color: var(--ink-2); }
+.mudavym .ak-band p { margin: 0; font: 400 14px/1.55 ${SANS}; color: var(--ink-2); }
 .mudavym .ak-group { margin-top: 28px; }
-.mudavym .ak-group h2 { font: 500 11px/1.4 ${MONO}; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); margin: 0 0 10px; }
+.mudavym .ak-group h2 { font: 500 12px/1.4 ${MONO}; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); margin: 0 0 10px; }
 .mudavym .ak-grid { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 640px) { .mudavym .ak-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .mudavym .ak-card { text-align: left; background: transparent; border: 1px solid var(--paper-2); border-radius: 10px; padding: 14px 16px; cursor: pointer; color: inherit; font: inherit; }
 .mudavym .ak-card:hover, .mudavym .ak-card[aria-expanded="true"] { border-color: var(--ink-3); background: var(--paper-1); }
-.mudavym .ak-card-title { font: 400 18px/1.3 ${SERIF}; color: var(--ink-1); margin: 0; }
+.mudavym .ak-card-title { font: 400 16px/1.3 ${SERIF}; color: var(--ink-1); margin: 0; }
 .mudavym .ak-card-q { font: 400 13px/1.5 ${SANS}; color: var(--ink-2); margin: 4px 0 0; }
 .mudavym .ak-card.is-other { border-style: dashed; cursor: default; }
 .mudavym .ak-composer { border: 1px solid var(--ink-3); border-radius: 10px; padding: 14px 16px; margin-top: 10px; display: grid; gap: 10px; }
-.mudavym .ak-composer label { font: 400 12.5px/1.4 ${SANS}; color: var(--ink-4); display: grid; gap: 4px; }
+.mudavym .ak-composer label { font: 400 13px/1.4 ${SANS}; color: var(--ink-4); display: grid; gap: 4px; }
 .mudavym .ak-folio { border: 1px solid var(--ink-3); border-radius: 12px; padding: 18px 20px; margin-top: 20px; }
 .mudavym .ak-folio.is-knowledge { background: var(--paper-1); border-style: dashed; }
 .mudavym .ak-q { font: 400 22px/1.3 ${SERIF}; color: var(--ink-1); margin: 4px 0 0; }
@@ -100,18 +103,18 @@ const PAGE_CSS = `
 .mudavym .ak-figs { display: flex; flex-wrap: wrap; gap: 18px 28px; margin-top: 14px; }
 .mudavym .ak-fig b { display: block; font: 400 30px/1.1 ${SERIF}; color: var(--ink-1); }
 .mudavym .ak-fig span { display: block; font: 400 12px/1.4 ${SANS}; color: var(--ink-4); margin-top: 2px; }
-.mudavym .ak-fig i { display: block; font: 400 11.5px/1.4 ${MONO}; font-style: normal; color: var(--ink-4); margin-top: 2px; }
-.mudavym .ak-rows { width: 100%; border-collapse: collapse; margin-top: 12px; font: 400 12.5px/1.5 ${SANS}; }
+.mudavym .ak-fig i { display: block; font: 400 12px/1.4 ${MONO}; font-style: normal; color: var(--ink-4); margin-top: 2px; }
+.mudavym .ak-rows { width: 100%; border-collapse: collapse; margin-top: 12px; font: 400 13px/1.5 ${SANS}; }
 .mudavym .ak-rows td { border-top: 1px solid var(--paper-2); padding: 6px 8px 6px 0; color: var(--ink-2); vertical-align: top; }
 .mudavym .ak-rows td:first-child { color: var(--ink-4); }
 .mudavym .ak-mono { font: 400 12px/1.6 ${MONO}; color: var(--ink-4); margin: 0; }
 .mudavym .ak-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.mudavym .ak-book h2 { font: 500 11px/1.4 ${MONO}; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); margin: 0; }
+.mudavym .ak-book h2 { font: 500 12px/1.4 ${MONO}; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); margin: 0; }
 .mudavym .ak-day { font: 500 12px/1.4 ${SANS}; color: var(--ink-4); margin: 18px 0 6px; }
 .mudavym .ak-entry { display: block; text-decoration: none; color: inherit; padding: 8px 0; border-top: 1px solid var(--paper-2); }
 .mudavym .ak-entry[aria-current="page"] { border-left: 2px solid var(--seal); padding-left: 8px; }
 .mudavym .ak-entry p { margin: 0; font: 400 13px/1.45 ${SANS}; color: var(--ink-1); }
-.mudavym .ak-entry small { font: 400 11.5px/1.4 ${MONO}; color: var(--ink-4); }
+.mudavym .ak-entry small { font: 400 12px/1.4 ${MONO}; color: var(--ink-4); }
 .mudavym .ak-link { color: var(--ink-1); font: 500 13px/1.4 ${SANS}; }
 @media (prefers-reduced-motion: no-preference) { .mudavym .ak-card, .mudavym .ak-btn { transition: border-color 160ms ease, background-color 160ms ease; } }
 `;
@@ -131,15 +134,18 @@ function FolioDocument({
   readingTitle,
   onChoose,
   onCheckAgain,
+  onOffer,
   busy,
 }: {
   folio: AskFolio;
   readingTitle: string | null;
   onChoose: (choiceId: string) => void;
   onCheckAgain: () => void;
+  onOffer: (offer: AskDecision) => void;
   busy: boolean;
 }) {
   const v = folioView(folio);
+  const offer = offerOf(folio.answer);
   const finding = v.finding;
   const rows = finding?.rows ?? [];
   return (
@@ -168,6 +174,13 @@ function FolioDocument({
               </div>
             );
           })}
+        </div>
+      )}
+      {offer && (
+        <div className="ak-chips">
+          <button type="button" className="ak-btn" disabled={busy} onClick={() => onOffer(offer)}>
+            {offer.kind === 'open' ? `Open ${offer.title}` : offer.title}
+          </button>
         </div>
       )}
       {v.choices.length > 0 && (
@@ -246,7 +259,7 @@ export default function AskNext({ ground }: AskNextProps) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [composerNote, setComposerNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [sending, setBusy] = useState(false);
   const [failure, setFailure] = useState<AskFailure | null>(null);
   /** The last request, kept so "Check again" re-sends the SAME id (the gateway returns the saved folio). */
   const [lastRequest, setLastRequest] = useState<AskSubmit | null>(null);
@@ -276,11 +289,25 @@ export default function AskNext({ ground }: AskNextProps) {
     }
   }
 
+  // A plain request for a page or a figure is answered at once, by code; the rest goes to the books.
+  const routed = useAskRoute({
+    onRead: (utterance, d) => void send({ requestId: newRequestId(), utterance, readingId: d.readingId, readingVersion: d.version, args: d.args }),
+    // An action is drafted, and sealed, in the one Ask panel.
+    onPropose: (words) => openAskAi({ ask: words }),
+    onUnknown: (utterance) => void send({ requestId: newRequestId(), utterance }),
+  });
+  const busy = sending || routed.routing;
+
+  function ask(words: string) {
+    if (!words || busy) return;
+    setText(words);
+    setFailure(null);
+    void routed.ask(words);
+  }
+
   function onAsk(e: FormEvent) {
     e.preventDefault();
-    const utterance = text.trim();
-    if (!utterance || busy) return;
-    void send({ requestId: newRequestId(), utterance });
+    ask(text.trim());
   }
 
   function onRead(r: AskReading) {
@@ -347,7 +374,7 @@ export default function AskNext({ ground }: AskNextProps) {
             Ask the house.
           </h1>
           <p className="ak-lede">
-            Every figure comes out of a reading of the house’s own books, and opens to its rows. What Mudavym cannot read, it says in words.
+            Ask a question, or say where to go. Figures come from the house’s own books.
           </p>
           {fromSommelier && <p className="ak-note">The Sommelier now opens here. Old links and bookmarks still work.</p>}
           {activeRole === 'staff' && <p className="ak-note" data-testid="ak-staff-line">{STAFF_LINE}</p>}
@@ -366,9 +393,23 @@ export default function AskNext({ ground }: AskNextProps) {
             </button>
           </form>
           <p className="ak-note">
-            Your questions are kept with their answers so they can be checked later. Your house’s owner decides whether they may help improve
-            Mudavym, in Settings; no training has started. <Link className="ak-link" to="/privacy">Privacy</Link>
+            Questions are kept with their answers. Whether they may help improve Mudavym is the owner’s choice, in Settings; no training has
+            started. <Link className="ak-link" to="/privacy">Privacy</Link>
           </p>
+
+          {routed.result && (
+            <div style={{ marginTop: 16 }}>
+              <RoutedAnswer
+                result={routed.result}
+                busy={busy}
+                onPick={ask}
+                onAnyway={(utterance) => {
+                  routed.clear();
+                  void send({ requestId: newRequestId(), utterance });
+                }}
+              />
+            </div>
+          )}
 
           {failure && (
             <Band role="alert">
@@ -402,6 +443,7 @@ export default function AskNext({ ground }: AskNextProps) {
                 readingTitle={shown.reading_id ? titleOf.get(shown.reading_id) ?? null : null}
                 onChoose={onChoose}
                 onCheckAgain={() => void onCheckFolio()}
+                onOffer={(offer) => void routed.take(shown.utterance, offer)}
                 busy={busy}
               />
               <p className="ak-note">

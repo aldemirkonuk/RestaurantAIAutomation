@@ -14,8 +14,13 @@
  *                      reorder, a vendor draft), shown as a `ProposalCard`
  *                      whose ONLY apply is the hold bound to a server seal.
  *
- * WHO PICKS THE MODE. The person. The mode that runs is the one shown
- * selected; the panel never guesses and acts. It SUGGESTS (see `ask-mode.ts`
+ * WHAT ENTER DOES FIRST. The words go to `POST /ask/route`, which decides by
+ * code whether they plainly name a page, a figure, a reading or a proposal
+ * (`useAskRoute`). A page opens and a figure is read at once; a proposal is
+ * drafted and still waits for the seal. Only words it does not know go on to
+ * the mode shown selected.
+ *
+ * WHO PICKS THE MODE. The person. It SUGGESTS (see `ask-mode.ts`
  * for why the words, and not a model, make the suggestion), and after an
  * answer it offers the other mode when the backend's own verdict points
  * there — a folio that matched no reading, a proposal the proposer declined.
@@ -58,7 +63,7 @@
 
 import { useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { AlertCircle, CornerDownLeft, Loader2, MapPin, Sparkles } from 'lucide-react'
+import { AlertCircle, Loader2, MapPin, Sparkles } from 'lucide-react'
 import { AuthContext } from '../../contexts/AuthContext'
 import { useUserPreferences } from '../../hooks/useUserPreferences'
 import { type AskAiCandidates, listCandidates, listOpenProposals } from '../../services/api/askAi'
@@ -69,6 +74,9 @@ import { ProposalCard } from './ProposalCard'
 import { composeUtterance, derivePageContext } from './page-context'
 import { MODE_CONTRACT, MODE_WORD, suggestAskMode, type AskMode } from './ask-mode'
 import type { AskOpenDetail } from './events'
+import { askRouteApi, offerOf, type AskDecision, type AskOption } from './ask-route'
+import { RoutedAnswer } from './RoutedAnswer'
+import { useAskRoute } from './useAskRoute'
 import type { AskSession } from './useAskSession'
 import { Panel } from '../mudavym/Sheet'
 import './ask-panel.css'
@@ -115,13 +123,16 @@ function PanelFolio({
   busy,
   onCheckAgain,
   onPropose,
+  onOffer,
 }: {
   folio: AskFolio
   busy: boolean
   onCheckAgain: (f: AskFolio) => void
   onPropose: (utterance: string) => void
+  onOffer: (utterance: string, offer: AskDecision) => void
 }) {
   const v = folioView(folio)
+  const offer = offerOf(folio.answer)
   return (
     <article className="mdv-askp__folio" data-tone={v.tone} data-testid="askpanel-folio" aria-label="An answer from the books">
       <p className="mdv-askp__q">{folio.utterance}</p>
@@ -151,7 +162,12 @@ function PanelFolio({
         <Link className="mdv-link" to={`/ask/f/${folio.id}`}>
           {v.choices.length > 0 ? 'Pick the record on its folio' : 'Open the whole folio'}
         </Link>
-        {folio.answer?.kind === 'no_reading_matched' && (
+        {offer && (
+          <button type="button" className="mdv-link" data-testid="askpanel-offer" disabled={busy} onClick={() => onOffer(folio.utterance, offer)}>
+            {offer.kind === 'open' ? `Open ${offer.title}` : offer.title}
+          </button>
+        )}
+        {folio.answer?.kind === 'no_reading_matched' && !offer && (
           <button
             type="button"
             className="mdv-link"
@@ -169,11 +185,14 @@ function PanelFolio({
 
 function AskPanelBody({
   open,
+  onOpened,
   followUp,
   onDropFollowUp,
   session,
 }: {
   open: boolean
+  /** A page was opened: a panel lying over it gets out of its way. */
+  onOpened?: () => void
   followUp: AskOpenDetail['followUp'] | null
   onDropFollowUp?: () => void
   session: AskSession
@@ -188,7 +207,7 @@ function AskPanelBody({
   // What was asked, what came back and what is still being answered live in
   // the session, which outlives this body; a close unmounts the body.
   const { folios, failure, lastRequest, refusal, error, proposals, pending, setProposals, clearRefusal } = session
-  const busy = pending !== null
+  const { queued, takeQueued } = session
   /**
    * An answer that lands after a close must not drop the follow-up a later
    * open carried in: that is the owner's state, not this body's. Clearing
@@ -324,15 +343,6 @@ function AskPanelBody({
     [followUp, sendAsk],
   )
 
-  const submit = useCallback(() => {
-    const words = text.trim()
-    if (!words || busy) return
-    if (mode === 'ask') void askTheBooks(words)
-    else void sendPropose(words)
-  }, [askTheBooks, busy, mode, sendPropose, text])
-
-  const checkFolio = sessionCheck
-
   // The backends' own verdicts, offered as the other mode — a click each.
   const proposeInstead = useCallback(
     (words: string) => {
@@ -342,6 +352,54 @@ function AskPanelBody({
     },
     [chooseMode, sendPropose],
   )
+
+  const routed = useAskRoute({
+    onOpened: () => {
+      setText('')
+      onOpened?.()
+    },
+    onRead: (words, d) =>
+      void sendAsk({ requestId: newRequestId(), utterance: words, readingId: d.readingId, readingVersion: d.version, args: d.args }),
+    // Drafted without changing the mode the person picked.
+    onPropose: (words) => void sendPropose(words),
+    onUnknown: (words) => {
+      if (mode === 'ask') void askTheBooks(words)
+      else void sendPropose(words)
+    },
+  })
+  const { ask: askRoute, clear: clearRouted } = routed
+  const busy = pending !== null || routed.routing
+
+  const start = useCallback(
+    (words: string) => {
+      if (!words || busy) return
+      setText(words)
+      // A follow-up is about the folio it names, so it goes straight to the books.
+      if (followUp && mode === 'ask') void askTheBooks(words)
+      else void askRoute(words)
+    },
+    [askRoute, askTheBooks, busy, followUp, mode],
+  )
+  const submit = () => start(text.trim())
+
+  // Words typed in the palette or on the Ask page, asked here once.
+  useEffect(() => {
+    if (!open || queued === null || busy) return
+    const words = takeQueued()
+    if (words) start(words)
+  }, [open, queued, busy, takeQueued, start])
+
+  useEffect(() => {
+    if (routed.result?.kind === 'figures') setText('')
+  }, [routed.result])
+
+  // Said again only while it is about the last thing asked.
+  useEffect(() => {
+    if (pending) clearRouted()
+  }, [pending, clearRouted])
+
+  const checkFolio = sessionCheck
+
   const askInstead = useCallback(
     (words: string) => {
       chooseMode('ask')
@@ -353,6 +411,17 @@ function AskPanelBody({
   )
 
   const suggestion = suggestAskMode(text)
+  const [suggestions, setSuggestions] = useState<AskOption[]>([])
+  useEffect(() => {
+    if (!open) return
+    const ctl = new AbortController()
+    askRouteApi
+      .suggestions(location.pathname, ctl.signal)
+      .then((s) => !ctl.signal.aborted && setSuggestions(s))
+      .catch(() => {})
+    return () => ctl.abort()
+  }, [open, location.pathname])
+
   const suggest = !busy && suggestion !== null && suggestion !== mode ? suggestion : null
 
   return (
@@ -380,7 +449,7 @@ function AskPanelBody({
               submit()
             }
           }}
-          placeholder={mode === 'ask' ? 'Ask the books — how much of the house red is left?' : 'Ask for an action — reorder stock, draft a vendor reply…'}
+          placeholder={mode === 'ask' ? 'Ask, or say where to go' : 'Ask for an action — reorder stock, draft a vendor reply…'}
           aria-label={mode === 'ask' ? 'Your question for the books' : 'The action to propose'}
           autoComplete="off"
           spellCheck={false}
@@ -396,7 +465,6 @@ function AskPanelBody({
           <button type="button" className="mdv-link" onClick={() => chooseMode(suggest)}>
             {suggest === 'propose' ? 'Switch to Propose an action' : 'Switch to Ask the books'}
           </button>{' '}
-          <span className="mdv-askp__quiet">Enter still does what is selected above.</span>
         </p>
       )}
 
@@ -452,7 +520,7 @@ function AskPanelBody({
           </div>
         )}
 
-        {mode === 'propose' && refusal && (
+        {refusal && (
           <div role="status" data-testid="askai-refusal" className="mdv-alert">
             <p className="mdv-alert__head">
               <AlertCircle size={11} aria-hidden />
@@ -471,7 +539,7 @@ function AskPanelBody({
           </div>
         )}
 
-        {mode === 'propose' && error && (
+        {error && (
           <div role="alert" data-testid="askai-error" className="mdv-alert">
             <p className="mdv-alert__head">Could not ask</p>
             <p>{error}</p>
@@ -480,8 +548,20 @@ function AskPanelBody({
 
         {mode === 'ask' &&
           folios.map((f) => (
-            <PanelFolio key={f.id} folio={f} busy={busy} onCheckAgain={(x) => void checkFolio(x)} onPropose={proposeInstead} />
+            <PanelFolio key={f.id} folio={f} busy={busy} onCheckAgain={(x) => void checkFolio(x)} onPropose={proposeInstead} onOffer={(words, d) => void routed.take(words, d)} />
           ))}
+
+        {routed.result && (
+          <RoutedAnswer
+            result={routed.result}
+            busy={busy}
+            onPick={start}
+            onAnyway={(words) => {
+              chooseMode('ask')
+              void askTheBooks(words)
+            }}
+          />
+        )}
 
         {proposalsUnread && (
           <p className="mdv-askp__note" role="status" data-testid="askpanel-proposals-unread">
@@ -500,17 +580,20 @@ function AskPanelBody({
           </section>
         )}
 
-        {!failure && !refusal && !error && folios.length === 0 && (mode === 'ask' || proposals.length === 0) && (
+        {!routed.result && !failure && !refusal && !error && folios.length === 0 && (mode === 'ask' || proposals.length === 0) && (
           <div>
             <ul className="mdv-askp__examples">
-              {EXAMPLES[mode].map((example) => (
+              {(mode === 'ask' && suggestions.length > 0 ? suggestions.map((s) => s.text) : EXAMPLES[mode]).map((example) => (
                 <li key={example}>
                   <button
                     type="button"
                     className="mdv-link"
                     onClick={() => {
-                      setText(example)
-                      inputRef.current?.focus()
+                      if (mode === 'ask' && suggestions.length > 0) start(example)
+                      else {
+                        setText(example)
+                        inputRef.current?.focus()
+                      }
                     }}
                   >
                     “{example}”
@@ -519,11 +602,9 @@ function AskPanelBody({
               ))}
             </ul>
             <p className="mdv-askp__quiet">
-              Wide answers and your past questions open on{' '}
               <Link className="mdv-link" to="/ask">
-                the Ask page
+                Past questions
               </Link>
-              .
             </p>
           </div>
         )}
@@ -535,13 +616,7 @@ function AskPanelBody({
 function Foot() {
   return (
     <span className="mdv-askp__foot">
-      <span>
-        <kbd className="mdv-kbd">
-          <CornerDownLeft size={9} style={{ display: 'inline', verticalAlign: 'middle' }} />
-        </kbd>{' '}
-        runs what is selected
-      </span>
-      <span>Reads and drafts only — nothing is written without a seal</span>
+      <span>Nothing is written without a seal</span>
     </span>
   )
 }
@@ -554,7 +629,14 @@ export function AskPanel({ placement, open, onClose, followUp = null, onDropFoll
   // Keyed by whose sitting it is: a branch switch in this tab with the panel
   // open starts a fresh body, which re-reads that house's proposals and pickers.
   const body = (
-    <AskPanelBody key={session.scope ?? ''} open={open} followUp={followUp} onDropFollowUp={onDropFollowUp} session={session} />
+    <AskPanelBody
+      key={session.scope ?? ''}
+      open={open}
+      onOpened={placement === 'overlay' ? onClose : undefined}
+      followUp={followUp}
+      onDropFollowUp={onDropFollowUp}
+      session={session}
+    />
   )
 
   if (placement === 'overlay') {

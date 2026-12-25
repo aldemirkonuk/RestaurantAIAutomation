@@ -1,0 +1,6 @@
+{
+  "datasets/assistant_tasks/held_out.jsonl": "19dbbfa09058b0f3d318a12061d4c2f7203b2d4ff487db299ea0934f53da02b6",
+  "datasets/assistant_tasks/audit.jsonl": "b2424ad3627069b72de803484113f3fbcef54baf5027dfed8fd098d210f6f70f",
+  "scripts/assistant_loop/grade.mjs": "aa2b89e6b37a5a8bfc719867845c0d831bfae71f4c1260c6c0b84e2a356a1618",
+  "scripts/assistant_loop/limits.mjs": "6cac11bb52a608f22b7b167ff45be1acbb15bc64b664ce4da8104ceeba648955"
+}

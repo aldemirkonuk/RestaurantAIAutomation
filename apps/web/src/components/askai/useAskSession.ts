@@ -102,6 +102,11 @@ export interface AskSession {
   /** A card was applied, discarded, already handled or failed. It leaves the list at the close. */
   settleProposal: (actionId: string) => void
   clearRefusal: () => void
+  /** Words typed outside the panel, waiting for its body to ask them once. */
+  queued: string | null
+  queue: (words: string) => void
+  /** Hands the queued words over and forgets them. */
+  takeQueued: () => string | null
 }
 
 export function useAskSession(scope: string | null, open: boolean): AskSession {
@@ -112,6 +117,8 @@ export function useAskSession(scope: string | null, open: boolean): AskSession {
   const [error, setError] = useState<string | null>(null)
   const [proposals, setProposals] = useState<AskAiProposal[]>([])
   const [pending, setPending] = useState<AskPending | null>(null)
+  const [queued, setQueued] = useState<string | null>(null)
+  const queuedRef = useRef<string | null>(null)
   // The gate is a ref, not `pending`: a body mounted after the send began
   // reads `pending` from a later render, but two sends in one tick must
   // still see each other.
@@ -161,6 +168,8 @@ export function useAskSession(scope: string | null, open: boolean): AskSession {
     setError(null)
     setProposals([])
     setPending(null)
+    queuedRef.current = null
+    setQueued(null)
   }, [scope])
 
   // The close: drop what the ruling does not keep (see WHAT A CLOSE KEEPS).
@@ -256,6 +265,17 @@ export function useAskSession(scope: string | null, open: boolean): AskSession {
 
   const clearRefusal = useCallback(() => setRefusal(null), [])
 
+  const queue = useCallback((words: string) => {
+    queuedRef.current = words
+    setQueued(words)
+  }, [])
+  const takeQueued = useCallback(() => {
+    const words = queuedRef.current
+    queuedRef.current = null
+    setQueued(null)
+    return words
+  }, [])
+
   // The reset above runs after the render in which the scope changed, so in
   // that render the state is still the old scope's: one pass of house A's
   // answers under house B (PR #584 gate). Until the reset has run, give none
@@ -276,5 +296,8 @@ export function useAskSession(scope: string | null, open: boolean): AskSession {
     setProposals,
     settleProposal,
     clearRefusal,
+    queued: stale ? null : queued,
+    queue,
+    takeQueued,
   }
 }

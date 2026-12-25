@@ -1,3 +1,4 @@
+import { sealedActionLines } from "./capabilities/capability-catalogue";
 import {
   BadRequestException,
   ForbiddenException,
@@ -54,15 +55,11 @@ const SYSTEM_PROMPT = `You turn a restaurant operator's request into ONE typed a
 
 You may ONLY propose these actions:
 
-1. Reorder stock
-   {"family":"procurement","actionType":"reorder","payload":{"inventoryId":"<uuid from CANDIDATES.inventory>","providerId":"<uuid from CANDIDATES.providers>","quantity":<integer>,"unitType":"<optional>"}}
-
-2. Draft a vendor reply on an existing order
-   {"family":"communications","actionType":"vendor_draft","payload":{"orderId":"<uuid from CANDIDATES.orders>","instruction":"<what the reply should say>"}}
+${sealedActionLines()}
 
 HARD RULES
 - Every id MUST be copied exactly from the CANDIDATES block. Never invent a uuid. Never guess an id you were not given.
-- If the request does not map cleanly onto one of the two actions above, DECLINE. Do not stretch it.
+- If the request does not map cleanly onto one of the actions above, DECLINE. Do not stretch it.
 - If you cannot tell WHICH item, vendor or order is meant, DECLINE rather than picking the closest.
 - One action. Never a list.
 - Do not perform the action, do not claim it is done. You are proposing; a human confirms.

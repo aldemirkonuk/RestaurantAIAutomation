@@ -20,6 +20,8 @@ export interface AskOpenDetail {
    * or a correction. The panel shows it and the person can drop it.
    */
   followUp?: { folioId: string; utterance: string }
+  /** Words typed somewhere else (the palette, the Ask page) for the panel to answer. */
+  ask?: string
 }
 
 /**
@@ -28,4 +30,15 @@ export interface AskOpenDetail {
  */
 export function openAskAi(detail?: AskOpenDetail): void {
   window.dispatchEvent(new CustomEvent<AskOpenDetail | undefined>(ASK_AI_OPEN_EVENT, { detail }))
+}
+
+/** Sent when a typed request opened a page, so one line can say so and offer the way back. */
+export const OPENED_EVENT = 'mudavym:opened'
+export interface OpenedDetail {
+  said: string
+  from: string
+  to: string
+}
+export function announceOpened(detail: OpenedDetail): void {
+  window.dispatchEvent(new CustomEvent<OpenedDetail>(OPENED_EVENT, { detail }))
 }

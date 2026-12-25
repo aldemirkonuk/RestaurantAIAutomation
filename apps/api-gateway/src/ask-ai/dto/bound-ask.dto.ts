@@ -1,9 +1,10 @@
 import { Type } from "class-transformer";
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateNested } from "class-validator";
+import { IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from "class-validator";
 import { QUESTION_DISPOSITIONS } from "../../ask-readings/reading-catalogue";
 import { FeedbackLabel, FeedbackStep } from "../../ask-readings/reading-folio.store";
 import { QuestionClass, ReadingArgs } from "../../ask-readings/reading.types";
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export class ReadingArgsDto implements ReadingArgs {
   @IsOptional() @IsUUID() subjectId?: string;
   @IsOptional() @IsString() @MinLength(1) @MaxLength(200) subjectText?: string;
@@ -18,6 +19,18 @@ export class BoundAskDto {
   @IsOptional() @IsInt() @Min(1) @Max(100000) readingVersion?: number;
   @IsOptional() @ValidateNested() @Type(() => ReadingArgsDto) args?: ReadingArgsDto;
   @IsOptional() @IsUUID() previousFolioId?: string;
+}
+
+/** Decided by code alone: no model is called and nothing is saved. */
+export class RouteAskDto {
+  @IsString() @MinLength(1) @MaxLength(2000) text!: string;
+  /** The date where the person is; without it, UTC's. */
+  @IsOptional() @Matches(DAY) today?: string;
+  @IsOptional() @IsString() @MaxLength(200) page?: string;
+}
+export class FigureAskDto {
+  @IsString() @MaxLength(80) capability!: string;
+  @IsOptional() @IsObject() params?: Record<string, unknown>;
 }
 
 /**

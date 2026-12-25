@@ -1,3 +1,4 @@
+import type { RequestDecision } from "../ask-ai/capabilities/request-matcher";
 import { isReadingId } from "./reading-catalogue";
 import {
   ANSWER_KINDS,
@@ -90,8 +91,9 @@ export type BoundReply =
    * (round 6r): the one line a person is told when the reason is withheld
    * (`could_not_read`) or when an empty register carries no cells
    * (`not_in_your_books`). A withheld reason never travels without it.
+   * `offer` is a page or a figure that fits a question no Reading does.
    */
-  | { kind: Exclude<ReadingOutcome, "read">; reason: ReadingReason; finding?: Finding; line?: string };
+  | { kind: Exclude<ReadingOutcome, "read">; reason: ReadingReason; finding?: Finding; line?: string; offer?: RequestDecision };
 
 const KNOWLEDGE_LABEL = "Not from the house's books";
 const NON_READING_KINDS: ReadonlyArray<Exclude<ReadingOutcome, "read">> = [
