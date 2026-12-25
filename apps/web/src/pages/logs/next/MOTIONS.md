@@ -8,8 +8,7 @@ that is not in this table.
 `prefers-reduced-motion` is honoured three times over: the WAAPI motions
 collapse to their end state through `animate()`'s reduced branch, the CSS
 transitions are disabled by the `@media (prefers-reduced-motion: reduce)` block
-at the end of `PAGE_CSS`, and `Tally` lands its figure instantly via
-`useReducedMotion()`. The entry sheet inherits the primitive's own reduced
+at the end of `PAGE_CSS`, and `Figure` lands its figure instantly. The entry sheet inherits the primitive's own reduced
 branch (`components/mudavym/Sheet.tsx`: no animation, not a shorter one).
 
 | id | token | curve · ms | fires |
@@ -17,7 +16,8 @@ branch (`components/mudavym/Sheet.tsx`: no animation, not a shorter one).
 | `lg-arrive` | `settle` | HOUSE `cubic-bezier(.16,1,.3,1)` · 320ms | the page head on mount, once — opacity + 6px rise |
 | `lg-turn` | `turn` | `cubic-bezier(.32,.72,0,1)` · 420ms | the ledger when a thread is entered or left — opacity + 5px rise. "Show the working" is literally what following a thread is; the page turns to it and back. **It fires on the frame the new reading LANDS, not on the frame the URL changed** — see the note below. Reading back from a day is a change of reading too (ADR 0277): the page turns when the jumped feed lands and again on *Back to the newest*, never on arriving at an address that already names a day |
 | `lg-ink` | `ink` | HOUSE · 160ms | hover, focus and press: a row's ground lifts one paper step, a register cell and a control darken a step, a pressed row settles 1px and a pressed control to 0.97, and the keyboard cursor's left rule and ground come up as the reader walks. Under reduced motion nothing translates or scales |
-| `lg-tally` | `tally` | sampled overdamped spring (120/26, `linear(…)`) · 840ms | the six register counts, counting to each new figure as pages are read. Driven off `springs.tally.samples`, so the on-screen curve is the token |
+| `lg-tally` | `Figure` | the shared turn (`components/mudavym/Figure.tsx`) | a register count that changes as older pages are read: the old figure leaves as the new one comes. No count in between is ever drawn |
+| acts | `Answer` / `ActButton` | the shared act | *Try again*, *Read again* and *Read older entries* say busy, then read or refused, where they were pressed |
 | Find an entry | `Collapse` | the shared fold (`components/mudavym/Collapse.tsx`) | the search panel opens and closes under the button that asked for it |
 | entry sheet | `tuck` | sampled spring (380/32) · 300ms | the primitive's own enter motion for `Sheet` (`components/mudavym/Sheet.tsx`); this page adds nothing to it |
 
@@ -44,9 +44,9 @@ which is correct: the page turned, it simply did not have to wait.
 - **An unknown never animates.** The em dash on a register that could not be
   read, was not read, or was not reached appears instantly and never counts,
   eases or shimmers. A skeleton means "the first page is in flight"; a dash
-  means "asked, and there is no answer". They are never the same element —
-  and the skeleton itself is static: three paper-2 bars that do not pulse,
-  because a pulse asserts progress the page cannot measure.
+  means "asked, and there is no answer". They are never the same element.
+  The list's skeleton is the shared one, twelve rows at the height of an entry,
+  so nothing below it jumps when the entries land.
 
   **This rule was written before the page kept it.** Every register cell
   rendered the dash for the whole of the first read, so for that second the

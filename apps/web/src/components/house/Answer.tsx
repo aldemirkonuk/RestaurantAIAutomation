@@ -50,7 +50,7 @@ export function Answer({ run, children, done = 'Done', busy = 'Working…', fail
         doneLabel={done}
         busyLabel={busy}
         failedLabel={failed}
-        className={className}
+        className={className ? `ans ${className}` : 'ans'}
         onClick={() => void act.go()}
       >
         <span className="ans__in">{children}</span>

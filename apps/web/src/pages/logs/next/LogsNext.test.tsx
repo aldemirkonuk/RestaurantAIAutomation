@@ -465,7 +465,7 @@ describe('LogsNext — reading back from a day', () => {
   it('says no entry was READ on or before the day when a register failed, never that nothing is recorded', () => {
     mockData.current = ready({ events: [], hasMore: false, failedSources: ['pos_checks'] });
     renderAt('/logs?date=2026-07-22');
-    const empty = screen.getByRole('status');
+    const empty = screen.getAllByRole('status').find((el) => el.textContent)!;
     expect(empty).toHaveTextContent(`No entry read on or before ${DAY.heading}.`);
     expect(empty).not.toHaveTextContent('Nothing is recorded');
     expect(empty).toHaveTextContent('the ones that failed are named above');

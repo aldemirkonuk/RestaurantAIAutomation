@@ -1,2 +1,5 @@
 .ans__in { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .ans__why { font-size: 13px; line-height: 20px; color: var(--ink-2); overflow-wrap: anywhere; }
+/* The words it does not say yet hold its width; they are not on the page. */
+.ans:not([data-state='busy']) > .mdv-act__said--busy,
+.ans:not([data-state='done']) > .mdv-act__said--done { visibility: hidden; transition: opacity var(--dur-fade) linear, visibility 0s linear var(--dur-fade); }

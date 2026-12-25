@@ -111,7 +111,7 @@ describe('useLogsNextData — the window', () => {
     expect(result.current.hasMore).toBe(true);
     expect(result.current.stalled).toBe(false);
 
-    act(() => result.current.readMore());
+    act(() => void result.current.readMore());
     await waitFor(() => expect(result.current.pagesRead).toBe(2));
 
     const second = api.get.mock.calls[1] as [string, { params: Record<string, unknown> }];
@@ -146,12 +146,12 @@ describe('useLogsNextData — the window', () => {
 
     const { result } = renderHook(() => useLogsNextData(null), { wrapper });
     await waitFor(() => expect(result.current.state).toBe('ready'));
-    act(() => result.current.readMore());
+    act(() => void result.current.readMore());
     await waitFor(() => expect(result.current.pagesRead).toBe(2));
 
     expect(result.current.stalled).toBe(true);
     // A third read is refused: there is no next page to ask for.
-    act(() => result.current.readMore());
+    act(() => void result.current.readMore());
     await new Promise((r) => setTimeout(r, 20));
     expect(api.get).toHaveBeenCalledTimes(2);
   });
@@ -242,7 +242,7 @@ describe('useLogsNextData — reading back from a day', () => {
       });
     const { result } = renderHook(() => useLogsNextData(null, SEED), { wrapper });
     await waitFor(() => expect(result.current.state).toBe('ready'));
-    act(() => result.current.readMore());
+    act(() => void result.current.readMore());
     await waitFor(() => expect(result.current.pagesRead).toBe(2));
     const first = api.get.mock.calls[0] as [string, { params: Record<string, unknown> }];
     const second = api.get.mock.calls[1] as [string, { params: Record<string, unknown> }];
@@ -266,7 +266,7 @@ describe('useLogsNextData — reading back from a day', () => {
     const { result } = renderHook(() => useLogsNextData(null, SEED), { wrapper });
     await waitFor(() => expect(result.current.state).toBe('ready'));
     expect(result.current.stalled).toBe(true);
-    act(() => result.current.readMore());
+    act(() => void result.current.readMore());
     await new Promise((r) => setTimeout(r, 20));
     expect(api.get).toHaveBeenCalledTimes(1);
   });
