@@ -30,6 +30,13 @@ arrived at, so a consumer can tell a recalled fact from a reasoned default:
   knowledge=inferred  library_tier 3, review_status 'pending',  confidence 0.50
   knowledge=unknown   library_tier 3, review_status 'needs_review'
 
+THE QUALITY GATE
+----------------
+Every row goes through check_wine_library_quality.gate() before the database
+is touched. A row that breaks a rule is skipped and listed, with its reason, in
+refused_rows.jsonl beside the input; the rest load. A load whose wines share
+one taste profile stops entirely. Exit code 2 means rows were refused.
+
 `inferred` rows are precisely the population the web-research agent should
 verify, and research_eligible_submissions already selects tier-3 rows.
 """
@@ -46,6 +53,8 @@ import unicodedata
 
 import psycopg2
 import psycopg2.extras
+
+from check_wine_library_quality import TemplateBatch, gate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -144,6 +153,16 @@ def blocks(e: dict) -> tuple[dict, dict, dict]:
     )
 
 
+def gate_row(x: dict, e: dict) -> dict:
+    """The identity values this script would write, in the checker's shape."""
+    return {
+        "name": x.get("name"), "producer": x.get("producer") or x.get("name"),
+        "type": e.get("primary_type") or "unknown", "grape": e.get("grape_variety"),
+        "country": e.get("country"), "region": e.get("region"),
+        "appellation": e.get("appellation"),
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="inp", default="/tmp/enriched")
@@ -151,19 +170,29 @@ def main() -> int:
     ap.add_argument("--batch", type=int, default=200)
     args = ap.parse_args()
 
+    docs = json.loads((pathlib.Path(args.inp) / "enriched.json").read_text())
+    # Only documents this run would write; the rest are skipped further down.
+    writable = [d for d in docs if (d.get("enrichment") or {}).get("knowledge")]
+    try:
+        bad = gate([gate_row(d["extracted"], d["enrichment"]) for d in writable],
+                   [d["enrichment"] for d in writable],
+                   pathlib.Path(args.inp) / "refused_rows.jsonl")
+    except TemplateBatch as exc:
+        raise SystemExit(f"REFUSED: {exc}")
+    refused = {id(writable[i]) for i in bad}
+
     env = load_env()
     conn = psycopg2.connect(env["SUPABASE_DB_URL"])
     conn.autocommit = False
     cur = conn.cursor()
 
-    docs = json.loads((pathlib.Path(args.inp) / "enriched.json").read_text())
     print(f"{'APPLY' if args.apply else 'DRY RUN'}: {len(docs)} enriched wine(s)\n")
 
     cur.execute("SELECT count(*) FROM master_wine_library")
     before = cur.fetchone()[0]
 
     stats = {"matched_updated": 0, "matched_skipped": 0, "inserted": 0,
-             "no_enrichment": 0, "dup_in_batch": 0}
+             "no_enrichment": 0, "refused": 0, "dup_in_batch": 0}
     seen_signatures: set[str] = set()
 
     for start in range(0, len(docs), args.batch):
@@ -186,6 +215,9 @@ def main() -> int:
             x, e = d["extracted"], d.get("enrichment")
             if not e or not e.get("knowledge"):
                 stats["no_enrichment"] += 1
+                continue
+            if id(d) in refused:
+                stats["refused"] += 1
                 continue
 
             knowledge = e["knowledge"]
@@ -293,7 +325,7 @@ def main() -> int:
                     (f"MC_{sig[:14]}", x.get("name"),
                      x.get("producer") or x.get("name"), vintage,
                      e.get("primary_type") or "unknown", e.get("grape_variety"),
-                     e.get("country") or "Unknown", e.get("region"),
+                     e.get("country"), e.get("region"),
                      e.get("sub_region"), e.get("appellation"),
                      to_num(x.get("bottle_price")),
                      json.dumps(structure), json.dumps(sensory), json.dumps(quality),
@@ -329,7 +361,7 @@ def main() -> int:
           else f"\nlibrary rows: {before} (unchanged — dry run)")
     for k, v in stats.items():
         print(f"  {k:<18} {v}")
-    return 0
+    return 2 if stats["refused"] else 0
 
 
 if __name__ == "__main__":

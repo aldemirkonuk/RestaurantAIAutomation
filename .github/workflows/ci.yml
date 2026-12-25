@@ -628,6 +628,9 @@ jobs:
       - name: Re-verify every executable claim
         run: ./scripts/check_decision_claims.sh
 
+      - name: The wine-library quality gate still refuses each known error class
+        run: python3 scripts/check_wine_library_quality.py --self-test
+
       - name: Every register citation names the row it points at
         run: ./scripts/check_citation_pairing.py
 
