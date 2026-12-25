@@ -426,8 +426,7 @@ export function LedgerRow({
             )}
             {disagreement && (
               <p className="od-said-line">
-                The ledger lists {money(row.listedTotal)}, the working gives {money(row.computedTotal)}. The listed
-                figure is what will be spent.
+                {money(row.listedTotal)} will be spent; the working gives {money(row.computedTotal)}.
               </p>
             )}
             <div className="od-whys">
