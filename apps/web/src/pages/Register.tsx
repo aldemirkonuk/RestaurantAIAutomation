@@ -7,12 +7,10 @@ import { readInviteMailSecret } from '../lib/inviteMailSecret'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../contexts/AuthContext'
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Lock, Mail, User, Wine, X } from 'lucide-react'
-import { BrandMark } from '../components/brand/BrandMark'
 import { EndpaperShell } from '../components/brand/EndpaperShell'
 import { Button } from '../components/ui'
 import { apiClient } from '../services/api/client'
 import { prefersReducedMotion } from '../lib/mudavym/motion'
-import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { GoogleSignInButton } from '../components/auth/GoogleSignInButton'
 import '../components/brand/auth-house.css'
 import { Pending } from '@/components/onboarding/Pending'
@@ -31,7 +29,7 @@ const dur = (seconds: number) => (prefersReducedMotion() ? 0 : seconds)
  * A taken email's longer line may wrap; the slot grows for it, which is a
  * correction the person is waiting for, not a surprise.
  */
-function EmailAvailabilityLine({ check, on }: { check: EmailAvailability; on: boolean }) {
+function EmailAvailabilityLine({ check }: { check: EmailAvailability }) {
   const enter = prefersReducedMotion() ? false : { opacity: 0, y: -4 }
   const to = { opacity: 1, y: 0, transition: { duration: dur(0.18), ease: 'easeOut' as const } }
   return (
@@ -40,13 +38,13 @@ function EmailAvailabilityLine({ check, on }: { check: EmailAvailability; on: bo
         <motion.div initial={enter} animate={to} className="flex items-center gap-2 text-sm text-red-600">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{check.error}</span>
-          <Link to="/login" className={on ? 'text-seal hover:text-seal-deep font-medium underline' : 'text-wine-600 hover:text-wine-700 font-medium underline'}>
+          <Link to="/login" className="text-seal hover:text-seal-deep font-medium underline">
             Sign in
           </Link>
         </motion.div>
       )}
       {check.available === true && (
-        <motion.p initial={enter} animate={to} className={on ? 'text-xs leading-5 !text-seal' : 'text-xs leading-5 text-green-600'}>
+        <motion.p initial={enter} animate={to} className="text-xs leading-5 !text-seal">
           Email is available
         </motion.p>
       )}
@@ -55,23 +53,13 @@ function EmailAvailabilityLine({ check, on }: { check: EmailAvailability; on: bo
 }
 
 /*
- * THE HOUSE PATH (ADR 0133 §Decision 1). `usePublicDesign()` is the public
- * door's one switch; off, every className in this file is today's string,
- * untouched. On, the SAME elements take token colours and nothing else — the
- * founder chose "improve today's pages in place, no redraw" (ADR 0143 §1), and
- * `pages/__tests__/authPages.publicDesign.test.tsx` fails if anything but a
- * colour, shadow, ring or opacity class differs between the two.
- *
- * The swaps follow the rules written out in Login.tsx (grays by value to ink
- * and paper, the wine scale to the seal, card = paper-1 plate on the paper-0
- * ground with paper-0 fields inside, no hand-drawn focus rings, status hues
- * unchanged because the house stylesheet has no status token, `!` on <p>/<h*> colours
- * to outrank globals.css's `.dark p`). Two more that only this page needs:
- *   - white-alpha on the seal fill (`bg-white/20`, `text-white/75`) becomes
- *     the same alpha of `--paper-0`, the ink that sits on the seal, through
- *     `color-mix` — var-backed colours cannot take a Tailwind `/20` modifier.
- *   - literal İznik shadows keep their geometry and take `--seal-ring` (0.32,
- *     today 0.30/0.35) or `--seal-tint` (0.10, today 0.18/0.08) as colour.
+ * THE HOUSE PATH is the one look (r58: the legacy class fork is gone); the
+ * rules each swap
+ * follows are written out in Login.tsx. Two more that only this page needs:
+ *   - white-alpha on the seal fill is the same alpha of `--paper-0`, the ink
+ *     that sits on the seal, through `color-mix`.
+ *   - literal İznik shadows keep their geometry and take `--seal-ring` or
+ *     `--seal-tint` as colour.
  */
 /** The shared Button merges `className` last (tailwind-merge), so this replaces
  *  its wine fill and its literal-rgba shadow rather than stacking on them. */
@@ -107,7 +95,6 @@ export function Register() {
   // account is unverified.
   const inviteMailSecret = readInviteMailSecret(useLocation().hash)
   const { registerAccount, joinViaInvite, error: authError } = useAuth()
-  const on = usePublicDesign()
 
   // Read the address before the first paint. The two-card chooser is retired
   // (ADR 0344): RegisterDoor sends a bare /register to the landing page, so
@@ -303,49 +290,16 @@ export function Register() {
       <button
         type="button"
         onClick={() => navigate('/register')}
-        className={on ? 'flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-6' : 'flex min-h-11 items-center gap-1 text-sm text-gray-400 hover:text-gray-600 mb-6'}
+        className="flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-6"
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
 
-      {/* Step indicator: two dots connected by a line. The endpaper's folio
-          carries the step on the house path ("Join · 1 of 2"). */}
-      {!on && (
-      <div className="flex items-start mb-7">
-        {/* Step 1 — active */}
-        <div className="flex flex-col items-center gap-1">
-          <div className={on ? 'w-7 h-7 rounded-full bg-seal text-paper-0 text-[0.7rem] font-bold flex items-center justify-center shadow-[0_2px_8px_var(--seal-ring)]' : 'w-7 h-7 rounded-full bg-wine-600 text-white text-[0.7rem] font-bold flex items-center justify-center shadow-[0_2px_8px_rgba(26,94,107,0.3)]'}>
-            1
-          </div>
-          <span className={on ? 'text-[0.68rem] font-semibold text-seal' : 'text-[0.68rem] font-semibold text-wine-600'}>Code</span>
-        </div>
-        {/* Connector line */}
-        <div className={on ? 'flex-1 h-[2px] bg-paper-2 mt-[13px] mx-1' : 'flex-1 h-[2px] bg-gray-200 mt-[13px] mx-1'} />
-        {/* Step 2 — pending */}
-        <div className="flex flex-col items-center gap-1">
-          <div className={on ? 'w-7 h-7 rounded-full bg-paper-1 border-2 border-paper-2 text-inkm-3 text-[0.7rem] font-bold flex items-center justify-center' : 'w-7 h-7 rounded-full bg-gray-100 border-2 border-gray-200 text-gray-400 text-[0.7rem] font-bold flex items-center justify-center'}>
-            2
-          </div>
-          <span className={on ? 'text-[0.68rem] font-semibold text-inkm-3' : 'text-[0.68rem] font-semibold text-gray-400'}>Account</span>
-        </div>
-      </div>
-      )}
-
-      {/* Heading — on the house path the leaf's own title says this. */}
-      {!on && (
-      <div className="mb-[22px]">
-        <h2 className="font-display text-[1.4rem] font-extrabold text-gray-900 tracking-tight mb-[5px]">
-          Enter your invite code
-        </h2>
-        <p className="text-[0.875rem] text-gray-500">8-character code — check your email or Slack</p>
-      </div>
-      )}
-
       {/* Code input */}
       <div className="mb-[14px]">
-        <div className={on ? 'mdv-ep-caps flex justify-between items-center mb-[7px]' : 'flex justify-between items-center text-[0.8rem] font-semibold text-gray-900 mb-[7px]'}>
+        <div className="mdv-ep-caps flex justify-between items-center mb-[7px]">
           Invite Code
-          <span className={on ? 'font-normal text-inkm-3 text-[0.74rem]' : 'font-normal text-gray-400 text-[0.74rem]'}>Auto-validates when complete</span>
+          <span className="font-normal text-inkm-3 text-[0.74rem]">Auto-validates when complete</span>
         </div>
         <div className="relative">
           <input
@@ -361,18 +315,12 @@ export function Register() {
               // House path: the status border stays (no status token), and
               // the three hand-drawn focus halos go — the seal outline comes
               // from auth-house.css.
-              ...(on ? ['mdv-ep-code'] : []),
+              'mdv-ep-code',
               invitePreview?.valid === true
-                ? on
-                  ? 'border-seal'
-                  : 'border-green-500 focus:border-green-500 shadow-[0_0_0_3px_rgba(5,150,105,0.08)]'
+                ? 'border-seal'
                 : invitePreview?.valid === false
-                  ? on
-                    ? 'border-red-400'
-                    : 'border-red-400 focus:border-red-400 shadow-[0_0_0_3px_rgba(220,38,38,0.08)]'
-                  : on
-                    ? 'border-paper-2'
-                    : 'border-gray-200 focus:border-wine-600 focus:shadow-[0_0_0_3px_rgba(26,94,107,0.08)]',
+                  ? 'border-red-400'
+                  : 'border-paper-2',
             ].join(' ')}
             placeholder="········"
             maxLength={8}
@@ -383,11 +331,11 @@ export function Register() {
           {/* Status icon */}
           {validating && (
             <div className="absolute right-4 top-1/2 -translate-y-1/2">
-              <Pending decorative size="md" className={on ? 'text-inkm-3' : 'text-gray-400'} />
+              <Pending decorative size="md" className="text-inkm-3" />
             </div>
           )}
           {!validating && invitePreview?.valid === true && (
-            <div className={on ? 'absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-seal flex items-center justify-center' : 'absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-green-500 flex items-center justify-center'}>
+            <div className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-seal flex items-center justify-center">
               <Check className="w-[10px] h-[10px] text-white stroke-[3]" />
             </div>
           )}
@@ -399,7 +347,7 @@ export function Register() {
         </div>
         {/* The ring in the box is decorative; under reduced motion these words are the whole signal. */}
         {validating && (
-          <Pending className={on ? 'mt-2 text-xs text-inkm-3' : 'mt-2 text-xs text-gray-500'} label="Checking the code…" />
+          <Pending className="mt-2 text-xs text-inkm-3" label="Checking the code…" />
         )}
       </div>
 
@@ -421,38 +369,38 @@ export function Register() {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0, transition: { duration: dur(0.18), ease: 'easeOut' } }}
             exit={{ opacity: 0, y: -6, transition: { duration: dur(0.13), ease: 'easeIn' } }}
-            className={on ? 'mb-4 border border-paper-2 rounded-[3px] overflow-hidden' : 'mb-4 border border-green-200 rounded-xl overflow-hidden'}
+            className="mb-4 border border-paper-2 rounded-[3px] overflow-hidden"
           >
             {/* Green top — on the house path, a paper plate: the seal marks it good */}
-            <div className={on ? 'bg-paper-1 px-4 py-[14px] flex items-center gap-[10px]' : 'bg-green-50 px-4 py-[14px] flex items-center gap-[10px]'}>
-              <div className={on ? 'w-[38px] h-[38px] rounded-[3px] bg-paper-0 border border-paper-2 flex items-center justify-center flex-shrink-0' : 'w-[38px] h-[38px] rounded-[10px] bg-white border border-green-200 flex items-center justify-center flex-shrink-0'}>
-                <Wine className={on ? 'w-[18px] h-[18px] text-seal' : 'w-[18px] h-[18px] text-green-600'} />
+            <div className="bg-paper-1 px-4 py-[14px] flex items-center gap-[10px]">
+              <div className="w-[38px] h-[38px] rounded-[3px] bg-paper-0 border border-paper-2 flex items-center justify-center flex-shrink-0">
+                <Wine className="w-[18px] h-[18px] text-seal" />
               </div>
               <div>
-                <p className={on ? 'font-display font-bold !text-inkm-1 text-[0.9375rem]' : 'font-display font-bold text-green-900 text-[0.9375rem]'}>
+                <p className="font-display font-bold !text-inkm-1 text-[0.9375rem]">
                   {invitePreview.restaurant}
                   {invitePreview.city && ` — ${invitePreview.city}`}
                 </p>
               </div>
-              <div className={on ? 'ml-auto w-[22px] h-[22px] rounded-full bg-seal flex items-center justify-center' : 'ml-auto w-[22px] h-[22px] rounded-full bg-green-500 flex items-center justify-center'}>
-                <Check className={on ? 'w-[11px] h-[11px] text-paper-0 stroke-[3]' : 'w-[11px] h-[11px] text-white stroke-[3]'} />
+              <div className="ml-auto w-[22px] h-[22px] rounded-full bg-seal flex items-center justify-center">
+                <Check className="w-[11px] h-[11px] text-paper-0 stroke-[3]" />
               </div>
             </div>
             {/* White bottom */}
-            <div className={on ? 'bg-paper-0 px-4 py-[10px] flex justify-between' : 'bg-white px-4 py-[10px] flex justify-between'}>
+            <div className="bg-paper-0 px-4 py-[10px] flex justify-between">
               <div className="flex flex-col gap-[2px]">
-                <span className={on ? 'text-[0.67rem] uppercase tracking-[0.07em] text-inkm-3 font-semibold' : 'text-[0.67rem] uppercase tracking-[0.07em] text-gray-400 font-semibold'}>Invited by</span>
-                <span className={on ? 'text-[0.8rem] font-bold text-inkm-1' : 'text-[0.8rem] font-bold text-gray-900'}>{invitePreview.inviter}</span>
+                <span className="text-[0.67rem] uppercase tracking-[0.07em] text-inkm-3 font-semibold">Invited by</span>
+                <span className="text-[0.8rem] font-bold text-inkm-1">{invitePreview.inviter}</span>
               </div>
-              <div className={on ? 'w-px bg-paper-2' : 'w-px bg-gray-100'} />
+              <div className="w-px bg-paper-2" />
               <div className="flex flex-col gap-[2px]">
-                <span className={on ? 'text-[0.67rem] uppercase tracking-[0.07em] text-inkm-3 font-semibold' : 'text-[0.67rem] uppercase tracking-[0.07em] text-gray-400 font-semibold'}>Your Role</span>
-                <span className={on ? 'text-[0.8rem] font-bold text-seal' : 'text-[0.8rem] font-bold text-wine-600'}>{invitePreview.role}</span>
+                <span className="text-[0.67rem] uppercase tracking-[0.07em] text-inkm-3 font-semibold">Your Role</span>
+                <span className="text-[0.8rem] font-bold text-seal">{invitePreview.role}</span>
               </div>
-              <div className={on ? 'w-px bg-paper-2' : 'w-px bg-gray-100'} />
+              <div className="w-px bg-paper-2" />
               <div className="flex flex-col gap-[2px]">
-                <span className={on ? 'text-[0.67rem] uppercase tracking-[0.07em] text-inkm-3 font-semibold' : 'text-[0.67rem] uppercase tracking-[0.07em] text-gray-400 font-semibold'}>Expires</span>
-                <span className={on ? 'text-[0.8rem] font-bold text-inkm-1' : 'text-[0.8rem] font-bold text-gray-900'}>7 days</span>
+                <span className="text-[0.67rem] uppercase tracking-[0.07em] text-inkm-3 font-semibold">Expires</span>
+                <span className="text-[0.8rem] font-bold text-inkm-1">7 days</span>
               </div>
             </div>
           </motion.div>
@@ -468,10 +416,9 @@ export function Register() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: dur(0.2) }}
-            className={on ? 'mdv-ep-note border-red-700' : 'mb-4 flex items-center gap-[9px] bg-red-50 border border-red-200 rounded-lg px-[14px] py-[11px]'}
+            className="mdv-ep-note border-red-700"
           >
-            {!on && <X className="w-[15px] h-[15px] text-red-600 flex-shrink-0" />}
-            <span className={on ? 'mdv-ep-note-title !text-red-800' : 'text-[0.8125rem] text-red-600 font-medium'}>
+            <span className="mdv-ep-note-title !text-red-800">
               {invitePreview.reason === 'expired'
                 ? 'This invite code has expired. Contact the restaurant owner for a new one.'
                 : invitePreview.reason === 'used'
@@ -484,7 +431,7 @@ export function Register() {
       </div>
 
       <Button
-        className={on ? `w-full h-12 motion-reduce:transition-none ${HOUSE_BUTTON}` : 'w-full h-12 motion-reduce:transition-none'}
+        className={`w-full h-12 motion-reduce:transition-none ${HOUSE_BUTTON}`}
         disabled={!invitePreview?.valid || loading}
         type="button"
         onClick={() => setPathAStep(2)}
@@ -528,31 +475,19 @@ export function Register() {
       <button
         type="button"
         onClick={() => setPathAStep(1)}
-        className={on ? 'flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-4' : 'flex min-h-11 items-center gap-1 text-sm text-gray-400 hover:text-gray-600 mb-4'}
+        className="flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-4"
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
       {/* On the house path the endpaper carries the house's name and who is
           expecting you, and the leaf's title says what this page is — so the
           banner and the "Your Account" heading are today's page only. */}
-      {!on && invitePreview?.valid && (
-        <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-xl">
-          <p className="text-sm text-green-700 font-medium">
-            Joining <strong>{invitePreview.restaurant}</strong>
-            {invitePreview.city && ` · ${invitePreview.city}`}
-          </p>
-          <p className="text-xs text-green-600 mt-0.5">
-            Invited by {invitePreview.inviter} · Role: {invitePreview.role}
-          </p>
-        </div>
-      )}
-      {!on && <h2 className="text-xl font-bold text-gray-900 mb-5">Your Account</h2>}
       <div className="space-y-4">
         {/* Full Name */}
         <div>
-          <label htmlFor="join-name" className={on ? 'block text-sm font-medium text-inkm-2 mb-1' : 'block text-sm font-medium text-gray-700 mb-1'}>Full Name *</label>
+          <label htmlFor="join-name" className="block text-sm font-medium text-inkm-2 mb-1">Full Name *</label>
           <div className="relative">
-            <User className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
+            <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="join-name"
               autoComplete="name" enterKeyHint="next"
@@ -560,16 +495,16 @@ export function Register() {
               value={joinName}
               onChange={(e) => setJoinName(e.target.value)}
               placeholder="Jane Smith"
-              className={on ? 'block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none' : 'block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg bg-white/80 focus:ring-2 focus:ring-wine-500 focus:outline-none'}
+              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
             />
           </div>
         </div>
 
         {/* Email with availability check */}
         <div>
-          <label htmlFor="join-email" className={on ? 'block text-sm font-medium text-inkm-2 mb-1' : 'block text-sm font-medium text-gray-700 mb-1'}>Email *</label>
+          <label htmlFor="join-email" className="block text-sm font-medium text-inkm-2 mb-1">Email *</label>
           <div className="relative">
-            <Mail className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
+            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="join-email"
               autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} enterKeyHint="next"
@@ -581,25 +516,23 @@ export function Register() {
               }}
               placeholder="jane@restaurant.com"
               className={[
-                on
-                  ? 'block w-full pl-10 pr-10 py-3 border rounded-lg bg-paper-0 focus:outline-none transition-all motion-reduce:transition-none'
-                  : 'block w-full pl-10 pr-10 py-3 border rounded-lg bg-white/80 focus:ring-2 focus:outline-none transition-all motion-reduce:transition-none',
+                'block w-full pl-10 pr-10 py-3 border rounded-lg bg-paper-0 focus:outline-none transition-all motion-reduce:transition-none',
                 joinEmailCheck.available === false
-                  ? (on ? 'border-red-400' : 'border-red-400 focus:border-red-500 focus:ring-red-500/20')
+                  ? 'border-red-400'
                   : joinEmailCheck.available === true
-                    ? (on ? 'border-seal' : 'border-green-400 focus:border-green-500 focus:ring-green-500/20')
-                    : (on ? 'border-paper-2' : 'border-gray-300 focus:border-wine-500 focus:ring-wine-500/20')
+                    ? 'border-seal'
+                    : 'border-paper-2'
               ].join(' ')}
             />
             {/* Status icon */}
             {joinEmailCheck.checking && (
               <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                <Pending decorative className={on ? 'text-inkm-3' : 'text-gray-400'} />
+                <Pending decorative className="text-inkm-3" />
               </div>
             )}
             {!joinEmailCheck.checking && joinEmailCheck.available === true && (
-              <div className={on ? 'absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-seal flex items-center justify-center' : 'absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-green-500 flex items-center justify-center'}>
-                <Check className={on ? 'w-3 h-3 text-paper-0 stroke-[3]' : 'w-3 h-3 text-white stroke-[3]'} />
+              <div className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-seal flex items-center justify-center">
+                <Check className="w-3 h-3 text-paper-0 stroke-[3]" />
               </div>
             )}
             {!joinEmailCheck.checking && joinEmailCheck.available === false && (
@@ -608,14 +541,14 @@ export function Register() {
               </div>
             )}
           </div>
-          <EmailAvailabilityLine check={joinEmailCheck} on={on} />
+          <EmailAvailabilityLine check={joinEmailCheck} />
         </div>
 
         {/* Password */}
         <div>
-          <label htmlFor="join-password" className={on ? 'block text-sm font-medium text-inkm-2 mb-1' : 'block text-sm font-medium text-gray-700 mb-1'}>Password *</label>
+          <label htmlFor="join-password" className="block text-sm font-medium text-inkm-2 mb-1">Password *</label>
           <div className="relative">
-            <Lock className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
+            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="join-password"
               autoComplete="new-password" enterKeyHint="next"
@@ -623,17 +556,17 @@ export function Register() {
               value={joinPassword}
               onChange={(e) => setJoinPassword(e.target.value)}
               placeholder="••••••••"
-              className={on ? 'block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none' : 'block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg bg-white/80 focus:ring-2 focus:ring-wine-500 focus:outline-none'}
+              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
             />
           </div>
-          <p className={on ? 'text-xs !text-inkm-3 mt-1' : 'text-xs text-gray-400 mt-1'}>Min. 8 characters</p>
+          <p className="text-xs !text-inkm-3 mt-1">Min. 8 characters</p>
         </div>
 
         {/* Confirm Password */}
         <div>
-          <label htmlFor="join-confirm-password" className={on ? 'block text-sm font-medium text-inkm-2 mb-1' : 'block text-sm font-medium text-gray-700 mb-1'}>Confirm Password *</label>
+          <label htmlFor="join-confirm-password" className="block text-sm font-medium text-inkm-2 mb-1">Confirm Password *</label>
           <div className="relative">
-            <Lock className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
+            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="join-confirm-password"
               autoComplete="new-password" enterKeyHint="done"
@@ -641,19 +574,18 @@ export function Register() {
               value={joinConfirm}
               onChange={(e) => setJoinConfirm(e.target.value)}
               placeholder="••••••••"
-              className={on ? 'block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none' : 'block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg bg-white/80 focus:ring-2 focus:ring-wine-500 focus:outline-none'}
+              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
             />
           </div>
         </div>
       </div>
       {(error || authError) && (
-        <div role={on ? 'alert' : undefined} className={on ? 'mdv-ep-note mt-4 border-red-700' : 'mt-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center gap-2'}>
-          {!on && <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0" />}
-          <p className={on ? 'mdv-ep-note-title !text-red-800' : 'text-sm text-red-700'}>{error || authError}</p>
+        <div role="alert" className="mdv-ep-note mt-4 border-red-700">
+          <p className="mdv-ep-note-title !text-red-800">{error || authError}</p>
         </div>
       )}
       <Button
-        className={on ? `w-full h-12 mt-5 motion-reduce:transition-none ${HOUSE_BUTTON}` : 'w-full h-12 mt-5 motion-reduce:transition-none'}
+        className={`w-full h-12 mt-5 motion-reduce:transition-none ${HOUSE_BUTTON}`}
         disabled={loading || joinEmailCheck.checking || !joinName || !joinEmail || !joinPassword || !joinConfirm || joinEmailCheck.available === false}
         onClick={async () => {
           // If debounced check hasn't settled, run immediately before submitting
@@ -689,27 +621,18 @@ export function Register() {
       <button
         type="button"
         onClick={() => navigate('/register')}
-        className={on ? 'flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-4' : 'flex min-h-11 items-center gap-1 text-sm text-gray-400 hover:text-gray-600 mb-4'}
+        className="flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-4"
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
       {/* Step indicator (simple bar for Path B step 1). On the house path the
           leaf's folio carries the step and its title names the page. */}
-      {!on && (
-        <>
-          <div className="flex items-center gap-2 mb-6">
-            <div className="h-1.5 flex-1 rounded-full bg-wine-600" />
-            <span className="text-xs text-gray-400 ml-1">Account</span>
-          </div>
-          <h2 className="text-xl font-bold text-gray-900 mb-5">Your Account</h2>
-        </>
-      )}
       <div className="space-y-4">
         {/* Full Name */}
         <div>
-          <label htmlFor="create-name" className={on ? 'block text-sm font-medium text-inkm-2 mb-1' : 'block text-sm font-medium text-gray-700 mb-1'}>Full Name *</label>
+          <label htmlFor="create-name" className="block text-sm font-medium text-inkm-2 mb-1">Full Name *</label>
           <div className="relative">
-            <User className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
+            <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="create-name"
               autoComplete="name" enterKeyHint="next"
@@ -717,16 +640,16 @@ export function Register() {
               value={createName}
               onChange={(e) => setCreateName(e.target.value)}
               placeholder="John Smith"
-              className={on ? 'block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none' : 'block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg bg-white/80 focus:ring-2 focus:ring-wine-500 focus:outline-none'}
+              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
             />
           </div>
         </div>
 
         {/* Email with availability check */}
         <div>
-          <label htmlFor="create-email" className={on ? 'block text-sm font-medium text-inkm-2 mb-1' : 'block text-sm font-medium text-gray-700 mb-1'}>Email *</label>
+          <label htmlFor="create-email" className="block text-sm font-medium text-inkm-2 mb-1">Email *</label>
           <div className="relative">
-            <Mail className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
+            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="create-email"
               autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} enterKeyHint="next"
@@ -738,25 +661,23 @@ export function Register() {
               }}
               placeholder="john@myrestaurant.com"
               className={[
-                on
-                  ? 'block w-full pl-10 pr-10 py-3 border rounded-lg bg-paper-0 focus:outline-none transition-all motion-reduce:transition-none'
-                  : 'block w-full pl-10 pr-10 py-3 border rounded-lg bg-white/80 focus:ring-2 focus:outline-none transition-all motion-reduce:transition-none',
+                'block w-full pl-10 pr-10 py-3 border rounded-lg bg-paper-0 focus:outline-none transition-all motion-reduce:transition-none',
                 createEmailCheck.available === false
-                  ? (on ? 'border-red-400' : 'border-red-400 focus:border-red-500 focus:ring-red-500/20')
+                  ? 'border-red-400'
                   : createEmailCheck.available === true
-                    ? (on ? 'border-seal' : 'border-green-400 focus:border-green-500 focus:ring-green-500/20')
-                    : (on ? 'border-paper-2' : 'border-gray-300 focus:border-wine-500 focus:ring-wine-500/20')
+                    ? 'border-seal'
+                    : 'border-paper-2'
               ].join(' ')}
             />
             {/* Status icon */}
             {createEmailCheck.checking && (
               <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                <Pending decorative className={on ? 'text-inkm-3' : 'text-gray-400'} />
+                <Pending decorative className="text-inkm-3" />
               </div>
             )}
             {!createEmailCheck.checking && createEmailCheck.available === true && (
-              <div className={on ? 'absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-seal flex items-center justify-center' : 'absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-green-500 flex items-center justify-center'}>
-                <Check className={on ? 'w-3 h-3 text-paper-0 stroke-[3]' : 'w-3 h-3 text-white stroke-[3]'} />
+              <div className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-seal flex items-center justify-center">
+                <Check className="w-3 h-3 text-paper-0 stroke-[3]" />
               </div>
             )}
             {!createEmailCheck.checking && createEmailCheck.available === false && (
@@ -765,14 +686,14 @@ export function Register() {
               </div>
             )}
           </div>
-          <EmailAvailabilityLine check={createEmailCheck} on={on} />
+          <EmailAvailabilityLine check={createEmailCheck} />
         </div>
 
         {/* Password */}
         <div>
-          <label htmlFor="create-password" className={on ? 'block text-sm font-medium text-inkm-2 mb-1' : 'block text-sm font-medium text-gray-700 mb-1'}>Password *</label>
+          <label htmlFor="create-password" className="block text-sm font-medium text-inkm-2 mb-1">Password *</label>
           <div className="relative">
-            <Lock className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
+            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="create-password"
               autoComplete="new-password" enterKeyHint="next"
@@ -780,17 +701,17 @@ export function Register() {
               value={createPassword}
               onChange={(e) => setCreatePassword(e.target.value)}
               placeholder="••••••••"
-              className={on ? 'block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none' : 'block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg bg-white/80 focus:ring-2 focus:ring-wine-500 focus:outline-none'}
+              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
             />
           </div>
-          <p className={on ? 'text-xs !text-inkm-3 mt-1' : 'text-xs text-gray-400 mt-1'}>Min. 8 characters</p>
+          <p className="text-xs !text-inkm-3 mt-1">Min. 8 characters</p>
         </div>
 
         {/* Confirm Password */}
         <div>
-          <label htmlFor="create-confirm-password" className={on ? 'block text-sm font-medium text-inkm-2 mb-1' : 'block text-sm font-medium text-gray-700 mb-1'}>Confirm Password *</label>
+          <label htmlFor="create-confirm-password" className="block text-sm font-medium text-inkm-2 mb-1">Confirm Password *</label>
           <div className="relative">
-            <Lock className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
+            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="create-confirm-password"
               autoComplete="new-password" enterKeyHint="done"
@@ -798,14 +719,14 @@ export function Register() {
               value={createConfirm}
               onChange={(e) => setCreateConfirm(e.target.value)}
               placeholder="••••••••"
-              className={on ? 'block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none' : 'block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg bg-white/80 focus:ring-2 focus:ring-wine-500 focus:outline-none'}
+              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
             />
           </div>
         </div>
       </div>
       <Button
         type="button"
-        className={on ? `w-full h-12 mt-5 motion-reduce:transition-none ${HOUSE_BUTTON}` : 'w-full h-12 mt-5 motion-reduce:transition-none'}
+        className={`w-full h-12 mt-5 motion-reduce:transition-none ${HOUSE_BUTTON}`}
         disabled={
           !createName ||
           !createEmail ||
@@ -932,61 +853,18 @@ export function Register() {
     }
   }
 
-  if (on) {
-    const ep = endpaperFor()
-    return (
-      <EndpaperShell
-        kicker="A new set of books"
-        houseLine={ep.houseLine}
-        tag={ep.tag}
-        folio={ep.folio}
-        pageKey={stepKey}
-      >
-        <h2 className="mdv-ep-leaf-title">{ep.title}</h2>
-        <p className="mdv-ep-leaf-lede">{ep.lede}</p>
-        {content}
-      </EndpaperShell>
-    )
-  }
-
+  const ep = endpaperFor()
   return (
-    <div className="relative min-h-screen flex items-start justify-center px-4 py-12 overflow-hidden bg-[#FAF7F5]">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_20%_0%,rgba(26,94,107,0.10),transparent_50%),radial-gradient(ellipse_at_100%_100%,rgba(26,94,107,0.07),transparent_45%)]"
-      />
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: dur(0.5) }}
-        className="relative w-full max-w-2xl"
-      >
-        <div className="text-center mb-8">
-          <motion.div
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={prefersReducedMotion() ? { duration: 0 } : { delay: 0.1, type: 'spring' }}
-            className="inline-flex mb-5"
-          >
-            <BrandMark size={34} />
-          </motion.div>
-          <h1 className="text-3xl font-semibold tracking-tight text-gray-900 mb-2">
-            {landingName ? `Create the account for ${landingName}` : 'Join Mudavym'}
-          </h1>
-          <p className="text-[15px] text-gray-500">Transform your restaurant&apos;s wine operations</p>
-        </div>
-
-        <AnimatePresence mode="wait" initial={false}>
-          <div
-            key={stepKey}
-            className="rounded-2xl border border-wine-100/80 bg-white/80 backdrop-blur-md p-8 overflow-hidden shadow-[0_24px_64px_-24px_rgba(26,94,107,0.18),0_8px_24px_-12px_rgba(15,23,42,0.08)]"
-          >
-            {content}
-          </div>
-        </AnimatePresence>
-
-        <p className="text-center text-xs text-gray-400 mt-8">© 2026 Mudavym. All rights reserved.</p>
-      </motion.div>
-    </div>
+    <EndpaperShell
+      kicker="A new set of books"
+      houseLine={ep.houseLine}
+      tag={ep.tag}
+      folio={ep.folio}
+      pageKey={stepKey}
+    >
+      <h2 className="mdv-ep-leaf-title">{ep.title}</h2>
+      <p className="mdv-ep-leaf-lede">{ep.lede}</p>
+      {content}
+    </EndpaperShell>
   )
 }

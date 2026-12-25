@@ -41,9 +41,10 @@ describe('Register: the heading with a landing name', () => {
     expect(head(2)).toBe('Who keeps this book?')
   })
 
-  it('the plain design (public design off) says it in its h1', () => {
+  it('a browser that once switched the public design off gets the same one look (r58 retired the plain page)', () => {
     localStorage.setItem('mudavym.design.public', '0')
     at('/register?type=new')
-    expect(head(1)).toBe('Create the account for Meyhane Fethiye')
+    expect(head(2)).toBe('Create the account for Meyhane Fethiye')
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
   })
 })
