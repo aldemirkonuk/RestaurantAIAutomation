@@ -45,6 +45,7 @@ import {
 } from "./pos-provider.registry";
 import { NotificationsService } from "../notifications/notifications.service";
 import type { HouseWebhookKey } from "./pos-webhook-keys.service";
+import { WHOLE_READ_PAGE, readWholeWindow } from "../common/read-whole-window";
 import { AreaRoutingService } from "../areas/area-routing.service";
 import {
   fileRefusedChecksNote,
@@ -1189,7 +1190,7 @@ export class PosHubService {
       for (const it of check.items) {
         lines++;
         const m = this.resolveWine(it.name, it.externalItemId, rows);
-        if (m.inventoryId || m.cocktailId) linked++;
+        if (m.inventoryId || m.cocktailId || m.dishId) linked++;
         else if (names.length < 10 && !names.includes(it.name)) names.push(it.name);
       }
     }
@@ -1555,14 +1556,28 @@ export class PosHubService {
     restaurantId: string,
     source: string,
   ): Promise<{ rows: any[]; error: string | null }> {
-    const { data, error } = await this.dbService
-      .getClient()
-      .from("pos_item_mappings")
-      .select(
-        "external_item_id, item_name, category, is_wine, master_wine_id, inventory_id, cocktail_id, dish_id, serves_per_sale, sale_unit, sale_volume_ml",
-      )
-      .eq("restaurant_id", restaurantId)
-      .in("source", [source, "*"]);
+    const read = () =>
+      this.dbService
+        .getClient()
+        .from("pos_item_mappings")
+        .select(
+          "id, source, external_item_id, item_name, category, is_wine, master_wine_id, inventory_id, cocktail_id, dish_id, serves_per_sale, sale_unit, sale_volume_ml",
+          { count: "exact" },
+        )
+        .eq("restaurant_id", restaurantId)
+        .in("source", [source, "*"]);
+    const first = await read();
+    let error = first.error;
+    let rows: any[] = first.data || [];
+    // PostgREST cuts a read at 1,000 rows without saying so, and a mapping cut
+    // off here is a linked button that ingests as unmapped.
+    if (!error && rows.length >= WHOLE_READ_PAGE) {
+      try {
+        rows = await readWholeWindow("The till item mappings", read);
+      } catch (e: any) {
+        error = e;
+      }
+    }
     if (error) {
       this.logger.error(
         `pos_item_mappings lookup failed for r=${restaurantId} src=${source} — ` +
@@ -1570,7 +1585,9 @@ export class PosHubService {
       );
       return { rows: [], error: `pos_item_mappings: ${error.message}` };
     }
-    return { rows: data || [], error: null };
+    // resolveWine takes the first match: this till's own mapping before "*".
+    rows.sort((a, b) => Number(a.source === "*") - Number(b.source === "*"));
+    return { rows, error: null };
   }
 
   /**

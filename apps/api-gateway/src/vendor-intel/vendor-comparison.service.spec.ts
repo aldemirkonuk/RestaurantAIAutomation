@@ -339,6 +339,21 @@ describe("VendorComparisonService", () => {
     ]);
   });
 
+  it("gives no figure for prices in two currencies, and still returns the prices", async () => {
+    const { svc } = makeService([
+      row({ raw_price: 20 }),
+      row({ raw_price: 850, currency: "TRY" }),
+      row({ raw_price: 30, source_type: "invoice" }),
+    ]);
+    const out = await svc.compare({ masterWineId: WINE_ID });
+    expect(out.consensusByClass.public_site).toMatchObject({ consensusPrice: null, bestPrice: null, observationCount: 2 });
+    expect(out.consensusByClass.public_site.notes[0]).toMatch(/TRY, USD/);
+    expect(out.trendsByClass.public_site.every((t) => t.current === null)).toBe(true);
+    expect(out.consensusByClass.quoted.consensusPrice).toBeCloseTo(30, 5);
+    expect(out.consensus.consensusPrice).toBeNull();
+    expect(out.observations).toHaveLength(3);
+  });
+
   it("says the read is incomplete once the 500-row cap is hit, so callers do not print a floor as a total", async () => {
     const rows = Array.from({ length: 500 }, () => row());
     const { svc } = makeService(rows);
@@ -650,6 +665,31 @@ describe("VendorComparisonService", () => {
         });
         expect(calls.inserted[0].is_outlier).toBe(false);
         expect(calls.inserted[0].outlier_reason).toMatch(/not claimed to be clean/);
+        // Null opts the row out of a comparable price, so give it a size too.
+        await svc.recordManualObservation({
+          ...base,
+          sourceType: "quote",
+          price: 2175,
+          packSize: 1,
+          unitVolumeMl: 750,
+        });
+        expect(calls.inserted[1].outlier_reason).toMatch(/could not be read/);
+        expect(calls.inserted[1].outlier_reason).not.toMatch(/only 0/);
+      });
+
+      it("never judges a lira price against dollar ones", async () => {
+        const { svc, calls } = makeService([quoted(20), quoted(20.5), quoted(19.8), quoted(20.2)]);
+        await svc.recordManualObservation({
+          ...base,
+          sourceType: "quote",
+          price: 850,
+          currency: "TRY",
+          packSize: 1,
+          unitVolumeMl: 750,
+        });
+        expect(calls.eq).toContainEqual(["currency", "TRY"]);
+        expect(calls.inserted[0].is_outlier).toBe(false);
+        expect(calls.inserted[0].outlier_reason).toMatch(/^Not judged: only 0 .* in TRY/);
       });
     });
   });

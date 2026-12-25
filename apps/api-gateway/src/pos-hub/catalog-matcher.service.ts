@@ -3,7 +3,7 @@ import { DatabaseService } from "../database/database.service";
 import {
   AUTO_MATCH_THRESHOLD,
   SUGGEST_THRESHOLD,
-  normalizeDescription,
+  describeGoods,
   trigramSimilarity,
 } from "../procurement/documents/line-matcher";
 import { PosHubService } from "./pos-hub.service";
@@ -76,6 +76,13 @@ export const HISTORY_SOURCE = "history";
 
 function salesSourceFor(pullSource: string): string {
   return SALES_SOURCE_BY_PULL_SOURCE[pullSource] ?? pullSource;
+}
+
+function alreadyAnswered(p: { item_name?: string | null; status?: string }): string {
+  const said = `${p.item_name || "This till item"} was already ${p.status}, so nothing changed.`;
+  return p.status === "approved"
+    ? `${said} To unlink it, change its link in the till item list.`
+    : said;
 }
 
 interface ScoredMatch {
@@ -289,16 +296,24 @@ export class CatalogMatcherService {
     // slice 2) or a dish (dish_id, ADR 0412) is mapped too: auto-map must
     // never overwrite it with a shelf item it happens to match by name. One
     // read per link, so each keeps its own server-side filter.
+    // Mappings are written under the sales source, so that is where a person's
+    // answer is found; reading the pull source alone missed every one of them.
+    const sources = [...new Set([salesSourceFor(source), source, "*"])];
     const mapped = new Set<string>();
     for (const col of ["inventory_id", "cocktail_id", "dish_id"] as const) {
-      const { data, error } = await db
-        .from("pos_item_mappings")
-        .select("external_item_id")
-        .eq("restaurant_id", restaurantId)
-        .in("source", [source, "*"])
-        .not(col, "is", null);
-      if (error) throw new Error(error.message);
-      for (const r of data || []) mapped.add((r as any).external_item_id);
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await db
+          .from("pos_item_mappings")
+          .select("external_item_id")
+          .eq("restaurant_id", restaurantId)
+          .in("source", sources)
+          .not(col, "is", null)
+          .order("id", { ascending: true })
+          .range(from, from + 999);
+        if (error) throw new Error(error.message);
+        for (const r of data ?? []) mapped.add((r as any).external_item_id);
+        if (!data || data.length < 1000) break;
+      }
     }
     return mapped;
   }
@@ -369,8 +384,8 @@ export class CatalogMatcherService {
     // that must never auto-apply.
     const itemText = `${item.itemName} ${item.producer ?? ""}`;
     const invText = `${inv.wineName} ${inv.producer ?? ""}`;
-    const ni = normalizeDescription(itemText);
-    const nv = normalizeDescription(invText);
+    const ni = describeGoods(itemText);
+    const nv = describeGoods(invText);
     const textScore = trigramSimilarity(ni.normalized, nv.normalized);
     if (textScore < SUGGEST_THRESHOLD) return null;
 
@@ -499,6 +514,7 @@ export class CatalogMatcherService {
       .eq("restaurant_id", restaurantId)
       .single();
     if (error || !proposal) throw new Error("Proposal not found");
+    if (proposal.status !== "pending") throw new Error(alreadyAnswered(proposal));
     if (!proposal.candidate_inventory_id)
       throw new Error("Proposal has no candidate inventory item to approve");
 
@@ -534,7 +550,9 @@ export class CatalogMatcherService {
     const { error: updateError } = await db
       .from("pos_catalog_match_proposals")
       .update({ status: "approved", resolved_at: new Date().toISOString() })
-      .eq("id", proposalId);
+      .eq("id", proposalId)
+      .eq("restaurant_id", restaurantId)
+      .eq("status", "pending");
     if (updateError) throw new Error(updateError.message);
     return { approved: true, proposalId };
   }
@@ -589,13 +607,29 @@ export class CatalogMatcherService {
     };
   }
 
+  /**
+   * Only a waiting proposal can be rejected. An approved one has already
+   * written its mapping, so "rejected" would be said while the button stays
+   * linked and keeps drawing stock.
+   */
   async rejectProposal(restaurantId: string, proposalId: string) {
     const db = this.dbService.getClient();
+    const { data: proposal, error: readError } = await db
+      .from("pos_catalog_match_proposals")
+      .select("id, item_name, status")
+      .eq("id", proposalId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (readError) throw new Error(readError.message);
+    if (!proposal) throw new Error("Proposal not found");
+    if (proposal.status !== "pending") throw new Error(alreadyAnswered(proposal));
+
     const { error } = await db
       .from("pos_catalog_match_proposals")
       .update({ status: "rejected", resolved_at: new Date().toISOString() })
       .eq("id", proposalId)
-      .eq("restaurant_id", restaurantId);
+      .eq("restaurant_id", restaurantId)
+      .eq("status", "pending");
     if (error) throw new Error(error.message);
     return { rejected: true, proposalId };
   }

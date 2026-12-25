@@ -17,6 +17,16 @@ export function escapeLikeWildcards(input: string): string {
   return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
+/**
+ * `%input%` as one quoted value for a PostgREST `.or()` string. Unquoted, a
+ * comma or bracket in the search ("Smith, Jones") ends the value and the rest
+ * is read as another filter.
+ */
+export function ilikeContains(input: string): string {
+  const pattern = `%${escapeLikeWildcards(input)}%`;
+  return `"${pattern.replace(/[\\"]/g, (ch) => `\\${ch}`)}"`;
+}
+
 export type FacetSelection = Record<string, string[]>;
 
 /**

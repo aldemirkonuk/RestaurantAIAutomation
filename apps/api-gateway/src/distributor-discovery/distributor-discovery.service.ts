@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import {
   DistributorFacetsDto,
@@ -181,17 +186,24 @@ export class DistributorDiscoveryService {
       });
 
     if (error) {
-      this.logger.warn(
-        "Failed to load distributor facet counts RPC, returning empty object",
-        {
-          restaurantId,
-          error: error.message,
-        },
+      this.logger.error("Failed to load distributor facet counts RPC", {
+        restaurantId,
+        error: error.message,
+      });
+      throw new ServiceUnavailableException(
+        "The distributor filters could not be read right now.",
       );
-      return {};
     }
 
     return groupFacetCounts(data ?? []);
+  }
+
+  /** A distributor we could not read is not one that is absent or has no territory. */
+  private unreadable(what: string, id: string, error: { message: string }) {
+    this.logger.error(`Distributor ${what} read failed for ${id}: ${error.message}`);
+    return new ServiceUnavailableException(
+      "This distributor could not be read right now.",
+    );
   }
 
   async findById(id: string): Promise<DistributorDetail> {
@@ -204,8 +216,8 @@ export class DistributorDiscoveryService {
       .eq("is_active", true)
       .maybeSingle();
 
-    if (error || !vendor) {
-      this.logger.warn("Distributor not found", { id, error: error?.message });
+    if (error) throw this.unreadable("vendor_catalogue", id, error);
+    if (!vendor) {
       throw new NotFoundException(`Distributor not found: ${id}`);
     }
 
@@ -231,6 +243,9 @@ export class DistributorDiscoveryService {
         )
         .eq("vendor_id", id),
     ]);
+
+    const failed = locations.error ?? territories.error ?? facets.error;
+    if (failed) throw this.unreadable("details", id, failed);
 
     return {
       vendor,

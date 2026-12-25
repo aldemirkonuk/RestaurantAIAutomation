@@ -69,6 +69,8 @@ export type InventoryLink = "ok" | "unmapped" | "dangling";
 export type NextSaleEffect =
   | { kind: "whole_bottle" }
   | { kind: "volume"; ml: number }
+  /** The button sells a drink or a dish: its sale draws that recipe's goods. */
+  | { kind: "recipe" }
   | {
       kind: "depletes_nothing";
       reason: string;
@@ -287,9 +289,14 @@ function volumesOf(inventory: InventoryEvidence | null) {
   return inventory ? inventoryVolumesFromRow(inventory) : null;
 }
 
+/** A button linked to a drink or a dish; its unit and inventory id are not read. */
+function drawsRecipe(m: any): boolean {
+  return Boolean(m.cocktail_id || m.dish_id);
+}
+
 /**
  * What `PosHubService.applyStockEffects` does with this mapping's next sale,
- * branch for branch: not a stock line → skipped; no inventory id → queued
+ * branch for branch: a recipe button → its recipe; not a stock line → skipped; no inventory id → queued
  * `unmapped`; an id this house's scoped read does not return → queued
  * `unmapped`; then `resolveSaleVolume` decides (ADR 0011, ADR 0281).
  */
@@ -297,6 +304,7 @@ function nextSaleFor(
   m: any,
   inventory: InventoryEvidence | null,
 ): NextSaleEffect {
+  if (drawsRecipe(m)) return { kind: "recipe" };
   if (m.is_wine !== true) {
     return {
       kind: "depletes_nothing",
@@ -359,15 +367,16 @@ export class PosMappingReviewService {
     // the set is small and reviewed in a single pass, and reading all of it
     // is what makes `summary.total_mappings` honest rather than a second
     // round-trip that could disagree with the rows below it.
-    const { data: mappingRows, error: mappingError } = await db
-      .from("pos_item_mappings")
-      .select(
-        "id, source, external_item_id, item_name, category, is_wine, inventory_id, sale_unit, sale_volume_ml, updated_at",
-      )
-      .eq("restaurant_id", restaurantId);
-    if (mappingError) throw new Error(mappingError.message);
-
-    const allMappings = mappingRows || [];
+    const allMappings = await readUpTo<any>(Infinity, (from, to) =>
+      db
+        .from("pos_item_mappings")
+        .select(
+          "id, source, external_item_id, item_name, category, is_wine, inventory_id, cocktail_id, dish_id, sale_unit, sale_volume_ml, updated_at",
+        )
+        .eq("restaurant_id", restaurantId)
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
 
     // Every mapping's inventory is read, not only the returned rows': whether
     // a row is answered, and what its next sale does, both depend on it, and
@@ -385,6 +394,7 @@ export class PosMappingReviewService {
     // from the row and the inventory it reaches.
     const needingUnit = allMappings.filter(
       (m: any) =>
+        !drawsRecipe(m) &&
         resolveSaleVolume(
           toNumberOrNull(m.sale_volume_ml),
           m.sale_unit,
@@ -648,6 +658,7 @@ export class PosMappingReviewService {
       // per sale, which upsertItemMapping leaves alone when the key is not
       // sent). Leaving it out unlinked the recipe on a sale-unit answer.
       cocktail_id: existing.cocktail_id ?? null,
+      dish_id: existing.dish_id ?? null,
       sale_unit: saleUnit,
       // ADR 0281: upsertItemMapping writes sale_volume_ml from what it is
       // handed, so leaving it out wiped the volume the import reads first:

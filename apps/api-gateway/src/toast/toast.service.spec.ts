@@ -15,7 +15,17 @@ import {
 
 type Row = Record<string, any>;
 
-function makeSupabase(opts: { mapping?: Row | null; inventory?: Row | null }) {
+interface Opts {
+  mapping?: Row | null;
+  /** Several rows for one item, or a failed read. */
+  mappings?: Row[];
+  mappingError?: { message: string };
+  inventory?: Row | null;
+  duplicateEvent?: boolean;
+  restaurantError?: { code?: string; message: string };
+}
+
+function makeSupabase(opts: Opts) {
   const calls = {
     rpc: [] as any[],
     unresolvedInserts: [] as any[],
@@ -39,7 +49,10 @@ function makeSupabase(opts: { mapping?: Row | null; inventory?: Row | null }) {
           if (table === "events")
             return {
               select: () => ({
-                single: async () => ({ data: { id: "evt-1" }, error: null }),
+                single: async () =>
+                  opts.duplicateEvent
+                    ? { data: null, error: { code: "23505", message: "duplicate" } }
+                    : { data: { id: "evt-1" }, error: null },
               }),
             };
           return { error: null };
@@ -47,13 +60,19 @@ function makeSupabase(opts: { mapping?: Row | null; inventory?: Row | null }) {
         maybeSingle: async () => {
           if (table === "restaurants")
             return { data: { id: "r1" }, error: null };
-          if (table === "pos_item_mappings")
-            return { data: opts.mapping ?? null, error: null };
           if (table === "restaurant_inventory")
             return { data: opts.inventory ?? null, error: null };
           return { data: null, error: null };
         },
+        then: (resolve: any) =>
+          resolve(
+            opts.mappingError
+              ? { data: null, error: opts.mappingError }
+              : { data: opts.mappings ?? (opts.mapping ? [opts.mapping] : []), error: null },
+          ),
         single: async () => {
+          if (table === "restaurants" && opts.restaurantError)
+            return { data: null, error: opts.restaurantError };
           if (table === "restaurants")
             return { data: { id: "r1" }, error: null };
           return { data: null, error: null };
@@ -70,7 +89,7 @@ function makeSupabase(opts: { mapping?: Row | null; inventory?: Row | null }) {
   return { client, calls };
 }
 
-function makeService(opts: { mapping?: Row | null; inventory?: Row | null }) {
+function makeService(opts: Opts) {
   const { client, calls } = makeSupabase(opts);
   const configService: any = {
     get: (key: string, fallback?: any) => {
@@ -142,6 +161,50 @@ describe("ToastService.applyOrderSaleEffects (via processWebhook)", () => {
     expect(calls.rpc).toHaveLength(1);
     expect(calls.rpc[0].name).toBe("apply_stock_movement");
     expect(calls.rpc[0].args.p_delta).toBe(-2);
+  });
+
+  const owned = {
+    inventory: { id: "inv-1" },
+    mapping: { source: "toast", inventory_id: "inv-1", sale_unit: "bottle", item_name: "Caymus Cabernet" },
+  };
+  const closed = () => webhookDto(ToastWebhookEventType.ORDER_CLOSED);
+
+  it("draws on a resend: the first delivery may have failed after its event row was written", async () => {
+    const { service, calls } = makeService({ ...owned, duplicateEvent: true });
+    await service.processWebhook(closed(), "{}", null, null);
+    expect(calls.rpc).toHaveLength(1);
+    expect(calls.rpc[0].args.p_idempotency_key).toBe("toast_sale_order-1_item-1");
+  });
+
+  it("draws both lines when one order sells the same item twice", async () => {
+    const { service, calls } = makeService(owned);
+    const dto = closed();
+    dto.order.items.push({ ...dto.order.items[0], quantity: 1 });
+    await service.processWebhook(dto, "{}", null, null);
+    expect(calls.rpc).toHaveLength(1);
+    expect(calls.rpc[0].args.p_delta).toBe(-3);
+  });
+
+  it("uses the Toast mapping when the item also has a '*' one", async () => {
+    const { service, calls } = makeService({
+      ...owned,
+      mappings: [{ ...owned.mapping, source: "*", sale_unit: "bottle" }, { ...owned.mapping, sale_unit: "glass" }],
+    });
+    await service.processWebhook(closed(), "{}", null, null);
+    expect(calls.unresolvedInserts).toHaveLength(0);
+    expect(calls.rpc[0].name).toBe("record_glass_pour");
+  });
+
+  it("asks Toast to resend when the mapping could not be read, and queues nothing as unmapped", async () => {
+    const { service, calls } = makeService({ ...owned, mappingError: { message: "timeout" } });
+    await expect(service.processWebhook(closed(), "{}", null, null)).rejects.toMatchObject({ status: 503 });
+    expect(calls.unresolvedInserts).toHaveLength(0);
+    expect(calls.rpc).toHaveLength(0);
+  });
+
+  it("asks Toast to resend when the restaurant could not be read", async () => {
+    const { service } = makeService({ ...owned, restaurantError: { code: "57014", message: "timeout" } });
+    await expect(service.processWebhook(closed(), "{}", null, null)).rejects.toMatchObject({ status: 503 });
   });
 
   it("never infers glass from the item name — only the mapping's sale_unit (B36)", async () => {

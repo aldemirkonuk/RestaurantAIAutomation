@@ -34,18 +34,17 @@ function makeDb(opts: {
           select: () => q,
           eq: (col: string, val: any) => {
             q._eqs[col] = val;
-            // The list read ends at .eq("restaurant_id"), so it must be
-            // awaitable there; the single-row read chains a second .eq()
-            // then .maybeSingle().
-            return Object.assign(
-              Promise.resolve(
-                opts.mappingError
-                  ? { data: null, error: { message: opts.mappingError } }
-                  : { data: opts.mappings ?? [], error: null },
-              ),
-              q,
-            );
+            return q;
           },
+          order: () => q,
+          // PostgREST's own cap: never more than 1,000 rows per request.
+          range: async (from: number, to: number) =>
+            opts.mappingError
+              ? { data: null, error: { message: opts.mappingError } }
+              : {
+                  data: (opts.mappings ?? []).slice(from, Math.min(to + 1, from + 1000)),
+                  error: null,
+                },
           maybeSingle: async () => {
             const row = (opts.mappings ?? []).find(
               (m) =>
@@ -831,5 +830,50 @@ describe("PosMappingReviewService.listUnresolvedLines", () => {
     await expect(service.listUnresolvedLines(RESTAURANT)).rejects.toThrow(
       /connection reset/,
     );
+  });
+});
+
+describe("buttons linked to a drink or a dish", () => {
+  const dishButton = {
+    id: "map-dish",
+    restaurant_id: "r-1",
+    source: "generic_webhook",
+    external_item_id: "ext-dish",
+    item_name: "Adana kebap",
+    is_wine: false,
+    inventory_id: null,
+    cocktail_id: null,
+    dish_id: "d0d0d0d0-0000-4000-8000-000000000001",
+    sale_unit: null,
+    sale_volume_ml: null,
+  };
+
+  it("are not asked for a sale unit, and say their sale draws the recipe", async () => {
+    const { service } = makeService({ mappings: [dishButton] });
+    const waiting = await service.listNeedingSaleUnit("r-1");
+    expect(waiting.summary.needing_unit).toBe(0);
+    expect(waiting.summary.queue_on_next_sale).toBe(0);
+    const all = await service.listNeedingSaleUnit("r-1", { includeAnswered: true });
+    expect(all.items[0].next_sale).toEqual({ kind: "recipe" });
+  });
+
+  it("keep the dish when somebody answers a sale unit on them", async () => {
+    const { db, calls } = makeDb({ mappings: [dishButton] });
+    const upsertItemMapping = jest.fn(async (_r: string, m: any) => m);
+    const service = new PosMappingReviewService(db, { upsertItemMapping } as any);
+    await service.setSaleUnit("r-1", "map-dish", "portion" as any);
+    expect(calls.upserts).toHaveLength(0);
+    expect(upsertItemMapping.mock.calls[0][1].dish_id).toBe(dishButton.dish_id);
+  });
+
+  it("are counted past the first thousand mappings", async () => {
+    const mappings = Array.from({ length: 1500 }, (_, i) => ({
+      ...dishButton,
+      id: `map-${i}`,
+      external_item_id: `ext-${i}`,
+    }));
+    const { service } = makeService({ mappings });
+    const out = await service.listNeedingSaleUnit("r-1");
+    expect(out.summary.total_mappings).toBe(1500);
   });
 });

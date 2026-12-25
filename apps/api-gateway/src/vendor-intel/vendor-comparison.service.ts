@@ -183,6 +183,30 @@ export interface VendorComparison {
  * is in the pure engine. This service only fetches rows and hands them over,
  * which is why the interesting behaviour is unit-tested without a database.
  */
+/**
+ * The consensus and trends of one group of sightings. A group quoted in more
+ * than one currency has neither: the median of a lira and a dollar price is
+ * not a price (ADR 0117 rule 3). The sightings themselves are still returned.
+ */
+function figuresInOneCurrency(obs: PriceObservation[]): {
+  consensus: ConsensusResult;
+  trends: PriceTrend[];
+} {
+  const currencies = [...new Set(obs.map((o) => o.currency))].sort();
+  if (currencies.length <= 1)
+    return { consensus: vendorPriceConsensus(obs), trends: standardTrends(obs) };
+  return {
+    consensus: {
+      ...vendorPriceConsensus([]),
+      observationCount: obs.length,
+      notes: [
+        `These prices are in ${currencies.join(", ")}, so there is no single figure for them. Compare them one currency at a time.`,
+      ],
+    },
+    trends: standardTrends([]),
+  };
+}
+
 @Injectable()
 export class VendorComparisonService {
   private readonly logger = new Logger(VendorComparisonService.name);
@@ -473,16 +497,19 @@ export class VendorComparisonService {
 
     const priors =
       candidateUnitPrice === null
-        ? []
+        ? null
         : await this.priorUnitPricesInClass({
             restaurantId: params.restaurantId,
             masterWineId: params.masterWineId ?? null,
             signatureHash: identityHash,
             sourceClass: comparisonClassOf(sourceType),
+            currency,
           });
 
     const judged =
-      candidateUnitPrice !== null && priors.length + 1 >= MIN_OUTLIER_SAMPLE;
+      candidateUnitPrice !== null &&
+      priors !== null &&
+      priors.length + 1 >= MIN_OUTLIER_SAMPLE;
     const isOutlier = judged
       ? isOutlierAgainstPriors(priors, candidateUnitPrice as number)
       : false;
@@ -490,7 +517,9 @@ export class VendorComparisonService {
     const outlierReason = !judged
       ? candidateUnitPrice === null
         ? `Not judged: the pack and volume given do not support a comparable unit price, so there is no number to test. The row is stored as entered; it is not claimed to be clean.`
-        : `Not judged: only ${priors.length} comparable sighting(s) of this product exist in its class, below the floor of ${MIN_OUTLIER_SAMPLE} at which a deviation test means anything. The row is stored as entered; it is not claimed to be clean.`
+        : priors === null
+          ? `Not judged: the earlier prices of this product could not be read, so there was nothing to test it against. The row is stored as entered; it is not claimed to be clean.`
+          : `Not judged: only ${priors.length} comparable sighting(s) of this product in ${currency} exist in its class, below the floor of ${MIN_OUTLIER_SAMPLE} at which a deviation test means anything. The row is stored as entered; it is not claimed to be clean.`
       : isOutlier
         ? `Flagged at write time against ${priors.length} earlier sighting(s) of this product in the same comparison class: it sits more than 3.5 robust deviations from their median. The price is stored exactly as entered and stays visible; it is kept out of the "cheaper than usual" ladder until it is corrected at source or the nightly re-judge clears it.`
         : `Judged clean at write time against ${priors.length} earlier sighting(s) of this product in the same comparison class.`;
@@ -573,29 +602,30 @@ export class VendorComparisonService {
    * NULL`) plus this house's own, never another house's negotiating position.
    * CLASS matches ADR 0117's closing rule — a quote is only ever set beside
    * another quote — so a tier-4 public-site price can never make a quoted one
-   * look deviant.
+   * look deviant. CURRENCY is the typed price's own (ADR 0117 rule 3).
    *
-   * A read failure returns an EMPTY list, which puts the group below
-   * `MIN_OUTLIER_SAMPLE` and therefore flags nothing. A register we could not
-   * read is not a register that agrees with the number being typed.
+   * A read failure returns null, never []: an empty list is stored on the row
+   * as "only 0 comparable sightings", which a failed read did not find.
    */
   private async priorUnitPricesInClass(args: {
     restaurantId: string;
     masterWineId: string | null;
     signatureHash: string | null;
     sourceClass: ReturnType<typeof comparisonClassOf>;
-  }): Promise<number[]> {
+    currency: string;
+  }): Promise<number[] | null> {
     if (!args.masterWineId && !args.signatureHash) return [];
     try {
       let q = scopePriceRegisterRead(
         this.databaseService.supabase
           .from("vendor_price_observations")
           .select(
-            "raw_price, source_type, observed_at, pack_size, unit_volume_ml, yield_factor",
+            "raw_price, currency, source_type, observed_at, pack_size, unit_volume_ml, yield_factor",
           ),
         VENDOR_PRICE_OBSERVATIONS,
         { kind: "houseAndOpenMarket", restaurantId: args.restaurantId },
       )
+        .eq("currency", args.currency)
         .order("observed_at", { ascending: false })
         .limit(200);
       q = args.masterWineId
@@ -608,6 +638,7 @@ export class VendorComparisonService {
       const out: number[] = [];
       for (const r of (data ?? []) as any[]) {
         if (comparisonClassOf(r.source_type) !== args.sourceClass) continue;
+        if (r.currency !== args.currency) continue;
         const { unitPrice } = normalizeUnitPrice({
           price: Number(r.raw_price),
           sourceType: r.source_type as PriceSourceType,
@@ -623,7 +654,7 @@ export class VendorComparisonService {
       this.logger.warn(
         `Could not read the price register to screen a typed price for outliers: ${e?.message}. Nothing was flagged, and nothing is claimed to be clean.`,
       );
-      return [];
+      return null;
     }
   }
 
@@ -736,9 +767,12 @@ export class VendorComparisonService {
     const consensusByClass: Record<string, ConsensusResult> = {};
     const trendsByClass: Record<string, PriceTrend[]> = {};
     for (const [cls, obs] of byClass) {
-      consensusByClass[cls] = vendorPriceConsensus(obs);
-      trendsByClass[cls] = standardTrends(obs);
+      const figures = figuresInOneCurrency(obs);
+      consensusByClass[cls] = figures.consensus;
+      trendsByClass[cls] = figures.trends;
     }
+
+    const pooled = figuresInOneCurrency(observations);
 
     // A confirmed identity's own name, not its id — a person reads "Krug
     // Grande Cuvée (750ml)", never a UUID (ADR 0160 §112 review, minor: "the
@@ -783,9 +817,9 @@ export class VendorComparisonService {
       // observations yet — which is exactly the moment a user needs to be
       // told which wine they are looking at.
       productName: wine.label ?? rows[0]?.product_name_raw ?? null,
-      consensus: vendorPriceConsensus(observations),
+      consensus: pooled.consensus,
       consensusByClass,
-      trends: standardTrends(observations),
+      trends: pooled.trends,
       trendsByClass,
       observations: rows.map((r: any, i: number) => ({
         id: r.id,

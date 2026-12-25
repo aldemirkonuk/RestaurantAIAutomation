@@ -7,6 +7,7 @@ import {
 import { DatabaseService } from "../database/database.service";
 import { SearchVendorsDto } from "./dto/search-vendors.dto";
 import { MatchVendorsDto } from "./dto/match-vendors.dto";
+import { ilikeContains } from "../distributor-discovery/distributor-query";
 
 export interface VendorCatalogueRow {
   id: string;
@@ -45,7 +46,7 @@ export class VendorCatalogueService {
   constructor(private readonly databaseService: DatabaseService) {}
 
   async search(dto: SearchVendorsDto): Promise<VendorSearchResult> {
-    const q = dto.q ?? "";
+    const q = dto.q?.trim() ?? "";
     const country = dto.country ?? "US";
     const limit = dto.limit ?? 20;
     const offset = dto.offset ?? 0;
@@ -66,7 +67,9 @@ export class VendorCatalogueService {
     }
 
     if (q) {
-      query = query.or(`name.ilike.%${q}%,wine_specialties.ilike.%${q}%`);
+      query = query.or(
+        `name.ilike.${ilikeContains(q)},wine_specialties.ilike.${ilikeContains(q)}`,
+      );
     }
 
     if (dto.type) {
@@ -166,13 +169,15 @@ export class VendorCatalogueService {
       .select("*")
       .eq("id", id)
       .eq("is_active", true)
-      .single();
+      .maybeSingle();
 
-    if (error || !data) {
-      this.logger.error("Failed to fetch vendor by id", {
-        id,
-        error: error?.message,
-      });
+    if (error) {
+      this.logger.error(`vendor_catalogue read failed for ${id}: ${error.message}`);
+      throw new ServiceUnavailableException(
+        "This vendor could not be read right now.",
+      );
+    }
+    if (!data) {
       throw new NotFoundException(`Vendor catalogue entry not found: ${id}`);
     }
 

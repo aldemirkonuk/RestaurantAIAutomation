@@ -27,6 +27,7 @@ function makeFakeSupabase(initial: Record<string, Row[]> = {}) {
     const notNullFilters: string[] = [];
     let pendingInsert: Row | null = null;
     let pendingUpdate: Row | null = null;
+    let page: [number, number] | null = null;
 
     const matches = (row: Row) =>
       filters.every(([c, v]) => row[c] === v) &&
@@ -47,7 +48,8 @@ function makeFakeSupabase(initial: Record<string, Row[]> = {}) {
         );
         return (tables[table] || []).filter(matches);
       }
-      return (tables[table] || []).filter(matches);
+      const found = (tables[table] || []).filter(matches);
+      return page ? found.slice(page[0], page[1] + 1) : found;
     };
 
     const api: any = {
@@ -67,6 +69,10 @@ function makeFakeSupabase(initial: Record<string, Row[]> = {}) {
         return api;
       },
       order() {
+        return api;
+      },
+      range(from: number, to: number) {
+        page = [from, to];
         return api;
       },
       insert(payload: Row) {
@@ -594,5 +600,92 @@ describe("CatalogMatcherService.approveProposal — the unit travels with the ap
     expect(result.failed).toBe(1);
     expect(result.results[2].ok).toBe(false);
     expect(result.results[2].error).toMatch(/not found/i);
+  });
+});
+
+describe("CatalogMatcherService: Turkish names", () => {
+  it("proposes the good for a till name typed without Turkish letters", async () => {
+    const { service, tables } = makeService(
+      [
+        inv({ id: "inv-other", wine_name: "Yakut", master_wine_library: { producer: "Kavaklıdere" } }),
+        inv({ id: "inv-ok", wine_name: "Öküzgözü Şirince", master_wine_library: { producer: "Doluca" } }),
+      ],
+      [posItem({ wine_name: "OKUZGOZU SIRINCE DOLUCA 75cl", producer: null, vintage: null, size_ml: null })],
+    );
+    await service.pullAndMatch(RESTAURANT_ID, "simpos");
+    expect(tables.pos_catalog_match_proposals[0]).toMatchObject({
+      candidate_inventory_id: "inv-ok",
+      confidence: 0.89,
+    });
+  });
+});
+
+describe("CatalogMatcherService: answers a person already gave", () => {
+  const written = (over: Row = {}) => ({
+    restaurant_id: RESTAURANT_ID,
+    // Where approve and auto-map write a simpos button (salesSourceFor).
+    source: "generic_webhook",
+    external_item_id: "ext-1",
+    inventory_id: "inv-chosen-by-hand",
+    ...over,
+  });
+
+  it("leaves a button alone when its mapping sits under the source its sales arrive by", async () => {
+    const { service, upsertItemMapping } = makeService(
+      [inv({ pos_sku: "ext-1" })],
+      [posItem()],
+      { pos_item_mappings: [written()] },
+    );
+    const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
+    expect(summary.alreadyMapped).toBe(1);
+    expect(upsertItemMapping).not.toHaveBeenCalled();
+  });
+
+  it("finds that mapping past the first thousand", async () => {
+    const { service, upsertItemMapping } = makeService(
+      [inv({ pos_sku: "ext-1" })],
+      [posItem()],
+      {
+        pos_item_mappings: [
+          ...Array.from({ length: 1000 }, (_, i) => written({ external_item_id: `older-${i}` })),
+          written(),
+        ],
+      },
+    );
+    await service.pullAndMatch(RESTAURANT_ID, "simpos");
+    expect(upsertItemMapping).not.toHaveBeenCalled();
+  });
+
+  const proposal = (status: string) => ({
+    pos_catalog_match_proposals: [
+      {
+        id: "prop-1",
+        restaurant_id: RESTAURANT_ID,
+        source: "simpos",
+        external_item_id: "ext-1",
+        item_name: "Yakut",
+        candidate_inventory_id: "inv-1",
+        status,
+      },
+    ],
+  });
+
+  it("does not say rejected for a proposal that was approved: its link still stands", async () => {
+    const { service, tables } = makeService([], [], proposal("approved"));
+    await expect(service.rejectProposal(RESTAURANT_ID, "prop-1")).rejects.toThrow(/already approved/);
+    expect(tables.pos_catalog_match_proposals[0].status).toBe("approved");
+  });
+
+  it("does not write a link for a proposal that was rejected", async () => {
+    const { service, upsertItemMapping } = makeService([], [], proposal("rejected"));
+    await expect(
+      service.approveProposal(RESTAURANT_ID, "prop-1", { sale_unit: "bottle" }),
+    ).rejects.toThrow(/already rejected/);
+    expect(upsertItemMapping).not.toHaveBeenCalled();
+  });
+
+  it("does not say rejected for a proposal this house does not have", async () => {
+    const { service } = makeService([], [], proposal("pending"));
+    await expect(service.rejectProposal("other-house", "prop-1")).rejects.toThrow(/not found/);
   });
 });
