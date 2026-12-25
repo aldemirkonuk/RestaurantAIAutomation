@@ -11,6 +11,8 @@ export default {
     ? { restaurantId: ask.house, label: 'Efes', matchRule: 'exact', books: [book('menu', 1), book('invoice', 4), book('order', 3), book('quote', 2), book('pos', 9)], named: ['menu', 'invoice', 'order', 'quote', 'pos'], nothingNamesIt: false }
     : answer(ask),
   async act(page) {
+    // On a busy machine the first-visit theme question can land after the harness has looked for it.
+    await page.getByRole('button', { name: 'Not now' }).click({ timeout: 5000 }).catch(() => {})
     await page.locator('tr[data-ours="true"]').first().click()
     await page.getByTestId('house-leaf').waitFor()
     await page.waitForTimeout(400)
