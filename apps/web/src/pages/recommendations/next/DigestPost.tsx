@@ -24,7 +24,8 @@
  */
 
 import { useState } from 'react';
-import { Sheet } from '@/components/mudavym';
+import { ActButton, Sheet } from '@/components/mudavym';
+import { RcAct } from './RcAct';
 import { EM, URGENCY_LABEL, fmtDay } from './rec-format';
 import type { DigestPref, DigestWrite } from './useRecommendationsNextData';
 import { useDigestSubscription, type DigestFrequency } from './useDigestSubscription';
@@ -143,10 +144,12 @@ function HousePostSheet({
       )}
 
       <div className="rc-row">
-        <button
-          type="button"
+        <ActButton
+          tone="none"
           className="rc-act"
-          disabled={busy}
+          state={busy ? 'busy' : refusal ? 'failed' : 'idle'}
+          busyLabel="Storing"
+          failedLabel="Not stored"
           onClick={async () => {
             setBusy(true);
             setRefusal(null);
@@ -160,8 +163,8 @@ function HousePostSheet({
             else setRefusal(res.message);
           }}
         >
-          {busy ? 'Storing…' : 'Store it'}
-        </button>
+          Store it
+        </ActButton>
         <button type="button" className="rc-quiet" onClick={onClose}>
           Not now
         </button>
@@ -176,7 +179,6 @@ function YourCopySheet({ onClose }: { onClose: () => void }) {
   const sub = useDigestSubscription(true);
   const [frequency, setFrequency] = useState<DigestFrequency>('daily');
   const [weekday, setWeekday] = useState(1);
-  const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
   return (
@@ -243,19 +245,19 @@ function YourCopySheet({ onClose }: { onClose: () => void }) {
                   </p>
                 )}
                 <div className="rc-row">
-                  <button
-                    type="button"
-                    className="rc-quiet"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
+                  <RcAct
+                    busyLabel="Stopping"
+                    doneLabel="Stopped"
+                    failedLabel="Not stopped"
+                    run={async () => {
+                      setRefusal(null);
                       const ok = await sub.unsubscribe();
-                      setBusy(false);
                       if (!ok) setRefusal(sub.failure?.message ?? 'the stop was not stored');
+                      return ok;
                     }}
                   >
-                    {busy ? 'Stopping…' : 'Stop my copy'}
-                  </button>
+                    Stop my copy
+                  </RcAct>
                 </div>
               </>
             ) : (
@@ -295,20 +297,20 @@ function YourCopySheet({ onClose }: { onClose: () => void }) {
                   </p>
                 )}
                 <div className="rc-row">
-                  <button
-                    type="button"
+                  <RcAct
                     className="rc-act"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
+                    busyLabel="Asking for it"
+                    doneLabel="Asked"
+                    failedLabel="Not stored"
+                    run={async () => {
                       setRefusal(null);
                       const ok = await sub.subscribe(frequency, frequency === 'weekly' ? weekday : null);
-                      setBusy(false);
                       if (!ok) setRefusal(sub.failure?.message ?? 'nothing was stored');
+                      return ok;
                     }}
                   >
-                    {busy ? 'Asking for it…' : 'Ask for a copy'}
-                  </button>
+                    Ask for a copy
+                  </RcAct>
                 </div>
               </>
             )}

@@ -9,14 +9,15 @@
  * how the list was made is under the last line.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Popover, Sheet, monthOf } from '@/components/mudavym';
+import { Popover, SkeletonRows, Sheet, monthOf } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { SlidingPill } from '@/components/mudavym/SlidingPill';
 import { Why } from '@/components/mudavym/Why';
 import { useReflow } from '@/lib/mudavym/pageMotion';
+import { RcAct } from './RcAct';
 import Entry from './Entry';
 import Ribbon from './Ribbon';
 import DigestPost from './DigestPost';
@@ -707,12 +708,10 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
           </div>
         )}
 
-        <section key={leaf} className="rc-leaf-body" aria-label={LEAVES.find((l) => l.id === leaf)?.label}>
+        <section key={data.phase === 'loading' ? `${leaf}-read` : leaf} className="rc-leaf-body mdv-arrive" aria-label={LEAVES.find((l) => l.id === leaf)?.label}>
           {data.phase === 'loading' && (
             <div role="status" aria-label={`Reading ${REGISTER_NAME[leaf]}…`}>
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="rc-ghost" />
-              ))}
+              <SkeletonRows rows={8} rowHeight={72} />
             </div>
           )}
 
@@ -777,9 +776,10 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
                           )}
                         </span>
                       </div>
+                      <Entries order={list.map((e) => e.ruleKey).join('|')}>
                       {list.map((e) => (
+                  <div key={e.ruleKey} data-key={e.ruleKey}>
                   <Entry
-                    key={e.ruleKey}
                     entry={e}
                     lead={leaf === 'standing' && e === shown[0]}
                     open={opened.has(e.ruleKey)}
@@ -801,11 +801,11 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
                     onGoalOpened={clearGoalFor}
                     onDismiss={(choice) => dismiss(e, choice)}
                     onSnooze={(inDays, label, forWhom) => snooze(e, inDays, label, forWhom)}
-                    onWake={() => void data.wake(e.ruleKey)}
+                    onWake={() => data.wake(e.ruleKey)}
                     onPin={() => pin(e)}
                     onRate={(v) => rate(e, v)}
                     onDone={() => done(e)}
-                    onRestore={() => void data.restore(e.ruleKey)}
+                    onRestore={() => data.restore(e.ruleKey)}
                     onAssign={(m) => assign(e, m)}
                     onWantTeam={data.loadTeam}
                     goals={data.goals}
@@ -828,7 +828,9 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
                     canSnoozeForEveryone={data.canSnoozeForEveryone}
                     role={data.role}
                   />
+                  </div>
                       ))}
+                      </Entries>
                     </div>
                   );
                 })}
@@ -1013,8 +1015,8 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
                 houseCurrency={data.houseCurrency}
                 exclusionsReadable={data.exclusions === undefined ? undefined : data.exclusions.readable}
                 exclusionsProblem={data.exclusions?.problem ?? null}
-                onExclude={(date, reason) => void data.ruleOutDay(date, reason)}
-                onInclude={(date) => void data.includeDay(date)}
+                onExclude={data.ruleOutDay}
+                onInclude={data.includeDay}
                 canRuleOut={data.canRuleOutDays}
                 undated={undated}
                 matching={dayScoped.length}
@@ -1043,13 +1045,9 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
                       <span className="rc-why">{x.reason ?? 'no reason given'}</span>
                       {/* OPS-04: counting a day again is an owner's or a manager's; staff read the list */}
                       {data.canRuleOutDays && (
-                        <button
-                          type="button"
-                          className="rc-quiet"
-                          onClick={() => void data.includeDay(x.businessDate)}
-                        >
+                        <RcAct run={() => data.includeDay(x.businessDate)} failedLabel="Still left out">
                           Count it again
-                        </button>
+                        </RcAct>
                       )}
                     </li>
                   ))}
@@ -1102,6 +1100,15 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
           </dl>
         </Sheet>
       </div>
+    </div>
+  );
+}
+
+/** When an entry leaves, the ones under it close the gap instead of jumping it. */
+function Entries({ order, children }: { order: string; children: ReactNode }) {
+  return (
+    <div ref={useReflow<HTMLDivElement>(order)} className="rc-entries">
+      {children}
     </div>
   );
 }

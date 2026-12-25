@@ -333,8 +333,9 @@ export interface RecommendationsData {
   exclusions: ExclusionsVM | undefined;
   excludeDay: (date: string, reason: string) => Promise<boolean>;
   /** `excludeDay`, said in words afterwards — the ribbon's own control. */
-  ruleOutDay: (date: string, reason: string) => Promise<void>;
-  includeDay: (date: string) => Promise<void>;
+  /** These answer whether the write landed; the words go to the note. */
+  ruleOutDay: (date: string, reason: string) => Promise<boolean>;
+  includeDay: (date: string) => Promise<boolean>;
   /**
    * Whether this person may rule a day out of the analysis, or count one
    * again — owners and managers (OPS-04, 2026-10-07): a struck day leaves
@@ -425,9 +426,9 @@ export interface RecommendationsData {
     undoWith?: Record<string, unknown>,
   ) => Promise<boolean>;
   dismiss: (entry: EntryVM, choice: DismissChoice) => Promise<void>;
-  restore: (ruleKey: string) => Promise<void>;
+  restore: (ruleKey: string) => Promise<boolean>;
   /** End this person's own snooze on one key — the entry is back for them. */
-  wake: (ruleKey: string) => Promise<void>;
+  wake: (ruleKey: string) => Promise<boolean>;
   bulk: (
     entries: EntryVM[],
     patch: Record<string, unknown>,
@@ -794,13 +795,14 @@ export function useRecommendationsNextData(): RecommendationsData {
           ? `${date} is out of the analysis — its numbers count toward no average, here or anywhere else.`
           : `${date} is still counted — the exclusion did not save, so every average still includes it.`,
       );
+      return landed;
     },
     [excludeDay, say],
   );
 
   const includeDay = useCallback(
     async (date: string) => {
-      if (!rid) return;
+      if (!rid) return false;
       try {
         await apiClient.delete(`/analytics/exclusions/${rid}/${date}`);
         setExclusions((prev) =>
@@ -809,8 +811,10 @@ export function useRecommendationsNextData(): RecommendationsData {
             : prev,
         );
         say(`${date} counts again in every average.`);
+        return true;
       } catch (err) {
         say(`That day is still excluded (${failureOf(err).message}).`);
+        return false;
       }
     },
     [rid, say],
@@ -1231,7 +1235,7 @@ export function useRecommendationsNextData(): RecommendationsData {
 
   const restore = useCallback(
     async (ruleKey: string) => {
-      if (!rid) return;
+      if (!rid) return false;
       try {
         const { data } = await apiClient.post(`${BASE}/${rid}/action`, {
           ruleKey,
@@ -1245,10 +1249,12 @@ export function useRecommendationsNextData(): RecommendationsData {
             : 'Restored to the standing book.',
         );
         void load(leaf);
+        return true;
       } catch (err) {
         // A 403 carries the gateway's own sentence: a whole rule is returned
         // by an owner or manager.
         say(`Could not restore it (${failureOf(err).message}).`);
+        return false;
       }
     },
     [rid, leaf, load, say],
@@ -1256,7 +1262,7 @@ export function useRecommendationsNextData(): RecommendationsData {
 
   const wake = useCallback(
     async (ruleKey: string) => {
-      if (!rid) return;
+      if (!rid) return false;
       try {
         const { data } = await apiClient.post<{ woke?: boolean }>(
           `${BASE}/${rid}/snoozed-for-me/wake`,
@@ -1269,8 +1275,10 @@ export function useRecommendationsNextData(): RecommendationsData {
             : 'Back in your standing book.',
         );
         void load(leaf);
+        return true;
       } catch (err) {
         say(`It is still snoozed for you (${failureOf(err).message}).`);
+        return false;
       }
     },
     [rid, leaf, load, say],
