@@ -22,7 +22,8 @@ import type { ReactNode } from 'react'
 import { Sheet } from '../../../components/mudavym/Sheet'
 import { useAuth } from '../../../contexts/AuthContext'
 import type { VendorObservationRow } from '../../../services/api/vendorIntel'
-import { candidateMethodLabel, EM, MONO, SANS, dateWords } from './vp-format'
+import './vendor-prices.css'
+import { candidateMethodLabel, EM, SANS, dateWords } from './vp-format'
 import { provenanceOf } from './vp-register'
 import { ProvenanceList } from './ProvenanceList'
 import { useDecideCandidate, useSightingIdentity, useUndoDecision, type ProductRef } from './useVendorPricesNextData'
@@ -30,8 +31,8 @@ import { useDecideCandidate, useSightingIdentity, useUndoDecision, type ProductR
 function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 py-1.5" style={{ fontFamily: SANS }}>
-      <dt style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>{label}</dt>
-      <dd style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-1, #211C16)', textAlign: 'right', maxWidth: '65%' }}>
+      <dt style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>{label}</dt>
+      <dd style={{ margin: 0, fontSize: 14, color: 'var(--ink-1, #211C16)', textAlign: 'right', maxWidth: '65%' }}>
         {value}
       </dd>
     </div>
@@ -73,11 +74,11 @@ export function SightingSheet({
       eyebrow={prov.eyebrow}
       title={productName ?? 'Product not named on the row'}
     >
-      <div className="px-4 py-4" style={{ fontFamily: SANS }}>
-        <p style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)', margin: '0 0 12px' }}>{prov.what}</p>
+      <div className="vp-sheet px-4 py-4" style={{ fontFamily: SANS }}>
+        <p style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)', margin: '0 0 12px' }}>{prov.what}</p>
 
         <Row label="Vendor" value={prov.vendor} />
-        <Row label="As quoted" value={<span style={{ fontFamily: MONO }}>{prov.asQuoted}</span>} />
+        <Row label="As quoted" value={<span style={{ fontVariantNumeric: 'tabular-nums' }}>{prov.asQuoted}</span>} />
         <Row label="Seen" value={prov.when} />
         <Row label="Verdict" value={prov.verdict} />
         <Row label="Bottle" value={prov.identityWords} />
@@ -85,33 +86,33 @@ export function SightingSheet({
 
         <div style={{ margin: '14px 0', borderTop: '1px solid var(--paper-2, #EAE4D8)' }} />
 
-        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)', marginBottom: 6 }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-4, #665D50)', marginBottom: 6 }}>
           Paper
         </div>
         {prov.paper && (
-          <p style={{ fontSize: 12.5, margin: '0 0 4px' }}>
+          <p style={{ fontSize: 14, margin: '0 0 4px' }}>
             {prov.paper === 'landed' ? 'Landed — a verified receipt.' : 'Agreed — a confirmed order, not yet landed.'}
           </p>
         )}
         {prov.orderId && (
-          <p style={{ fontSize: 12.5, margin: '0 0 4px' }}>
+          <p style={{ fontSize: 14, margin: '0 0 4px' }}>
             <a href={`/receiving/${prov.orderId}/door`} style={{ color: 'var(--seal-deep, #14515C)' }}>
               Open the order and its receipt
             </a>
           </p>
         )}
         {prov.sourceUrl && (
-          <p style={{ fontSize: 12.5, margin: '0 0 4px', wordBreak: 'break-all' }}>
+          <p style={{ fontSize: 14, margin: '0 0 4px', wordBreak: 'break-all' }}>
             <a href={prov.sourceUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--seal-deep, #14515C)' }}>
               Open the source
             </a>
           </p>
         )}
         {prov.unlinked && (
-          <p style={{ fontSize: 12.5, color: 'var(--ink-4, #665D50)', margin: 0 }}>{prov.unlinked}</p>
+          <p style={{ fontSize: 14, color: 'var(--ink-4, #665D50)', margin: 0 }}>{prov.unlinked}</p>
         )}
         {!prov.orderId && !prov.sourceUrl && !prov.unlinked && !prov.paper && prov.lines.length === 0 && (
-          <p style={{ fontSize: 12.5, color: 'var(--ink-4, #665D50)', margin: 0 }}>No paper attached. This row has nothing to open.</p>
+          <p style={{ fontSize: 14, color: 'var(--ink-4, #665D50)', margin: 0 }}>No paper attached. This row has nothing to open.</p>
         )}
         {/* Fork 6(a): the paper, its line, the message and the person, read
             fresh by the gateway when this record opened. */}
@@ -122,7 +123,7 @@ export function SightingSheet({
         {row.identityId && (
           <>
             <div style={{ margin: '14px 0', borderTop: '1px solid var(--paper-2, #EAE4D8)' }} />
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)', marginBottom: 6 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-4, #665D50)', marginBottom: 6 }}>
               Identity decisions on this bottle
             </div>
             {decisions.isError ? (
@@ -131,7 +132,7 @@ export function SightingSheet({
                 <button
                   type="button"
                   onClick={() => decisions.refetch()}
-                  style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
+                  style={{ fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
                 >
                   Try again
                 </button>
@@ -144,7 +145,7 @@ export function SightingSheet({
                   const offerUndo = canUndo && d.decidedIn === 'this_house' && d.undoRefusal === null && d.action !== 'undone'
                   return (
                     <li key={d.id} style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-                      <span style={{ fontFamily: MONO, fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
+                      <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                         {dateWords(d.decidedAt)}
                       </span>{' '}
                       {d.personShown ? (
@@ -160,7 +161,7 @@ export function SightingSheet({
                           onClick={() => undo.mutate({ decisionId: d.id })}
                           style={{
                             marginLeft: 8,
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: 600,
                             color: 'var(--ink-2, #4F473C)',
                             background: 'none',
@@ -181,7 +182,7 @@ export function SightingSheet({
               <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>No decision has been taken on this bottle yet.</p>
             )}
             {undo.isError && (
-              <p style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', marginTop: 4 }}>The decision was not undone — try again.</p>
+              <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', marginTop: 4 }}>The decision was not undone — try again.</p>
             )}
 
             {candidates.isError ? (
@@ -191,7 +192,7 @@ export function SightingSheet({
                   <button
                     type="button"
                     onClick={() => candidates.refetch()}
-                    style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
+                    style={{ fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
                   >
                     Try again
                   </button>
@@ -199,7 +200,7 @@ export function SightingSheet({
               </div>
             ) : candidates.data && candidates.data.items.length > 0 ? (
               <div style={{ marginTop: 10 }}>
-                <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)', marginBottom: 6 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-4, #665D50)', marginBottom: 6 }}>
                   Waiting for a person
                 </div>
                 {candidates.data.items.map((c) => (
@@ -221,14 +222,14 @@ export function SightingSheet({
                         {Math.round(c.confidence * 100)}% match — {candidateMethodLabel(c.method)}, proposed {dateWords(c.createdAt)}
                       </span>
                     </div>
-                    <span style={{ color: 'var(--ink-4, #665D50)', fontSize: 11 }}>{evidenceWords(c.evidence)}</span>
+                    <span style={{ color: 'var(--ink-4, #665D50)', fontSize: 12 }}>{evidenceWords(c.evidence)}</span>
                     <span style={{ display: 'flex', gap: 6 }}>
                       <button
                         type="button"
                         disabled={decide.isPending}
                         onClick={() => decide.mutate({ candidateId: c.id, decision: 'confirmed' })}
                         style={{
-                          fontSize: 11.5,
+                          fontSize: 12,
                           fontWeight: 600,
                           padding: '4px 10px',
                           borderRadius: 6,
@@ -245,7 +246,7 @@ export function SightingSheet({
                         disabled={decide.isPending}
                         onClick={() => decide.mutate({ candidateId: c.id, decision: 'rejected' })}
                         style={{
-                          fontSize: 11.5,
+                          fontSize: 12,
                           padding: '4px 10px',
                           borderRadius: 6,
                           border: '1px solid var(--paper-2, #EAE4D8)',
@@ -260,7 +261,7 @@ export function SightingSheet({
                   </div>
                 ))}
                 {decide.isError && (
-                  <p style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', marginTop: 6 }}>
+                  <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', marginTop: 6 }}>
                     The decision was not recorded — try again.
                   </p>
                 )}
@@ -270,7 +271,7 @@ export function SightingSheet({
         )}
 
         {!row.identityId && (
-          <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', marginTop: 6 }}>{EM} no confirmed identity — nothing to decide yet.</p>
+          <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', marginTop: 6 }}>{EM} no confirmed identity — nothing to decide yet.</p>
         )}
       </div>
     </Sheet>

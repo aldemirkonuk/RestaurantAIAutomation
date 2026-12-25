@@ -128,6 +128,6 @@ describe('PriceHistoryChart — "Last landed" does not collide with the newest m
     const label = screen.getByText('Last landed')
     expect(label).toHaveAttribute('text-anchor', 'start')
     // Anchored near the left padding, not the right edge (width - PAD_R).
-    expect(Number(label.getAttribute('x'))).toBeLessThan(60)
+    expect(Number(label.getAttribute('x'))).toBeLessThan(100)
   })
 })

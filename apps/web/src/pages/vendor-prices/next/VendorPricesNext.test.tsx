@@ -138,7 +138,7 @@ function compareWith(data: Record<string, unknown>) {
 describe('VendorPricesNext', () => {
   it('prompts for a wine when none is picked', () => {
     render(<VendorPricesNext />)
-    expect(screen.getByText(/Search for a bottle above/)).toBeInTheDocument()
+    expect(screen.getByText(/Find who sells a bottle cheapest/)).toBeInTheDocument()
   })
 
   it('never blends a quoted price with a public-page price into one card', () => {
@@ -169,12 +169,16 @@ describe('VendorPricesNext', () => {
 
     render(<VendorPricesNext />)
     expect(screen.getByText('Chablis 1er Cru')).toBeInTheDocument()
-    expect(screen.getByText('Quoted to this house')).toBeInTheDocument()
-    expect(screen.getByText('Public vendor site (tier 4)')).toBeInTheDocument()
+    expect(screen.getByText('Cheapest quoted to you, 750 ml')).toBeInTheDocument()
+    expect(screen.getByText('Cheapest public site')).toBeInTheDocument()
+    // Two ladders, one at a time: a public listing never stands among the quotes.
+    expect(screen.getByRole('tab', { name: /^Quoted/ })).toHaveTextContent('1')
+    expect(screen.getByRole('tab', { name: /^Public sites/ })).toHaveTextContent('1')
+    expect(screen.getAllByTestId('vp-ladder-row')).toHaveLength(1)
     // Two distinct consensus figures on the page, never averaged into one
     // pooled number — a blend would land at $39.58, and it is nowhere here.
     expect(screen.getByText('$29.40')).toBeInTheDocument()
-    expect(screen.getByText('$48.75')).toBeInTheDocument()
+    expect(screen.getAllByText('$48.75')).toHaveLength(2) // the best and the usual, one listing
     expect(screen.queryByText('$39.58')).not.toBeInTheDocument()
   })
 
@@ -205,9 +209,10 @@ describe('VendorPricesNext', () => {
     expect(vendorCell).toBeInTheDocument()
     // Struck, and ranked LAST — never hidden, never mixed in among the
     // admitted rows the engine ranked ahead of it.
-    const struckRow = vendorCell.closest('tr')!
-    expect(struckRow).toHaveStyle({ textDecoration: 'line-through' })
-    const allRows = screen.getAllByRole('row').filter((r) => r.tagName === 'TR' && r.querySelector('td'))
+    const struckRow = vendorCell.closest('[data-testid="vp-ladder-row"]')!
+    expect(struckRow).toHaveAttribute('data-struck')
+    expect(struckRow).toHaveTextContent('set aside')
+    const allRows = screen.getAllByTestId('vp-ladder-row')
     expect(allRows[allRows.length - 1]).toBe(struckRow)
     expect(screen.getByText('Empire')).toBeInTheDocument() // the admitted row, ranked first
   })
@@ -377,7 +382,7 @@ describe('VendorPricesNext', () => {
     expect(screen.getAllByText(/counted since this server last restarted/)).toHaveLength(2)
   })
 
-  it('shows a plain percent-with-a-word on the consensus card, with the formula behind "How this was calculated" (review finding)', () => {
+  it('shows a plain percent-with-a-word on the consensus card, with the formula behind "How sure is this" (review finding)', () => {
     mock.ref = { kind: 'wine', id: 'wine-1' }
     mock.compare = {
       data: {
@@ -398,20 +403,16 @@ describe('VendorPricesNext', () => {
     }
     render(<VendorPricesNext />)
     expect(screen.getByText(/82% — strong/)).toBeInTheDocument()
-    // The formula exists in the DOM (a native <details> keeps its content
-    // there, closed) — the review finding was that it sat on the card
-    // UNCONDITIONALLY visible; the fix is that it now lives behind a closed
-    // disclosure, not that the words vanish outright.
+    // The formula lives behind a closed disclosure; the words do not vanish.
     const formula = screen.getByText(/60% from how much trust/)
-    const details = formula.closest('details')
-    expect(details).not.toBeNull()
-    expect(details).not.toHaveAttribute('open')
-    expect(details!.querySelector('summary')).toHaveTextContent('How this was calculated')
+    expect(formula.closest('[aria-hidden="true"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'How sure is this' }))
+    expect(formula.closest('[aria-hidden="true"]')).toBeNull()
   })
 
-  // ADR 0160 §112 fork 6, answered 2026-09-18: "Always on the record, loaded
-  // fresh" — the trail is on the record the moment it opens, no click.
-  it('shows the paper trail on the record without a click', () => {
+  // ADR 0160 §112 fork 6: "Always on the record, loaded
+  // fresh". ADR 0443 put it on its own tab, so the prices come first.
+  it('shows the paper trail on the record, one tab away, from the read the record made', () => {
     mock.ref = { kind: 'wine', id: 'wine-1' }
     mock.compare = compareWith({
       productName: 'Chablis 1er Cru',
@@ -424,6 +425,7 @@ describe('VendorPricesNext', () => {
       windowDays: 365,
     })
     render(<VendorPricesNext />)
+    fireEvent.click(screen.getByRole('tab', { name: /^Paper/ }))
     expect(screen.getByRole('heading', { name: 'Paper trail' })).toBeInTheDocument()
     expect(screen.getAllByTestId('vp-trail-line')).toHaveLength(1)
     expect(screen.getByRole('link', { name: 'Open the order and its receipt' })).toHaveAttribute('href', '/receiving/ord-7/door')
@@ -467,6 +469,7 @@ describe('VendorPricesNext', () => {
       windowDays: 365,
     })
     render(<VendorPricesNext />)
+    fireEvent.click(screen.getByRole('tab', { name: /^Trend/ }))
     const up = screen.getByRole('group', { name: /^7 day trend/ })
     const down = screen.getByRole('group', { name: /^30 day trend/ })
     const upInk = (up.lastElementChild as HTMLElement).style.color
@@ -485,6 +488,6 @@ describe('VendorPricesNext', () => {
       error: null,
     }
     render(<VendorPricesNext />)
-    expect(screen.getByText(/Newest below the earlier mean: none in the 90 day window/)).toBeInTheDocument()
+    expect(screen.getByText(/No bottle is cheaper than usual right now \(14 prices read, last 90 days\)/)).toBeInTheDocument()
   })
 })

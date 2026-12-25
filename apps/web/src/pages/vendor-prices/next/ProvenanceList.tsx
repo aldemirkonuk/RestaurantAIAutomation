@@ -16,15 +16,15 @@ const KIND_LABEL: Record<ProvenanceLine['kind'], string> = {
   note: 'Note',
 }
 
-export function ProvenanceList({ lines, compact = false }: { lines: ProvenanceLine[]; compact?: boolean }) {
+export function ProvenanceList({ lines }: { lines: ProvenanceLine[] }) {
   if (lines.length === 0) return null
   return (
     <ul
       data-testid="vp-provenance"
-      style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: compact ? 2 : 4, fontFamily: SANS }}
+      style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4, fontFamily: SANS }}
     >
       {lines.map((l, i) => (
-        <li key={`${l.kind}-${i}`} style={{ fontSize: compact ? 11.5 : 12.5, color: 'var(--ink-2, #4F473C)' }}>
+        <li key={`${l.kind}-${i}`} style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
           {l.kind !== 'note' && (
             <span style={{ color: 'var(--ink-4, #665D50)' }}>{KIND_LABEL[l.kind]}: </span>
           )}

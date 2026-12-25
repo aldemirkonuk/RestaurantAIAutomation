@@ -1,45 +1,15 @@
 /**
- * C's graft: a strip chart of one class's sightings against time — kept for
- * the founder's "I like the graph, graph is really good" (ADR 0160 §112).
- * Client-side over data the ladder already holds — no extra fetch, so this
- * costs nothing beyond what `useCompare` already loaded, honouring "do not
- * add this to the cache" for anything BEYOND the ladder's own read.
+ * One class's prices against time, from rows the page already holds.
  *
- * Rebuilt after review (2026-09-18), which found the graft below the
- * founder's bar: no axes, no labelled last-landed rule, a polyline joining
- * DIFFERENT vendors' prices as one series, marks that could not be focused
- * or opened, and a mark's tooltip printing `rawPrice` while the mark plots
- * `normalizedUnitPrice`. This version draws a real y-axis (min/max price) and
- * x-axis (first/last date), only connects a line between two points from the
- * SAME vendor, makes every mark a focusable button that opens its sighting
- * sheet, and a "Full chart" toggle mounts a bigger view of the same
- * already-loaded rows — nothing is re-fetched or newly cached.
- *
- * Rebuilt AGAIN after a second review (2026-09-18): the y-scale used to
- * include struck outliers, so one $3.10 mistaken entry flattened every
- * admitted price onto one line; the SVG carried a fixed pixel `height`
- * alongside `viewBox`, which (default `preserveAspectRatio`) constrains the
- * drawing to its OWN aspect ratio and letterboxes it inside a wider column
- * instead of filling it — the "floats at about 640px" defect, and the same
- * fault made "Full chart" render its 880-unit drawing into whatever a 390px
- * panel actually measures, shrinking every label with it; and "Last landed"
- * was right-anchored at the same edge the newest mark usually sits, so the
- * two collided. Now: the scale is built from ADMITTED rows only and a
- * struck row is drawn at the nearest edge rather than expanding it; the SVG
- * is measured to its real container width and drawn at that exact size (no
- * viewBox/viewport mismatch to letterbox); "Last landed" sits at the LEFT,
- * where the axis labels already leave room.
- *
- * Deliberately not C's full page-turn popover with per-mark counts
- * cross-checked against the trail (C's stricter promise, costed as its own
- * build in the sketch's recommendation). This is the free part of the graft
- * — the shape of the points over time, openable — not the whole instrument.
+ * The scale comes from admitted prices only: a struck one is drawn at the
+ * nearest edge, never allowed to flatten the rest. A line joins two points only
+ * when the same vendor made both. Every mark opens its record.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { Panel } from '../../../components/mudavym/Sheet'
 import type { VendorObservationRow } from '../../../services/api/vendorIntel'
-import { dateWords, money, MONO, SANS } from './vp-format'
+import { dateWords, money } from './vp-format'
 import { paperBadge } from './vp-register'
 
 /**
@@ -66,7 +36,7 @@ function useContainerWidth(fallback: number, min = 200) {
   return [ref, width] as const
 }
 
-const PAD_L = 54
+const PAD_L = 86
 const PAD_R = 16
 const PAD_T = 16
 const PAD_B = 26
@@ -123,7 +93,7 @@ function ChartSvg({
 
   if (withTime.length < 2) {
     return (
-      <p style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-4, #665D50)', margin: '8px 0' }}>
+      <p className="vp-quiet" style={{ margin: '8px 0' }}>
         Not enough points to draw a line yet.
       </p>
     )
@@ -168,18 +138,18 @@ function ChartSvg({
     >
       {/* y-axis: the plotted range, in the row's own currency */}
       <line x1={PAD_L} x2={PAD_L} y1={PAD_T} y2={height - PAD_B} stroke="var(--paper-2, #EAE4D8)" strokeWidth={1} />
-      <text x={PAD_L - 6} y={PAD_T + 4} textAnchor="end" fontFamily={MONO} fontSize={9} fill="var(--ink-4, #665D50)">
+      <text x={PAD_L - 6} y={PAD_T + 4} textAnchor="end" fontSize={12} fill="var(--ink-4, #665D50)">
         {money(pMax, currency)}
       </text>
-      <text x={PAD_L - 6} y={height - PAD_B} textAnchor="end" fontFamily={MONO} fontSize={9} fill="var(--ink-4, #665D50)">
+      <text x={PAD_L - 6} y={height - PAD_B} textAnchor="end" fontSize={12} fill="var(--ink-4, #665D50)">
         {money(pMin, currency)}
       </text>
       {/* x-axis: first and last date in the window drawn */}
       <line x1={PAD_L} x2={width - PAD_R} y1={height - PAD_B} y2={height - PAD_B} stroke="var(--paper-2, #EAE4D8)" strokeWidth={1} />
-      <text x={PAD_L} y={height - 8} textAnchor="start" fontFamily={MONO} fontSize={9} fill="var(--ink-4, #665D50)">
+      <text x={PAD_L} y={height - 8} textAnchor="start" fontSize={12} fill="var(--ink-4, #665D50)">
         {dateWords(withTime[0].r.observedAt)}
       </text>
-      <text x={width - PAD_R} y={height - 8} textAnchor="end" fontFamily={MONO} fontSize={9} fill="var(--ink-4, #665D50)">
+      <text x={width - PAD_R} y={height - 8} textAnchor="end" fontSize={12} fill="var(--ink-4, #665D50)">
         {dateWords(withTime[withTime.length - 1].r.observedAt)}
       </text>
 
@@ -202,8 +172,7 @@ function ChartSvg({
             x={PAD_L + 4}
             y={Math.max(PAD_T + 8, y(lastLanded.r.normalizedUnitPrice) - 4)}
             textAnchor="start"
-            fontFamily={SANS}
-            fontSize={9}
+            fontSize={12}
             fill="var(--seal-deep, #14515C)"
           >
             Last landed
@@ -245,7 +214,7 @@ function ChartSvg({
           >
             {/* A larger, invisible hit area — a 2.75px mark is not a usable
                 pointer or focus target on its own. */}
-            <circle cx={cx} cy={cy} r={9} fill="transparent" />
+            <circle cx={cx} cy={cy} r={12} fill="transparent" />
             {p.r.isOutlier ? (
               <g stroke="var(--ink-3, #7C7365)" strokeWidth={1.25}>
                 <line x1={cx - 3} y1={cy - 3} x2={cx + 3} y2={cy + 3} />
@@ -291,18 +260,7 @@ export function PriceHistoryChart({
         <button
           type="button"
           onClick={() => setFull(true)}
-          style={{
-            fontFamily: SANS,
-            fontSize: 11,
-            fontWeight: 600,
-            padding: '3px 8px',
-            marginTop: 4,
-            borderRadius: 6,
-            border: '1px solid var(--paper-2, #EAE4D8)',
-            background: 'transparent',
-            color: 'var(--seal-deep, #14515C)',
-            cursor: 'pointer',
-          }}
+          className="vp-btn vp-btn--quiet"
         >
           Full chart
         </button>
@@ -313,9 +271,6 @@ export function PriceHistoryChart({
             <div ref={fullRef} style={{ width: '100%' }}>
               <ChartSvg rows={rows} currency={currency} width={fullWidth} height={320} onOpen={onOpen} />
             </div>
-            <p style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4, #665D50)', marginTop: 8 }}>
-              Every mark is a focusable button — Tab to it and press Enter, or click it, to open that sighting.
-            </p>
           </div>
         </Panel>
       )}
