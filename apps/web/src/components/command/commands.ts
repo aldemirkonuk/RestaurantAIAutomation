@@ -49,7 +49,9 @@ export type CommandSection =
   | "On the counter"
   | "Rooms"
   /** Goods from the house's list, found by name (r108 inventory g13). */
-  | "Goods";
+  | "Goods"
+  /** What the typed words ask for, or the Ask panel with those words in it. */
+  | "Ask";
 
 export interface Command {
   id: string;

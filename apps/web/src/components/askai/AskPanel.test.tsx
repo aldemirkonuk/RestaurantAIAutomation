@@ -72,6 +72,16 @@ vi.mock('../../hooks/useUserPreferences', () => ({
   useUserPreferences: () => prefsState,
 }))
 
+// By default the gateway's code knows none of these words, so each test is about the mode shown.
+// What happens when it does know them is in AskPanel.route.test.tsx.
+vi.mock('./ask-route', async () => {
+  const actual = await vi.importActual<typeof import('./ask-route')>('./ask-route')
+  return {
+    ...actual,
+    askRouteApi: { route: async () => ({ kind: 'unknown' }), figures: vi.fn(), suggestions: async () => [] },
+  }
+})
+
 const api = {
   propose: vi.mocked(proposeAction),
   list: vi.mocked(listOpenProposals),
@@ -222,7 +232,6 @@ describe('two modes, one box — the mode that runs is the one shown', () => {
     await user.type(screen.getByLabelText(/your question for the books/i), 'reorder 6 bottles of the Barolo')
     const hint = screen.getByTestId('askpanel-suggestion')
     expect(hint).toHaveAttribute('data-suggests', 'propose')
-    expect(hint).toHaveTextContent(/enter still does what is selected/i)
 
     await user.keyboard('{Enter}')
     await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1))

@@ -9,6 +9,11 @@ import { AskAiService } from "./ask-ai.service";
 import { ReadingsModule } from "../ask-readings/readings.module";
 import { BoundAskController } from "./bound-ask.controller";
 import { BoundAskService } from "./bound-ask.service";
+import { AnalyticsModule } from "../analytics/analytics.module";
+import { NotificationsModule } from "../notifications/notifications.module";
+import { TeamModule } from "../team/team.module";
+import { AskRouteController } from "./capabilities/ask-route.controller";
+import { FiguresService } from "./capabilities/figures.service";
 
 /**
  * AuthModule is required, not optional: AskAiController is guarded by
@@ -36,9 +41,13 @@ import { BoundAskService } from "./bound-ask.service";
     ProcurementModule,
     SealModule,
     ReadingsModule,
+    // The services whose numbers the assistant reads out; none imports Ask AI.
+    AnalyticsModule,
+    NotificationsModule,
+    TeamModule,
   ],
-  controllers: [AskAiController, BoundAskController],
-  providers: [AskAiService, BoundAskService],
+  controllers: [AskAiController, BoundAskController, AskRouteController],
+  providers: [AskAiService, BoundAskService, FiguresService],
   exports: [AskAiService],
 })
 export class AskAiModule {}

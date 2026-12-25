@@ -17,9 +17,9 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskFolio, AskReading } from '@/services/api/ask';
 
-const auth = vi.hoisted(() => ({ role: 'owner' as 'owner' | 'manager' | 'staff' | null }));
+const auth = vi.hoisted(() => ({ role: 'owner' as 'owner' | 'manager' | 'staff' | null, house: 'r1' }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ activeRestaurantId: 'r1', activeRole: auth.role }),
+  useAuth: () => ({ activeRestaurantId: auth.house, activeRole: auth.role }),
 }));
 
 const api = vi.hoisted(() => ({
@@ -32,6 +32,9 @@ vi.mock('@/services/api/ask', async () => {
   const actual = await vi.importActual<typeof import('@/services/api/ask')>('@/services/api/ask');
   return { ...actual, askApi: api, default: api };
 });
+
+const askRoute = vi.hoisted(() => ({ route: vi.fn(), figures: vi.fn(), suggestions: vi.fn() }));
+vi.mock('@/components/askai/ask-route', async () => ({ ...(await vi.importActual<object>('@/components/askai/ask-route')), askRouteApi: askRoute }));
 
 import AskNext, { STAFF_LINE } from './AskNext';
 import { ASK_AI_OPEN_EVENT } from '@/components/askai/events';
@@ -101,8 +104,10 @@ function ask(text: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   auth.role = 'owner';
+  auth.house = 'r1';
   api.catalogue.mockResolvedValue(OWNER_SHELF);
   api.folios.mockResolvedValue([]);
+  askRoute.route.mockResolvedValue({ kind: 'unknown' });
 });
 
 describe.each(['owner', 'manager'] as const)('%s', (role) => {
@@ -112,7 +117,7 @@ describe.each(['owner', 'manager'] as const)('%s', (role) => {
 
   it('sees the whole shelf the gateway sent, grouped by register, and no staff line', async () => {
     renderAt();
-    expect(await screen.findByText('The posted targets')).toBeTruthy();
+    expect(await screen.findByText('The posted targets?')).toBeTruthy();
     expect(screen.getByText('Stock')).toBeTruthy();
     expect(screen.getByText('Orders & receipts')).toBeTruthy();
     expect(screen.getByText('Sales, calendar, vendors, targets')).toBeTruthy();
@@ -143,7 +148,7 @@ describe.each(['owner', 'manager'] as const)('%s', (role) => {
       }),
     );
     renderAt();
-    fireEvent.click(await screen.findByText('The recorded checks'));
+    fireEvent.click(await screen.findByText('The recorded checks?'));
     const composer = screen.getByRole('group', { name: 'Read: The recorded checks' });
     fireEvent.click(within(composer).getByRole('button', { name: 'Read it' }));
     expect(within(composer).getByRole('alert').textContent).toBe('Give the period as two dates.');
@@ -171,8 +176,8 @@ describe('staff (founder, round 6: "Yes, own-work only")', () => {
 
   it("sees only the shelf the gateway sent for staff, and the approved line", async () => {
     renderAt();
-    expect(await screen.findByText("Today's deliveries")).toBeTruthy();
-    expect(screen.queryByText('The posted targets')).toBeNull();
+    expect(await screen.findByText("Today's deliveries?")).toBeTruthy();
+    expect(screen.queryByText('The posted targets?')).toBeNull();
     expect(screen.getByTestId('ak-staff-line').textContent).toBe(STAFF_LINE);
   });
 
@@ -182,7 +187,7 @@ describe('staff (founder, round 6: "Yes, own-work only")', () => {
       folio({ utterance: 'What are our targets?', reading_id: 'goals.targets', reply_kind: 'not_permitted', answer: { kind: 'not_permitted', reason: 'class_not_visible', readingId: 'goals.targets', line } }),
     );
     renderAt();
-    await screen.findByText("Today's deliveries");
+    await screen.findByText("Today's deliveries?");
     ask('What are our targets?');
     const doc = await screen.findByRole('article', { name: 'The open folio' });
     expect(within(doc).getByText('Not for your role')).toBeTruthy();
@@ -195,7 +200,7 @@ describe('staff (founder, round 6: "Yes, own-work only")', () => {
       folio({ reply_kind: 'could_not_read', answer: { kind: 'could_not_read', reason: 'withheld_for_your_role', line: 'Couldn’t read today’s deliveries right now.' } }),
     );
     renderAt();
-    await screen.findByText("Today's deliveries");
+    await screen.findByText("Today's deliveries?");
     ask("what's coming today");
     expect((await screen.findByTestId('ak-line')).textContent).toBe('Couldn’t read today’s deliveries right now.');
   });
@@ -205,7 +210,7 @@ describe('ADR 0051: every failure is said in words', () => {
   it('the launch gate says Ask has not opened yet, and offers no retry', async () => {
     api.submit.mockRejectedValue(httpError(503, { statusCode: 503, message: 'Ask has not launched yet.' }));
     renderAt();
-    await screen.findByText('The posted targets');
+    await screen.findByText('The posted targets?');
     ask('how much Barolo');
     const f = await screen.findByTestId('ak-failure');
     expect(f.getAttribute('data-kind')).toBe('not_open');
@@ -216,7 +221,7 @@ describe('ADR 0051: every failure is said in words', () => {
   it('the rate limit keeps the server sentence', async () => {
     api.submit.mockRejectedValue(httpError(429, { message: 'Too many requests. Try again in 30 seconds.', retryAfter: 30 }));
     renderAt();
-    await screen.findByText('The posted targets');
+    await screen.findByText('The posted targets?');
     ask('again');
     expect((await screen.findByTestId('ak-failure')).textContent).toMatch(/30 seconds/);
   });
@@ -225,7 +230,7 @@ describe('ADR 0051: every failure is said in words', () => {
     api.submit.mockRejectedValueOnce(httpError(null, undefined, 'ECONNABORTED'));
     api.submit.mockResolvedValueOnce(folio({ status: 'pending', answer: null }));
     renderAt();
-    await screen.findByText('The posted targets');
+    await screen.findByText('The posted targets?');
     ask('slow one');
     expect((await screen.findByTestId('ak-failure')).getAttribute('data-kind')).toBe('timeout');
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
@@ -305,5 +310,72 @@ describe('the book and old folios', () => {
   it('/sommelier lands on /ask and says so', async () => {
     renderAt('/sommelier');
     expect(await screen.findByText(/The Sommelier now opens here/)).toBeTruthy();
+  });
+});
+
+describe('a request the gateway decides by code', () => {
+  const type = async (words: string) => {
+    fireEvent.change(await screen.findByLabelText('Your question'), { target: { value: words } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+  };
+
+  it('a figure is answered on the page, and nothing is saved or sent to a model', async () => {
+    askRoute.route.mockResolvedValue({ kind: 'figures', capability: 'figures.sales', title: 'Sales', params: { days: 7 } });
+    askRoute.figures.mockResolvedValue({ capability: 'figures.sales', title: 'Sales', status: 'empty', line: 'The till recorded no checks in this time.', rows: [] });
+    renderAt();
+    await type('sales last 7 days');
+    expect((await screen.findByTestId('ask-routed')).textContent).toContain('The till recorded no checks in this time.');
+    expect(api.submit).not.toHaveBeenCalled();
+  });
+
+  it('an action goes to the one Ask panel, where it is drafted for the seal', async () => {
+    const heard = vi.fn();
+    window.addEventListener(ASK_AI_OPEN_EVENT, heard);
+    askRoute.route.mockResolvedValue({ kind: 'propose', capability: 'propose.reorder', title: 'Order stock', params: {} });
+    renderAt();
+    await type('order 12 gin');
+    await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    expect((heard.mock.calls[0][0] as CustomEvent).detail).toEqual({ ask: 'order 12 gin' });
+    expect(api.submit).not.toHaveBeenCalled();
+    window.removeEventListener(ASK_AI_OPEN_EVENT, heard);
+  });
+});
+
+describe('a switch of house', () => {
+  const page = (qc: QueryClient) => (
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/ask']}>
+        <Routes>
+          <Route path="/ask" element={<AskNext />} />
+          <Route path="/ask/f/:folioId" element={<p>a folio</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+
+  it("takes the first house's figure off the screen", async () => {
+    askRoute.route.mockResolvedValue({ kind: 'figures', capability: 'figures.sales', title: 'Sales', params: {} });
+    askRoute.figures.mockResolvedValue({ capability: 'figures.sales', title: 'Sales', status: 'read', line: 'What the till took.', rows: [] });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(page(qc));
+    ask('sales');
+    expect(await screen.findByText('What the till took.')).toBeTruthy();
+    auth.house = 'r2';
+    view.rerender(page(qc));
+    expect(screen.queryByText('What the till took.')).toBeNull();
+  });
+
+  it('does not open an answer that was asked in the first house', async () => {
+    let answer!: (f: AskFolio) => void;
+    api.submit.mockReturnValue(new Promise((r) => (answer = r)));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(page(qc));
+    ask('why is the sky blue');
+    await waitFor(() => expect(api.submit).toHaveBeenCalled());
+    auth.house = 'r2';
+    view.rerender(page(qc));
+    answer(folio({}));
+    await waitFor(() => expect(api.folios).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('a folio')).toBeNull();
   });
 });

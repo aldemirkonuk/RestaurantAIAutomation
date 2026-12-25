@@ -442,6 +442,8 @@ describe("parseReadingPick: the model chooses a CLASS, never a row or a date", (
   });
 
   it("refuses an unknown question class", () => {
+    // `words` is optional beside the pick: not the person's own, so it is dropped and the pick stands.
+    expect(parseReadingPick({ questionClass: "orders.open", words: "never typed" }, utterance)).toEqual({ questionClass: "orders.open", args: {} });
     expect(() => parseReadingPick({ questionClass: "made_up_class" }, utterance)).toThrow("invalid_reading_pick");
   });
 

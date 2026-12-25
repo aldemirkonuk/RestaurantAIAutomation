@@ -28,6 +28,7 @@ import { LazyCommandPalette as CommandPalette } from "./LazyCommandPalette";
 import { ShortcutsSheet } from "./ShortcutsSheet";
 import { RecentlyViewed } from "./RecentlyViewed";
 import { GOTO_MAP, routeLabel } from "./commands";
+import { OpenedNote } from "./OpenedNote";
 import { ASK_AI_OPEN_EVENT } from "../askai/events";
 import { recordView } from "./recents-store";
 import { openStack } from "../mudavym/overlayState";
@@ -203,6 +204,7 @@ export function CommandProvider({ children }: { children: ReactNode }) {
       {children}
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <ShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <OpenedNote />
       <RecentlyViewed open={recentOpen} onClose={() => setRecentOpen(false)} />
     </CommandContext.Provider>
   );

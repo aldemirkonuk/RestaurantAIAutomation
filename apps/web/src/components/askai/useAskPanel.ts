@@ -34,6 +34,7 @@ export function useAskPanel(): AskPanelState {
   /** The scope the follow-up was carried into. It trails `scope` by one render, as the session's state does. */
   const [followUpScope, setFollowUpScope] = useState(scope)
   const session = useAskSession(scope, open)
+  const { queue } = session
 
   useEffect(() => {
     const onOpen = (e: Event) => {
@@ -43,11 +44,16 @@ export function useAskPanel(): AskPanelState {
         setOpen(true)
         return
       }
+      if (detail?.ask) {
+        queue({ words: detail.ask, draft: detail.draft })
+        setOpen(true)
+        return
+      }
       setOpen((v) => !v)
     }
     window.addEventListener(ASK_AI_OPEN_EVENT, onOpen)
     return () => window.removeEventListener(ASK_AI_OPEN_EVENT, onOpen)
-  }, [])
+  }, [queue])
 
   useEffect(() => {
     if (!open) setFollowUp(null)
