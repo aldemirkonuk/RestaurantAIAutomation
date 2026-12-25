@@ -32,8 +32,9 @@
  */
 
 import { useMemo, useState } from 'react';
-import { HoldToApprove } from '../../../components/mudavym';
+import { ActButton, HoldToApprove } from '../../../components/mudavym';
 import { Sheet } from '../../../components/mudavym/Sheet';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 // The browser scheduler is DEMOTED, not imported wholesale: only the canceller
 // survives here, so saving an entry clears any copy the legacy page queued for
 // it in this browser. Nothing in `pages/calendar/next/**` enqueues any more.
@@ -196,7 +197,7 @@ export default function EventSheet({ data, target, onClose }: EventSheetProps) {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !date) return;
+    if (saving || !title.trim() || !date) return;
     const base: CalendarPayload = {
       title: title.trim(),
       eventType: enumTypeFor(typeName),
@@ -335,7 +336,7 @@ export default function EventSheet({ data, target, onClose }: EventSheetProps) {
               const name = t.isDefault ? t.name.toLowerCase().replace(/\s+/g, '_') : t.name;
               const on = typeName === name;
               return (
-                <span key={t.id} className="cn-row" style={{ gap: 2 }}>
+                <span key={t.id} className="cn-row" style={{ gap: 4 }}>
                   <button
                     type="button"
                     className="cn-chip cn-ink"
@@ -350,14 +351,14 @@ export default function EventSheet({ data, target, onClose }: EventSheetProps) {
                     {t.name}
                   </button>
                   {!t.isDefault && (
-                    <button
-                      type="button"
+                    <PressAct
                       className="cn-chip cn-ink"
                       aria-label={`Delete the ${t.name} type`}
-                      onClick={() => data.deleteType.mutate(t.id)}
+                      doneLabel=""
+                      onAct={() => data.deleteType.mutateAsync(t.id)}
                     >
                       ×
-                    </button>
+                    </PressAct>
                   )}
                 </span>
               );
@@ -382,7 +383,7 @@ export default function EventSheet({ data, target, onClose }: EventSheetProps) {
               on the entry.
             </p>
           )}
-          <div className="cn-row" style={{ marginTop: 6 }}>
+          <div className="cn-row cn-newtype">
             <input
               className="cn-input"
               value={newTypeName}
@@ -395,21 +396,19 @@ export default function EventSheet({ data, target, onClose }: EventSheetProps) {
               value={newTypeColor}
               onChange={(e) => setNewTypeColor(e.target.value)}
               aria-label="New type colour"
-              style={{ width: 36, height: 32, padding: 0, border: 0, background: 'none' }}
+              className="cn-color"
             />
-            <button
-              type="button"
+            <PressAct
               className="cn-btn cn-ink"
-              disabled={!newTypeName.trim() || data.createType.isPending}
-              onClick={() =>
-                data.createType.mutate(
-                  { name: newTypeName.trim(), color: newTypeColor },
-                  { onSuccess: () => setNewTypeName('') },
-                )
-              }
+              disabled={!newTypeName.trim()}
+              doneLabel="Added"
+              onAct={async () => {
+                await data.createType.mutateAsync({ name: newTypeName.trim(), color: newTypeColor });
+                setNewTypeName('');
+              }}
             >
               Add
-            </button>
+            </PressAct>
           </div>
           {custom.length === 0 && data.typesKnown && (
             <p className="cn-quiet cn-tight">
@@ -596,13 +595,13 @@ export default function EventSheet({ data, target, onClose }: EventSheetProps) {
         />
 
         {occurrenceRefusal && (
-          <p role="status" className="cn-notice" style={{ marginTop: 10 }}>
+          <p role="status" className="cn-notice" style={{ marginTop: 16 }}>
             {occurrenceRefusal}
           </p>
         )}
 
         {failure && (
-          <p role="status" className="cn-notice" style={{ marginTop: 10 }}>
+          <p role="status" className="cn-notice" style={{ marginTop: 16 }}>
             {/* The gateway's own sentence, never the transport's "Request
                 failed with status code 400"; and "nothing was saved" only
                 when the answer says so (a 5xx or no answer may have saved). */}
@@ -614,13 +613,21 @@ export default function EventSheet({ data, target, onClose }: EventSheetProps) {
         )}
 
         <div className="cn-actions">
-          <button type="submit" className="cn-btn cn-ink" data-primary="true" disabled={saving}>
-            {saving ? 'Writing…' : editing ? 'Save the entry' : 'Write it in'}
-          </button>
+          <ActButton
+            type="submit"
+            tone="none"
+            className="cn-btn cn-ink"
+            data-primary="true"
+            state={saving ? 'busy' : data.create.isError || data.update.isError ? 'failed' : 'idle'}
+            doneLabel=""
+            failedLabel="That was not saved"
+          >
+            {editing ? 'Save the entry' : 'Write it in'}
+          </ActButton>
         </div>
 
         {editing && (
-          <div style={{ marginTop: 18 }}>
+          <div style={{ marginTop: 32 }}>
             <div className="cn-rule2" />
             <p className="cn-quiet" style={{ marginTop: 0 }}>
               {editing.isRecurring || editing.isOccurrence

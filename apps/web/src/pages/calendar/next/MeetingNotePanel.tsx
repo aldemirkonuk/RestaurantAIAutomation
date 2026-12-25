@@ -39,7 +39,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Panel } from '@/components/mudavym';
+import { ActButton, Panel } from '@/components/mudavym';
 import { getErrorMessage } from '@/services/api/client';
 import { createDayNote } from '@/services/api/calendar';
 import { useDayNotes } from '@/hooks/queries';
@@ -289,7 +289,7 @@ export function MeetingNotePanel({ open, event, data, onClose, onSaved }: Meetin
           <span className="cn-quiet">
             The note is saved against this day, on its own — the entry itself is untouched.
           </span>
-          <span style={{ display: 'inline-flex', gap: 6 }}>
+          <span style={{ display: 'inline-flex', gap: 8 }}>
             <button
               type="button"
               className="cn-btn"
@@ -301,16 +301,19 @@ export function MeetingNotePanel({ open, event, data, onClose, onSaved }: Meetin
             >
               Nothing to note
             </button>
-            <button
-              type="button"
-              className="cn-btn"
+            <ActButton
+              tone="none"
+              className="cn-btn cn-ink"
               data-primary="true"
               data-testid="note-save"
-              disabled={busy || note.trim() === ''}
+              state={busy ? 'busy' : failure ? 'failed' : 'idle'}
+              doneLabel=""
+              failedLabel="The note was not saved"
+              disabled={!busy && note.trim() === ''}
               onClick={() => void save()}
             >
-              {busy ? 'Writing it down…' : 'Save the note'}
-            </button>
+              Save the note
+            </ActButton>
           </span>
         </div>
       }
@@ -329,9 +332,9 @@ export function MeetingNotePanel({ open, event, data, onClose, onSaved }: Meetin
         style={{ minHeight: 130, width: '100%' }}
       />
 
-      <fieldset style={{ border: 0, padding: 0, marginTop: 12 }}>
+      <fieldset style={{ border: 0, padding: 0, marginTop: 24 }}>
         <legend className="cn-label">What kind of note</legend>
-        <div className="flex flex-wrap gap-1.5" style={{ marginTop: 4 }}>
+        <div className="cn-chiprow">
           {NOTE_KINDS.map((k) => (
             <button
               key={k.id}
@@ -346,31 +349,31 @@ export function MeetingNotePanel({ open, event, data, onClose, onSaved }: Meetin
             </button>
           ))}
         </div>
-        <p className="cn-quiet" style={{ marginTop: 4, fontSize: 11 }} data-testid="note-kind-note">
+        <p className="cn-quiet" style={{ marginTop: 4 }} data-testid="note-kind-note">
           The kind is its own column on the note — saved as chosen, never folded into the words.
         </p>
       </fieldset>
 
-      <p className="cn-quiet" style={{ marginTop: 12, fontSize: 11.5 }} data-testid="note-filed">
+      <p className="cn-quiet" style={{ marginTop: 16 }} data-testid="note-filed">
         Filed under {filedUnder}.
       </p>
 
       {isSeriesDate(event) ? (
-        <p className="cn-quiet" style={{ marginTop: 4, fontSize: 11 }} data-testid="note-series">
+        <p className="cn-quiet" style={{ marginTop: 4 }} data-testid="note-series">
           This meeting repeats. The note is about THIS date, {event.date}, only — it will not show
           against any other date of the series.
         </p>
       ) : null}
 
       {existingNotes && existingNotes.length > 0 ? (
-        <p className="cn-quiet" style={{ marginTop: 4, fontSize: 11 }} data-testid="note-existing">
+        <p className="cn-quiet" style={{ marginTop: 4 }} data-testid="note-existing">
           {event.date} already has {existingNotes.length}{' '}
           {existingNotes.length === 1 ? 'note' : 'notes'}. Yours is added, not a replacement.
         </p>
       ) : null}
 
       {failure && (
-        <p role="status" className="cn-quiet" style={{ marginTop: 10, fontSize: 11.5 }} data-testid="note-failure">
+        <p role="status" className="cn-quiet" style={{ marginTop: 8 }} data-testid="note-failure">
           {failure}
         </p>
       )}

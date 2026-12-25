@@ -27,12 +27,13 @@
   grid-template-columns: minmax(0,1fr);
 }
 
-/* ── micro-states: 160ms house curve, nothing travels more than 2px ─────── */
+/* ── micro-states: colour only ─────── */
 .cn-ink {
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house),
+    color var(--dur-hover) var(--ease-house),
+    scale var(--dur-press) var(--ease-press);
 }
 
 /* Focus never lands on the seal fill — a ring on İznik measured 1.00:1.
@@ -59,6 +60,10 @@
   background: transparent;
   color: var(--ink-2);
   cursor: pointer;
+}
+.cn-btn.mdv-act,
+.cn-chip.mdv-act {
+  display: inline-grid;
 }
 .cn-btn:hover:not(:disabled) {
   border-color: var(--seal-ring);
@@ -304,7 +309,7 @@
   border-right: 1px solid var(--paper-2);
 }
 .cn-hour {
-  height: 44px;
+  height: var(--cn-hour);
   padding: 4px 8px 0 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -317,7 +322,7 @@
   border-left: 1px solid var(--paper-2);
 }
 .cn-slot {
-  height: 44px;
+  height: var(--cn-hour);
   border-top: 1px solid var(--paper-2);
   cursor: cell;
 }
@@ -328,7 +333,6 @@
   position: absolute;
   left: 2px;
   right: 4px;
-  padding: 4px 4px 8px 8px;
   border-radius: 4px;
   border: 1px solid var(--paper-2);
   border-left: 2px solid var(--ink-3);
@@ -354,10 +358,15 @@
   box-shadow: 0 8px 22px rgba(23, 19, 15, 0.16);
 }
 .cn-block-open {
-  display: block;
-  width: 100%;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0 4px;
   min-width: 0;
-  padding: 0;
+  padding: 4px 4px 4px 8px;
+  overflow: hidden;
   border: 0;
   background: transparent;
   color: inherit;
@@ -370,7 +379,9 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 8px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
   border: 0;
   padding: 0;
   background: transparent;
@@ -381,7 +392,7 @@
   display: block;
   width: 22px;
   height: 2px;
-  margin: 3px auto 0;
+  margin-bottom: 3px;
   border-radius: 1px;
   background: var(--ink-3);
   opacity: 0.45;
@@ -474,8 +485,7 @@
 /* ── reduced motion: the change still happens, it just does not travel ──── */
 @media (prefers-reduced-motion: reduce) {
   .cn-ink,
-  .cn-cell,
-  .cn-block {
+  .cn-cell {
     transition: none !important;
   }
   /* The sheet's own reduced-motion branch moved with it: the primitive skips
@@ -494,6 +504,22 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.cn-newtype {
+  margin-top: 8px;
+}
+.cn-newtype .cn-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.cn-color {
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 .cn-actions {
   display: flex;
@@ -684,10 +710,6 @@
 }
 .cn-page .cn-notice + .cn-notice {
   margin-top: -12px;
-}
-.cn-btn:active:not(:disabled),
-.cn-more:active {
-  transform: scale(0.98);
 }
 .cn-line:active,
 .cn-cell:active {
@@ -887,7 +909,7 @@
   gap: 12px;
 }
 .cn-wait i {
-  height: 32px;
+  height: 44px;
   border-radius: 8px;
   background: var(--paper-2);
   opacity: 0.6;
@@ -901,10 +923,6 @@
 @media (max-width: 767px) {
   .cn-shell {
     padding: 16px 16px 48px;
-    gap: 16px;
-  }
-  .cn-stage {
-    gap: 16px;
   }
   .cn-stage[data-view='day'] > .cn-panel {
     order: -1;
@@ -919,8 +937,14 @@
   .cn-btn,
   .cn-input,
   .cn-chip,
+  .cn-check,
+  .cn-color,
   .cn-more {
     min-height: 44px;
+  }
+  .cn-allday .cn-ribbon {
+    min-height: 44px;
+    padding: 8px;
   }
   .cn-icon,
   .cn-chip[aria-label] {

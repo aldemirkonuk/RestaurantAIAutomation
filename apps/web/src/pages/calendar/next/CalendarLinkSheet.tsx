@@ -22,8 +22,10 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Sheet } from '@/components/mudavym';
-import type { MyCalendarLinkState } from '@/components/calendar-link/useMyCalendarLink';
+import { ActButton, Sheet } from '@/components/mudavym';
+import type { ActState } from '@/components/mudavym/ActGlyph';
+import { PressAct } from '@/pages/receiving/next/PressAct';
+import type { CalendarLinkBusy, MyCalendarLinkState } from '@/components/calendar-link/useMyCalendarLink';
 import { NARROW_ONLY, ON_LEAVING, SHOWN_ONCE } from '@/components/calendar-link/calendar-link-copy';
 import { getErrorMessage } from '../../../services/api/client';
 import {
@@ -58,6 +60,14 @@ export default function CalendarLinkSheet({
   const { link, loading, readError, justIssued, alreadyMade, busy, actError } = state;
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  /** The act asked for from this sheet; its button says how it went. */
+  const [asked, setAsked] = useState<CalendarLinkBusy>(null);
+  const ask = (which: Exclude<CalendarLinkBusy, null>, run: () => Promise<void>) => {
+    setAsked(which);
+    void run();
+  };
+  const how = (which: Exclude<CalendarLinkBusy, null>): ActState =>
+    busy === which ? 'busy' : asked === which && actError ? 'failed' : 'idle';
   const manages = link?.role === 'owner' || link?.role === 'manager';
 
   /* ── the person's own pick (narrows only) ───────────────────────────── */
@@ -97,6 +107,7 @@ export default function CalendarLinkSheet({
       state.reload();
     } catch (e) {
       setPeopleError(getErrorMessage(e));
+      throw e;
     } finally {
       setStopping(null);
     }
@@ -106,8 +117,9 @@ export default function CalendarLinkSheet({
     try {
       await navigator.clipboard.writeText(text);
       setCopied('Copied. Paste it into your calendar app.');
-    } catch {
+    } catch (e) {
       setCopied('This browser would not copy it. Select the link above and copy it by hand.');
+      throw e;
     }
   };
 
@@ -146,29 +158,31 @@ export default function CalendarLinkSheet({
 
             {!link.connected && (
               <div className="cn-actions">
-                <button
-                  type="button"
+                <ActButton
+                  tone="none"
                   className="cn-btn cn-ink"
                   data-primary="true"
-                  disabled={busy !== null}
-                  onClick={() => void state.connect()}
+                  state={how('connect')}
+                  doneLabel=""
+                  disabled={busy !== null && busy !== 'connect'}
+                  onClick={() => ask('connect', () => state.connect())}
                 >
-                  {busy === 'connect' ? 'Connecting…' : 'Connect my calendar'}
-                </button>
+                  Connect my calendar
+                </ActButton>
               </div>
             )}
 
             {justIssued && (
-              <section aria-label="Your calendar link" style={{ marginTop: 16 }}>
+              <section aria-label="Your calendar link" style={{ marginTop: 24 }}>
                 <p className="cn-label">Your link</p>
                 <p className="cn-quiet">Copy it now. {SHOWN_ONCE}</p>
                 <p data-secret="credential" className="cn-address">
                   {justIssued.address}
                 </p>
                 <div className="cn-row" style={{ marginTop: 8 }}>
-                  <button type="button" className="cn-btn cn-ink" onClick={() => void copy(justIssued.address)}>
+                  <PressAct className="cn-btn cn-ink" doneLabel="Copied" onAct={() => copy(justIssued.address)}>
                     Copy link
-                  </button>
+                  </PressAct>
                   {justIssued.webcal && (
                     <a className="cn-btn cn-ink" href={justIssued.webcal}>
                       Open in my calendar app
@@ -176,11 +190,11 @@ export default function CalendarLinkSheet({
                   )}
                 </div>
                 {copied && (
-                  <p role="status" className="cn-quiet" style={{ marginTop: 6 }}>
+                  <p role="status" className="cn-quiet" style={{ marginTop: 8 }}>
                     {copied}
                   </p>
                 )}
-                <ul className="cn-quiet" style={{ paddingLeft: 18, marginTop: 10 }}>
+                <ul className="cn-quiet" style={{ paddingLeft: 16, marginTop: 12 }}>
                   <li>iPhone or Mac: tap “Open in my calendar app”, then Subscribe.</li>
                   <li>Google Calendar: Other calendars, then From URL, then paste the link.</li>
                   <li>Outlook: Add calendar, then Subscribe from web, then paste the link.</li>
@@ -196,7 +210,7 @@ export default function CalendarLinkSheet({
             )}
 
             {link.connected && (
-              <section aria-label="Your link" style={{ marginTop: 16 }}>
+              <section aria-label="Your link" style={{ marginTop: 24 }}>
                 <p className="cn-quiet">
                   Connected on {day(link.createdAt)}, {lastRead(link.lastFetchedAt)}.
                 </p>
@@ -216,7 +230,7 @@ export default function CalendarLinkSheet({
                         disabled={busy !== null}
                         onClick={() => {
                           setConfirming(null);
-                          void state.renew();
+                          ask('renew', () => state.renew());
                         }}
                       >
                         Yes, make a new link
@@ -239,7 +253,7 @@ export default function CalendarLinkSheet({
                         disabled={busy !== null}
                         onClick={() => {
                           setConfirming(null);
-                          void state.stop();
+                          ask('stop', () => state.stop());
                         }}
                       >
                         Yes, stop my link
@@ -251,29 +265,33 @@ export default function CalendarLinkSheet({
                   </div>
                 ) : (
                   <div className="cn-row">
-                    <button
-                      type="button"
+                    <ActButton
+                      tone="none"
                       className="cn-btn cn-ink"
-                      disabled={busy !== null}
+                      state={how('renew')}
+                      doneLabel=""
+                      disabled={busy !== null && busy !== 'renew'}
                       onClick={() => setConfirming('renew')}
                     >
-                      {busy === 'renew' ? 'Making a new link…' : 'Get a new link'}
-                    </button>
-                    <button
-                      type="button"
+                      Get a new link
+                    </ActButton>
+                    <ActButton
+                      tone="none"
                       className="cn-btn cn-ink"
-                      disabled={busy !== null}
+                      state={how('stop')}
+                      doneLabel=""
+                      disabled={busy !== null && busy !== 'stop'}
                       onClick={() => setConfirming('stop')}
                     >
-                      {busy === 'stop' ? 'Stopping…' : 'Stop my link'}
-                    </button>
+                      Stop my link
+                    </ActButton>
                   </div>
                 )}
               </section>
             )}
 
             {link.connected && link.canPickCategories && (
-              <section aria-label="What my link shows" style={{ marginTop: 20 }}>
+              <section aria-label="What my link shows" style={{ marginTop: 24 }}>
                 <p className="cn-label">What my link shows</p>
                 <div className="cn-chiprow" style={{ marginBottom: 8 }}>
                   <button
@@ -304,15 +322,17 @@ export default function CalendarLinkSheet({
                     );
                   })}
                 </div>
-                <button
-                  type="button"
+                <ActButton
+                  tone="none"
                   className="cn-btn cn-ink"
-                  disabled={!pickChanged || busy !== null}
-                  onClick={() => void state.pick(pick)}
+                  state={asked === 'pick' && !busy && !actError && !pickChanged ? 'done' : how('pick')}
+                  doneLabel="Saved"
+                  disabled={busy !== 'pick' && (!pickChanged || busy !== null)}
+                  onClick={() => ask('pick', () => state.pick(pick))}
                 >
-                  {busy === 'pick' ? 'Saving…' : 'Save what my link shows'}
-                </button>
-                <p className="cn-quiet" style={{ marginTop: 6 }}>
+                  Save what my link shows
+                </ActButton>
+                <p className="cn-quiet" style={{ marginTop: 8 }}>
                   {NARROW_ONLY} Your link stays the same; your calendar app picks up the change
                   within the hour.
                 </p>
@@ -352,14 +372,14 @@ export default function CalendarLinkSheet({
                           <span className="cn-meta">Only an owner can stop an owner’s link.</span>
                         ) : typeof confirming === 'object' && confirming?.person === p.userId ? (
                           <span className="cn-row">
-                            <button
-                              type="button"
+                            <PressAct
                               className="cn-btn cn-ink"
                               disabled={stopping !== null}
-                              onClick={() => void stopFor(p.userId)}
+                              doneLabel=""
+                              onAct={() => stopFor(p.userId)}
                             >
-                              {stopping === p.userId ? 'Stopping…' : 'Yes, stop it'}
-                            </button>
+                              Yes, stop it
+                            </PressAct>
                             <button type="button" className="cn-btn cn-ink" onClick={() => setConfirming(null)}>
                               Keep it
                             </button>
@@ -379,7 +399,7 @@ export default function CalendarLinkSheet({
                     ))}
                   </ul>
                 )}
-                <p className="cn-quiet" style={{ marginTop: 6 }}>
+                <p className="cn-quiet" style={{ marginTop: 8 }}>
                   Stopping someone’s link stops only theirs. Their calendar shows “Calendar link
                   expired - connect again”, and they can connect again.
                 </p>

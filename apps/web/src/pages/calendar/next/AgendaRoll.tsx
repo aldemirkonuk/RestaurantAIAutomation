@@ -8,6 +8,7 @@
  * the closing line says which.
  */
 
+import { SkeletonRows } from '@/components/mudavym';
 import { EM, addDays, dayKey, longDay, relDay, span } from './cal-format';
 import { LinkLine } from './MonthLedger';
 import { isDelivery, type CalEvent, type CalendarData } from './useCalendarNextData';
@@ -26,6 +27,8 @@ export default function AgendaRoll({ data, onOpenEvent, week }: AgendaRollProps)
 
   const now = new Date();
   const near = new Set([-1, 0, 1].map((n) => dayKey(addDays(now, n))));
+
+  if (days.length === 0 && data.isLoading && !data.hasEvents) return <SkeletonRows rows={6} rowHeight={72} />;
 
   if (days.length === 0) {
     return (

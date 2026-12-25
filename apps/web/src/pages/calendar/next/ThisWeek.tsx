@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type MutableRefObject } from 'react';
 import { EmptyState } from '@/components/mudavym/EmptyState';
 import { Collapse } from '@/components/mudavym/Collapse';
-import { useArrive } from '@/lib/mudavym/pageMotion';
+import { Figure } from '@/components/mudavym';
+import { useArrive, useReflow } from '@/lib/mudavym/pageMotion';
 import { clock, dayKey, longDay, parseDayKey, relDay } from './cal-format';
 import { isDelivery, type CalEvent, type CalendarData } from './useCalendarNextData';
 import { orderNote, type WeekAhead } from './week-ahead';
@@ -41,6 +42,8 @@ function linesOf(ahead: WeekAhead, now: Date): Line[] {
   return lines;
 }
 
+const keyOf = ({ event, late }: Line) => `${event.id}-${late}`;
+
 export default function ThisWeek({
   data,
   ahead,
@@ -59,13 +62,19 @@ export default function ThisWeek({
 }) {
   const [all, setAll] = useState(false);
   const lines = linesOf(ahead, now);
-  const listRef = useArrive<HTMLDivElement>(data.hasEvents);
+  const top = lines.slice(0, most);
+  const arriveRef = useArrive<HTMLDivElement>(data.hasEvents);
+  const moveRef = useReflow<HTMLDivElement>(top.map(keyOf).join('|'));
+  const listRef = (el: HTMLDivElement | null) => {
+    for (const r of [arriveRef, moveRef]) (r as MutableRefObject<HTMLDivElement | null>).current = el;
+  };
   const rest = lines.length - most;
 
-  const draw = ({ event, head, late, when }: Line) => {
+  const draw = (line: Line) => {
+    const { event, head, late, when } = line;
     const order = isDelivery(event) ? orderNote(event, data) : null;
     return (
-      <div key={`${event.id}-${late}`} data-key={event.id}>
+      <div key={keyOf(line)} data-key={keyOf(line)}>
         {head && (
           <h3 className="cn-group" data-late={late || undefined}>
             {head}
@@ -98,9 +107,9 @@ export default function ThisWeek({
         <h2 className="cn-h2">This week</h2>
         {data.isLoading ? (
           <div className="cn-wait" aria-hidden="true">
-            <i />
-            <i />
-            <i />
+            {Array.from({ length: most }, (_, i) => (
+              <i key={i} />
+            ))}
           </div>
         ) : (
           <p className="cn-quiet">Unknown until the calendar can be read.</p>
@@ -113,7 +122,11 @@ export default function ThisWeek({
     <section className="cn-panel" aria-label="This week">
       <div className="cn-panel-head">
         <h2 className="cn-h2">This week</h2>
-        {ahead.arrivedToday > 0 && <span className="cn-meta">{ahead.arrivedToday} arrived today</span>}
+        {ahead.arrivedToday > 0 && (
+          <span className="cn-meta">
+            <Figure value={ahead.arrivedToday} /> arrived today
+          </span>
+        )}
       </div>
       {lines.length === 0 ? (
         data.events.length === 0 && !data.noRestaurant && !data.forbidden ? (
@@ -129,7 +142,7 @@ export default function ThisWeek({
         )
       ) : (
         <div>
-          <div ref={listRef}>{lines.slice(0, most).map(draw)}</div>
+          <div ref={listRef}>{top.map(draw)}</div>
           {rest > 0 && (
             <>
               <Collapse open={all}>{lines.slice(most).map(draw)}</Collapse>
