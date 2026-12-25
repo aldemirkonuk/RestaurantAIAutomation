@@ -11,23 +11,53 @@
 .ci-head {
   background: transparent;
   color: inherit;
-  transition: background-color 120ms ease-out;
+  transition: background-color var(--dur-hover) var(--ease-house);
 }
 .ci-head:hover {
   background: var(--paper-1, #f9fafb);
 }
-/* A chip is a hue (--h) mixed into the page's paper for its ground and into its
-   ink for its words. Light paper gives a pale tint with deep words; charcoal
-   gives a deep tint (about oklch(0.30 0.04 75) for amber) with light words.
-   --c 0 is the neutral chip. */
+/* A chip is a hue (--h) laid thinly over the page's own paper, with the page's
+   own ink on it. Its words were tinted too until 2026-12; mixed ink had to be
+   checked per hue and per ground, plain ink reads on all of them. --c 0 is the
+   neutral chip. */
 .ci-chip {
   --c: 1;
-  background: color-mix(in oklch, oklch(0.7 calc(0.14 * var(--c)) var(--h, 75)) 22%, var(--paper-0, #fff));
-  color: color-mix(in oklch, oklch(0.5 calc(0.14 * var(--c)) var(--h, 75)) 55%, var(--ink-1, #1f2937));
+  background-color: var(--paper-2, #e5e7eb);
+  background-image: linear-gradient(oklch(0.7 calc(0.14 * var(--c)) var(--h, 75) / 0.22), oklch(0.7 calc(0.14 * var(--c)) var(--h, 75) / 0.22));
+  color: var(--ink-1, #1f2937);
 }
-@supports not (color: color-mix(in oklch, red 50%, blue)) {
-  .ci-chip {
-    background: var(--paper-1, #f3f4f6);
-    color: var(--ink-2, #374151);
+.ci-turn {
+  transition: transform var(--dur-hover) var(--ease-house);
+}
+.ci-turn[data-open='true'] {
+  transform: rotate(180deg);
+}
+/* What a pointer finds by hovering, a finger needs in plain sight. */
+@media (hover: hover) {
+  .ci-acts {
+    opacity: 0;
+    transition: opacity var(--dur-fade) linear;
+  }
+  .group:hover .ci-acts,
+  .ci-acts:focus-within {
+    opacity: 1;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .ci-act {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .ci-act.mdv-act {
+    display: inline-grid;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ci-turn,
+  .ci-acts {
+    transition: none;
   }
 }

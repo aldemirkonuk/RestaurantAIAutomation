@@ -1816,8 +1816,3 @@ html .iv-page .iv-field {
   padding: 8px 4px 12px;
   border-bottom: 1px solid var(--paper-2);
 }
-/* The shared panel's count chip mixes to an unreadable tint on this ground. */
-.iv-page .ci-head .ci-chip {
-  background: var(--paper-2);
-  color: var(--ink-1);
-}

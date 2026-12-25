@@ -22,6 +22,8 @@ vi.mock('@/services/api/client', () => ({
   getErrorMessage: (e: any) => e?.response?.data?.message ?? e?.message ?? 'failed',
 }));
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ContextualInsights } from './ContextualInsights';
 
 const ONE = {
@@ -107,6 +109,45 @@ describe('ContextualInsights — one shared per-item state', () => {
       'Not saved (Only an owner or manager)',
     );
     expect(await screen.findByText(ONE.sentence)).toBeInTheDocument();
+  });
+});
+
+describe('ContextualInsights: an item leaves only once the gateway answered', () => {
+  it('stands busy while the dismissal is out, and stays when it is refused', async () => {
+    serve([ONE]);
+    let refuse = (_: unknown) => {};
+    api.post.mockReturnValue(new Promise((_, no) => (refuse = no)));
+    render(<ContextualInsights host="inventory" />);
+    await screen.findByText(ONE.sentence);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    const pick = within(screen.getByRole('group', { name: 'Why dismiss it' })).getByText('Not relevant').closest('button')!;
+    fireEvent.click(pick);
+    expect(pick).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText(ONE.sentence)).toBeInTheDocument();
+    refuse(new Error('down'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved (down). The item stays where it was.');
+    expect(screen.getByText(ONE.sentence)).toBeInTheDocument();
+  });
+
+  it('is gone once it was saved', async () => {
+    serve([ONE]);
+    api.post.mockResolvedValue({ data: {} });
+    render(<ContextualInsights host="inventory" />);
+    await screen.findByText(ONE.sentence);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Why dismiss it' })).getByText('Not relevant'));
+    await waitFor(() => expect(screen.queryByText(ONE.sentence)).not.toBeInTheDocument());
+  });
+});
+
+describe('ContextualInsights: a chip’s words are the page’s own ink', () => {
+  const css = readFileSync(resolve(__dirname, 'contextual-insights.css'), 'utf8');
+  it('on the page’s own paper, with no page overriding it', () => {
+    const chip = /\n\.ci-chip \{([^}]*)\}/.exec(css)![1];
+    expect(chip).toMatch(/background-color: var\(--paper-2,/);
+    expect(chip).toMatch(/\n  color: var\(--ink-1,/);
+    const page = readFileSync(resolve(__dirname, '../../pages/inventory/next/inventory-next.css'), 'utf8');
+    expect(page).not.toContain('ci-chip');
   });
 });
 
