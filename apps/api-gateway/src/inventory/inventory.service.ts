@@ -1359,6 +1359,8 @@ export class InventoryService {
   ) {
     const client = this.dbService.getClient();
 
+    let stockNotBooked: string | null = null;
+
     // Look up the canonical wine name once; used in both the re-activation and INSERT paths.
     let masterWineName: string | null = null;
     try {
@@ -1386,8 +1388,9 @@ export class InventoryService {
         const { data: reactivated, error: reactivateError } = await client
           .from("restaurant_inventory")
           .update({
+            // stock_live is not written: it is the sum of the lots, and any
+            // lot still here is still stock.
             is_active: true,
-            stock_live: 0, // applied as a lot via apply_stock_movement below
             provider_id: dto.providerId || null,
             ...(masterWineName ? { wine_name: masterWineName } : {}),
           })
@@ -1409,7 +1412,7 @@ export class InventoryService {
 
         if (dto.stockLive && dto.stockLive > 0) {
           const { unitCost, provenance } = this.resolveLotCost(dto);
-          await client.rpc("apply_stock_movement", {
+          const { error: rpcErr } = await client.rpc("apply_stock_movement", {
             p_inventory_id: existing.id,
             p_stock_state: "live",
             p_delta: dto.stockLive,
@@ -1425,6 +1428,7 @@ export class InventoryService {
             // on each caller having remembered.
             p_restaurant_id: restaurantId,
           });
+          stockNotBooked = rpcErr?.message ?? null;
         }
 
         this.logger.log({
@@ -1440,6 +1444,9 @@ export class InventoryService {
           dto,
           actorUserId,
         );
+        if (stockNotBooked) {
+          throw this.addedWithoutItsStock(existing.id, dto.stockLive, stockNotBooked);
+        }
         const { data: freshReact } = await client
           .from("restaurant_inventory")
           .select(
@@ -1535,11 +1542,7 @@ export class InventoryService {
         // take that on trust.
         p_restaurant_id: restaurantId,
       });
-      if (rpcErr) {
-        this.logger.warn(
-          `initial apply_stock_movement failed for ${data.id}: ${rpcErr.message}`,
-        );
-      }
+      stockNotBooked = rpcErr?.message ?? null;
     }
 
     this.logger.log({
@@ -1550,6 +1553,9 @@ export class InventoryService {
     });
 
     const price = await this.priceOnAdd(client, restaurantId, data.id, dto, actorUserId);
+    if (stockNotBooked) {
+      throw this.addedWithoutItsStock(data.id, dto.stockLive, stockNotBooked);
+    }
 
     const { data: fresh } = await client
       .from("restaurant_inventory")
@@ -1567,6 +1573,26 @@ export class InventoryService {
       { rollup: rollup.ok },
     );
     return price ? { ...mapped, priceChange: price } : mapped;
+  }
+
+  /** The wine is saved and its opening stock is not: said, never a quiet 0. */
+  private addedWithoutItsStock(
+    inventoryId: string,
+    stock: number | undefined,
+    why: string,
+  ): HttpException {
+    this.logger.error(
+      `item ${inventoryId} was added but its opening stock of ${stock} was not booked: ${why}`,
+    );
+    return new HttpException(
+      {
+        message:
+          `The wine is on your list, but its opening stock of ${stock} was not recorded. ` +
+          "Do not add it again: open it and enter a count.",
+        existingId: inventoryId,
+      },
+      HttpStatus.UNPROCESSABLE_ENTITY,
+    );
   }
 
   /**

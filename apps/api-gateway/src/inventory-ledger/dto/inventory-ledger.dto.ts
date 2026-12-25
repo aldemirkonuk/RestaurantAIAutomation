@@ -128,6 +128,7 @@ export class CreateInventoryTransactionDto {
 
   @ApiPropertyOptional({ description: "Unit cost at time of transaction" })
   @IsNumber()
+  @Min(0)
   @IsOptional()
   unitCost?: number;
 
@@ -192,6 +193,7 @@ export class GetTransactionsQueryDto {
   endDate?: string;
 
   @ApiPropertyOptional({ default: 1 })
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @IsOptional()

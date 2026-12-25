@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ConflictException,
   InternalServerErrorException,
+  NotFoundException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inventory-belongs-to-restaurant";
@@ -77,6 +78,10 @@ const TRANSACTION_COLUMNS =
 // whether another house holds it.
 const KEY_ALREADY_USED =
   "This request's key was already used, so nothing new was recorded. Read the item again before writing.";
+
+/** Ten years: the furthest back one item's history is read. */
+const MAX_HISTORY_DAYS = 3650;
+
 @Injectable()
 export class InventoryLedgerService {
   private readonly logger = new Logger(InventoryLedgerService.name);
@@ -173,7 +178,11 @@ export class InventoryLedgerService {
         p_source: dto.source,
         p_performed_by: userId,
         p_reason: dto.reason || null,
-        p_unit_cost: dto.unitCost || null,
+        // 0 is a stated cost. The primitive refuses a cost on stock coming in
+        // that does not say where it came from; here a person typed it.
+        p_unit_cost: dto.unitCost ?? null,
+        p_cost_provenance:
+          dto.quantityChange > 0 && dto.unitCost != null ? "manual" : null,
         p_location_id: dto.toLocationId || dto.fromLocationId || null,
         p_order_id: dto.orderId || null,
         p_idempotency_key: dto.idempotencyKey,
@@ -464,8 +473,14 @@ export class InventoryLedgerService {
       .eq("id", transactionId)
       .single();
 
-    if (error || !data) {
-      throw new BadRequestException(`Transaction not found: ${transactionId}`);
+    // PGRST116: no row. 22P02: an id that is not a uuid, which no row has.
+    if (error && error.code !== "PGRST116" && error.code !== "22P02") {
+      throw new InternalServerErrorException(
+        `The transaction could not be read: ${error.message}`,
+      );
+    }
+    if (!data) {
+      throw new NotFoundException(`Transaction not found: ${transactionId}`);
     }
 
     return this.mapTransaction(data);
@@ -521,6 +536,9 @@ export class InventoryLedgerService {
 
     const { data, error, count } = await supabaseQuery
       .order("transaction_date", { ascending: false })
+      // Movements booked together share a date; without a tiebreak a page can
+      // repeat one and skip another.
+      .order("id", { ascending: true })
       .range(fromIndex, toIndex);
 
     if (error) {
@@ -566,6 +584,23 @@ export class InventoryLedgerService {
     asOf: string,
     stockType: StockType = StockType.LIVE,
   ): Promise<InventoryBalanceResponseDto> {
+    // The function takes an item id and no house, so the house is checked here.
+    const { data: owned, error: ownedError } =
+      await this.databaseService.supabase
+        .from("restaurant_inventory")
+        .select("id")
+        .eq("restaurant_id", restaurantId)
+        .eq("id", inventoryId)
+        .maybeSingle();
+    if (ownedError) {
+      throw new InternalServerErrorException(
+        `The item could not be read, so its balance is not known: ${ownedError.message}`,
+      );
+    }
+    if (!owned) {
+      throw new NotFoundException(`This house has no item ${inventoryId}.`);
+    }
+
     const { data, error } = await this.databaseService.supabase.rpc(
       "get_inventory_balance_at",
       {
@@ -598,23 +633,31 @@ export class InventoryLedgerService {
     inventoryId: string,
     days: number = 30,
   ): Promise<InventoryTransactionResponseDto[]> {
+    if (!Number.isFinite(days) || days <= 0 || days > MAX_HISTORY_DAYS) {
+      throw new BadRequestException(
+        `days must be a number from 1 to ${MAX_HISTORY_DAYS}.`,
+      );
+    }
     const startDate = new Date(
       Date.now() - days * 24 * 60 * 60 * 1000,
     ).toISOString();
 
-    const { data, error } = await this.databaseService.supabase
-      .from("inventory_transactions")
-      .select("*")
-      .eq("restaurant_id", restaurantId)
-      .eq("inventory_id", inventoryId)
-      .gte("transaction_date", startDate)
-      .order("transaction_date", { ascending: false });
+    const rows = await readWholeWindow<TransactionRow>(
+      "The item's movements",
+      () =>
+        this.databaseService.supabase
+          .from("inventory_transactions")
+          .select(TRANSACTION_COLUMNS, { count: "exact" })
+          .eq("restaurant_id", restaurantId)
+          .eq("inventory_id", inventoryId)
+          .gte("transaction_date", startDate),
+    );
 
-    if (error) {
-      throw error;
-    }
-
-    return (data || []).map((row: TransactionRow) => this.mapTransaction(row));
+    return rows
+      .sort(
+        (a, b) => Date.parse(b.transaction_date) - Date.parse(a.transaction_date),
+      )
+      .map((row) => this.mapTransaction(row));
   }
 
   // ==========================================================================
@@ -885,7 +928,11 @@ export class InventoryLedgerService {
     // `transaction` is null exactly when the count agreed. It is a result, not
     // an error and not missing data.
     const transaction = count.transactionId
-      ? await this.getTransaction(restaurantId, count.transactionId)
+      ? await this.getTransaction(restaurantId, count.transactionId).catch(() => {
+          throw new InternalServerErrorException(
+            "The count was recorded, but the movement it caused could not be read back. Read the item again before counting it again.",
+          );
+        })
       : null;
 
     return { count, transaction };
@@ -913,8 +960,8 @@ export class InventoryLedgerService {
       orderId: row.order_id || undefined,
       fromLocationId: row.from_location_id || undefined,
       toLocationId: row.to_location_id || undefined,
-      unitCost: row.unit_cost || undefined,
-      totalCost: row.total_cost || undefined,
+      unitCost: row.unit_cost ?? undefined,
+      totalCost: row.total_cost ?? undefined,
       performedBy: row.performed_by || undefined,
       performedByType: row.performed_by_type,
       reason: row.reason || undefined,

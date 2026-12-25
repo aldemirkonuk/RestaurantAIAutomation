@@ -925,6 +925,52 @@ describe("BeveragesService.readRowRecord — the invoice book names its vendor l
   });
 });
 
+describe("BeveragesService.readRowRecord — a book is read whole before it says a line is absent", () => {
+  const many = (n: number, make: (i: number) => FakeRow): FakeRow[] =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `r-${String(i).padStart(5, "0")}`,
+      restaurant_id: RID,
+      ...make(i),
+    }));
+  const name = (i: number) => (i === 1150 ? "Yeni Raki 70cl" : `Other line ${i}`);
+  const tables = {
+    procurement_document_lines: { rows: many(1200, (i) => ({ description: name(i), unit_price: 1 })) },
+    procurement_order_items: { rows: many(1200, (i) => ({ wine_name: name(i), quantity: 1 })) },
+    vendor_price_observations: { rows: many(1200, (i) => ({ product_name_raw: name(i), raw_price: 1 })) },
+  };
+
+  it.each(["invoice", "order", "quote"])("the %s book finds its line past the first page", async (book) => {
+    const { service } = await filteringService(tables);
+    const out = await service.readRowRecord(RID, "Yeni Raki 70cl");
+    const read = out.books.find((b) => b.book === book);
+    expect(read?.readable).toBe(true);
+    expect(read?.rows).toBe(1);
+  });
+
+  it("a book that could not be read whole is unread, not empty", async () => {
+    const { service } = await filteringService({
+      procurement_document_lines: { error: { code: "57014", message: "statement timeout" } },
+    });
+    const out = await service.readRowRecord(RID, "Yeni Raki 70cl");
+    const invoice = out.books.find((b) => b.book === "invoice");
+    expect(invoice?.readable).toBe(false);
+    expect(invoice?.rows).toBeNull();
+  });
+});
+
+describe("BeveragesService — a search is a value, never filter grammar", () => {
+  it("quotes a comma and escapes wildcards", async () => {
+    const { service, readsOf } = await filteringService({});
+    await service.listBeverages(RID, { search: "Talisker, 10%", limit: 5 });
+    const [read] = readsOf("beverages");
+    expect(read.calls.find(([m]) => m === "or")?.[1][0]).toBe(
+      String.raw`name.ilike."%Talisker, 10\\%%",producer.ilike."%Talisker, 10\\%%"`,
+    );
+    await service.listCocktails(RID, { search: "50%", limit: 5 });
+    expect(readsOf("cocktails")[0].calls.find(([m]) => m === "ilike")?.[1]).toEqual(["name", "%50\\%%"]);
+  });
+});
+
 describe("BeveragesService.readRowRecord — the menu book reads the CURRENT menu only (A-028)", () => {
   const menus: FakeRow[] = [
     { id: "live", restaurant_id: RID, status: "active" },

@@ -1,7 +1,5 @@
 import {
-  BadRequestException,
   Body,
-  ConflictException,
   Controller,
   Get,
   HttpException,
@@ -90,9 +88,9 @@ export class InventoryLedgerController {
       if (error.message?.includes("Insufficient stock")) {
         throw new HttpException(error.message, HttpStatus.BAD_REQUEST);
       }
-      // A key already spent on a different movement (mount-line fix b). It
-      // is a 409 with its sentence, not a 500.
-      if (error instanceof ConflictException) throw error;
+      // What the service refused in words (another house's item 403, a zero
+      // quantity 400, a spent key 409) keeps its own status.
+      if (error instanceof HttpException) throw error;
 
       throw new HttpException(
         error.message || "Failed to create transaction",
@@ -158,6 +156,7 @@ export class InventoryLedgerController {
         userId: user.userId,
         error: error.message,
       });
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to list transactions",
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -188,6 +187,7 @@ export class InventoryLedgerController {
         transactionId,
         error: error.message,
       });
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to get transaction",
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -225,6 +225,7 @@ export class InventoryLedgerController {
         inventoryId,
         error: error.message,
       });
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to get balance",
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -263,6 +264,7 @@ export class InventoryLedgerController {
         inventoryId,
         error: error.message,
       });
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to get transaction history",
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -358,9 +360,7 @@ export class InventoryLedgerController {
 
       // The "No adjustment needed" re-throw that used to live here is gone with
       // the exception that produced it (ADR 0078). Agreement is a 200.
-      if (error instanceof BadRequestException) {
-        throw new HttpException(error.message, HttpStatus.BAD_REQUEST);
-      }
+      if (error instanceof HttpException) throw error;
 
       throw new HttpException(
         error.message || "Failed to reconcile inventory",
