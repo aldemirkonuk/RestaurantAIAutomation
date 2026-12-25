@@ -1393,7 +1393,9 @@ export function drawsTheBook(open: RegisterId | null): boolean {
  * `.length` (p16-s3).
  */
 export function useCellarNextData(open: RegisterId | null = null) {
-  const { activeRestaurantId, loading: authLoading } = useAuth();
+  const { activeRestaurantId, loading, houseResolved } = useAuth();
+  // No house yet only counts once the houses are read; a later re-read keeps the page up.
+  const authLoading = loading || (!activeRestaurantId && houseResolved === false);
   const queryClient = useQueryClient();
   const registers = useCellarRegisters();
   const book = drawsTheBook(open);
