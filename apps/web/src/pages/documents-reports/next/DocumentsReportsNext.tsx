@@ -1,25 +1,18 @@
 /**
- * DocumentsReportsNext — the Sorting Office (Direction D, founder-chosen
- * 2026-08-31 after two sketch rounds; 06-pages/documents-reports.md §1b).
+ * Documents and reports, the Sorting Office (06-pages/documents-reports.md §1b):
+ * what waits for a person first, oldest debt first, then the house's reports,
+ * then the other registers as countable lines.
  *
- * The structure the founder picked: everything that arrives sorts into a
- * named, COUNTABLE drawer the moment it lands — signal floats ("Waiting on
- * you", oldest debt first), noise files itself and stays countable (the
- * routine roll), and reading keeps Direction C's cleanliness as the detail
- * pane. Built for volume: list windows are bounded, counts render as floors
- * ("≥") when a window fills, and every count is a real count from its own
- * register — a drawer never claims a number its query hasn't answered.
- *
- * Honesty rules carried: unknown counts are em dashes; OD-81's file truth
- * stands (a report whose file was never attached says so, with the control
- * disabled and the reason beside it, never a dead button); a fetch failure
- * is said in words, branch-aware.
+ * Every count comes from its own register: unknown is an em dash, a filled window
+ * is a floor (≥), and no two registers are ever added together (ADR 0086: a
+ * report, an invoice, a thread and an audit line share no unit). A report whose
+ * file was never attached says so (OD-81).
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Wordmark } from '@/components/mudavym';
+import { PageHead } from '@/components/mudavym/PageHead';
 import { useAuth } from '../../../contexts/AuthContext';
 import {
   REPORT_TYPES,
@@ -28,65 +21,36 @@ import {
   type GeneratedReport,
   type ReportType,
 } from '../../../services/api/reports';
-import { ink, settle } from '../../../lib/mudavym/motion';
-import { EM, GE, MONO, SANS, SERIF, fmtDate, labelize } from './so-format';
+import { settle } from '../../../lib/mudavym/motion';
+import { EM, GE, SANS, fmtDate, labelize } from './so-format';
 import { SO_SERVER_WINDOWS, settledError, useSortingOfficeData } from './useSortingOfficeData';
 import { IncompleteOrders } from './IncompleteOrders';
+import { BookRow } from '../../../components/documents/BookRow';
+import '../../../components/documents/books.css';
+import './sorting-office.css';
 
-function DrawerLabel({ children }: { children: string }) {
+const WAITING_SHOWN = 4;
+const REPORTS_SHOWN = 5;
+const REPORTS_LISTED = 20;
+
+const count = (value: number | null, capped = false) => (value === null ? EM : `${capped ? GE : ''}${value}`);
+
+/** One of the other registers: its name, its own count, and the way in. */
+function Register({ name, to, figure, sub, title }: { name: string; to: string; figure: string; sub: ReactNode; title?: string }) {
   return (
-    <span
-      style={{
-        fontFamily: MONO,
-        fontSize: 9,
-        fontWeight: 600,
-        letterSpacing: '0.12em',
-        textTransform: 'uppercase',
-        color: 'var(--ink-4, #665D50)',
-      }}
-    >
-      {children}
-    </span>
+    <section aria-label={name}>
+      <Link to={to} className="bk-row" title={title}>
+        <span className="bk-main">
+          <span className="bk-name">{name}</span>
+          <span className="bk-sub">{sub}</span>
+        </span>
+        <span className="bk-end bk-sum">{figure}</span>
+      </Link>
+    </section>
   );
 }
 
-function Count({
-  value,
-  capped = false,
-  size = 20,
-  tone = 'ink',
-}: {
-  value: number | null;
-  capped?: boolean;
-  /** Sketch hierarchy: page-level figures 22, drawer counts 20. */
-  size?: number;
-  /** 'seal' = the sketch's accent on the signal figure ("Needs a human"). */
-  tone?: 'ink' | 'seal';
-}) {
-  return (
-    <span
-      style={{
-        fontFamily: MONO,
-        fontSize: size,
-        fontWeight: 600,
-        letterSpacing: '-0.02em',
-        fontVariantNumeric: 'tabular-nums',
-        color: tone === 'seal' ? 'var(--seal-deep, #14515C)' : 'var(--ink-1, #211C16)',
-      }}
-    >
-      {value === null ? EM : `${capped ? GE : ''}${value}`}
-    </span>
-  );
-}
-
-const drawerStyle = {
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  background: 'var(--paper-1, #F3EFE6)',
-  borderRadius: 12,
-  padding: '12px 15px',
-} as const;
-
-/** Direction C's reading pane, kept as the detail surface. */
+/** One report, open to read. */
 function ReadingPane({ report, onRefiled }: { report: GeneratedReport; onRefiled: () => void }) {
   const fileUrl = report.pdfUrl ?? report.excelUrl ?? report.csvUrl ?? null;
   const shareLink = `${window.location.origin}/documents-reports?doc=${report.id}`;
@@ -95,17 +59,11 @@ function ReadingPane({ report, onRefiled }: { report: GeneratedReport; onRefiled
   const [filing, setFiling] = useState<'idle' | 'busy' | 'failed'>('idle');
   const filingRef = useRef(false); // synchronous double-submit lock
   const { activeRestaurantId } = useAuth();
+  // Opened from a row further down the page: the reader lands on its title.
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
 
-  // "Cross-filed under" — the other registers holding this report's period.
-  //
-  // There used to be a client-side `hasPeriod` pre-check here, gating both the
-  // query and a "this report names no period" branch. Neither could ever fire:
-  // `generated_reports.report_period_start` and `report_period_end` are both
-  // `date NOT NULL` in the baseline, so `hasPeriod` was true on every row the
-  // table can hold. A test pinned the unreachable branch, which made the suite
-  // look like it covered a state production cannot produce. Both are gone; the
-  // server answers the question it owns, and its nullable answer is rendered
-  // as the unknown below rather than as a zero.
+  // The other registers holding this report's period; an unknown one stays unknown.
   const rid = activeRestaurantId ?? '';
   const crossQ = useQuery({
     queryKey: ['sorting-office', 'cross-file', rid, report.id],
@@ -139,240 +97,102 @@ function ReadingPane({ report, onRefiled }: { report: GeneratedReport; onRefiled
     return () => clearTimeout(t);
   }, [copyState]);
   return (
-    <div
-      style={{
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        borderRadius: 12,
-        background: 'var(--paper-1, #F3EFE6)',
-        padding: '22px 26px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        animation: `so-settle ${settle.ms}ms ${settle.easing} both`,
-        fontFamily: SANS,
-      }}
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <DrawerLabel>{`House report · ${labelize(report.reportType || 'report')}`}</DrawerLabel>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            className="so-ink"
-            onClick={() => {
-              const clip = navigator.clipboard;
-              if (!clip) {
-                setCopyState('failed');
-                return;
-              }
-              clip.writeText(shareLink).then(
-                () => setCopyState('copied'),
-                () => setCopyState('failed'),
-              );
-            }}
-            style={{
-              fontSize: 11.5,
-              fontWeight: 600,
-              padding: '5px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-              color: 'var(--seal-deep, #14515C)',
-              cursor: 'pointer',
-            }}
-          >
-            {copyState === 'copied'
-              ? 'Link copied'
-              : copyState === 'failed'
-                ? 'Copy failed — use the address bar'
-                : 'Copy share link'}
-          </button>
-          <button
-            type="button"
-            className="so-ink"
-            onClick={() => {
-              setFilingOpen((o) => !o);
-              setFiling('idle'); // a past failure is not this session's state
-            }}
-            aria-expanded={filingOpen}
-            style={{
-              fontSize: 11.5,
-              fontWeight: 600,
-              padding: '5px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--paper-2, #EAE4D8)',
-              color: 'var(--ink-2, #4F473C)',
-              cursor: 'pointer',
-            }}
-          >
-            File to…
-          </button>
-          {fileUrl ? (
-            <a
-              href={fileUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="so-ink"
-              style={{
-                fontSize: 11.5,
-                fontWeight: 600,
-                padding: '5px 12px',
-                borderRadius: 8,
-                border: '1px solid var(--paper-2, #EAE4D8)',
-                color: 'var(--ink-2, #4F473C)',
-              }}
-            >
-              Open the file ↗
-            </a>
-          ) : (
-            <span
-              style={{
-                fontSize: 11.5,
-                fontWeight: 600,
-                padding: '5px 12px',
-                borderRadius: 8,
-                border: '1px solid var(--paper-2, #EAE4D8)',
-                background: 'var(--paper-2, #EAE4D8)',
-                color: 'var(--ink-4, #665D50)',
-              }}
-            >
-              No file was attached
-            </span>
-          )}
-        </div>
+    <article className="so-paper" style={{ animation: `so-settle ${settle.ms}ms ${settle.easing} both` }}>
+      <p className="so-meta">
+        {`House report · ${labelize(report.reportType || 'report')}`}
+        {report.createdAt ? ` · written ${fmtDate(report.createdAt)}` : ''}
+        {report.periodStart && report.periodEnd
+          ? ` · covers ${fmtDate(report.periodStart)} – ${fmtDate(report.periodEnd)}`
+          : ''}
+      </p>
+      <h2 ref={title} tabIndex={-1} style={{ outline: 'none' }}>{report.title || 'Untitled report'}</h2>
+      <div className="so-acts">
+        {fileUrl ? (
+          <a href={fileUrl} target="_blank" rel="noreferrer" className="bk-btn bk-btn--main">
+            Open the file ↗
+          </a>
+        ) : (
+          <span className="so-meta" style={{ paddingRight: 16 }}>No file was attached</span>
+        )}
+        <button
+          type="button"
+          className="bk-btn"
+          onClick={() => {
+            const clip = navigator.clipboard;
+            if (!clip) {
+              setCopyState('failed');
+              return;
+            }
+            clip.writeText(shareLink).then(
+              () => setCopyState('copied'),
+              () => setCopyState('failed'),
+            );
+          }}
+        >
+          {copyState === 'copied'
+            ? 'Link copied'
+            : copyState === 'failed'
+              ? 'Copy failed — use the address bar'
+              : 'Copy share link'}
+        </button>
+        <button
+          type="button"
+          className="bk-btn"
+          onClick={() => {
+            setFilingOpen((o) => !o);
+            setFiling('idle'); // a past failure is not this session's state
+          }}
+          aria-expanded={filingOpen}
+        >
+          File to…
+        </button>
       </div>
       {filingOpen && (
-        <div className="flex flex-wrap items-baseline gap-2" style={{ fontSize: 11.5 }}>
-          <span
-            style={{
-              fontFamily: MONO,
-              fontSize: 9,
-              fontWeight: 600,
-              letterSpacing: '0.12em',
-              textTransform: 'uppercase',
-              color: 'var(--ink-4, #665D50)',
-            }}
-          >
-            File under
-          </span>
+        <div className="so-acts" role="group" aria-label="File under">
           {REPORT_TYPES.map((t) => (
             <button
               key={t}
               type="button"
-              className="so-ink"
+              className="bk-btn"
               disabled={t === report.reportType || filing === 'busy'}
               onClick={() => refile(t)}
-              style={{
-                fontSize: 11.5,
-                fontWeight: 600,
-                padding: '4px 10px',
-                borderRadius: 8,
-                border:
-                  t === report.reportType
-                    ? '1px solid var(--seal-ring, rgba(26,94,107,.32))'
-                    : '1px solid var(--paper-2, #EAE4D8)',
-                color:
-                  t === report.reportType
-                    ? 'var(--seal-deep, #14515C)'
-                    : 'var(--ink-2, #4F473C)',
-                cursor: t === report.reportType ? 'default' : 'pointer',
-              }}
             >
               {labelize(t)}
               {t === report.reportType ? ' · current' : ''}
             </button>
           ))}
-          {filing === 'busy' && (
-            <span style={{ color: 'var(--ink-4, #665D50)' }}>Filing…</span>
-          )}
-          {filing === 'failed' && (
-            <span style={{ color: 'var(--ink-2, #4F473C)' }}>
-              The re-file did not take — try again.
-            </span>
-          )}
+          {filing === 'busy' && <span className="so-meta" role="status">Filing…</span>}
+          {filing === 'failed' && <span className="so-meta" role="alert">The re-file did not take — try again.</span>}
         </div>
       )}
-      <h2
-        style={{
-          margin: 0,
-          fontFamily: SERIF,
-          fontSize: 24,
-          fontWeight: 600,
-          letterSpacing: '-0.01em',
-          lineHeight: 1.2,
-        }}
-      >
-        {report.title || 'Untitled report'}
-      </h2>
-      <span style={{ fontFamily: MONO, fontSize: 10, color: 'var(--ink-4, #665D50)' }}>
-        {report.createdAt ? `written ${fmtDate(report.createdAt)}` : EM}
-        {report.periodStart && report.periodEnd
-          ? ` · covers ${fmtDate(report.periodStart)} – ${fmtDate(report.periodEnd)}`
-          : ''}
-      </span>
-      {report.summary ? (
-        report.summary.split(/\n{2,}/).map((para, i) => (
-          <p
-            key={i}
-            style={{
-              margin: i === 0 ? '6px 0 0' : 0,
-              fontSize: 13.5,
-              color: 'var(--ink-2, #4F473C)',
-              lineHeight: 1.65,
-              maxWidth: '64ch',
-              whiteSpace: 'pre-line',
-            }}
-          >
-            {para}
+      <div className="so-text">
+        {report.summary ? (
+          report.summary.split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)
+        ) : (
+          <p>
+            This report has no written summary
+            {fileUrl ? '; what it says is in the file.' : ', and its file was never attached: it was not made, so nothing is missing from your downloads.'}
           </p>
-        ))
-      ) : (
-        <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>
-          This report carries no written summary — only what the file would hold
-          {fileUrl ? '.' : ', and its file was never attached (a recorded generation gap, not a missing download).'}
-        </p>
-      )}
-      <div
-        style={{
-          marginTop: 'auto',
-          borderTop: '1px solid var(--paper-2, #EAE4D8)',
-          paddingTop: 10,
-          fontSize: 11.5,
-          color: 'var(--ink-4, #665D50)',
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 6,
-          fontVariantNumeric: 'tabular-nums',
-        }}
-      >
-        {/* settledError, not `crossQ.isError`: the page banner and this
-            sentence are two branches of one rule, and reading the raw flag
-            here meant a fetch in flight could be reported as a verdict on one
-            of them only. */}
+        )}
+      </div>
+      <div className="so-cross">
+        {/* settledError, not `crossQ.isError`: a fetch in flight is never a verdict. */}
         {settledError(crossQ) ? (
           <span>The cross-file could not be checked.</span>
         ) : crossQ.data === undefined ? (
           <span>{`Cross-filed under: ${EM}`}</span>
         ) : (
           <>
-            <span>Cross-filed under:</span>
-            <Link
-              to="/receipts"
-              className="so-link"
-              style={{ fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
-            >
-              {/* A null register is the server saying it does not know, and an
-                  unknown renders as the dash — never as a measured zero. */}
+            <span>Same period:</span>
+            <Link to="/receipts" className="bk-link">
+              {/* A null register is unknown: the dash, never a measured zero. */}
               {crossQ.data.paper === null
                 ? `Vendor paper (${EM})`
                 : `Vendor paper (${crossQ.data.paper.count} document${
                     crossQ.data.paper.count === 1 ? '' : 's'
                   }${crossQ.data.paper.sample ? ` · ${crossQ.data.paper.sample}` : ''})`}
             </Link>
-            <span>·</span>
-            <Link
-              to="/communications"
-              className="so-link"
-              style={{ fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
-            >
+            <Link to="/communications" className="bk-link">
               {crossQ.data.conversations === null
                 ? `Conversations (${EM})`
                 : `Conversations (${crossQ.data.conversations.count} thread${
@@ -382,7 +202,7 @@ function ReadingPane({ report, onRefiled }: { report: GeneratedReport; onRefiled
           </>
         )}
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -390,7 +210,9 @@ export default function DocumentsReportsNext() {
   const data = useSortingOfficeData();
   const [searchParams] = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [waitingOpen, setWaitingOpen] = useState(true);
+  const [allWaiting, setAllWaiting] = useState(false);
+  const [allReports, setAllReports] = useState(false);
+  const [rollOpen, setRollOpen] = useState(false);
 
   // Honour the page's own share links: ?doc=<id> preselects that report.
   const docParam = searchParams.get('doc');
@@ -400,409 +222,186 @@ export default function DocumentsReportsNext() {
 
   const selected = data.reports.find((r) => r.id === selectedId) ?? null;
 
+  const waiting = data.waiting;
+  const listed = data.reports.slice(0, allReports ? REPORTS_LISTED : REPORTS_SHOWN);
+  const back = (
+    <button type="button" className="bk-link" onClick={() => setSelectedId(null)}>
+      ← All reports
+    </button>
+  );
+  /** Nothing filed anywhere yet: one thing to do, said once. */
+  const firstDay = !data.anyError && waiting?.length === 0 && data.reportsTotal === 0 && data.paperCount === 0;
+  const roll = data.todayRoutine;
+
   return (
     <div
       className="mudavym min-h-screen"
-      style={{ background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)' }}
+      style={{ background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)', fontFamily: SANS }}
     >
       <style>{`
         @keyframes so-settle { from { transform: translateY(-4px); opacity: 0 } to { transform: none; opacity: 1 } }
-        .so-row, .so-ink { transition: background ${ink.ms}ms ${ink.easing} }
-        .so-row:hover, .so-ink:hover { background: var(--paper-0, #FAF7F1) }
-        .so-row:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: -2px }
-        .so-ink:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: 2px }
-        .so-link { text-decoration: underline; text-underline-offset: 2px; transition: color ${ink.ms}ms ${ink.easing} }
-        .so-link:hover { color: var(--seal, #1A5E6B) }
-        .so-link:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: 2px }
-        @media (prefers-reduced-motion: reduce) { .so-row, .so-ink, .so-link, [style*="so-settle"] { animation: none !important; transition: none !important } }
+        @media (prefers-reduced-motion: reduce) { [style*="so-settle"] { animation: none !important } }
       `}</style>
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <Wordmark size={13} />
-            <h1
-              style={{
-                fontFamily: SERIF,
-                fontSize: 30,
-                fontWeight: 600,
-                letterSpacing: '-0.015em',
-                lineHeight: 1.1,
-                margin: '4px 0 0',
-              }}
-            >
-              Documents &amp; Reports
-            </h1>
-          </div>
-          {/* One page-level figure, and it is the only one with a unit.
-              "In the registers" used to sit beside it, summing house reports +
-              vendor paper + conversation threads + log lines. That sum was
-              wrong twice over. It DOUBLE-COUNTED: `procurement_documents` is
-              one of the timeline's six sources (logs-timeline.service.ts),
-              so every vendor document in the recent window was counted as
-              paper and again as a log event, and each re-file added a third
-              through `system_audit_log`. And even de-duplicated it named
-              nothing — a report, an invoice, a thread and an audit line are
-              four different kinds of thing, so their sum has no unit and
-              cannot be right or wrong about anything. The four drawers below
-              each carry their own count, with their own floor semantics.
-              (ADR 0086.) */}
-          <div className="flex gap-5 text-right" style={{ fontFamily: SANS }}>
-            <div>
-              <DrawerLabel>Needs a human</DrawerLabel>
-              <Count
-                value={data.waiting === null ? null : data.waiting.length}
-                capped={data.paperNeedsReviewCapped}
-                size={22}
-                tone="seal"
-              />
-            </div>
-          </div>
-        </header>
+      <div className="so-page">
+        <PageHead
+          title="Documents & Reports"
+          status={waiting === null ? `${EM} waiting for you` : waiting.length === 0 ? 'Nothing waiting for you' : `${count(waiting.length, data.paperNeedsReviewCapped)} waiting for you`}
+        />
 
         {data.anyError && (
-          <div
-            role={data.hasData ? 'status' : 'alert'}
-            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
-            style={{
-              fontFamily: SANS,
-              border: '1px solid var(--paper-2, #EAE4D8)',
-              background: 'var(--paper-1, #F3EFE6)',
-            }}
-          >
-            <span style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+          <div role={data.hasData ? 'status' : 'alert'} className="so-note">
+            <span>
               {data.hasData
-                ? `A register could not be refreshed (${data.errorMessage}) — it keeps its last answer or shows ${EM}; the other registers keep their own state.`
-                : `The registers could not be reached (${data.errorMessage}) — every drawer shows ${EM}; nothing below is claimed.`}
+                ? `It could not be refreshed: ${data.errorMessage}. Shown: its last answer, or ${EM}.`
+                : `The registers could not be reached (${data.errorMessage}) — every count shows ${EM}; nothing below is claimed.`}
             </span>
-            <button
-              type="button"
-              className="so-ink"
-              onClick={data.refetch}
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                padding: '5px 12px',
-                borderRadius: 8,
-                border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                color: 'var(--seal-deep, #14515C)',
-                cursor: 'pointer',
-              }}
-            >
+            <button type="button" className="bk-btn" onClick={data.refetch}>
               Try again
             </button>
           </div>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-[480px_minmax(0,1fr)]">
-          {/* ── the drawers ─────────────────────────────────────────────── */}
-          <div className="flex flex-col gap-3" style={{ fontFamily: SANS }}>
-            {/* signal floats: the waiting drawer leads */}
-            <section
-              aria-label="Waiting on you"
-              style={{ ...drawerStyle, border: '1px solid var(--seal-ring, rgba(26,94,107,.32))' }}
-            >
-              <button
-                type="button"
-                className="so-ink flex w-full items-baseline gap-3"
-                onClick={() => setWaitingOpen((o) => !o)}
-                aria-expanded={waitingOpen}
-                style={{ border: 'none', cursor: 'pointer', padding: 0 }}
-              >
-                <span
-                  style={{
-                    fontFamily: MONO,
-                    fontSize: 9,
-                    fontWeight: 600,
-                    letterSpacing: '0.12em',
-                    textTransform: 'uppercase',
-                    color: 'var(--seal-deep, #14515C)',
-                  }}
-                >
-                  Drawer · Waiting on you
-                </span>
-                <span className="ml-auto">
-                  <Count
-                    value={data.waiting === null ? null : data.waiting.length}
-                    capped={data.paperNeedsReviewCapped}
-                  />
-                </span>
-              </button>
-              {waitingOpen &&
-                (data.waiting === null ? (
-                  <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}>
-                    Its registers haven’t all answered — the queue opens only when the debt order is
-                    known.
-                  </p>
-                ) : data.waiting.length === 0 ? (
-                  <p style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
-                    Nothing needs you. The registers keep counting without you.
-                  </p>
+        <div className="so-grid">
+          {selectedId && (selected || data.reportsKnown) ? (
+            <section aria-label="Reading pane">
+              {back}
+              {selected ? (
+                <ReadingPane key={selected.id} report={selected} onRefiled={data.refetch} />
+              ) : (
+                <p className="so-quiet">
+                  That report is no longer here. It may have been deleted, or it belongs to another restaurant.
+                </p>
+              )}
+            </section>
+          ) : (
+            <div className="so-main">
+              {firstDay ? (
+                <div className="so-first">
+                  <h2>Nothing is filed yet</h2>
+                  <p>Add your first invoice or delivery note and it is filed here, with what needs you on top.</p>
+                  <Link to="/receipts" className="bk-btn bk-btn--main">
+                    Add a paper
+                  </Link>
+                </div>
+              ) : (
+                <section aria-label="Waiting on you">
+                  <h2 className="bk-head">
+                    Waiting for you{' '}
+                    <span className="bk-count">{count(waiting === null ? null : waiting.length, data.paperNeedsReviewCapped)}</span>
+                  </h2>
+                  {waiting === null ? (
+                    <p className="so-quiet">Its registers haven’t all answered, so the oldest cannot be named yet.</p>
+                  ) : waiting.length === 0 ? (
+                    <p className="so-quiet">Nothing needs you.</p>
+                  ) : (
+                    <>
+                      <div className="bk-list">
+                        {waiting.slice(0, allWaiting ? undefined : WAITING_SHOWN).map((w) => (
+                          <Link key={w.key} to={w.href} className="bk-row">
+                            <span className="bk-main">
+                              <span className="bk-name" title={w.title}>{w.title}</span>
+                              <span className="bk-sub">{w.detail}</span>
+                            </span>
+                            <span className="bk-end bk-sub">{fmtDate(w.since)}</span>
+                          </Link>
+                        ))}
+                      </div>
+                      {waiting.length > WAITING_SHOWN && (
+                        <div className="so-more">
+                          <button type="button" className="bk-link" aria-expanded={allWaiting} onClick={() => setAllWaiting((v) => !v)}>
+                            {allWaiting ? 'Show the oldest only' : `Show ${waiting.length - WAITING_SHOWN} more`}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </section>
+              )}
+
+              <IncompleteOrders />
+
+              <section aria-label="House reports">
+                <h2 className="bk-head">
+                  Reports <span className="bk-count">{count(data.reportsTotal)}</span>
+                </h2>
+                {data.reportsKnown && data.reports.length === 0 ? (
+                  <p className="so-quiet">The house has written no reports yet.</p>
                 ) : (
-                  <div style={{ marginTop: 6 }}>
-                    {data.waiting.slice(0, 6).map((w) => (
-                      <Link
-                        key={w.key}
-                        to={w.href}
-                        className="so-row flex items-baseline gap-3"
-                        style={{
-                          padding: '7px 4px',
-                          borderTop: '1px solid var(--paper-2, #EAE4D8)',
-                          fontSize: 12.5,
-                          color: 'inherit',
-                        }}
-                      >
-                        <span style={{ fontWeight: 600 }}>{w.title}</span>
-                        <span style={{ color: 'var(--ink-4, #665D50)', fontSize: 11.5 }}>{w.detail}</span>
-                        <span className="ml-auto" style={{ fontFamily: MONO, fontSize: 10, color: 'var(--ink-4, #665D50)' }}>
-                          {fmtDate(w.since)}
+                  <div className="bk-list">
+                    {listed.map((r) => (
+                      <button key={r.id} type="button" onClick={() => setSelectedId(r.id)} className="bk-row">
+                        <span className="bk-main">
+                          <span className="bk-name" title={r.title || undefined}>{r.title || 'Untitled report'}</span>
+                          <span className="bk-sub">{labelize(r.reportType || 'report')}</span>
                         </span>
-                      </Link>
+                        <span className="bk-end bk-sub">{fmtDate(r.createdAt)}</span>
+                      </button>
                     ))}
-                    {data.waiting.length > 6 && (
-                      <p
-                        style={{
-                          fontSize: 11.5,
-                          color: 'var(--ink-4, #665D50)',
-                          margin: '6px 0 0',
-                          fontVariantNumeric: 'tabular-nums',
-                        }}
-                      >
-                        {data.waiting.length - 6} more · sorted oldest-debt first, never by arrival
+                  </div>
+                )}
+                {(data.reports.length > REPORTS_SHOWN || (data.reportsTotal ?? 0) > data.reports.length) && (
+                  <div className="so-more">
+                    {data.reports.length > REPORTS_SHOWN && (
+                      <button type="button" className="bk-link" aria-expanded={allReports} onClick={() => setAllReports((v) => !v)}>
+                        {allReports ? 'Show the newest only' : `Show ${Math.min(data.reports.length, REPORTS_LISTED) - REPORTS_SHOWN} more`}
+                      </button>
+                    )}
+                    {data.reportsTotal !== null && data.reportsTotal > Math.min(data.reports.length, REPORTS_LISTED) && (
+                      <p className="bk-sub" style={{ margin: 0 }}>
+                        {data.reportsTotal - Math.min(data.reports.length, REPORTS_LISTED)} more filed, older than these
                       </p>
                     )}
                   </div>
-                ))}
-            </section>
-
-            {/* the registers, countable */}
-            <div className="grid grid-cols-2 gap-3">
-              <section aria-label="House reports" style={drawerStyle}>
-                <DrawerLabel>House reports</DrawerLabel>
-                <div className="flex items-baseline gap-2">
-                  <Count value={data.reportsTotal} />
-                  <span
-                    style={{
-                      fontSize: 11.5,
-                      color: 'var(--ink-4, #665D50)',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {data.reportsKnown && data.reports.length > 0 && data.reports[0].createdAt
-                      ? `latest ${fmtDate(data.reports[0].createdAt)}`
-                      : data.reportsKnown
-                        ? 'none written yet'
-                        : ''}
-                  </span>
-                </div>
-                <span style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', display: 'block' }}>
-                  digests · variance · sales reads
-                </span>
-                <div style={{ marginTop: 4, maxHeight: 132, overflowY: 'auto' }}>
-                  {data.reports.slice(0, 20).map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => setSelectedId(r.id)}
-                      aria-current={selectedId === r.id ? 'true' : undefined}
-                      className="so-row block w-full text-left"
-                      style={{
-                        padding: '5px 4px',
-                        border: 'none',
-                        borderTop: '1px solid var(--paper-2, #EAE4D8)',
-                        borderLeft:
-                          selectedId === r.id
-                            ? '3px solid var(--seal, #1A5E6B)'
-                            : '3px solid transparent',
-                        cursor: 'pointer',
-                        fontSize: 12.5,
-                        color: 'var(--ink-1, #211C16)',
-                        fontFamily: SANS,
-                      }}
-                    >
-                      {r.title || 'Untitled report'}
-                    </button>
-                  ))}
-                </div>
-                {data.reportsTotal !== null && data.reportsTotal > 20 && (
-                  <p
-                    style={{
-                      fontSize: 11.5,
-                      color: 'var(--ink-4, #665D50)',
-                      margin: '4px 0 0',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {data.reportsTotal - Math.min(data.reports.length, 20)} more filed — the newest
-                    20 are listed
-                  </p>
                 )}
-              </section>
-
-              <section aria-label="Vendor paper" style={drawerStyle}>
-                <DrawerLabel>Vendor paper</DrawerLabel>
-                <div className="flex items-baseline gap-2">
-                  <Count value={data.paperCount} capped={data.paperCapped} />
-                  <span
-                    style={{
-                      fontSize: 11.5,
-                      color: 'var(--ink-4, #665D50)',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {/* "1 need review" was the string at one of the two counts
-                        production actually shows. A floored count is never
-                        singular: "≥1" means one or more. */}
-                    {data.paperNeedsReviewCount === null
-                      ? `${EM} need review`
-                      : `${data.paperNeedsReviewCapped ? GE : ''}${data.paperNeedsReviewCount} ${
-                          data.paperNeedsReviewCount === 1 && !data.paperNeedsReviewCapped
-                            ? 'needs'
-                            : 'need'
-                        } review, all paper`}
-                  </span>
-                </div>
-                <span style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', display: 'block' }}>
-                  invoices · slips · credit memos
-                </span>
-                <Link
-                  to="/receipts"
-                  className="so-link"
-                  style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
-                >
-                  Open in Receipts
-                </Link>
-              </section>
-
-              <section aria-label="Conversations" style={drawerStyle}>
-                <DrawerLabel>Conversations</DrawerLabel>
-                <div className="flex items-baseline gap-2">
-                  <Count value={data.threadsTotal} />
-                  <span
-                    style={{
-                      fontSize: 11.5,
-                      color: 'var(--ink-4, #665D50)',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {data.draftsPending === null ? '' : `${data.draftsPending} draft${data.draftsPending === 1 ? '' : 's'} waiting`}
-                  </span>
-                </div>
-                <span style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', display: 'block' }}>
-                  vendor threads, classified
-                </span>
-                <Link
-                  to="/communications"
-                  className="so-link"
-                  style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
-                >
-                  Open in Communications
-                </Link>
-              </section>
-
-              <section aria-label="System log" style={drawerStyle}>
-                <DrawerLabel>System log</DrawerLabel>
-                <div className="flex items-baseline gap-2">
-                  <Count value={data.timelineCount} capped={data.timelineCapped} />
-                  <span
-                    style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}
-                    title={`the gateway returns at most ${SO_SERVER_WINDOWS.TIMELINE} events per read`}
-                  >
-                    {data.timelineCapped ? 'latest window' : 'recent entries'}
-                  </span>
-                </div>
-                <span style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', display: 'block' }}>
-                  syncs · counts · agent runs
-                </span>
-                <Link
-                  to="/logs"
-                  className="so-link"
-                  style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
-                >
-                  Open the timeline
-                </Link>
               </section>
             </div>
+          )}
 
-            {/* orders that never arrived — 30 days past their date (ADR 0207
-                round 3): out of the vendor figures until received, cancelled
-                or closed with a credit */}
-            <IncompleteOrders />
-
-            {/* the noise roll: filed, countable, never deleted, never in the way */}
-            <section
-              aria-label="Filed itself today"
-              style={{
-                border: '1px dashed var(--ink-3, #7C7365)',
-                borderRadius: 12,
-                padding: '10px 15px',
-              }}
-            >
-              <div className="flex flex-wrap items-baseline gap-3">
-                <DrawerLabel>Filed itself today</DrawerLabel>
-                {data.todayRoutine === null ? (
-                  <span style={{ fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>{EM}</span>
-                ) : data.todayRoutine.count === 0 ? (
-                  <span style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-                    nothing yet today
-                  </span>
-                ) : (
-                  <span
-                    style={{
-                      fontSize: 12.5,
-                      color: 'var(--ink-2, #4F473C)',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {/* The floor rule reaches this strip too — it was the one
-                        figure on the page missing it. Its condition is not the
-                        drawers' `windowFull`; see TodayRoutine.countCapped. */}
-                    {data.todayRoutine.countCapped ? GE : ''}
-                    {data.todayRoutine.count} entr
-                    {data.todayRoutine.count === 1 && !data.todayRoutine.countCapped
-                      ? 'y'
-                      : 'ies'}{' '}
-                    —{' '}
-                    {Array.from(data.todayRoutine.bySource.entries())
-                      .map(([s, n]) => `${n} ${s.replace(/_/g, ' ')}`)
+          <aside aria-label="Other registers" className="so-side">
+            <Register
+              name="Vendor paper"
+              to="/receipts"
+              figure={count(data.paperCount, data.paperCapped)}
+              sub={
+                /* A floored count is never singular: "≥1" means one or more. */
+                `${count(data.paperNeedsReviewCount, data.paperNeedsReviewCapped)} ${
+                  data.paperNeedsReviewCount === 1 && !data.paperNeedsReviewCapped ? 'needs' : 'need'
+                } review`
+              }
+            />
+            <Register
+              name="Conversations"
+              to="/communications"
+              figure={count(data.threadsTotal)}
+              sub={data.draftsPending === null ? `${EM} drafts waiting` : `${data.draftsPending} draft${data.draftsPending === 1 ? '' : 's'} waiting`}
+            />
+            <Register
+              name="System log"
+              to="/logs"
+              figure={count(data.timelineCount, data.timelineCapped)}
+              sub={data.timelineCapped ? 'latest window' : 'recent entries'}
+              title={`the gateway returns at most ${SO_SERVER_WINDOWS.TIMELINE} events per read`}
+            />
+            <section aria-label="Filed itself today">
+              <BookRow
+                name="Filed itself today"
+                figure={roll === null ? EM : roll.count === 0 ? '0' : `${count(roll.count, roll.countCapped)} ${roll.count === 1 && !roll.countCapped ? 'entry' : 'entries'}`}
+                open={rollOpen}
+                onToggle={roll && roll.count > 0 ? () => setRollOpen((v) => !v) : undefined}
+              >
+                {roll && (
+                  <p>
+                    {Array.from(roll.bySource.entries())
+                      .map(([src, n]) => `${n} ${src.replace(/_/g, ' ')}`)
                       .join(' · ')}
-                  </span>
+                  </p>
                 )}
-                <Link
-                  to="/logs"
-                  className="so-link ml-auto"
-                  style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
-                >
-                  Open the drawer
+                <Link to="/logs" className="bk-link">
+                  Open the log
                 </Link>
-              </div>
+              </BookRow>
             </section>
-
-            <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: 0 }}>
-              Every count is a real count from its own register; a filled window renders as a floor
-              (≥), never as a total it cannot know.
-            </p>
-          </div>
-
-          {/* ── C's reading pane, kept ──────────────────────────────────── */}
-          <section aria-label="Reading pane">
-            {selected ? (
-              <ReadingPane key={selected.id} report={selected} onRefiled={data.refetch} />
-            ) : selectedId && data.reportsKnown ? (
-              <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-                That report is no longer here — it may have been deleted, or it belongs to a
-                different restaurant than the one you're in.
-              </p>
-            ) : data.reportsKnown && data.reports.length === 0 ? (
-              <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-                The house has written no reports yet — when it does, they open here, with room to
-                read.
-              </p>
-            ) : (
-              <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>
-                Choose a report from the drawer — it opens here, full width, with room to read.
-              </p>
-            )}
-          </section>
+          </aside>
         </div>
       </div>
     </div>
