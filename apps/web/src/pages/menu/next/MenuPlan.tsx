@@ -44,6 +44,8 @@ import { useHouseCurrencyCode } from '../../../hooks/queries/useHouseCurrencyCod
 import { Why } from '../../../components/mudavym/Why';
 import '../../cellar/next/cellar-next.css';
 import './menu-page.css';
+import { MenuAct } from './MenuAct';
+import { MenuFold } from './MenuFold';
 
 const EM = '—';
 
@@ -486,18 +488,14 @@ function KeepSwitch({
   if (!held && row.k.housePrice === null) return <span className="cl-dim">Nothing to keep yet</span>;
   return (
     <span className="menu-plan__keep">
-      <button
-        type="button"
-        className="cl-btn cl-focus"
-        aria-busy={act.isPending || undefined}
+      <MenuAct busy={act.isPending} failed={act.isError} done="Saved"
         data-on={held ? 'true' : 'false'}
         aria-pressed={held}
-        disabled={act.isPending}
         onClick={() => act.mutate()}
         aria-label={`${held ? 'Let the menu set' : 'Keep'} the ${row.k.kind} price of ${row.line.name}`}
       >
-        {act.isPending ? 'Saving…' : held ? 'Kept' : 'Keep'}
-      </button>
+        {held ? 'Kept' : 'Keep'}
+      </MenuAct>
       {error ? (
         <span role="alert" className="cl-note" style={{ display: 'block' }}>
           {error}
@@ -704,10 +702,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
               {canManage ? ', unless kept' : ''}.
             </p>
           ) : null}
-          <details className="menu-fold">
-            <summary className="cl-focus">
-              Price changes ({replacing.length})
-            </summary>
+          <MenuFold label={<>Price changes ({replacing.length})</>}>
             <div className="menu-plan__prices">
               {canManage && !plan.current && move?.name ? (
                 <p className="cl-said" data-testid="menu-plan-largest">
@@ -783,7 +778,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
                 </button>
               ) : null}
             </div>
-          </details>
+          </MenuFold>
         </>
       ) : null}
 
@@ -807,8 +802,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
       {(() => {
         const words = kitchenChangeWords(plan.kitchenChanges, currency);
         return words.length > 0 ? (
-          <details className="menu-fold">
-            <summary className="cl-focus">Dish changes ({words.length})</summary>
+          <MenuFold label={<>Dish changes ({words.length})</>}>
             <div id={`plan-dishes-${menuId}`} tabIndex={-1} data-testid="menu-plan-dish-changes">
               <ul className="menu-words">
                 {words.map((w, i) => (
@@ -816,13 +810,12 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
                 ))}
               </ul>
             </div>
-          </details>
+          </MenuFold>
         ) : null;
       })()}
 
       {plan.lines.length + (plan.notOnThisFile ?? []).length + plan.dormantLocks.length > 0 ? (
-      <details className="menu-fold" data-testid="menu-plan-more">
-        <summary className="cl-focus">Everything else</summary>
+      <MenuFold testId="menu-plan-more" label={<>Everything else</>}>
         <div className="menu-plan__prices">
           {canManage && !plan.current && move ? (
             <p className="cl-said" data-testid="menu-plan-sentence">
@@ -830,10 +823,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
             </p>
           ) : null}
           {plan.lines.length > 0 ? (
-            <details className="menu-fold" data-testid="menu-plan-every-line">
-              <summary className="cl-focus">
-                Every line on this menu ({plan.lines.length})
-              </summary>
+            <MenuFold testId="menu-plan-every-line" label={<>Every line on this menu ({plan.lines.length})</>}>
               <div className="menu-plan__table">
                 <table className="cl-table mdv-cards">
                   <thead>
@@ -857,12 +847,11 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
                   </tbody>
                 </table>
               </div>
-            </details>
+            </MenuFold>
           ) : null}
 
           {(plan.notOnThisFile ?? []).length > 0 ? (
-            <details className="menu-fold" data-testid="menu-plan-not-on-file">
-              <summary className="cl-focus">On the current menu, not on this one ({(plan.notOnThisFile ?? []).length})</summary>
+            <MenuFold testId="menu-plan-not-on-file" label={<>On the current menu, not on this one ({(plan.notOnThisFile ?? []).length})</>}>
               <p className="cl-said">
                 Not on this file: what the current menu lists and this one does not. Choosing it leaves{' '}
                 {(plan.notOnThisFile ?? []).length === 1 ? 'it as it is' : 'them as they are'}: the price, the
@@ -875,12 +864,11 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
                   </li>
                 ))}
               </ul>
-            </details>
+            </MenuFold>
           ) : null}
 
           {plan.dormantLocks.length > 0 ? (
-            <details className="menu-fold" data-testid="menu-plan-dormant">
-              <summary className="cl-focus">Locked, and not on this menu ({plan.dormantLocks.length})</summary>
+            <MenuFold testId="menu-plan-dormant" label={<>Locked, and not on this menu ({plan.dormantLocks.length})</>}>
               <p className="cl-said">Locked, and not on this menu. They stay locked and unchanged:</p>
               <ul className="menu-words">
                 {plan.dormantLocks.map((d) => (
@@ -890,10 +878,10 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
                   </li>
                 ))}
               </ul>
-            </details>
+            </MenuFold>
           ) : null}
         </div>
-      </details>
+      </MenuFold>
       ) : null}
 
       {!canManage ? (
@@ -918,18 +906,12 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
         ) : null}
         <div className="menu-acts">
           {canManage && (!plan.current || toCarry(plan) > 0) ? (
-            <button
-              type="button"
-              className="cl-btn cl-focus"
+            <MenuAct busy={choose.isPending} failed={choose.isError} done="Current"
               data-main="true"
-              aria-busy={choose.isPending || undefined}
-              disabled={choose.isPending}
               onClick={() => choose.mutate(plan.fingerprint)}
             >
-              {plan.current
-                ? choose.isPending ? 'Carrying…' : `Finish carrying ${plural(toCarry(plan), 'price', 'prices')}`
-                : choose.isPending ? 'Making it current…' : 'Make it current'}
-            </button>
+              {plan.current ? `Finish carrying ${plural(toCarry(plan), 'price', 'prices')}` : 'Make it current'}
+            </MenuAct>
           ) : null}
           {onCancel ? (
             <button type="button" className="cl-btn cl-focus" onClick={onCancel} disabled={choose.isPending}>

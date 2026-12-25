@@ -15,6 +15,7 @@ import { repriceMenu, type MenuLine, type RepriceResult } from '../../../service
 import { MenuPlan } from './MenuPlan';
 import { REPRICE_STEPS, percentWords, repriceLine, repriceRefusal, sectionOf } from './menu-reprice';
 import '../../../components/mudavym/drop-zone.css';
+import { MenuAct } from './MenuAct';
 
 const PREVIEW_LINES = 5;
 
@@ -207,15 +208,15 @@ export function MenuReprice({
               </table>
             ) : null}
             <div>
-              <button
+              <MenuAct busy={busy} failed={refused !== null} done="Made"
                 type="submit"
-                className="cl-btn cl-focus"
+               
                 style={{ minHeight: 44 }}
-                disabled={busy || percentText.trim() === '' || problem !== null}
+                disabled={percentText.trim() === '' || problem !== null}
                 data-testid="menu-reprice-go"
               >
-                {busy ? 'Making the draft…' : 'Make a draft with these prices'}
-              </button>
+                Make a draft with these prices
+              </MenuAct>
             </div>
             {refused ? (
               <p role="alert" className="cl-said" style={{ margin: 0 }} data-testid="menu-reprice-refused">

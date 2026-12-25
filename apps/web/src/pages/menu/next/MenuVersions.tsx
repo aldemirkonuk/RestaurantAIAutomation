@@ -67,6 +67,8 @@ import { isPhoto, pagesProblem, photoToJpegBase64, photosToPages, type PageTurn 
 import './menu-settle.css';
 import './menu-page.css';
 import { MenuReadNotes } from '../../../components/onboarding/MenuReadNotes';
+import { MenuAct } from './MenuAct';
+import { MenuFold } from './MenuFold';
 
 const EM = '—';
 
@@ -715,15 +717,10 @@ export function MenuReadChecks({ lines, onShow, folded = false, testId = 'menu-r
   return (
     <section className="menu-checks" aria-label="Worth a second look" data-testid={testId}>
       {folded ? (
-        <details className="menu-fold">
-          <summary className="cl-focus">
-            <span>
-              Worth a second look <span className="menu-count">{found.length}</span>
-            </span>
-          </summary>
+        <MenuFold label={<span>Worth a second look <span className="menu-count">{found.length}</span> </span>}>
           <p>Nothing here has been changed.</p>
           {list}
-        </details>
+        </MenuFold>
       ) : (
         <>
           <p className="menu-line__title">Worth a second look. Nothing here has been changed.</p>
@@ -884,16 +881,13 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
             </button>
           ) : null}
           {readState === 'failed' && canManage ? (
-            <button
-              type="button"
-              className="cl-btn cl-focus"
-              disabled={removing}
+            <MenuAct busy={removing} failed={removeError !== null} done="Taken off"
               onClick={() => void remove()}
               aria-label={`Take ${label} off the list`}
               data-testid="menu-version-remove"
             >
-              {removing ? 'Taking off…' : 'Take off the list'}
-            </button>
+              Take off the list
+            </MenuAct>
           ) : null}
         </div>
         <button type="button" className="menu-kept__open cl-focus" aria-expanded={open} aria-controls={id} aria-label={`More about ${label}`} onClick={() => setOpen((o) => !o)}>
@@ -939,9 +933,9 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
                 </a>
               ) : null}
               {canManage && v.sourceHost && readState !== 'reading' ? (
-                <button type="button" className="cl-btn cl-focus" disabled={checking} onClick={() => void checkAgain()} data-testid="menu-version-link-again">
-                  {checking ? `Checking ${v.sourceHost}…` : `Check ${v.sourceHost} again`}
-                </button>
+                <MenuAct busy={checking} failed={checkError !== null} done="Checked" onClick={() => void checkAgain()} data-testid="menu-version-link-again">
+                  {`Check ${v.sourceHost} again`}
+                </MenuAct>
               ) : null}
             </div>
           </div>
@@ -1000,9 +994,9 @@ function MenusUnread({
         {unreached ? 'The menus could not be read: Mudavym could not be reached just now. Try again.' : 'The menus could not be read just now. Try again.'}
       </p>
       {retryAbove ? null : (
-        <button type="button" className="cl-btn mdv-retry" disabled={retrying} onClick={onRetry} data-testid="menu-versions-retry">
-          {retrying ? 'Trying again…' : 'Retry'}
-        </button>
+        <MenuAct busy={retrying} failed done="Read" className="cl-btn mdv-retry" onClick={onRetry} data-testid="menu-versions-retry">
+          Retry
+        </MenuAct>
       )}
       <div className="mdv-fold">
         <button
@@ -1187,9 +1181,9 @@ export function MenuVersions({ canManage, retryAbove }: { canManage: boolean; re
     <p role="status" className="cl-said" style={{ marginTop: 10 }} data-testid="menu-removed-said">
       Taken off the list.{' '}
       {canManage ? (
-        <button type="button" className="cl-btn cl-focus mdv-touch" data-testid="menu-removed-restore" disabled={putting} onClick={() => void putBack(taken)}>
-          {putting ? 'Putting back…' : 'Put it back'}
-        </button>
+        <MenuAct busy={putting} failed={backFailed !== null} done="Back on" className="cl-btn cl-focus mdv-touch" data-testid="menu-removed-restore" onClick={() => void putBack(taken)}>
+          Put it back
+        </MenuAct>
       ) : null}
     </p>
     {backFailed?.menuId === taken ? (
@@ -1380,13 +1374,16 @@ export function MenuVersions({ canManage, retryAbove }: { canManage: boolean; re
 function TakenOffFold({ off, zone, onBack }: { off: MenuVersion[]; zone: string | null; onBack: () => void }) {
   const [said, setSaid] = useState<string | null>(null);
   const [putting, setPutting] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
   const putBack = async (v: MenuVersion) => {
     setPutting(v.menuId);
+    setRefused(false);
     try {
       await restoreFailedRead(v.menuId);
       setSaid(`Back on the list: ${versionLabel(v, false, zone)}.`);
       onBack();
     } catch (err) {
+      setRefused(true);
       setSaid(reasonOf(err));
     } finally {
       setPutting(null);
@@ -1406,16 +1403,13 @@ function TakenOffFold({ off, zone, onBack }: { off: MenuVersion[]; zone: string 
                   {versionLabel(v, false, zone)}: taken off {day(v.retiredAt, zone)}
                   {v.retiredBy?.name ? ` by ${v.retiredBy.name}` : ''}. The file is kept.
                 </span>
-                <button
-                  type="button"
-                  className="cl-btn cl-focus"
+                <MenuAct busy={putting !== null} failed={refused} done="Back on"
                   style={{ minHeight: 44 }}
                   data-testid="menu-taken-off-restore"
-                  disabled={putting !== null}
                   onClick={() => void putBack(v)}
                 >
-                  {putting === v.menuId ? 'Putting back…' : 'Put back'}
-                </button>
+                  Put back
+                </MenuAct>
               </li>
             ))}
           </ul>

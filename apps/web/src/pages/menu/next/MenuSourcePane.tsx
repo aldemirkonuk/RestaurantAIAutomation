@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getMenuSourceUrl } from '../../../services/api/menus';
 import { reasonOf } from './MenuVersions';
+import { MenuAct } from './MenuAct';
 
 export const SOURCE_PANE_HEIGHT = 420;
 
@@ -109,9 +110,9 @@ export function MenuSourcePane({
           {link.isError ? (
             <div role="alert" style={{ padding: 14, display: 'grid', gap: 8, justifyItems: 'start' }} data-testid="menu-source-error">
               <p className="cl-said">{reasonOf(link.error)}</p>
-              <button type="button" className="cl-btn cl-focus" disabled={link.isFetching} onClick={() => void link.refetch()}>
-                {link.isFetching ? 'Asking…' : 'Try again'}
-              </button>
+              <MenuAct busy={link.isFetching} failed={link.isError} done="Read" onClick={() => void link.refetch()}>
+                Try again
+              </MenuAct>
             </div>
           ) : link.isLoading || !link.data ? (
             <p className="cl-said" role="status" style={{ padding: 14 }}>

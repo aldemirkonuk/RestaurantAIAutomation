@@ -1048,7 +1048,7 @@ describe('makeCurrentSentence -- a finished carry, and the result row settles', 
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
     const css = readFileSync(resolve(__dirname, 'menu-settle.css'), 'utf8');
-    expect(css).toMatch(/\.mdv-settle\s*\{[^}]*animation: mdv-settle 320ms/);
+    expect(css).toMatch(/\.mdv-settle\s*\{[^}]*animation: mdv-settle var\(--dur-settle\)/);
     expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/280ms/);
     expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.mdv-settle\s*\{\s*animation: none/);
   });

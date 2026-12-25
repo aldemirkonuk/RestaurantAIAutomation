@@ -8,9 +8,19 @@ const FILES = [
   join(here, 'menu-rows.css'),
   join(here, 'menu-settle.css'),
   join(here, 'menu-guest-bar.css'),
+  join(here, 'menu-page.css'),
   join(here, '../../../components/onboarding/menu-review-source.css'),
 ];
 const register = readFileSync(join(here, 'MOTIONS.md'), 'utf8');
+
+/** The house tokens, read from the sheet that defines them: a token is held to what it stands for. */
+const house = readFileSync(join(here, '../../../styles/motion.css'), 'utf8');
+const spelled = (value: string): string =>
+  value.replace(/var\((--(?:dur|ease)-[\w-]+)\)/g, (_, name: string) => {
+    const m = new RegExp(`${name}:\\s*([^;]+);`).exec(house);
+    if (!m) throw new Error(`${name} is not in motion.css`);
+    return m[1];
+  });
 
 type Rule = { selectors: string[]; body: string; reduced: boolean; keyframe: boolean };
 
@@ -88,8 +98,9 @@ describe('/menu motion register', () => {
     for (const { f, rules } of loaded) {
       for (const r of rules.filter((x) => !x.reduced && !x.keyframe)) {
         for (const prop of ['animation', 'transition'] as const) {
-          const v = decl(r.body, prop);
-          if (!v || v === 'none') continue;
+          const raw = decl(r.body, prop);
+          if (!raw || raw === 'none') continue;
+          const v = spelled(raw);
           seen++;
           const ms = /(\d+)ms/.exec(v)?.[1];
           const curve = /cubic-bezier\([^)]*\)/.exec(v)?.[0];
@@ -103,6 +114,12 @@ describe('/menu motion register', () => {
       }
     }
     expect(seen).toBeGreaterThanOrEqual(6);
+  });
+
+  it('writes no curve or length of its own in the page styles it owns', () => {
+    for (const { f, rules } of loaded.filter(({ f }) => f.startsWith(here)))
+      for (const r of rules)
+        for (const prop of ['animation', 'transition'] as const) expect(decl(r.body, prop) ?? '', `${f} ${r.selectors}`).not.toMatch(/\d+ms|cubic-bezier/);
   });
 
   it('uses no linear or ease-in-out on a menu entry', () => {
@@ -170,7 +187,7 @@ describe('guest section bar (r113 menu-r113-g4)', () => {
 
   it('has one 2 px underline moved by transform alone, and no transition when reduced', () => {
     expect(body('.mdv-gbar__line')).toMatch(/height:\s*2px/);
-    expect(body('.mdv-gbar__line')).toMatch(/transition:\s*transform 200ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+    expect(body('.mdv-gbar__line')).toMatch(/transition:\s*transform var\(--dur-pill\) var\(--ease-house\)/);
     expect(body('.mdv-gbar__line', true)).toMatch(/transition:\s*none/);
   });
 

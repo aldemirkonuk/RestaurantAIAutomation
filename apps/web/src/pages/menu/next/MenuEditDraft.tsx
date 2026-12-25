@@ -20,6 +20,7 @@ import {
 } from '../../../services/api/menus';
 import { MenuReviewScreen } from '../../../components/onboarding/MenuReviewScreen';
 import { houseMoment } from './menu-clock';
+import { MenuAct } from './MenuAct';
 
 /** A kept draft's lines as the review reads them: the same shape a read menu answers. */
 export function reviewResultOf(menuId: string, items: MenuLine[]): MenuImportResult {
@@ -103,17 +104,13 @@ export function MenuEditDraft({ menuId }: { menuId: string }) {
   return (
     <section style={{ marginTop: 12 }} data-testid="menu-edit-draft">
       {made ? null : (
-        <button
-          type="button"
-          className="cl-btn cl-focus"
+        <MenuAct busy={busy} failed={refused !== null} done="Copied"
           style={{ minHeight: 44 }}
-          disabled={busy}
-          aria-busy={busy}
           onClick={start}
           data-testid="menu-edit-draft-start"
         >
-          {busy ? 'Copying the menu…' : 'Edit as a new draft'}
-        </button>
+          Edit as a new draft
+        </MenuAct>
       )}
       {refused ? (
         <p role="alert" className="cl-said" data-testid="menu-edit-draft-refused">

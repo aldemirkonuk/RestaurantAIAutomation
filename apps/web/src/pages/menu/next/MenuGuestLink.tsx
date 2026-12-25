@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
 import apiClient from '../../../services/api/client';
 import './menu-rows.css';
+import { MenuAct } from './MenuAct';
 
 interface GuestLink {
   token: string;
@@ -114,9 +115,9 @@ export function MenuGuestLink({ canManage }: { canManage: boolean }) {
                   ? 'The guest link is off: no QR opens the menu.'
                   : 'Guests have no link to this menu yet. A link opens the current menu with no sign-in, and shows no cost and no person.'}
               </p>
-              <button type="button" className="cl-btn cl-focus" style={{ ...TARGET, marginTop: 8 }} disabled={act.isPending} onClick={() => act.mutate('renew')}>
+              <MenuAct busy={act.isPending} failed={act.isError} done="Made" style={{ ...TARGET, marginTop: 8 }} onClick={() => act.mutate('renew')}>
                 Make a guest link
-              </button>
+              </MenuAct>
             </>
           )}
           {confirming ? (
@@ -127,9 +128,9 @@ export function MenuGuestLink({ canManage }: { canManage: boolean }) {
                   : 'Turning it off stops every QR printed so far. Turn it off?'}
               </p>
               <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-                <button type="button" className="cl-btn cl-focus" style={TARGET} disabled={act.isPending} onClick={() => act.mutate(confirming)}>
+                <MenuAct busy={act.isPending} failed={act.isError} done="Done" style={TARGET} onClick={() => act.mutate(confirming)}>
                   {confirming === 'renew' ? 'Make a new link' : 'Turn it off'}
-                </button>
+                </MenuAct>
                 <button type="button" className="cl-btn cl-focus" style={TARGET} onClick={() => setConfirming(null)}>Keep it</button>
               </div>
             </div>
