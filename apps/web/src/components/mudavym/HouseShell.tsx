@@ -27,7 +27,8 @@
  *
  * THE BOUNDARY SITS UNDER THE SHELL
  * ---------------------------------
- * A second `ErrorBoundary` wraps the routed page, keyed by the route, so a page
+ * A second `ErrorBoundary` wraps the routed page (in `RoomStage`, which also
+ * owns how one page becomes the next), keyed by the route, so a page
  * that crashes leaves the rooms, the counter, the bell and the search standing;
  * the outer one in App.tsx still guards the shell itself.
  *
@@ -50,7 +51,7 @@
  */
 
 import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { AuthContext } from '../../contexts/AuthContext';
 import { CommandProvider } from '../command/CommandProvider';
 import { LazyAskPanel as AskPanel } from '../askai/LazyAskPanel';
@@ -61,8 +62,7 @@ import { GuidanceProvider } from '../../guidance/GuidanceProvider';
 import { PageTipStrip } from '../../guidance/components/PageTipStrip';
 import { SetupNudgeBanner } from '../../guidance/components/SetupNudgeBanner';
 import { GuidanceLiveRegion } from '../../guidance/announce';
-import { ErrorBoundary } from '../ErrorBoundary';
-import { HouseErrorScreen } from './HouseErrorScreen';
+import { RoomStage } from './RoomStage';
 import { HouseHeader } from './HouseHeader';
 import { HouseRail, RoomsList } from './HouseRail';
 import { HouseCounter, CounterBody } from './HouseCounter';
@@ -290,16 +290,17 @@ export function HouseShell({ children }: { children?: ReactNode } = {}) {
                   mod={mod}
                 />
               )}
-              <div className="mdv-shell__page bg-gray-50" id="main-content">
-                <SetupNudgeBanner />
-                <PageTipStrip />
-                <GuidanceLiveRegion />
-                <main className="mdv-shell__main">
-                  <ErrorBoundary key={pathname} fallback={(info) => <HouseErrorScreen {...info} />}>
-                    {children ?? <Outlet />}
-                  </ErrorBoundary>
-                </main>
-              </div>
+              <RoomStage
+                head={
+                  <>
+                    <SetupNudgeBanner />
+                    <PageTipStrip />
+                    <GuidanceLiveRegion />
+                  </>
+                }
+              >
+                {children}
+              </RoomStage>
               {!phone && ask.open && askDocks && (
                 <AskPanel
                   placement="docked"

@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { PageLoader } from '../ui/page-loader';
 import { useMudavymDesign } from '../../lib/mudavym/useMudavymDesign';
 import { ShellSkeleton } from './ShellSkeleton';
+import { RoomSkeleton } from './Skeletons';
 import './house-page-loader.css';
 
 /** The word "Reading…" only appears past this; before it the frame alone shows (r58 N-02). */
@@ -49,6 +50,24 @@ export function HousePageSkeleton() {
   );
 }
 
+function words(stage: Stage): string {
+  if (stage === 'silent') return '';
+  return stage === 'slow' ? 'Still reading — this is taking longer than usual.' : 'Reading…';
+}
+
+/** The same ladder inside the shell: a page's head, a row of figures and a list. */
+export function HouseRoomLoader() {
+  const stage = useLadderStage();
+  return (
+    <div className="mdv-roomskel mudavym" data-testid="room-skeleton">
+      <RoomSkeleton />
+      <p className="mdv-roomskel__mark" role="status" aria-live="polite">
+        {words(stage)}
+      </p>
+    </div>
+  );
+}
+
 function HouseLadderLoader() {
   const stage = useLadderStage();
 
@@ -58,7 +77,7 @@ function HouseLadderLoader() {
     <div className="mdv-pageloader mudavym">
       <ShellSkeleton />
       <p className="mdv-pageloader__mark" role="status" aria-live="polite">
-        {stage === 'silent' ? '' : stage === 'slow' ? 'Still reading — this is taking longer than usual.' : 'Reading…'}
+        {words(stage)}
       </p>
     </div>
   );

@@ -1,0 +1,45 @@
+/* Page changes (RoomStage.tsx). Only the page column is lifted out for the
+   crossfade: the header, the rail, the counter and the doors are never
+   captured, so they stay live and still. */
+
+.mdv-shell__main:focus { outline: none; }
+
+html[data-room-swap] { view-transition-name: none; }
+html[data-room-swap] .mdv-shell__page { view-transition-name: mdv-room; }
+
+/* A tap during the crossfade reaches the page underneath it. */
+::view-transition { pointer-events: none; }
+
+/* The new page is laid over the old one, which stays solid until it is
+   covered: the ground never shows through. The box is cut to what the page
+   column really shows, so nothing runs over the header or the four doors. */
+::view-transition-group(mdv-room) {
+  animation: none;
+  clip-path: inset(var(--room-cut-top, 0) 0 var(--room-cut-bottom, 0) 0);
+}
+::view-transition-image-pair(mdv-room) { isolation: auto; }
+::view-transition-old(mdv-room) {
+  animation: none;
+  mix-blend-mode: normal;
+  transform: translateY(var(--room-from, 0));
+}
+::view-transition-new(mdv-room) {
+  animation: mdv-room-in var(--dur-pill) var(--ease-house) both;
+  mix-blend-mode: normal;
+}
+@keyframes mdv-room-in {
+  from { opacity: 0; transform: translateY(calc(var(--room-dir, 1) * 12px)); }
+}
+
+/* A page that has not answered yet: the old one steps back, then the skeleton. */
+.mdv-room { min-width: 0; transition: opacity var(--dur-hover) linear 80ms; }
+.mdv-room[data-leaving='true'] { opacity: 0.6; }
+
+.mdv-roomskel { padding: 32px; max-width: 1120px; animation: mdv-shell-in var(--dur-hover) var(--ease-house) var(--dur-fade) backwards; }
+@media (max-width: 767px) { .mdv-roomskel { padding: 24px 16px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mdv-room { transition: none; }
+  .mdv-room[data-leaving='true'] { opacity: 1; }
+  .mdv-roomskel { animation: none; }
+}

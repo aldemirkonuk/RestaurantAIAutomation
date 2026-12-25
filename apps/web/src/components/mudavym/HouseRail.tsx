@@ -8,8 +8,11 @@
  * sheet reads the same one, so the two can never list different rooms.
  */
 
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { openAskAi } from '../askai/events';
+import { animate, prefersReducedMotion, tuck } from '../../lib/mudavym/motion';
+import { roomSwap } from './roomSwap';
 import { ROUTE_LOADERS } from '../../lib/mudavym/routeChunks';
 import { SIDEBAR_WAITING_ON, useMailWaiting } from '../../pages/communications/next/useMailWaiting';
 import './house-rooms-more.css';
@@ -68,6 +71,7 @@ function WaitingRoom({ name, path, here, onNavigate }: { name: string; path: str
       aria-current={here ? 'page' : undefined}
       aria-label={n > 0 ? `${name}, ${n} waiting on ${SIDEBAR_WAITING_ON}` : undefined}
       onClick={onNavigate}
+      {...intent(path)}
     >
       {name}
       <span className="mdv-rail__count" data-testid="rail-waiting" aria-hidden="true">
@@ -109,6 +113,37 @@ function Group({ group, pathname, onNavigate }: { group: RoomGroup; pathname: st
       </ul>
     </div>
   );
+}
+
+/**
+ * The seal's bar slides from the room you left to the one you chose. It is the
+ * current link's own `::before`, so it needs no measuring to stand right; only
+ * the slide is measured. The rail is mounted again on the way to and from the
+ * dashboard, so where it was (and how far the list was scrolled) is kept in
+ * `roomSwap`.
+ */
+function useSlidingMark(pathname: string): RefObject<HTMLDivElement> {
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroll.current && roomSwap.railScroll) scroll.current.scrollTop = roomSwap.railScroll;
+  }, []);
+  useLayoutEffect(() => {
+    const box = scroll.current;
+    const here = box?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!box || !here) {
+      roomSwap.markTop = null;
+      return;
+    }
+    const top = here.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    const before = roomSwap.markTop;
+    roomSwap.markTop = top;
+    if (before === null || before === top || prefersReducedMotion()) return;
+    animate(here, [{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], tuck, {
+      fill: 'none',
+      pseudoElement: '::before',
+    });
+  }, [pathname]);
+  return scroll;
 }
 
 /** The rooms as a list — the rail's body and the phone sheet's. Staff get the
@@ -154,23 +189,36 @@ export interface HouseRailProps extends RoomsListProps {
   mod: string;
 }
 
-export function HouseRail({ role, flags, tucked, onToggle, mod }: HouseRailProps) {
-  if (tucked) {
-    return (
-      <nav className="mdv-rail mudavym mdv-rail--strip" aria-label="The rooms, tucked">
-        <button type="button" className="mdv-rail__stripbtn" onClick={onToggle} aria-label="Open the rooms">
-          <span>Rooms · {mod}\</span>
-        </button>
-      </nav>
-    );
-  }
+export function HouseRail(props: HouseRailProps) {
+  return props.tucked ? <TuckedRail {...props} /> : <OpenRail {...props} />;
+}
+
+function TuckedRail({ onToggle, mod }: HouseRailProps) {
+  return (
+    <nav className="mdv-rail mudavym mdv-rail--strip" aria-label="The rooms, tucked">
+      <button type="button" className="mdv-rail__stripbtn" onClick={onToggle} aria-label="Open the rooms">
+        <span>Rooms · {mod}\\</span>
+      </button>
+    </nav>
+  );
+}
+
+function OpenRail({ role, flags, onToggle, mod }: HouseRailProps) {
+  const { pathname } = useLocation();
+  const scroll = useSlidingMark(pathname);
   return (
     <nav className="mdv-rail mudavym" aria-label="The rooms">
       <button type="button" className="mdv-rail__ask" data-preload="ask" onClick={() => openAskAi()}>
         Ask Mudavym.
         <kbd className="mdv-kbd">{mod}⇧K</kbd>
       </button>
-      <div className="mdv-rail__scroll">
+      <div
+        ref={scroll}
+        className="mdv-rail__scroll"
+        onScroll={(e) => {
+          roomSwap.railScroll = e.currentTarget.scrollTop;
+        }}
+      >
         <RoomsList role={role} flags={flags} />
       </div>
       <button type="button" className="mdv-rail__tuck" onClick={onToggle}>
