@@ -65,6 +65,8 @@
 .rcv-list--unsent { border-style: dashed; border-color: var(--seal-ring); }
 .rcv-item + .rcv-item { border-top: 1px solid var(--paper-2); }
 .rcv-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 12px; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; color: var(--ink-1); font: inherit; text-align: left; cursor: pointer; transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1); }
+.rcv-idle { min-height: 56px; border: 1px solid var(--paper-2); border-radius: 14px; }
+.rcv-idle + div { padding-top: 12px; }
 .rcv-row:hover { background: var(--paper-1); }
 .rcv-row:active { background: var(--seal-tint); }
 .rcv-row:focus-visible { outline-offset: -2px; }
@@ -86,6 +88,10 @@
 .rcv-note strong { color: var(--ink-1); }
 .rcv-note--warn { border-color: var(--alarm); background: var(--paper-0); }
 .rcv-note .rcv-acts { margin-top: 8px; }
+.rcv-failed { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rcv-failed > p { flex: 1 1 0; min-width: 0; margin: 0; }
+.rcv-failed :is(strong, span) { display: block; }
+.rcv-failed > .rcv-btn { flex: none; }
 .rcv-empty { display: grid; justify-items: start; gap: 8px; padding: 32px 24px; border: 1px solid var(--paper-2); border-radius: 14px; color: var(--ink-2); }
 .rcv-empty .rcv-btn { margin-top: 8px; }
 

@@ -84,6 +84,8 @@ function Desk({ owner }: { owner: boolean }) {
   const asked = params.get('view');
   const view: View = asked === 'arriving' || asked === 'decide' || asked === 'credits' ? asked : order ? 'decide' : 'arriving';
 
+  // On its own tab the failure is a note with a retry, right under the title.
+  const failedHere = deliveries.isError && view === 'arriving';
   const count = (n: number, known: boolean, failed: boolean, atFloor: boolean) =>
     failed ? EM : known ? fmtIntFloor(n, atFloor) : undefined;
 
@@ -93,7 +95,7 @@ function Desk({ owner }: { owner: boolean }) {
 
   return (
     <>
-      <PageHead title="Receiving" status={arrivingSentence(deliveries, asks.data?.asks.length ?? 0)}>
+      <PageHead title="Receiving" status={failedHere ? undefined : arrivingSentence(deliveries, asks.data?.asks.length ?? 0)}>
         <SlidingPill<View>
           role="tablist"
           ariaLabel="Receiving"

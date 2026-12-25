@@ -108,6 +108,14 @@ describe('Did it arrive?', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('this list is unknown, not empty');
   });
 
+  it('a failed read is asked again from its own note', async () => {
+    api.get.mockRejectedValueOnce(new Error('timeout'));
+    api.get.mockResolvedValue({ data: readout });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Read the late orders again' }));
+    expect(await screen.findByText('2 orders late')).toBeInTheDocument();
+  });
+
   it('asks nothing and draws nothing on a staff rendering', () => {
     mount(false);
     expect(screen.queryByTestId('arrival-asks')).not.toBeInTheDocument();

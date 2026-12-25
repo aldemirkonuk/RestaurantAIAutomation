@@ -113,10 +113,17 @@ export function RcArrivalAsks({ enabled }: { enabled: boolean }) {
   return (
     <section data-testid="arrival-asks" aria-label="Orders past their date">
       {q.isError ? (
-        <p role="alert" className="rcv-note rcv-note--warn">
-          <strong>Late orders could not be read</strong>
-          <span>{message(q.error, 'No reason was given.')} So this list is unknown, not empty.</span>
-        </p>
+        <div role="alert" className="rcv-note rcv-note--warn">
+          <div className="rcv-failed">
+            <p>
+              <strong>Late orders could not be read</strong>
+              <span>{message(q.error, 'No reason was given.')} So this list is unknown, not empty.</span>
+            </p>
+            <button type="button" className="rcv-btn" aria-label="Read the late orders again" disabled={q.isFetching} onClick={() => void q.refetch()}>
+              {q.isFetching ? 'Trying…' : 'Try again'}
+            </button>
+          </div>
+        </div>
       ) : !q.data ? (
         <p aria-busy="true" className="rcv__cap">
           Reading the orders past their date…
