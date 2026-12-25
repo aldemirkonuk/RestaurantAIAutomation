@@ -147,7 +147,7 @@ export function answer({ path, method, house }) {
   if (at('/wines')) return wines
   if (at('/wines/count')) return { total: 4404 }
   if (at('/inventory/:h')) return inventory
-  if (path.startsWith('/providers') && path.endsWith('/recommended')) return { primary: providers[1], alternatives: [providers[2]] }
+  if (at('/providers/recommendations')) return { primary: providers[1], alternatives: [providers[2]] }
   if (at('/providers')) return providers
   if (at('/cellar/:h/registers')) return registers
   if (at('/cellar/:h/registers/unplaced')) return { restaurantId: house, read: 214, lines: [] }
