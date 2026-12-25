@@ -94,6 +94,12 @@ function troubleOf(v: VendorScorecard): Trouble {
   return { late: over?.confirmed ?? 0, unsure: over?.unconfirmed ?? 0 };
 }
 
+/** "2 late, 1 not confirmed": both are said, because each is a different thing to do. */
+function troubleWords({ late, unsure }: Trouble): string {
+  if (late === 0) return `${unsure} overdue, not confirmed`;
+  return unsure > 0 ? `${late} late, ${unsure} not confirmed` : `${late} late`;
+}
+
 /** "77% on time · 17 of 22" and "3 orders — too few to score", cut to their first half for a row. */
 const short = (text: string) => text.split(/ · | — /)[0];
 
@@ -131,10 +137,10 @@ function VendorRow({
           )}
         </span>
       </span>
-      {trouble.late > 0 ? (
-        <span className="pv-flag" data-testid="pv-flag">{`${trouble.late} late`}</span>
-      ) : trouble.unsure > 0 ? (
-        <span className="pv-flag pv-flag--ask" data-testid="pv-flag">{`${trouble.unsure} overdue, not confirmed`}</span>
+      {trouble.late + trouble.unsure > 0 ? (
+        <span className={trouble.late > 0 ? 'pv-flag' : 'pv-flag pv-flag--ask'} data-testid="pv-flag">
+          {troubleWords(trouble)}
+        </span>
       ) : (
         <span
           data-testid="pv-card-did"
@@ -296,6 +302,11 @@ export default function ProvidersNext() {
     const t = troubleFor(vm.provider.id);
     return t.late + t.unsure > 0;
   });
+  const overdue = (list: ProviderCardVM[]) =>
+    list.reduce((n, vm) => n + troubleFor(vm.provider.id).late + troubleFor(vm.provider.id).unsure, 0);
+  const overdueHere = overdue(visible);
+  // The header counts the whole book; the menu list hides vendors, so a link leads to the others.
+  const overdueElsewhere = scopes.scope === 'menu' && scopes.visible ? late + unsure - overdueHere : 0;
   const rest = visible.filter((vm) => !needsYou.includes(vm));
 
   return (
@@ -370,6 +381,11 @@ export default function ProvidersNext() {
               </>
             )}
 
+            {overdueElsewhere > 0 && (
+              <button type="button" className="pv-link" data-testid="pv-overdue-elsewhere" onClick={() => scopes.choose('all')}>
+                {`${overdueElsewhere}${overdueHere > 0 ? ' more' : ''} overdue order${overdueElsewhere === 1 ? '' : 's'} with other vendors`}
+              </button>
+            )}
             {needsYou.length > 0 && (
               <section data-testid="pv-needs-you">
                 <h2 className="pv-group">

@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { Provider } from '../../../services/api/providers';
 
 const mockData = vi.hoisted(() => ({
@@ -125,15 +125,16 @@ vi.mock('./useVendorBranches', async () => {
 // counts, banner and empty states are asserted in VendorScopes.test.tsx against
 // a mocked apiClient. The double shows every card on "All my vendors", chosen,
 // so no banner draws here.
+const ladder = vi.hoisted(() => ({ over: {} as Record<string, unknown>, menuIds: null as string[] | null, choose: vi.fn() }));
 vi.mock('./useVendorScopes', () => ({
-  useVendorScopes: (cards: unknown[]) => ({
+  useVendorScopes: (cards: { provider: { id: string } }[]) => ({
     scope: 'all',
-    choose: vi.fn(),
+    choose: ladder.choose,
     chosen: true,
     supply: { status: 'loading' },
     reason: null,
     counts: { menu: null, all: cards.length, find: null },
-    visible: cards,
+    visible: ladder.menuIds ? cards.filter((c) => ladder.menuIds!.includes(c.provider.id)) : cards,
     supplierOf: () => null,
     find: {
       q: '',
@@ -149,6 +150,7 @@ vi.mock('./useVendorScopes', () => ({
     },
     book: { q: '', setQ: vi.fn(), wine: { status: 'idle' }, sellerOf: () => null },
     refetchSupply: vi.fn(),
+    ...ladder.over,
   }),
 }));
 
@@ -210,6 +212,8 @@ const base = {
 beforeEach(() => {
   mockData.current = { ...base, cards: [] };
   roll.current = { data: undefined, isError: false };
+  ladder.over = {};
+  ladder.menuIds = null;
   // Each test states its own URL; without the reset a `?vendor=` from one test
   // would open a sheet in the next and the failure would look like a leak in
   // the component rather than in this file.
@@ -378,6 +382,79 @@ describe('ProvidersNext', () => {
   it('admits an empty roster plainly', () => {
     render(<ProvidersNext />);
     expect(screen.getByText(/open and empty/)).toBeInTheDocument();
+  });
+
+  describe('overdue orders come first', () => {
+    const vendor = (id: string, name: string) => ({
+      provider: provider({ id, name }),
+      openOrders: 2,
+      leadTimeDays: null,
+      lastContact: null,
+    });
+    const scored = (id: string, confirmed: number, unconfirmed: number) => ({
+      providerId: id,
+      fact: { text: '86% on time · 12 of 14', outcome: 'answered' },
+      measures: [{ key: 'onTime', overdue: { confirmed, unconfirmed } }],
+    });
+    beforeEach(() => {
+      mockData.current = { ...base, cards: [vendor('clean', 'Clean'), vendor('late', 'Late'), vendor('ask', 'Ask'), vendor('both', 'Both')] };
+      roll.current = {
+        isError: false,
+        data: { vendors: [scored('clean', 0, 0), scored('late', 2, 0), scored('ask', 0, 1), scored('both', 1, 3)] },
+      };
+    });
+    const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+
+    it('groups them above the others and says late and not confirmed apart, both when both', () => {
+      render(<ProvidersNext />);
+      const group = screen.getByTestId('pv-needs-you');
+      expect(within(group).getByRole('heading', { name: /^Overdue/ })).toHaveTextContent('3');
+      for (const n of ['Late', 'Ask', 'Both']) expect(group).toContainElement(row(n));
+      expect(group).not.toContainElement(row('Clean'));
+      expect(group.compareDocumentPosition(row('Clean')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(row('Late')).getByTestId('pv-flag')).toHaveTextContent('2 late');
+      expect(within(row('Ask')).getByTestId('pv-flag')).toHaveTextContent('1 overdue, not confirmed');
+      expect(within(row('Both')).getByTestId('pv-flag')).toHaveTextContent('1 late, 3 not confirmed');
+      expect(within(row('Clean')).queryByTestId('pv-flag')).toBeNull();
+      expect(screen.getByText(/3 late · 4 overdue, not confirmed/)).toBeInTheDocument();
+      expect(screen.queryByTestId('pv-overdue-elsewhere')).toBeNull();
+    });
+
+    it('on the menu list, links to the overdue orders of the vendors it hides', () => {
+      ladder.over = { scope: 'menu' };
+      ladder.menuIds = ['clean', 'late'];
+      render(<ProvidersNext />);
+      const note = screen.getByTestId('pv-overdue-elsewhere');
+      expect(note).toHaveTextContent('5 more overdue orders with other vendors');
+      fireEvent.click(note);
+      expect(ladder.choose).toHaveBeenCalledWith('all');
+    });
+
+    it('a failed scorecard read says so and shows no vendor as clean or overdue', () => {
+      roll.current = { data: undefined, isError: true };
+      render(<ProvidersNext />);
+      expect(screen.getByTestId('pv-roll-failed')).toHaveTextContent('No vendor here is shown as clean');
+      expect(screen.queryByTestId('pv-needs-you')).toBeNull();
+      expect(screen.queryByTestId('pv-flag')).toBeNull();
+      expect(screen.getAllByText('could not be read')).toHaveLength(4);
+    });
+  });
+
+  it('an opened tab keeps its unsaved draft while another is looked at', async () => {
+    mockData.current = {
+      ...base,
+      cards: [{ provider: provider({}), openOrders: 0, leadTimeDays: null, lastContact: null }],
+    };
+    render(<ProvidersNext />);
+    fireEvent.click(screen.getByText('Bodega Álvaro'));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Terms' }));
+    const terms = screen.getByTestId('usual-currency-takefocus');
+    fireEvent.click(screen.getByRole('tab', { name: 'People' }));
+    expect(terms).toBeInTheDocument();
+    expect(terms).not.toBeVisible();
+    expect(screen.getByRole('tabpanel', { name: 'People' })).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Terms' }));
+    expect(terms).toBeVisible();
   });
 
   describe('the scorecard (ADR 0207)', () => {
