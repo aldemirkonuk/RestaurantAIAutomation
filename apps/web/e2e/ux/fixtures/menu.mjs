@@ -206,8 +206,18 @@ export function planOf(menuId, moves) {
   }
 }
 
-export function menuApi({ path, method, house }) {
+/** A settled house: its setup is done and the owner's theme is chosen, so nothing covers the page. */
+export function settledHouse({ path, house, user }) {
+  if (path === `/users/${user.userId}/preferences`) return { ground: 'paper' }
+  if (path === '/onboarding/progress') return { id: 'o1', user_id: user.userId, restaurant_id: house, menu_uploaded: true, menu_current: true, vendor_added: true, team_member_invited: true, checklist_dismissed: true, completed_at: '2026-09-04T09:00:00Z', threshold_configured: true, activated: true }
+  return undefined
+}
+
+export function menuApi(ask) {
+  const { path, method, house } = ask
   if (method !== 'GET') return undefined
+  const settled = settledHouse(ask)
+  if (settled) return settled
   if (path === `/menus/${house}`) return { menuId: CURRENT, name: 'Wine List', status: 'active', items: LINES, changedSince: '2026-12-02T08:00:00Z', changedSinceUnread: false }
   if (path === `/menus/${house}/discarded`) return { lines: [{ id: 'off-1', name: 'Hamsi tava' }, { id: 'off-2', name: 'Corvus Karga 2016' }, { id: 'off-3', name: 'İrmik helvası' }], truncated: false }
   if (path === '/menu-versions') {
@@ -220,8 +230,9 @@ export function menuApi({ path, method, house }) {
   if (path === `/menu-versions/${house}/till-coverage`) {
     return { menuId: CURRENT, timezone: 'Europe/Istanbul', timezoneReason: null, reason: null, since: '2026-11-18T08:00:00Z', checksRead: 3120, said: null, tillOnly: [{ name: 'Kuver', rings: 1490 }, { name: 'Mevsim salata', rings: 61 }], tillOnlyMore: 3, notCompared: [{ name: 'Rakı duble', rings: 340 }], notComparedMore: 0, notRung: [{ menuItemId: at('Tempus').id, name: 'Tempus', kind: 'drink' }], judgedKinds: ['drink', 'kitchen'], unjudgedKinds: [], notRungWhy: null, judgedLines: 80, unknownAge: 0 }
   }
-  const one = path.match(/^\/menu-versions\/([^/]+)\/(plan|changes|source|guest-preview|read)$/)
+  const one = path.match(/^\/menu-versions\/([^/]+)\/(plan|changes|source|guest-preview|read|read-pages)$/)
   if (one?.[2] === 'plan') return planOf(one[1], one[1] !== CURRENT)
+  if (one?.[2] === 'read-pages') return { menuId: one[1], state: 'none', missed: [{ first: 7, last: 8 }], unranged: 0, outcome: null }
   if (one?.[2] === 'changes') return { since: '2026-12-02T08:00:00Z', diff: DIFF }
   if (path === '/pricing/locks') {
     return { restaurantId: house, generatedAt: NOW, readable: true, reason: null, scope: 'this house', currentMenus: [{ menuId: CURRENT, name: 'Wine List' }], locks: LOCKS, counts: { open: LOCKS.length, onCurrentMenu: 7, notOnCurrentMenu: 2, toReview: 5 }, namesReadable: true, namesReason: null, markersReadable: true, markersReason: null }
