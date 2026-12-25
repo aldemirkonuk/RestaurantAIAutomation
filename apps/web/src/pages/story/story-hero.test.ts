@@ -1,6 +1,6 @@
 /**
  * c3 need 17: at 375 the hero's lede and its caption read as one block. The
- * caption sits 16 px under the lede and is set at 12 px.
+ * caption sits 16 px under the lede and is set at 13 px.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -20,8 +20,8 @@ describe('story hero spacing (c3 need 17)', () => {
     expect(rule('.st-hero .st-hero-sub')).toMatch(/margin-top:\s*24px/);
     expect(css).not.toMatch(/^\.st-hero-(note|sub) \{/m);
   });
-  it('the caption is 12 px', () => {
-    expect(rule('.st-hero .st-hero-note')).toMatch(/font:\s*500 12px\//);
+  it('the caption is 13 px', () => {
+    expect(rule('.st-hero .st-hero-note')).toMatch(/font:\s*500 13px\//);
   });
   it('no phone rule pulls the caption back up under the lede', () => {
     const phone = css.slice(css.indexOf('@media (max-width: 860px)'), css.indexOf('@media (prefers-reduced-motion: no-preference)'));

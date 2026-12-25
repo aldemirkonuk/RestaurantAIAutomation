@@ -290,10 +290,6 @@ describe('Story', () => {
     container
       .querySelectorAll('[data-stage]')
       .forEach((el) => expect(el.parentElement?.closest('[data-stage]'), el.className).toBeNull());
-    // the day after plays the call first, then the food when it is on screen
-    const soon = container.querySelector<HTMLElement>('#st-next .st-soon');
-    expect(soon?.hasAttribute('data-stage')).toBe(true);
-    expect(soon?.style.getPropertyValue('--s0')).toBe('68');
     expect(container.querySelector('#st-next .st-call')?.hasAttribute('data-stage')).toBe(true);
   });
 
@@ -738,8 +734,8 @@ describe('Story', () => {
     expect(next?.querySelector('.st-call')?.textContent).toContain('following up our email on invoice 20931');
     expect(next?.querySelector('.st-call')?.textContent).toContain(`credit the $${HELD.toFixed(2)}`);
     expect(next?.querySelector('.st-call-end')?.textContent?.trim()).toBe('Offer brought back. Waiting for your yes.');
-    // the food prints no figure and no date
-    expect(next?.querySelector('.st-soon')?.textContent).not.toMatch(/\d/);
+    // public copy never promises food prediction (ADR 0431)
+    expect(container.textContent).not.toMatch(/predict|how it will taste|coming soon/i);
   });
 
   it('promises nothing the landing does not: no auto-send, no tenths, no audit trail', () => {
