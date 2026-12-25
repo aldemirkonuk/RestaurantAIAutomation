@@ -82,7 +82,7 @@
 
 /* the first thing to do: its finding and its action show while it is closed */
 .rc-entry[data-lead='true'] { margin-top: 12px; border: 1px solid var(--seal-ring, rgba(26, 94, 107, 0.32)); border-radius: 14px; padding: 8px 8px 16px; }
-.rc-entry[data-lead='true'] + .rc-entry { margin-top: 8px; }
+.rc-entry[data-lead='true'] { margin-bottom: 8px; }
 .rc-entry[data-lead='true'] .rc-toggle { border-radius: 8px; }
 .rc-lead { padding: 0 8px; }
 

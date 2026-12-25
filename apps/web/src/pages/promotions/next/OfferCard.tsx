@@ -193,6 +193,7 @@ function MoreActions({ offer, onDismiss, onRestore, acting, refused }: Pick<Offe
           {code && (
             <button
               type="button"
+              className="pn-act"
               onClick={async () => {
                 await navigator.clipboard.writeText(code);
                 setMenuOpen(false);
@@ -205,6 +206,7 @@ function MoreActions({ offer, onDismiss, onRestore, acting, refused }: Pick<Offe
           {offer.state === 'dismissed' ? (
             <ActButton
               tone="none"
+              className="pn-act"
               state={state}
               disabled={acting !== null && acting !== offer.id}
               onClick={async () => {
@@ -216,6 +218,7 @@ function MoreActions({ offer, onDismiss, onRestore, acting, refused }: Pick<Offe
           ) : (
             <ActButton
               tone="none"
+              className="pn-act"
               state={state}
               disabled={acting !== null && acting !== offer.id}
               onClick={async () => {

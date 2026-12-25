@@ -124,3 +124,9 @@ button.pn-line:hover { background: var(--paper-1); }
   .pn-fold__head, .pn-line, .pn-group { padding-left: 0; padding-right: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .pn-page *, .pn-page { transition: none; } }
+
+/* A line of the offer's menu, not a centred button. */
+.pn-act { width: 100%; min-height: 44px; padding: 12px 16px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 14px; font-weight: 600; text-align: left; color: var(--ink-1); cursor: pointer; transition: background var(--dur-hover) var(--ease-house); }
+.pn-act:hover { background: var(--paper-1); }
+.pn-act.mdv-act { display: inline-grid; justify-items: start; }
+.pn-act small { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--ink-4); }
