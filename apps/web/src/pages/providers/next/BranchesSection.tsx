@@ -19,6 +19,7 @@
  * the house has no red, ADR 0042), every colour a house token.
  */
 
+import { ActButton, type ActState } from '../../../components/mudavym';
 import { useId, useState } from 'react';
 import { PlacesAutocomplete, type PlaceResult } from '../../../components/ui/PlacesAutocomplete';
 import '../../../components/locations/locations-mudavym.css';
@@ -101,6 +102,8 @@ function Btn({
   onClick,
   disabled,
   quiet,
+  state = 'idle',
+  doneLabel,
   type = 'button',
   label,
 }: {
@@ -108,12 +111,17 @@ function Btn({
   onClick?: () => void;
   disabled?: boolean;
   quiet?: boolean;
+  state?: ActState;
+  doneLabel?: string;
   type?: 'button' | 'submit';
   /** Names the branch for a screen reader when the visible text does not. */
   label?: string;
 }) {
   return (
-    <button
+    <ActButton
+      tone="none"
+      state={state}
+      doneLabel={doneLabel}
       type={type}
       onClick={onClick}
       disabled={disabled}
@@ -132,7 +140,7 @@ function Btn({
       }}
     >
       {children}
-    </button>
+    </ActButton>
   );
 }
 
@@ -165,6 +173,7 @@ function BranchForm({
   offerPrimary,
   primaryByDefault,
   busy,
+  refused,
   onSave,
   onCancel,
 }: {
@@ -172,6 +181,7 @@ function BranchForm({
   offerPrimary: boolean;
   primaryByDefault: boolean;
   busy: boolean;
+  refused: boolean;
   onSave: (draft: BranchDraft) => void;
   onCancel: () => void;
 }) {
@@ -286,8 +296,8 @@ function BranchForm({
       )}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <Btn type="submit" disabled={busy || nameMissing || nothingChanged}>
-          {busy ? 'Saving…' : was ? 'Save' : 'Add branch'}
+        <Btn type="submit" state={busy ? 'busy' : refused ? 'failed' : 'idle'} disabled={!busy && (nameMissing || nothingChanged)}>
+          {was ? 'Save' : 'Add branch'}
         </Btn>
         <Btn quiet onClick={onCancel} disabled={busy}>
           Cancel
@@ -442,6 +452,7 @@ export function BranchesList({
                     offerPrimary={false}
                     primaryByDefault={b.isPrimary}
                     busy={rowBusy}
+                    refused={saveError !== null}
                     onCancel={() => setOpen(null)}
                     onSave={async (d) => {
                       if (await onUpdate(b.id, d)) setOpen(null);
@@ -487,6 +498,7 @@ export function BranchesList({
             offerPrimary
             primaryByDefault={branches.length === 0}
             busy={busy === 'new'}
+            refused={saveError !== null}
             onCancel={() => setOpen(null)}
             onSave={async (d) => {
               if (await onAdd(d)) setOpen(null);

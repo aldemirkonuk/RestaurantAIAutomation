@@ -41,6 +41,7 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import { DayStrip, type DayStripDay } from '@/components/mudavym';
+import { RcAct } from './RcAct';
 import { Why } from '@/components/mudavym/Why';
 import { EM } from './rec-format';
 import type { HouseCurrency } from '@/services/api/settings';
@@ -78,8 +79,8 @@ export interface RibbonProps {
   /** undefined = the exclusion store has not been read yet. */
   exclusionsReadable: boolean | undefined;
   exclusionsProblem: string | null;
-  onExclude: (date: string, reason: string) => void;
-  onInclude: (date: string) => void;
+  onExclude: (date: string, reason: string) => Promise<boolean | void> | void;
+  onInclude: (date: string) => Promise<boolean | void> | void;
   /**
    * Whether this person may strike a day or count one again (owners and
    * managers). False draws the strike read-only, with neither control.
@@ -302,18 +303,20 @@ export default function Ribbon(props: RibbonProps) {
                 this page and everywhere else the analysis reads. Undo it from this strip.
               </p>
               <div className="rc-row">
-                <button
-                  type="button"
+                <RcAct
                   className="rc-act"
+                  busyLabel="Ruling it out"
+                  failedLabel="Still counted"
                   disabled={!reason}
-                  onClick={() => {
+                  run={async () => {
                     if (!reason) return;
-                    setAskExclude(false);
-                    props.onExclude(cell.date, reason);
+                    const landed = await props.onExclude(cell.date, reason);
+                    if (landed !== false) setAskExclude(false);
+                    return landed;
                   }}
                 >
                   Rule it out
-                </button>
+                </RcAct>
                 <button type="button" className="rc-quiet" onClick={() => setAskExclude(false)}>
                   Keep counting it
                 </button>

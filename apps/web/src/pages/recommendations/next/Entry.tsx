@@ -10,7 +10,8 @@
  */
 
 import { ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { HoldToApprove } from '@/components/mudavym';
+import { ActButton, HoldToApprove } from '@/components/mudavym';
+import { RcAct } from './RcAct';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { Why } from '@/components/mudavym/Why';
 import AccountSheet from './AccountSheet';
@@ -136,11 +137,11 @@ export interface EntryProps {
    */
   onSnooze: (days: number, label: string, forWhom: 'me' | 'house') => void;
   /** End this person's own snooze on the entry (Snoozed leaf, personal rows). */
-  onWake?: () => void;
+  onWake?: () => Promise<boolean | void> | void;
   onPin: () => void;
   onRate: (value: 'helpful' | 'not_helpful') => void;
   onDone: () => void;
-  onRestore: () => void;
+  onRestore: () => Promise<boolean | void> | void;
   onAssign: (member: TeamOption | null) => void;
   onWantTeam: () => void;
   /** The tenant's live goals — undefined not asked, null unreadable, [] none. */
@@ -595,13 +596,17 @@ function GoalSheet({
       )}
 
       <div className="rc-row">
-        <button
-          type="button"
+        <ActButton
+          tone="none"
           className="rc-act"
-          disabled={!usable || busy}
+          state={busy ? 'busy' : refusal ? 'failed' : 'idle'}
+          busyLabel="Setting it"
+          failedLabel="Not set"
+          disabled={!usable && !busy}
           onClick={async () => {
             if (!usable) return;
             setBusy(true);
+            setRefusal(null);
             const res = await onWrite({
               name: name.trim() || effective.name,
               metricKey: effective.metricKey,
@@ -624,8 +629,8 @@ function GoalSheet({
             if (!res.ok) setRefusal(res.message);
           }}
         >
-          {busy ? 'Setting it…' : 'Set the goal'}
-        </button>
+          Set the goal
+        </ActButton>
         <Quiet onClick={onCancel}>Not now</Quiet>
         {!usable && (
           <span className="rc-said">
@@ -1013,7 +1018,9 @@ export default function Entry(props: EntryProps) {
           <div className="rc-controls">
             {e.personal ? (
               <>
-                <Quiet onClick={() => props.onWake?.()}>Wake it for me</Quiet>
+                <RcAct run={() => props.onWake?.()} doneLabel="Awake" failedLabel="Still snoozed">
+                  Wake it for me
+                </RcAct>
                 <span className="rc-said" data-testid="rc-snoozed-for-you">
                   Snoozed just for you {EM} everyone else still sees it.
                 </span>
@@ -1047,7 +1054,9 @@ export default function Entry(props: EntryProps) {
                 <span className="rc-said">{NOT_YOUR_ACT_SAID}</span>
               </>
             ) : (
-              <Quiet onClick={props.onRestore}>Put it back</Quiet>
+              <RcAct run={props.onRestore} doneLabel="Back" failedLabel="Not put back">
+                Put it back
+              </RcAct>
             )}
           </div>
         )}

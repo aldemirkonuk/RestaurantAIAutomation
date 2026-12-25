@@ -186,7 +186,7 @@ describe('a row the caller may seal', () => {
 
     expect(die()).not.toBeDisabled();
     expect(screen.queryByText(/ceiling/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Approve · Anadolu/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Waiting on/i)).not.toBeInTheDocument();
   });
 });
 

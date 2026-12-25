@@ -22,6 +22,7 @@ import {
   type ProviderCardVM,
 } from "./useProvidersNextData";
 import { useVendorScopes } from "./useVendorScopes";
+import { ActButton, Figure, SkeletonRows, useAct } from "../../../components/mudavym";
 import { SlidingPill } from "../../../components/mudavym/SlidingPill";
 import {
   BookSearchBar,
@@ -173,6 +174,13 @@ function VendorList({ rows }: { rows: { id: string; node: ReactNode }[] }) {
   );
 }
 
+/**
+ * How long a book that has been read waits for the two reads that sort it.
+ * Together they arrive once; past this the list is drawn as it is, and the
+ * marks follow.
+ */
+const SORT_WAIT_MS = 1200;
+
 export default function ProvidersNext() {
   const data = useProvidersNextData();
   // Supplies my menu -> All my vendors -> Find new vendors (founder,
@@ -249,7 +257,17 @@ export default function ProvidersNext() {
     setOpenProvider(found.provider);
   }, [data.cards]);
 
-  const arrive = useArrive<HTMLDivElement>(data.hasData);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!data.hasData) return;
+    const t = window.setTimeout(() => setWaited(true), SORT_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, [data.hasData]);
+  const unsorted = roll.isLoading || (scopes.visible === null && scopes.supply.status === 'loading');
+  const waiting = scopes.scope !== 'find' && (data.hasData ? unsorted && !waited : !data.isError);
+
+  const arrive = useArrive<HTMLDivElement>(!waiting);
+  const again = useAct(() => data.refetch());
 
   const openOrders = data.ordersKnown ? data.cards.reduce((n, vm) => n + (vm.openOrders ?? 0), 0) : null;
   const late = data.cards.reduce((n, vm) => n + troubleFor(vm.provider.id).late, 0);
@@ -343,9 +361,9 @@ export default function ProvidersNext() {
                 ? `The vendor book could not be refreshed (${data.errorMessage}). This is the last answer, not the present.`
                 : `The gateway could not be reached (${data.errorMessage}). The vendor book is unknown.`}
             </span>
-            <button type="button" className="pv-btn pv-btn--quiet" onClick={data.refetch}>
+            <ActButton tone="none" state={again.state} doneLabel="Read" className="pv-btn pv-btn--quiet" onClick={() => void again.go()}>
               Try again
-            </button>
+            </ActButton>
           </div>
         )}
 
@@ -353,7 +371,13 @@ export default function ProvidersNext() {
           <RollCall />
         ) : (
           <>
-            <ScopeNotice scopes={scopes} />
+            {waiting && (
+              <div className="pv-wait mdv-sk" aria-busy="true">
+                <span className="sr-only" role="status">Reading your vendors, your menu and what is overdue…</span>
+                <SkeletonRows rows={9} />
+              </div>
+            )}
+            {!waiting && <ScopeNotice scopes={scopes} />}
             {scopes.scope === 'find' && <FindNewVendors find={scopes.find} addedCatalogueIds={addedCatalogueIds} />}
             {/* Name-only search, any vintage. Not on the menu rung: that one is the exact vintage. */}
             {scopes.scope === 'all' && data.hasData && data.cards.length > 0 && (
@@ -364,7 +388,7 @@ export default function ProvidersNext() {
               <p className="pv-note">No vendors yet — the book is open and empty.</p>
             )}
 
-            {scopes.scope !== 'find' && data.hasData && data.cards.length > 0 && (
+            {!waiting && scopes.scope !== 'find' && data.hasData && data.cards.length > 0 && (
               <>
                 {!data.ordersKnown && (
                   <p className={data.ordersFailed ? 'pv-note pv-note--bad' : 'pv-quiet'}>
@@ -381,31 +405,31 @@ export default function ProvidersNext() {
               </>
             )}
 
-            {overdueElsewhere > 0 && (
+            {!waiting && overdueElsewhere > 0 && (
               <button type="button" className="pv-link" data-testid="pv-overdue-elsewhere" onClick={() => scopes.choose('all')}>
                 {`${overdueElsewhere}${overdueHere > 0 ? ' more' : ''} overdue order${overdueElsewhere === 1 ? '' : 's'} with other vendors`}
               </button>
             )}
-            {needsYou.length > 0 && (
+            {!waiting && needsYou.length > 0 && (
               <section data-testid="pv-needs-you">
                 <h2 className="pv-group">
-                  Overdue <span>{needsYou.length}</span>
+                  Overdue <Figure value={needsYou.length} />
                 </h2>
                 <VendorList rows={needsYou.map(toRow)} />
               </section>
             )}
-            {rest.length > 0 && (
+            {!waiting && rest.length > 0 && (
               <section>
                 {needsYou.length > 0 && (
                   <h2 className="pv-group">
-                    Others <span>{rest.length}</span>
+                    Others <Figure value={rest.length} />
                   </h2>
                 )}
                 <VendorList rows={rest.map(toRow)} />
               </section>
             )}
-            <ScopeBasis scopes={scopes} />
-            {scopes.scope !== 'find' && (
+            {!waiting && <ScopeBasis scopes={scopes} />}
+            {!waiting && scopes.scope !== 'find' && (
               <UsualCurrencyCoveragePanel knownIds={knownIds} onOpenVendor={openById} />
             )}
           </>
@@ -416,7 +440,7 @@ export default function ProvidersNext() {
         <NewVendorSheet
           open
           onClose={() => setAdding(false)}
-          onAdded={data.refetch}
+          onAdded={() => void data.refetch().catch(() => undefined)}
         />
       )}
       {openProvider && (
@@ -426,7 +450,7 @@ export default function ProvidersNext() {
           focusUsualCurrency={openedForCurrency}
           onProviderSaved={(updated) => {
             setOpenProvider(updated);
-            data.refetch();
+            void data.refetch().catch(() => undefined);
           }}
           onClose={() => {
             setOpenedForCurrency(false);

@@ -13,7 +13,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { Sheet } from '@/components/mudavym';
+import { Sheet, SkeletonRows } from '@/components/mudavym';
 import { deliveriesApi } from '@/services/api/deliveries';
 import { CanonicalDocumentPage } from '../../documents/next/CanonicalDocumentPage';
 import './orders.css';
@@ -52,7 +52,14 @@ export function ReceiptSheet({ open, onClose, row }: ReceiptSheetProps) {
     >
       <div data-testid="receipt-sheet">
         {q.isLoading
-          ? note('Reading the receipt…', 'status')
+          ? (
+              <div className="od-sheet" aria-busy="true">
+                <span className="sr-only" role="status">Reading the receipt…</span>
+                <div className="mdv-sk" aria-hidden="true">
+                  <SkeletonRows rows={6} rowHeight={48} />
+                </div>
+              </div>
+            )
           : q.isError
             ? note(
                 'The receipt could not be read, so this does not say whether one exists.',

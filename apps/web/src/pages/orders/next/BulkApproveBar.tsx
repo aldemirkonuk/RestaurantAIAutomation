@@ -280,7 +280,7 @@ export function BulkApproveBar({ selectedRows, onClear, onApproved, onRunningCha
   if (count === 0 && phase !== 'done') return null;
 
   return (
-    <div className="od-bulk">
+    <div className="od-bulk mdv-arrive">
       <div className="od-bulk__top">
         <div>
           <b>

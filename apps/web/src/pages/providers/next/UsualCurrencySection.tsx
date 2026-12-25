@@ -26,6 +26,7 @@
  * cannot do something should learn who can, not that the thing does not exist.
  */
 
+import { ActButton, useAct } from '../../../components/mudavym';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
@@ -117,6 +118,11 @@ export function UsualCurrencySection({
     },
   });
 
+  const act = useAct(async () => {
+    if (!choice) return false;
+    await save.mutateAsync();
+    return true;
+  });
   const settled = !stated.isLoading;
   useEffect(() => {
     if (!takeFocus || tookFocus.current || !settled) return;
@@ -244,6 +250,9 @@ export function UsualCurrencySection({
           value={choice}
           onChange={(e) => setChoice(e.target.value)}
           style={{
+            flex: '1 1 0',
+            minWidth: 0,
+            maxWidth: 320,
             fontVariantNumeric: 'tabular-nums',
             fontSize: 12,
             padding: '6px 8px',
@@ -262,24 +271,28 @@ export function UsualCurrencySection({
             </option>
           ))}
         </select>
-        <button
-          type="button"
+        <ActButton
+          tone="none"
+          state={act.state}
+          doneLabel="Stated"
+          failedLabel="Not changed"
           data-testid="vendor-usual-currency-save"
-          disabled={!canManage || !choice || save.isPending}
-          onClick={() => save.mutate()}
+          disabled={!canManage || (!choice && act.state === 'idle')}
+          onClick={() => void act.go()}
           style={{
+            flex: 'none',
             fontSize: 14,
             padding: '7px 12px',
             borderRadius: 6,
             border: '1px solid var(--seal-ring, #14515C)',
             background: 'transparent',
             color: 'var(--seal-deep, #14515C)',
-            opacity: !canManage || !choice ? 0.45 : 1,
+            opacity: !canManage || (!choice && act.state === 'idle') ? 0.45 : 1,
             cursor: !canManage || !choice ? 'not-allowed' : 'pointer',
           }}
         >
-          {save.isPending ? 'Saving…' : code ? 'Change it' : 'State it'}
-        </button>
+          {code ? 'Change it' : 'State it'}
+        </ActButton>
       </div>
 
       {!canManage

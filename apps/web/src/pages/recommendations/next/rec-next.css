@@ -40,14 +40,16 @@
 
 /* ── the list ────────────────────────────────────────────────────────────── */
 
-.rc-ghost { height: 72px; margin-top: 8px; border-radius: 12px; background: var(--paper-1, #f3efe6); }
+.rc-act.mdv-act, .rc-quiet.mdv-act { display: inline-grid; }
 .rc-loading { font-size: 14px; color: var(--ink-2, #4f473c); margin: 0; }
 .rc-empty { padding: 24px 0; }
 .rc-empty-say { font-size: 16px; font-weight: 600; margin: 0; color: var(--ink-1, #211c16); }
 .rc-empty-why { font-size: 14px; line-height: 1.5; color: var(--ink-2, #4f473c); margin: 8px 0 0; max-width: 60ch; }
 .rc-empty-why a { color: var(--seal-deep, #14515c); }
 
-.rc-section { margin-bottom: 28px; }
+.rc-section { margin-bottom: 32px; }
+/* its own offset parent: an entry moves within its group, the group within the list */
+.rc-entries { position: relative; }
 .rc-section-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; padding-bottom: 8px; border-bottom: 1px solid var(--paper-2, #eae4d8); }
 .rc-section-head h2 { font-family: 'Fraunces', Georgia, serif; font-size: 18px; font-weight: 600; line-height: 1.3; margin: 0; color: var(--ink-1, #211c16); }
 .rc-section-head .rc-num { font-size: 14px; color: var(--ink-2, #4f473c); }
@@ -73,14 +75,14 @@
 .rc-worth .rc-num { font-size: 16px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
 .rc-chev {
   width: 8px; height: 8px; border: solid var(--ink-4, #665d50); border-width: 0 1.5px 1.5px 0;
-  transform: translateY(-2px) rotate(45deg); transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(-2px) rotate(45deg); transition: transform var(--dur-hover) var(--ease-house);
 }
 .rc-chev[data-open='true'] { transform: translateY(2px) rotate(-135deg); }
 .rc-toggle > .rc-chev { grid-column: 3; }
 
 /* the first thing to do: its finding and its action show while it is closed */
 .rc-entry[data-lead='true'] { margin-top: 12px; border: 1px solid var(--seal-ring, rgba(26, 94, 107, 0.32)); border-radius: 14px; padding: 8px 8px 16px; }
-.rc-entry[data-lead='true'] + .rc-entry { margin-top: 8px; }
+.rc-entry[data-lead='true'] { margin-bottom: 8px; }
 .rc-entry[data-lead='true'] .rc-toggle { border-radius: 8px; }
 .rc-lead { padding: 0 8px; }
 
@@ -288,12 +290,9 @@
 
 /* ── motion: the list settles when it changes, a row's chevron turns ──────── */
 
-.rc-leaf-body { animation: rc-turn 420ms cubic-bezier(0.32, 0.72, 0, 1) both; }
-@keyframes rc-turn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 .rc-toggle, .rc-quiet, .rc-act, .rc-catalog-row-head {
-  transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color var(--dur-hover) var(--ease-house), background-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house);
 }
 @media (prefers-reduced-motion: reduce) {
   .rc-toggle, .rc-quiet, .rc-act, .rc-catalog-row-head, .rc-chev { transition: none; }
-  .rc-leaf-body { animation: none; }
 }

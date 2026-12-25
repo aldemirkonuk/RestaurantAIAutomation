@@ -50,7 +50,7 @@
 
 import './vendors.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Sheet } from '@/components/mudavym';
+import { ActButton, Sheet } from '@/components/mudavym';
 import { useAuth } from '@/contexts/AuthContext';
 import { getErrorMessage, isUnconfirmedWrite } from '@/services/api/client';
 import { useCreateProvider } from '@/hooks/queries/useProviderQueries';
@@ -471,10 +471,11 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
             <span style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Terms are written on the vendor’s row afterwards, each with its provenance.
             </span>
-            <button
-              type="button"
+            <ActButton
+              tone="none"
+              state={saving ? 'busy' : failure ? 'failed' : 'idle'}
+              failedLabel="Not added"
               onClick={() => void save()}
-              disabled={saving}
               data-testid="vendor-save"
               style={{
                 fontFamily: SANS,
@@ -483,13 +484,13 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
                 padding: '10px 16px',
                 borderRadius: 10,
                 border: '1px solid var(--seal, #1A5E6B)',
-                background: saving ? 'transparent' : 'var(--seal, #1A5E6B)',
-                color: saving ? 'var(--ink-4, #665D50)' : 'var(--paper-0, #FBF8F1)',
-                cursor: saving ? 'not-allowed' : 'pointer',
+                background: 'var(--seal, #1A5E6B)',
+                color: 'var(--paper-0, #FBF8F1)',
+                cursor: 'pointer',
               }}
             >
-              {saving ? 'Writing it down…' : 'Add to the book'}
-            </button>
+              Add to the book
+            </ActButton>
           </div>
         }
       >
@@ -549,9 +550,10 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
                     <span style={{ fontFamily: SERIF, fontSize: 14, color: 'var(--ink-1, #211C16)' }}>
                       {row.name}
                     </span>
-                    <button
-                      type="button"
-                      disabled={addingId !== null}
+                    <ActButton
+                      tone="none"
+                      state={addingId === row.id ? 'busy' : 'idle'}
+                      disabled={addingId !== null && addingId !== row.id}
                       data-testid="vendor-catalogue-take"
                       onClick={() => void takeFromCatalogue(row)}
                       style={{
@@ -565,8 +567,8 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
                         cursor: addingId === null ? 'pointer' : 'not-allowed',
                       }}
                     >
-                      {addingId === row.id ? 'Adding…' : 'Add this one'}
-                    </button>
+                      Add this one
+                    </ActButton>
                   </div>
                   <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                     {[row.city, row.state, row.country].filter(Boolean).join(' · ') || EM}

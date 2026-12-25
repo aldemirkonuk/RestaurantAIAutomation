@@ -1,20 +1,19 @@
 # DocumentsReportsNext (the Sorting Office) — motions, canonical
 
-Two motions from `src/lib/mudavym/motion.ts`. A sorting office is calm by
-profession: paper moves, the room does not.
+A sorting office is calm by profession: paper moves, the room does not.
 
-| id | token | curve · ms | fires |
-|---|---|---|---|
-| `so-settle` | `settle` | HOUSE · 320ms | the reading pane settling open when a report is chosen (keyed per report, so switching reports re-settles) |
-| row and button states | `books.css` | HOUSE · 160ms / 90ms | hover, pressed, focus: colour and a small press, nothing moves its neighbours |
+| what | how | fires |
+|---|---|---|
+| waiting | shared skeleton rows | until every register has answered or failed; after 1.2 s the page is drawn with what it has |
+| the registers, and a report opened to read | `mdv-arrive` (`motion.css`) | once, together, so nothing pushes what is already read |
+| File to…, Cancel: it never arrived | `Collapse` | their own control |
+| Try again, Copy share link, a drawer to file to | `ActButton` | busy while it is asked; a tick only on a yes; a refusal shakes and says so |
+| row and button states | `books.css` | hover, press, focus: colour only |
 
 Deliberate non-motions: **counts never tally up** — a register's number is a
 fact read off a drawer front, and a rolling odometer would dramatize what is
 merely true; the **noise roll never pulses or scrolls** — routine that filed
-itself is the opposite of an alarm; the **waiting drawer opening when its
-registers answer swaps content without an entrance** — the queue was always
-there, the page just finished counting it; a filled window's `≥` appears as
+itself is the opposite of an alarm; a filled window's `≥` appears as
 text, never as a highlight.
 
-Reduced motion: the page's style block kills the settle keyframe and the
-row and button transitions under `prefers-reduced-motion: reduce` with `!important`.
+Reduced motion: `motion.css` and `books.css` end each of them at its last state.

@@ -24,7 +24,6 @@
  * (ADR 0042).
  */
 
-import { ink, useReducedMotion } from '../../../lib/mudavym/motion';
 import type { ProviderContact } from '../../../services/api/providers';
 import { useProviderContacts, PHONE_TYPE_CHOICES } from './useProviderContacts';
 import { SANS } from './pv-format';
@@ -101,20 +100,15 @@ const TONE: Record<Tone, React.CSSProperties> = {
  * know. "Not stated" is the honest headline, and the server's own sentence
  * below it carries the rest.
  *
- * The fill changes on `ink` (160ms, the house curve) — the token
- * `lib/mudavym/motion.ts` names for chip fills — because the one moment it
- * changes is the moment a manager's answer lands, and a colour that snaps
- * reads as a flicker rather than as the server agreeing. Reduced motion: no
- * transition at all.
+ * The fill eases (`.pv-tone`) because the one moment it changes is the moment a
+ * manager's answer lands. Reduced motion: no transition at all.
  */
 function ReachChip({
   reach,
   stated,
-  reduced,
 }: {
   reach: string | undefined;
   stated: boolean | undefined;
-  reduced: boolean;
 }) {
   const [tone, text]: [Tone, string] =
     stated === false
@@ -127,6 +121,7 @@ function ReachChip({
   return (
     <span
       data-tone={tone}
+      className="pv-tone"
       style={{
         fontVariantNumeric: 'tabular-nums',
         fontSize: 12,
@@ -136,9 +131,6 @@ function ReachChip({
         whiteSpace: 'nowrap',
         padding: '3px 7px',
         borderRadius: 3,
-        transition: reduced
-          ? 'none'
-          : `color ${ink.ms}ms ${ink.easing}, background ${ink.ms}ms ${ink.easing}, box-shadow ${ink.ms}ms ${ink.easing}`,
         ...TONE[tone],
       }}
     >
@@ -173,7 +165,6 @@ export function ContactsList({
   onSetPhoneType,
   onReload,
 }: ContactsListProps) {
-  const reduced = useReducedMotion();
   const savingName = saving ? contacts?.find((c) => c.id === saving)?.name ?? null : null;
 
   return (
@@ -230,7 +221,7 @@ export function ContactsList({
                   {c.name}
                   {c.phone ? ` · ${c.phone}` : ''}
                 </span>
-                <ReachChip reach={c.reach} stated={c.phoneTypeStated} reduced={reduced} />
+                <ReachChip reach={c.reach} stated={c.phoneTypeStated} />
               </div>
 
               {/* The server's own sentence. Never re-worded here. */}

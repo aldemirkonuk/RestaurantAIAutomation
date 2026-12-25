@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { OfferDto } from './promotions-format';
 
@@ -21,8 +21,8 @@ const mutateFns = vi.hoisted(() => ({ dismiss: vi.fn(), restore: vi.fn() }));
 
 vi.mock('./usePromotionsNextData', () => ({
   usePromotionsRead: () => mockRead.current,
-  useDismissOffer: () => ({ mutate: mutateFns.dismiss, isPending: false }),
-  useRestoreOffer: () => ({ mutate: mutateFns.restore, isPending: false }),
+  useDismissOffer: () => ({ mutateAsync: mutateFns.dismiss, isPending: false }),
+  useRestoreOffer: () => ({ mutateAsync: mutateFns.restore, isPending: false }),
 }));
 
 vi.mock('../../../components/mudavym', async (orig) => ({
@@ -185,6 +185,20 @@ describe('PromotionsNext — a graded offer', () => {
     fireEvent.click(screen.getByLabelText('More actions'));
     fireEvent.click(screen.getByText('Put away'));
     expect(mutateFns.dismiss).toHaveBeenCalledWith('o1');
+  });
+
+  it('says in place why an offer was not put away, and leaves it on the table', async () => {
+    mutateFns.dismiss.mockRejectedValueOnce(new Error('down'));
+    loadOne(offer());
+    renderPage();
+    fireEvent.click(screen.getByLabelText('More actions'));
+    fireEvent.click(screen.getByText('Put away'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This offer was not put away (down). Nothing changed.');
+    expect(screen.getByTestId('offer-card-o1')).toBeInTheDocument();
+    // The menu closes only on a yes.
+    mutateFns.dismiss.mockResolvedValueOnce({ dismissed: true });
+    fireEvent.click(screen.getByText('Put away'));
+    await waitFor(() => expect(screen.queryByText('Put away')).not.toBeInTheDocument());
   });
 
   it('opening Details shows the offer sheet with the full per-wine breakdown', () => {

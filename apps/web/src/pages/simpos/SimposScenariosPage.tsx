@@ -26,10 +26,6 @@ import {
   ChevronDown,
   ChevronRight,
   HelpCircle,
-  Loader2,
-  Mail,
-  RefreshCw,
-  Sparkles,
   X,
 } from 'lucide-react'
 import {
@@ -41,6 +37,7 @@ import {
   type ScenarioSweepResult,
   type ScenarioVerifyResult,
 } from '../../services/api/simpos'
+import { ActButton, useAct } from '../../components/mudavym'
 import { cn } from '../../lib/utils'
 
 function errorText(e: unknown): string {
@@ -110,7 +107,7 @@ function StatusGlyph({ status }: { status: ScenarioCheckStatus }) {
       title={STATUS_STYLE[status].label}
     >
       <Icon className="w-3.5 h-3.5" />
-      <span className="text-[10px] font-bold uppercase tracking-wide">
+      <span className="text-[11px] font-bold uppercase tracking-wide">
         {STATUS_STYLE[status].label}
       </span>
     </span>
@@ -159,7 +156,7 @@ function CheckRow({ row }: { row: ScenarioCheckRow }) {
         </td>
         <td className="px-3 py-2">
           <div className="text-xs font-bold text-gray-200">{row.title}</div>
-          <div className="font-mono text-[10px] text-gray-600">{row.id}</div>
+          <div className="font-mono text-[11px] text-gray-600">{row.id}</div>
         </td>
         <td className="px-3 py-2 font-mono text-[11px] text-gray-400 max-w-[14rem] break-words">
           {preview(row.expected)}
@@ -173,7 +170,7 @@ function CheckRow({ row }: { row: ScenarioCheckRow }) {
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}
-              className="ml-2 inline-flex items-center gap-1 text-[10px] font-bold text-amber-400 hover:text-amber-300"
+              className="ml-2 inline-flex items-center gap-1 text-[11px] font-bold text-amber-400 hover:text-amber-300"
             >
               {open ? (
                 <ChevronDown className="w-3 h-3" />
@@ -189,7 +186,7 @@ function CheckRow({ row }: { row: ScenarioCheckRow }) {
       {open && hasSamples && (
         <tr className="bg-gray-900/60">
           <td colSpan={5} className="px-3 py-2">
-            <ul className="space-y-1 font-mono text-[10px] text-gray-400">
+            <ul className="space-y-1 font-mono text-[11px] text-gray-400">
               {row.samples!.map((s, i) => (
                 <li key={i} className="break-words">
                   {preview(s)}
@@ -241,7 +238,8 @@ export function SimposScenariosPage() {
     setBusy('verify')
     setLeverError(null)
     try {
-      await verifyQuery.refetch()
+      const out = await verifyQuery.refetch()
+      if (out.isError) throw out.error
     } finally {
       setBusy(null)
     }
@@ -256,6 +254,7 @@ export function SimposScenariosPage() {
       await verifyQuery.refetch()
     } catch (e) {
       setLeverError(errorText(e))
+      throw e
     } finally {
       setBusy(null)
     }
@@ -270,10 +269,15 @@ export function SimposScenariosPage() {
       await verifyQuery.refetch()
     } catch (e) {
       setLeverError(errorText(e))
+      throw e
     } finally {
       setBusy(null)
     }
   }, [restaurantId, selectedId, verifyQuery])
+
+  const verifyAct = useAct(reverify)
+  const sweepAct = useAct(doSweep)
+  const insightsAct = useAct(doInsights)
 
   const verdict = verifyQuery.data as ScenarioVerifyResult | undefined
   const failedReads = (verdict?.reads ?? []).filter((r) => !r.ok)
@@ -309,7 +313,7 @@ export function SimposScenariosPage() {
               Runs
             </h2>
             {runsQuery.data && (
-              <span className="text-[10px] text-gray-600 tabular-nums">
+              <span className="text-[11px] text-gray-600 tabular-nums">
                 {capped
                   ? `showing ${runs.length} of ≥${cap}`
                   : `${runs.length} run${runs.length === 1 ? '' : 's'}`}
@@ -318,8 +322,8 @@ export function SimposScenariosPage() {
           </div>
 
           {runsQuery.isLoading ? (
-            <div className="flex items-center justify-center h-24 text-gray-600">
-              <Loader2 className="w-5 h-5 animate-spin" />
+            <div role="status" className="h-24 text-xs text-gray-600">
+              Reading the runs…
             </div>
           ) : runsQuery.isError ? (
             <div className="rounded-xl border border-rose-800 bg-rose-950/60 p-3 text-xs text-rose-200">
@@ -364,20 +368,20 @@ export function SimposScenariosPage() {
                       <span className="text-xs font-bold text-gray-100 truncate">
                         {r.scenario ?? 'scenario'}
                       </span>
-                      <span className="ml-auto font-mono text-[10px] text-gray-500">
+                      <span className="ml-auto font-mono text-[11px] text-gray-500">
                         seed {r.seed ?? '—'}
                       </span>
                     </div>
-                    <div className="text-[10px] text-gray-500">
+                    <div className="text-[11px] text-gray-500">
                       {r.service_date ?? 'no service date'}
                       {r.timezone ? ` · ${r.timezone}` : ''}
                     </div>
-                    <div className="text-[10px] text-gray-600">
+                    <div className="text-[11px] text-gray-600">
                       {r.posted_at
                         ? `posted ${new Date(r.posted_at).toLocaleString()}`
                         : 'not posted'}
                     </div>
-                    <div className="mt-1 flex flex-wrap gap-2 text-[10px] text-gray-400 tabular-nums">
+                    <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-gray-400 tabular-nums">
                       <span>{r.totals?.checks ?? '—'} checks</span>
                       <span>{r.totals?.wine_lines ?? '—'} wine</span>
                       <span>{fmtMoney(r.totals?.revenue)}</span>
@@ -410,7 +414,7 @@ export function SimposScenariosPage() {
                         {s.story}
                       </p>
                       {s.check_ids && s.check_ids.length > 0 && (
-                        <div className="mt-1 font-mono text-[10px] text-gray-600 break-words">
+                        <div className="mt-1 font-mono text-[11px] text-gray-600 break-words">
                           {s.check_ids.join(' · ')}
                         </div>
                       )}
@@ -420,48 +424,36 @@ export function SimposScenariosPage() {
               )}
 
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={reverify}
-                  disabled={busy !== null}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-bold border border-gray-700 text-gray-300 hover:bg-gray-800 disabled:opacity-50"
+                <ActButton
+                  tone="none"
+                  state={verifyAct.state}
+                  doneLabel="Verified"
+                  onClick={() => void verifyAct.go()}
+                  disabled={busy !== null && busy !== 'verify'}
+                  className="h-11 md:h-8 px-3 rounded-md text-xs font-bold border border-gray-700 text-gray-300 hover:bg-gray-800 disabled:opacity-50"
                 >
-                  <RefreshCw
-                    className={cn(
-                      'w-3 h-3',
-                      busy === 'verify' && 'animate-spin',
-                    )}
-                  />
                   Re-verify
-                </button>
-                <button
-                  type="button"
-                  onClick={doSweep}
-                  disabled={busy !== null}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-bold border border-gray-700 text-gray-300 hover:bg-gray-800 disabled:opacity-50"
+                </ActButton>
+                <ActButton
+                  tone="none"
+                  state={sweepAct.state}
+                  doneLabel="Swept"
+                  onClick={() => void sweepAct.go()}
+                  disabled={busy !== null && busy !== 'sweep'}
+                  className="h-11 md:h-8 px-3 rounded-md text-xs font-bold border border-gray-700 text-gray-300 hover:bg-gray-800 disabled:opacity-50"
                 >
-                  <Mail
-                    className={cn(
-                      'w-3 h-3',
-                      busy === 'sweep' && 'animate-pulse',
-                    )}
-                  />
                   Run low-stock sweep now
-                </button>
-                <button
-                  type="button"
-                  onClick={doInsights}
-                  disabled={busy !== null}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-bold border border-gray-700 text-gray-300 hover:bg-gray-800 disabled:opacity-50"
+                </ActButton>
+                <ActButton
+                  tone="none"
+                  state={insightsAct.state}
+                  doneLabel="Generated"
+                  onClick={() => void insightsAct.go()}
+                  disabled={busy !== null && busy !== 'insights'}
+                  className="h-11 md:h-8 px-3 rounded-md text-xs font-bold border border-gray-700 text-gray-300 hover:bg-gray-800 disabled:opacity-50"
                 >
-                  <Sparkles
-                    className={cn(
-                      'w-3 h-3',
-                      busy === 'insights' && 'animate-pulse',
-                    )}
-                  />
                   Generate insights now
-                </button>
+                </ActButton>
               </div>
 
               {leverError && (
@@ -536,8 +528,8 @@ export function SimposScenariosPage() {
               )}
 
               {verifyQuery.isLoading ? (
-                <div className="flex items-center justify-center h-32 text-gray-600">
-                  <Loader2 className="w-5 h-5 animate-spin" />
+                <div role="status" className="h-32 text-xs text-gray-600">
+                  Reading the verdict…
                 </div>
               ) : verifyQuery.isError ? (
                 <div className="rounded-xl border border-rose-800 bg-rose-950/60 p-4 text-xs text-rose-200">
@@ -557,7 +549,7 @@ export function SimposScenariosPage() {
                 <>
                   <div className="flex flex-wrap items-center gap-3">
                     <SummaryChips summary={verdict.summary} />
-                    <span className="text-[10px] text-gray-600 ml-auto">
+                    <span className="text-[11px] text-gray-600 ml-auto">
                       verified{' '}
                       {new Date(verdict.verifiedAt).toLocaleTimeString()}
                     </span>
@@ -570,7 +562,7 @@ export function SimposScenariosPage() {
                         {failedReads.length === 1 ? '' : 's'} failed — every
                         check that depended on them is unverifiable, not passing
                       </div>
-                      <ul className="space-y-0.5 font-mono text-[10px]">
+                      <ul className="space-y-0.5 font-mono text-[11px]">
                         {failedReads.map((r, i) => (
                           <li key={i}>
                             {r.table}: {r.error}
@@ -583,7 +575,7 @@ export function SimposScenariosPage() {
                   <div className="overflow-x-auto rounded-2xl border border-gray-800 bg-gray-900">
                     <table className="w-full text-left">
                       <thead>
-                        <tr className="text-[10px] uppercase tracking-widest text-gray-600">
+                        <tr className="text-[11px] uppercase tracking-widest text-gray-600">
                           <th className="px-3 py-2 font-bold">Status</th>
                           <th className="px-3 py-2 font-bold">Check</th>
                           <th className="px-3 py-2 font-bold">Expected</th>

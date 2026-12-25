@@ -183,6 +183,8 @@ function ChartSvg({
       {vendorRuns(withTime).map((run, i) => (
         <polyline
           key={i}
+          className="mdv-drawn"
+          pathLength={1}
           fill="none"
           stroke="var(--seal, #1A5E6B)"
           strokeWidth={1.25}

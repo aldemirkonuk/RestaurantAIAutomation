@@ -46,7 +46,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Sheet } from '@/components/mudavym';
+import { ActButton, Sheet, useAct } from '@/components/mudavym';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient, getErrorMessage } from '@/services/api/client';
 import { useInventory } from '@/hooks/queries/useInventoryQueries';
@@ -276,8 +276,8 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
    * Place them. One POST per line, and the account is built from what came
    * back — never from what was asked for.
    */
-  const place = async () => {
-    if (!canPlace) return;
+  const place = useAct(async () => {
+    if (!canPlace) return false;
     const generation = ++placementGeneration.current;
     // Staleness is the PERSON and the HOUSE (the scope, whose change bumps the
     // generation) — never the access token. The API client refreshes an
@@ -295,7 +295,7 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
     const survivors: OrderLine[] = [];
 
     for (const line of lines) {
-      if (!stillCurrent()) return;
+      if (!stillCurrent()) return false;
       if (line.outcome?.ok) { survivors.push(line); continue; }
       try {
         const { data } = await apiClient.post<{ id?: string; orderNumber?: string }>(
@@ -317,7 +317,7 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
             managerNotes: line.notes.trim() || undefined,
           },
         );
-        if (!stillCurrent()) return;
+        if (!stillCurrent()) return false;
         if (!data?.id && !data?.orderNumber) throw new Error('Mudavym sent back no receipt for this order. Check the order book before trying again.');
         placed += 1;
         // The placed line leaves the composer, but it leaves a RECEIPT: the
@@ -327,7 +327,7 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
           outcome: { ok: true, orderNumber: data?.orderNumber ?? data?.id ?? EM },
         });
       } catch (e) {
-        if (!stillCurrent()) return;
+        if (!stillCurrent()) return false;
         const status = (e as { response?: { status?: number; data?: { reason?: string } } })
           ?.response;
         if (status?.status === 403 && status?.data?.reason === 'no_vendors') {
@@ -342,7 +342,7 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
           );
           setPlacing(false);
           onNoVendors();
-          return;
+          return false;
         }
         const uncertain = !status?.status || status.status >= 500;
         survivors.push({ ...line, outcome: { ok: false, uncertain, message: uncertain
@@ -350,7 +350,7 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
       }
     }
 
-    if (!stillCurrent()) return;
+    if (!stillCurrent()) return false;
     setLines(survivors);
     setTally(
       placed === attempted
@@ -362,7 +362,10 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
       onPlaced?.();
     }
     setPlacing(false);
-  };
+    // Each line says its own outcome; the button only owes the shake.
+    if (placed < attempted) throw new Error('not every line was placed');
+    return true;
+  });
 
   return (
     <Sheet
@@ -375,21 +378,19 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
       footer={
         <div className="od-foot">
           <span>It waits for approval. Nothing goes to a vendor yet.</span>
-          <button
-            type="button"
-            onClick={() => void place()}
+          <ActButton
+            tone="none"
+            state={place.state}
+            doneLabel="Placed"
+            failedLabel="Not every line was placed"
+            onClick={() => void place.go()}
             disabled={!canPlace}
-            aria-busy={placing}
             data-testid="new-order-place"
             className="od-btn"
             data-main
           >
-            {placing
-              ? 'Placing…'
-              : lines.length > 1
-                ? `Place ${lines.length} orders`
-                : 'Place the order'}
-          </button>
+            {lines.length > 1 ? `Place ${lines.length} orders` : 'Place the order'}
+          </ActButton>
         </div>
       }
     >

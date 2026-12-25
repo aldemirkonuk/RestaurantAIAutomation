@@ -33,7 +33,7 @@ vi.mock('@/hooks/queries/useDraftEmailQueries', () => ({
   requestDraftSend: (...a: unknown[]) => seams.requestDraftSend(...a),
   useCancelScheduledSend: () => ({ mutate: vi.fn(), isPending: false }),
   useDiscardDraft: () => ({ mutate: vi.fn(), isPending: false }),
-  useEditDraft: () => ({ mutate: seams.editMutate, isPending: false }),
+  useEditDraft: () => ({ mutateAsync: seams.editMutate, isPending: false }),
   useOrderConversations: () => ({ data: [], isError: false }),
   useDraftStanding: () =>
     seams.standingFailed
@@ -305,8 +305,20 @@ describe('the card, from the order and for the letter', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save the words' }));
     expect(seams.editMutate).toHaveBeenCalledWith(
       { orderId: 'ord-1', content: 'Dear Hasan, six cases. Ayşe' },
-      expect.anything(),
     );
+    // The box closed over saved words, and the tick is on what stands in its place.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit the words' })).toHaveAttribute('data-state', 'done'));
+  });
+
+  it('keeps the box and says why when the words were not saved', async () => {
+    seams.editMutate.mockRejectedValue(new Error('down'));
+    draw();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit the words' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'changed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save the words' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The words were not saved (down)');
+    expect(screen.getByRole('textbox')).toHaveValue('changed');
+    expect(screen.getByRole('button', { name: 'Save the words' })).toHaveAttribute('data-state', 'failed');
   });
 
   it('keeps the old words without writing anything', () => {

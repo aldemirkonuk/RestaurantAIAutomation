@@ -4,11 +4,12 @@
  * on"). Each station is a filter: press it and the ledger narrows to that
  * stage; press it again and the whole book returns.
  *
- * Counts arrive on the tally spring (Tally) and only when they *change* —
- * never on first paint. An unknown count is an em dash, never zero.
+ * A count turns (Figure) only when it *changes*, never on first paint. An
+ * unknown count is an em dash, never zero.
  */
 
-import { Tally } from './Tally';
+import { Figure } from '@/components/mudavym';
+import { EM } from './format';
 import { STAGES, STAGE_LABEL, type Stage } from './useOrdersNextData';
 import './orders.css';
 
@@ -39,7 +40,7 @@ export function StageSpine({ counts, recurringCount, active, onSelect }: StageSp
             onClick={() => onSelect(active === station ? null : station)}
             className="od-stage"
           >
-            <Tally value={value} className="od-stage__n" />
+            <Figure value={value} empty={EM} className="od-stage__n" />
             <span>{STAGE_LABEL[station]}</span>
           </button>
         );

@@ -33,6 +33,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api/client';
+import { ActButton, SkeletonRows } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { Why } from '@/components/mudavym/Why';
@@ -543,9 +544,7 @@ export default function CatalogView({ ground }: CatalogViewProps) {
 
         {phase === 'loading' && (
           <div role="status" aria-label="Reading the catalogue…">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="rc-ghost" />
-            ))}
+            <SkeletonRows rows={10} rowHeight={64} />
           </div>
         )}
 
@@ -554,7 +553,7 @@ export default function CatalogView({ ground }: CatalogViewProps) {
             {offReadFailure && (
               <p className="rc-notice">Which types are off for this house could not be read.</p>
             )}
-            <section className="rc-leaf-body" aria-label="Insight types">
+            <section className="rc-leaf-body mdv-arrive" aria-label="Insight types">
               {rows.length === 0 ? (
                 <div className="rc-empty">
                   <p className="rc-empty-say">
@@ -632,11 +631,13 @@ export default function CatalogView({ ground }: CatalogViewProps) {
                     <div className="rc-controls" data-testid="rc-type-onoff">
                       <span className="rc-micro">For this house:</span>
                       {canManage ? (
-                        <button
-                          type="button"
+                        <ActButton
+                          tone="none"
                           className="rc-quiet"
                           aria-pressed={enabled === true}
-                          disabled={enabled === null || togglingKey === c.key}
+                          state={togglingKey === c.key ? 'busy' : toggleFailure?.key === c.key ? 'failed' : 'idle'}
+                          failedLabel="Not saved"
+                          disabled={enabled === null}
                           onClick={() =>
                             enabled
                               ? setOffReasonFor(offReasonFor === c.key ? null : c.key)
@@ -644,7 +645,7 @@ export default function CatalogView({ ground }: CatalogViewProps) {
                           }
                         >
                           {enabled === null ? 'Reading…' : enabled ? 'On' : 'Off'}
-                        </button>
+                        </ActButton>
                       ) : (
                         <span className="rc-micro" data-testid="rc-type-onoff-badge">
                           {enabled === null ? 'Unknown' : enabled ? 'On' : 'Off'}

@@ -59,7 +59,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { HoldToApprove, Sheet } from '@/components/mudavym';
+import { HoldToApprove, Sheet, SkeletonRows } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { Why } from '@/components/mudavym/Why';
 import { useApproveOrder, useCancelOrder } from '@/hooks/queries/useOrderQueries';
@@ -230,24 +230,21 @@ export function ResponsesSheet({
 
   const onChallenge = () => ordersApi.mintOrderSeal(row.id);
 
-  const onApprove = (challenge?: string | null) => {
+  // Awaited, so the hold reads "Confirmed" only once the gateway has said so.
+  const onApprove = async (challenge?: string | null) => {
     setApproveError(null);
-    approve.mutate(
-      { orderId: row.id, challenge },
-      {
-        onError: (err) => {
-          const status = (err as { response?: { status?: number } })?.response?.status;
-          const msg = (err as { message?: string })?.message ?? 'request failed';
-          setApproveError(
-            status === 403
-              ? msg
-              : `The gateway refused (${msg}) — still pending, nothing approved.`,
-          );
-          setAttempt((a) => a + 1);
-        },
-        onSuccess: () => onClose(),
-      },
-    );
+    try {
+      await approve.mutateAsync({ orderId: row.id, challenge });
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const msg = (err as { message?: string })?.message ?? 'request failed';
+      setApproveError(
+        status === 403 ? msg : `The gateway refused (${msg}) — still pending, nothing approved.`,
+      );
+      setAttempt((a) => a + 1);
+      throw err;
+    }
+    onClose();
   };
 
   /**
@@ -287,7 +284,7 @@ export function ResponsesSheet({
     }
   };
 
-  const onReject = (challenge?: string | null) => {
+  const onReject = async (challenge?: string | null) => {
     if (!reasonIsGiven(reason)) {
       setReasonTouched(true);
       setRejectError(null);
@@ -295,24 +292,22 @@ export function ResponsesSheet({
       return;
     }
     setRejectError(null);
-    cancel.mutate(
-      { orderId: row.id, reasonCode, reason: reason.trim(), challenge },
-      {
-        onError: (err) => {
-          const status = (err as { response?: { status?: number } })?.response?.status;
-          const msg = (err as { message?: string })?.message ?? 'request failed';
-          // 400 (no reason), 403 (the seal) and 422 (the state) are whole
-          // sentences written to be read; wrapping them buries them.
-          setRejectError(
-            status === 400 || status === 403 || status === 422
-              ? msg
-              : `The gateway refused (${msg}) — nothing was rejected, and no reason was written.`,
-          );
-          setRejectAttempt((a) => a + 1);
-        },
-        onSuccess: () => onClose(),
-      },
-    );
+    try {
+      await cancel.mutateAsync({ orderId: row.id, reasonCode, reason: reason.trim(), challenge });
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const msg = (err as { message?: string })?.message ?? 'request failed';
+      // 400 (no reason), 403 (the seal) and 422 (the state) are whole
+      // sentences written to be read; wrapping them buries them.
+      setRejectError(
+        status === 400 || status === 403 || status === 422
+          ? msg
+          : `The gateway refused (${msg}) — nothing was rejected, and no reason was written.`,
+      );
+      setRejectAttempt((a) => a + 1);
+      throw err;
+    }
+    onClose();
   };
 
   const priceLine = describeStatedPrice(row.unitPrice, row.priceUnit.stated, row.currency);
@@ -474,9 +469,12 @@ export function ResponsesSheet({
             {responsesUnreadable(readError ?? 'request failed')}
           </p>
         ) : !convos.data ? (
-          <p className="od-quiet" data-testid="responses-loading">
-            Reading the correspondence…
-          </p>
+          <div data-testid="responses-loading" aria-busy="true">
+            <span className="sr-only" role="status">Reading the correspondence…</span>
+            <div className="mdv-sk" aria-hidden="true">
+              <SkeletonRows rows={5} rowHeight={64} />
+            </div>
+          </div>
         ) : total === 0 ? (
           <p className="od-quiet" data-testid="responses-none">
             {NO_ANSWER_YET}

@@ -9,16 +9,19 @@
  * "Check logs in full page" opens /simpos/:restaurantId/orders — SimPOS's own
  * order log, distinct from the Mudavym /logs timeline.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Check,
   ChevronDown,
   ChevronRight,
-  Loader2,
   Pencil,
-  Plus,
   FlaskConical,
   ScrollText,
   X,
@@ -29,6 +32,7 @@ import {
   type SimposCheckLine,
 } from "../../services/api/simpos";
 import { documentsApi, dashNull } from "../../services/api/documents";
+import { ActButton, useAct } from "../../components/mudavym";
 import { cn } from "../../lib/utils";
 import { formatMoney } from "../../lib/currency";
 import { formatVenueTime, hoursStateLabel } from "../../lib/venueTime";
@@ -175,7 +179,10 @@ export function SimposTerminalPage() {
   }, [qc, restaurantId]);
 
   const handleAdd = async (catalogId: string) => {
-    if (!check) return;
+    if (!check) {
+      setError("The open check has not been read yet, so nothing was added.");
+      throw new Error("no open check");
+    }
     setBusy(true);
     setError(null);
     try {
@@ -183,6 +190,7 @@ export function SimposTerminalPage() {
       await refreshCheck();
     } catch (e: any) {
       setError(e?.response?.data?.message || e?.message || "Add failed");
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -243,6 +251,7 @@ export function SimposTerminalPage() {
       await refreshCheck();
     } catch (e: any) {
       setError(e?.response?.data?.message || e?.message || "Void failed");
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -254,16 +263,18 @@ export function SimposTerminalPage() {
     setError(null);
     try {
       const result = await simposApi.closeCheck(restaurantId, check.id);
-      if (!result.webhook?.ok) {
-        setError(result.webhook?.error || "Webhook delivery failed");
-      }
       await refreshCheck();
+      if (!result.webhook?.ok)
+        throw new Error(result.webhook?.error || "Webhook delivery failed");
     } catch (e: any) {
       setError(e?.response?.data?.message || e?.message || "Order failed");
+      throw e;
     } finally {
       setBusy(false);
     }
   };
+
+  const order = useAct(handleOrder);
 
   if (!restaurantId) {
     return (
@@ -276,7 +287,7 @@ export function SimposTerminalPage() {
   return (
     <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col">
       {/* Top nav — Home / Receipts-Invoices */}
-      <header className="border-b border-gray-800 px-4 py-3 flex items-center gap-4">
+      <header className="border-b border-gray-800 px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="text-xs font-bold tracking-widest text-amber-400 uppercase">
           SimPOS
         </span>
@@ -301,12 +312,12 @@ export function SimposTerminalPage() {
             </button>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="md:ml-auto flex flex-wrap items-center gap-2">
           {tab === "home" && (
             <button
               onClick={() => setEditPos((v) => !v)}
               className={cn(
-                "flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-bold border",
+                "flex items-center gap-1.5 h-11 md:h-8 px-3 rounded-md text-xs font-bold border",
                 editPos
                   ? "bg-amber-500/20 border-amber-500 text-amber-300"
                   : "border-gray-700 text-gray-400 hover:bg-gray-800",
@@ -318,14 +329,14 @@ export function SimposTerminalPage() {
           )}
           <Link
             to={`/simpos/${restaurantId}/orders`}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-bold border border-gray-700 text-gray-400 hover:bg-gray-800"
+            className="flex items-center gap-1.5 h-11 md:h-8 px-3 rounded-md text-xs font-bold border border-gray-700 text-gray-400 hover:bg-gray-800"
           >
             <ScrollText className="w-3 h-3" />
             Check logs in full page
           </Link>
           <Link
             to={`/simpos/${restaurantId}/scenarios`}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-bold border border-gray-700 text-gray-400 hover:bg-gray-800"
+            className="flex items-center gap-1.5 h-11 md:h-8 px-3 rounded-md text-xs font-bold border border-gray-700 text-gray-400 hover:bg-gray-800"
           >
             <FlaskConical className="w-3 h-3" />
             Scenarios
@@ -336,7 +347,11 @@ export function SimposTerminalPage() {
       {error && (
         <div className="mx-4 mt-3 px-3 py-2 rounded-lg bg-rose-950 border border-rose-800 text-rose-200 text-xs flex items-center justify-between">
           <span>{error}</span>
-          <button onClick={() => setError(null)}>
+          <button
+            onClick={() => setError(null)}
+            aria-label="Dismiss"
+            className="grid place-items-center min-h-11 min-w-11 md:min-h-8 md:min-w-8"
+          >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -361,7 +376,7 @@ export function SimposTerminalPage() {
                 {t.table_number}
               </div>
             ))}
-            <span className="self-center text-[10px] text-gray-600 ml-2 whitespace-nowrap">
+            <span className="self-center text-[11px] text-gray-600 ml-2 whitespace-nowrap">
               Tables — coming soon
             </span>
           </div>
@@ -382,7 +397,7 @@ export function SimposTerminalPage() {
                 <div className="flex items-center gap-1.5 mt-2">
                   <label
                     htmlFor="simpos-check-covers"
-                    className="text-[10px] uppercase text-gray-600"
+                    className="text-[11px] uppercase text-gray-600"
                   >
                     Covers
                   </label>
@@ -396,11 +411,11 @@ export function SimposTerminalPage() {
                     onBlur={() => void saveCheckContext()}
                     placeholder="—"
                     title="Blank means nobody said how many guests. It is sent as null, never as 0 — a check with no cover count is not a table that seated nobody."
-                    className="w-14 h-7 px-1.5 rounded-md bg-gray-950 border border-gray-700 text-xs text-gray-100 tabular-nums"
+                    className="w-14 h-11 md:h-7 px-1.5 rounded-md bg-gray-950 border border-gray-700 text-xs text-gray-100 tabular-nums"
                   />
                   <label
                     htmlFor="simpos-check-server"
-                    className="text-[10px] uppercase text-gray-600 ml-1"
+                    className="text-[11px] uppercase text-gray-600 ml-1"
                   >
                     Server
                   </label>
@@ -410,14 +425,14 @@ export function SimposTerminalPage() {
                     onChange={(e) => setServerDraft(e.target.value)}
                     onBlur={() => void saveCheckContext()}
                     placeholder="—"
-                    className="w-24 h-7 px-1.5 rounded-md bg-gray-950 border border-gray-700 text-xs text-gray-100"
+                    className="w-24 h-11 md:h-7 px-1.5 rounded-md bg-gray-950 border border-gray-700 text-xs text-gray-100"
                   />
                 </div>
                 {liveHours && (
                   <p
                     title={liveHours.title}
                     className={cn(
-                      "text-[10px] font-bold uppercase mt-2 inline-block px-1.5 py-0.5 rounded",
+                      "text-[11px] font-bold uppercase mt-2 inline-block px-1.5 py-0.5 rounded",
                       liveHours.tone === "warn"
                         ? "bg-amber-950 text-amber-300"
                         : "bg-gray-800 text-gray-400",
@@ -430,11 +445,11 @@ export function SimposTerminalPage() {
                 )}
               </div>
               <div className="text-right">
-                <p className="text-[10px] uppercase tracking-wide text-rose-400 font-bold">
+                <p className="text-[11px] uppercase tracking-wide text-rose-400 font-bold">
                   Loss
                 </p>
                 <p className="text-lg font-mono font-bold text-rose-300 tabular-nums">
-                  {fmtMoney(check?.lossTotal ?? 0, venueCurrency)}
+                  {fmtMoney(check ? (check.lossTotal ?? 0) : null, venueCurrency)}
                 </p>
               </div>
             </div>
@@ -442,7 +457,11 @@ export function SimposTerminalPage() {
             <ul className="divide-y divide-gray-800 max-h-56 overflow-y-auto font-mono text-sm">
               {!check || (check.lines?.length ?? 0) === 0 ? (
                 <li className="px-4 py-8 text-center text-xs text-gray-600">
-                  No items — pick from the menu below
+                  {check
+                    ? "No items — pick from the menu below"
+                    : checkQuery.isError
+                      ? "The open check could not be read. This is unknown, not empty."
+                      : "Reading the open check…"}
                 </li>
               ) : (
                 (check.lines ?? []).map((l) => (
@@ -476,13 +495,13 @@ export function SimposTerminalPage() {
                     <span className="tabular-nums w-16 text-right">
                       {fmtLineTotal(l.unit_price_snapshot, l.qty, venueCurrency)}
                     </span>
-                    <button
-                      onClick={() => void handleVoid(l)}
-                      disabled={busy}
-                      className="text-[10px] font-bold uppercase text-rose-400 hover:text-rose-300"
+                    <Act
+                      run={() => handleVoid(l)}
+                      others={busy}
+                      className="min-h-11 min-w-11 md:min-h-8 text-[11px] font-bold uppercase text-rose-400 hover:text-rose-300"
                     >
                       {l.status === "voided" ? "Undo" : "Void"}
-                    </button>
+                    </Act>
                   </li>
                 ))
               )}
@@ -490,25 +509,24 @@ export function SimposTerminalPage() {
 
             <div className="px-4 py-3 border-t border-gray-800 flex items-center justify-between">
               <p className="text-xs text-gray-500">
-                {check?.lines?.filter((l) => l.status === "active").length ?? 0}{" "}
+                {check ? (check.lines ?? []).filter((l) => l.status === "active").length : "—"}{" "}
                 active line(s)
               </p>
-              <button
-                onClick={() => void handleOrder()}
+              <ActButton
+                tone="none"
+                state={order.state}
+                doneLabel="Sent"
+                failedLabel="The order did not go through"
+                onClick={() => void order.go()}
                 disabled={
-                  busy ||
+                  (busy && order.state !== "busy") ||
                   !check ||
                   (check.lines ?? []).every((l) => l.status !== "active")
                 }
-                className="flex items-center gap-1.5 h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-gray-950 text-sm font-bold disabled:opacity-40"
+                className="h-11 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-gray-950 text-sm font-bold disabled:opacity-40"
               >
-                {busy ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Check className="w-4 h-4" />
-                )}
                 Order
-              </button>
+              </ActButton>
             </div>
           </section>
 
@@ -528,7 +546,9 @@ export function SimposTerminalPage() {
             <MenuPane
               currency={venueCurrency}
               wines={wines}
-              onAdd={(id) => void handleAdd(id)}
+              unread={catalogQuery.isError}
+              reading={catalogQuery.isLoading}
+              onAdd={handleAdd}
               busy={busy}
             />
           )}
@@ -539,13 +559,14 @@ export function SimposTerminalPage() {
               currency={venueCurrency}
             docs={receiptsQuery.data ?? []}
             loading={receiptsQuery.isLoading}
+            unread={receiptsQuery.isError}
           />
         </div>
       )}
 
-      <footer className="border-t border-gray-800 px-4 py-2 text-[10px] text-gray-600 flex justify-between">
+      <footer className="border-t border-gray-800 px-4 py-2 text-[11px] text-gray-600 flex justify-between">
         <span>Synthetic test fixture — not a Mudavym feature</span>
-        <button onClick={() => navigate("/")} className="hover:text-gray-400">
+        <button onClick={() => navigate("/")} className="min-h-11 md:min-h-0 hover:text-gray-400">
           Exit to Mudavym
         </button>
       </footer>
@@ -553,15 +574,57 @@ export function SimposTerminalPage() {
   );
 }
 
+/** One act on the terminal: busy, a tick, or a shake where it was pressed. */
+function Act({
+  run,
+  others,
+  disabled,
+  label,
+  title,
+  doneLabel = "",
+  className,
+  children,
+}: {
+  run: () => Promise<void>;
+  /** Another act is out: this one waits for it. */
+  others: boolean;
+  disabled?: boolean;
+  label?: string;
+  title?: string;
+  doneLabel?: string;
+  className: string;
+  children: ReactNode;
+}) {
+  const act = useAct(run);
+  return (
+    <ActButton
+      tone="none"
+      state={act.state}
+      doneLabel={doneLabel}
+      aria-label={label}
+      title={title}
+      disabled={disabled || (others && act.state !== "busy")}
+      onClick={() => void act.go()}
+      className={className}
+    >
+      {children}
+    </ActButton>
+  );
+}
+
 function MenuPane({
   wines,
+  unread,
+  reading,
   onAdd,
   busy,
   currency,
 }: {
   currency: string | null;
   wines: [string, SimposCatalogItem[]][];
-  onAdd: (catalogId: string) => void;
+  unread: boolean;
+  reading: boolean;
+  onAdd: (catalogId: string) => Promise<void>;
   busy: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -578,7 +641,11 @@ function MenuPane({
       <ul className="divide-y divide-gray-800 max-h-[50vh] overflow-y-auto">
         {wines.length === 0 ? (
           <li className="px-4 py-8 text-center text-xs text-gray-600">
-            Catalog empty — seed from inventory or use Edit POS
+            {unread
+              ? "The menu could not be read. This is unknown, not empty."
+              : reading
+                ? "Reading the menu…"
+                : "Catalog empty — seed from inventory or use Edit POS"}
           </li>
         ) : (
           wines.map(([name, skus]) => {
@@ -623,7 +690,7 @@ function MenuPane({
                 {open && (
                   <div className="px-4 pb-3 space-y-2.5 bg-gray-950/40">
                     <div className="flex flex-wrap gap-1.5">
-                      <span className="text-[10px] uppercase text-gray-500 self-center mr-1">
+                      <span className="text-[11px] uppercase text-gray-500 self-center mr-1">
                         Vintage
                       </span>
                       {vintages.length === 0 ? (
@@ -637,7 +704,7 @@ function MenuPane({
                               setPickedSku(null);
                             }}
                             className={cn(
-                              "h-7 px-2.5 rounded-md text-[11px] font-bold border",
+                              "h-11 md:h-7 px-2.5 rounded-md text-[11px] font-bold border",
                               pickedVintage === v
                                 ? "bg-amber-500 text-gray-950 border-amber-500"
                                 : "border-gray-700 text-gray-300 hover:bg-gray-800",
@@ -649,7 +716,7 @@ function MenuPane({
                       )}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      <span className="text-[10px] uppercase text-gray-500 self-center mr-1">
+                      <span className="text-[11px] uppercase text-gray-500 self-center mr-1">
                         Size
                       </span>
                       {sizesForVintage.map((s) => (
@@ -657,7 +724,7 @@ function MenuPane({
                           key={s.id}
                           onClick={() => setPickedSku(s.id)}
                           className={cn(
-                            "h-7 px-2.5 rounded-md text-[11px] font-bold border",
+                            "h-11 md:h-7 px-2.5 rounded-md text-[11px] font-bold border",
                             effectiveSku === s.id
                               ? "bg-amber-500 text-gray-950 border-amber-500"
                               : "border-gray-700 text-gray-300 hover:bg-gray-800",
@@ -673,19 +740,22 @@ function MenuPane({
                         step is missing, and a single size is pre-selected so
                         there is no step to miss. */}
                     <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        onClick={() => effectiveSku && onAdd(effectiveSku)}
-                        disabled={!effectiveSku || busy}
+                      <Act
+                        run={async () => {
+                          if (effectiveSku) await onAdd(effectiveSku);
+                        }}
+                        doneLabel="Added"
+                        others={busy}
+                        disabled={!effectiveSku}
                         title={
                           !effectiveSku
                             ? "Pick a size above first — the size decides which button rings up."
                             : undefined
                         }
-                        className="flex items-center gap-1.5 h-9 px-3 rounded-lg bg-gray-100 text-gray-950 text-xs font-bold disabled:opacity-40"
+                        className="h-11 md:h-9 px-4 rounded-lg bg-gray-100 text-gray-950 text-xs font-bold disabled:opacity-40"
                       >
-                        <Plus className="w-3.5 h-3.5" />
                         Add item
-                      </button>
+                      </Act>
                       {!effectiveSku && (
                         <span className="text-[11px] text-gray-500">
                           {sizesForVintage.length === 0
@@ -725,6 +795,7 @@ function EditPosPane({
     category: "" as SimposCategory | "",
   });
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const save = async () => {
     // Price is no longer required. A real POS carries buttons nobody has
@@ -732,6 +803,7 @@ function EditPosPane({
     // $45s (defect 3). An empty field means null, not 0.
     if (!form.wineName) return;
     setBusy(true);
+    setRefused(null);
     try {
       await simposApi.upsertCatalogItem(restaurantId, {
         wineName: form.wineName,
@@ -750,6 +822,9 @@ function EditPosPane({
         category: "",
       });
       onChanged();
+    } catch (e: any) {
+      setRefused(e?.response?.data?.message || e?.message || "Not saved");
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -757,9 +832,13 @@ function EditPosPane({
 
   const remove = async (id: string) => {
     setBusy(true);
+    setRefused(null);
     try {
       await simposApi.removeCatalogItem(restaurantId, id);
       onChanged();
+    } catch (e: any) {
+      setRefused(e?.response?.data?.message || e?.message || "Not saved");
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -771,7 +850,7 @@ function EditPosPane({
         <h2 className="text-xs font-bold uppercase tracking-wide text-amber-400">
           Edit POS — drift generator
         </h2>
-        <p className="text-[10px] text-gray-500 mt-0.5">
+        <p className="text-[11px] text-gray-500 mt-0.5">
           Changes here diverge from Mudavym inventory. The drift agent finds
           them.
         </p>
@@ -787,7 +866,7 @@ function EditPosPane({
             ["price", "Price (optional)", "number"],
           ] as const
         ).map(([key, label, type]) => (
-          <label key={key} className="text-[10px] text-gray-500 space-y-1">
+          <label key={key} className="text-[11px] text-gray-500 space-y-1">
             <span>{label}</span>
             <input
               type={type}
@@ -798,13 +877,13 @@ function EditPosPane({
               placeholder={
                 key === "price" ? "leave blank if unpriced" : undefined
               }
-              className="w-full h-9 px-2 rounded-lg bg-gray-950 border border-gray-700 text-sm text-gray-100"
+              className="w-full h-11 md:h-9 px-2 rounded-lg bg-gray-950 border border-gray-700 text-sm text-gray-100"
             />
           </label>
         ))}
         {/* Defect 5: every line used to leave here declared wine, so a meze
             became a permanent "unmapped wine" in pos_unresolved_lines. */}
-        <label className="text-[10px] text-gray-500 space-y-1">
+        <label className="text-[11px] text-gray-500 space-y-1">
           <span>Category</span>
           <select
             value={form.category}
@@ -814,7 +893,7 @@ function EditPosPane({
                 category: e.target.value as SimposCategory | "",
               }))
             }
-            className="w-full h-9 px-2 rounded-lg bg-gray-950 border border-gray-700 text-sm text-gray-100"
+            className="w-full h-11 md:h-9 px-2 rounded-lg bg-gray-950 border border-gray-700 text-sm text-gray-100"
           >
             <option value="">uncategorised</option>
             {SIMPOS_CATEGORY_OPTIONS.map((c) => (
@@ -826,14 +905,21 @@ function EditPosPane({
         </label>
       </div>
       <div className="px-4 pb-3 flex items-center gap-3 flex-wrap">
-        <button
-          onClick={() => void save()}
-          disabled={busy || !form.wineName}
-          className="h-9 px-4 rounded-lg bg-amber-500 text-gray-950 text-xs font-bold disabled:opacity-40"
+        <Act
+          run={save}
+          doneLabel="Saved"
+          others={busy}
+          disabled={!form.wineName}
+          className="h-11 md:h-9 px-4 rounded-lg bg-amber-500 text-gray-950 text-xs font-bold disabled:opacity-40"
         >
           Add / reprice SKU
-        </button>
-        <span className="text-[10px] text-gray-500">
+        </Act>
+        {refused && (
+          <span role="alert" className="text-xs text-rose-300">
+            {refused}
+          </span>
+        )}
+        <span className="text-[11px] text-gray-500">
           Only a category of <b>wine</b> makes a sale deplete a bottle. Anything
           else — and "uncategorised" — rings up without touching stock.
         </span>
@@ -859,13 +945,14 @@ function EditPosPane({
             >
               {fmtPrice(c.price, currency)}
             </span>
-            <button
-              onClick={() => void remove(c.id)}
-              disabled={busy}
-              className="text-rose-400 hover:text-rose-300"
+            <Act
+              run={() => remove(c.id)}
+              label={`Remove ${c.wine_name}`}
+              others={busy}
+              className="min-h-11 min-w-11 md:min-h-8 md:min-w-8 text-rose-400 hover:text-rose-300"
             >
               <X className="w-3.5 h-3.5" />
-            </button>
+            </Act>
           </li>
         ))}
       </ul>
@@ -876,11 +963,13 @@ function EditPosPane({
 function SimposReceiptsPane({
   docs,
   loading,
+  unread,
   currency,
 }: {
   currency: string | null;
   docs: Awaited<ReturnType<typeof documentsApi.list>>;
   loading: boolean;
+  unread: boolean;
 }) {
   return (
     <section className="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden">
@@ -888,14 +977,18 @@ function SimposReceiptsPane({
         <h2 className="text-xs font-bold uppercase tracking-wide text-gray-400">
           Receipts / Invoices
         </h2>
-        <p className="text-[10px] text-gray-500 mt-0.5">
+        <p className="text-[11px] text-gray-500 mt-0.5">
           Documents this fake restaurant has generated — viewed from its own
           side
         </p>
       </div>
       {loading ? (
-        <div className="flex items-center justify-center h-40 text-gray-600">
-          <Loader2 className="w-5 h-5 animate-spin" />
+        <div role="status" className="h-40 px-4 py-10 text-center text-xs text-gray-600">
+          Reading the documents…
+        </div>
+      ) : unread ? (
+        <div role="alert" className="px-4 py-10 text-center text-xs text-rose-300">
+          The documents could not be read. This is unknown, not empty.
         </div>
       ) : docs.length === 0 ? (
         <div className="px-4 py-10 text-center text-xs text-gray-600">

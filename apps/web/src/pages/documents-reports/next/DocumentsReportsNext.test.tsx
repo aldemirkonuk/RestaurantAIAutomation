@@ -260,9 +260,20 @@ describe('DocumentsReportsNext', () => {
     renderPage();
     await waitFor(() =>
       expect(screen.getByText(/registers haven’t all answered/)).toBeTruthy(),
+      { timeout: 3000 },
     );
     // the header count is an em dash, not a zero
     expect(screen.getByLabelText('Waiting on you').textContent).toContain(EM);
+  });
+
+  it('draws the registers once they have all answered or failed, never one over another', async () => {
+    api.unverifiedReject = true;
+    renderPage();
+    expect(screen.getByText('Reading the registers…')).toBeTruthy();
+    expect(screen.queryByLabelText('Waiting on you')).toBeNull();
+    await screen.findByLabelText('Waiting on you');
+    expect(screen.getByRole('status', { name: 'Registers not read' })).toBeTruthy();
+    expect(screen.queryByText('Reading the registers…')).toBeNull();
   });
 
   it('renders a filled window with the ≥ floor mark', async () => {
@@ -287,13 +298,13 @@ describe('DocumentsReportsNext', () => {
     api.reports = [report('r1')];
     api.unverifiedReject = true;
     renderPage();
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('the door count'));
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).toContain('the door count'));
     expect(screen.getByLabelText('Waiting on you')).toBeTruthy();
     expect(screen.queryByLabelText('House reports')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Filed' }));
     expect(screen.getByLabelText('House reports').textContent).toContain('Report r1');
     expect(screen.getByLabelText('Vendor paper')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toContain('the door count');
+    expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).toContain('the door count');
     fireEvent.click(screen.getByText('Report r1'));
     fireEvent.click(screen.getByText(/All reports/));
     expect(screen.getByLabelText('House reports')).toBeTruthy();
@@ -341,9 +352,9 @@ describe('DocumentsReportsNext', () => {
     api.reportsReject = true; // reports register down…
     api.paper = [paperDoc('p1')]; // …but paper answered
     renderPage();
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('could not be refreshed'));
-    expect(screen.getByRole('status').textContent).toContain('House reports');
-    expect(screen.getByRole('status').textContent).not.toContain('nothing below is claimed');
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).toContain('could not be refreshed'));
+    expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).toContain('House reports');
+    expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).not.toContain('nothing below is claimed');
   });
 
   it('a waiting-register failure raises the banner too — the drawer is never silently stuck', async () => {
@@ -351,8 +362,8 @@ describe('DocumentsReportsNext', () => {
     api.unverifiedReject = true;
     api.reports = [report('r1')];
     renderPage();
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('could not be refreshed'));
-    expect(screen.getByRole('status').textContent).toContain('the door count');
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).toContain('could not be refreshed'));
+    expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).toContain('the door count');
     expect(screen.getByText('Try again')).toBeTruthy();
   });
 
@@ -360,7 +371,7 @@ describe('DocumentsReportsNext', () => {
     api.threadsError = true;
     api.reports = [report('r1')];
     renderPage();
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Conversations'));
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).toContain('Conversations'));
   });
 
   it('claims "nothing below" only when every register is down', async () => {
@@ -371,8 +382,8 @@ describe('DocumentsReportsNext', () => {
     api.unverifiedReject = true;
     api.timelineReject = true;
     renderPage();
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('could not be reached'));
-    expect(screen.getByRole('alert').textContent).toContain('nothing below is claimed');
+    await waitFor(() => expect(screen.getByRole('alert', { name: 'Registers not read' }).textContent).toContain('could not be reached'));
+    expect(screen.getByRole('alert', { name: 'Registers not read' }).textContent).toContain('nothing below is claimed');
   });
 
   it('never claims "nothing below" while any register still answers', async () => {
@@ -382,8 +393,8 @@ describe('DocumentsReportsNext', () => {
     api.paperReject = true;
     api.threads = { total: 4 };
     renderPage();
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('could not be refreshed'));
-    expect(screen.getByRole('status').textContent).not.toContain('nothing below is claimed');
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).toContain('could not be refreshed'));
+    expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).not.toContain('nothing below is claimed');
   });
 
   it('publishes no summed "In the registers" figure — the addends share no unit', async () => {
@@ -497,10 +508,10 @@ describe('DocumentsReportsNext', () => {
     api.reports = [report('r1')];
     renderPage();
     await waitFor(() =>
-      expect(screen.getByRole('status').textContent).toContain('could not be refreshed'),
+      expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).toContain('could not be refreshed'),
     );
-    expect(screen.getByRole('status').textContent).toContain('the paper');
-    expect(screen.getByRole('status').textContent).not.toContain('procurement_documents');
+    expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).toContain('the paper');
+    expect(screen.getByRole('status', { name: 'Registers not read' }).textContent).not.toContain('procurement_documents');
     fireEvent.click(screen.getByRole('tab', { name: 'Filed' }));
     // and the count it produced is a floor, because two registers contributed
     // nothing to it
@@ -645,7 +656,7 @@ describe('DocumentsReportsNext', () => {
     await waitFor(() => expect(screen.getByText('File to…')).toBeTruthy());
     fireEvent.click(screen.getByText('File to…'));
     const current = screen.getByText('inventory summary · current');
-    expect((current as HTMLButtonElement).disabled).toBe(true);
+    expect(current.closest('button')!.disabled).toBe(true);
     fireEvent.click(screen.getByText('procurement history'));
     await waitFor(() =>
       expect(api.refileSpy).toHaveBeenCalledWith('r1', 'procurement_history'),
@@ -658,7 +669,7 @@ describe('DocumentsReportsNext', () => {
     renderPage(['/documents-reports?doc=r1']);
     await waitFor(() => expect(screen.getByText('Copy share link')).toBeTruthy());
     fireEvent.click(screen.getByText('Copy share link'));
-    expect(screen.getByText('Copy failed — use the address bar')).toBeTruthy();
+    expect(await screen.findByText('Copy failed — use the address bar')).toBeTruthy();
     // …and reverts, so the control stays usable
     await waitFor(() => expect(screen.getByText('Copy share link')).toBeTruthy(), {
       timeout: 3000,

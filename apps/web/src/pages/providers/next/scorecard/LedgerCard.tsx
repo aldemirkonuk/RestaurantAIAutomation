@@ -22,6 +22,7 @@
  * English words in the house's own formats, every word in `sc-copy.ts`.
  */
 
+import { ActButton, useAct } from '../../../../components/mudavym';
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { SlidingPill } from '../../../../components/mudavym/SlidingPill';
@@ -32,7 +33,7 @@ import { dayLabel, figureOf, formatsOf, rowsLabel, windowLabel } from './sc-form
 import type { Formats } from './sc-format';
 import type { MeasureKey, MeasureResult, VendorScorecard, WindowDays } from './scorecard-types';
 import { MEASURE_ORDER, WINDOWS } from './scorecard-types';
-import { serverMessage, useVendorCard } from './useVendorScorecard';
+import { reread, serverMessage, useVendorCard } from './useVendorScorecard';
 
 /** The figure's two sizes, one step down from 18 / 10.5 (the founder, 2026-09-21). */
 export const FIGURE_PX = 16;
@@ -221,13 +222,13 @@ export function LedgerCard({ providerId, providerName }: { providerId: string; p
   const [days, setDays] = useState<WindowDays>(90);
   const [rowsFor, setRowsFor] = useState<MeasureKey | null>(null);
   const q = useVendorCard(providerId, days);
+  const again = useAct(() => reread(q));
 
   return (
     <section data-testid="ledger-card" style={{ fontFamily: SANS }}>
       <style>{`
         .sc-rows:hover { text-decoration: underline }
         .sc-chip:focus-visible, .sc-rows:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: 2px }
-        @media (prefers-reduced-motion: reduce) { .sc-chip { transition: none !important } }
       `}</style>
       <h3 style={eyebrow}>{SC.ledger.heading}</h3>
       <div className="flex flex-wrap items-center justify-between gap-2" style={{ marginBottom: 4 }}>
@@ -257,9 +258,11 @@ export function LedgerCard({ providerId, providerName }: { providerId: string; p
               {serverMessage(q.error, SC.ledger.readFailed)} {SC.ledger.readFailedTail}
             </span>
           </p>
-          <button
-            type="button"
-            onClick={() => void q.refetch()}
+          <ActButton
+            tone="none"
+            state={again.state}
+            doneLabel="Read"
+            onClick={() => void again.go()}
             style={{
               marginTop: 6,
               fontSize: 12,
@@ -273,7 +276,7 @@ export function LedgerCard({ providerId, providerName }: { providerId: string; p
             }}
           >
             {SC.ledger.tryAgain}
-          </button>
+          </ActButton>
         </div>
       ) : !q.data ? (
         <div data-testid="ledger-loading" aria-busy="true">

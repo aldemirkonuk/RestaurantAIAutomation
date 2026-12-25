@@ -12,6 +12,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ActButton, SkeletonRows, useAct } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { SlidingPill } from '@/components/mudavym/SlidingPill';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -22,14 +24,15 @@ import {
   type GeneratedReport,
   type ReportType,
 } from '../../../services/api/reports';
-import { settle } from '../../../lib/mudavym/motion';
 import { EM, GE, SANS, fmtDate, labelize } from './so-format';
 import { SO_SERVER_WINDOWS, settledError, useSortingOfficeData } from './useSortingOfficeData';
-import { IncompleteOrders } from './IncompleteOrders';
+import { IncompleteOrders, useIncompleteOrdersSettled } from './IncompleteOrders';
 import { BookRow } from '../../../components/documents/BookRow';
 import '../../../components/documents/books.css';
 import './sorting-office.css';
 
+/** The registers land together; past this the page is drawn with what has answered. */
+const HOLD_MS = 1200;
 const WAITING_SHOWN = 3;
 const REPORTS_SHOWN = 5;
 const REPORTS_LISTED = 20;
@@ -55,9 +58,19 @@ function Register({ name, to, figure, sub, title }: { name: string; to: string; 
 function ReadingPane({ report, onRefiled }: { report: GeneratedReport; onRefiled: () => void }) {
   const fileUrl = report.pdfUrl ?? report.excelUrl ?? report.csvUrl ?? null;
   const shareLink = `${window.location.origin}/documents-reports?doc=${report.id}`;
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const copy = useAct(async () => {
+    if (!navigator.clipboard) throw new Error('no clipboard');
+    await navigator.clipboard.writeText(shareLink);
+  });
+  const { state: copied, reset: copyAgain } = copy;
+  useEffect(() => {
+    if (copied !== 'failed') return;
+    const t = setTimeout(copyAgain, 2000);
+    return () => clearTimeout(t);
+  }, [copied, copyAgain]);
   const [filingOpen, setFilingOpen] = useState(false);
   const [filing, setFiling] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const [filingAs, setFilingAs] = useState<ReportType | null>(null);
   const filingRef = useRef(false); // synchronous double-submit lock
   const { activeRestaurantId } = useAuth();
   // Opened from a row further down the page: the reader lands on its title.
@@ -76,6 +89,7 @@ function ReadingPane({ report, onRefiled }: { report: GeneratedReport; onRefiled
     if (t === report.reportType || filingRef.current) return;
     filingRef.current = true;
     setFiling('busy');
+    setFilingAs(t);
     refileReport(report.id, t).then(
       () => {
         filingRef.current = false;
@@ -90,15 +104,8 @@ function ReadingPane({ report, onRefiled }: { report: GeneratedReport; onRefiled
     );
   };
 
-  // Both outcomes are said, and neither is permanent: the label reverts so
-  // the control stays usable for the next copy.
-  useEffect(() => {
-    if (copyState === 'idle') return;
-    const t = setTimeout(() => setCopyState('idle'), 2000);
-    return () => clearTimeout(t);
-  }, [copyState]);
   return (
-    <article className="so-paper" style={{ animation: `so-settle ${settle.ms}ms ${settle.easing} both` }}>
+    <article className="so-paper mdv-arrive">
       <p className="so-meta">
         {`House report · ${labelize(report.reportType || 'report')}`}
         {report.createdAt ? ` · written ${fmtDate(report.createdAt)}` : ''}
@@ -115,27 +122,16 @@ function ReadingPane({ report, onRefiled }: { report: GeneratedReport; onRefiled
         ) : (
           <span className="so-meta" style={{ paddingRight: 16 }}>No file was attached</span>
         )}
-        <button
-          type="button"
+        <ActButton
+          tone="none"
           className="bk-btn"
-          onClick={() => {
-            const clip = navigator.clipboard;
-            if (!clip) {
-              setCopyState('failed');
-              return;
-            }
-            clip.writeText(shareLink).then(
-              () => setCopyState('copied'),
-              () => setCopyState('failed'),
-            );
-          }}
+          state={copy.state}
+          doneLabel="Link copied"
+          failedLabel="The link was not copied"
+          onClick={() => void copy.go()}
         >
-          {copyState === 'copied'
-            ? 'Link copied'
-            : copyState === 'failed'
-              ? 'Copy failed — use the address bar'
-              : 'Copy share link'}
-        </button>
+          {copy.state === 'failed' ? 'Copy failed — use the address bar' : 'Copy share link'}
+        </ActButton>
         <button
           type="button"
           className="bk-btn"
@@ -148,24 +144,25 @@ function ReadingPane({ report, onRefiled }: { report: GeneratedReport; onRefiled
           File to…
         </button>
       </div>
-      {filingOpen && (
+      <Collapse open={filingOpen} unmountWhenClosed>
         <div className="so-acts" role="group" aria-label="File under">
           {REPORT_TYPES.map((t) => (
-            <button
+            <ActButton
               key={t}
-              type="button"
+              tone="none"
               className="bk-btn"
-              disabled={t === report.reportType || filing === 'busy'}
+              state={filingAs === t ? filing : 'idle'}
+              busyLabel="Filing"
+              failedLabel="Not filed"
+              disabled={t === report.reportType || (filing === 'busy' && filingAs !== t)}
               onClick={() => refile(t)}
             >
-              {labelize(t)}
-              {t === report.reportType ? ' · current' : ''}
-            </button>
+              {`${labelize(t)}${t === report.reportType ? ' · current' : ''}`}
+            </ActButton>
           ))}
-          {filing === 'busy' && <span className="so-meta" role="status">Filing…</span>}
           {filing === 'failed' && <span className="so-meta" role="alert">The re-file did not take — try again.</span>}
         </div>
-      )}
+      </Collapse>
       <div className="so-text">
         {report.summary ? (
           report.summary.split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)
@@ -246,6 +243,17 @@ export default function DocumentsReportsNext() {
   /** Nothing filed anywhere yet: one thing to do, said once. */
   const firstDay = !data.anyError && waiting?.length === 0 && data.reportsTotal === 0 && data.paperCount === 0;
   const roll = data.todayRoutine;
+  const again = useAct(data.refetch);
+  const neverArrivedSettled = useIncompleteOrdersSettled();
+  const settled = data.settled && neverArrivedSettled;
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (shown) return;
+    if (settled) return setShown(true);
+    const t = setTimeout(() => setShown(true), HOLD_MS);
+    return () => clearTimeout(t);
+  }, [settled, shown]);
+  const holding = !shown && !settled;
   const reading = !!selectedId && (!!selected || data.reportsKnown);
 
   return (
@@ -253,14 +261,10 @@ export default function DocumentsReportsNext() {
       className="mudavym min-h-screen"
       style={{ background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)', fontFamily: SANS }}
     >
-      <style>{`
-        @keyframes so-settle { from { transform: translateY(-4px); opacity: 0 } to { transform: none; opacity: 1 } }
-        @media (prefers-reduced-motion: reduce) { [style*="so-settle"] { animation: none !important } }
-      `}</style>
       <div className="so-page">
         <PageHead
           title="Documents & Reports"
-          status={!filed && !reading && !firstDay ? undefined : waiting === null ? `${EM} waiting for you` : waiting.length === 0 ? 'Nothing waiting for you' : `${count(waiting.length, data.paperNeedsReviewCapped)} waiting for you`}
+          status={holding || (!filed && !reading && !firstDay) ? undefined : waiting === null ? `${EM} waiting for you` : waiting.length === 0 ? 'Nothing waiting for you' : `${count(waiting.length, data.paperNeedsReviewCapped)} waiting for you`}
         >
           {!reading && (
             <SlidingPill<'waiting' | 'filed'>
@@ -276,25 +280,33 @@ export default function DocumentsReportsNext() {
           )}
         </PageHead>
 
-        {data.anyError && (
-          <div role={data.hasData ? 'status' : 'alert'} className="so-note">
+        {holding && (
+          <div className="mdv-sk so-wait" aria-busy="true">
+            <span className="sr-only" role="status">Reading the registers…</span>
+            <SkeletonRows rows={10} rowHeight={72} />
+          </div>
+        )}
+
+        {!holding && data.anyError && (
+          <div role={data.hasData ? 'status' : 'alert'} aria-label="Registers not read" className="so-note">
             <span>
               {data.hasData
                 ? `It could not be refreshed: ${data.errorMessage}.${filed ? ` Its last answer is below, or ${EM}.` : ''}`
                 : `The registers could not be reached (${data.errorMessage}) — every count shows ${EM}; nothing below is claimed.`}
             </span>
-            <button type="button" className="bk-btn" onClick={data.refetch}>
+            <ActButton tone="none" className="bk-btn" state={again.state} doneLabel="Read" failedLabel="Still not read" onClick={() => void again.go()}>
               Try again
-            </button>
+            </ActButton>
           </div>
         )}
 
-        <div className={filed && !reading ? 'so-grid so-grid--filed' : 'so-grid'}>
+        {!holding && (
+        <div className={`mdv-arrive ${filed && !reading ? 'so-grid so-grid--filed' : 'so-grid'}`}>
           {reading ? (
             <section aria-label="Reading pane">
               {back}
               {selected ? (
-                <ReadingPane key={selected.id} report={selected} onRefiled={data.refetch} />
+                <ReadingPane key={selected.id} report={selected} onRefiled={() => void data.refetch().catch(() => undefined)} />
               ) : (
                 <p className="so-quiet">
                   That report is no longer here. It may have been deleted, or it belongs to another restaurant.
@@ -437,6 +449,7 @@ export default function DocumentsReportsNext() {
           </aside>
           )}
         </div>
+        )}
       </div>
     </div>
   );

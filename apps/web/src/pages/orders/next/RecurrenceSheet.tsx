@@ -27,7 +27,7 @@
 
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Panel } from '@/components/mudavym';
+import { ActButton, Panel, useAct } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { Why } from '@/components/mudavym/Why';
 import { apiClient, getErrorMessage } from '@/services/api/client';
@@ -213,10 +213,21 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
       setDone(saved);
     } catch (e) {
       setError(getErrorMessage(e));
+      throw e;
     } finally {
       setBusy(false);
     }
   }
+  const save = useAct(() =>
+    post('/recurrence', 'Saved. The next one will come to you to approve.', {
+      frequency,
+      ...(anchorDay === null ? {} : { anchorDay }),
+      startsOn,
+    }),
+  );
+  const pause = useAct(() => post('/recurrence/pause', 'Paused.'));
+  const resume = useAct(() => post('/recurrence/resume', 'It repeats again.'));
+  const end = useAct(() => post('/recurrence/end', 'Ended.'));
 
   const canSave = !!frequency && !blockedReason && !busy;
 
@@ -231,23 +242,18 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
         <div className="od-foot">
           {/* The one sentence an operator must not have to discover. */}
           <span>Each time, you still approve it. Nothing is bought without a hold.</span>
-          <button
-            type="button"
-            onClick={() =>
-              post('/recurrence', 'Saved. The next one will come to you to approve.', {
-                frequency,
-                ...(anchorDay === null ? {} : { anchorDay }),
-                startsOn,
-              })
-            }
+          <ActButton
+            tone="none"
+            state={save.state}
+            doneLabel="Saved"
+            onClick={() => void save.go()}
             disabled={!canSave}
-            aria-busy={busy}
             data-testid="recurrence-save"
             className="od-btn"
             data-main
           >
             {alreadyRecurs ? 'Replace the rule' : 'Set the rule'}
-          </button>
+          </ActButton>
         </div>
       }
     >
@@ -275,19 +281,19 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
             </div>
             <div className="od-acts">
               {existing.status === 'active' && (
-                <button type="button" onClick={() => post('/recurrence/pause', 'Paused.')} disabled={busy} aria-busy={busy} data-testid="recurrence-pause" className="od-btn">
+                <ActButton tone="none" state={pause.state} doneLabel="Paused" onClick={() => void pause.go()} disabled={busy} data-testid="recurrence-pause" className="od-btn">
                   Pause it
-                </button>
+                </ActButton>
               )}
               {existing.status === 'paused' && (
-                <button type="button" onClick={() => post('/recurrence/resume', 'It repeats again.')} disabled={busy} aria-busy={busy} data-testid="recurrence-resume" className="od-btn">
+                <ActButton tone="none" state={resume.state} doneLabel="Resumed" onClick={() => void resume.go()} disabled={busy} data-testid="recurrence-resume" className="od-btn">
                   Resume it
-                </button>
+                </ActButton>
               )}
               {existing.status !== 'ended' && (
-                <button type="button" onClick={() => post('/recurrence/end', 'Ended.')} disabled={busy} aria-busy={busy} data-testid="recurrence-end" className="od-btn">
+                <ActButton tone="none" state={end.state} doneLabel="Ended" onClick={() => void end.go()} disabled={busy} data-testid="recurrence-end" className="od-btn">
                   End it
-                </button>
+                </ActButton>
               )}
             </div>
             {/* Why these three are plain buttons and the approval is a hold. */}

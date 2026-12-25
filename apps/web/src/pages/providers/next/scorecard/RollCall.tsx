@@ -7,6 +7,7 @@
  * under a line that says so. On a phone one measure shows at a time.
  */
 
+import { SkeletonRows } from '../../../../components/mudavym';
 import { useMemo, useState } from 'react';
 import { SlidingPill } from '../../../../components/mudavym/SlidingPill';
 import { Why } from '../../../../components/mudavym/Why';
@@ -160,9 +161,10 @@ export function RollCall() {
           </span>
         </p>
       ) : !q.data ? (
-        <p aria-busy="true" className="pv-quiet">
-          {SC.roll.reading}
-        </p>
+        <div className="rc-wait mdv-sk" aria-busy="true">
+          <span className="sr-only" role="status">{SC.roll.reading}</span>
+          <SkeletonRows rows={10} />
+        </div>
       ) : q.data.vendors.length === 0 ? (
         <p data-testid="rc-empty" className="pv-note">
           {SC.roll.empty}

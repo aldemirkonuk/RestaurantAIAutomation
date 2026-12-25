@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react';
-import { Sheet } from '../../../components/mudavym';
+import { ActButton, Sheet } from '../../../components/mudavym';
 import {
   bundleWorthReason,
   claimSentence,
@@ -27,18 +27,20 @@ export interface OfferSheetProps {
   offer: OfferDto | null;
   today: string;
   onClose: () => void;
-  onDismiss: (id: string) => void;
-  onRestore: (id: string) => void;
-  busy: boolean;
+  onDismiss: (id: string) => Promise<boolean>;
+  onRestore: (id: string) => Promise<boolean>;
+  acting: string | null;
+  refused: string | null;
 }
 
-export function OfferSheet({ offer, today, onClose, onDismiss, onRestore, busy }: OfferSheetProps) {
+export function OfferSheet({ offer, today, onClose, onDismiss, onRestore, acting, refused }: OfferSheetProps) {
   const [copied, setCopied] = useState(false);
   if (!offer) return null;
   const discount = discountOf(offer.discount_value);
   const conditions = conditionsOf(offer.conditions);
   const state = offerStateWord(offer, today);
   const dismissed = offer.state === 'dismissed';
+  const actState = acting === offer.id ? 'busy' : refused ? 'failed' : 'idle';
   const isBundle = offer.promo_type === 'bundle';
   const menuTag = menuTagOf(offer);
   const low = offer.scope?.runningLow ?? [];
@@ -201,20 +203,22 @@ export function OfferSheet({ offer, today, onClose, onDismiss, onRestore, busy }
             </a>
           )}
           {dismissed ? (
-            <button type="button" className="pn-btn" disabled={busy} onClick={() => onRestore(offer.id)}>
+            <ActButton tone="none" className="pn-btn" state={actState} disabled={acting !== null && acting !== offer.id} onClick={() => void onRestore(offer.id)}>
               Bring back to the table
-            </button>
+            </ActButton>
           ) : (
-            <button
-              type="button"
+            <ActButton
+              tone="none"
+              state={actState}
               className="pn-btn pn-btn--quiet"
-              disabled={busy}
-              onClick={() => onDismiss(offer.id)}
+              disabled={acting !== null && acting !== offer.id}
+              onClick={() => void onDismiss(offer.id)}
               title="Removes it from every manager’s table, not just this browser"
             >
               Put away for the house
-            </button>
+            </ActButton>
           )}
+          {refused && <p role="alert" className="pn-refused">{refused}</p>}
         </div>
         <p className="pn-quiet">Putting it away removes it from every manager’s table, once the server confirms.</p>
       </div>

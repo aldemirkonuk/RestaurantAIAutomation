@@ -5,7 +5,7 @@
  */
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, FlaskConical, Loader2 } from "lucide-react";
+import { ArrowLeft, FlaskConical } from "lucide-react";
 import { simposApi } from "../../services/api/simpos";
 import { cn } from "../../lib/utils";
 import { formatMoney } from "../../lib/currency";
@@ -74,8 +74,12 @@ export function SimposOrderLogPage() {
 
       <div className="max-w-4xl mx-auto p-4 space-y-3">
         {query.isLoading ? (
-          <div className="flex items-center justify-center h-40 text-gray-600">
-            <Loader2 className="w-5 h-5 animate-spin" />
+          <div role="status" className="text-center text-xs text-gray-600 py-16">
+            Reading the checks…
+          </div>
+        ) : query.isError ? (
+          <div role="alert" className="text-center text-xs text-rose-300 py-16">
+            The checks could not be read. This is unknown, not an empty log.
           </div>
         ) : orders.length === 0 ? (
           <div className="text-center text-xs text-gray-600 py-16">
@@ -93,7 +97,7 @@ export function SimposOrderLogPage() {
                 </span>
                 <span
                   className={cn(
-                    "text-[10px] font-bold uppercase px-1.5 py-0.5 rounded",
+                    "text-[11px] font-bold uppercase px-1.5 py-0.5 rounded",
                     o.status === "closed"
                       ? "bg-emerald-950 text-emerald-400"
                       : "bg-amber-950 text-amber-400",
@@ -132,7 +136,7 @@ export function SimposOrderLogPage() {
                     <span
                       title={hours.title}
                       className={cn(
-                        "text-[10px] font-bold uppercase px-1.5 py-0.5 rounded",
+                        "text-[11px] font-bold uppercase px-1.5 py-0.5 rounded",
                         hours.tone === "warn"
                           ? "bg-amber-950 text-amber-300"
                           : "bg-gray-800 text-gray-400",

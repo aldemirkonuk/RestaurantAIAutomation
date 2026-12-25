@@ -10,7 +10,7 @@
  */
 
 import { useRef, useState, type ReactNode } from 'react';
-import { Popover } from '../../../components/mudavym';
+import { ActButton, Popover } from '../../../components/mudavym';
 import {
   bundleWorthReason,
   claimSentence,
@@ -163,10 +163,11 @@ function figureOf(offer: OfferDto): { figure: ReactNode; tone: 'beats' | 'above'
   };
 }
 
-function MoreActions({ offer, onDismiss, onRestore, busy }: Pick<OfferCardProps, 'offer' | 'onDismiss' | 'onRestore' | 'busy'>) {
+function MoreActions({ offer, onDismiss, onRestore, acting, refused }: Pick<OfferCardProps, 'offer' | 'onDismiss' | 'onRestore' | 'acting' | 'refused'>) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const { code } = conditionsOf(offer.conditions);
+  const state = acting === offer.id ? 'busy' : refused ? 'failed' : 'idle';
   return (
     <>
       <button
@@ -192,6 +193,7 @@ function MoreActions({ offer, onDismiss, onRestore, busy }: Pick<OfferCardProps,
           {code && (
             <button
               type="button"
+              className="pn-act"
               onClick={async () => {
                 await navigator.clipboard.writeText(code);
                 setMenuOpen(false);
@@ -202,29 +204,32 @@ function MoreActions({ offer, onDismiss, onRestore, busy }: Pick<OfferCardProps,
             </button>
           )}
           {offer.state === 'dismissed' ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                onRestore(offer.id);
-                setMenuOpen(false);
+            <ActButton
+              tone="none"
+              className="pn-act"
+              state={state}
+              disabled={acting !== null && acting !== offer.id}
+              onClick={async () => {
+                if (await onRestore(offer.id)) setMenuOpen(false);
               }}
             >
               Bring back to the table
-            </button>
+            </ActButton>
           ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                onDismiss(offer.id);
-                setMenuOpen(false);
+            <ActButton
+              tone="none"
+              className="pn-act"
+              state={state}
+              disabled={acting !== null && acting !== offer.id}
+              onClick={async () => {
+                if (await onDismiss(offer.id)) setMenuOpen(false);
               }}
             >
               Put away
               <small>For the whole house, undoable just after</small>
-            </button>
+            </ActButton>
           )}
+          {refused && <p role="alert" className="pn-refused">{refused}</p>}
         </Popover>
       )}
     </>
@@ -237,12 +242,15 @@ export interface OfferCardProps {
   tier: OfferTier;
   today: string;
   onOpenDetail: (id: string) => void;
-  onDismiss: (id: string) => void;
-  onRestore: (id: string) => void;
-  busy: boolean;
+  /** True once the server has said yes; a refusal comes back as `refused`. */
+  onDismiss: (id: string) => Promise<boolean>;
+  onRestore: (id: string) => Promise<boolean>;
+  /** The offer whose act is out. */
+  acting: string | null;
+  refused: string | null;
 }
 
-export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onRestore, busy }: OfferCardProps) {
+export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onRestore, acting, refused }: OfferCardProps) {
   const wines = offer.grade.wines;
   const state = offerStateWord(offer, today);
   const bundle = isBundleOffer(offer);
@@ -333,7 +341,7 @@ export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onResto
           <button type="button" className="pn-btn pn-btn--quiet" aria-label={`Details: ${vendor}, ${offer.name}`} onClick={open}>
             Details
           </button>
-          <MoreActions offer={offer} onDismiss={onDismiss} onRestore={onRestore} busy={busy} />
+          <MoreActions offer={offer} onDismiss={onDismiss} onRestore={onRestore} acting={acting} refused={refused} />
         </div>
       </div>
     </article>

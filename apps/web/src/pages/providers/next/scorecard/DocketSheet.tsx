@@ -27,7 +27,7 @@
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Sheet } from '../../../../components/mudavym/Sheet';
-import { ink } from '../../../../lib/mudavym/motion';
+import { SkeletonRows } from '../../../../components/mudavym';
 import { SANS } from '../pv-format';
 import { SC } from './sc-copy';
 import { dayLabel, figureOf, fmtMoney, formatsOf, windowLabel } from './sc-format';
@@ -55,6 +55,7 @@ function Tally({
       aria-pressed={pressed}
       onClick={onPress}
       data-testid={`docket-tally-${m.key}`}
+      className="sc-tally"
       style={{
         textAlign: 'left',
         padding: '6px 8px',
@@ -63,7 +64,6 @@ function Tally({
         background: pressed ? 'var(--paper-1, #F3EFE6)' : 'transparent',
         cursor: 'pointer',
         fontFamily: SANS,
-        transition: `border-color ${ink.ms}ms ${ink.easing}, background ${ink.ms}ms ${ink.easing}`,
       }}
     >
       <span
@@ -261,9 +261,10 @@ export function DocketSheet({
             </span>
           </p>
         ) : !q.data || !card ? (
-          <p aria-busy="true" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
-            {SC.docket.reading}
-          </p>
+          <div className="mdv-sk" aria-busy="true">
+            <span className="sr-only" role="status">{SC.docket.reading}</span>
+            <SkeletonRows rows={6} rowHeight={64} />
+          </div>
         ) : (
           <>
             <div

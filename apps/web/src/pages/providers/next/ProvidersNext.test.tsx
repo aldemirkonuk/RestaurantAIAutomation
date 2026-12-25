@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { Provider } from '../../../services/api/providers';
 
 const mockData = vi.hoisted(() => ({
@@ -382,6 +382,48 @@ describe('ProvidersNext', () => {
   it('admits an empty roster plainly', () => {
     render(<ProvidersNext />);
     expect(screen.getByText(/open and empty/)).toBeInTheDocument();
+  });
+
+  describe('the list arrives once', () => {
+    const cards = () => [{ provider: provider({}), openOrders: 0, leadTimeDays: null, lastContact: null }];
+    const foot = () => screen.queryByTestId('coverage-stub');
+
+    it('holds the rows’ places, and draws no foot under them, until what sorts them has answered', () => {
+      mockData.current = { ...base, cards: cards() };
+      roll.current = { data: undefined, isError: false, isLoading: true };
+      const { rerender, container } = render(<ProvidersNext />);
+      expect(container.querySelector('.pv-wait')).toHaveAttribute('aria-busy', 'true');
+      expect(screen.queryByText('Bodega Álvaro')).not.toBeInTheDocument();
+      expect(foot()).toBeNull();
+      roll.current = { data: { vendors: [] }, isError: false, isLoading: false };
+      rerender(<ProvidersNext />);
+      expect(container.querySelector('.pv-wait')).toBeNull();
+      expect(screen.getByText('Bodega Álvaro')).toBeInTheDocument();
+      expect(foot()).not.toBeNull();
+    });
+
+    it('does not keep a book that was read behind a slow scorecard', () => {
+      vi.useFakeTimers();
+      try {
+        mockData.current = { ...base, cards: cards() };
+        roll.current = { data: undefined, isError: false, isLoading: true };
+        render(<ProvidersNext />);
+        act(() => vi.advanceTimersByTime(1300));
+        expect(screen.getByText('Bodega Álvaro')).toBeInTheDocument();
+        expect(screen.getByTestId('pv-card-did')).toHaveTextContent('—');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('answers a retry where it was pressed, and claims nothing when it failed again', async () => {
+      const refetch = vi.fn().mockRejectedValue(new Error('down'));
+      mockData.current = { ...base, hasData: false, isError: true, errorMessage: 'boom', cards: [], refetch };
+      render(<ProvidersNext />);
+      const again = screen.getByRole('button', { name: 'Try again' });
+      fireEvent.click(again);
+      await waitFor(() => expect(again).toHaveAttribute('data-state', 'failed'));
+    });
   });
 
   describe('overdue orders come first', () => {

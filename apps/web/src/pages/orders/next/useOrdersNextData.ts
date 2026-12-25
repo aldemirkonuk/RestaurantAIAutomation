@@ -246,7 +246,8 @@ export interface OrdersNextData {
   isLoading: boolean;
   isError: boolean;
   errorMessage: string | null;
-  refetch: () => void;
+  /** Rejects when the book could not be read again. */
+  refetch: () => Promise<void>;
   /**
    * Per-order approval verdicts, keyed by order id. `null` while the gate has
    * not been read, so an absent entry can never be mistaken for "anyone may
@@ -527,7 +528,10 @@ export function useOrdersNextData(): OrdersNextData {
       isLoading: ordersQuery.isLoading,
       isError: ordersQuery.isError,
       errorMessage: ordersQuery.isError ? err?.message ?? 'request failed' : null,
-      refetch: () => void ordersQuery.refetch(),
+      refetch: async () => {
+        const again = await ordersQuery.refetch();
+        if (again.isError) throw again.error;
+      },
     };
   }, [ordersQuery.data, ordersQuery.isLoading, ordersQuery.isError, ordersQuery.error, ordersQuery.refetch, ordersQuery.dataUpdatedAt, providerNameById, gateQuery.data, gateQuery.isError, gateQuery.error]);
 }

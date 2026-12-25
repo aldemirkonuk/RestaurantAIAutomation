@@ -42,7 +42,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Panel } from '@/components/mudavym';
+import { ActButton, Panel, useAct } from '@/components/mudavym';
 import { Why } from '@/components/mudavym/Why';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient, getErrorMessage } from '@/services/api/client';
@@ -135,7 +135,6 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
    * default: a defaulted currency is a claim about a vendor nobody made.
    */
   const [currencyChoice, setCurrencyChoice] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   // A restaurant switch must never leave the previous house's shelf item in the
@@ -267,9 +266,8 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
     setFailure(null);
   };
 
-  const save = async () => {
-    if (blocked || saving) return;
-    setSaving(true);
+  const save = useAct(async () => {
+    if (blocked) return false;
     setFailure(null);
     try {
       // The authenticated client, never raw fetch. The body is the gateway's
@@ -307,10 +305,9 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
       // replacing one with "Failed to create order" is the shrug this page
       // exists not to give.
       setFailure(getErrorMessage(e));
-    } finally {
-      setSaving(false);
+      throw e;
     }
-  };
+  });
 
   const extras = describeFees(fees, currencyToRecord);
   const shelfError = inventory.isError
@@ -334,17 +331,18 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
               ? `The register will read this as ${PRICE_UOM_LABEL[stated.priceUom]}.`
               : 'No price unit stated.'}
           </span>
-          <button
-            type="button"
-            onClick={save}
-            disabled={blocked || saving}
-            aria-busy={saving}
+          <ActButton
+            tone="none"
+            state={save.state}
+            doneLabel="Written"
+            onClick={() => void save.go()}
+            disabled={blocked}
             data-testid="agreement-save"
             className="od-btn"
             data-main
           >
-            {saving ? 'Writing it down…' : 'Write it down'}
-          </button>
+            Write it down
+          </ActButton>
         </div>
       }
     >
@@ -358,11 +356,11 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
         {/* ── what, and from whom ─────────────────────────────────────── */}
         <div className="od-fields">
           <div className="od-field od-wide">
-            <label htmlFor="ag-wine">
-              Wine
+            <label htmlFor="ag-item">
+              Item
             </label>
             <select
-              id="ag-wine"
+              id="ag-item"
               className="od-input"
               value={inventoryId}
               onChange={(e) => setInventoryId(e.target.value)}
