@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { mockAuthState } from './auth.setup'
+import { mockAuthState, themeChosen } from './auth.setup'
 
 /**
  * Seal a paper, and the next one opens: nothing the reader is looking at moves
@@ -137,8 +137,8 @@ async function sealThenNext(page: Page, width: number, reduced: boolean, counts:
   }
   await mockAuthState(page, ['developer'])
   await mock(page, counts, delay)
+  await themeChosen(page)
   await page.goto('/receipts')
-  await page.getByRole('button', { name: 'Not now' }).click({ timeout: 8000 }).catch(() => {})
   await page.locator('button[data-rc-id]', { hasText: 'INV-88' }).click()
   const swipe = page.getByRole('button', { name: /Swipe up to confirm/ })
   await expect(swipe).toBeEnabled({ timeout: 15000 })

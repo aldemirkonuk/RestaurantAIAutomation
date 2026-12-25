@@ -230,7 +230,7 @@ export const bench = analysis<BenchRegister>({
             ? zeroNote
             : b.spendLast30d === null && b.spendPrev30d === null
               ? 'Neither 30-day window has a figure, so the pair is not drawn.'
-              : 'One of the two 30-day windows has no figure, so the pair is not drawn — one bar alone is not a comparison.';
+              : 'Only one of the last two 30-day windows has a figure, so no bars are drawn: one bar alone compares nothing.';
 
     const nothingYet =
       !(b.cashflowMissing || b.seasonalityMissing || b.goalsMissing || b.zoneUnset || b.spendUnread) &&

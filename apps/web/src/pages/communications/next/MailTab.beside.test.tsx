@@ -89,6 +89,27 @@ describe('the list beside the conversation', () => {
     expect(screen.queryByTestId('beside-more')).toBeNull();
   });
 
+  it('the words that say how many more bring them back', async () => {
+    mount('/communications?tab=mail&with=vendor%3Ap7');
+    fireEvent.click(await screen.findByRole('button', { name: '2 more under Everyone.' }));
+    expect(await screen.findAllByTestId('mail-person')).toHaveLength(7);
+  });
+
+  it('a mark that asks for something stays on the row beside an open conversation, for the eye and the ear', async () => {
+    people = [
+      person(1, { waiting: true, waitingSince: NOW_WAITING, unsentStatus: 'failed' }),
+      person(2, { newToYou: true }),
+      person(3, { heldBy: { name: 'Deniz', mine: false, at: '2026-11-27T10:00:00Z', by: 'u-2' } }),
+      person(7, {}),
+    ];
+    mount('/communications?tab=mail&with=vendor%3Ap7');
+    const rows = await screen.findAllByTestId('mail-person');
+    const of = (n: number) => rows.find((r) => r.getAttribute('data-mail-key') === `vendor:p${n}`)!.closest('li, [role="listitem"], div')!.parentElement!;
+    expect(within(of(1)).getAllByTestId('person-unsent').length).toBeGreaterThan(0);
+    expect(of(2)).toHaveTextContent(/New/);
+    expect(of(3)).toHaveTextContent(/Deniz/);
+  });
+
   it('older people not read yet are not counted', async () => {
     next = 'older';
     mount('/communications?tab=mail&with=vendor%3Ap7');

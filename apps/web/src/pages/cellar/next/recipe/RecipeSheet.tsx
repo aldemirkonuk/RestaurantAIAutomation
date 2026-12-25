@@ -507,12 +507,12 @@ export function whyBlocked(rows: DraftRow[], serves: number = 1, words: RecipeWo
  * One sheet per drink. The key is what keeps a draft typed for one drink out
  * of another: React drops the inner sheet's state when the drink changes.
  */
-export default function RecipeSheet(props: ({ cocktailId: string } | { dishId: string }) & { holdRoom?: boolean }) {
+export default function RecipeSheet(props: ({ cocktailId: string } | { dishId: string }) & { holdRoom?: boolean; /** The method already printed above this sheet; the same words are not said twice. */ saidMethod?: string | null }) {
   const owner: RecipeOwner = 'dishId' in props ? { kind: 'dish', id: props.dishId } : { kind: 'cocktail', id: props.cocktailId };
-  return <Sheet key={owner.id} owner={owner} holdRoom={props.holdRoom ?? false} />;
+  return <Sheet key={owner.id} owner={owner} holdRoom={props.holdRoom ?? false} saidMethod={props.saidMethod} />;
 }
 
-function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
+function Sheet({ owner, holdRoom, saidMethod }: { owner: RecipeOwner; holdRoom: boolean; saidMethod?: string | null }) {
   const cocktailId = owner.id;
   const dId = draftId(owner);
   const isDish = owner.kind === 'dish';
@@ -983,7 +983,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
             <textarea className="cl-field cl-focus" rows={2} value={shownMeta.method} maxLength={4000} placeholder={words.methodPlaceholder} onChange={(e) => setField({ method: e.target.value })} />
           </label>
         </div>
-      ) : !canEdit && data.current?.method ? (
+      ) : !canEdit && data.current?.method && data.current.method !== saidMethod ? (
         <p className="cl-note" data-testid="recipe-method">{data.current.method}</p>
       ) : null}
 

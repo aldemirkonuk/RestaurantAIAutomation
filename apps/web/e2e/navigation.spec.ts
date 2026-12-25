@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { mockAuthState } from './auth.setup'
+import { mockAuthState, themeChosen } from './auth.setup'
 
 test.describe('Navigation Guards', () => {
   test('all protected routes redirect unauthenticated users to /login', async ({ page }) => {
@@ -30,12 +30,23 @@ test.describe('Navigation Guards', () => {
     expect(new URL(page.url()).pathname).toBe('/')
   })
 
-  test('unknown route redirects unauthenticated user to /login', async ({ page }) => {
-    // App.tsx catch-all (`*` → ShellCatchAll) sits inside the ProtectedRoute
-    // layout, which sends an unauthenticated reader to /login
+  test('an unknown address says so to a signed-out visitor, and does not ask them to sign in', async ({ page }) => {
+    await page.goto('/this-route-does-not-exist?x=1')
+    await expect(page.getByRole('heading', { name: 'This page is not here' })).toBeVisible({ timeout: 10000 })
+    await expect(page.getByText('/this-route-does-not-exist?x=1')).toBeVisible()
+    expect(new URL(page.url()).pathname).toBe('/this-route-does-not-exist')
+    await expect(page.getByRole('link', { name: 'Go to the front page' })).toHaveAttribute('href', '/')
+    // Not only the bare address: one below a known page is unknown too.
+    await page.goto('/wines/no-such/place')
+    await expect(page.getByRole('heading', { name: 'This page is not here' })).toBeVisible({ timeout: 10000 })
+  })
+
+  test('an unknown address answers a signed-in person inside the house', async ({ page }) => {
+    await mockAuthState(page)
+    await themeChosen(page)
     await page.goto('/this-route-does-not-exist')
-    await page.waitForURL('**/login', { timeout: 10000 })
-    expect(page.url()).toContain('/login')
+    await expect(page.getByText(/That page isn.t in the book/)).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('heading', { name: 'This page is not here' })).toHaveCount(0)
   })
 
   test('studio nav tabs are present when authenticated as developer', async ({ page }) => {

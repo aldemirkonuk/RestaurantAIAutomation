@@ -204,6 +204,8 @@ const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 function DeliveryVerdict({ docType, sheet, failed, onOpen }: { docType: string; sheet: CanonicalDocumentResponse | undefined; failed: boolean; onOpen: () => void }) {
   const v = sheet && !failed ? deliveryVerdict(sheet.canonical) : null;
   const differs = !!v && v.differing.length > 0;
+  // Matching lines do not settle a dispute: the tile says it in every state it has read.
+  const disputed = !!sheet?.deliveries?.some((d) => d.state === 'disputed');
   // A till report or a statement has no delivery to be compared with.
   if (DELIVERY_FREE.has(docType) && !differs) return null;
   const [title, sub] =
@@ -222,10 +224,12 @@ function DeliveryVerdict({ docType, sheet, failed, onOpen }: { docType: string; 
           : sheet.deliveries === null
             ? ['Could not read this paper\u2019s delivery.', 'Unknown, not clean.']
             : v.nothingRead
-              ? ['Nothing was read from this paper.', 'So nothing was compared.']
+              ? ['Nothing was read from this paper.', disputed ? 'Nothing was compared, and the delivery is disputed.' : 'So nothing was compared.']
               : v.nothingCompared
-                ? ['Not compared with a delivery.', 'No order or door count to compare against.']
-                : ['Nothing differs from the delivery.', null];
+                ? ['Not compared with a delivery.', disputed ? 'No order or door count to compare against. The delivery is disputed.' : 'No order or door count to compare against.']
+                : disputed
+                  ? ['The delivery is disputed.', 'No line differs from it.']
+                  : ['Nothing differs from the delivery.', null];
   const words = (
     <span className="bk-main">
       <span className="bk-name">{title}</span>
@@ -234,7 +238,7 @@ function DeliveryVerdict({ docType, sheet, failed, onOpen }: { docType: string; 
   );
   if (!v) return <div className="rc-delivery" role={failed ? 'alert' : undefined} data-testid="delivery-verdict">{words}</div>;
   return (
-    <button type="button" className="rc-delivery" data-tone={differs ? 'differs' : undefined} data-testid="delivery-verdict" onClick={onOpen}>
+    <button type="button" className="rc-delivery" data-tone={differs || disputed ? 'differs' : undefined} data-testid="delivery-verdict" onClick={onOpen}>
       {words}
       <span className="rc-delivery-go">{differs ? 'See the lines' : 'See the paper'}</span>
     </button>
@@ -1865,7 +1869,7 @@ function DocView({
                           </div>
                         )}
                         {l.order_line_id && editable && (
-                          <div>
+                          <div style={{ marginBlock: 4 }}>
                             <button
                               type="button"
                               onClick={() => link.mutate({ lineId: l.id, orderLineId: null })}
@@ -2435,7 +2439,7 @@ export default function ReceiptsNext() {
         <span className="bk-main">
           {/* Who sent it comes first (W8): six invoices from one day read alike until the vendor is named. */}
           <span className="bk-name" title={vendor ?? undefined}>{vendor ?? (d.doc_number ? number : 'Sender not read')}</span>
-          <span className="bk-sub">{vendor ? `${number} · ` : ''}{d.doc_date ? fmtDate(d.doc_date) : 'No date read'}</span>
+          <span className="bk-sub">{vendor ? `${number} · ` : d.doc_number ? '' : `${typeLabel(d.doc_type)} · `}{d.doc_date ? fmtDate(d.doc_date) : 'No date read'}</span>
         </span>
         <span className="bk-end">
           {/* A paper's total is the house's money; staff see the row without it. */}

@@ -43,6 +43,7 @@ import { useHouseCurrencyCode } from '../../../hooks/queries/useHouseCurrencyCod
 // Drawn with the cellar's classes wherever it is shown (/menu and onboarding).
 import { Why } from '../../../components/mudavym/Why';
 import '../../cellar/next/cellar-next.css';
+import './menu-page.css';
 
 const EM = '—';
 
@@ -212,6 +213,19 @@ export function belowTargetCount(lines: PlanLine[]): number {
   return lines.flatMap((l) => [l.bottle, l.glass]).filter((k) => k.result === 'change' && landsBelowTarget(k.margin)).length;
 }
 
+const isNew = (l: PlanLine) => l.bottle.result === 'new_wine' || l.glass.result === 'new_wine';
+
+/** What choosing the menu does beside moving a price the house has: said with the count, never only in the fold. */
+export function planNewWords(plan: Pick<Plan, 'lines' | 'counts'>): string {
+  const added = plan.lines.filter((l) => isNew(l) && lineOutcome(l) === 'changed');
+  const unmatched = plan.lines.filter((l) => l.bottle.result === 'not_linked');
+  return [
+    added.length > 0 ? `${countByKind(added)} new to the house ${added.length === 1 ? 'gets a price' : 'get prices'}.` : null,
+    unmatched.length > 0 ? `${countByKind(unmatched)} not matched.` : null,
+    plan.counts.blank_kept > 0 ? `${plural(plan.counts.blank_kept, 'blank price stays', 'blank prices stay')} as the house has ${plan.counts.blank_kept === 1 ? 'it' : 'them'}.` : null,
+  ].filter(Boolean).join(' ');
+}
+
 export function planSentence(plan: Pick<Plan, 'counts' | 'dormantLocks' | 'current' | 'lines' | 'kitchenLines' | 'notOnThisFile'>): string {
   if (plan.current) {
     const left = toCarry(plan);
@@ -225,7 +239,6 @@ export function planSentence(plan: Pick<Plan, 'counts' | 'dormantLocks' | 'curre
     // Each group is named by its lines' kinds ("1 wine and 1 cocktail"), from
     // the section the line was read or set into (r13 walk: a Negroni was a "wine").
     const outcome = plan.lines.map((l) => [l, lineOutcome(l)] as const);
-    const isNew = (l: PlanLine) => l.bottle.result === 'new_wine' || l.glass.result === 'new_wine';
     const changed = outcome.filter(([l, o]) => o === 'changed' && !isNew(l)).map(([l]) => l);
     const added = outcome.filter(([l, o]) => o === 'changed' && isNew(l)).map(([l]) => l);
     const lockedLines = outcome.filter(([, o]) => o === 'locked').map(([l]) => l);
@@ -533,7 +546,8 @@ export function MenuPlan(props: MenuPlanProps) {
     el.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
   }, []);
   return (
-    <div ref={anchor} data-testid="menu-plan-anchor" style={{ scrollMarginTop: 16 }}>
+    // `menu-page` here, not only on /menu: the onboarding draws this plan too, and its buttons and warnings take their look from it.
+    <div ref={anchor} className="menu-page" data-testid="menu-plan-anchor" style={{ scrollMarginTop: 16 }}>
       <MenuPlanSheet {...props} />
     </div>
   );
@@ -656,6 +670,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
             ? `The largest is ${move.name}, ${move.kind}: ${money(move.from, currency)} to ${money(move.to, currency)}. `
             : ''}
           {move.kept > 0 ? `${plural(move.kept, 'locked price stays', 'locked prices stay')}.` : 'No locked price is in the way.'}
+          {planNewWords(plan) ? ` ${planNewWords(plan)}` : ''}
         </p>
       ) : null}
 

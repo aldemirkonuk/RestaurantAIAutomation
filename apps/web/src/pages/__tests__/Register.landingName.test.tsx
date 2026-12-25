@@ -35,10 +35,10 @@ describe('Register: the heading with a landing name', () => {
     expect(screen.queryByText(/Create the account for/)).toBeNull()
   })
 
-  it('with no landing name it reads as before', () => {
+  it('with no landing name it says what the form is for', () => {
     sessionStorage.clear()
     at('/register?type=new')
-    expect(head(2)).toBe('Who keeps this book?')
+    expect(head(2)).toBe('Create your account')
   })
 
   it('a browser that once switched the public design off gets the same one look (r58 retired the plain page)', () => {

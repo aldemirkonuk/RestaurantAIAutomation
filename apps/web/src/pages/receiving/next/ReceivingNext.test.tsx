@@ -528,7 +528,7 @@ describe('F5 — a windowed figure renders as a floor (ADR 0051 clause 2)', () =
       }),
     )
     harness(ManagerBody)
-    expect(await screen.findByText(/counted by case and not yet by bottle/)).toBeInTheDocument()
+    expect((await screen.findByText(/not counted by bottle yet/)).textContent).toMatch(/^1 delivery not counted by bottle yet/)
     expect(screen.queryByText('≥1')).toBeNull()
     expect(screen.queryByTitle(/receipt events/)).toBeNull()
   })

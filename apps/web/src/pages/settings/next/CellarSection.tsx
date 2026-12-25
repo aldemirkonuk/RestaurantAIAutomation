@@ -203,6 +203,7 @@ export function CellarSection() {
       <div className="hl-panel st-panel">
       <FoldRow label="Lists you keep" {...registersStand(registers)}>
       <div className="st-registers"><CellarRegistersControl
+        compact
         readout={registers.data}
         loading={registers.loading}
         error={registers.error}

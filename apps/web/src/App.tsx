@@ -46,6 +46,7 @@ const ForgotPassword = lazyWithRefresh(() => import('./pages/ForgotPassword').th
 const ResetPassword = lazyWithRefresh(() => import('./pages/ResetPassword').then((m) => ({ default: m.ResetPassword })))
 const VerifyEmail = lazyWithRefresh(() => import('./pages/VerifyEmail').then((m) => ({ default: m.VerifyEmail })))
 const InviteLanding = lazyWithRefresh(() => import('./pages/InviteLanding').then((m) => ({ default: m.InviteLanding })))
+const SignedOutNotFound = lazyWithRefresh(() => import('./pages/landing/PublicNotFound').then((m) => ({ default: m.SignedOutNotFound })))
 const NoAccess = lazyWithRefresh(() => import('./pages/NoAccess').then((m) => ({ default: m.NoAccess })))
 const ChooseHouse = lazyWithRefresh(() => import('./pages/ChooseHouse').then((m) => ({ default: m.ChooseHouse })))
 const InventoryCommandPage = lazyWithRefresh(() =>
@@ -602,7 +603,21 @@ function App() {
                   {/* Dev/Test Pages */}
                   <Route path="/dev-sandbox" element={<ProtectedRoute requiredRole={['owner', 'manager']}><DevSandbox /></ProtectedRoute>} />
 
+                </Route>
+                <Route
+                  element={
+                    <SignedOutNotFound>
+                      <ProtectedRoute>
+                        <DashboardLayout />
+                      </ProtectedRoute>
+                    </SignedOutNotFound>
+                  }
+                >
                   {/*
+                    Its own group, after every known address: a signed-out
+                    visitor is told the page does not exist, never asked to
+                    sign in for it; a known address above still asks.
+
                     Catch-all, NESTED under DashboardLayout on purpose (sketch
                     119, the shared pieces): `DashboardLayout` has already made
                     the shell/legacy choice for the whole page before this

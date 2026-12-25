@@ -251,6 +251,16 @@ describe('figures', () => {
     expect(screen.queryByText(/No claim is being chased right now/)).toBeNull();
   });
 
+  it('a provable claim still being chased says to call first; a settled one does not', async () => {
+    api.claims = [claim({ self_evidenced: true }), claim({ id: 'c2', state: 'credited', self_evidenced: true })];
+    api.stats = stats({ byCurrency: { TRY: figures({ openClaims: 1 }) } });
+    renderAt('/receipts?tab=credits');
+    await screen.findByRole('heading', { name: /^Being chased/ });
+    const titles = (await screen.findAllByTitle(/^Provable/)).map((el) => el.getAttribute('title'));
+    expect(titles).toContain('Provable from the vendor’s own paperwork: worth a phone call first');
+    expect(titles.filter((t) => t!.includes('call'))).toHaveLength(1);
+  });
+
   it('keeps "Being chased" when the house has claims but none is open (W24)', async () => {
     api.claims = [claim({ state: 'written_off' })];
     api.stats = stats({ byCurrency: { TRY: figures({ openClaims: 0 }) } });

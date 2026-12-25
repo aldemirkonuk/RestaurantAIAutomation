@@ -136,7 +136,7 @@ function UnverifiedStrip({ items, atFloor }: { items: UnverifiedDelivery[]; atFl
   return (
     <div className={`rcv-note${overdue > 0 ? ' rcv-note--warn' : ''}`}>
       <p>
-        <strong>{fmtIntFloor(items.length, atFloor)}</strong> not counted by bottle yet · oldest{' '}
+        <strong>{fmtIntFloor(items.length, atFloor)}</strong> {items.length === 1 && !atFloor ? 'delivery' : 'deliveries'} not counted by bottle yet · oldest{' '}
         {items[0]?.ageHours ?? EM}h
       </p>
       {overdue > 0 && (

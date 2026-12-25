@@ -8,7 +8,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MenuPlan, kitchenChangeWords, kindWords, largestMove, notOnFileWords, orderedRows, planSentence } from './MenuPlan';
+import { MenuPlan, kitchenChangeWords, kindWords, largestMove, notOnFileWords, orderedRows, planNewWords, planSentence } from './MenuPlan';
 import { getMenuPlan, makeMenuCurrent, type MenuPlan as Plan, type PlanLine } from '../../../services/api/menus';
 import { lockPrice, releasePriceLock } from '../../../services/api/pricing';
 import { formatMoney } from '../../../lib/currency';
@@ -587,5 +587,20 @@ describe('r111 g2: what changes for the dishes', () => {
     await screen.findAllByTestId('menu-plan-row');
     expect(screen.queryByTestId('menu-plan-also')).toBeNull();
     expect(screen.queryByTestId('menu-plan-dish-changes')).not.toBeInTheDocument();
+  });
+});
+
+describe('what choosing the menu does beside moving prices', () => {
+  const kind = (k: 'bottle' | 'glass', result: string) => ({ ...line()[k], result }) as PlanLine['bottle'];
+  it('counts the new, the unmatched and the blank prices kept, and says nothing when there is none', () => {
+    const plan = {
+      lines: [
+        line({ menuItemId: 'a', bottle: kind('bottle', 'new_wine') }),
+        line({ menuItemId: 'b', bottle: kind('bottle', 'not_linked'), glass: kind('glass', 'not_linked') }),
+      ],
+      counts: { blank_kept: 2 } as Plan['counts'],
+    };
+    expect(planNewWords(plan)).toBe('1 wine new to the house gets a price. 1 wine not matched. 2 blank prices stay as the house has them.');
+    expect(planNewWords({ lines: [line()], counts: { blank_kept: 0 } as Plan['counts'] })).toBe('');
   });
 });

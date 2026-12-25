@@ -197,8 +197,12 @@
 .cl-table tbody tr:hover td {
   background: var(--paper-1);
 }
-.cl-table tbody tr[data-selected='true'] td {
+/* On the row, not its cells: a phone lays the cells out with room between them. */
+.cl-table tbody tr[data-selected='true'] {
   background: var(--seal-tint);
+}
+.cl-table tbody tr[data-selected='true'] td {
+  background: transparent;
 }
 .cl-num {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;

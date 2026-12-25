@@ -104,7 +104,8 @@ export function readSpacing(rootSelector = 'main') {
 
   // A heading belongs to what follows it, so it must sit nearer to that than to what came before.
   for (const h of root.querySelectorAll('h2,h3,h4')) {
-    if (!shown(h) || layer(h)) continue
+    // A closed row that opens on itself is a heading for a reader, and heads nothing on screen yet.
+    if (!shown(h) || layer(h) || h.querySelector(':scope > button[aria-expanded="false"]:only-child')) continue
     const r = h.getBoundingClientRect(), near = (dir) => {
       for (let e = h; e && e !== root; e = e.parentElement) {
         for (let k = e[dir]; k; k = k[dir]) { const b = k.getBoundingClientRect(); if (b.height > (dir === 'previousElementSibling' ? 17 : 2) && shown(k) && !/absolute|fixed/.test(css(k).position)) return b }

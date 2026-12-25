@@ -180,6 +180,27 @@ describe('WineRegister — sketch 121, the record opens beside a narrowed index'
     expect(screen.getByTestId('bottle-leaf')).toBeInTheDocument();
   });
 
+  it('marks a low bottle in the narrowed index too, and one that has run out', async () => {
+    const stock = (stockLive: number, thresholdMin: number | null) => ({
+      inventoryId: `i${stockLive}`, stockLive, thresholdMin, providerId: null, providerName: null, lastCountedAt: null, glassesPerBottle: null,
+      menuPriceGlass: null, menuPriceBottle: null, velocityPerDay: null, daysSinceSale: null, analyticsReadable: true,
+    }) as unknown as BottleVM['cellar'];
+    const user = userEvent.setup();
+    mount([
+      bottle({ cellar: stock(24, 6) }),
+      bottle({ id: 'w2', name: 'Barolo Riserva', cellar: stock(2, 6) }),
+      bottle({ id: 'w3', name: 'Etna Rosso', cellar: stock(0, 6) }),
+      bottle({ id: 'w4', name: 'No par set', cellar: stock(1, null) }),
+    ]);
+    await user.click(screen.getByText('Boğazkere 2021'));
+    const index = within(screen.getByTestId('wine-split-index'));
+    const row = (name: string) => index.getByText(name).closest('button')!;
+    expect(row('Barolo Riserva')).toHaveTextContent('2 on hand low');
+    expect(row('Etna Rosso')).toHaveTextContent('0 on hand, none left');
+    expect(row('Boğazkere 2021')).not.toHaveTextContent('low');
+    expect(row('No par set')).not.toHaveTextContent('low');
+  });
+
   it('switches to a different bottle from the narrowed index — by click, and by keyboard', async () => {
     const user = userEvent.setup();
     mount([bottle(), bottle({ id: 'w2', name: 'Barolo Riserva' })]);

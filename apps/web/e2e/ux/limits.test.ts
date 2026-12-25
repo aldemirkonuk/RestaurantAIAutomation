@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain JS on purpose: node runs it without a build
-import { compare, hardFailures } from './limits.mjs'
+import { compare, hardFailures, notes } from './limits.mjs'
 
 const good = { page: 'x', viewport: 'phone', words: 60, foldWords: 40, foldControls: 8, controls: 10, longText: 0, fontSizes: 4, smallestFont: 12, smallTargets: 0, overflowX: 0, lowContrast: 0, unnamedControls: 0, errors: [], unhandled: [] }
 
@@ -18,5 +18,15 @@ describe('the UX limits refuse what they claim to refuse', () => {
     expect(compare(good, { ...good, foldWords: 41 })).toEqual(['foldWords rose 40 -> 41'])
     expect(compare(undefined, good)).toHaveLength(1)
     expect(compare({ ...good, failed: 'x' }, good)).toHaveLength(1)
+  })
+
+  it('notes more controls on the first screen, and still refuses them past the limit', () => {
+    const lifted = { ...good, foldControls: 12 }
+    expect(compare(good, lifted)).toEqual([])
+    expect(notes(good, lifted)).toEqual(['foldControls rose 8 -> 12'])
+    expect(hardFailures(lifted)).toEqual([])
+    const crowd = { ...good, foldControls: 23 }
+    expect(notes(good, crowd)).toEqual([])
+    expect(hardFailures(crowd)).toEqual(['foldControls 23 > 22'])
   })
 })

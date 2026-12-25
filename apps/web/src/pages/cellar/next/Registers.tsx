@@ -389,19 +389,19 @@ export default function Registers({ data, name }: { data: CellarData; name: stri
       />
 
       {data.cellarError ? (
-        <p className="cl-said" role="alert">
+        <p className="cl-said" role="alert" style={{ marginBottom: 16 }}>
           <AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 8 }} />
           The cellar could not be read ({data.cellarError}). A dash is unknown, not zero.
         </p>
       ) : null}
       {data.bookTotalError ? (
-        <p className="cl-said" role="alert" data-testid="book-count-unread">
+        <p className="cl-said" role="alert" data-testid="book-count-unread" style={{ marginBottom: 16 }}>
           The count of titles in the book could not be read ({data.bookTotalError}), so that figure
           shows a dash, not a zero.
         </p>
       ) : null}
       {unread ? (
-        <p className="cl-said" role="alert" data-testid="registers-unread">
+        <p className="cl-said" role="alert" data-testid="registers-unread" style={{ marginBottom: 16 }}>
           <AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 8 }} />
           Which registers this house carries could not be read
           {data.registersError ? ` (${data.registersError})` : ''}. Only wine is shown; the rest are

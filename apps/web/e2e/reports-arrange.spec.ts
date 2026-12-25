@@ -98,7 +98,7 @@ async function expectSound(page: Page, width: number) {
 async function open(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height })
   await watchShift(page)
-  await page.goto(`${BASE}/reports`)
+  await page.goto(`${BASE}/reports?view=sheet`)
   await expect(cards(page).first()).toBeVisible({ timeout: 20000 })
   await page.getByRole('button', { name: 'Arrange the sheet' }).click()
   await expect(page.getByRole('button', { name: 'Rule it off' })).toBeVisible()

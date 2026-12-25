@@ -188,6 +188,29 @@ describe('CellarRegistersControl — the manual switch', () => {
     expect(screen.getByLabelText('Beer register')).toHaveAttribute('aria-checked', 'false');
   });
 
+  it('in the settings list a row is its name, its counts and its switch, and what they rest on waits below, once', async () => {
+    const onChange = vi.fn().mockResolvedValue(undefined);
+    const held = readout({
+      ...confirmed,
+      registers: confirmed.registers.map((r) => (r.id === 'wines' ? { ...r, basis: 'Wines are on the menu.', evidence: { ...r.evidence, inventoryRows: 1200, menuRows: null as never } } : r)),
+    });
+    const { container } = render(<CellarRegistersControl readout={held} loading={false} error={null} onChange={onChange} compact />);
+    const wines = container.querySelector('[data-register="wines"]') ?? screen.getByLabelText('Wines register').closest('li, div');
+    expect(wines).toHaveTextContent('1,200 in the cellar · not read on the menu');
+    expect(screen.getAllByText('Nothing in the books')).toHaveLength(6);
+    // Settings never sends a person to Settings.
+    expect(container).not.toHaveTextContent(/in Settings\./);
+    expect(screen.getAllByText('What the books show for each')).toHaveLength(1);
+    fireEvent.click(screen.getByLabelText('Whiskey register'));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([{ id: 'whiskey', carried: true }], 'manual'));
+  });
+
+  it('says once that nothing has been counted, however many registers hold nothing', () => {
+    const { container } = render(<CellarRegistersControl readout={readout()} loading={false} error={null} onChange={vi.fn()} compact />);
+    expect(container.textContent!.match(/Nothing has been counted/g)).toHaveLength(1);
+    expect(screen.queryByText('Nothing in the books')).toBeNull();
+  });
+
   it('writes a manual switch as `manual`, one register at a time', async () => {
     const onChange = vi.fn().mockResolvedValue(undefined);
     render(

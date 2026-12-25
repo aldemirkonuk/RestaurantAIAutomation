@@ -24,7 +24,7 @@ test.describe('Retired routes (ADR 0019 §B)', () => {
     await page.waitForURL('**/inventory', { timeout: 15000 })
     expect(new URL(page.url()).pathname).toBe('/inventory')
     // The replacement actually mounts — a redirect onto a blank page is not parity.
-    await expect(page.getByPlaceholder(/search/i).first()).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: /^Inventory/ })).toBeVisible({ timeout: 15000 })
   })
 
   test('/calendar-classic redirects to /calendar, which renders', async ({ page }) => {

@@ -76,8 +76,8 @@ export function CameraCapture({
   onFileUpload,
   enableLiveDetection = true,
   useCameraModal = false,
-  heading = 'Scan Wine Menu',
-  intro = 'Use your camera for live AI detection, or upload a menu photo or PDF for full analysis.',
+  heading = 'Photograph a menu',
+  intro = 'Take a photo of the menu, or upload a photo or a PDF. It is read once, and you check what was read.',
   showPipeline = true,
   tone = 'default',
 }: CameraCaptureProps) {
@@ -587,7 +587,7 @@ export function CameraCapture({
           )}
 
           {showPipeline && (
-            <Why label="AI Detection Pipeline">
+            <Why label="How the menu is read">
               The live view only marks where text is. The text itself is read once, from the photo you take.
             </Why>
           )}

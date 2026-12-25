@@ -204,7 +204,7 @@ export default function AdminDesk() {
   const agentRow = (agent: Agent) => (
     <button key={agent.agent_name} type="button" className="hl-row" onClick={() => void openDetail(agent)}>
       <span className="hl-row__label">{agent.agent_name.replace(/_/g, ' ')}</span>
-      <StateMark tone={agent.healthy === true ? 'good' : agent.healthy === false ? 'warn' : 'quiet'}>
+      <StateMark tone={agent.healthy === true ? 'good' : 'warn'}>
         {agent.status} · {agent.healthy === true ? 'responding' : agent.healthy === false ? 'needs attention' : 'health unknown'}
       </StateMark>
       <span className="hl-chev" aria-hidden />

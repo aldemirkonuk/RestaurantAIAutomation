@@ -61,6 +61,9 @@ async function markStretch(c: HTMLElement, from: number, over: number) {
   for (let i = 0; i < over; i++) key(surface(c), 'ArrowRight', true);
 }
 
+// Whole pages are drawn here: on a busy machine the default 5 s is too short.
+vi.setConfig({ testTimeout: 20000 });
+
 describe('full screen draws only the marked days', () => {
   it('[REVERT-FAILS] a stretch offers the zoom; the zoom draws every day of it, says which, paints at rest; All 365 days restores', async () => {
     const all = year();

@@ -6,12 +6,18 @@ import type { TourDefinition } from '../tours/registry'
 export const reportsTip = {
   pageId: 'reports' as const,
   title: 'Reports',
-  body: 'Sales, costs, stock and more on one sheet. Search what the engine has already said, or arrange the sheet your way.',
+  body: 'How the house is doing, against what, and what changed. Open any row for more, or arrange your own sheet.',
 }
 
 export const reportsTour: TourDefinition = {
   pageId: 'reports',
+  // /reports opens on how the house is doing; the arranged sheet is its other view, and its two steps show only there.
   steps: [
+    {
+      element: '.rp-ov-lead',
+      title: 'How the house is doing',
+      description: 'What the till took, against the window before. Every other report is one row below.',
+    },
     {
       element: '.rp-sheet',
       title: 'Read the sheet',

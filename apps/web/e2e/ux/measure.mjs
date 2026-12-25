@@ -13,8 +13,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { newHouse } from './fixtures/_new-house.mjs'
-import { shared } from './fixtures/_shared.mjs'
-import { compare, hardFailures } from './limits.mjs'
+import { chosenTheme, shared } from './fixtures/_shared.mjs'
+import { compare, hardFailures, notes } from './limits.mjs'
 import { readSpacing } from './spacing.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -126,6 +126,29 @@ function readPage(selector) {
   }
 }
 
+/** The dialog's own label; asked only when an account never chose, which no fixture is. */
+const THEME_QUESTION = /^Choose how Mudavym looks for you/
+
+/**
+ * Settled = nothing on the page says it is still loading, and the visible text
+ * stopped changing for half a second. A page caught at "Reading the menu…"
+ * holds still too, so holding still alone is not enough. `fx.ready` names what
+ * the page shows once its data is in; `fx.loads` is for a fixture that measures
+ * the loading state itself.
+ */
+async function settled(page, fx) {
+  await page.waitForFunction((loads) => {
+    const w = window, t = document.body.innerText
+    if (w.__t !== t) { w.__t = t; w.__at = performance.now(); return false }
+    if (performance.now() - w.__at <= 500) return false
+    w.__waiting = loads ? null : (t.split('\n').map((l) => l.trim()).find((l) => /^(Reading|Loading|Opening|Working out|Comparing|Looking up|Checking|Fetching|One moment)\b.{0,120}(…|\.\.\.)$/.test(l)) ?? null)
+    return !w.__waiting
+  }, Boolean(fx.loads), { polling: 100, timeout: 45000 }).catch(async (e) => {
+    const waiting = await page.evaluate(() => window.__waiting).catch(() => null)
+    throw waiting ? new Error(`still loading: "${waiting}"`) : e
+  })
+}
+
 async function visit(browser, fx, vpName) {
   const context = await browser.newContext({ viewport: VIEWPORTS[vpName], reducedMotion: 'reduce', hasTouch: vpName === 'phone', isMobile: vpName === 'phone', timezoneId: 'Europe/Istanbul' })
   const page = await context.newPage()
@@ -145,7 +168,7 @@ async function visit(browser, fx, vpName) {
     if (url.pathname.startsWith('/socket.io')) return route.abort()
     const path = url.pathname.replace(/^.*\/api\/v1/, '')
     const ask = { path, method: req.method(), query: url.searchParams, house: HOUSE, user }
-    const own = (await fx.api?.(ask)) ?? shared(ask)
+    const own = chosenTheme(ask, (await fx.api?.(ask)) ?? shared(ask))
     if (own !== undefined) return own && own.__status ? json(own.body, own.__status) : json(own)
     if (path.endsWith('/auth/me')) return json({ user })
     if (/feature-flags\/.+/.test(path)) return json({ active: true, enabled: true })
@@ -158,14 +181,12 @@ async function visit(browser, fx, vpName) {
   try {
     await page.goto(base + fx.route, { waitUntil: 'domcontentloaded', timeout: 45000 })
     await page.waitForSelector(fx.ready ?? 'main', { timeout: 30000 })
-    await page.getByRole('button', { name: 'Not now' }).click({ timeout: 800 }).catch(() => {})
-    // Settled = the visible text stopped changing for half a second.
-    await page.waitForFunction(() => {
-      const w = window, t = document.body.innerText
-      if (w.__t !== t) { w.__t = t; w.__at = performance.now(); return false }
-      return performance.now() - w.__at > 500
-    }, null, { polling: 100, timeout: 15000 })
-    await fx.act?.(page)
+    await settled(page, fx)
+    if (fx.act) {
+      await fx.act(page)
+      await settled(page, fx)
+    }
+    if (await page.getByRole('dialog', { name: THEME_QUESTION }).count()) throw new Error('the theme question covers the page')
     Object.assign(result, await page.evaluate(readPage, fx.root))
     result.spacing = await page.evaluate(readSpacing, fx.root)
     result.landed = new URL(page.url()).pathname
@@ -201,8 +222,9 @@ for (const r of results) {
   if (r.failed) { unmeasured++; console.log(r.page.padEnd(20), r.viewport.padEnd(7), 'NOT MEASURED:', r.failed, r.errors[0] ?? ''); continue }
   const prev = before.find((b) => b.page === r.page && b.viewport === r.viewport)
   const problems = [...hardFailures(r), ...(against ? compare(prev, r) : [])]
+  const noted = against ? notes(prev, r) : []
   if (problems.length) bad++
-  console.log(r.page.padEnd(20), r.viewport.padEnd(7), String(r.words).padStart(5), String(r.foldWords).padStart(4), String(r.longText).padStart(4), `${r.controls}/${r.foldControls}`.padStart(8), String(r.smallTargets).padStart(5), String(r.lowContrast).padStart(5), String(r.fontSizes).padStart(5), String(r.screens).padStart(6), problems.length ? ` FAIL ${problems.join('; ')}` : ' ok')
+  console.log(r.page.padEnd(20), r.viewport.padEnd(7), String(r.words).padStart(5), String(r.foldWords).padStart(4), String(r.longText).padStart(4), `${r.controls}/${r.foldControls}`.padStart(8), String(r.smallTargets).padStart(5), String(r.lowContrast).padStart(5), String(r.fontSizes).padStart(5), String(r.screens).padStart(6), (problems.length ? ` FAIL ${problems.join('; ')}` : ' ok') + (noted.length ? `  note: ${noted.join('; ')}` : ''))
   for (const f of r.spacing) console.log(`   ${f.kind.padEnd(8)} ${f.at}${f.n > 1 ? ` x${f.n}` : ''}  ${f.detail}  "${f.text}"`)
 }
 process.exit(unmeasured ? 2 : bad ? 1 : 0)

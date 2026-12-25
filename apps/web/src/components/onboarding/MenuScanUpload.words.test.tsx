@@ -2,7 +2,7 @@
  * r33 walk: the photo step of /get-started showed the wine scanner's start
  * panel to a new owner: "Scan Wine Menu", "live AI detection" and an "AI
  * Detection Pipeline" note naming OCR models. The first-menu photo says its
- * own words; the scanner keeps its defaults for its other callers.
+ * own words; the scanner's own defaults are as plain.
  */
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
@@ -23,9 +23,10 @@ describe('the first menu photo speaks to the owner', () => {
     expect(screen.queryByText(/PaddleOCR|Gemini|RF-DETR/)).toBeNull()
   })
 
-  it('the scanner keeps its own words for its other callers', () => {
+  it('the scanner\'s own words are plain too, for its other callers', () => {
     render(<CameraCapture onCapture={vi.fn()} onFileUpload={vi.fn()} useCameraModal />)
-    expect(screen.getByRole('heading', { name: 'Scan Wine Menu' })).toBeInTheDocument()
-    expect(screen.getByText('AI Detection Pipeline')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Photograph a menu' })).toBeInTheDocument()
+    expect(screen.getByText('How the menu is read')).toBeInTheDocument()
+    expect(screen.queryByText(/\bAI\b/)).toBeNull()
   })
 })

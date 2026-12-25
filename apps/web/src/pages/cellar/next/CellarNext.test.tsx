@@ -378,7 +378,7 @@ describe('CellarNext — the parent surface', () => {
       expect(screen.getByTestId(`register-${id}`)).toHaveAttribute('data-muted', 'true');
     }
     expect(screen.getByTestId('registers-decided')).toHaveTextContent(
-      /unknown — not empty/,
+      /unknown, not empty/,
     );
   });
 

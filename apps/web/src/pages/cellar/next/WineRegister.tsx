@@ -666,7 +666,12 @@ export default function WineRegister({ data }: { data: CellarData }) {
                   <span className="cl-dim cl-index-row-meta">
                     <span>{year(b.vintage)}</span>
                     <span className="cl-num">
-                      {b.cellar ? <>{b.cellar.stockLive}<span className="cl-sr"> on hand</span></> : sayReference(b.listPrice, false)}
+                      {b.cellar ? (
+                        <span className={isLow(b) ? 'cl-low' : undefined}>
+                          {b.cellar.stockLive}<span className="cl-sr"> on hand</span>
+                          {isLow(b) ? (b.cellar.stockLive === 0 ? ', none left' : ' low') : null}
+                        </span>
+                      ) : sayReference(b.listPrice, false)}
                     </span>
                   </span>
                 </button>

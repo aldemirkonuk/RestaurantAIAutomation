@@ -22,7 +22,7 @@ export const providersTour: TourDefinition = {
       element: '[data-testid="pv-view-toggle"]',
       title: 'Read a vendor',
       description:
-        'The book holds a card for each vendor. The scorecard sets them side by side.',
+        'The book holds a row for each vendor. The scorecard sets them side by side.',
     },
     {
       element: '[data-testid="scope-find"]',

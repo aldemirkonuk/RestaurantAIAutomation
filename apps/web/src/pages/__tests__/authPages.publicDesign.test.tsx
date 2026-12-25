@@ -154,10 +154,10 @@ const WAIT = { timeout: 3000 }
  * Where the endpaper (sketch 118 B, founder's build directions 2026-09-19)
  * words a state differently from today's page, a reach waits for either
  * wording: the state reached is the same one. Account-only create (ADR 0213)
- * titles the leaf "Your Account" off the house path and "Who keeps this
- * book?" on it.
+ * titles the leaf "Your Account" off the house path and "Create your
+ * account" on it.
  */
-const CREATE_ACCOUNT = /^(Your Account|Who keeps this book\?)$/
+const CREATE_ACCOUNT = /^(Your Account|Create your account)$/
 
 async function loginResolved(result: {
   methods: ReturnType<typeof method>[]

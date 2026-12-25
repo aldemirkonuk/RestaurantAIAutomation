@@ -460,9 +460,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
     <div className="mudavym hl-page cx" data-ground={ground}>
       <div className="hl-page__in">
         <IntegrationReturnNotice />
-        <PageHead title="Connections" status={standing(d.tally)}>
-          <SearchField value={query} onChange={setQuery} label="Find a connection" />
-        </PageHead>
+        <PageHead title="Connections" status={standing(d.tally)} />
 
         {!query && mailLost ? (
           <div className="hl-next" data-tone="warn" role="status" data-testid="mail-reconnect-banner">
@@ -475,6 +473,10 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
             </a>
           </div>
         ) : null}
+        {/* A lost mailbox is said before the search: on a phone the search pushed it down the first screen. */}
+        <div style={{ marginBlock: 16 }}>
+          <SearchField value={query} onChange={setQuery} label="Find a connection" />
+        </div>
         {!query && needs.length > 0 ? (
           <ListGroup title="Needs a look">
             {needs.map((n) => <LinkRow key={n.label} to={n.to} label={n.label} value={n.say} tone="warn" />)}
@@ -884,7 +886,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                 ]}
                 lastLabel="Last reconciled"
                 last={null}
-                lastDetail="The register records no reconcile timestamp per instrument."
+                lastDetail="No time is kept for each card."
                 // BOTH ACTS ARE HELD, NOT CLICKED (founder, 2026-09-04; ADR
                 // 0110's addendum). The gateway redeems a one-time seal on each
                 // of these writes, so a button here would not be a lighter
@@ -924,7 +926,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                   },
                 ]}
                 alert={paymentAlert(m.id)}
-                stopNote="Removal detaches the instrument at the provider first, then drops the row here — dropping the row alone would leave a live card the next reconcile faithfully restores. Adding one is below this register, in the provider’s own card fields."
+                stopNote="Removing it takes the card off at the provider first, then here. Taking it off here alone would leave a live card, and it would come back at the next check. You add one below, in the provider’s own card fields."
               />
             ))
           )}

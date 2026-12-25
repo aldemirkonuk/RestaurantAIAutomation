@@ -23,9 +23,21 @@ export function hardFailures(r) {
   return out
 }
 
-/** Worse than the page it replaces. */
+const rose = (prev, r, k) => `${k} rose ${prev[k]} -> ${r[k]}`
+
+/**
+ * Worse than the page it replaces. More controls on the first screen is not:
+ * cutting the words above them lifts them up. Past its limit it still fails
+ * (hardFailures); under it, it is a note.
+ */
 export function compare(prev, r) {
   if (!prev || prev.failed) return ['no baseline to compare with']
-  return ['words', 'foldWords', 'foldControls', 'longText', 'smallTargets', 'lowContrast']
-    .filter((k) => r[k] > prev[k]).map((k) => `${k} rose ${prev[k]} -> ${r[k]}`)
+  return ['words', 'foldWords', 'longText', 'smallTargets', 'lowContrast']
+    .filter((k) => r[k] > prev[k]).map((k) => rose(prev, r, k))
+}
+
+/** Changed, worth reading, and not a failure. */
+export function notes(prev, r) {
+  if (!prev || prev.failed) return []
+  return r.foldControls > prev.foldControls && r.foldControls <= LIMITS[r.viewport].foldControls ? [rose(prev, r, 'foldControls')] : []
 }

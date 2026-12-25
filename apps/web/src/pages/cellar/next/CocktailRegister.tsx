@@ -586,10 +586,14 @@ export default function CocktailRegister({
         title="Cocktails"
         status={loading ? 'Reading the list…' : error || !data ? 'Not read just now.' : data.rows.length === 0 ? 'None on your list yet.' : <><b>{count(data.rows.length)}</b> on your list</>}
         more={
-          <button type="button" className="cl-btn cl-focus" onClick={() => setBarOpen(true)} data-testid="bar-open">
-            <GlassWater size={13} aria-hidden />
-            At the bar
-          </button>
+          <>
+            {/* Here, not in a fold: the chart does its own read, so every role reaches it while the list loads or when its read fails. */}
+            <AllergenChartButton />
+            <button type="button" className="cl-btn cl-focus" onClick={() => setBarOpen(true)} data-testid="bar-open">
+              <GlassWater size={13} aria-hidden />
+              At the bar
+            </button>
+          </>
         }
         action={manages && (loading || !data || data.rows.length > 0) ? addButton : undefined}
       />
@@ -1038,6 +1042,9 @@ export default function CocktailRegister({
                             {c.description ? (
                               <p className="cl-said" style={{ marginTop: 4 }}>{c.description}</p>
                             ) : null}
+                            {c.method ? (
+                              <p className="cl-said" style={{ marginTop: 4 }} data-testid="cocktail-method">Method: {c.method}</p>
+                            ) : null}
                           </div>
                           {manages ? (
                           <span data-testid="cocktail-leaf-acts" style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 8 }}>
@@ -1111,7 +1118,7 @@ export default function CocktailRegister({
                           </div>
                         ) : null}
                         {/* The sheet keys its own draft by drink (RecipeSheet's default export), so typed lines never cross drinks. */}
-                        <RecipeSheet cocktailId={c.id} holdRoom={c.id === openParam} />
+                        <RecipeSheet cocktailId={c.id} saidMethod={c.method} holdRoom={c.id === openParam} />
                       </>
                     );
                   })()}
@@ -1153,7 +1160,6 @@ export default function CocktailRegister({
               <LearnSpecs />
               <SpendByGood />
               <PlanPrep />
-              <AllergenChartButton />
       {/* What the drinks poured against what was counted, per good (r114 drinks-r114-1); owners and managers. */}
       <PouredVsCounted manages={manages} />
       {/* Swap one good for another in every drink (r108 drinks-g10); owners and managers. */}
@@ -1181,7 +1187,7 @@ export default function CocktailRegister({
       )}
 
       {manages ? null : (
-        <p className="cl-note" data-testid="cocktail-who-writes">
+        <p className="cl-note" data-testid="cocktail-who-writes" style={{ marginBottom: 16 }}>
           An owner or a manager keeps this list: adding, amending or taking a
           cocktail off, and writing its recipe, are theirs.
         </p>
