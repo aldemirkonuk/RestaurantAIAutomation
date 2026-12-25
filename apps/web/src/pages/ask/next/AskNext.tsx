@@ -240,6 +240,9 @@ function FolioDocument({
 
 /* ───────────────────────────────────────────── the page ──── */
 
+/** Past asks listed before the reader asks for the rest. */
+const BOOK_FIRST = 5;
+
 /** Keyed by the house: an answer read in one house never stays on screen in the next. */
 export default function AskNext(props: AskNextProps) {
   const { activeRestaurantId } = useAuth();
@@ -405,7 +408,13 @@ function AskPage({ ground }: AskNextProps) {
   }
 
   const bookFolios = book.data ?? [];
-  const days = useMemo(() => groupBook(bookFolios), [bookFolios]);
+  const [wholeBook, setWholeBook] = useState(false);
+  // The newest few; the open folio always stays in sight.
+  const shownFolios = useMemo(
+    () => (wholeBook ? bookFolios : bookFolios.filter((f, i) => i < BOOK_FIRST || f.id === folioId)),
+    [bookFolios, wholeBook, folioId],
+  );
+  const days = useMemo(() => groupBook(shownFolios), [shownFolios]);
 
   // Said beside the control that was pressed: in the composer for a reading, under the field for the rest.
   const failed = failure && (
@@ -602,7 +611,7 @@ function AskPage({ ground }: AskNextProps) {
           ) : (
             <Arriving ready={book.isSuccess} label="Reading the book…" shape={<SkeletonRows rows={3} rowHeight={77} />}>
               {bookFolios.length === 0 && <p className="ak-note">No asks yet in this house.</p>}
-              {bookFolios.length >= BOOK_WINDOW && (
+              {(wholeBook || shownFolios.length === bookFolios.length) && bookFolios.length >= BOOK_WINDOW && (
                 <p className="ak-note" data-testid="ak-book-floor">
                   Your newest {BOOK_WINDOW} asks. Older ones are kept, not listed here.
                 </p>
@@ -620,6 +629,11 @@ function AskPage({ ground }: AskNextProps) {
                   ))}
                 </div>
               ))}
+              {shownFolios.length < bookFolios.length && (
+                <button type="button" className="ak-link" onClick={() => setWholeBook(true)}>
+                  {bookFolios.length >= BOOK_WINDOW ? `Show the newest ${bookFolios.length}` : `Show all ${bookFolios.length}`}
+                </button>
+              )}
             </Arriving>
           )}
         </aside>

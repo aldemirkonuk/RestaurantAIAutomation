@@ -111,7 +111,8 @@ function readPage(selector) {
   }
   const controls = [...root.querySelectorAll('a[href],button,input,select,textarea,[role=button],[role=tab],[role=checkbox],[role=switch]')]
     .map((el) => ({ el, r: seen(el) })).filter((x) => x.r)
-  const small = controls.filter(({ el, r }) => (r.height < 44 || r.width < 24) && !el.closest('p,li p') && el.type !== 'checkbox' && el.type !== 'radio')
+  // A hidden file input is pressed through the label drawn around it.
+  const small = controls.filter(({ el, r }) => !((el.closest('label')?.getBoundingClientRect().height ?? 0) >= 44) && (r.height < 44 || r.width < 24) && !el.closest('p,li p') && el.type !== 'checkbox' && el.type !== 'radio')
   const unnamed = controls.filter(({ el }) => !(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.title || el.textContent.trim() || el.labels?.length || el.placeholder || el.querySelector('img[alt]:not([alt=""]),svg title')))
   return {
     words, foldWords, longText, longest,

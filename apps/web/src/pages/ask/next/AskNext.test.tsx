@@ -254,9 +254,22 @@ describe('ADR 0051: every failure is said in words', () => {
     expect(screen.getByLabelText('Your question')).toBeTruthy();
   });
 
+  it('lists the newest five asks and says how many there are', async () => {
+    api.folios.mockResolvedValue(Array.from({ length: 7 }, (_, i) => folio({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, utterance: `q${i}` })));
+    renderAt();
+    expect(await screen.findByText('q4')).toBeTruthy();
+    expect(screen.queryByText('q5')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 7' }));
+    expect(screen.getByText('q6')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show all 7' })).toBeNull();
+  });
+
   it('the book shows its window as a floor at 50', async () => {
     api.folios.mockResolvedValue(Array.from({ length: 50 }, (_, i) => folio({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, utterance: `q${i}` })));
     renderAt();
+    // Five first; the rest, and the words about older ones, on the reader's press.
+    fireEvent.click(await screen.findByRole('button', { name: 'Show the newest 50' }));
+    expect(screen.getByText('q49')).toBeTruthy();
     expect((await screen.findByTestId('ak-book-floor')).textContent).toMatch(/newest 50/);
   });
 });

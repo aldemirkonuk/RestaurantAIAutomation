@@ -81,7 +81,7 @@ export function HouseTonight({ houseId }: { houseId: string }) {
         ) : till!.sources === 0 ? (
           <Line glyph="○">
             No sale from the till in the last 30 days.{' '}
-            <Link to="/connections#till" className="underline underline-offset-4">
+            <Link to="/connections#till" className="inline-flex min-h-11 items-center underline underline-offset-4">
               Connect the till
             </Link>
           </Line>
@@ -90,7 +90,7 @@ export function HouseTonight({ houseId }: { houseId: string }) {
         ) : (
           <Line glyph="○">
             The till has sent no sale in the last 2 days.{' '}
-            <Link to="/connections#till" className="underline underline-offset-4">
+            <Link to="/connections#till" className="inline-flex min-h-11 items-center underline underline-offset-4">
               Look at the till
             </Link>
           </Line>
@@ -105,7 +105,7 @@ export function HouseTonight({ houseId }: { houseId: string }) {
           <Line glyph="○">
             {queue.value.atLeast ? 'At least ' : ''}
             {queue.value.items === 1 ? '1 till item moves' : `${queue.value.items} till items move`} no stock.{' '}
-            <Link to="/inventory" className="underline underline-offset-4">
+            <Link to="/inventory" className="inline-flex min-h-11 items-center underline underline-offset-4">
               Link them
             </Link>
           </Line>

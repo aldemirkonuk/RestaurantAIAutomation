@@ -94,6 +94,8 @@ export function readSpacing(rootSelector = 'main') {
     const across = boxes.every(({ r }) => Math.abs(r.top - boxes[0].r.top) < 4)
     const down = boxes.every(({ r }) => Math.abs(r.left - boxes[0].r.left) < 4)
     if (!across && !down) continue
+    // As drawn, not as written: a row may put its main action first in the page and last on screen.
+    boxes.sort((a, b) => (across ? a.r.left - b.r.left : a.r.top - b.r.top))
     const gaps = boxes.slice(1).map(({ r }, i) => (across ? r.left - boxes[i].r.right : r.top - boxes[i].r.bottom))
     if (gaps.length > 1 && !/space-(between|around|evenly)/.test(s.justifyContent) && Math.max(...gaps) - Math.min(...gaps) > 3 && Math.max(...gaps) < 60) add('uneven', el, `gaps ${[...new Set(gaps.map((g) => Math.round(g)))].join(', ')}px`)
     const tight = Math.min(...gaps)
