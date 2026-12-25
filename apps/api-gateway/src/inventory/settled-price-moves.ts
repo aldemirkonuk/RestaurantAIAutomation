@@ -81,7 +81,9 @@ export function settledMovesFrom(rows: SettledRow[], lots: SettledLot[] = []): M
       ? `order:${l.source_order_id}`
       : l.delivery_id
         ? `delivery:${l.delivery_id}`
-        : `lot:${l.id}`;
+        : // Part of a lot moved to another shelf keeps the arrival of the lot it
+          // left (transfer_stock): one receipt, on two shelves.
+          `received:${l.received_at}`;
     lotKeys.add(`${l.inventory_id}|${key}`);
     // integ: a lot's point carries the lot's own tax-basis stamp (#2325 rule meets #2499's lot points).
     const basis = l.cost_tax_basis && BASES.includes(l.cost_tax_basis) ? (l.cost_tax_basis as SettledTaxBasis) : null;

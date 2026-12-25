@@ -1,10 +1,10 @@
-## A part-lot transfer still copies the lot without its delivery, date or cost state — OPEN — 2026-11-07
+## A part-lot transfer still copies the lot without its delivery, date or cost state — ~~OPEN~~ CLOSED on 2026-12-25 — 2026-11-07
 
 Filed by `fix/lots-are-never-deleted` (cost-math lane 2.1, R6 of PR #589).
 
 **What is true.** `transfer_stock` now moves a whole lot by changing its `location_id`. Moving part of a lot still inserts a new lot (the baseline INSERT, kept in `a_used_up_lot_is_kept`) without `delivery_id` or `received_at`, and its `cost_state` falls to the default `'final'`. So the moved half of a provisional lot is never restated by `finalise_delivery_cost`, and FIFO treats it as received now.
 
-**What closes it.** The copy carries those three columns from its source lot.
+**Closed** by migration `20291222113600`: the copy carries `delivery_id`, `cost_state`, `received_at` and `cost_tax_basis`. Its header says why no delivery is settled or received twice.
 
 ## A used-up provisional lot is never finalised — OPEN — 2026-11-07
 

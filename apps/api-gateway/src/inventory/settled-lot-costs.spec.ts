@@ -33,6 +33,14 @@ describe("a settled price is read from the lots too (r104 finding)", () => {
     expect(m.get("g")).toEqual({ last: 12, previous: 10 });
   });
 
+  it("one receipt split over two shelves is one delivery, and does not hide the move before it", () => {
+    const m = settledMovesFrom(
+      [],
+      [lot("a", "g", null, 10, "2026-01-01", "manual"), lot("b", "g", null, 12, "2026-02-01", "manual"), lot("b2", "g", null, 12, "2026-02-01", "manual")],
+    );
+    expect(m.get("g")).toEqual({ last: 12, previous: 10 });
+  });
+
   it("a late invoice moves the price, not the order: deliveries are ordered by arrival", () => {
     // o1 arrived first but its invoice settled last (revaluation in March).
     const m = settledMovesFrom([rv("g", "o1", 11.05, "2026-03-01", "a")], [lot("a", "g", "o1", 11.05, "2026-01-01"), lot("b", "g", "o2", 10, "2026-02-01")]);
