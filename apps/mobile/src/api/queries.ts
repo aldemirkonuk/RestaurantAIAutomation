@@ -9,7 +9,9 @@ import type {
   FeedResponse,
   HouseCurrency,
   InventoryItem,
+  ListedPaper,
   NotificationPage,
+  PaperDetail,
   ProcurementOrder,
   TodayPulse,
 } from "./types";
@@ -177,6 +179,39 @@ export function useOrderConversations(orderId: string) {
   });
 }
 
+export const papersKey = ["papers"] as const;
+
+/** The vendor's papers filed on one order, newest first. */
+export function useOrderPapers(orderId: string) {
+  const { enabled, restaurantId } = useAuthed();
+  return useQuery({
+    queryKey: [...papersKey, "order", orderId, restaurantId],
+    // Not `view=summary`: that leaves out the parse, which is where a line
+    // says nobody read its quantity.
+    queryFn: async () =>
+      (
+        await api<{ items: ListedPaper[] }>(
+          `/procurement/documents?orderId=${encodeURIComponent(orderId)}`,
+        )
+      ).items,
+    enabled: enabled && !!orderId,
+  });
+}
+
+/** One paper with its lines. */
+export function usePaper(id: string) {
+  const { enabled, restaurantId } = useAuthed();
+  return useQuery({
+    queryKey: [...papersKey, "one", id, restaurantId],
+    queryFn: () => api<PaperDetail>(`/procurement/documents/${id}`),
+    enabled: enabled && !!id,
+  });
+}
+
+/** Read a paper that was kept unread. The gateway may take two minutes over it. */
+export const readPaperAgain = (id: string) =>
+  api(`/procurement/documents/${id}/read-again`, { method: "POST", timeoutMs: 150_000 });
+
 /** Monday of the current week, YYYY-MM-DD (the Team domain's week key). */
 export function currentWeekStart(): string {
   return weekStartOf(new Date());
@@ -271,9 +306,11 @@ export function useUnreadCount() {
 export function useNotificationActions() {
   const qc = useQueryClient();
   const { restaurantId, userId } = useAuthed();
+  // Waited for, so a row's button stays busy until the list it leaves is read
+  // again, and is never offered a second time in between.
   const settle = () => {
-    qc.invalidateQueries({ queryKey: [...notificationsKey] });
-    qc.invalidateQueries({ queryKey: [...feedKey] });
+    void qc.invalidateQueries({ queryKey: [...feedKey] });
+    return qc.invalidateQueries({ queryKey: [...notificationsKey] });
   };
 
   const markRead = useMutation({

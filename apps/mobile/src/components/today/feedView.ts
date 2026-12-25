@@ -1,13 +1,13 @@
-import type { FeedItem } from "@/api/types";
+import type { FeedItem, FeedResponse } from "@/api/types";
 import type { OutboxEntry } from "@/state/outbox";
 
 /** Decisions about the feed that need no renderer, so they can be tested. */
 
 /**
- * Which card this is. The gateway gives every delivery card of an order the
- * same id, so the "delivery discrepancy" that follows a count arrives under
- * the id of the card just handled. Without the notification in the key, the
- * phone hid the shortage along with it.
+ * Which card this is. The gateway now gives each delivery card its own id, by
+ * its notice; an older one, or a list this phone kept from before, gives every
+ * delivery card of an order the same id. The "did not match" card that follows
+ * a count must not be hidden with it, so the notice is always in the key.
  */
 export function itemKey(item: Pick<FeedItem, "id" | "kind" | "notificationId">): string {
   return item.kind === "receipt_verification" && item.notificationId
@@ -139,11 +139,47 @@ export function cardView(item: FeedItem): CardView {
 export function todayHeadline(state: {
   known: boolean;
   failed: boolean;
+  /** Part of the list could not be read, so the count is a minimum. */
+  partial?: boolean;
   count: number;
 }): string | null {
+  if (state.count > 0 && state.partial)
+    return `At least ${state.count} ${state.count === 1 ? "thing needs" : "things need"} you`;
   if (state.count > 0)
     return state.count === 1 ? "One thing needs you" : `${state.count} things need you`;
   // An empty list after a failed read is an old answer, not a clear desk.
-  if (!state.known || state.failed) return null;
+  if (!state.known || state.failed || state.partial) return null;
   return "Nothing needs you";
+}
+
+const SOURCE_WORDS: Record<string, string> = {
+  orders: "orders to approve",
+  conversations: "vendor replies",
+  notifications: "deliveries and alerts",
+};
+
+/** Which part of the list is missing, or null when it is whole. */
+export function unreadNotice(feed: Pick<FeedResponse, "unreadable"> | undefined): string | null {
+  const names = [
+    ...new Set((feed?.unreadable ?? []).map((s) => SOURCE_WORDS[s] ?? "part of this list")),
+  ];
+  if (!names.length) return null;
+  return `Could not be read just now: ${names.join("; ")}. Something may be missing here.`;
+}
+
+/** The count on the Today tab, and how it is read out. Null when there is nothing to say. */
+export function todayBadge(
+  feed: Pick<FeedResponse, "unreadable" | "counts"> | undefined,
+): { text: string; spoken: string } | null {
+  if (!feed) return null;
+  const total = feed.counts.total;
+  // A part of the list is missing: the count is a minimum, and no count at
+  // all would read as nothing waiting.
+  if (feed.unreadable?.length)
+    return total > 0
+      ? { text: total > 99 ? "99+" : `${total}+`, spoken: `at least ${total} waiting` }
+      : { text: "?", spoken: "could not be read in full" };
+  return total > 0
+    ? { text: total > 99 ? "99+" : String(total), spoken: `${total} waiting` }
+    : null;
 }

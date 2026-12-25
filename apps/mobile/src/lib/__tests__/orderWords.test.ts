@@ -1,4 +1,5 @@
 import {
+  arrivalWords,
   isOpenOrder,
   orderQuantityWords,
   threadLines,
@@ -62,4 +63,44 @@ it.each([
   [null, "Not known if sent"],
 ])("a letter with status %s says %s", (status, words) => {
   expect(threadLines([{ id: "a", direction: "OUTBOUND", status }])[0].notSent).toBe(words);
+});
+
+describe("the day an order is expected", () => {
+  const confirmed = (state: string, sentence: string) =>
+    order({
+      status: "CONFIRMED",
+      expectedDeliveryDate: "2026-11-20",
+      expectedArrival: { state, date: "2026-11-20", sentence },
+    });
+
+  it("says a confirmed order in the gateway's own sentence, with the day in words", () => {
+    const said = arrivalWords(
+      confirmed(
+        "expected",
+        "The vendor confirmed it and it is expected on 2026-11-20. Nobody has said it has left the vendor.",
+      ),
+    )!;
+    expect(said.long).toMatch(/expected on \S.*20.*\. Nobody has said it has left the vendor\.$/);
+    expect(said.long).not.toContain("2026-11-20");
+    expect(said.short).toMatch(/^Expected .*20/);
+    expect(`${said.short} ${said.long}`).not.toMatch(/on its way/i);
+    expect(said.passed).toBe(false);
+  });
+
+  it("marks a day that passed with nothing recorded", () => {
+    const said = arrivalWords(
+      confirmed("date_passed", "It was expected on 2026-11-20 and nobody has recorded it arriving."),
+    )!;
+    expect(said.short).toMatch(/^Was expected .*20/);
+    expect(said.passed).toBe(true);
+  });
+
+  it("states the day on other open orders, and nothing once it is here or closed", () => {
+    const on = (status: string, expectedDeliveryDate: string | null = "2026-11-20") =>
+      arrivalWords(order({ status, expectedDeliveryDate }));
+    expect(on("PENDING")?.short).toMatch(/^Expected .*20/);
+    expect([on("PENDING", null), on("DELIVERED"), on("COMPLETED"), on("CANCELLED")]).toEqual([
+      null, null, null, null,
+    ]);
+  });
 });

@@ -81,7 +81,7 @@ export default function ReceivingScreen() {
           storageKey={draftKey(user.id, user.restaurantId, order.id)}
           order={order}
           feedItemId={typeof feedItemId === "string" ? feedItemId : undefined}
-          reload={() => void refetch()}
+          reload={() => refetch()}
         />
       )}
     </Screen>
@@ -133,7 +133,7 @@ function Receiving({
   storageKey: string;
   order: ProcurementOrder;
   feedItemId?: string;
-  reload: () => void;
+  reload: () => Promise<unknown>;
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<ReceivingDraft>(() => {
@@ -310,7 +310,7 @@ function Receiving({
           <Card style={{ gap: space.md }}>
             <AppText variant="body">{blocked}</AppText>
             {canRetry ? (
-              <ThumbButton label="Try again" onPress={reload} />
+              <ThumbButton label="Try again" busyLabel="Reading…" onPress={reload} />
             ) : null}
           </Card>
         ) : draft.step === "count" ? (

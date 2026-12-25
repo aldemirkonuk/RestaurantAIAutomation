@@ -52,10 +52,16 @@ function PushCard({ userId }: { userId: string }) {
     if (wanted) {
       const result = await enablePush(userId);
       setOn(result === "on");
-      if (result !== "on") setProblem(result);
+      if (result === "on") haptic.confirm();
+      else {
+        haptic.warn();
+        setProblem(result);
+      }
     } else if (await disablePush(userId)) {
       setOn(false);
+      haptic.confirm();
     } else {
+      haptic.warn();
       setProblem("failed");
     }
     setBusy(false);
@@ -83,7 +89,6 @@ function PushCard({ userId }: { userId: string }) {
           value={on}
           disabled={busy}
           onValueChange={(wanted) => {
-            haptic.tick();
             void change(wanted);
           }}
           trackColor={{ true: color.wineStrong, false: color.inkQuaternary }}

@@ -2,6 +2,7 @@ import React from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { AppText } from "@/components/ui/AppText";
+import { Button } from "@/components/ui/Button";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Card } from "@/components/ui/Screen";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -38,9 +39,21 @@ export function PulseStrip() {
   if (revenue.status === "unavailable") {
     return (
       <Card style={place}>
-        <AppText variant="footnote" tone="tertiary">
+        <AppText variant="caption" tone="tertiary">
+          Sales today
+        </AppText>
+        <AppText variant="footnote" tone="secondary" style={{ marginTop: space.xs }}>
           {revenue.message}
         </AppText>
+        {revenue.retry ? (
+          <Button
+            kind="plain"
+            label="Try again"
+            busyLabel="Reading…"
+            onPress={() => refetch()}
+            style={{ alignSelf: "flex-start" }}
+          />
+        ) : null}
       </Card>
     );
   }
@@ -60,7 +73,7 @@ export function PulseStrip() {
         <AppText variant="caption" tone="tertiary">
           Sales today
         </AppText>
-        <AppText variant="display" style={{ marginTop: 2, fontVariant: ["tabular-nums"] }}>
+        <AppText variant="display" style={{ marginTop: space.xs, fontVariant: ["tabular-nums"] }}>
           {houseMoney(revenue.amount, house)}
         </AppText>
         {detail.length ? (

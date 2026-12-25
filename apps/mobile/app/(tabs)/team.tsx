@@ -9,7 +9,6 @@ import { ErrorState, FreshnessLabel, UnreadLine } from "@/components/ui/StateVie
 import { usePullRefresh } from "@/components/ui/usePullRefresh";
 import {
   clock,
-  dayWords,
   eventWindow,
   memberNames,
   rotaHeadline,
@@ -20,6 +19,7 @@ import {
   type ShiftRow,
 } from "@/components/today/teamView";
 import { rise } from "@/design/enter";
+import { dayWords } from "@/lib/calendarDay";
 import { color, space } from "@/design/tokens";
 import { api, ApiError } from "@/api/client";
 import { currentWeekStart, useTeamMembers, useTeamWeek } from "@/api/queries";

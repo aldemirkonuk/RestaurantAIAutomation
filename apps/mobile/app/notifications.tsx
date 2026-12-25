@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { Alert, FlatList, RefreshControl, View } from "react-native";
-import Animated from "react-native-reanimated";
+import { Alert, RefreshControl, View } from "react-native";
+import Animated, { LinearTransition } from "react-native-reanimated";
 import { Stack, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "@/components/ui/AppText";
@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Hairline, Screen } from "@/components/ui/Screen";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { RowSkeletons } from "@/components/ui/RowSkeletons";
 import { EmptyState, ErrorState, FreshnessLabel } from "@/components/ui/StateViews";
 import { usePullRefresh } from "@/components/ui/usePullRefresh";
 import { inboxRows, rowMeta } from "@/components/today/inboxView";
 import { rise } from "@/design/enter";
+import { duration } from "@/design/motion";
 import { haptic } from "@/design/haptics";
 import { color, font, radius, space, touchTarget } from "@/design/tokens";
 import {
@@ -20,6 +21,7 @@ import {
   useNotifications,
   type InboxFilter,
 } from "@/api/queries";
+import { ApiError } from "@/api/client";
 import { routeForActionUrl } from "@/lib/notificationRoute";
 import type { AppNotification } from "@/api/types";
 
@@ -43,6 +45,7 @@ function NotificationRow({
   item,
   filter,
   busy,
+  deleting,
   onOpen,
   onRead,
   onUnread,
@@ -53,10 +56,12 @@ function NotificationRow({
   filter: InboxFilter;
   /** One of its actions is on its way: no second tap. */
   busy: boolean;
+  deleting: boolean;
   onOpen: () => void;
-  onRead: () => void;
-  onUnread: () => void;
-  onArchive: () => void;
+  /** Each returns its work, so the button that was pressed says it is waiting. */
+  onRead: () => Promise<void>;
+  onUnread: () => Promise<void>;
+  onArchive: () => Promise<void>;
   onDelete: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -90,7 +95,7 @@ function NotificationRow({
             borderColor: color.fillStrong,
           }}
         />
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, gap: space.xs }}>
           <AppText
             variant={filter === "unread" ? "bodyMedium" : "body"}
             numberOfLines={expanded ? undefined : 1}
@@ -115,7 +120,7 @@ function NotificationRow({
           name={expanded ? "chevron-up" : "chevron-down"}
           size={16}
           color={color.inkQuaternary}
-          style={{ marginTop: 3 }}
+          style={{ marginTop: space.xs }}
         />
       </PressableScale>
 
@@ -140,14 +145,21 @@ function NotificationRow({
             />
           ) : null}
           {filter === "unread" ? (
-            <Button label="Mark read" disabled={busy} onPress={onRead} />
+            <Button label="Mark read" busyLabel="Marking…" disabled={busy} onPress={onRead} />
           ) : (
-            <Button label="Mark unread" disabled={busy} onPress={onUnread} />
+            <Button label="Mark unread" busyLabel="Marking…" disabled={busy} onPress={onUnread} />
           )}
           {filter !== "archived" ? (
-            <Button label="Archive" disabled={busy} onPress={onArchive} />
+            <Button label="Archive" busyLabel="Archiving…" disabled={busy} onPress={onArchive} />
           ) : null}
-          <Button label="Delete" kind="danger" disabled={busy} onPress={onDelete} />
+          <Button
+            label="Delete"
+            busyLabel="Deleting…"
+            kind="danger"
+            busy={deleting}
+            disabled={busy}
+            onPress={onDelete}
+          />
         </Animated.View>
       ) : null}
       <Hairline inset={space.lg} />
@@ -171,6 +183,7 @@ export default function NotificationsScreen() {
   const actions = useNotificationActions();
   const pull = usePullRefresh(refetch);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
 
   const items = useMemo(() => inboxRows(data?.pages), [data]);
@@ -182,9 +195,12 @@ export default function NotificationsScreen() {
     setRefusal(null);
     try {
       await run();
-    } catch {
+      haptic.confirm();
+    } catch (error) {
       haptic.warn();
-      setRefusal(`Could not ${what}. Try again.`);
+      // The server's own reason, when it gave one.
+      const why = error instanceof ApiError && error.status < 500 ? ` ${error.message}` : "";
+      setRefusal(`Could not ${what}.${why} Try again.`);
     } finally {
       setBusy((prev) => {
         const next = new Set(prev);
@@ -208,8 +224,12 @@ export default function NotificationsScreen() {
       {
         text: "Delete",
         style: "destructive",
-        onPress: () =>
-          void act(item.id, "delete it", () => actions.remove.mutateAsync(item.id)),
+        onPress: () => {
+          setDeleting(item.id);
+          void act(item.id, "delete it", () => actions.remove.mutateAsync(item.id)).finally(() =>
+            setDeleting(null),
+          );
+        },
       },
     ]);
   };
@@ -235,9 +255,10 @@ export default function NotificationsScreen() {
                 <Button
                   kind="plain"
                   label="Mark all read"
+                  busyLabel="Marking…"
                   disabled={busy.has(ALL)}
                   onPress={() =>
-                    void act(ALL, "mark them read", () => actions.markAllRead.mutateAsync())
+                    act(ALL, "mark them read", () => actions.markAllRead.mutateAsync())
                   }
                 />
               </View>
@@ -294,14 +315,10 @@ export default function NotificationsScreen() {
       ) : null}
 
       {!data && !isError ? (
-        <View style={{ paddingHorizontal: space.lg, gap: space.lg }}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <View key={i} style={{ gap: 6 }}>
-              <Skeleton width={220} height={16} />
-              <Skeleton width={150} height={12} />
-            </View>
-          ))}
-        </View>
+        <>
+          <FreshnessLabel updatedAt={null} />
+          <RowSkeletons count={6} label="Reading your notifications" />
+        </>
       ) : !data ? (
         <ErrorState
           title="Could not read your notifications"
@@ -309,7 +326,8 @@ export default function NotificationsScreen() {
           onAction={() => refetch()}
         />
       ) : (
-        <FlatList
+        <Animated.FlatList
+          itemLayoutAnimation={LinearTransition.duration(duration.base)}
           data={items}
           keyExtractor={(item) => item.id}
           refreshControl={
@@ -344,7 +362,7 @@ export default function NotificationsScreen() {
                 <Button
                   label={isFetchingNextPage ? "Reading older ones" : "Show older"}
                   disabled={isFetchingNextPage}
-                  onPress={() => void fetchNextPage()}
+                  onPress={() => fetchNextPage()}
                 />
               </View>
             ) : null
@@ -354,15 +372,16 @@ export default function NotificationsScreen() {
               item={item}
               filter={filter}
               busy={busy.has(item.id) || busy.has(ALL)}
+              deleting={deleting === item.id}
               onOpen={() => open(item)}
               onRead={() =>
-                void act(item.id, "mark it read", () => actions.markRead.mutateAsync(item.id))
+                act(item.id, "mark it read", () => actions.markRead.mutateAsync(item.id))
               }
               onUnread={() =>
-                void act(item.id, "mark it unread", () => actions.markUnread.mutateAsync(item.id))
+                act(item.id, "mark it unread", () => actions.markUnread.mutateAsync(item.id))
               }
               onArchive={() =>
-                void act(item.id, "archive it", () => actions.archive.mutateAsync(item.id))
+                act(item.id, "archive it", () => actions.archive.mutateAsync(item.id))
               }
               onDelete={() => confirmDelete(item)}
             />

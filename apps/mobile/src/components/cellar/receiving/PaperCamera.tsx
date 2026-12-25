@@ -37,7 +37,6 @@ export function PaperCamera({
     if (!camera.current || working) return;
     setWorking(true);
     setProblem(null);
-    haptic.commit();
     try {
       const photo = await camera.current.takePictureAsync({
         base64: true,
@@ -47,8 +46,10 @@ export function PaperCamera({
       const page = preparePhoto(photo.base64, photo);
       if (!isJpeg(page.base64)) throw new Error("not a JPEG");
       if (page.hints.length) haptic.warn();
+      else haptic.tick();
       setShot(page);
     } catch {
+      haptic.warn();
       setProblem("The photo was not taken. Try again.");
     } finally {
       setWorking(false);
@@ -58,7 +59,10 @@ export function PaperCamera({
   const keep = (then: "next" | "close") => {
     if (!shot) return;
     const refused = onKeep(shot);
-    if (refused) return setProblem(refused);
+    if (refused) {
+      haptic.warn();
+      return setProblem(refused);
+    }
     haptic.confirm();
     setShot(null);
     setProblem(null);
@@ -189,7 +193,6 @@ export function PaperCamera({
                 <PressableScale
                   onPress={() => void take()}
                   disabled={!ready || working}
-                  hapticTick={false}
                   accessibilityRole="button"
                   accessibilityLabel="Take the photo"
                   accessibilityState={{ busy: working }}

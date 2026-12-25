@@ -1,7 +1,9 @@
 import {
   deltaWords,
   resolvePulseStripView,
+  REVENUE_NO_TILL_MESSAGE,
   REVENUE_NOT_TODAY_MESSAGE,
+  REVENUE_UNREADABLE_MESSAGE,
   REVENUE_UNAVAILABLE_MESSAGE,
 } from "@/components/today/pulseStripView";
 import type { TodayPulse } from "@/api/types";
@@ -28,14 +30,30 @@ describe("resolvePulseStripView", () => {
   /**
    * ADR 0020: the strip once read "All clear" over a missing figure. It now
    * speaks of sales alone, so nothing about decisions can leak into it: the
-   * gateway sends `pendingDecisions: 0` when it could not build the feed.
+   * gateway sends `pendingDecisions: null` when it could not build the feed.
    */
   it("says a missing figure is missing, whatever the decision count says", () => {
-    for (const pendingDecisions of [0, 3])
+    for (const pendingDecisions of [null, 0, 3])
       expect(resolvePulseStripView(pulse({ pendingDecisions }), NOW)).toEqual({
         status: "unavailable",
         message: REVENUE_UNAVAILABLE_MESSAGE,
+        retry: false,
       });
+  });
+
+  it("says why there is no figure: no till, or a till that was not read", () => {
+    const said = (sales: TodayPulse["sales"]) =>
+      resolvePulseStripView(pulse({ sales }), NOW);
+    expect(said("no_till")).toEqual({
+      status: "unavailable",
+      message: REVENUE_NO_TILL_MESSAGE,
+      retry: false,
+    });
+    expect(said("unreadable")).toEqual({
+      status: "unavailable",
+      message: REVENUE_UNREADABLE_MESSAGE,
+      retry: true,
+    });
   });
 
   it("never claims all clear beside a known figure either", () => {
@@ -53,6 +71,7 @@ describe("resolvePulseStripView", () => {
     expect(resolvePulseStripView(saved, new Date(2026, 8, 2, 0, 5))).toEqual({
       status: "unavailable",
       message: REVENUE_NOT_TODAY_MESSAGE,
+      retry: true,
     });
   });
 

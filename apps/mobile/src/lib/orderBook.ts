@@ -17,7 +17,7 @@ export interface OrderBook {
 const PENDING = ["PENDING", "APPROVAL_NEEDED"];
 
 /**
- * The newest orders, and every open one however old. An order still on its way
+ * The newest orders, and every open one however old. An order still open
  * after fifty newer ones is the one somebody is looking for, so when the first
  * page is not the whole book the open statuses are asked for by name.
  */

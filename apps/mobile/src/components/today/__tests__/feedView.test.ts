@@ -6,7 +6,9 @@ import {
   liveEntryFor,
   pinHidden,
   restore,
+  todayBadge,
   todayHeadline,
+  unreadNotice,
   visibleItems,
 } from "@/components/today/feedView";
 
@@ -79,7 +81,7 @@ describe("which cards show", () => {
   const counted = item({});
   const shortage = item({ notificationId: "n2", meta: { matchStatus: "short" } });
 
-  it("shows the shortage that follows a count, under the same gateway id", () => {
+  it("shows the shortage that follows a count, under one id for both (an older gateway)", () => {
     expect(shortage.id).toBe(counted.id);
     const gone = new Set([itemKey(counted)]);
     expect(visibleItems([counted], gone, {})).toEqual([]);
@@ -130,5 +132,42 @@ describe("todayHeadline", () => {
     expect(todayHeadline({ known: true, failed: false, count: 0 })).toBe("Nothing needs you");
     expect(todayHeadline({ known: false, failed: false, count: 0 })).toBeNull();
     expect(todayHeadline({ known: true, failed: true, count: 0 })).toBeNull();
+  });
+
+  it("claims neither a clear desk nor a full count over a part nobody read", () => {
+    const partial = { known: true, failed: false, partial: true };
+    expect(todayHeadline({ ...partial, count: 0 })).toBeNull();
+    expect(todayHeadline({ ...partial, count: 1 })).toBe("At least 1 thing needs you");
+    expect(todayHeadline({ ...partial, count: 3 })).toBe("At least 3 things need you");
+  });
+});
+
+describe("a part of the feed that could not be read", () => {
+  const counts = { total: 5, orderApprovals: 0, draftApprovals: 0, receiptVerifications: 0, alerts: 5 };
+
+  it("is named", () => {
+    expect(unreadNotice({ unreadable: ["orders"] })).toMatch(/read just now: orders to approve\. /);
+    expect(unreadNotice({ unreadable: ["orders", "conversations", "notifications"] })).toMatch(
+      /: orders to approve; vendor replies; deliveries and alerts\. /,
+    );
+  });
+
+  it("is not made up for a whole list, or for one kept from before", () => {
+    expect([unreadNotice({ unreadable: [] }), unreadNotice({}), unreadNotice(undefined)]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("makes the tab's count a minimum", () => {
+    expect(todayBadge({ counts })?.text).toBe("5");
+    expect(todayBadge({ counts, unreadable: ["orders"] })).toEqual({
+      text: "5+",
+      spoken: "at least 5 waiting",
+    });
+    const none = { ...counts, total: 0 };
+    expect(todayBadge({ counts: none, unreadable: ["orders"] })?.text).toBe("?");
+    expect(todayBadge({ counts: none, unreadable: [] })).toBeNull();
   });
 });

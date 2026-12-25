@@ -2,11 +2,13 @@ import React, { useEffect, useState } from "react";
 import { TextInput, View, type TextInputProps } from "react-native";
 import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
+import { useWorking } from "@/components/ui/useWorking";
 import { color, font, radius, space } from "@/design/tokens";
 
 /** A thumb-sized button: 56 points tall, for cold hands and gloves. */
 export function ThumbButton({
   label,
+  busyLabel,
   hint,
   onPress,
   primary,
@@ -14,26 +16,31 @@ export function ThumbButton({
   flex,
 }: {
   label: string;
+  /** Its words while the work it started is on its way. */
+  busyLabel?: string;
   /** What a screen reader says when the label is only a sign. */
   hint?: string;
-  onPress: () => void;
+  /** Returns the work it starts: the button then waits for it. */
+  onPress: () => unknown;
   primary?: boolean;
   disabled?: boolean;
   flex?: number;
 }) {
+  const [working, press] = useWorking(onPress);
+  const inert = !!disabled || working;
   return (
     <PressableScale
-      onPress={onPress}
-      disabled={disabled}
+      onPress={press}
+      disabled={inert}
       accessibilityRole="button"
       accessibilityLabel={hint ?? label}
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled: inert, busy: working }}
       style={{
         flex,
         minHeight: 56,
         paddingHorizontal: space.lg,
         borderRadius: radius.control,
-        backgroundColor: disabled
+        backgroundColor: inert
           ? color.fillStrong
           : primary
             ? color.wine
@@ -44,10 +51,10 @@ export function ThumbButton({
     >
       <AppText
         variant="bodyMedium"
-        tone={disabled ? "tertiary" : primary ? "onWine" : "primary"}
+        tone={inert ? "tertiary" : primary ? "onWine" : "primary"}
         align="center"
       >
-        {label}
+        {working && busyLabel ? busyLabel : label}
       </AppText>
     </PressableScale>
   );

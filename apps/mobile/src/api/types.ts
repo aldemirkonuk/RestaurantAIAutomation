@@ -28,8 +28,16 @@ export interface FeedItem {
   meta: Record<string, any>;
 }
 
+/** The books the feed is composed from. */
+export type FeedSource = "orders" | "conversations" | "notifications";
+
 export interface FeedResponse {
   items: FeedItem[];
+  /**
+   * The books that could not be read: anything named here makes the counts a
+   * minimum. Absent on an answer this phone kept from before the gateway said.
+   */
+  unreadable?: FeedSource[];
   counts: {
     total: number;
     orderApprovals: number;
@@ -45,8 +53,11 @@ export interface TodayPulse {
   checksToday: number | null;
   revenueLastWeek: number | null;
   deltaPct: number | null;
-  pendingDecisions: number;
-  criticalCount: number;
+  /** Why `revenueToday` is what it is. Absent on an answer kept from before. */
+  sales?: "read" | "no_till" | "unreadable";
+  /** Null when any part of the feed could not be read: not known, never 0. */
+  pendingDecisions: number | null;
+  criticalCount: number | null;
   windowStart: string;
   windowEnd: string;
   generatedAt: string;
@@ -185,8 +196,57 @@ export interface ProcurementOrder {
   status: string;
   requestedAt?: string;
   approvedAt?: string;
+  /** The day it is expected, `YYYY-MM-DD`: a day, not an instant. Null: none stated. */
+  expectedDeliveryDate?: string | null;
+  /** Said of a confirmed order that has a date, and null for every other. */
+  expectedArrival?: ExpectedArrival | null;
   deliveredAt?: string;
   isEmergency?: boolean;
+}
+
+/**
+ * The gateway's `ExpectedArrival` (delivery-deadline.ts). Nobody tells the
+ * system that a van has left, so this never says an order is on its way.
+ */
+export interface ExpectedArrival {
+  state: "expected" | "date_passed";
+  /** `YYYY-MM-DD` */
+  date: string;
+  sentence: string;
+}
+
+/** A parsed line inside a paper's `extracted`. */
+export interface ExtractedLine {
+  lineNo?: number;
+  /** Nobody read the quantity, so its `qty` of 0 is an absence. */
+  unreadQty?: boolean;
+}
+
+/** One row of `GET /procurement/documents?orderId=`. Amounts are not read here. */
+export interface ListedPaper {
+  id: string;
+  doc_type: string;
+  doc_number?: string | null;
+  status: string;
+  extraction_confidence?: number | string | null;
+  created_at?: string | null;
+  /** Null when the count did not come back: not known, never none. */
+  line_count?: number | null;
+  extracted?: { lines?: ExtractedLine[] } | null;
+}
+
+export interface PaperLine {
+  id?: string;
+  line_no?: number | null;
+  description?: string | null;
+  qty?: number | string | null;
+  uom?: string | null;
+}
+
+/** `GET /procurement/documents/:id`. */
+export interface PaperDetail {
+  document: ListedPaper;
+  lines: PaperLine[];
 }
 
 /**

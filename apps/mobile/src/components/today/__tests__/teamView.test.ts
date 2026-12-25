@@ -1,6 +1,5 @@
 import {
   clock,
-  dayWords,
   eventWindow,
   memberNames,
   rotaHeadline,
@@ -8,6 +7,7 @@ import {
   shiftsOn,
   splitEvents,
 } from "@/components/today/teamView";
+import { dayWords } from "@/lib/calendarDay";
 
 /** 00:30 on Friday 4 September in Istanbul: still Thursday in UTC. */
 const JUST_PAST_MIDNIGHT = new Date(2026, 8, 4, 0, 30);
@@ -72,7 +72,7 @@ describe("words", () => {
     expect(clock("18:30:00", "en-GB")).toBe("18:30");
     expect(clock(undefined)).toBe("");
     // The comma differs between ICU versions.
-    expect(dayWords("2026-09-05", "en-GB")).toMatch(/^Sat,? 5 Sept?$/);
+    expect(dayWords("2026-09-05", "en-GB", new Date(2026, 8, 1))).toMatch(/^Sat,? 5 Sept?$/);
     expect(shiftHours(shift({}), "en-GB")).toBe("17:00 – 23:00");
     expect(shiftHours({})).toBe("Hours not set");
   });

@@ -1,20 +1,26 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Card, Hairline, Screen } from "@/components/ui/Screen";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ErrorState } from "@/components/ui/StateViews";
+import { ErrorState, UnreadLine } from "@/components/ui/StateViews";
+import { ThumbButton } from "@/components/cellar/receiving/controls";
 import { STATUS_LABEL } from "@/components/supply/OrderRow";
 import { OrderApprovalSeal } from "@/components/supply/OrderApprovalSeal";
+import { OrderPapers } from "@/components/supply/OrderPapers";
 import { QueuedNote } from "@/components/supply/QueuedNote";
-import { color, radius, space } from "@/design/tokens";
+import { color, space } from "@/design/tokens";
 import { haptic } from "@/design/haptics";
-import { feedKey, useOrder, useOrderConversations } from "@/api/queries";
+import { rise } from "@/design/enter";
+import { feedKey, useOrder, useOrderConversations, useOrderPapers } from "@/api/queries";
 import { useOrderQueue, useOutbox } from "@/state/outbox";
+import { queueOutcome } from "@/lib/queueOutcome";
 import {
+  arrivalWords,
   orderAmount,
   orderQuantityWords,
   threadLines,
@@ -40,9 +46,10 @@ export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: order, isLoading, isError, refetch } = useOrder(id);
   const thread = useOrderConversations(id);
+  const papers = useOrderPapers(id);
   const queue = useOrderQueue(id);
   const [notSaved, setNotSaved] = useState(false);
-  const pull = usePullRefresh(refetch, thread.refetch);
+  const pull = usePullRefresh(refetch, papers.refetch, thread.refetch);
 
   const approved = useCallback(() => {
     void refetch();
@@ -51,6 +58,15 @@ export default function OrderDetailScreen() {
   const waiting = queue.filter((e) => e.status !== "failed");
   const arriving = waiting.some((e) => e.path.endsWith("/deliver"));
   const counted = waiting.some((e) => e.path.endsWith("/verify-receipt"));
+
+  // Felt when the server answers, not when the button is touched.
+  const watched = useRef<string[]>([]);
+  useEffect(() => {
+    const { done, refused, watch } = queueOutcome(watched.current, queue);
+    watched.current = watch;
+    if (refused.length) haptic.warn();
+    else if (done.length) haptic.confirm();
+  }, [queue]);
 
   const markDelivered = () => {
     if (!order || arriving) return;
@@ -66,7 +82,6 @@ export default function OrderDetailScreen() {
         ],
       });
       setNotSaved(false);
-      haptic.confirm();
     } catch {
       setNotSaved(true);
       haptic.warn();
@@ -96,6 +111,7 @@ export default function OrderDetailScreen() {
   const step = order ? timelineIndex(order.status) : null;
   const amount = order ? orderAmount(order) : null;
   const shelf = readShelfReceived(order?.received);
+  const arrival = order ? arrivalWords(order) : null;
 
   return (
     <Screen>
@@ -163,6 +179,11 @@ export default function OrderDetailScreen() {
                     .filter(Boolean)
                     .join("  ·  ")}
                 </AppText>
+                {arrival ? (
+                  <AppText variant="footnote" tone={arrival.passed ? "warning" : "secondary"}>
+                    {arrival.long}
+                  </AppText>
+                ) : null}
                 {shelf ? (
                   <AppText variant="footnote" tone="secondary">
                     {shelf.readable
@@ -180,7 +201,7 @@ export default function OrderDetailScreen() {
                 <OrderApprovalSeal orderId={order.id} onApproved={approved} />
               ) : null}
               {canReceive ? (
-                <BigButton
+                <ThumbButton
                   label="Count it in"
                   primary
                   onPress={() =>
@@ -192,7 +213,7 @@ export default function OrderDetailScreen() {
                 />
               ) : null}
               {canDeliver ? (
-                <BigButton label="It arrived" onPress={markDelivered} />
+                <ThumbButton label="It arrived" onPress={markDelivered} />
               ) : null}
               {notSaved && canDeliver ? (
                 <AppText
@@ -206,11 +227,26 @@ export default function OrderDetailScreen() {
               ) : null}
             </Card>
 
-            <VendorThread
-              lines={thread.data ? threadLines(thread.data) : null}
-              failed={thread.isError}
-              onRetry={() => void thread.refetch()}
-            />
+            {/* Both together: one landing above the other would push it down. */}
+            {(papers.isPending && !papers.isError) || (thread.isPending && !thread.isError) ? (
+              <Card style={{ gap: space.sm }}>
+                <Skeleton width={110} height={12} />
+                <Skeleton width={220} height={16} />
+              </Card>
+            ) : (
+              <Animated.View entering={rise()} style={{ gap: space.md }}>
+                <OrderPapers
+                  papers={papers.data}
+                  failed={papers.isError}
+                  reload={papers.refetch}
+                />
+                <VendorThread
+                  lines={thread.data ? threadLines(thread.data) : null}
+                  failed={thread.isError}
+                  onRetry={() => thread.refetch()}
+                />
+              </Animated.View>
+            )}
           </>
         ) : null}
       </ScrollView>
@@ -250,34 +286,6 @@ function Timeline({ step }: { step: number }) {
   );
 }
 
-function BigButton({
-  label,
-  primary,
-  onPress,
-}: {
-  label: string;
-  primary?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <PressableScale
-      onPress={onPress}
-      accessibilityRole="button"
-      style={{
-        backgroundColor: primary ? color.wine : color.fill,
-        borderRadius: radius.control,
-        minHeight: 56,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <AppText variant="bodyMedium" tone={primary ? "onWine" : "primary"}>
-        {label}
-      </AppText>
-    </PressableScale>
-  );
-}
-
 function VendorThread({
   lines,
   failed,
@@ -285,23 +293,12 @@ function VendorThread({
 }: {
   lines: ThreadLine[] | null;
   failed: boolean;
-  onRetry: () => void;
+  onRetry: () => Promise<unknown>;
 }) {
   if (!lines) {
     return failed ? (
-      <Card style={{ gap: space.xs }}>
-        <AppText variant="footnote" tone="secondary">
-          The vendor thread could not be read.
-        </AppText>
-        <PressableScale
-          onPress={onRetry}
-          accessibilityRole="button"
-          style={{ minHeight: 44, justifyContent: "center" }}
-        >
-          <AppText variant="bodyMedium" tone="wine">
-            Try again
-          </AppText>
-        </PressableScale>
+      <Card>
+        <UnreadLine what="The vendor thread" onRetry={onRetry} />
       </Card>
     ) : null;
   }
@@ -321,7 +318,7 @@ function VendorThread({
       {lines.slice(0, THREAD_SHOWN).map((line, i) => (
         <View key={line.id}>
           {i > 0 ? <Hairline /> : null}
-          <View style={{ paddingVertical: space.sm, gap: 2 }}>
+          <View style={{ paddingVertical: space.sm, gap: space.xs }}>
             <AppText variant="caption" tone={line.ours ? "wine" : "tertiary"}>
               {[
                 line.who,

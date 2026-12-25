@@ -1,21 +1,25 @@
 import React, { useMemo } from "react";
 import { RefreshControl, SectionList, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useRouter } from "expo-router";
 import { AppText } from "@/components/ui/AppText";
-import { Screen, ScreenHeader } from "@/components/ui/Screen";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { Button } from "@/components/ui/Button";
+import { RowSkeletons } from "@/components/ui/RowSkeletons";
+import { Card, Screen, ScreenHeader } from "@/components/ui/Screen";
 import { EmptyState, ErrorState, FreshnessLabel } from "@/components/ui/StateViews";
 import { OrderRow } from "@/components/supply/OrderRow";
-import { PressableScale } from "@/components/ui/PressableScale";
 import { isOpenOrder } from "@/lib/orderWords";
 import { usePullRefresh } from "@/components/ui/usePullRefresh";
-import { color, radius, space } from "@/design/tokens";
+import { rise } from "@/design/enter";
+import { color, space, type } from "@/design/tokens";
 import { useOrderHistory, usePendingOrders } from "@/api/queries";
 import type { ProcurementOrder } from "@/api/types";
 import { TipStrip } from "@/guidance/TipStrip";
 
 /** Finished orders shown; the rest are looked up on the web. */
 const DONE_SHOWN = 30;
+/** A section's title and the space under it. */
+const SECTION_HEAD = type.caption.lineHeight + space.sm;
 
 export default function SupplyScreen() {
   const router = useRouter();
@@ -64,18 +68,13 @@ export default function SupplyScreen() {
       </ScreenHeader>
 
       {isLoading ? (
-        <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
-          {[0, 1, 2, 3].map((i) => (
-            <View key={i} style={{ gap: 6 }}>
-              <Skeleton width={200} height={17} />
-              <Skeleton width={130} height={12} />
-            </View>
-          ))}
+        <View style={{ paddingTop: SECTION_HEAD }}>
+          <RowSkeletons count={6} label="Reading the orders" />
         </View>
       ) : isError ? (
         <ErrorState
           title="Couldn't load orders"
-          onAction={() => void reload()}
+          onAction={reload}
         />
       ) : (
         <SectionList
@@ -88,30 +87,38 @@ export default function SupplyScreen() {
           }
           ListHeaderComponent={
             gap ? (
-              <PressableScale
-                onPress={() => void reload()}
-                accessibilityRole="button"
+              <Card
                 style={{
                   marginHorizontal: space.lg,
                   marginBottom: space.lg,
-                  padding: space.md,
-                  borderRadius: radius.control,
+                  paddingBottom: space.xs,
                   backgroundColor: color.warningTint,
                 }}
               >
-                <AppText variant="footnote">{gap}</AppText>
-                <AppText variant="footnote" tone="wine">
-                  Try again
+                <AppText variant="footnote" accessibilityLiveRegion="polite">
+                  {gap}
                 </AppText>
-              </PressableScale>
+                <Button
+                  kind="plain"
+                  label="Try again"
+                  busyLabel="Reading…"
+                  onPress={reload}
+                  style={{ alignSelf: "flex-start" }}
+                />
+              </Card>
             ) : null
           }
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <OrderRow
-              order={item}
-              onPress={() => router.push({ pathname: "/supply/[id]", params: { id: item.id } })}
-            />
+          renderItem={({ item, index, section }) => (
+            <Animated.View
+              // Only the first screenful arrives; rows scrolled back to do not.
+              entering={section === sections[0] && index < 5 ? rise(index) : undefined}
+            >
+              <OrderRow
+                order={item}
+                onPress={() => router.push({ pathname: "/supply/[id]", params: { id: item.id } })}
+              />
+            </Animated.View>
           )}
           renderSectionHeader={({ section }) => (
             <View
