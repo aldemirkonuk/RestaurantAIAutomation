@@ -37,8 +37,8 @@ import { useState } from 'react';
 import { HoldToApprove } from '@/components/mudavym';
 import { INACTIVE_FEATURES } from '@/components/settings/inactiveFeatures';
 import { LIVE_PAGES, type MudavymPage } from '@/lib/mudavym/useMudavymDesign';
-import { Action, Micro, Note, Register, Row, Toggle } from './SectionKit';
-import { MONO, SANS, isRedesignFlag, titleFromFlagKey } from './st-format';
+import { About, Action, Note, Register, Row, Toggle } from './SectionKit';
+import { isRedesignFlag, titleFromFlagKey } from './st-format';
 import type { SettingsNextData } from './useSettingsNextData';
 
 /**
@@ -82,32 +82,21 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
 
         return (
           <>
-            <Note>
-              {/* The list is apps/api-gateway/src/settings/feature-flag-registry.ts. */}
-              Only switches the server says are in use are drawn here, and this page draws whatever it
-              returns, so it cannot drift out of step with what the server reads.
-            </Note>
-
             {!canManage && (
-              <p role="status" style={{ fontFamily: SANS, fontSize: 12, lineHeight: 1.55, color: 'var(--ink-4)', margin: '0 0 10px' }}>
-                {NOT_YOURS} The switches below show what is set and cannot be moved from
-                here; the route refuses the write too, so none of them is a control that
-                would fail after you pressed it.
-              </p>
+              <Note role="status">{NOT_YOURS} The switches show what is set.</Note>
             )}
 
             {failure && (
-              <p role="alert" style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-1)', background: 'var(--paper-2)', borderRadius: 8, padding: '8px 11px', margin: '0 0 10px' }}>
+              <p role="alert" className="st-failed">
                 <strong>{titleFromFlagKey(failure.key)}</strong> was not saved — {failure.message}. Nothing changed; the
                 values below are the server’s.
               </p>
             )}
 
             {/* ── 1. Autonomy ─────────────────────────────────────────── */}
-            <div style={{ margin: '14px 0 4px' }}><Micro tone="seal">Autonomy</Micro></div>
-
-            <Row
+                        <Row
               label="Send AI replies without my approval"
+              say={autonomyOn ? <strong>On now. Every reply the AI writes may leave without you.</strong> : 'Off. You approve every reply.'}
               tone={autonomyOn ? 'grave' : undefined}
               provenance={{
                 kept: 'restaurant', when: null, whenUnknown: NO_DATE,
@@ -138,7 +127,7 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
               }
             >
               {!autonomyOn && (
-                <div style={{ maxWidth: 340, marginTop: 10 }}>
+                <div style={{ maxWidth: 340 }}>
                   <HoldToApprove
                     key={attempt}
                     disabled={!canManage}
@@ -151,15 +140,11 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
                   />
                 </div>
               )}
-              {autonomyOn && (
-                <p style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--seal-deep)', margin: '6px 0 0' }}>
-                  On now. Every reply the AI writes may leave without you.
-                </p>
-              )}
             </Row>
 
             <Row
               label="Let AI handle vendor email at all"
+              say={values[NEGOTIATION] === true ? 'It reads replies and drafts your answer.' : 'Off. Nothing reads or answers vendor mail.'}
               provenance={{
                 kept: 'restaurant', when: null, whenUnknown: NO_DATE,
                 // Was cited in the consequence prose as :987 (inside this
@@ -191,6 +176,7 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
             {hasHouseInbox && (
               <Row
                 label="Read this house's mailbox"
+                say={values[HOUSE_INBOX] === true ? 'Vendor replies are filed against your orders.' : 'Off. Vendor replies are not collected.'}
                 tone={values[HOUSE_INBOX] === true ? 'grave' : undefined}
                 provenance={{
                   kept: 'restaurant', when: null, whenUnknown: NO_DATE,
@@ -220,14 +206,11 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
 
             {/* ── 2. The redesign flags ───────────────────────────────── */}
             {redesign.length > 0 && (
-              <>
-                <div style={{ margin: '20px 0 4px' }}><Micro tone="seal">Mudavym redesign · {redesign.length} pages</Micro></div>
-                <Note>
-                  One switch per rebuilt page, opt-in for this restaurant and off by default. While a switch is off the
-                  page you already know renders unchanged.
-                  {/* A per-browser override, localStorage["mudavym.design.<page>"], beats the switch on that machine
-                      only; it is for reviewing a design and is not offered on screen. */}
-                </Note>
+              <About label={`New page designs · ${redesign.length}`}>
+                <p>
+                  One switch per rebuilt page, off by default. While a switch is off the page you already know renders
+                  unchanged.
+                </p>
                 {redesign.map((key) => {
                   const alwaysOn = isAlwaysOnRedesignFlag(key);
                   return (
@@ -270,14 +253,7 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
                       }
                       control={
                         alwaysOn ? (
-                          <span
-                            style={{
-                              fontFamily: MONO, fontSize: 9.5, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase',
-                              color: 'var(--ink-4)', border: '1px dashed var(--paper-2)', borderRadius: 999, padding: '3px 9px', whiteSpace: 'nowrap',
-                            }}
-                          >
-                            live for everyone
-                          </span>
+                          <span className="st-fixed">live for everyone</span>
                         ) : (
                           <Toggle
                             label={`${titleFromFlagKey(key)} — Mudavym design`}
@@ -291,13 +267,12 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
                     />
                   );
                 })}
-              </>
+              </About>
             )}
 
             {/* ── Any other active flag the registry grows ────────────── */}
             {other.length > 0 && (
-              <>
-                <div style={{ margin: '20px 0 4px' }}><Micro>Other active flags</Micro></div>
+              <About label={`Other switches · ${other.length}`}>
                 {other.map((key) => (
                   <Row
                     key={key}
@@ -322,33 +297,26 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
                     }
                   />
                 ))}
-              </>
+              </About>
             )}
 
             {/* ── 3. No switch ────────────────────────────────────────── */}
-            <div style={{ margin: '20px 0 4px' }}><Micro>No switch · {INACTIVE_FEATURES.length} capabilities</Micro></div>
-            <Note>
-              These exist and are on for everyone who can reach them. There is no per-restaurant gate behind any of them,
-              so there is nothing here a switch could do — and one that looked as if it could is exactly what this page
-              used to get wrong.
-            </Note>
+            <About label={`Always on, no switch · ${INACTIVE_FEATURES.length}`}>
+            <p>
+              These exist and are on for everyone who can reach them. Nothing here could turn one off for a single
+              restaurant, so no switch is drawn.
+            </p>
             {INACTIVE_FEATURES.map((f) => (
               <Row
                 key={f.label}
                 label={f.label}
                 consequence={f.description}
                 control={
-                  <span
-                    style={{
-                      fontFamily: MONO, fontSize: 9.5, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase',
-                      color: 'var(--ink-4)', border: '1px dashed var(--paper-2)', borderRadius: 999, padding: '3px 9px', whiteSpace: 'nowrap',
-                    }}
-                  >
-                    no switch
-                  </span>
+                  <span className="st-fixed">no switch</span>
                 }
               />
             ))}
+            </About>
           </>
         );
       }}

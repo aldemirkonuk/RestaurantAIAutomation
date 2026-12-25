@@ -13,50 +13,41 @@
  * the file that was grepped, so the claim is checkable.
  */
 
-import { CSSProperties, ReactNode, useId, useState } from 'react';
+import { useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { Why } from '@/components/mudavym/Why';
+import '@/components/settings/house-list.css';
+import './settings-next.css';
 import { EM, KEPT_LABEL, KEPT_NOTE, MONO, SANS, SERIF, fmtExact, fmtWhen, type Kept } from './st-format';
 import type { Remote } from './useSettingsNextData';
 
 /* ── Type ────────────────────────────────────────────────────────────────── */
 
-/**
- * OD-112 (2026-09-16, ADR 0042 amendment): captions on the paper ground use
- * `--ink-4`; `--ink-3` is decorative only (a border, an icon tint — anything
- * that only needs WCAG's 3:1 non-text minimum, never a glyph a person reads).
- * This is every register's "kept · …" line and every `Micro` eyebrow, so
- * fixing the token here is the whole page's half of the sweep — the other
- * half is per-file prose the confirm pass also flagged (settings-build note).
- */
-export const microStyle: CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9.5,
-  fontWeight: 600,
-  letterSpacing: '0.13em',
-  textTransform: 'uppercase',
-  color: 'var(--ink-4)',
-};
-
+/** A small heading inside one setting. */
 export function Micro({ children, tone }: { children: ReactNode; tone?: 'seal' }) {
-  return <span style={{ ...microStyle, color: tone === 'seal' ? 'var(--seal-deep)' : 'var(--ink-4)' }}>{children}</span>;
+  return <span className="st-sub" data-tone={tone}>{children}</span>;
 }
 
 export function Note({ children, role }: { children: ReactNode; role?: 'status' | 'alert' }) {
-  return (
-    <p role={role} style={{ fontFamily: SANS, fontSize: 12, lineHeight: 1.55, color: 'var(--ink-2)', margin: '0 0 10px' }}>
-      {children}
-    </p>
-  );
+  return <p role={role} className="st-note">{children}</p>;
+}
+
+/** An explanation: closed, one tap away. A warning is a `Note` and stays. */
+export function About({ label, children }: { label?: string; children: ReactNode }) {
+  return <Why label={label}>{children}</Why>;
 }
 
 /** The one style every text input, time input and select on the page uses. */
 export const fieldStyle: CSSProperties = {
   fontFamily: SANS,
-  fontSize: 12,
-  padding: '5px 8px',
-  borderRadius: 8,
-  border: '1px solid var(--paper-2)',
+  fontSize: 15,
+  minHeight: 44,
+  padding: '8px 12px',
+  borderRadius: 10,
+  border: '1px solid var(--ink-3)',
   background: 'var(--paper-0)',
   color: 'var(--ink-1)',
+  maxWidth: '100%',
 };
 
 /**
@@ -70,24 +61,14 @@ export const fieldStyle: CSSProperties = {
 export function SaveFailure({ failed, what }: { failed: { message: string } | null; what: string }) {
   if (!failed) return null;
   return (
-    <p
-      role="alert"
-      style={{
-        fontFamily: SANS, fontSize: 12, lineHeight: 1.5, color: 'var(--ink-1)',
-        background: 'var(--paper-2)', borderRadius: 8, padding: '8px 11px', margin: '10px 0 0',
-      }}
-    >
+    <p role="alert" className="st-failed">
       That did not go through — {failed.message}. {what}
     </p>
   );
 }
 
 export function Rule({ double }: { double?: boolean }) {
-  return double ? (
-    <div aria-hidden style={{ borderTop: '1px solid var(--ink-1)', borderBottom: '1px solid var(--ink-1)', height: 3, opacity: 0.55, margin: '14px 0' }} />
-  ) : (
-    <div aria-hidden style={{ borderTop: '1px solid var(--paper-2)', margin: '2px 0' }} />
-  );
+  return <div aria-hidden style={{ borderTop: '1px solid var(--paper-2)', margin: double ? '24px 0' : '16px 0' }} />;
 }
 
 /* ── Controls ────────────────────────────────────────────────────────────── */
@@ -103,22 +84,10 @@ export function Toggle({
       aria-label={label}
       disabled={disabled || busy}
       onClick={() => onChange(!checked)}
-      className="st-ink st-focus"
-      style={{
-        position: 'relative', width: 40, height: 22, flexShrink: 0, borderRadius: 999,
-        border: `1px solid ${checked ? 'var(--seal)' : 'var(--paper-2)'}`,
-        background: checked ? 'var(--seal)' : 'var(--paper-2)',
-        cursor: disabled || busy ? 'default' : 'pointer', opacity: disabled ? 0.45 : 1, padding: 0,
-      }}
+      aria-busy={busy || undefined}
+      className="st-switch"
     >
-      <span
-        className="st-thumb"
-        style={{
-          position: 'absolute', top: 2, left: 2, width: 16, height: 16, borderRadius: 999,
-          background: 'var(--paper-0)', boxShadow: '0 1px 2px rgba(23,19,15,.25)',
-          transform: checked ? 'translateX(18px)' : 'none',
-        }}
-      />
+      <span aria-hidden="true" />
     </button>
   );
 }
@@ -127,31 +96,13 @@ export function Choice<T extends string>({
   value, options, onChange, label, disabled,
 }: { value: T | null; options: Array<{ value: T; label: string }>; onChange: (v: T) => void; label: string; disabled?: boolean }) {
   return (
-    <div role="group" aria-label={label} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-      {options.map((o) => {
-        const on = value === o.value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={on}
-            disabled={disabled}
-            onClick={() => onChange(o.value)}
-            className="st-ink st-focus"
-            style={{
-              fontFamily: SANS, fontSize: 12, fontWeight: on ? 600 : 500, padding: '5px 12px', borderRadius: 8,
-              border: `1px solid ${on ? 'var(--seal)' : 'var(--paper-2)'}`,
-              background: on ? 'var(--seal-tint)' : 'transparent',
-              color: on ? 'var(--seal-deep)' : 'var(--ink-2)',
-              // Disabled, not hidden — the choice stays legible so a person can
-              // read the rule they are not allowed to change (ADR 0116).
-              cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.45 : 1,
-            }}
-          >
-            {o.label}
-          </button>
-        );
-      })}
+    <div role="group" aria-label={label} className="st-choice">
+      {options.map((o) => (
+        // Disabled, not hidden: a person can read the rule they may not change (ADR 0116).
+        <button key={o.value} type="button" aria-pressed={value === o.value} disabled={disabled} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -160,19 +111,7 @@ export function Action({
   children, onClick, tone, disabled, type = 'button',
 }: { children: ReactNode; onClick?: () => void; tone?: 'quiet' | 'grave'; disabled?: boolean; type?: 'button' | 'submit' }) {
   return (
-    <button
-      type={type}
-      onClick={onClick}
-      disabled={disabled}
-      className="st-ink st-focus"
-      style={{
-        fontFamily: SANS, fontSize: 12, fontWeight: 600, padding: '6px 13px', borderRadius: 8,
-        border: `1px solid ${tone === 'grave' ? 'var(--ink-3)' : 'var(--seal-ring)'}`,
-        background: 'transparent',
-        color: tone === 'grave' ? 'var(--ink-2)' : tone === 'quiet' ? 'var(--ink-2)' : 'var(--seal-deep)',
-        cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.45 : 1,
-      }}
-    >
+    <button type={type} onClick={onClick} disabled={disabled} className="hl-btn" data-tone={tone}>
       {children}
     </button>
   );
@@ -211,16 +150,12 @@ function ProvenanceLine({ kept, when, whenUnknown, verb = 'changed', readBy }: P
   const known = Boolean(when);
   return (
     <>
-      <p style={{ ...microStyle, margin: '5px 0 0', letterSpacing: '0.1em', fontWeight: 500 }} title={fmtExact(when)}>
+      <p title={fmtExact(when)}>
         kept · {KEPT_LABEL[kept]}
-        <span aria-hidden style={{ opacity: 0.45 }}> — </span>
+        <span aria-hidden> — </span>
         {verb} · {known ? fmtWhen(when) : <span title={whenUnknown}>{EM} {whenUnknown ?? 'no date is recorded'}</span>}
       </p>
-      {readBy && (
-        <p style={{ ...microStyle, margin: '2px 0 0', letterSpacing: '0.1em', fontWeight: 500, color: 'var(--ink-4)' }}>
-          read by · {readBy}
-        </p>
-      )}
+      {readBy && <p>read by · {readBy}</p>}
     </>
   );
 }
@@ -243,37 +178,21 @@ export const CERTAINTY_LABEL: Record<Certainty, string> = {
   refused: 'Refused',
 };
 
-const CERTAINTY_TONE: Record<Certainty, { bg: string; fg: string }> = {
-  manual: { bg: 'var(--seal-tint)', fg: 'var(--seal-deep)' },
-  confirmed: { bg: 'var(--seal-tint)', fg: 'var(--seal-deep)' },
-  inferred: { bg: 'var(--paper-2)', fg: 'var(--ink-2)' },
-  unstated: { bg: 'transparent', fg: 'var(--ink-4)' }, // OD-112: the em dash is read, not decorative
-  refused: { bg: 'var(--paper-2)', fg: 'var(--ink-1)' },
-};
-
 export function CertaintyTag({ value }: { value: Certainty }) {
-  const tone = CERTAINTY_TONE[value];
-  return (
-    <span
-      style={{
-        ...microStyle, display: 'inline-block', padding: '1.5px 6px', borderRadius: 999,
-        background: tone.bg, color: tone.fg,
-        border: value === 'unstated' ? '1px dashed var(--paper-2)' : undefined,
-      }}
-    >
-      {CERTAINTY_LABEL[value]}
-    </span>
-  );
+  return <span className="st-cert" data-cert-tone={value}>{CERTAINTY_LABEL[value]}</span>;
 }
 
 /** The least width a settings question keeps beside its control (see Row). */
 export const ROW_LABEL_MIN = '12rem';
 
 export function Row({
-  label, consequence, provenance, control, children, tone, cert,
+  label, say, consequence, provenance, control, children, tone, cert,
 }: {
   label: string;
-  consequence: ReactNode;
+  /** What is true now, or what being unset costs. Always on the page, so keep it to a line. */
+  say?: ReactNode;
+  /** What changing it does: opens under the label. */
+  consequence?: ReactNode;
   provenance?: Provenance;
   control?: ReactNode;
   children?: ReactNode;
@@ -281,31 +200,33 @@ export function Row({
   /** Sketch 109A's certainty stamp for this row — the page's filter key. */
   cert?: Certainty;
 }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const more = Boolean(consequence || provenance || cert);
   return (
-    <div
-      data-cert={cert}
-      style={{
-        // Wraps (merge train B5, 375 px walk): with the control column unable
-        // to shrink, a wide control (the digest's hour, urgency, address and
-        // Record) pushed past the row's right edge and squeezed the question
-        // to 0 px. The question now keeps at least ROW_LABEL_MIN, and a
-        // control that does not fit beside it moves under it, kept right.
-        display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 16, rowGap: 8, padding: '13px 0',
-        borderTop: '1px solid var(--paper-2)',
-        background: tone === 'grave' ? 'var(--seal-tint)' : undefined,
-      }}
-    >
-      <div style={{ flex: `1 1 ${ROW_LABEL_MIN}`, minWidth: 0 }}>
-        <p style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 600, color: 'var(--ink-1)', margin: 0 }}>
-          {cert && <CertaintyTag value={cert} />} {label}
-        </p>
-        <p style={{ fontFamily: SANS, fontSize: 12, lineHeight: 1.55, color: 'var(--ink-2)', margin: '3px 0 0' }}>
-          {consequence}
-        </p>
-        {provenance && <ProvenanceLine {...provenance} />}
-        {children}
+    <div data-cert={cert} className="st-row" data-tone={tone}>
+      <div className="st-row__say" style={{ flex: `1 1 ${ROW_LABEL_MIN}` }}>
+        {more ? (
+          <button type="button" className="st-row__label" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+            {label}
+            <span className="hl-chev" data-down aria-hidden="true" />
+          </button>
+        ) : <p className="st-row__label">{label}</p>}
+        {say != null && <p className="st-row__now">{say}</p>}
       </div>
-      {control && <div style={{ flexShrink: 0, maxWidth: '100%', marginLeft: 'auto', paddingTop: 2 }}>{control}</div>}
+      {control && <div className="st-row__control">{control}</div>}
+      {more && (
+        <div id={id} className="st-row__more">
+          <Collapse open={open}>
+            <div className="st-row__body">
+              {consequence && <p>{consequence}</p>}
+              {provenance && <ProvenanceLine {...provenance} />}
+              {cert && <p><CertaintyTag value={cert} /></p>}
+            </div>
+          </Collapse>
+        </div>
+      )}
+      {children && <div className="st-row__extra">{children}</div>}
     </div>
   );
 }
@@ -320,22 +241,9 @@ export function Dead({
   return (
     <Row
       label={label}
-      consequence={consequence}
-      control={
-        <span
-          style={{
-            fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase',
-            color: 'var(--ink-4)', border: '1px dashed var(--paper-2)', borderRadius: 999, padding: '3px 9px', whiteSpace: 'nowrap',
-          }}
-        >
-          {stored}
-        </span>
-      }
-    >
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
-        No switch: nothing in the product reads this. {evidence}
-      </p>
-    </Row>
+      consequence={<>{consequence} No switch: nothing in the product reads this. {evidence}</>}
+      control={<span className="st-fixed">{stored}</span>}
+    />
   );
 }
 
@@ -362,8 +270,8 @@ export function Register<T>({
   }
   if (remote.status === 'error') {
     return (
-      <div role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2)', margin: '0 0 12px' }}>
-        <p style={{ margin: '0 0 8px', lineHeight: 1.55 }}>
+      <div role="alert" className="st-unread">
+        <p>
           {name.charAt(0).toUpperCase() + name.slice(1)} could not be read — {remote.error ?? 'unknown error'}. Nothing
           below is claimed for it; this is not an empty register.
         </p>
@@ -394,23 +302,15 @@ export function Disclosure({ summary, open, onToggle, children }: {
 }) {
   const id = useId();
   return (
-    <div style={{ borderTop: '1px solid var(--paper-2)', paddingTop: 10, marginTop: 4 }}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        aria-controls={id}
-        className="st-ink st-focus"
-        style={{
-          ...microStyle, display: 'flex', alignItems: 'center', gap: 6, background: 'transparent',
-          border: 0, padding: '2px 0', cursor: 'pointer',
-        }}
-      >
-        <span aria-hidden className="st-chev" style={{ transform: open ? 'rotate(90deg)' : 'none', display: 'inline-block' }}>›</span>
+    <div className="st-disclosure">
+      <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={id} className="st-row__label">
         {summary}
+        <span className="hl-chev" data-down aria-hidden="true" />
       </button>
-      <div id={id} className="st-disc" data-open={open ? 'true' : 'false'}>
-        <div style={{ overflow: 'hidden' }}>{open && <div style={{ paddingTop: 8 }}>{children}</div>}</div>
+      <div id={id}>
+        <Collapse open={open} unmountWhenClosed>
+          <div style={{ paddingTop: 8 }}>{children}</div>
+        </Collapse>
       </div>
     </div>
   );
@@ -440,10 +340,8 @@ export function ConfirmAction({
     return <Action tone="grave" disabled={busy} onClick={() => setArmed(true)}>{busy ? 'Working…' : label}</Action>;
   }
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-      <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-2)', maxWidth: 260, textAlign: 'right' }}>
-        {consequence}
-      </span>
+    <span className="st-armed" role="group" aria-label={confirmLabel}>
+      <span>{consequence}</span>
       <Action tone="grave" disabled={busy} onClick={() => { setArmed(false); onConfirm(); }}>{confirmLabel}</Action>
       <Action tone="quiet" onClick={() => setArmed(false)}>Keep as is</Action>
     </span>

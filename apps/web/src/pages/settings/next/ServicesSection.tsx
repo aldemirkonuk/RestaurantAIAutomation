@@ -99,7 +99,7 @@ export function ServicesSection({ data }: { data: SettingsNextData }) {
         )}
       </Register>
 
-      <p style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4)', margin: '14px 0 0' }}>
+      <p style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)', margin: '14px 0 0' }}>
         What is collected and why is written out in full on the <Link to="/privacy" style={{ color: 'var(--seal-deep)' }}>privacy page</Link>.
       </p>
     </>

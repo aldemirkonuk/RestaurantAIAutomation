@@ -66,7 +66,7 @@ export function EmailSection({ data }: { data: SettingsNextData }) {
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="The name vendors should see"
                 className="st-focus"
-                style={{ ...fieldStyle, flex: 1, fontSize: 13, padding: '7px 10px' }}
+                style={{ ...fieldStyle, flex: 1, fontSize: 14, padding: '7px 10px' }}
               />
               <Action type="submit" disabled={!dirty || writer.busy === 'sender'}>
                 {writer.busy === 'sender' ? 'Saving…' : 'Save'}
@@ -86,7 +86,7 @@ export function EmailSection({ data }: { data: SettingsNextData }) {
           />
 
           <SaveFailure failed={writer.failed} what="Nothing was changed or sent." />
-          <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '12px 0 0' }}>
+          <p style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-4)', margin: '12px 0 0' }}>
             The date above moves each time this template is saved. It does not say <em>who</em> saved it; nothing
             behind this page records that.
           </p>

@@ -74,7 +74,7 @@
  * Turning yours off does not silence the restaurant, and the page says so.
  */
 
-import { Choice, Dead, Micro, Note, Register, Row, SaveFailure, Toggle, fieldStyle } from './SectionKit';
+import { About, Choice, Dead, Micro, Register, Row, SaveFailure, Toggle, fieldStyle } from './SectionKit';
 import { PROVENANCE_UNKNOWN, SANS, fmtWhen } from './st-format';
 import type { SettingsNextData } from './useSettingsNextData';
 
@@ -102,18 +102,20 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
 
         return (
           <>
-            <Note>
-              These are yours, but the senders read every member’s together: an alert goes out if <em>anyone</em> here
-              wants it, and the earliest digest time wins. Turning yours off quiets your inbox, not the restaurant.
-              {p.updatedAt && <> Last written {fmtWhen(p.updatedAt)}.</>}
-            </Note>
+            <About label="Yours, and the restaurant&rsquo;s">
+              <p>
+                These are yours, but the senders read every member’s together: an alert goes out if <em>anyone</em> here
+                wants it, and the earliest digest time wins. Turning yours off quiets your inbox, not the restaurant.
+                {p.updatedAt && <> Last written {fmtWhen(p.updatedAt)}.</>}
+              </p>
+            </About>
 
             <SaveFailure failed={writer.failed} what="The values below are still the server’s." />
 
-            <div style={{ margin: '14px 0 0' }}><Micro tone="seal">Doors</Micro></div>
+            <Micro tone="seal">How we reach you</Micro>
 
             <Row
-              label="Email door"
+              label="Email"
               cert="manual"
               // team/broadcast-preferences.ts:69,104
               provenance={{ ...kept, readBy: 'team broadcasts and the scheduled digests' }}
@@ -124,7 +126,7 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
               }
             />
             <Row
-              label="SMS door"
+              label="Text message"
               cert="manual"
               // team/broadcast-preferences.ts:70,104
               provenance={{ ...kept, readBy: 'team broadcasts' }}
@@ -135,7 +137,8 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
               }
             />
             <Row
-              label="Phone door"
+              label="Phone"
+              say={p.push ? undefined : 'Off. A manager’s note, a shift offer and a leaving notice still reach your phone.'}
               // push/push-gate.ts
               provenance={{ ...kept, readBy: 'the pushes to your phone' }}
               consequence="This house’s alerts and your manager’s crew broadcasts reach the Mudavym app on your phone. Off, neither is pushed to you, critical alerts included; your in-app inbox still has them. This switch does not yet cover three pushes: a note from your manager, a shift offer asking you to cover, and the notice that someone left the team still reach your phone with it off."
@@ -145,7 +148,7 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
               }
             />
 
-            <div style={{ margin: '20px 0 0' }}><Micro tone="seal">Low stock</Micro></div>
+            <Micro tone="seal">Low stock</Micro>
             <Row
               label="Low-stock alerts"
               cert="manual"
@@ -200,7 +203,7 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
               }
             />
 
-            <div style={{ margin: '20px 0 0' }}><Micro tone="seal">Scheduled mail</Micro></div>
+            <Micro tone="seal">Scheduled mail</Micro>
             <Row
               label="Order reminders"
               // communications/scheduled-tasks.service.ts:1528
@@ -222,9 +225,10 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
               }
             />
 
-            <div style={{ margin: '20px 0 0' }}><Micro tone="seal">Quiet hours</Micro></div>
+            <Micro tone="seal">Quiet hours</Micro>
             <Row
               label="Quiet hours"
+              say={quiet.enabled ? 'Critical alerts still go out.' : undefined}
               cert="manual"
               provenance={{
                 ...kept,
@@ -269,7 +273,7 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
                       className="st-focus"
                       style={fieldStyle}
                     />
-                    <span style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4)' }}>to</span>
+                    <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)' }}>to</span>
                     <input
                       type="time"
                       aria-label="Quiet hours end"
@@ -283,12 +287,11 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
               />
             )}
 
-            <div style={{ margin: '20px 0 0' }}><Micro>Recorded, not enforced</Micro></div>
-            <Note>
-              These are stored on your account and nothing in any of the four runtimes reads them. They are shown
-              rather than hidden, because the value is real even where the effect is not — and because a switch here
-              would be a promise the product does not keep.
-            </Note>
+            <About label="Saved, but nothing uses them yet · 5">
+            <p>
+              These are stored on your account and nothing reads them, so there is no switch: one here would promise
+              something the product does not do.
+            </p>
             {(['inventory', 'orders', 'calendar', 'system', 'ai'] as const).map((c) => (
               <Dead
                 key={c}
@@ -304,6 +307,7 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
                 evidence="It is saved and shown here, and nothing that sends looks at it: the order and report mails, the low-stock alerts and the other alerts each go by their own settings above."
               />
             ))}
+            </About>
 
           </>
         );

@@ -35,8 +35,7 @@ import {
   type HoldCeremony,
 } from '@/pages/cellar/next/useCellarNextData';
 import '@/pages/cellar/next/cellar-next.css';
-import { Choice, Note, Rule, SaveFailure, Toggle } from './SectionKit';
-import { MONO, SANS } from './st-format';
+import { About, Choice, Micro, Note, SaveFailure, Toggle } from './SectionKit';
 
 // FIXED 2026-09-19 (cellar re-verification, blocking): `auto` used to read
 // "Click sends it" — the exact no-hold design ADR 0160 sec110 item 6's
@@ -110,26 +109,20 @@ function CellarSettingsControls() {
 
   return (
     <>
-      <Rule />
-      <p style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1)', margin: '14px 0 4px' }}>
-        Sending an order
-      </p>
+      <Micro>Sending an order</Micro>
       {readFailed ? (
-        <p role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.55, margin: '0 0 10px' }}>
+        <p role="alert" className="st-failed">
           This house's cellar settings could not be read{s.readError ? ` — ${s.readError}` : ''}. The
           controls below are disabled rather than showing a guessed value.
         </p>
       ) : (
         <Note>
-          Hold-to-order stays the default — a real commitment gets a real gesture. Pick a lighter
-          ceremony here if this house wants one; every order still goes to the vendor either way.
+          Hold is the default. Either way, every order still goes to the vendor.
         </Note>
       )}
       {readFailed || !canChangeCeremony ? null : (
         <Note>
-          Only an owner, a manager, or an admin of this house can change this — "auto" still holds
-          before it sends, but is a standing decision to skip the are-you-sure on every order from
-          now on.
+          &ldquo;Sends immediately&rdquo; still holds first, but skips the are-you-sure on every order from now on.
         </Note>
       )}
       <Choice<HoldCeremony>
@@ -141,7 +134,7 @@ function CellarSettingsControls() {
       />
       {!settings.loading && !readFailed && !canChangeCeremony ? (
         <p
-          style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4)', margin: '4px 0 0' }}
+          className="st-caption"
           data-testid="cellar-ceremony-readonly"
         >
           {role ? `Signed in as ${role} at this house — ` : 'This session holds no role at this house — '}
@@ -153,19 +146,14 @@ function CellarSettingsControls() {
         what="The ceremony on the cellar page did not change."
       />
 
-      <Rule />
-      <p style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1)', margin: '14px 0 4px' }}>
-        "In the building tonight"
-      </p>
+      <Micro>"In the building tonight"</Micro>
       <Note>
-        Which measures the cellar overview shows, and in what order they were turned on. Unchecked
-        means not drawn — never drawn as zero.
+        What the cellar overview shows. Off means not drawn, never drawn as zero.
       </Note>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="st-checks">
         {GAZETTEER_MEASURE_IDS.map((id) => (
           <label
             key={id}
-            style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2)' }}
           >
             <Toggle
               checked={s.gazetteerMeasures.includes(id)}
@@ -178,7 +166,7 @@ function CellarSettingsControls() {
         ))}
       </div>
       {readFailed ? null : !settings.loading && !s.gazetteerMeasuresConfigured ? (
-        <p style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4)', margin: '8px 0 0' }}>
+        <p className="st-caption">
           Never configured — the cellar page is showing its own default four.
         </p>
       ) : null}
@@ -191,18 +179,6 @@ export function CellarSection() {
 
   return (
     <>
-      <Note>
-        A house that pours no spirits should not be shown a spirits register — drawing one says the programme exists,
-        and then says it is empty. This is where the house says which of the seven it carries; the cellar reads the
-        answer and draws only those.
-      </Note>
-
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.55, color: 'var(--ink-4)', margin: '0 0 4px' }}>
-        <span style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-          kept · this restaurant — changed · — the readout carries no date for each answer
-        </span>
-      </p>
-
       <CellarRegistersControl
         readout={registers.data}
         loading={registers.loading}
@@ -212,12 +188,16 @@ export function CellarSection() {
         onChange={(rows, source) => registers.save.mutateAsync({ registers: rows, source })}
       />
 
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.55, color: 'var(--ink-4)', margin: '14px 0 0' }}>
-        Whiskey is kept separate from spirits, and soft drinks from non-alcoholic, because a whiskey bar is a different
-        house from a cocktail bar that stocks bourbon. An <em>inferred</em> register is never written down: a guess that
-        is stored is indistinguishable from an answer a week later, so only a person’s own statement becomes a row —
-        which is why a line can read “the books suggest this” and still have no answer behind it.
-      </p>
+      <About label="How these are used">
+        <p>
+          The cellar draws only the lists you keep, so a house that pours no spirits is never shown an empty spirits
+          list. Whiskey is kept separate from spirits, and soft drinks from non-alcoholic.
+        </p>
+        <p>
+          An <em>inferred</em> answer is never written down: only a person’s own statement becomes a row, which is why a
+          line can read “the books suggest this” and still have no answer behind it. No date is kept for each answer.
+        </p>
+      </About>
 
       <CellarSettingsControls />
     </>

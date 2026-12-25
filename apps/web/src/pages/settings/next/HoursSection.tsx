@@ -30,6 +30,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, X } from 'lucide-react';
 import { Sheet } from '@/components/mudavym';
 import {
@@ -39,10 +40,9 @@ import {
   MAX_RANGES_PER_DAY,
   operatingHoursErrorsFrom,
   type OperatingHours,
-  type Weekday,
-} from '@/services/api/restaurants';
+  type Weekday } from '@/services/api/restaurants';
 import { Action, Note, Register, Row, fieldStyle } from './SectionKit';
-import { EM, MONO, SANS, PROVENANCE_UNKNOWN } from './st-format';
+import { EM, SANS, PROVENANCE_UNKNOWN } from './st-format';
 import { hoursOpenCert, hoursTimezoneCert } from './certaintyTally';
 import type { SettingsNextData } from './useSettingsNextData';
 
@@ -56,19 +56,18 @@ function cloneWeek(hours: OperatingHours): OperatingHours {
   }, {} as OperatingHours);
 }
 
-function summarise(hours: OperatingHours | null): string {
-  if (hours === null) return EM + ' not stated';
-  const openDays = WEEKDAYS.filter((d) => (hours[d] ?? []).length > 0);
-  if (openDays.length === 0) return 'Closed every day';
-  if (openDays.length === 7) {
-    const allSame = WEEKDAYS.every((d) => JSON.stringify(hours[d]) === JSON.stringify(hours.mon));
-    if (allSame) {
-      return `Every day ${hours.mon.map((r) => `${r.open}–${r.close}`).join(', ')}`;
-    }
-  }
-  return openDays
-    .map((d) => `${WEEKDAY_LABELS[d].slice(0, 3)} ${hours[d].map((r) => `${r.open}–${r.close}`).join(', ')}`)
-    .join(' · ');
+/** The week as a person reads it: a day, then its times. */
+function Week({ hours }: { hours: OperatingHours }) {
+  return (
+    <span className="st-week">
+      {WEEKDAYS.map((d) => (
+        <span key={d} data-closed={(hours[d] ?? []).length === 0}>
+          <span>{WEEKDAY_LABELS[d].slice(0, 3)}</span>
+          <span>{(hours[d] ?? []).map((r) => `${r.open}–${r.close}`).join(', ') || 'Closed'}</span>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 function DaySheet({
@@ -138,7 +137,7 @@ function DaySheet({
           <div
             role="alert"
             style={{
-              fontFamily: SANS, fontSize: 12, lineHeight: 1.5, color: 'var(--ink-1)',
+              fontFamily: SANS, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-1)',
               background: 'var(--paper-2)', borderRadius: 8, padding: '9px 11px', margin: '0 0 12px',
             }}
           >
@@ -155,10 +154,10 @@ function DaySheet({
           return (
             <div key={day} style={{ padding: '10px 0', borderTop: '1px solid var(--paper-2)' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                <span style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1)' }}>
+                <span style={{ fontFamily: SANS, fontSize: 13, fontWeight: 600, color: 'var(--ink-1)' }}>
                   {WEEKDAY_LABELS[day]}
                 </span>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontFamily: SANS, fontSize: 11, color: 'var(--ink-4)' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)' }}>
                   <input
                     type="checkbox"
                     checked={closed}
@@ -182,7 +181,7 @@ function DaySheet({
                         }}
                         style={fieldStyle}
                       />
-                      <span style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4)' }}>to</span>
+                      <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)' }}>to</span>
                       <input
                         type="time"
                         aria-label={`${WEEKDAY_LABELS[day]} range ${i + 1} closes`}
@@ -214,7 +213,7 @@ function DaySheet({
                     onClick={() => setDay(day, [...ranges, { ...DEFAULT_RANGE }])}
                     style={{
                       display: 'inline-flex', alignItems: 'center', gap: 4, alignSelf: 'flex-start',
-                      fontFamily: SANS, fontSize: 11,
+                      fontFamily: SANS, fontSize: 13,
                       // ink-3, deliberately, only in the `disabled` branch: WCAG
                       // 1.4.3 exempts inactive-control text from the 4.5:1 caption
                       // minimum, and this button IS `disabled` at that point — a
@@ -236,7 +235,7 @@ function DaySheet({
             type="button"
             onClick={() => void clear()}
             disabled={saving}
-            style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4)', background: 'none', border: 0, textDecoration: 'underline', cursor: saving ? 'default' : 'pointer', padding: 0 }}
+            style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)', background: 'none', border: 0, textDecoration: 'underline', cursor: saving ? 'default' : 'pointer', padding: 0 }}
           >
             Record the hours as unknown instead
           </button>
@@ -273,6 +272,7 @@ export function HoursSection({ data }: { data: SettingsNextData }) {
             <Row
               label="When is it open?"
               cert={hoursOpenCert(reg)}
+              consequence="Not stated is different from closed: nothing assumes a schedule, and every reader answers “unknown”."
               provenance={{
                 kept: 'restaurant',
                 when: reg.updatedAt,
@@ -280,10 +280,10 @@ export function HoursSection({ data }: { data: SettingsNextData }) {
                 // common/operating-hours/operating-hours.ts (isOpenAt, serviceWindows)
                 readBy: 'everything that asks whether the house is open, and which day of service it is',
               }}
-              consequence={
+              say={
                 known
-                  ? summarise(reg.operatingHours)
-                  : "Nobody has recorded when this house opens. That is different from being closed — nothing assumes a schedule on its behalf, and every reader of it answers “unknown” rather than “closed”."
+                  ? <Week hours={reg.operatingHours as OperatingHours} />
+                  : `${EM} not stated. Nobody has recorded when this house opens.`
               }
               control={canManage ? <Action onClick={() => setEditing(true)}>{known ? 'Edit' : 'Set hours'}</Action> : undefined}
             />
@@ -295,26 +295,17 @@ export function HoursSection({ data }: { data: SettingsNextData }) {
                 // common/operating-hours/operating-hours.ts (assertZone)
                 readBy: 'the same reading of your hours: every hour above is read on this clock',
               }}
-              consequence={
+              say={
                 reg.timezone
                   ? `${reg.timezone}. Every hour on this page is read in it.`
                   : 'Not recorded. Without a zone the hours above cannot be placed on a clock, and every reader of them answers “timezone unknown”.'
               }
               control={
-                <a
-                  href="#st-section-time-zone"
-                  className="st-ink st-focus"
-                  style={{ fontFamily: MONO, fontSize: 10, color: 'var(--seal-deep)' }}
-                >
-                  set in Time zone
-                </a>
+                <Link to="/settings?tab=time-zone" className="hl-btn">
+                  Change in Time zone
+                </Link>
               }
-            >
-              <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
-                Read here, set in Time zone above. That row says where this zone came from, when that was recorded,
-                and is where an owner or manager changes it.
-              </p>
-            </Row>
+            />
           </>
         );
       }}

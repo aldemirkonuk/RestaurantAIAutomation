@@ -40,7 +40,7 @@ import { Sheet } from '@/components/mudavym';
 import { apiClient, getErrorMessage } from '../../../services/api/client';
 import { AskTrainingSection } from './AskTrainingSection';
 import { Action, Micro, Note } from './SectionKit';
-import { EM, MONO, SANS, SERIF, fmtWhen } from './st-format';
+import { EM, SANS, SERIF, fmtWhen } from './st-format';
 import type { LedgerEntry, LedgerRegister, SettingsNextData } from './useSettingsNextData';
 
 export interface ConsentSwitchSpec {
@@ -95,7 +95,7 @@ async function readTrail(register: string): Promise<LedgerRegister> {
 
 export function ConsentTrail({ spec }: { spec: ConsentSwitchSpec }) {
   const q = useQuery({ queryKey: ['consent-trail', spec.register], queryFn: () => readTrail(spec.register), retry: false });
-  const line: CSSProperties = { fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '4px 0 0' };
+  const line: CSSProperties = { fontFamily: SANS, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-4)', margin: '4px 0 0' };
 
   if (q.isPending) return <p style={line}>Reading who changed it…</p>;
   if (q.isError || !q.data || !q.data.readable) {
@@ -118,7 +118,7 @@ export function ConsentTrail({ spec }: { spec: ConsentSwitchSpec }) {
     <ol aria-label={`Changes to ${spec.title}`} style={{ listStyle: 'none', margin: '6px 0 0', padding: 0 }}>
       {entries.map((e) => (
         <li key={e.id} style={{ ...line, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: 'var(--ink-4)', minWidth: 96 }}>
+          <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)', minWidth: 96 }}>
             {e.occurredAt ? fmtWhen(e.occurredAt) : EM}
           </span>
           <span>{spec.describe(e)}</span>
@@ -145,7 +145,7 @@ export function ConsentPanel({ data, open, onClose }: { data: SettingsNextData; 
 
       {CONSENT_SWITCHES.map((spec) => (
         <section key={spec.key} data-testid={`consent-${spec.key}`} style={{ margin: '18px 0 0' }}>
-          <h3 style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 600, margin: '0 0 8px' }}>{spec.title}</h3>
+          <h3 style={{ fontFamily: SERIF, fontSize: 15, fontWeight: 600, margin: '0 0 8px' }}>{spec.title}</h3>
           {spec.render(data)}
           <div style={{ margin: '10px 0 0' }}>
             <Micro>Who changed it</Micro>
@@ -158,7 +158,7 @@ export function ConsentPanel({ data, open, onClose }: { data: SettingsNextData; 
         <Micro>Not switches here, and why</Micro>
         <ul style={{ margin: '6px 0 0', padding: 0, listStyle: 'none' }}>
           {NOT_SWITCHES.map((n) => (
-            <li key={n.title} style={{ fontFamily: SANS, fontSize: 12, lineHeight: 1.5, color: 'var(--ink-2)', margin: '0 0 8px' }}>
+            <li key={n.title} style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-2)', margin: '0 0 8px' }}>
               <strong style={{ fontWeight: 600 }}>{n.title}.</strong> {n.why}
             </li>
           ))}
@@ -178,7 +178,7 @@ export function ConsentPanelOpener({ data }: { data: SettingsNextData }) {
   return (
     <div data-testid="consent-panel-opener" style={{ margin: '14px 0 0', display: 'flex', gap: 12, alignItems: 'baseline', flexWrap: 'wrap' }}>
       <Action onClick={() => setOpen(true)}>Open the consent panel</Action>
-      <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4)' }}>
+      <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)' }}>
         {count === 1 ? 'One consent this house gives' : `${count} consents this house gives`}, with who changed
         {count === 1 ? ' it' : ' each'} and when.
       </span>

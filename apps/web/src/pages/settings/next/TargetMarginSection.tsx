@@ -26,8 +26,7 @@
  * `PUT /pricing/target-margin` is the rule; the disabled fields are a courtesy.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Action, Note, Row, fieldStyle } from './SectionKit';
-import { MONO, SANS } from './st-format';
+import { About, Action, Note, Row, fieldStyle } from './SectionKit';
 import {
   confirmPourSize,
   getTargetMargin,
@@ -219,8 +218,8 @@ function TargetMarginBody({
   };
 
   const field = (id: string, label: string, value: string, set: (v: string) => void, unit: string, placeholder: string) => (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-      <label htmlFor={id} style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)' }}>
+    <span className="st-num">
+      <label htmlFor={id} className="st-field-label">
         {label}
       </label>
       <input
@@ -235,20 +234,17 @@ function TargetMarginBody({
         className="st-ink st-focus"
         style={{ ...fieldStyle, opacity: canManage ? 1 : 0.45, width: 76, textAlign: 'right' }}
       />
-      <span style={{ fontFamily: MONO, fontSize: 10, color: 'var(--ink-4)' }}>{unit}</span>
+      <span className="st-caption">{unit}</span>
     </span>
   );
 
   return (
     <>
-      <Note>
-        The margin this house needs, as a percent of the selling price. For each wine the system takes what it cost you
-        and what it sells for, and says “raise to” or “lower to” the price that earns this margin. It never changes a
-        price on its own, and it never uses the market average, which stays in its own column.
-      </Note>
+      
 
       <Row
         label="Target margin"
+        say={isSet ? undefined : <><strong>No price advice is given anywhere</strong> until this is set.</>}
         consequence={
           isSet ? (
             <>
@@ -274,48 +270,45 @@ function TargetMarginBody({
           verb: 'set',
         }}
         control={
-          <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-            {field('st-target-bottle', 'bottle', bottle, setBottle, '%', '65')}
-            {field('st-target-glass', 'glass', glass, setGlass, '%', '75')}
-            {field('st-target-band', 'close enough', band, setBand, '% of advised', '3')}
+          <span className="st-form" data-stack>
+            {field('st-target-bottle', 'Bottle', bottle, setBottle, '%', '65')}
+            {field('st-target-glass', 'Glass', glass, setGlass, '%', '75')}
+            {field('st-target-band', 'Close enough', band, setBand, '% of advised', '3')}
             <Action disabled={!canManage || busy || !read.canRecord} onClick={() => void record()}>
               {busy ? 'Recording…' : 'Record'}
             </Action>
           </span>
         }
       >
-        <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
+        <p className="st-caption">
           {read.sentence}
         </p>
         {reg.statedBy?.name && (
-          <p style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)', margin: '6px 0 0' }}>
+          <p className="st-caption">
             set by · {reg.statedBy.name}
           </p>
         )}
         {!canManage && (
-          <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
-            Only managers and owners can state the margin this restaurant needs. The fields stay legible so you can read
-            the target, and the gateway refuses anyone else independently of this page.
+          <p className="st-caption">
+            Only managers and owners can state the margin this restaurant needs.
           </p>
         )}
         {reg.audited === false && (
-          <p role="alert" style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-1)', margin: '5px 0 0' }}>
+          <p role="alert" className="st-failed">
             The target was recorded, but the change was not written to the trail — {reg.auditReason ?? 'no reason was given'}.
           </p>
         )}
       </Row>
 
       {failed && (
-        <p
-          role="alert"
-          style={{ fontFamily: SANS, fontSize: 12, lineHeight: 1.5, color: 'var(--ink-1)', background: 'var(--paper-2)', borderRadius: 8, padding: '8px 11px', margin: '10px 0 0' }}
-        >
+        <p role="alert" className="st-failed">
           That did not go through — {failed}. Nothing was recorded; the target above is unchanged.
         </p>
       )}
 
       <Row
         label="Pour size"
+        say={reg.pour.confirmed ? `${reg.pour.ml} ml` : <><strong>No glass is advised yet.</strong> Confirm the pour you serve.</>}
         consequence={
           reg.pour.confirmed ? (
             <>
@@ -335,13 +328,10 @@ function TargetMarginBody({
           verb: 'confirmed',
         }}
         control={
-          <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <label
-                htmlFor="st-pour-ml"
-                style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)' }}
-              >
-                pour
+          <span className="st-form" data-stack>
+            <span className="st-num">
+              <label htmlFor="st-pour-ml" className="st-field-label">
+                Pour
               </label>
               <input
                 id="st-pour-ml"
@@ -355,7 +345,7 @@ function TargetMarginBody({
                 className="st-ink st-focus"
                 style={{ ...fieldStyle, opacity: canManage ? 1 : 0.45, width: 76, textAlign: 'right' }}
               />
-              <span style={{ fontFamily: MONO, fontSize: 10, color: 'var(--ink-4)' }}>ml</span>
+              <span className="st-caption">ml</span>
             </span>
             <Action disabled={!canManage || pourBusy || !pourRead.canConfirm} onClick={() => void confirmPour()}>
               {pourBusy ? 'Confirming…' : 'Confirm'}
@@ -363,31 +353,33 @@ function TargetMarginBody({
           </span>
         }
       >
-        <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
+        <p className="st-caption">
           {pourRead.sentence}
         </p>
         {reg.pour.confirmedBy?.name && (
-          <p style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)', margin: '6px 0 0' }}>
+          <p className="st-caption">
             confirmed by · {reg.pour.confirmedBy.name}
           </p>
         )}
       </Row>
 
       {pourFailed && (
-        <p
-          role="alert"
-          style={{ fontFamily: SANS, fontSize: 12, lineHeight: 1.5, color: 'var(--ink-1)', background: 'var(--paper-2)', borderRadius: 8, padding: '8px 11px', margin: '10px 0 0' }}
-        >
+        <p role="alert" className="st-failed">
           The pour was not confirmed — {pourFailed}. Glass advice still waits.
         </p>
       )}
 
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '14px 0 0' }}>
+      <About label="How the advice is worked out">
+        <p>The margin this house needs, as a percent of the selling price. For each wine the system takes what it cost you
+        and what it sells for, and says “raise to” or “lower to” the price that earns this margin. It never changes a
+        price on its own, and it never uses the market average, which stays in its own column.</p>
+        <p>
         How the advice is worked out: price = cost ÷ (1 − target). A bottle that cost 20 at a 65 percent target is
         57.14. A glass costs its share of the bottle (cost × the house's confirmed pour ÷ bottle size). A wine with no
         recorded cost gets no advice and says so. Close enough is measured as a percent of the advised price: at 3
         percent, a bottle advised at 57.14 is left alone anywhere from 55.43 to 58.86.
       </p>
+      </About>
     </>
   );
 }

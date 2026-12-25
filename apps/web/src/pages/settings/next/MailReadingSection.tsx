@@ -32,8 +32,7 @@
  */
 
 import { useState } from 'react';
-import { Action, Note, Register, Row, SaveFailure } from './SectionKit';
-import { MONO, SANS } from './st-format';
+import { About, Action, Note, Register, Row, SaveFailure } from './SectionKit';
 import type { HouseToneScoringRegister, SettingsNextData } from './useSettingsNextData';
 import { useDataTerms } from '../../../hooks/queries/useDataTerms';
 import { DataTermsAcceptSheet } from '../../../components/settings/DataTermsAcceptSheet';
@@ -99,25 +98,11 @@ function Body({
 
   return (
     <>
-      <Note>
-        On, each message a vendor sends this house is read by Jev (TypeSafe), with email addresses, phone numbers,
-        people’s names, account and government-id numbers, credentials and sensitive private topics taken out before it
-        leaves: the names this house knows, the sender’s, and the names a message opens or signs with. A name or topic
-        written in a way this pass does not recognise may not be caught. Jev’s reading is kept as internal data; the
-        vendor sheet shows one word per message — warm, plain or terse — to owners and managers. Off, nothing is sent,
-        and the sheet shows the reading the inbound mail already carries. Turning this on is an owner accepting this
-        house’s complete data-and-privacy terms — every owner meets that sheet at their next sign-in, and it is also
-        reachable here.
-      </Note>
-      <Note>
-        Separately from Jev: when a letter this house sent does not arrive, Gmail writes back from mailer-daemon or
-        postmaster. Mudavym asks for those bounce notices only through a mailbox whose person agreed to it on the Gmail
-        consent page, keeps one only when it names a letter this house sent, and drops any other notice unread. A
-        mailbox connected before that agreement is not asked; its person can turn on bounce notices in Mail setup.
-      </Note>
+      
+      
       <Row
         label="Jev reads vendor mail"
-        consequence={
+        say={
           on ? (
             <>
               <strong>On</strong> — vendor mail is sent to Jev with names and sensitive topics removed.
@@ -139,18 +124,18 @@ function Body({
         }
       >
         {reg.statedBy?.name && (
-          <p style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)', margin: '3px 0 0' }}>
+          <p className="st-caption">
             set by · {reg.statedBy.name}
           </p>
         )}
         {!isOwner && (
-          <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
+          <p className="st-caption">
             Only an owner can decide whether this restaurant’s vendor mail leaves for Jev — turning it on is accepting
             the house’s data terms.
           </p>
         )}
         {reg.audited === false && (
-          <p role="alert" style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-1)', margin: '5px 0 0' }}>
+          <p role="alert" className="st-failed">
             The switch was recorded, but the change was not written to the trail — {reg.auditReason ?? 'no reason was given'}.
           </p>
         )}
@@ -159,6 +144,22 @@ function Body({
         failed={writer.failed?.key === 'mail-reading' ? writer.failed : null}
         what="Nothing was changed; the switch is as it was."
       />
+      <About label="What is read, and what is taken out">
+        <p>On, each message a vendor sends this house is read by Jev (TypeSafe), with email addresses, phone numbers,
+        people’s names, account and government-id numbers, credentials and sensitive private topics taken out before it
+        leaves: the names this house knows, the sender’s, and the names a message opens or signs with. A name or topic
+        written in a way this pass does not recognise may not be caught. Jev’s reading is kept as internal data; the
+        vendor sheet shows one word per message — warm, plain or terse — to owners and managers. Off, nothing is sent,
+        and the sheet shows the reading the inbound mail already carries. Turning this on is an owner accepting this
+        house’s complete data-and-privacy terms — every owner meets that sheet at their next sign-in, and it is also
+        reachable here.</p>
+      </About>
+      <About label="Letters that bounce">
+        <p>Separately from Jev: when a letter this house sent does not arrive, Gmail writes back from mailer-daemon or
+        postmaster. Mudavym asks for those bounce notices only through a mailbox whose person agreed to it on the Gmail
+        consent page, keeps one only when it names a letter this house sent, and drops any other notice unread. A
+        mailbox connected before that agreement is not asked; its person can turn on bounce notices in Mail setup.</p>
+      </About>
       {showAcceptSheet && dataTerms.data && (
         <DataTermsAcceptSheet
           readout={dataTerms.data}

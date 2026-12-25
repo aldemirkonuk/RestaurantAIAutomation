@@ -31,8 +31,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { countryCodeFor } from '@/lib/countries';
-import { Action, Note, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
-import { EM, MONO, SANS } from './st-format';
+import { About, Action, Note, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
+import { EM } from './st-format';
 import type { HouseTimeZoneRegister, SettingsNextData } from './useSettingsNextData';
 
 const NO_DATE = 'no change to it has been recorded here — it was set before this register existed, or never set';
@@ -159,14 +159,11 @@ function Body({
 
   return (
     <>
-      <Note>
-        A delivery is on time when it lands before midnight at the end of its expected day, on this clock. Without a
-        zone, only a verdict that holds everywhere on earth is counted — a delivery within a day of midnight is listed
-        and not counted.
-      </Note>
+      
 
       <Row
         label="Time zone"
+        say={reg.zone ? reg.zone : <>{EM} <strong>not recorded</strong>. Deliveries near midnight are listed, not counted.</>}
         consequence={
           reg.zone ? (
             <>
@@ -182,7 +179,7 @@ function Body({
         }
         provenance={{ kept: 'restaurant', when: origin.when, whenUnknown: origin.whenUnknown, verb: origin.verb }}
         control={
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <span className="st-form">
             <label htmlFor="st-time-zone" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
               Time zone
             </label>
@@ -218,22 +215,21 @@ function Body({
           </span>
         }
       >
-        <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
+        <p className="st-caption">
           {statement}
         </p>
         {origin.by && (
-          <p style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)', margin: '3px 0 0' }}>
+          <p className="st-caption">
             stated by · {origin.by}
           </p>
         )}
         {!canManage && (
-          <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
-            Only managers and owners can state the time zone this restaurant keeps. The gateway refuses it
-            independently of this page.
+          <p className="st-caption">
+            Only managers and owners can state the time zone this restaurant keeps.
           </p>
         )}
         {reg.audited === false && (
-          <p role="alert" style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-1)', margin: '5px 0 0' }}>
+          <p role="alert" className="st-failed">
             The time zone was recorded, but the change was not written to the trail — {reg.auditReason ?? 'no reason was given'}.
           </p>
         )}
@@ -243,6 +239,11 @@ function Body({
         failed={writer.failed?.key === 'time-zone' ? writer.failed : null}
         what="Nothing was recorded; the zone on the row is unchanged."
       />
+      <About label="What the clock decides">
+        <p>A delivery is on time when it lands before midnight at the end of its expected day, on this clock. Without a
+        zone, only a verdict that holds everywhere on earth is counted — a delivery within a day of midnight is listed
+        and not counted.</p>
+      </About>
     </>
   );
 }

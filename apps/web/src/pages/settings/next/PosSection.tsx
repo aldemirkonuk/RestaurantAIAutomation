@@ -41,7 +41,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient, getErrorMessage } from '../../../services/api/client';
 import { Action, Disclosure, Micro, Note, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
-import { EM, MONO, SANS, fmtWhen } from './st-format';
+import { EM, SANS, fmtWhen } from './st-format';
 import type { SettingsNextData } from './useSettingsNextData';
 
 export function PosSection({ data }: { data: SettingsNextData }) {
@@ -70,12 +70,12 @@ export function PosSection({ data }: { data: SettingsNextData }) {
             <>
               <div style={{ margin: '4px 0 0' }}><Micro tone="seal">What the till has sent</Micro></div>
               {reg.statusError ? (
-                <p role="alert" style={{ fontFamily: SANS, fontSize: 12.5, lineHeight: 1.55, color: 'var(--ink-2)', margin: '6px 0 0' }}>
+                <p role="alert" style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.55, color: 'var(--ink-2)', margin: '6px 0 0' }}>
                   The check register could not be read — {reg.statusError}. That is not the same as a till that has sent
                   nothing, and nothing below is claimed for it.
                 </p>
               ) : status?.unavailable ? (
-                <p role="alert" style={{ fontFamily: SANS, fontSize: 12.5, lineHeight: 1.55, color: 'var(--ink-2)', margin: '6px 0 0' }}>
+                <p role="alert" style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.55, color: 'var(--ink-2)', margin: '6px 0 0' }}>
                   The gateway reached for the check register and could not read it. Whether a till is connected is unknown —
                   it is not “no checks”.
                 </p>
@@ -98,7 +98,7 @@ export function PosSection({ data }: { data: SettingsNextData }) {
                     )
                   }
                   control={
-                    <span style={{ fontFamily: MONO, fontSize: 16, fontVariantNumeric: 'tabular-nums', color: 'var(--ink-1)' }}>
+                    <span style={{ fontFamily: SANS, fontSize: 15, fontVariantNumeric: 'tabular-nums', color: 'var(--ink-1)' }}>
                       {status?.totalChecks ?? EM}
                     </span>
                   }
@@ -140,7 +140,7 @@ export function PosSection({ data }: { data: SettingsNextData }) {
                 }
               />
               {provider && (
-                <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.55, color: 'var(--ink-4)', margin: '8px 0 0' }}>
+                <p style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.55, color: 'var(--ink-4)', margin: '8px 0 0' }}>
                   {provider.name} — adapter {provider.status}, {provider.authModel.replace('_', ' ')} authentication.
                   {provider.docsUrl && (
                     <> <a href={provider.docsUrl} target="_blank" rel="noreferrer" className="st-focus" style={{ color: 'var(--seal-deep)' }}>Provider documentation</a>.</>
@@ -201,7 +201,7 @@ function tillWords(refs: TillTable['pos_refs'], kept?: TillTable['till_words']):
   return words.length > 0 ? words.join(' · ') : null;
 }
 
-const quiet = { fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '4px 0 0' } as const;
+const quiet = { fontFamily: SANS, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-4)', margin: '4px 0 0' } as const;
 
 /** Closed until asked: nothing is read before the owner opens the list. */
 export function TillTablesOpener({ data }: { data: SettingsNextData }) {
@@ -231,7 +231,7 @@ export function TillTables({ data }: { data: SettingsNextData }) {
   if (q.isPending) return <Note role="status">Opening the tables the till has named…</Note>;
   if (q.isError)
     return (
-      <p role="alert" style={{ fontFamily: SANS, fontSize: 12.5, lineHeight: 1.55, color: 'var(--ink-2)', margin: '6px 0 0' }}>
+      <p role="alert" style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.55, color: 'var(--ink-2)', margin: '6px 0 0' }}>
         The tables could not be read — {getErrorMessage(q.error)}. That is not the same as a till that has named
         none, and nothing below is claimed for them.
       </p>
@@ -248,7 +248,7 @@ export function TillTables({ data }: { data: SettingsNextData }) {
 
   return (
     <>
-      <p style={{ fontFamily: SANS, fontSize: 12, lineHeight: 1.55, color: 'var(--ink-2)', margin: '0 0 6px' }}>
+      <p style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.55, color: 'var(--ink-2)', margin: '0 0 6px' }}>
         A table name the till sends on a check becomes a table here when it has a number in it (T12, 12, Patio 3). A
         word with no number, such as Booth or a name, stays on its check and makes no table. Past checks find a table
         again when it is
@@ -270,7 +270,7 @@ export function TillTables({ data }: { data: SettingsNextData }) {
               label={t.label}
               consequence={
                 <>
-                  {words ? <>The till calls it <span style={{ fontFamily: MONO, fontSize: 11 }}>{words}</span>.</> : 'No till word is recorded for it yet.'}
+                  {words ? <>The till calls it <span style={{ fontFamily: SANS, fontSize: 13 }}>{words}</span>.</> : 'No till word is recorded for it yet.'}
                   {t.hidden_at ? ' Hidden: its checks are in takings, not in any table figure.' : ''}
                 </>
               }
