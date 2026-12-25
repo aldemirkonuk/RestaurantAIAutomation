@@ -203,7 +203,7 @@ function Letter({
         <p style={{ ...QUIET, margin: 0 }}>{look.removed ? '' : 'No text was recorded for this letter.'}</p>
       )}
       <LetterFiles files={m.attachments} />
-      <div className="flex flex-wrap items-center gap-x-2" style={{ position: 'relative' }}>
+      <div className="flex flex-wrap items-center gap-x-2" style={{ position: 'relative', marginLeft: look.line === doorWords('house_mailbox') ? -8 : 0 }}>
         {/* The usual way in is said under Details; anything else stays on the letter. */}
         <p data-testid="letter-provenance" className={look.line === doorWords('house_mailbox') ? 'sr-only' : undefined} style={{ ...QUIET, margin: 0 }}>
           {look.line}
