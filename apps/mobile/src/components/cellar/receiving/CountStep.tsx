@@ -5,7 +5,7 @@ import { CapsuleSweep } from "@/components/cellar/CapsuleSweep";
 import { Card } from "@/components/ui/Screen";
 import { space } from "@/design/tokens";
 import type { ReceivingDraft } from "@/lib/receivingDraft";
-import type { ReceivingFigures } from "@/lib/receivingRequest";
+import { withBase, type ReceivingFigures } from "@/lib/receivingRequest";
 import { BottleScanner } from "./BottleScanner";
 import { BigCount, ThumbButton } from "./controls";
 
@@ -24,7 +24,7 @@ export function CountStep({
 }) {
   const [scanning, setScanning] = useState(false);
   const [sweep, setSweep] = useState(0);
-  const start = figures.startBottles ?? 0;
+  const start = draft.base?.good ?? 0;
   const ordered = figures.orderedBottles ?? 0;
   const pack = figures.packSize;
 
@@ -33,14 +33,19 @@ export function CountStep({
 
   const over = draft.accepted != null && draft.accepted - ordered;
 
+  if (figures.needsBase)
+    return <WhatIsCounted figures={figures} change={change} />;
+
   return (
     <>
       <CapsuleSweep sweepKey={sweep}>
         <Card style={{ alignItems: "center", gap: space.xs }}>
           <AppText variant="footnote" tone="secondary" align="center">
             {start > 0
-              ? "Good bottles for the whole order, earlier delivery included"
-              : "Good bottles that arrived"}
+              ? `Good bottles for the whole order, with the ${start} from before`
+              : draft.base
+                ? "All good bottles of this order, counted from zero"
+                : "Good bottles that arrived"}
           </AppText>
           <BigCount
             label="Good bottles"
@@ -110,7 +115,53 @@ export function CountStep({
             onPress={() => change(() => ({ accepted: ordered }))}
           />
         ) : null}
+        {draft.base ? (
+          <ThumbButton
+            label={
+              start > 0 ? "I am counting the same bottles" : "This is another truck"
+            }
+            onPress={() =>
+              change((d) => withBase(d, figures, start > 0 ? "again" : "more"))
+            }
+          />
+        ) : null}
       </View>
     </>
+  );
+}
+
+/** The server takes the order's total, so a recount and a second truck differ. */
+function WhatIsCounted({
+  figures,
+  change,
+}: {
+  figures: ReceivingFigures;
+  change: Change;
+}) {
+  const good = figures.startBottles ?? 0;
+  return (
+    <Card style={{ gap: space.md }}>
+      <AppText variant="headline">
+        {`Already recorded for this order: ${good} good${
+          figures.startRejected > 0
+            ? `, ${figures.startRejected} rejected`
+            : ""
+        }. What are you counting?`}
+      </AppText>
+      <ThumbButton
+        label="The same bottles again"
+        onPress={() => change((d) => withBase(d, figures, "again"))}
+      />
+      <ThumbButton
+        label="Another truck"
+        onPress={() => change((d) => withBase(d, figures, "more"))}
+      />
+      {figures.countedBefore ? (
+        <ThumbButton
+          label="Nothing new, only the invoice"
+          onPress={() => change((d) => withBase(d, figures, "paper"))}
+        />
+      ) : null}
+    </Card>
   );
 }

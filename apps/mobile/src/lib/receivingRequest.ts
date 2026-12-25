@@ -2,10 +2,16 @@ import type { ProcurementOrder } from "@/api/types";
 import {
   computeMatch,
   currencyCode,
+  money,
+  sameMoney,
   type MatchResult,
 } from "@/lib/invoiceMatch";
-import { receivingCountBasis } from "@/lib/receivingCountBasis";
-import type { ReceivingDraft, ReceivingStep } from "@/lib/receivingDraft";
+import { receivingCountBasis, type ShelfGap } from "@/lib/receivingCountBasis";
+import type {
+  CountBase,
+  ReceivingDraft,
+  ReceivingStep,
+} from "@/lib/receivingDraft";
 
 /** The gateway composes at most 10 pages, inside one 15 MB request. */
 export const MAX_PAGES = 10;
@@ -18,6 +24,14 @@ export interface ReceivingFigures {
    * truck adds to what the first one booked. Null when that cannot be read.
    */
   startBottles: number | null;
+  startGap: ShelfGap | null;
+  /** Refused by the last full count; the next one restates or drops them. */
+  startRejected: number;
+  doorRejected: number;
+  /** A full count, not only the door's, was already recorded. */
+  countedBefore: boolean;
+  /** A person must first say if these bottles are new or counted again. */
+  needsBase: boolean;
   /** What is already known about this order, said beside the count. */
   note: string | null;
   /** Loose bottles in one pack of this order, when it states one. */
@@ -53,14 +67,26 @@ export function receivingFigures(
       : null;
   const invoiceUnitPrice = parsePrice(draft.priceText);
   const poCurrency = currencyCode(order?.currency);
+  const partReceived = order?.status === "PARTIALLY_RECEIVED";
+  const startBottles = partReceived ? basis.shelfBottles : 0;
+  const startRejected = (partReceived && basis.deskRejectedBottles) || 0;
+  const base = draft.base;
   const perPack =
     order?.bottlesTotal && order?.quantity
       ? order.bottlesTotal / order.quantity
       : null;
   return {
     orderedBottles: basis.orderedBottles,
-    startBottles:
-      order?.status === "PARTIALLY_RECEIVED" ? basis.shelfBottles : 0,
+    startBottles,
+    startGap: partReceived ? basis.shelfGap : null,
+    startRejected,
+    doorRejected: basis.doorRejectedBottles ?? 0,
+    countedBefore: partReceived && basis.deskRejectedBottles !== null,
+    needsBase: !base
+      ? (startBottles ?? 0) > 0 || startRejected > 0
+      : // Something else was booked since the person answered.
+        (base.good > 0 || base.rejected > 0) &&
+        (base.good !== startBottles || base.rejected !== startRejected),
     note: basis.note,
     packSize:
       perPack !== null && Number.isInteger(perPack) && perPack > 1
@@ -87,6 +113,39 @@ export function receivingFigures(
   };
 }
 
+export type CountKind = "again" | "more" | "paper";
+
+/** The draft once a person has said what this count is of. */
+export function withBase(
+  draft: ReceivingDraft,
+  figures: ReceivingFigures,
+  kind: CountKind,
+): Partial<ReceivingDraft> {
+  const base: CountBase =
+    kind === "again"
+      ? { good: 0, rejected: 0 }
+      : { good: figures.startBottles ?? 0, rejected: figures.startRejected };
+  if (kind === "paper")
+    return { base, accepted: base.good, rejected: base.rejected };
+  const was = draft.base ?? { good: 0, rejected: 0 };
+  return {
+    base,
+    accepted:
+      draft.accepted == null
+        ? null
+        : Math.max(0, draft.accepted - was.good) + base.good,
+    rejected: Math.max(0, draft.rejected - was.rejected) + base.rejected,
+  };
+}
+
+const START_GAP: Record<ShelfGap, string> = {
+  unread:
+    "What earlier deliveries of this order booked could not be read. Try again before counting.",
+  unit: "This item is not stocked in bottles, so a bottle count cannot be added to it here. Record this delivery on the web.",
+  absent:
+    "This phone was not told what earlier deliveries of this order booked. Record this delivery on the web.",
+};
+
 /** What still has to be stated before this step is done, or null. */
 export function stepBlock(
   step: ReceivingStep,
@@ -97,7 +156,9 @@ export function stepBlock(
     return "This order does not say how many bottles it holds. Fix its unit on the web first.";
   if (step === "count") {
     if (figures.startBottles == null)
-      return "What earlier deliveries of this order booked could not be read. Try again before counting.";
+      return START_GAP[figures.startGap ?? "unread"];
+    if (figures.needsBase)
+      return "Say first if these bottles are new or counted again.";
     return draft.accepted == null ? "Count the good bottles first." : null;
   }
   if (step === "rejected")
@@ -133,6 +194,85 @@ export function whatHappensNext(
   return "The order will close.";
 }
 
+type Say = { text: string; tone: "secondary" | "success" | "warning" | "danger" };
+
+/** What the phone can and cannot say about the price, beside its field. */
+export function priceNote(draft: ReceivingDraft, figures: ReceivingFigures): Say {
+  const { poUnitPrice, poCurrency, invoiceUnitPrice: billed } = figures;
+  if (poUnitPrice == null)
+    return {
+      text: "Agreed bottle price not available here, so this phone cannot compare it.",
+      tone: "warning",
+    };
+  const agreed = money(poUnitPrice, poCurrency);
+  if (billed == null || !Number.isFinite(billed))
+    return { text: `Agreed: ${agreed} a bottle.`, tone: "secondary" };
+  const billedIn = currencyCode(draft.currency);
+  if (!sameMoney(billedIn, poCurrency))
+    return {
+      text: `Billed in ${billedIn}, agreed ${agreed}. Nothing here converts them.`,
+      tone: "danger",
+    };
+  if (figures.priceDiffers) {
+    const gap = billed - poUnitPrice;
+    return {
+      text: `Agreed: ${agreed} a bottle. Billed: ${money(Math.abs(gap), billedIn)} ${gap > 0 ? "more" : "less"}.`,
+      tone: "danger",
+    };
+  }
+  if (!billedIn)
+    return { text: `Agreed: ${agreed} a bottle.`, tone: "secondary" };
+  return poCurrency
+    ? { text: `Matches the agreed ${agreed} a bottle.`, tone: "success" }
+    : {
+        text: "Same figure as agreed, but the order states no currency.",
+        tone: "warning",
+      };
+}
+
+/** Everything a person should know before holding to record, in order. */
+export function verdictLines(
+  draft: ReceivingDraft,
+  figures: ReceivingFigures,
+): Say[] {
+  const { match } = figures;
+  const good = draft.accepted ?? 0;
+  const arrived = good + draft.rejected;
+  const lines: Say[] = [{ text: match.summary, tone: "secondary" }];
+  if (match.effectiveUnitCost != null)
+    lines.push({
+      text: `Real cost: ${money(match.effectiveUnitCost, draft.currency)} a good bottle.`,
+      tone: "secondary",
+    });
+  if (match.creditDue)
+    lines.push({ text: "Credit due from the vendor.", tone: "warning" });
+  if (draft.invoiceQty != null && arrived !== draft.invoiceQty && draft.rejected)
+    lines.push({
+      text: `${arrived} arrived (${good} good, ${draft.rejected} rejected), ${draft.invoiceQty} billed.`,
+      tone: "secondary",
+    });
+  if (
+    figures.invoiceUnitPrice != null &&
+    Number.isFinite(figures.invoiceUnitPrice)
+  ) {
+    const note = priceNote(draft, figures);
+    if (note.tone !== "success") lines.push(note);
+    if (figures.priceDiffers && !match.requiresOverride)
+      lines.push({
+        text: "Accepted for your reason. The price stays marked unverified.",
+        tone: "secondary",
+      });
+  }
+  const off = (figures.startBottles ?? 0) - good;
+  if (off > 0)
+    lines.push({
+      text: `${off} fewer than already on the shelf. Recording takes ${off === 1 ? "it" : "them"} off.`,
+      tone: "warning",
+    });
+  lines.push({ text: whatHappensNext(draft, match), tone: "secondary" });
+  return lines;
+}
+
 export function receiptBody(draft: ReceivingDraft, figures: ReceivingFigures) {
   const price = figures.invoiceUnitPrice;
   return {
@@ -148,7 +288,9 @@ export function receiptBody(draft: ReceivingDraft, figures: ReceivingFigures) {
       draft.rejected > 0 ? draft.rejectedReason.trim() : undefined,
     priceOverrideReason: figures.priceDiffers
       ? draft.overrideReason.trim()
-      : undefined,
+      : price != null && figures.poUnitPrice == null
+        ? draft.overrideReason.trim() || undefined
+        : undefined,
     note: draft.note.trim() || undefined,
   };
 }

@@ -12,7 +12,13 @@ import { WineRow } from "@/components/cellar/WineRow";
 import { color, font, radius, space } from "@/design/tokens";
 import { useInventory } from "@/api/queries";
 import type { InventoryItem } from "@/api/types";
-import { findStock, signalsUnread, type StockFilter } from "@/lib/stockItem";
+import {
+  findStock,
+  signalsUnread,
+  unreadStock,
+  type StockFilter,
+} from "@/lib/stockItem";
+import { usePullRefresh } from "@/lib/usePullRefresh";
 import { TipStrip } from "@/guidance/TipStrip";
 
 const FILTERS: Array<{ key: StockFilter; label: string }> = [
@@ -25,6 +31,7 @@ const FILTERS: Array<{ key: StockFilter; label: string }> = [
 export default function CellarScreen() {
   const router = useRouter();
   const { data, isLoading, isError, isRefetching, refetch, dataUpdatedAt } = useInventory();
+  const pull = usePullRefresh(isRefetching, refetch);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<StockFilter>("all");
 
@@ -35,6 +42,7 @@ export default function CellarScreen() {
   // These two marks come from a separate read; without it the filter is blind.
   const blind =
     (filter === "reorder" || filter === "dead") && signalsUnread(data ?? []);
+  const unread = filter === "low" ? unreadStock(data ?? [], query) : 0;
 
   return (
     <Screen>
@@ -127,13 +135,18 @@ export default function CellarScreen() {
               }
             />
           )}
-          onRefresh={() => void refetch()}
-          refreshing={isRefetching}
+          {...pull}
           ListHeaderComponent={
             <>
               {isError ? (
                 <AppText variant="caption" tone="warning" align="center">
                   Could not be read just now. Showing the last copy.
+                </AppText>
+              ) : null}
+              {unread > 0 ? (
+                <AppText variant="caption" tone="warning" align="center">
+                  {unread} {unread === 1 ? "wine" : "wines"} left out: stock not
+                  read.
                 </AppText>
               ) : null}
               <FreshnessLabel updatedAt={dataUpdatedAt || null} />

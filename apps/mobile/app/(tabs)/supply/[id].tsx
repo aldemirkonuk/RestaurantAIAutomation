@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -21,6 +21,7 @@ import {
   type ThreadLine,
 } from "@/lib/orderWords";
 import { readShelfReceived } from "@/lib/shelfReceived";
+import { usePullRefresh } from "@/lib/usePullRefresh";
 
 const TIMELINE = ["PENDING", "APPROVED", "CONFIRMED", "DELIVERED", "COMPLETED"];
 const THREAD_SHOWN = 12;
@@ -40,6 +41,10 @@ export default function OrderDetailScreen() {
   const { data: order, isLoading, isError, isRefetching, refetch } = useOrder(id);
   const thread = useOrderConversations(id);
   const queue = useOrderQueue(id);
+  const [notSaved, setNotSaved] = useState(false);
+  const pull = usePullRefresh(isRefetching, () =>
+    Promise.all([refetch(), thread.refetch()]),
+  );
 
   const approved = useCallback(() => {
     void refetch();
@@ -62,8 +67,10 @@ export default function OrderDetailScreen() {
           ["orders", "item", order.id],
         ],
       });
+      setNotSaved(false);
       haptic.confirm();
     } catch {
+      setNotSaved(true);
       haptic.warn();
     }
   };
@@ -124,11 +131,7 @@ export default function OrderDetailScreen() {
         }}
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={() => {
-              void refetch();
-              void thread.refetch();
-            }}
+            {...pull}
             tintColor={color.wine}
           />
         }
@@ -187,6 +190,16 @@ export default function OrderDetailScreen() {
               ) : null}
               {canDeliver ? (
                 <BigButton label="It arrived" onPress={markDelivered} />
+              ) : null}
+              {notSaved && canDeliver ? (
+                <AppText
+                  variant="footnote"
+                  tone="danger"
+                  accessibilityLiveRegion="assertive"
+                >
+                  Not saved. This phone could not keep it. Free some space, then
+                  tap again.
+                </AppText>
               ) : null}
             </Card>
 

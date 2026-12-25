@@ -90,6 +90,9 @@ export default function ReceivingScreen() {
 
 function Header({ order }: { order?: ProcurementOrder }) {
   const router = useRouter();
+  const under = [order?.wineName ? order.orderNumber : null, order?.providerName]
+    .filter(Boolean)
+    .join("  ·  ");
   return (
     <View
       style={{
@@ -111,9 +114,9 @@ function Header({ order }: { order?: ProcurementOrder }) {
         <AppText variant="wineName" numberOfLines={1}>
           {order?.wineName ?? order?.orderNumber ?? "Delivery"}
         </AppText>
-        {order?.providerName ? (
+        {under ? (
           <AppText variant="caption" tone="tertiary" numberOfLines={1}>
-            {order.providerName}
+            {under}
           </AppText>
         ) : null}
       </View>
@@ -251,6 +254,9 @@ function Receiving({
   const blocked = stepBlock(draft.step, draft, figures);
   const cannotStart =
     figures.orderedBottles == null || figures.startBottles == null;
+  // Asking again changes nothing when the item is simply not kept in bottles.
+  const canRetry =
+    figures.orderedBottles == null || figures.startGap === "unread";
 
   return (
     <KeyboardAvoidingView
@@ -303,16 +309,14 @@ function Receiving({
         {cannotStart ? (
           <Card style={{ gap: space.md }}>
             <AppText variant="body">{blocked}</AppText>
-            <ThumbButton label="Try again" onPress={reload} />
+            {canRetry ? (
+              <ThumbButton label="Try again" onPress={reload} />
+            ) : null}
           </Card>
         ) : draft.step === "count" ? (
           <CountStep draft={draft} figures={figures} change={change} />
         ) : draft.step === "rejected" ? (
-          <RejectedStep
-            draft={draft}
-            wholeOrder={(figures.startBottles ?? 0) > 0}
-            change={change}
-          />
+          <RejectedStep draft={draft} figures={figures} change={change} />
         ) : draft.step === "paper" ? (
           <PaperStep draft={draft} figures={figures} change={change} />
         ) : (
@@ -374,9 +378,11 @@ function Receiving({
                   disabled={!!blocked}
                   label={
                     draft.step === "count"
-                      ? draft.accepted == null
-                        ? "Count first"
-                        : `${draft.accepted} good, next`
+                      ? figures.needsBase
+                        ? "Choose first"
+                        : draft.accepted == null
+                          ? "Count first"
+                          : `${draft.accepted} good, next`
                       : draft.step === "rejected"
                         ? draft.rejected
                           ? `${draft.rejected} rejected, next`

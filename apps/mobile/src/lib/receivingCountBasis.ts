@@ -16,13 +16,18 @@ function besideTheShelf(rejected: number | null, pending: number | null): string
   return out;
 }
 
+/** Why there is no shelf count in bottles; only "unread" can pass by itself. */
+export type ShelfGap = "unread" | "unit" | "absent";
+
 /**
  * What is known about an order before anyone counts it.
  *
  * `shelfBottles` is what the stock LEDGER booked for the order (ADR 0192,
  * founder 2026-09-21): the `received` block, in the item's stock unit, which
  * for wine is bottles, "5 cases + 5 bottles" as 65. Null when the read failed
- * or the route sent none; it is never read as zero.
+ * or the route sent none; it is never read as zero, and `shelfGap` says why.
+ * `deskRejectedBottles` is what the last full count refused. The next count
+ * replaces it, while the door's own refusals stay recorded apart.
  */
 export function receivingCountBasis(order?: ProcurementOrder) {
   const unit = (order?.unitType || "bottle").toLowerCase();
@@ -42,6 +47,23 @@ export function receivingCountBasis(order?: ProcurementOrder) {
     (shelf.stockUom === "bottle" || shelf.stockUom === "each")
       ? shelf.quantityInStockUom
       : null;
+  const shelfGap: ShelfGap | null =
+    shelfBottles !== null
+      ? null
+      : shelf?.readable === false
+        ? "unread"
+        : shelf
+          ? "unit"
+          : "absent";
+  const desk = (order?.received as { rejectedAtDeskBottles?: unknown } | undefined)
+    ?.rejectedAtDeskBottles;
+  const deskRejectedBottles =
+    shelfBottles !== null &&
+    typeof desk === "number" &&
+    Number.isSafeInteger(desk) &&
+    desk >= 0
+      ? desk
+      : null;
   const note =
     shelf?.readable === false
       ? `What is already on the shelf for this order could not be read (${shelf.why}).`
@@ -56,5 +78,12 @@ export function receivingCountBasis(order?: ProcurementOrder) {
             )
           ).trim() || null
         : null;
-  return { orderedBottles, shelfBottles, note };
+  return {
+    orderedBottles,
+    shelfBottles,
+    shelfGap,
+    deskRejectedBottles,
+    doorRejectedBottles: shelf?.rejectedAtDoorBottles ?? null,
+    note,
+  };
 }

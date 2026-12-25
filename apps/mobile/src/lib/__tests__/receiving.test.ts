@@ -23,7 +23,10 @@ import {
   receiptBody,
   receivingFigures,
   stepBlock,
+  priceNote,
+  verdictLines,
   whatHappensNext,
+  withBase,
 } from "../receivingRequest";
 
 const shelf = (n: number) => ({
@@ -85,6 +88,99 @@ describe("the count", () => {
   });
 });
 
+describe("an order that is already partly recorded", () => {
+  const part = (over: Record<string, unknown> = {}) =>
+    order({ status: "PARTIALLY_RECEIVED", received: { ...shelf(60), ...over } });
+  const say = (o: any, d: any, kind: "again" | "more" | "paper") => ({
+    ...d,
+    ...withBase(d, receivingFigures(o, d), kind),
+  });
+
+  it("asks first whether these bottles are new", () => {
+    const f = receivingFigures(part(), draft());
+    expect(f.needsBase).toBe(true);
+    expect(stepBlock("check", draft({ accepted: 60 }), f)).toMatch(/new or counted again/);
+    expect(receivingFigures(order({ received: shelf(60) }), draft()).needsBase).toBe(false);
+  });
+  it("a recount starts from zero and a second truck from what is there", () => {
+    expect(say(part(), draft(), "again").base.good).toBe(0);
+    expect(say(part(), draft(), "more").base.good).toBe(60);
+    const d = say(part(), draft({ accepted: 20 }), "again");
+    expect(d.accepted).toBe(20);
+    expect(say(part(), d, "more").accepted).toBe(80);
+    expect(say(part(), say(part(), d, "more"), "again").accepted).toBe(20);
+    expect(receivingFigures(part(), d).needsBase).toBe(false);
+  });
+  it("asks again when more was booked after the answer", () => {
+    const d = say(part(), draft(), "more");
+    expect(receivingFigures(part(), d).needsBase).toBe(false);
+    expect(receivingFigures(part({ quantityInStockUom: 72 }), d).needsBase).toBe(true);
+  });
+  it("carries what the last full count refused, never what the door refused", () => {
+    const o = part({ rejectedAtDeskBottles: 2, rejectedAtDoorBottles: 5 });
+    expect(receivingFigures(o, draft())).toMatchObject({
+      startRejected: 2,
+      doorRejected: 5,
+      countedBefore: true,
+    });
+    expect(say(o, draft(), "more").rejected).toBe(2);
+    expect(say(o, draft(), "again").rejected).toBe(0);
+    expect(say(o, draft(), "paper")).toMatchObject({ accepted: 60, rejected: 2 });
+    expect(receivingFigures(part({ rejectedAtDeskBottles: null }), draft()).countedBefore).toBe(false);
+  });
+  it("offers a retry only for a read that can succeed", () => {
+    const block = (o: any) => {
+      const f = receivingFigures(o, draft());
+      return [f.startGap, stepBlock("count", draft(), f)];
+    };
+    expect(block(part({ readable: false }))).toEqual(["unread", expect.stringMatching(/Try again/)]);
+    expect(block(part({ stockUom: "keg" }))).toEqual(["unit", expect.stringMatching(/not stocked in bottles/)]);
+    expect(block(order({ status: "PARTIALLY_RECEIVED", received: undefined }))).toEqual([
+      "absent",
+      expect.not.stringMatching(/Try again/),
+    ]);
+  });
+  it("says when a recount will take bottles off the shelf", () => {
+    const d = say(part(), draft({ accepted: 58 }), "again");
+    expect(verdictLines(d, receivingFigures(part(), d)).map((l) => l.text)).toContain(
+      "2 fewer than already on the shelf. Recording takes them off.",
+    );
+  });
+});
+
+describe("what is said before recording", () => {
+  const lines = (over: object, o = order()) => {
+    const d = draft(over);
+    return verdictLines(d, receivingFigures(o, d)).map((l) => l.text);
+  };
+  it("names the credit and the real cost of a bottle", () => {
+    const said = lines({
+      accepted: 50,
+      rejected: 5,
+      rejectedReason: "Broken",
+      invoiceQty: 60,
+      priceText: "110",
+      currency: "TRY",
+      overrideReason: "Agreed by phone",
+    });
+    expect(said).toContain("Credit due from the vendor.");
+    expect(said).toContain("Real cost: TRY 132.00 a good bottle.");
+    expect(said).toContain("55 arrived (50 good, 5 rejected), 60 billed.");
+    expect(said).toContain("Accepted for your reason. The price stays marked unverified.");
+  });
+  it("names the credit when no invoice was typed", () => {
+    expect(lines({ accepted: 58, rejected: 2 })).toContain("Credit due from the vendor.");
+    expect(lines({ accepted: 60, invoiceQty: 60 })).not.toContain("Credit due from the vendor.");
+  });
+  it("repeats a price that could not be compared", () => {
+    const typed = { accepted: 60, priceText: "100", currency: "USD" };
+    expect(lines(typed)).toContain(
+      "Billed in USD, agreed TRY 100.00. Nothing here converts them.",
+    );
+    expect(lines(typed, order({ priceUom: null })).join()).toMatch(/not available here/);
+  });
+});
+
 describe("the paper", () => {
   it("reads a decimal comma and refuses a thousands mark", () => {
     expect(parsePrice("12,5")).toBe(12.5);
@@ -112,6 +208,37 @@ describe("the paper", () => {
       priceOverrideReason: "Agreed by phone",
       note: undefined,
     });
+  });
+  it("says beside the field what the price was compared with", () => {
+    const say = (over: object, o = order()) => {
+      const d = draft(over);
+      return priceNote(d, receivingFigures(o, d));
+    };
+    expect(say({})).toEqual({ text: "Agreed: TRY 100.00 a bottle.", tone: "secondary" });
+    expect(say({ priceText: "100", currency: "TRY" }).text).toBe("Matches the agreed TRY 100.00 a bottle.");
+    expect(say({ priceText: "100" }).text).toBe("Agreed: TRY 100.00 a bottle.");
+    expect(say({ priceText: "110", currency: "TRY" })).toEqual({
+      text: "Agreed: TRY 100.00 a bottle. Billed: TRY 10.00 more.",
+      tone: "danger",
+    });
+    expect(say({ priceText: "100", currency: "USD" })).toEqual({
+      text: "Billed in USD, agreed TRY 100.00. Nothing here converts them.",
+      tone: "danger",
+    });
+    expect(say({ priceText: "100", currency: "USD" }, order({ currency: null })).text).toMatch(
+      /states no currency/,
+    );
+    for (const priceText of ["", "100"])
+      expect(say({ priceText }, order({ priceUom: null })).text).toMatch(
+        /^Agreed bottle price not available here/,
+      );
+  });
+  it("sends a reason the server may need when the phone cannot compare", () => {
+    const d = draft({ accepted: 60, priceText: "110", currency: "TRY", overrideReason: "By phone" });
+    const o = order({ priceUom: null });
+    expect(receiptBody(d, receivingFigures(o, d)).priceOverrideReason).toBe("By phone");
+    const same = { ...d, priceText: "100" };
+    expect(receiptBody(same, receivingFigures(order(), same)).priceOverrideReason).toBeUndefined();
   });
   it("names one photo as a photo and several as one paper", () => {
     expect(paperBody(order(), 1)).toMatchObject({ mimeType: "image/jpeg", source: "photo", orderId: "o1" });

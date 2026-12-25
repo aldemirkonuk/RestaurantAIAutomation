@@ -5,6 +5,7 @@ import {
   stockFacts,
   stockLevel,
   stockQty,
+  unreadStock,
 } from "../stockItem";
 
 /** Keys as inventory.service.ts sends them. */
@@ -35,6 +36,11 @@ it("finds low stock from the house's own minimum", () => {
   expect(stockLevel(row({ stock_live: 0 }))).toBe("out");
   const list = [row(), row({ id: "i2", stock_live: 50 }), row({ id: "i3", stock_live: null })];
   expect(findStock(list, "low", "").map((i) => i.id)).toEqual(["i1"]);
+});
+it("counts the rows the low filter had to leave out", () => {
+  const list = [row(), row({ id: "i3", stock_live: null }), row({ id: "i4", stock_live: null, wineName: "Boğazkere" })];
+  expect(unreadStock(list, "")).toBe(2);
+  expect(unreadStock(list, "boğaz")).toBe(1);
 });
 it("shows and searches the producer, vintage and grape", () => {
   expect(stockFacts(row())).toEqual({

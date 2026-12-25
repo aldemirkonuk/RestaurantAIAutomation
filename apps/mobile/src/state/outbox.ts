@@ -87,6 +87,18 @@ function persist(entries: OutboxEntry[]) {
   outboxStorage.set(STORE_KEY, JSON.stringify(entries));
 }
 
+/**
+ * For a change to what is already queued. A full phone keeps the older copy,
+ * which at worst sends again under the same key; it must not stop the queue.
+ */
+function tryPersist(entries: OutboxEntry[]) {
+  try {
+    persist(entries);
+  } catch {
+    // The next change writes the whole queue again.
+  }
+}
+
 function makeId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random()
     .toString(36)
@@ -181,6 +193,12 @@ export const useOutbox = create<OutboxState>((set, get) => ({
   undo: (id) => {
     const entry = get().entries.find((e) => e.id === id);
     if (!entry || entry.status !== "holding") return false;
+    try {
+      // Disk first: an undone letter must not come back after a restart.
+      persist(get().entries.filter((e) => e.id !== id));
+    } catch {
+      return false;
+    }
     remove(id);
     return true;
   },
@@ -199,7 +217,7 @@ export const useOutbox = create<OutboxState>((set, get) => ({
         : e,
     );
     set({ entries });
-    persist(entries);
+    tryPersist(entries);
     scheduleDispatch();
   },
 
@@ -211,7 +229,7 @@ export const useOutbox = create<OutboxState>((set, get) => ({
         e.nextAttemptAt ? { ...e, nextAttemptAt: undefined } : e,
       );
       set({ entries });
-      persist(entries);
+      tryPersist(entries);
     }
     scheduleDispatch();
   },
@@ -316,17 +334,16 @@ async function runDispatch() {
     )[0];
   if (!next) return scheduleDispatch();
 
-  const body = bodyOf(next);
-  if (body === null) {
-    mark(next.id, { status: "failed", lastError: PAGES_GONE });
-    return scheduleDispatch();
-  }
-
   const lane = laneOf(next);
   busy.add(lane);
-  mark(next.id, { status: "inflight" });
-  scheduleDispatch();
   try {
+    const body = bodyOf(next);
+    if (body === null) {
+      mark(next.id, { status: "failed", lastError: PAGES_GONE });
+      return;
+    }
+    mark(next.id, { status: "inflight" });
+    scheduleDispatch();
     await api(next.path, {
       method: next.method,
       body,
@@ -381,16 +398,16 @@ function mark(id: string, patch: Partial<OutboxEntry>) {
     .getState()
     .entries.map((e) => (e.id === id ? { ...e, ...patch } : e));
   useOutbox.setState({ entries });
-  persist(entries);
+  tryPersist(entries);
 }
 
 /** Drop an entry and the photo pages only it needs. */
 function remove(id: string) {
   const gone = useOutbox.getState().entries.find((e) => e.id === id);
-  for (const key of gone?.pageKeys ?? []) outboxStorage.delete(key);
   const entries = useOutbox.getState().entries.filter((e) => e.id !== id);
   useOutbox.setState({ entries });
-  persist(entries);
+  tryPersist(entries);
+  for (const key of gone?.pageKeys ?? []) outboxStorage.delete(key);
 }
 
 /** This person's queued actions on one order, oldest first. */

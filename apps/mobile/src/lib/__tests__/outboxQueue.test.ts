@@ -126,6 +126,24 @@ it("a phone with no room refuses the action instead of appearing to save it", ()
   expect(outbox().entries).toHaveLength(0);
 });
 
+it("a phone that fills up later still sends, and keeps sending", async () => {
+  deliver("one");
+  deliver("two");
+  full = true;
+  await tick(50);
+  expect(paths()).toHaveLength(2);
+  expect(outbox().entries).toHaveLength(0);
+});
+
+it("an undo the phone cannot save is refused, not half done", () => {
+  const id = outbox().enqueue({ path: "/letters/1/send", label: "Send", graceMs: 8000 });
+  full = true;
+  expect(outbox().undo(id)).toBe(false);
+  expect(outbox().entries).toHaveLength(1);
+  full = false;
+  expect(outbox().undo(id)).toBe(true);
+});
+
 describe("sendReceipt", () => {
   const order = {
     id: "o1",

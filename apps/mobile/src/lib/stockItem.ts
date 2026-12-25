@@ -65,6 +65,11 @@ export function findStock(
     .sort((a, b) => stockName(a).localeCompare(stockName(b)));
 }
 
+/** Rows the "low" filter cannot judge because their stock was not read. */
+export const unreadStock = (items: InventoryItem[], query: string): number =>
+  findStock(items, "all", query).filter((i) => stockLevel(i) === "unread")
+    .length;
+
 /** The reorder and still-stock marks come from a second read that can fail. */
 export const signalsUnread = (items: InventoryItem[]): boolean =>
   items.some((i) => i.analyticsReadable === false);

@@ -15,6 +15,11 @@ export interface DraftPage {
   size: number;
 }
 
+export interface CountBase {
+  good: number;
+  rejected: number;
+}
+
 export interface ReceivingDraft {
   savedAt: number;
   step: ReceivingStep;
@@ -23,6 +28,11 @@ export interface ReceivingDraft {
   /** Labels already accepted as this wine. */
   codes: string[];
   rejected: number;
+  /**
+   * What an earlier count of this order recorded and this one stands on:
+   * zeros for a recount, null until a person says which it is.
+   */
+  base: CountBase | null;
   rejectedReason: string;
   invoiceQty: number | null;
   priceText: string;
@@ -40,6 +50,7 @@ export const emptyDraft = (): ReceivingDraft => ({
   accepted: null,
   codes: [],
   rejected: 0,
+  base: null,
   rejectedReason: "",
   invoiceQty: null,
   priceText: "",

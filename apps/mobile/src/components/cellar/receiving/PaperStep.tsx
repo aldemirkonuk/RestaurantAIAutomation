@@ -4,7 +4,6 @@ import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Card } from "@/components/ui/Screen";
 import { color, radius, space } from "@/design/tokens";
-import { money } from "@/lib/invoiceMatch";
 import { HINT_WORDS } from "@/lib/photoCheck";
 import {
   dropPage,
@@ -15,6 +14,7 @@ import {
 import {
   MAX_PAGES,
   pageBlock,
+  priceNote,
   type ReceivingFigures,
 } from "@/lib/receivingRequest";
 import type { Change } from "./CountStep";
@@ -34,6 +34,8 @@ export function PaperStep({
   const [typing, setTyping] = useState(
     draft.invoiceQty != null || draft.priceText !== "",
   );
+
+  const price = priceNote(draft, figures);
 
   const removePage = (key: string, index: number) =>
     Alert.alert(`Remove page ${index + 1}?`, undefined, [
@@ -85,7 +87,11 @@ export function PaperStep({
       {typing ? (
         <Card style={{ gap: space.md }}>
           <Field
-            label="Bottles billed"
+            label={
+              figures.startBottles
+                ? "Bottles billed for the whole order"
+                : "Bottles billed"
+            }
             value={draft.invoiceQty == null ? "" : String(draft.invoiceQty)}
             onChangeText={(t) => {
               const digits = t.replace(/\D/g, "").slice(0, 5);
@@ -101,6 +107,13 @@ export function PaperStep({
             onChangeText={(priceText) => change(() => ({ priceText }))}
             keyboardType="decimal-pad"
           />
+          <AppText
+            variant="footnote"
+            tone={price.tone}
+            accessibilityLiveRegion="polite"
+          >
+            {price.text}
+          </AppText>
           {draft.priceText ? (
             <>
               <Field
@@ -129,22 +142,20 @@ export function PaperStep({
               ) : null}
             </>
           ) : null}
-          {figures.priceDiffers ? (
-            <>
-              <AppText variant="footnote" tone="danger">
-                Agreed: {money(figures.poUnitPrice!, figures.poCurrency)} a
-                bottle. Billed:{" "}
-                {money(figures.invoiceUnitPrice!, draft.currency)}.
-              </AppText>
-              <Field
-                label="Why you accept this price"
-                value={draft.overrideReason}
-                onChangeText={(overrideReason) =>
-                  change(() => ({ overrideReason }))
-                }
-                maxLength={300}
-              />
-            </>
+          {figures.priceDiffers ||
+          (draft.priceText && figures.poUnitPrice == null) ? (
+            <Field
+              label={
+                figures.priceDiffers
+                  ? "Why you accept this price"
+                  : "If it differs from the agreed one, why you accept it"
+              }
+              value={draft.overrideReason}
+              onChangeText={(overrideReason) =>
+                change(() => ({ overrideReason }))
+              }
+              maxLength={300}
+            />
           ) : null}
         </Card>
       ) : (

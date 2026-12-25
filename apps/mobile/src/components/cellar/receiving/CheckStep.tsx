@@ -7,7 +7,7 @@ import { Card, Hairline } from "@/components/ui/Screen";
 import { color, radius, space } from "@/design/tokens";
 import { money, verdictTone } from "@/lib/invoiceMatch";
 import type { ReceivingDraft, ReceivingStep } from "@/lib/receivingDraft";
-import { whatHappensNext, type ReceivingFigures } from "@/lib/receivingRequest";
+import { verdictLines, type ReceivingFigures } from "@/lib/receivingRequest";
 import type { Change } from "./CountStep";
 import { Field } from "./controls";
 
@@ -92,12 +92,11 @@ export function CheckStep({
         <AppText variant="bodyMedium" style={{ color: tone.text }}>
           {tone.label}
         </AppText>
-        <AppText variant="footnote" tone="secondary">
-          {figures.match.summary}
-        </AppText>
-        <AppText variant="footnote" tone="secondary">
-          {whatHappensNext(draft, figures.match)}
-        </AppText>
+        {verdictLines(draft, figures).map((line) => (
+          <AppText key={line.text} variant="footnote" tone={line.tone}>
+            {line.text}
+          </AppText>
+        ))}
       </View>
       <Card>
         <Field

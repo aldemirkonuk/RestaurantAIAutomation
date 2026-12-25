@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, FreshnessLabel } from "@/components/ui/StateVie
 import { OrderRow } from "@/components/supply/OrderRow";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { isOpenOrder } from "@/lib/orderWords";
+import { usePullRefresh } from "@/lib/usePullRefresh";
 import { color, radius, space } from "@/design/tokens";
 import { useOrderHistory, usePendingOrders } from "@/api/queries";
 import type { ProcurementOrder } from "@/api/types";
@@ -43,10 +44,11 @@ export default function SupplyScreen() {
         : pending.isError && history.isError
           ? "Orders could not be read just now. This is the last list this phone saw."
           : null;
-  const reload = () => {
-    void pending.refetch();
-    void history.refetch();
-  };
+  const reload = () => Promise.all([pending.refetch(), history.refetch()]);
+  const pull = usePullRefresh(
+    pending.isRefetching || history.isRefetching,
+    reload,
+  );
 
   return (
     <Screen>
@@ -68,22 +70,21 @@ export default function SupplyScreen() {
       ) : isError ? (
         <ErrorState
           title="Couldn't load orders"
-          onAction={reload}
+          onAction={() => void reload()}
         />
       ) : (
         <SectionList
           sections={sections}
           refreshControl={
             <RefreshControl
-              refreshing={pending.isRefetching || history.isRefetching}
-              onRefresh={reload}
+              {...pull}
               tintColor={color.wine}
             />
           }
           ListHeaderComponent={
             gap ? (
               <PressableScale
-                onPress={reload}
+                onPress={() => void reload()}
                 accessibilityRole="button"
                 style={{
                   marginHorizontal: space.lg,
