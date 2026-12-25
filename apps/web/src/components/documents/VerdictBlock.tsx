@@ -21,7 +21,7 @@ import type {
   AdjudicatedLine,
   CanonicalDocument,
 } from '../../services/api/canonical'
-import { EM, MONO, SERIF, fmtMoney, fmtQty, fmtReceived, unitWord } from './canonical-format'
+import { EM, fmtMoney, fmtQty, fmtReceived, unitWord } from './canonical-format'
 
 /** The unit words live in canonical-format (moved at W22, one source). */
 function unitSuffix(unit: string, qty: unknown): string {
@@ -204,32 +204,10 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
     <section
       className="cd-verdict"
       aria-label="Verdict"
-      style={{
-        // Amber means SOMETHING DIFFERS. A document nobody compared is neither
-        // clean nor in exception, so it gets neither colour — the sentence
-        // carries the meaning and the tint must not overstate it.
-        borderLeft: `3px solid ${
-          nothingCompared || nothingRead
-            ? 'var(--ink-3, #7C7365)'
-            : clean
-              ? 'var(--seal, #1A5E6B)'
-              : '#94661A'
-        }`,
-        borderRadius: 8,
-        background: 'var(--paper-1, #F3EFE6)',
-        padding: '9px 13px',
-      }}
+      // Amber only when something differs: a paper nobody compared is neither clean nor wrong.
+      data-tone={nothingCompared || nothingRead ? 'none' : clean ? 'ok' : 'differs'}
     >
-      <h2
-        style={{
-          margin: 0,
-          fontFamily: SERIF,
-          fontSize: 19,
-          fontWeight: 600,
-          letterSpacing: '-.014em',
-          lineHeight: 1.12,
-        }}
-      >
+      <h2>
         {nothingRead
           ? 'Nothing was read from this document, so nothing could be compared.'
           : nothingCompared
@@ -240,7 +218,7 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
       </h2>
 
       {nothingRead && (
-        <p style={{ margin: '3px 0 0', fontSize: 11.5, lineHeight: 1.35 }}>
+        <p >
           This is an <strong>unread</strong> document, not a clean one. No line
           on it has been checked against what was ordered, shipped, received or
           billed, and no amount is being claimed or ruled out.
@@ -250,7 +228,7 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
       {foreignMoney && (
         <p
           data-testid="foreign-money-note"
-          style={{ margin: '3px 0 0', fontSize: 11.5, lineHeight: 1.35 }}
+          
         >
           {foreignMoney}
         </p>
@@ -259,7 +237,7 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
       {nothingCompared && (
         <p
           data-testid="not-compared-note"
-          style={{ margin: '3px 0 0', fontSize: 11.5, lineHeight: 1.35 }}
+          
         >
           {/* Said once (walk-through W26, 2026-10-01): the heading names the
               absence, this line says what it is not, and the money line and
@@ -269,14 +247,7 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
         </p>
       )}
 
-      <p
-        style={{
-          margin: '3px 0 0',
-          fontFamily: MONO,
-          fontSize: 11,
-          color: 'var(--ink-2, #4F473C)',
-        }}
-      >
+      <p className="cd-verdict-money">
         {!clean && !nothingRead && !nothingCompared && (
           <>
             <span data-testid="money-at-risk">
@@ -311,7 +282,7 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
           say so before it reports on anybody else's arithmetic. */}
       <p
         data-testid="tie-out-sentence"
-        style={{ margin: '3px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}
+        
       >
         {nothingRead
           ? 'There are no lines to add up, so there is no arithmetic to check.'
@@ -332,55 +303,23 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
           quantity. A MIXED document keeps its not-compared cards, and so does
           our own door count, whose card is the only place that says "counted". */}
       {exceptions.length > 0 && (!nothingCompared || exceptions.some((e) => e.counted)) && (
-        <ul
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-            gap: 8,
-            margin: '8px 0 0',
-            padding: 0,
-            listStyle: 'none',
-          }}
-        >
+        <ul className="cd-differs">
           {exceptions.map((e) => (
             <li
               key={`${e.lineNo}-${e.kind}`}
               data-testid={e.compared ? 'exception-card' : 'not-compared-card'}
-              style={{
-                border: e.compared
-                  ? '1px solid rgba(148,102,26,.32)'
-                  : '1px solid var(--paper-2, #EAE4D8)',
-                background: e.compared ? 'rgba(148,102,26,.10)' : 'transparent',
-                borderRadius: 7,
-                padding: '5px 9px',
-              }}
+              data-differs={e.compared || undefined}
             >
-              <span
-                style={{
-                  fontFamily: MONO,
-                  fontSize: 8.5,
-                  fontWeight: 600,
-                  letterSpacing: '.11em',
-                  textTransform: 'uppercase',
-                  color: e.compared ? '#8A5F18' : 'var(--ink-4, #665D50)',
-                }}
-              >
-                {e.kind} · line {e.lineNo}
+              <span className="bk-main">
+                <span className="cd-kind">
+                  {e.kind} · line {e.lineNo}
+                </span>
+                <span>{e.sentence}</span>
               </span>
-              <span style={{ display: 'block', fontSize: 11.5, lineHeight: 1.3, marginTop: 1 }}>
-                {e.sentence}
-                {/* An em dash where a claim would go says "we have not worked
-                    it out yet". On a line nobody compared there is no claim to
-                    work out, so the slot is absent rather than empty. */}
-                {e.compared && (
-                  <>
-                    {' '}
-                    <strong style={{ fontFamily: MONO, fontWeight: 600 }}>
-                      {e.money == null ? EM : fmtMoney(e.money, currency)}
-                    </strong>
-                  </>
-                )}
-              </span>
+              {/* No amount slot on a line nobody compared: there is nothing to work out. */}
+              {e.compared && (
+                <strong className="bk-sum">{e.money == null ? EM : fmtMoney(e.money, currency)}</strong>
+              )}
             </li>
           ))}
         </ul>

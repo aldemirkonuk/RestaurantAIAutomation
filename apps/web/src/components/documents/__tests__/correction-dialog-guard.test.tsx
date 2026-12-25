@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 /**
  * CorrectionDialog — the unreadable-value guard is load-bearing. Pin it.
  *
@@ -78,8 +80,10 @@ describe('CorrectionDialog — boxes with an edge you can see (RECEIPTS-W39)', (
   it('edges the value and the reason at 3:1 (--line-control, stand-in #8F8674), not paper-2', () => {
     render(<CorrectionDialog {...props(vi.fn())} />)
     for (const id of ['correction-value', 'correction-reason']) {
-      expect(screen.getByTestId(id).getAttribute('style')).toContain('var(--line-control, #8F8674)')
+      expect(screen.getByTestId(id)).toHaveClass('bk-field')
     }
+    const css = readFileSync(resolve(process.cwd(), 'src/components/documents/books.css'), 'utf8')
+    expect(css).toMatch(/\.bk-field \{[^}]*var\(--line-control, #8f8674\)/)
   })
 })
 

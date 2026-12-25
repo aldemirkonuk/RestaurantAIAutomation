@@ -16,7 +16,6 @@
 export const EM = '—'
 
 export const SERIF = '"Fraunces", Georgia, "Times New Roman", serif'
-export const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
 export const SANS = '"DM Sans", "Plus Jakarta Sans", system-ui, sans-serif'
 
 const SYMBOLS: Record<string, string> = { TRY: '₺', USD: '$', EUR: '€', GBP: '£' }

@@ -57,23 +57,25 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Wordmark } from '@/components/mudavym'
+import { PageHead } from '@/components/mudavym/PageHead'
+import { SlidingPill } from '@/components/mudavym/SlidingPill'
+import { Why } from '@/components/mudavym/Why'
 import {
   CanonicalSheet,
   CorrectionDialog,
   DegradedNotice,
   DeliveryGates,
   DeliverySpine,
+  DOC_TYPE_LABELS,
   DoorFrame,
   FieldVerifyDialog,
-  MONO,
   OriginalPane,
   ProposalThread,
   SANS,
-  SERIF,
   VerdictBlock,
   degradedReasons,
   envelopeAt,
+  fmtDate,
   printedVintageOf,
   sourceSentence,
 } from '../../../components/documents'
@@ -81,9 +83,15 @@ import { AuthContext } from '@/contexts/AuthContext'
 import { canonicalApi } from '../../../services/api/canonical'
 import { getInventory } from '../../../services/api/inventory'
 import { deliveriesApi, type ProposalBody } from '../../../services/api/deliveries'
+import '../../../components/documents/books.css'
 import './canonical-document.css'
 
 type Tab = 'sheet' | 'door'
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'sheet', label: 'The sheet' },
+  { value: 'door', label: 'The door' },
+]
 
 export interface CanonicalDocumentPageProps {
   /** The document to draw when it is not the route's `:id` (the /orders sheet). */
@@ -407,12 +415,15 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
     return out
   }, [doc])
 
-  const shell = (children: React.ReactNode) => (
+  const shell = (
+    children: React.ReactNode,
+    head?: { title: React.ReactNode; status?: React.ReactNode; action?: React.ReactNode },
+  ) => (
     <div
       className="mudavym cd-page"
       data-embedded={embedded || undefined}
       style={{
-        background: 'var(--paper-1, #F3EFE6)',
+        background: 'var(--paper-0, #FAF7F1)',
         color: 'var(--ink-1, #211C16)',
         fontFamily: SANS,
         // The viewport minimum is NOT set here. It belongs to `.cd-page` in
@@ -424,92 +435,44 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
         // equals screen".
       }}
     >
-      <div
-        style={
-          embedded
-            ? { padding: '4px 0 24px' }
-            : { maxWidth: 1240, margin: '0 auto', padding: '18px 22px 40px' }
-        }
-      >
+      <div className="cd-body">
         {!embedded && (
-          <header
-            className="cd-no-print"
-            style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}
-          >
-            <Wordmark />
-            <button
-              type="button"
-              onClick={() => navigate('/receipts')}
-              style={{
-                marginLeft: 'auto',
-                fontSize: 11.5,
-                fontWeight: 600,
-                color: 'var(--seal-deep, #14515C)',
-                background: 'none',
-                border: 0,
-                cursor: 'pointer',
-              }}
-            >
-              ← Back to the documents
-            </button>
-          </header>
+          <div className="cd-no-print">
+            <PageHead
+              title={head?.title ?? 'Document'}
+              status={head?.status}
+              action={head?.action}
+              more={
+                <button className="bk-link" type="button" onClick={() => navigate('/receipts')}>
+                  ← Receipts
+                </button>
+              }
+            />
+          </div>
         )}
         {children}
       </div>
     </div>
   )
 
-  if (q.isLoading) return shell(<p style={{ fontSize: 12 }}>Reading the document…</p>)
+  if (q.isLoading) return shell(<p role="status">Reading the document…</p>)
 
   if (q.isError || !res || !doc)
     return shell(
       <section
         role="alert"
         data-testid="canonical-error"
-        style={{
-          border: '1px solid rgba(176,54,44,.4)',
-          background: 'rgba(176,54,44,.06)',
-          borderRadius: 10,
-          padding: '12px 14px',
-        }}
+        className="cd-note cd-note--alarm"
       >
-        {/* globals.css's base-layer `h1 { @apply ... text-slate-900 }` rule
-            targets the bare tag and wins over inherited `color` — on this
-            page's dark ground that renders the near-black light-theme ink,
-            invisible against `.cd-page`'s dark background (measured: h1
-            #1c1a18 on a #1d1813 ground). `color: inherit` opts this one back
-            into the ink-1 token the rest of the section already uses.
-            go-live sweep 2026-09-17, wave4/live-fix.md. */}
-        <h1
-          style={{ margin: 0, fontFamily: SERIF, fontSize: 17, fontWeight: 600, color: 'inherit' }}
-        >
-          This document could not be read.
-        </h1>
-        <p style={{ margin: '4px 0 0', fontSize: 11.5 }}>
-          Nothing is shown below on purpose. An empty sheet here would read as a
-          document with no lines on it, and that is a different fact from a read
-          that failed.
-        </p>
-        <p style={{ margin: '4px 0 0', fontFamily: MONO, fontSize: 10.5 }}>
-          {(q.error as { message?: string } | null)?.message ?? 'the request did not complete'}
-        </p>
-        <button
-          type="button"
-          onClick={() => q.refetch()}
-          style={{
-            marginTop: 8,
-            fontSize: 11.5,
-            fontWeight: 600,
-            padding: '4px 11px',
-            borderRadius: 7,
-            border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-            background: 'transparent',
-            color: 'var(--seal-deep, #14515C)',
-            cursor: 'pointer',
-          }}
-        >
-          Try again
+        <h2>This document could not be read.</h2>
+        <p>{(q.error as { message?: string } | null)?.message ?? 'the request did not complete'}</p>
+        <button className="bk-btn" type="button" disabled={q.isFetching} aria-busy={q.isFetching || undefined} onClick={() => q.refetch()}>
+          {q.isFetching ? 'Asking again…' : 'Try again'}
         </button>
+        <Why label="Why nothing is shown">
+          Nothing is shown below on purpose. An empty sheet here would read as a document with no lines on it, and that
+          is a different fact from a read that failed.
+        </Why>
       </section>,
     )
 
@@ -525,15 +488,7 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
       {res.notes?.length ? (
         <p
           data-testid="read-notes"
-          style={{
-            fontSize: 10.5,
-            lineHeight: 1.4,
-            color: 'var(--ink-2, #4F473C)',
-            border: '1px dashed var(--paper-2, #EAE4D8)',
-            borderRadius: 8,
-            padding: '6px 10px',
-            marginBottom: 8,
-          }}
+          className="cd-note"
         >
           {res.notes.join(' ')}
         </p>
@@ -544,15 +499,7 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
       {res.amountsWithheld ? (
         <p
           data-testid="amounts-withheld"
-          style={{
-            fontSize: 10.5,
-            lineHeight: 1.4,
-            color: 'var(--ink-2, #4F473C)',
-            border: '1px dashed var(--paper-2, #EAE4D8)',
-            borderRadius: 8,
-            padding: '6px 10px',
-            marginBottom: 8,
-          }}
+          className="cd-note"
         >
           Prices, tax and totals on this paper are kept for the house&rsquo;s owners and managers. The goods, the
           counts and the original are here.
@@ -563,14 +510,7 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
         <p
           role="alert"
           data-testid="failed-read"
-          style={{
-            fontSize: 10.5,
-            color: '#8A2F27',
-            border: '1px solid rgba(176,54,44,.4)',
-            borderRadius: 8,
-            padding: '6px 10px',
-            marginBottom: 8,
-          }}
+          className="cd-note cd-note--alarm"
         >
           Part of this page could not be read: {res.failedRead.join(' · ')}
         </p>
@@ -583,15 +523,7 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
         <p
           data-testid="write-error"
           role="alert"
-          style={{
-            margin: '0 0 8px',
-            padding: '6px 10px',
-            borderRadius: 8,
-            border: '1px solid rgba(176,54,44,.35)',
-            background: 'rgba(176,54,44,.06)',
-            fontSize: 11.5,
-            color: '#B0362C',
-          }}
+          className="cd-note cd-note--alarm"
         >
           {writeError}
         </p>
@@ -601,141 +533,64 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
           correction handles, and this says why rather than letting the absence
           of the affordance read as "this document cannot be corrected". */}
       {res.corrections === null && (
-        <p
-          data-testid="corrections-unreadable"
-          style={{ margin: '0 0 8px', fontSize: 11.5, color: '#946612' }}
-        >
-          The correction history could not be read, so corrections are turned off on this
-          screen. Nothing is missing from the document itself — but a field could otherwise
-          be “corrected” twice by two people who each believed they were the first.
-        </p>
+        <div data-testid="corrections-unreadable" className="cd-note cd-note--warn">
+          The correction history could not be read, so corrections are turned off on this screen.
+          <Why label="Why they are off">
+            Nothing is missing from the document itself — but a field could otherwise be “corrected” twice by two people
+            who each believed they were the first.
+          </Why>
+        </div>
       )}
 
       {/* B on top — the verdict, before anything else. */}
       <VerdictBlock doc={doc} states={states} foreignMoney={foreignMoney} amountsWithheld={!!res.amountsWithheld} />
 
-      {/* C's spine — collapsed at ≤ 2 documents, absent at none. */}
-      <div style={{ marginTop: 10 }}>
-        <DeliverySpine
-          deliveries={res.deliveries}
-          failedRead={res.failedRead}
-          selectedDocumentId={doc.documentId}
-          onOpenDocument={(other) => navigate(`/documents/${other}`)}
-        />
-      </div>
-
-      {/* The two gates and the thread, on the ONE delivery this document sits
-          on. A document on several has no single event to agree, so neither is
-          offered — an ambiguous gate is worse than no gate. */}
-      {/* Side by side when each card gets at least 240 px; on a phone (375 px,
-          r33 w2 F6) they stack, instead of two 137 px columns of words. */}
-      {soleDelivery && (
-        <div
-          data-testid="delivery-gates-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: GATES_COLUMNS,
-            gap: 10,
-            marginTop: 10,
-          }}
-        >
-          {eventQ.data ? (
-            <DeliveryGates
-              delivery={eventQ.data}
-              busy={writing}
-              error={deliveryError}
-              onAgree={() =>
-                deliveryWrite(() => deliveriesApi.agree(soleDelivery.deliveryId))
-              }
-              onVerify={() =>
-                deliveryWrite(() => deliveriesApi.verify(soleDelivery.deliveryId))
-              }
-            />
-          ) : (
-            <p data-testid="gates-unavailable" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
-              {eventQ.isError
-                ? 'The delivery could not be read, so its gates are not shown. That is not “this delivery has no gates”.'
-                : 'Reading the delivery…'}
-            </p>
-          )}
-
-          <ProposalThread
-            proposals={proposalsQ.isError ? null : (proposalsQ.data ?? [])}
-            failedRead={proposalsQ.isError ? messageFrom(proposalsQ.error) : null}
-            jurisdiction={doc.jurisdiction}
-            currency={doc.layer1.currency.value}
-            selectedLine={selectedLine}
-            busy={writing}
-            error={deliveryError}
-            onPropose={(body) =>
-              deliveryWrite(() =>
-                deliveriesApi.propose(soleDelivery.deliveryId, {
-                  ...(body as ProposalBody),
-                  documentId: doc.documentId,
-                }),
-              )
-            }
-            onCounter={(pid, body) =>
-              deliveryWrite(() =>
-                deliveriesApi.counter(pid, {
-                  ...(body as ProposalBody),
-                  documentId: doc.documentId,
-                }),
-              )
-            }
-            onAccept={(pid) => deliveryWrite(() => deliveriesApi.accept(pid))}
-          />
-        </div>
-      )}
-
       {showDoorTab && (
-        <div className="cd-no-print" style={{ display: 'flex', gap: 8, margin: '10px 0 0' }}>
-          {(['sheet', 'door'] as Tab[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              aria-pressed={tab === t}
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                padding: '3px 10px',
-                borderRadius: 7,
-                border: '1px solid var(--paper-2, #EAE4D8)',
-                background: tab === t ? 'var(--seal-tint, rgba(26,94,107,.10))' : 'transparent',
-                color: 'var(--seal-deep, #14515C)',
-                cursor: 'pointer',
-              }}
-            >
-              {t === 'sheet' ? 'The sheet' : 'The door'}
-            </button>
-          ))}
+        <div className="cd-no-print cd-view">
+          <SlidingPill
+            ariaLabel="View"
+            options={TABS}
+            value={tab}
+            onChange={setTab}
+          />
         </div>
       )}
 
       {/* D6 — degraded before the sheet, so nobody reads an empty table as a
           complete document. */}
       {degraded.length > 0 && (
-        <div style={{ marginTop: 10 }}>
           <DegradedNotice
             reasons={degraded}
             verdict={res.intake.verdict}
             verdictReason={res.intake.reason}
             lineCount={doc.layer1.lines.length}
           />
-        </div>
       )}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: embedded ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(260px, 320px)',
-          gap: 14,
-          marginTop: 10,
-          alignItems: 'start',
-        }}
-      >
-        <div className="cd-scroll-x">
+      <div className="cd-grid">
+        {/* The paper beside its lines. */}
+          <OriginalPane
+            documentId={doc.documentId}
+            imageUrl={res.original.imageUrl}
+            reason={res.original.reason}
+            contentType={res.original.contentType}
+            filename={res.original.filename}
+            /* The route only signs a path it found, so a signed URL implies one
+               existed; `filename` is what PaperPane uses to spot a PDF. */
+            storagePath={res.original.imageUrl ? (res.original.filename ?? 'stored') : null}
+            sourceChannel={res.intake.sourceChannel}
+            fetchedAt={fetchedAt}
+            onRefresh={() => void q.refetch()}
+            refreshing={q.isFetching}
+            selectedEnvelope={
+              selectedLine != null ? doc.layer1.lines[selectedLine]?.netPrice : null
+            }
+            selectedLabel={
+              selectedLine != null ? `Line ${selectedLine + 1}` : null
+            }
+          />
+
+        <div className="cd-paper cd-scroll-x">
           {tab === 'sheet' ? (
             <CanonicalSheet
               doc={doc}
@@ -795,95 +650,105 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
           <div className="cd-footnotes" style={{ display: 'none' }}>
             {footnotes.map((f) => (
               <p key={f.n} style={{ margin: 0 }}>
-                <sup style={{ fontFamily: MONO }}>{f.n}</sup> {f.text}
+                <sup>{f.n}</sup> {f.text}
               </p>
             ))}
           </div>
         </div>
 
-        <aside style={{ display: 'grid', gap: 10 }}>
-          <OriginalPane
-            documentId={doc.documentId}
-            imageUrl={res.original.imageUrl}
-            reason={res.original.reason}
-            contentType={res.original.contentType}
-            filename={res.original.filename}
-            /* The route only signs a path it found, so a signed URL implies one
-               existed; `filename` is what PaperPane uses to spot a PDF. */
-            storagePath={res.original.imageUrl ? (res.original.filename ?? 'stored') : null}
-            sourceChannel={res.intake.sourceChannel}
-            fetchedAt={fetchedAt}
-            onRefresh={() => void q.refetch()}
-            refreshing={q.isFetching}
-            selectedEnvelope={
-              selectedLine != null ? doc.layer1.lines[selectedLine]?.netPrice : null
-            }
-            selectedLabel={
-              selectedLine != null ? `Line ${selectedLine + 1}` : null
-            }
-          />
+        <aside className="cd-side">
+      {/* The two gates and the thread, on the ONE delivery this document sits
+          on. A document on several has no single event to agree, so neither is
+          offered — an ambiguous gate is worse than no gate. */}
+      {/* Side by side when each card gets at least 240 px; on a phone (375 px,
+          r33 w2 F6) they stack, instead of two 137 px columns of words. */}
+      {soleDelivery && (
+        <div
+          id="delivery"
+          data-testid="delivery-gates-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: GATES_COLUMNS,
+            gap: 24,
+          }}
+        >
+          {eventQ.data ? (
+            <DeliveryGates
+              delivery={eventQ.data}
+              busy={writing}
+              error={deliveryError}
+              onAgree={() =>
+                deliveryWrite(() => deliveriesApi.agree(soleDelivery.deliveryId))
+              }
+              onVerify={() =>
+                deliveryWrite(() => deliveriesApi.verify(soleDelivery.deliveryId))
+              }
+            />
+          ) : (
+            <p data-testid="gates-unavailable" className="cd-quiet">
+              {eventQ.isError
+                ? 'The delivery could not be read, so its gates are not shown. That is not “this delivery has no gates”.'
+                : 'Reading the delivery…'}
+            </p>
+          )}
 
-          {/* The provenance footer — what read this, and what it hashed to. */}
-          <section
-            style={{
-              border: '1px solid var(--paper-2, #EAE4D8)',
-              borderRadius: 10,
-              padding: '8px 11px',
-              fontSize: 10.5,
-              color: 'var(--ink-2, #4F473C)',
-            }}
-          >
-            <span
-              style={{
-                display: 'block',
-                fontFamily: MONO,
-                fontSize: 8,
-                fontWeight: 600,
-                letterSpacing: '.12em',
-                textTransform: 'uppercase',
-                color: 'var(--ink-4, #665D50)',
-              }}
-            >
-              Provenance
-            </span>
-            {/*
-              In the house's words (walk-through W6, 2026-10-01): the model id,
-              "sha256" and "jurisdiction not set" were the machine talking. The
-              model stays on hover for whoever audits a reading; the hash is
-              what it is for a person — the file's fingerprint; and a
-              jurisdiction is named only when one is set.
-            */}
-            <p style={{ margin: '2px 0 0' }}>
-              Arrived by {res.intake.sourceChannel ?? 'an unrecorded channel'} ·{' '}
-              {res.intake.extractionModel ? (
-                <span title={res.intake.extractionModel}>read automatically</span>
-              ) : (
-                'no record of how it was read'
-              )}
-              .
-            </p>
-            <p style={{ margin: '2px 0 0', fontFamily: MONO, fontSize: 9.5 }}>
-              version {doc.revision} · file fingerprint {res.intake.sha256?.slice(0, 8) ?? '—'}…
-              {doc.jurisdiction ? ` · ${doc.jurisdiction}` : ''}
-            </p>
-            <button
-              type="button"
-              className="cd-no-print"
-              onClick={() => window.print()}
-              style={{
-                marginTop: 6,
-                fontSize: 11,
-                fontWeight: 600,
-                color: 'var(--seal-deep, #14515C)',
-                background: 'none',
-                border: 0,
-                padding: 0,
-                cursor: 'pointer',
-              }}
-            >
+          <ProposalThread
+            proposals={proposalsQ.isError ? null : (proposalsQ.data ?? [])}
+            failedRead={proposalsQ.isError ? messageFrom(proposalsQ.error) : null}
+            jurisdiction={doc.jurisdiction}
+            currency={doc.layer1.currency.value}
+            selectedLine={selectedLine}
+            busy={writing}
+            error={deliveryError}
+            onPropose={(body) =>
+              deliveryWrite(() =>
+                deliveriesApi.propose(soleDelivery.deliveryId, {
+                  ...(body as ProposalBody),
+                  documentId: doc.documentId,
+                }),
+              )
+            }
+            onCounter={(pid, body) =>
+              deliveryWrite(() =>
+                deliveriesApi.counter(pid, {
+                  ...(body as ProposalBody),
+                  documentId: doc.documentId,
+                }),
+              )
+            }
+            onAccept={(pid) => deliveryWrite(() => deliveriesApi.accept(pid))}
+          />
+        </div>
+      )}
+
+          <DeliverySpine
+            deliveries={res.deliveries}
+            failedRead={res.failedRead}
+            selectedDocumentId={doc.documentId}
+            onOpenDocument={(other) => navigate(`/documents/${other}`)}
+          />
+          <div className="cd-made">
+            <button type="button" className="bk-link cd-no-print" onClick={() => window.print()}>
               Print this document
             </button>
-          </section>
+            {/* The model stays on hover for whoever audits a reading (walk-through W6). */}
+            <Why label="Provenance">
+              <p>Ordered, shipped, received and billed each come from their own document.</p>
+              <p>
+                Arrived by {res.intake.sourceChannel ?? 'an unrecorded channel'} ·{' '}
+                {res.intake.extractionModel ? (
+                  <span title={res.intake.extractionModel}>read automatically</span>
+                ) : (
+                  'no record of how it was read'
+                )}
+                .
+              </p>
+              <p>
+                version {doc.revision} · file fingerprint {res.intake.sha256?.slice(0, 8) ?? '—'}…
+                {doc.jurisdiction ? ` · ${doc.jurisdiction}` : ''}
+              </p>
+            </Why>
+          </div>
         </aside>
       </div>
 
@@ -925,6 +790,21 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
         />
       )}
     </>,
+    {
+      title: doc.layer1.seller.name.value ?? DOC_TYPE_LABELS[doc.docType] ?? 'Document',
+      status: [
+        `${DOC_TYPE_LABELS[doc.docType] ?? 'Document'} ${doc.layer1.documentNumber.value ?? 'with no number read'}`,
+        doc.layer1.issueDate.value ? fmtDate(doc.layer1.issueDate.value) : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      action:
+        eventQ.data && !eventQ.data.agreedAt ? (
+          <a className="bk-btn bk-btn--main cd-jump" href="#delivery">
+            Agree or dispute
+          </a>
+        ) : undefined,
+    },
   )
 }
 

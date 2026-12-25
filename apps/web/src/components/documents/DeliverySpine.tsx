@@ -21,7 +21,6 @@ import { useState } from 'react'
 import type { DeliverySpine as Spine } from '../../services/api/canonical'
 import {
   EM,
-  MONO,
   ROLE_LABELS,
   STATE_LADDER,
   fmtDate,
@@ -37,40 +36,17 @@ export interface DeliverySpineProps {
   onOpenDocument?: (documentId: string) => void
 }
 
+/** Where the delivery stands; an off-ladder state (ORDERED, LAPSED …) is said beside it by the caller. */
 function Ladder({ state }: { state: string }) {
   const reached = STATE_LADDER.indexOf(state as (typeof STATE_LADDER)[number])
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-      {STATE_LADDER.map((s, i) => {
-        // Off-ladder states (ORDERED, LAPSED, CANCELLED …) are real and must not
-        // silently render as "nothing reached"; the caller prints them beside.
-        const done = reached >= 0 && i <= reached
-        const here = reached === i
-        return (
-          <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            {i > 0 && <span style={{ color: 'var(--ink-4, #665D50)', fontSize: 9 }}>▸</span>}
-            <span
-              style={{
-                fontFamily: MONO,
-                fontSize: 8.5,
-                fontWeight: 600,
-                letterSpacing: '.1em',
-                padding: here ? '3px 7px' : 0,
-                borderRadius: here ? 5 : 0,
-                background: here ? 'var(--seal, #1A5E6B)' : 'transparent',
-                color: here
-                  ? 'var(--paper-0, #FAF7F1)'
-                  : done
-                    ? 'var(--ink-2, #4F473C)'
-                    : 'var(--ink-4, #665D50)',
-              }}
-            >
-              {s}
-            </span>
-          </span>
-        )
-      })}
-    </span>
+    <ol className="cd-ladder">
+      {STATE_LADDER.map((s, i) => (
+        <li key={s} data-done={reached >= 0 && i <= reached ? '' : undefined} aria-current={reached === i ? 'step' : undefined}>
+          {s}
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -82,72 +58,37 @@ function Card({
   onOpen?: (id: string) => void
 }) {
   const label = ROLE_LABELS[doc.role] ?? doc.role
-  return (
-    <li
-      data-testid="spine-card"
-      data-selected={doc.isSelected ? 'true' : 'false'}
-      style={{
-        flex: '1 1 0',
-        minWidth: 150,
-        border: doc.isSelected
-          ? '1.5px solid var(--seal, #1A5E6B)'
-          : '1px solid var(--paper-2, #EAE4D8)',
-        background: doc.isSelected ? 'var(--seal-tint, rgba(26,94,107,.09))' : 'var(--paper-0, #FFFDF8)',
-        borderRadius: 10,
-        padding: '8px 10px',
-        listStyle: 'none',
-      }}
-    >
-      <span
-        style={{
-          fontFamily: MONO,
-          fontSize: 8,
-          fontWeight: 600,
-          letterSpacing: '.1em',
-          textTransform: 'uppercase',
-          color: 'var(--ink-2, #4F473C)',
-        }}
-      >
-        {label}
-        {doc.isSelected ? ' · shown here' : ''}
+  const words = (
+    <>
+      <span className="bk-main">
+        <span className="bk-name">
+          {label}
+          {doc.isSelected ? ' · shown here' : ''}
+        </span>
+        <span className="bk-sub">
+          {doc.docNumber ?? 'number not read'} · {fmtDate(doc.docDate ?? doc.createdAt)} ·{' '}
+          {doc.status?.replace(/_/g, ' ') ?? 'status unrecorded'}
+        </span>
       </span>
-      <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>
-        {doc.docNumber ?? (
-          <span style={{ color: 'var(--ink-4, #665D50)', fontWeight: 400 }}>
-            number not read
-          </span>
+      <span className="bk-end">
+        {doc.total == null ? (
+          <span className="bk-sub" title="No money on this document">no money</span>
+        ) : (
+          <span className="bk-sum">{fmtMoney(doc.total, doc.currency)}</span>
         )}
       </span>
-      <span
-        style={{
-          display: 'block',
-          fontFamily: MONO,
-          fontSize: 9,
-          color: 'var(--ink-4, #665D50)',
-        }}
-      >
-        {fmtDate(doc.docDate ?? doc.createdAt)} · {doc.status ?? 'status unrecorded'}
-      </span>
-      <span style={{ display: 'block', fontSize: 10, color: 'var(--ink-2, #4F473C)' }}>
-        {doc.total == null ? 'no money on this document' : fmtMoney(doc.total, doc.currency)}
-      </span>
-      {!doc.isSelected && onOpen && (
-        <button
-          type="button"
-          onClick={() => onOpen(doc.documentId)}
-          style={{
-            marginTop: 3,
-            fontSize: 10.5,
-            fontWeight: 600,
-            color: 'var(--seal-deep, #14515C)',
-            background: 'none',
-            border: 0,
-            padding: 0,
-            cursor: 'pointer',
-          }}
-        >
-          Open this one →
+    </>
+  )
+  return (
+    <li data-testid="spine-card" data-selected={doc.isSelected ? 'true' : 'false'}>
+      {!doc.isSelected && onOpen ? (
+        <button className="bk-row" type="button" title="Open this one" onClick={() => onOpen(doc.documentId)}>
+          {words}
         </button>
+      ) : (
+        <div className="bk-row" data-open={doc.isSelected || undefined} style={{ cursor: 'default' }}>
+          {words}
+        </div>
       )}
     </li>
   )
@@ -167,13 +108,7 @@ export function DeliverySpine({
       <section
         data-testid="spine-failed"
         role="alert"
-        style={{
-          border: '1px solid rgba(176,54,44,.4)',
-          background: 'rgba(176,54,44,.06)',
-          borderRadius: 10,
-          padding: '8px 12px',
-          fontSize: 11.5,
-        }}
+        className="cd-note cd-note--alarm"
       >
         <strong>The delivery could not be read.</strong> This document may well
         sit on one — this screen does not know.{' '}
@@ -186,7 +121,7 @@ export function DeliverySpine({
   if (deliveries.length === 0) return null
 
   return (
-    <section aria-label="The delivery" data-testid="spine" style={{ display: 'grid', gap: 8 }}>
+    <section aria-label="The delivery" data-testid="spine" className="cd-spine">
       {deliveries.map((d) => {
         const collapsedByDefault = d.documents.length <= 2
         const open = openIds.includes(d.deliveryId) || !collapsedByDefault
@@ -198,99 +133,42 @@ export function DeliverySpine({
             key={d.deliveryId}
             data-testid="spine-delivery"
             data-open={open ? 'true' : 'false'}
-            style={{
-              border: '1px solid var(--paper-2, #EAE4D8)',
-              borderRadius: 11,
-              background: 'var(--paper-1, #F3EFE6)',
-              padding: '8px 12px',
-            }}
           >
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: 10,
-                justifyContent: 'space-between',
-              }}
-            >
-              <span style={{ fontSize: 11.5 }}>
-                <span
-                  style={{
-                    fontFamily: MONO,
-                    fontSize: 8.5,
-                    fontWeight: 600,
-                    letterSpacing: '.13em',
-                    textTransform: 'uppercase',
-                    color: 'var(--ink-4, #665D50)',
-                  }}
-                >
-                  One delivery ·{' '}
-                </span>
-                {d.documents.length}{' '}
-                {d.documents.length === 1 ? 'document' : 'documents'} ·{' '}
+            <h2 className="bk-head">
+              One delivery
+              <span className="bk-count">
+                {d.documents.length} {d.documents.length === 1 ? 'document' : 'documents'} ·{' '}
                 {d.deliveredAt ? fmtDate(d.deliveredAt) : 'not yet delivered'}
-                {d.provenance === 'UNORDERED' && (
-                  <strong
-                    data-testid="unordered-mark"
-                    style={{
-                      marginLeft: 8,
-                      fontFamily: MONO,
-                      fontSize: 8.5,
-                      letterSpacing: '.1em',
-                      color: '#B0362C',
-                      background: 'rgba(176,54,44,.10)',
-                      padding: '2px 5px',
-                      borderRadius: 4,
-                    }}
-                  >
-                    UNORDERED · permanent
-                  </strong>
-                )}
               </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Ladder state={d.state} />
-                {offLadder && (
-                  <span style={{ fontFamily: MONO, fontSize: 8.5, color: 'var(--ink-2, #4F473C)' }}>
-                    now {d.state}
-                  </span>
-                )}
-                {collapsedByDefault && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenIds((ids) =>
-                        ids.includes(d.deliveryId)
-                          ? ids.filter((x) => x !== d.deliveryId)
-                          : [...ids, d.deliveryId],
-                      )
-                    }
-                    style={{
-                      fontSize: 10.5,
-                      fontWeight: 600,
-                      color: 'var(--seal-deep, #14515C)',
-                      background: 'none',
-                      border: 0,
-                      cursor: 'pointer',
-                      padding: 0,
-                    }}
-                  >
-                    {open ? 'Hide the delivery' : 'Show the delivery'}
-                  </button>
-                )}
-              </span>
+            </h2>
+            {d.provenance === 'UNORDERED' && (
+              <strong data-testid="unordered-mark" className="cd-alarm" style={{ display: 'block', padding: '0 12px 8px' }}>
+                UNORDERED · permanent
+              </strong>
+            )}
+            <div className="cd-stand">
+              <Ladder state={d.state} />
+              {offLadder && <span>now {d.state}</span>}
+              {collapsedByDefault && (
+                <button
+                  className="bk-link"
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() =>
+                    setOpenIds((ids) =>
+                      ids.includes(d.deliveryId)
+                        ? ids.filter((x) => x !== d.deliveryId)
+                        : [...ids, d.deliveryId],
+                    )
+                  }
+                >
+                  {open ? 'Hide the delivery' : 'Show the delivery'}
+                </button>
+              )}
             </div>
 
             {open && (
-              <ul
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 8,
-                  margin: '8px 0 0',
-                  padding: 0,
-                }}
-              >
+              <ul className="bk-list">
                 {d.documents.map((doc) => (
                   <Card
                     key={doc.documentId}
@@ -304,7 +182,7 @@ export function DeliverySpine({
               </ul>
             )}
             {!open && (
-              <p style={{ margin: '3px 0 0', fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
+              <p className="bk-sub" style={{ margin: 0, padding: '0 12px' }}>
                 {d.documents
                   .map((doc) => ROLE_LABELS[doc.role] ?? doc.role)
                   .join(' · ') || EM}

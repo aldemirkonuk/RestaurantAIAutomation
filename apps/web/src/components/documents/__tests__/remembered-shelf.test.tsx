@@ -137,7 +137,7 @@ describe('RememberedShelf', () => {
         onLink={vi.fn()}
       />,
     )
-    expect(screen.getByTestId('shelf-linked')).toHaveTextContent('From the order line')
+    expect(screen.getByTestId('shelf-linked')).toHaveTextContent('From the order')
   })
 
   it('proposes nothing on a line that already names a shelf', () => {

@@ -98,24 +98,14 @@ export function OriginalBoxedPage({
 
   if (failed)
     return (
-      <div data-testid="original-page-failed" style={{ fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
+      <div data-testid="original-page-failed" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
         <p style={{ margin: '0 0 6px' }}>
           The page could not be drawn here, so this line is not boxed. The paper itself has not changed.
         </p>
-        <button
+        <button className="bk-btn"
           type="button"
           onClick={onRefresh}
           disabled={refreshing}
-          style={{
-            fontSize: 11.5,
-            fontWeight: 600,
-            padding: '4px 11px',
-            borderRadius: 7,
-            border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-            background: 'transparent',
-            color: 'var(--seal-deep, #14515C)',
-            cursor: refreshing ? 'progress' : 'pointer',
-          }}
         >
           {refreshing ? 'Fetching a fresh link…' : 'Fetch a fresh link'}
         </button>
@@ -156,7 +146,7 @@ export function OriginalBoxedPage({
           />
         )}
       </div>
-      {!size && <p style={{ margin: 0, fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>Drawing the page…</p>}
+      {!size && <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>Drawing the page…</p>}
     </div>
   )
 }
