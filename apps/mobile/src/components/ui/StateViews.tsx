@@ -9,12 +9,13 @@ interface StateViewProps {
   title: string;
   message?: string;
   actionLabel?: string;
-  onAction?: () => void;
+  /** Return the work and the button waits for it. */
+  onAction?: () => unknown;
 }
 
 export function EmptyState({ title, message, actionLabel, onAction }: StateViewProps) {
   return (
-    <View style={{ alignItems: "center", paddingVertical: space.huge, paddingHorizontal: space.xxl, gap: space.sm }}>
+    <View style={{ alignItems: "center", paddingVertical: space.huge, paddingHorizontal: space.xl, gap: space.sm }}>
       <AppText variant="headline" align="center">
         {title}
       </AppText>
@@ -32,7 +33,7 @@ export function EmptyState({ title, message, actionLabel, onAction }: StateViewP
 
 export function ErrorState({ title, message, actionLabel = "Try again", onAction }: StateViewProps) {
   return (
-    <View style={{ alignItems: "center", paddingVertical: space.huge, paddingHorizontal: space.xxl, gap: space.sm }}>
+    <View style={{ alignItems: "center", paddingVertical: space.huge, paddingHorizontal: space.xl, gap: space.sm }}>
       <AppText variant="headline" align="center">
         {title}
       </AppText>
@@ -42,7 +43,7 @@ export function ErrorState({ title, message, actionLabel = "Try again", onAction
         </AppText>
       ) : null}
       {onAction ? (
-        <Button label={actionLabel} onPress={onAction} kind="primary" style={{ marginTop: space.md }} />
+        <Button label={actionLabel} busyLabel="Reading…" onPress={onAction} kind="primary" style={{ marginTop: space.md }} />
       ) : null}
     </View>
   );
@@ -52,13 +53,13 @@ export function ErrorState({ title, message, actionLabel = "Try again", onAction
  * One part of a screen that could not be read, said in its place. The rest of
  * the screen stays; an unread part must never look like an empty one.
  */
-export function UnreadLine({ what, onRetry }: { what: string; onRetry?: () => void }) {
+export function UnreadLine({ what, onRetry }: { what: string; onRetry?: () => unknown }) {
   return (
     <View style={{ gap: space.xs, alignItems: "flex-start" }}>
       <AppText variant="footnote" tone="danger" accessibilityLiveRegion="polite">
         {what} could not be read.
       </AppText>
-      {onRetry ? <Button label="Try again" kind="plain" onPress={onRetry} /> : null}
+      {onRetry ? <Button label="Try again" busyLabel="Reading…" kind="plain" onPress={onRetry} /> : null}
     </View>
   );
 }
@@ -76,8 +77,9 @@ export function FreshnessLabel({
   failed?: boolean;
   align?: "left" | "center";
 }) {
-  const label = freshnessWords(updatedAt, Date.now(), failed);
-  if (!label) return null;
+  // Its line is kept when there is nothing to say, so the list under it does
+  // not move when the first read lands or the data grows old.
+  const label = freshnessWords(updatedAt, Date.now(), failed) ?? " ";
   return (
     <AppText
       variant="caption"

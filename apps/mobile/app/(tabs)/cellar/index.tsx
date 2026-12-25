@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Screen, ScreenHeader } from "@/components/ui/Screen";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { RowSkeletons } from "@/components/ui/RowSkeletons";
 import { EmptyState, ErrorState, FreshnessLabel } from "@/components/ui/StateViews";
 import { WineRow } from "@/components/cellar/WineRow";
 import { color, font, radius, space, touchTarget } from "@/design/tokens";
@@ -75,7 +75,8 @@ export default function CellarScreen() {
             placeholderTextColor={color.inkQuaternary}
             style={{
               flex: 1,
-              paddingVertical: 11,
+              minHeight: touchTarget,
+              paddingVertical: space.sm,
               fontSize: 15,
               fontFamily: font.sans,
               color: color.ink,
@@ -114,14 +115,7 @@ export default function CellarScreen() {
       </View>
 
       {isLoading && !data ? (
-        <View style={{ paddingHorizontal: space.lg, gap: space.md, paddingTop: space.md }}>
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <View key={i} style={{ gap: 6 }}>
-              <Skeleton width={210} height={17} />
-              <Skeleton width={130} height={12} />
-            </View>
-          ))}
-        </View>
+        <RowSkeletons count={7} label="Reading the cellar" />
       ) : isError && !data ? (
         <ErrorState
           title="Couldn't load the cellar"

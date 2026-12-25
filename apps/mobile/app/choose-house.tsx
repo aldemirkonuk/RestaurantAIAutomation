@@ -163,7 +163,7 @@ export default function ChooseHouseScreen() {
                 borderColor: color.hairline,
                 backgroundColor: color.surface,
                 borderRadius: radius.control,
-                paddingVertical: 16,
+                paddingVertical: space.lg,
                 paddingHorizontal: space.lg,
                 opacity: opening !== null && opening !== house.id ? 0.6 : 1,
               }}
@@ -198,7 +198,7 @@ export default function ChooseHouseScreen() {
                 borderColor: last ? color.wine : color.hairline,
                 backgroundColor: last ? color.wineTint : color.surface,
                 borderRadius: radius.control,
-                paddingVertical: 16,
+                paddingVertical: space.lg,
                 paddingHorizontal: space.lg,
                 opacity: opening !== null && opening !== house.id ? 0.6 : 1,
               }}

@@ -33,17 +33,6 @@ export function clock(value: string | null | undefined, locale?: string): string
   });
 }
 
-/** A calendar date in words. Never through UTC: "2026-12-25" is that day here. */
-export function dayWords(date: string | undefined, locale?: string): string {
-  const ymd = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? "");
-  if (!ymd) return "";
-  return new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])).toLocaleDateString(locale, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
-
 export function shiftHours(s: ShiftRow, locale?: string): string {
   const start = clock(s.start_time, locale);
   const end = clock(s.end_time, locale);

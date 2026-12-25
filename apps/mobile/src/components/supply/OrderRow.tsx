@@ -4,7 +4,7 @@ import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { color, space } from "@/design/tokens";
 import type { ProcurementOrder } from "@/api/types";
-import { orderAmount, orderQuantityWords } from "@/lib/orderWords";
+import { arrivalWords, orderAmount, orderQuantityWords } from "@/lib/orderWords";
 
 export const STATUS_LABEL: Record<string, string> = {
   PENDING: "Awaiting approval",
@@ -36,6 +36,9 @@ const STATUS_TONE: Record<string, string> = {
   FAILED: color.danger,
 };
 
+/** Under the words, past the 6pt status dot and its gap. */
+const ARRIVAL_INSET = 6 + space.sm;
+
 export function OrderRow({
   order,
   onPress,
@@ -46,6 +49,7 @@ export function OrderRow({
   const tone = STATUS_TONE[order.status] ?? color.inkQuaternary;
   const amount = orderAmount(order);
   const quantity = orderQuantityWords(order);
+  const arrival = arrivalWords(order);
 
   return (
     <PressableScale
@@ -71,13 +75,22 @@ export function OrderRow({
             {order.orderNumber ?? "Order"}
           </AppText>
         )}
-        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm, marginTop: 2 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm, marginTop: space.xs }}>
           <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 6, backgroundColor: tone }} />
           <AppText variant="caption" tone="tertiary" style={{ flex: 1 }}>
             {STATUS_LABEL[order.status] ?? order.status}
             {quantity ? `  ·  ${quantity}` : ""}
           </AppText>
         </View>
+        {arrival ? (
+          <AppText
+            variant="caption"
+            tone={arrival.passed ? "warning" : "tertiary"}
+            style={{ marginLeft: ARRIVAL_INSET }}
+          >
+            {arrival.short}
+          </AppText>
+        ) : null}
       </View>
       {amount ? (
         <AppText variant="bodyMedium" style={{ fontVariant: ["tabular-nums"] }}>

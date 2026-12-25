@@ -13,7 +13,11 @@ jest.mock("@/api/client", () => ({
     }
   },
 }));
-jest.mock("@/api/queries", () => ({ feedKey: ["feed"], pulseKey: ["pulse"] }));
+jest.mock("@/api/queries", () => ({
+  feedKey: ["feed"],
+  papersKey: ["papers"],
+  pulseKey: ["pulse"],
+}));
 jest.mock("@/lib/queryClient", () => ({
   queryClient: { invalidateQueries: jest.fn() },
 }));

@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "@/components/ui/AppText";
+import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Card, Screen } from "@/components/ui/Screen";
@@ -22,6 +23,7 @@ import {
   pinHidden,
   restore,
   todayHeadline,
+  unreadNotice,
   visibleItems,
 } from "@/components/today/feedView";
 import { QueuedNote } from "@/components/supply/QueuedNote";
@@ -110,9 +112,11 @@ export default function TodayScreen() {
   const pins = useRef<Record<string, string>>({});
   pins.current = pinHidden(data?.items ?? [], hidden, pins.current);
   const items = visibleItems(data?.items ?? [], gone, pins.current);
+  const missing = unreadNotice(data);
   const headline = todayHeadline({
     known: !!data,
     failed: isError,
+    partial: missing !== null,
     count: items.length,
   });
 
@@ -124,12 +128,13 @@ export default function TodayScreen() {
   useEffect(() => {
     // Changing house empties the list too, and clears nobody's shift.
     if (!read) prevCount.current = 0;
-    if (prevCount.current > 0 && items.length === 0 && !firedZero.current) {
+    // An unread part may still hold something, so the shift is not clear.
+    if (prevCount.current > 0 && items.length === 0 && !missing && !firedZero.current) {
       firedZero.current = true;
       setShowZero(true);
     }
     prevCount.current = items.length;
-  }, [items.length, read]);
+  }, [items.length, read, missing]);
 
   const greeting = (() => {
     const h = new Date().getHours();
@@ -194,12 +199,12 @@ export default function TodayScreen() {
               style={{
                 paddingHorizontal: space.lg,
                 paddingTop: space.xs,
-                paddingBottom: space.lg,
+                paddingBottom: space.sm,
               }}
             >
               {headline ? (
                 <AppText variant="heading">{headline}</AppText>
-              ) : isError ? (
+              ) : isError || data ? (
                 <AppText variant="heading">Today</AppText>
               ) : (
                 <Skeleton width={230} height={30} />
@@ -210,6 +215,27 @@ export default function TodayScreen() {
                 align="left"
               />
             </View>
+            {missing ? (
+              <Card
+                style={{
+                  marginHorizontal: space.lg,
+                  marginBottom: space.lg,
+                  paddingBottom: space.xs,
+                  backgroundColor: color.warningTint,
+                }}
+              >
+                <AppText variant="footnote" accessibilityLiveRegion="polite">
+                  {missing}
+                </AppText>
+                <Button
+                  kind="plain"
+                  label="Try again"
+                  busyLabel="Reading…"
+                  onPress={() => refetch()}
+                  style={{ alignSelf: "flex-start" }}
+                />
+              </Card>
+            ) : null}
             {legacyQueueCount > 0 ? (
               <Card
                 style={{
@@ -303,10 +329,10 @@ export default function TodayScreen() {
               message="Check your connection. Anything you already did is saved and will be sent."
               onAction={() => refetch()}
             />
-          ) : (
+          ) : missing ? null : (
             <EmptyState
               title="All caught up"
-              message="Orders, deliveries and alerts appear here as they come in."
+              message="New orders, deliveries and alerts appear here."
             />
           )
         }

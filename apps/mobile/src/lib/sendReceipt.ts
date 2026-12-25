@@ -1,4 +1,4 @@
-import { feedKey, pulseKey } from "@/api/queries";
+import { feedKey, papersKey, pulseKey } from "@/api/queries";
 import type { ProcurementOrder } from "@/api/types";
 import { draftKey, type ReceivingDraft } from "@/lib/receivingDraft";
 import {
@@ -40,7 +40,7 @@ export function sendReceipt(
       body: paperBody(order, draft.pages.length),
       pageKeys: draft.pages.map((p) => p.key),
       timeoutMs: PAPER_TIMEOUT_MS,
-      invalidate: [itemKey, [...feedKey]],
+      invalidate: [itemKey, [...feedKey], [...papersKey]],
     });
     // The queue owns these pages now; the draft must not delete or resend them.
     keep({

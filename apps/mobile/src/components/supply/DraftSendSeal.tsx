@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { api, type RequestScope } from "@/api/client";
 import { queryClient } from "@/lib/queryClient";
 import { draftReplyApproval } from "@/lib/draftReplyApproval";
+import { haptic } from "@/design/haptics";
 import { HoldButton } from "@/components/supply/HoldButton";
 import type { HoldPhase } from "@/lib/heldApproval";
 
@@ -27,6 +28,7 @@ export function DraftSendSeal({
     return draftReplyApproval({
       orderId, body, recipient, ccEmails, scope: reviewScope, request: api,
       onApproved: async () => {
+        haptic.confirm();
         await Promise.all([queryClient.invalidateQueries({ queryKey: ["orders"] }), queryClient.invalidateQueries({ queryKey: ["mobile", "feed"] })]);
         onApproved();
       },

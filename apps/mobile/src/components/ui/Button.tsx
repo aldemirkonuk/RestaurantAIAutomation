@@ -2,6 +2,7 @@ import React from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
+import { useWorking } from "./useWorking";
 import { color, radius, space, touchTarget } from "@/design/tokens";
 
 type Kind = "primary" | "tinted" | "quiet" | "plain" | "danger";
@@ -24,7 +25,12 @@ const TONE = {
 
 interface ButtonProps {
   label: string;
-  onPress: () => void;
+  /** Returns the work it starts: the button then says so and waits for it. */
+  onPress: () => unknown;
+  /** Its words while that work is on its way. */
+  busyLabel?: string;
+  /** The same wait, when somebody else holds it. */
+  busy?: boolean;
   /** One `primary` per screen. */
   kind?: Kind;
   disabled?: boolean;
@@ -38,15 +44,20 @@ export function Button({
   onPress,
   kind = "quiet",
   disabled = false,
+  busy = false,
+  busyLabel,
   style,
   ...a11y
 }: ButtonProps) {
+  const [working, press] = useWorking(onPress);
+  const waiting = busy || working;
+  const inert = disabled || waiting;
   return (
     <PressableScale
       {...a11y}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityState={{ disabled }}
+      onPress={press}
+      disabled={inert}
+      accessibilityState={{ disabled: inert, busy: waiting }}
       style={[
         {
           minHeight: touchTarget,
@@ -57,13 +68,13 @@ export function Button({
           paddingVertical: space.sm,
           borderRadius: radius.control,
           backgroundColor: GROUND[kind],
-          opacity: disabled ? 0.55 : 1,
+          opacity: inert ? 0.55 : 1,
         },
         style,
       ]}
     >
       <AppText variant="bodyMedium" tone={TONE[kind]}>
-        {label}
+        {waiting && busyLabel ? busyLabel : label}
       </AppText>
     </PressableScale>
   );

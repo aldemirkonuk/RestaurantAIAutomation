@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { color } from "@/design/tokens";
+import { color, space, touchTarget } from "@/design/tokens";
 
 /** WCAG contrast of two opaque hex colours. */
 function contrast(a: string, b: string): number {
@@ -35,6 +35,19 @@ const TEXT: Array<[string, string, string]> = [
 describe("tokens", () => {
   it.each(TEXT)("%s on %s is readable text (4.5:1)", (_ink, ground, ink) => {
     expect(contrast(ink, color[ground as keyof typeof color])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("spaces on one scale, and gives a finger 44 points", () => {
+    expect(Object.values(space)).toEqual([4, 8, 12, 16, 24, 32, 48]);
+    expect(touchTarget).toBe(44);
+  });
+
+  it("does not vibrate on a touch", () => {
+    const press = fs.readFileSync(
+      path.resolve(__dirname, "../../components/ui/PressableScale.tsx"),
+      "utf8",
+    );
+    expect(press).not.toMatch(/design\/haptics|haptic\./);
   });
 
   it("carries the web's paper ground", () => {

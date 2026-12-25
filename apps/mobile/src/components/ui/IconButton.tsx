@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "./AppText";
 import { PressableScale } from "./PressableScale";
-import { color, touchTarget } from "@/design/tokens";
+import { color, space, touchTarget } from "@/design/tokens";
 
 interface IconButtonProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -35,20 +35,20 @@ export function IconButton({
       }}
     >
       <Ionicons name={icon} size={size} color={tint} />
-      <CountBadge count={badge} style={{ top: 4, right: 2 }} />
+      <CountBadge text={badge > 0 ? (badge > 99 ? "99+" : String(badge)) : null} style={{ top: 4, right: 2 }} />
     </PressableScale>
   );
 }
 
 /** A count over an icon. The words belong in the icon's own label. */
 export function CountBadge({
-  count,
+  text,
   style,
 }: {
-  count: number;
+  text: string | null;
   style: { top: number; right: number };
 }) {
-  if (count <= 0) return null;
+  if (!text) return null;
   return (
     <View
       style={{
@@ -56,7 +56,7 @@ export function CountBadge({
         minWidth: 17,
         minHeight: 17,
         borderRadius: 999,
-        paddingHorizontal: 4,
+        paddingHorizontal: space.xs,
         backgroundColor: color.seal,
         alignItems: "center",
         justifyContent: "center",
@@ -69,7 +69,7 @@ export function CountBadge({
         maxFontSizeMultiplier={1.2}
         style={{ fontSize: 11, lineHeight: 13 }}
       >
-        {count > 99 ? "99+" : count}
+        {text}
       </AppText>
     </View>
   );

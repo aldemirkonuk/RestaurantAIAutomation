@@ -81,7 +81,7 @@ export default function PrivacyScreen() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: space.xl,
-          paddingTop: space.xxl,
+          paddingTop: space.xl,
           paddingBottom: space.huge,
           gap: space.md,
         }}

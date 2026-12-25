@@ -17,10 +17,11 @@ import {
   TextInputProps,
   View,
 } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Screen } from "@/components/ui/Screen";
+import { rise } from "@/design/enter";
 import { color, font, radius, space } from "@/design/tokens";
 
 /** Tells the shell which field has focus, so it can keep it in view. */
@@ -76,12 +77,12 @@ export function AuthShell({
             style={{
               flexGrow: 1,
               justifyContent: "center",
-              paddingHorizontal: space.xxl,
-              paddingVertical: space.xxxl,
+              paddingHorizontal: space.xl,
+              paddingVertical: space.xxl,
             }}
           >
             <Animated.View
-              entering={FadeInDown.duration(320)}
+              entering={rise()}
               style={{ gap: space.sm, marginBottom: space.xl }}
             >
               <AppText variant="signature" tone="wine">
@@ -112,7 +113,8 @@ const inputStyle = {
   borderWidth: 1,
   borderRadius: radius.control,
   paddingHorizontal: space.lg,
-  paddingVertical: 14,
+  minHeight: 48,
+  paddingVertical: space.md,
   fontSize: 15,
   fontFamily: font.sans,
   color: color.ink,
@@ -202,8 +204,10 @@ export function AuthButton({
       style={{
         backgroundColor: primary ? color.wine : color.fill,
         borderRadius: radius.control,
-        paddingVertical: 15,
+        minHeight: 48,
+        paddingVertical: space.md,
         alignItems: "center",
+        justifyContent: "center",
         opacity: inert ? 0.6 : 1,
       }}
     >

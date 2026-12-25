@@ -1,4 +1,5 @@
 import type { ProcurementOrder } from "@/api/types";
+import { dayWords } from "@/lib/calendarDay";
 import { orderMoney } from "@/lib/houseMoney";
 
 export const OPEN_STATUSES: readonly string[] = [
@@ -19,6 +20,7 @@ export const isOpenOrder = (status: string): boolean =>
 const PLURAL: Record<string, [string, string]> = {
   bottle: ["bottle", "bottles"],
   each: ["bottle", "bottles"],
+  piece: ["piece", "pieces"],
   case: ["case", "cases"],
   pack: ["pack", "packs"],
   split_case: ["split case", "split cases"],
@@ -26,18 +28,55 @@ const PLURAL: Record<string, [string, string]> = {
   liter: ["litre", "litres"],
 };
 
+/** "1 case", "3 kg". */
+export function unitWords(n: number, unit: string | null | undefined): string {
+  const u = (unit || "").toLowerCase();
+  const [one, many] = PLURAL[u] ?? [u, u];
+  return `${n} ${n === 1 ? one : many}`.trim();
+}
+
 /** "5 cases (60 bottles)": the order's own unit, never a guessed bottle. */
 export function orderQuantityWords(order: ProcurementOrder): string | null {
   const n = order.quantity;
   if (n == null || !Number.isFinite(n)) return null;
   const unit = (order.unitType || "bottle").toLowerCase();
-  const [one, many] = PLURAL[unit] ?? [unit, unit];
-  const words = `${n} ${n === 1 ? one : many}`;
+  const [one] = PLURAL[unit] ?? [unit];
+  const words = unitWords(n, unit);
   const inBottles =
     one !== "bottle" && order.bottlesTotal
       ? ` (${order.bottlesTotal} bottles)`
       : "";
   return words + inBottles;
+}
+
+export interface ArrivalWords {
+  /** Under the status in a list: "Expected Fri, Nov 20". */
+  short: string;
+  /** On the order's own page. */
+  long: string;
+  passed: boolean;
+}
+
+/**
+ * The day an open order is expected. It is a stated day, never a claim that
+ * the order has left: nobody tells the system when a van does, so a confirmed
+ * order is said in the gateway's own sentence.
+ */
+export function arrivalWords(order: ProcurementOrder): ArrivalWords | null {
+  const said = order.expectedArrival;
+  if (said) {
+    const day = dayWords(said.date) || said.date;
+    const passed = said.state === "date_passed";
+    return {
+      short: `${passed ? "Was expected" : "Expected"} ${day}`,
+      long: said.sentence.replace(said.date, day),
+      passed,
+    };
+  }
+  if (!isOpenOrder(order.status) || ["DELIVERED", "PARTIALLY_RECEIVED"].includes(order.status))
+    return null;
+  const day = dayWords(order.expectedDeliveryDate);
+  return day ? { short: `Expected ${day}`, long: `Expected on ${day}.`, passed: false } : null;
 }
 
 /** The order's total; or, when none is stated, its price said as a unit price. */

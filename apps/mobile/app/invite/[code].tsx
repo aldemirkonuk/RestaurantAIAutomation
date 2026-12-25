@@ -98,7 +98,7 @@ export default function InviteLandingScreen() {
   if (loading) {
     return (
       <AuthShell title="Checking that invite…">
-        <View style={{ paddingVertical: space.xxl }}>
+        <View style={{ paddingVertical: space.xl }}>
           <ActivityIndicator />
         </View>
       </AuthShell>

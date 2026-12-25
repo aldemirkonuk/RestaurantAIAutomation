@@ -79,7 +79,8 @@ export function ScreenHeader({
       style={{
         paddingHorizontal: space.lg,
         paddingTop: space.md,
-        paddingBottom: space.lg,
+        // A quiet line keeps its place when it is empty, so it is the space.
+        paddingBottom: children ? space.sm : space.lg,
         gap: space.xs,
       }}
     >

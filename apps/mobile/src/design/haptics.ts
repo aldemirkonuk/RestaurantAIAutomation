@@ -1,17 +1,15 @@
 /**
- * Haptics map — one physical language across the app.
+ * Haptics map: felt only when something finished or was refused, never on a
+ * touch. The press itself is answered by the surface (`PressableScale`).
  *
- * tick     selection, toggles, tab changes
- * commit   irreversible action fires (the Ledger Fold thock)
- * confirm  a queued/optimistic action was accepted
- * warn     discrepancy flagged, destructive confirm shown
+ * tick     a small thing done: a bottle scanned, a photo taken, an undo
+ * confirm  an act was accepted
+ * warn     an act was refused, or what came back needs a look
  */
 import * as Haptics from "expo-haptics";
 
 export const haptic = {
   tick: () => Haptics.selectionAsync().catch(() => {}),
-  commit: () =>
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {}),
   confirm: () =>
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
       () => {},

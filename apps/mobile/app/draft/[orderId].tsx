@@ -71,7 +71,7 @@ function DraftHead({
       <Hairline />
       {order ? (
         <View style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start" }}>
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: space.xs }}>
             <AppText variant="wineName">
               {order.wineName ?? order.orderNumber ?? "Order"}
             </AppText>
@@ -121,7 +121,7 @@ function DraftEditor({
   scope: RequestScope;
   /** Whether this person's hold sends or asks a manager; null = not readable. */
   sendOrAsk: SendOrAsk | null;
-  reload: () => void;
+  reload: () => Promise<unknown>;
 }) {
   const close = useClose();
   const [content, setContent] = useState(draft.content ?? "");
@@ -224,7 +224,7 @@ function DraftEditor({
               {missing}
             </AppText>
           ) : act === null ? (
-            <Button label="Read again" kind="primary" onPress={reload} />
+            <Button label="Read again" busyLabel="Reading…" kind="primary" onPress={reload} />
           ) : (
             <>
               <AppText variant="footnote" tone="secondary" align="center">
@@ -284,7 +284,7 @@ export default function DraftReviewScreen() {
           orderId={orderId}
           scope={scope}
           sendOrAsk={draft.data?.sendOrAsk ?? null}
-          reload={() => void draft.refetch()}
+          reload={() => draft.refetch()}
         />
       ) : (
         <View
@@ -299,7 +299,7 @@ export default function DraftReviewScreen() {
             <ErrorState
               title="Could not read the letter"
               message="Nothing was sent. Check your connection and try again."
-              onAction={() => void draft.refetch()}
+              onAction={() => draft.refetch()}
             />
           ) : draft.isPending ? (
             <Card style={{ gap: space.md }}>

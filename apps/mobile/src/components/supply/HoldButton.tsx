@@ -79,8 +79,12 @@ export function HoldButton({
     } else if (phase === "idle") {
       fill.value = withTiming(0, { duration: 140 });
     }
-    if (phase === "sending") haptic.commit();
   }, [phase, fill]);
+
+  // Each act says its own success: by then this button may be gone.
+  useEffect(() => {
+    if (error) haptic.warn();
+  }, [error]);
 
   const fillStyle = useAnimatedStyle(() => ({
     transform: [{ scaleX: fill.value }],
@@ -122,7 +126,6 @@ export function HoldButton({
           if (!screenReader) control.cancel();
         }}
         onPress={screenReader ? askTwice : undefined}
-        hapticTick={false}
         accessibilityRole="button"
         accessibilityLabel={idle}
         accessibilityState={{ disabled: disabled || busy, busy: phase === "sending" }}

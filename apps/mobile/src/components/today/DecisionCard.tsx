@@ -33,12 +33,13 @@ interface DecisionCardProps {
 /**
  * One decision. "Counts match" books a delivery, so it runs the Ledger Fold:
  * the card creases and a line drains for 8s (Undo un-creases it, nothing was
- * sent), then it folds closed as the send fires. Orders and vendor replies are
- * approved on their own screens, behind their own hold.
+ * sent), then it says it is sending, and folds closed when the server has
+ * answered. Orders and vendor replies are approved on their own screens,
+ * behind their own hold.
  *
  * What the card shows comes from the outbox entry, not from the tap: the entry
  * is on disk and the card is not, so a card that was scrolled away or reopened
- * without signal still knows its action is on the way.
+ * without signal still knows its action is being sent.
  */
 export function DecisionCard({ item, lead = false, onHidden }: DecisionCardProps) {
   const router = useRouter();
@@ -52,72 +53,58 @@ export function DecisionCard({ item, lead = false, onHidden }: DecisionCardProps
   // Fold progress: 0 = flat, 0.1 = creased (holding), 1 = folded away.
   const fold = useSharedValue(0);
   const graceX = useSharedValue(1);
-  const lastEntry = useRef<string | null>(null);
-  const folding = useRef(false);
-
-  const handleFolded = useCallback(() => {
-    const entry = useOutbox.getState().entries.find((e) => e.id === lastEntry.current);
-    // The server can refuse before the fold ends; the card must come back.
-    folding.current = false;
-    if (entry?.status === "failed") {
-      fold.value = withSpring(0, spring.settle);
-      haptic.warn();
-      return;
-    }
-    useFeedLocal.getState().markCleared();
-    onHidden(item);
-  }, [fold, item, onHidden]);
-
-  const foldAway = useCallback(
-    (ms: number) => {
-      folding.current = true;
-      fold.value = withTiming(
-        1,
-        { duration: ms, easing: Easing.bezier(0.5, 0, 0.9, 0.4) },
-        (done) => {
-          if (done) runOnJS(handleFolded)();
-        },
-      );
-    },
-    [fold, handleFolded],
+  /** The entry the server was last given, until its answer is dealt with. */
+  const sent = useRef<string | null>(null);
+  const refused = useOutbox((s) =>
+    s.entries.some((e) => e.id === sent.current && e.status === "failed"),
   );
+  const done = !live && sent.current !== null && !refused;
+
+  const foldAway = useCallback(() => {
+    fold.value = withTiming(
+      1,
+      { duration: 380, easing: Easing.bezier(0.5, 0, 0.9, 0.4) },
+      (finished) => {
+        if (finished) runOnJS(onHidden)(item);
+      },
+    );
+  }, [fold, item, onHidden]);
 
   const liveId = live?.id;
   const holdUntil = live?.holdUntil ?? 0;
   useEffect(() => {
     if (!liveId || !holding) return;
-    lastEntry.current = liveId;
     const left = Math.max(0, holdUntil - Date.now());
     fold.value = withSpring(0.1, spring.gentle);
     if (!reduced) {
       graceX.value = left / GRACE_MS;
       graceX.value = withTiming(0, { duration: left, easing: Easing.linear });
     }
-    const timer = setTimeout(() => {
-      haptic.commit();
-      foldAway(380);
-    }, left);
-    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveId, holding]);
 
-  // An action resumed from disk has no fold of its own: file the card away
-  // when its entry leaves the queue without a refusal.
-  const wasSending = useRef<string | null>(null);
+  // The card folds away when the server has answered, never before: a card
+  // that left on the tap had to come back when the action was refused.
   useEffect(() => {
     if (sending && liveId) {
-      if (!folding.current) wasSending.current = liveId;
+      sent.current = liveId;
+      fold.value = withSpring(0, spring.settle);
       return;
     }
-    const id = wasSending.current;
-    if (!id || liveId) return;
-    wasSending.current = null;
-    if (!useOutbox.getState().entries.some((e) => e.id === id)) onHidden(item);
-  }, [sending, liveId, item, onHidden]);
+    if (liveId || !sent.current) return;
+    if (refused) {
+      sent.current = null;
+      haptic.warn();
+      return;
+    }
+    haptic.confirm();
+    useFeedLocal.getState().markCleared();
+    foldAway();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sending, liveId, refused]);
 
   const undo = () => {
     if (!liveId || !useOutbox.getState().undo(liveId)) return;
-    folding.current = false;
     fold.value = withSpring(0, spring.settle);
     graceX.value = 1;
     haptic.tick();
@@ -130,7 +117,7 @@ export function DecisionCard({ item, lead = false, onHidden }: DecisionCardProps
     method: "POST" | "PATCH",
     body?: unknown,
   ) => {
-    lastEntry.current = useOutbox.getState().enqueue({
+    useOutbox.getState().enqueue({
       path,
       method,
       body,
@@ -148,7 +135,7 @@ export function DecisionCard({ item, lead = false, onHidden }: DecisionCardProps
   };
 
   const run = (act: CardAct) => {
-    if (live) return;
+    if (live || done) return;
     if (act === "open") return open();
     if (act === "confirmCount") {
       queue(
@@ -161,12 +148,10 @@ export function DecisionCard({ item, lead = false, onHidden }: DecisionCardProps
       return;
     }
     queue(`/notifications/${item.notificationId}/read`, "Alert cleared", 0, "PATCH");
-    haptic.confirm();
-    foldAway(240);
   };
 
   const open = () => {
-    if (live || !item.orderId) return;
+    if (live || done || !item.orderId) return;
     if (item.kind === "draft_approval") {
       router.push({
         pathname: "/draft/[orderId]",
@@ -208,8 +193,7 @@ export function DecisionCard({ item, lead = false, onHidden }: DecisionCardProps
       <PressableScale
         accessible={false}
         onPress={open}
-        hapticTick={false}
-        disabled={live != null || !view.opens}
+        disabled={live != null || done || !view.opens}
         style={{
           backgroundColor: color.surface,
           borderRadius: radius.card,
@@ -265,9 +249,13 @@ export function DecisionCard({ item, lead = false, onHidden }: DecisionCardProps
                 accessibilityHint="Stops it before anything is sent"
                 onPress={undo}
               />
-            ) : sending ? (
+            ) : sending || done ? (
               <AppText variant="footnote" tone="tertiary" accessibilityLiveRegion="polite">
-                Waiting to send. It goes out by itself.
+                {done
+                  ? "Done."
+                  : live!.attempts > 0
+                    ? "Waiting to send. It goes out by itself."
+                    : "Sending…"}
               </AppText>
             ) : (
               <>

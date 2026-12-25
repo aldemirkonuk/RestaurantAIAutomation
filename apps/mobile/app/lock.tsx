@@ -48,7 +48,7 @@ export default function LockScreen() {
 
   return (
     <Screen style={{ backgroundColor: color.surface }}>
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: space.md, paddingHorizontal: space.xxl }}>
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: space.md, paddingHorizontal: space.xl }}>
         <Animated.View entering={FadeIn.duration(300)} style={{ alignItems: "center", gap: space.sm }}>
           <AppText variant="signature" tone="wine">
             Mudavym
@@ -66,8 +66,9 @@ export default function LockScreen() {
               style={{
                 backgroundColor: color.wine,
                 borderRadius: radius.control,
-                paddingVertical: 14,
-                paddingHorizontal: space.xxxl,
+                minHeight: 48,
+                justifyContent: "center",
+                paddingHorizontal: space.xxl,
               }}
             >
               <AppText variant="bodyMedium" tone="onWine">

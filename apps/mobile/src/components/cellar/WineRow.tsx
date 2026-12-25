@@ -54,7 +54,7 @@ export function WineRow({
           </AppText>
         ) : null}
         {item.reorderSuggested || item.deadStock ? (
-          <View style={{ flexDirection: "row", gap: space.xs, marginTop: 3 }}>
+          <View style={{ flexDirection: "row", gap: space.xs, marginTop: space.xs }}>
             {item.reorderSuggested ? (
               <View
                 style={{

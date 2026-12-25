@@ -4,6 +4,7 @@ import { feedKey, pulseKey } from "@/api/queries";
 import { useSession } from "@/state/session";
 import { queryClient } from "@/lib/queryClient";
 import { heldApproval, type HoldPhase } from "@/lib/heldApproval";
+import { haptic } from "@/design/haptics";
 import { HoldButton } from "@/components/supply/HoldButton";
 
 export function OrderApprovalSeal({
@@ -51,6 +52,7 @@ export function OrderApprovalSeal({
             "The approval could not be confirmed. Check the order's status before holding again.",
           );
         }
+        haptic.confirm();
         void queryClient.invalidateQueries({ queryKey: [...feedKey] });
         void queryClient.invalidateQueries({ queryKey: [...pulseKey] });
         await queryClient.invalidateQueries({ queryKey: ["orders"] });

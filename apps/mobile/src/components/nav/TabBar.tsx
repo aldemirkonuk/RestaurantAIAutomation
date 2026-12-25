@@ -14,6 +14,7 @@ import { CountBadge } from "@/components/ui/IconButton";
 import { color, space, touchTarget } from "@/design/tokens";
 import { spring } from "@/design/motion";
 import { useFeed } from "@/api/queries";
+import { todayBadge } from "@/components/today/feedView";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -34,7 +35,7 @@ function TabItem({
   routeName: string;
   focused: boolean;
   onPress: () => void;
-  badge?: number;
+  badge?: { text: string; spoken: string } | null;
 }) {
   const meta = TAB_META[routeName];
   const lift = useSharedValue(focused ? 1 : 0);
@@ -63,7 +64,7 @@ function TabItem({
       }}
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
-      accessibilityLabel={badge ? `${meta.label}, ${badge} waiting` : meta.label}
+      accessibilityLabel={badge ? `${meta.label}, ${badge.spoken}` : meta.label}
     >
       <View style={{ width: 52, height: 30, alignItems: "center", justifyContent: "center" }}>
         <Animated.View
@@ -85,14 +86,14 @@ function TabItem({
           size={22}
           color={focused ? color.seal : color.inkTertiary}
         />
-        <CountBadge count={badge ?? 0} style={{ top: -3, right: 2 }} />
+        <CountBadge text={badge?.text ?? null} style={{ top: -3, right: 2 }} />
       </View>
       <AppText
         variant="caption"
         tone={focused ? "wine" : "tertiary"}
         numberOfLines={1}
         maxFontSizeMultiplier={1.3}
-        style={{ marginTop: 2, fontSize: 11 }}
+        style={{ marginTop: space.xs, fontSize: 11 }}
       >
         {meta.label}
       </AppText>
@@ -103,7 +104,7 @@ function TabItem({
 export function TabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { data: feed } = useFeed();
-  const pending = feed?.counts.total ?? 0;
+  const pending = todayBadge(feed);
 
   return (
     <View
@@ -114,7 +115,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
         borderTopWidth: 1,
         borderTopColor: color.hairline,
         paddingBottom: Math.max(insets.bottom, space.sm),
-        paddingTop: 2,
+        paddingTop: space.xs,
       }}
     >
       {state.routes.map((route, index) => (
