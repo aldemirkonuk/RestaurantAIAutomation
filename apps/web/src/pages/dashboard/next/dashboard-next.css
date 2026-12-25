@@ -5,49 +5,17 @@
    so both grounds (paper / warm charcoal) resolve for free.
    ============================================================ */
 
-/* ── settle expansion: the founder's named favourite (0fr → 1fr) ───────── */
-.dn-expand {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 320ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.dn-expand[data-open='true'] {
-  grid-template-rows: 1fr;
-}
-.dn-expand > * {
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* ── micro-states: nothing moves more than 2px, 160ms house curve ──────── */
+/* ── micro-states: colour only ─────────────────────────────────────────── */
 .dn-ink {
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house),
+    color var(--dur-hover) var(--ease-house),
+    box-shadow var(--dur-hover) var(--ease-house);
 }
 
-/* ── skeletons: quiet paper-2 bars with a slow sheen ───────────────────── */
-.dn-skel {
-  position: relative;
-  overflow: hidden;
-  background: var(--paper-2);
-  border-radius: 3px;
-}
-.dn-skel::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, var(--paper-1), transparent);
-  animation: dn-sheen 1.9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-@keyframes dn-sheen {
-  to {
-    transform: translateX(100%);
-  }
-}
+/* ── a value still being read: a still bar in its place ────────────────── */
+.dn-skel { background: var(--paper-2); border-radius: 4px; }
 
 /* ── the page: one type scale (28/24 · 18 · 14 · 13 · 11), one space scale ─ */
 .dn-page { max-width: 1200px; margin: 0 auto; padding: 24px 24px 48px; }
@@ -61,10 +29,12 @@
 .dn-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
 .dn-note { font-size: 13px; line-height: 20px; color: var(--ink-4); }
 .dn-list { list-style: none; margin: 8px 0 0; padding: 0; }
-.dn-list > * + * { border-top: 1px solid var(--paper-2); }
 
 /* A row that opens or leads somewhere: full width, thumb-high. */
+.dn-page .mdv-pill__opt { font-size: 14px; }
 .dn-line { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 48px; padding: 8px 0; border: 0; background: none; font: inherit; text-align: left; color: var(--ink-1); text-decoration: none; }
+/* After .dn-line, whose `border: 0` would otherwise take the rule off a row that is the list item. */
+.dn-list > * + * { border-top: 1px solid var(--paper-2); }
 button.dn-line { cursor: pointer; }
 .dn-fig { display: block; color: inherit; text-decoration: none; }
 .dn-fig:hover .dn-line__name { color: var(--seal); }
@@ -73,15 +43,23 @@ button.dn-line { cursor: pointer; }
 .dn-line__sub { display: block; margin-top: 0; font-size: 13px; line-height: 20px; color: var(--ink-4); overflow-wrap: anywhere; }
 .dn-line__num { flex-shrink: 0; font-size: 14px; line-height: 20px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-1); }
 .dn-line__num small { font-size: 13px; color: var(--ink-4); }
-:is(a, button).dn-line { transition: background-color var(--dur-hover, 160ms) var(--ease-house, ease); border-radius: 8px; }
+:is(a, button).dn-line { transition: background-color var(--dur-hover) var(--ease-house); border-radius: 8px; }
 :is(a, button).dn-line:hover .dn-line__name { color: var(--seal); }
 :is(a, button).dn-line:active { background: var(--paper-1); }
-.dn-chev { flex-shrink: 0; width: 7px; height: 7px; margin: 0 4px 0 -4px; border: solid var(--ink-4); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.dn-chev { flex-shrink: 0; width: 7px; height: 7px; margin: 0 4px 0 -4px; border: solid var(--ink-4); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform var(--dur-hover) var(--ease-house); }
 [aria-expanded='true'] .dn-chev { transform: translateY(2px) rotate(-135deg); }
 .dn-more { padding: 0 0 16px; }
 
-/* ── what a finger presses: 40 px on a desk, 44 on a phone ─────────────── */
-.dn-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--paper-2); border-radius: 8px; background: var(--paper-0); font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-1); text-decoration: none; cursor: pointer; transition: border-color 160ms, background-color 160ms, color 160ms, opacity 160ms; }
+/* ── what a finger presses: 44 px ──────────────────────────────────────── */
+.dn-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--paper-2); border-radius: 8px; background: var(--paper-0); font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-1); text-decoration: none; cursor: pointer; transition: border-color var(--dur-hover) var(--ease-house), background-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house), opacity var(--dur-hover) var(--ease-house); }
+/* An ActButton lays its label over its answer; the glyph and word keep their own row. */
+.dn-btn.mdv-act { display: inline-grid; }
+.dn-btn__in { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.dn-btn--wait { width: 160px; border-color: transparent; background: var(--paper-1); cursor: default; }
+.dn-btn--wait:hover { border-color: transparent; background: var(--paper-1); }
+.dn-again { min-height: 24px; margin-left: 4px; padding: 0; border: 0; background: none; font: inherit; color: var(--ink-2); cursor: pointer; }
+.dn-again .mdv-act__label { text-decoration: underline; text-underline-offset: 2px; }
+.dn-again:hover { color: var(--ink-1); }
 .dn-btn:hover { border-color: var(--seal-ring); background: var(--paper-1); }
 .dn-btn--main { background: var(--seal); border-color: var(--seal); color: var(--paper-0); }
 .dn-btn--main:hover { background: var(--seal-deep); border-color: var(--seal-deep); }
@@ -90,9 +68,9 @@ button.dn-line { cursor: pointer; }
 .dn-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 .dn-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-1); cursor: pointer; }
 .dn-link:hover { color: var(--seal); }
-.dn-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid var(--paper-2); border-radius: 8px; background: none; font: inherit; font-size: 18px; color: var(--ink-1); cursor: pointer; transition: background-color 160ms, color 160ms; }
+.dn-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid var(--paper-2); border-radius: 8px; background: none; font: inherit; font-size: 18px; color: var(--ink-1); cursor: pointer; transition: background-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house); }
 .dn-icon:hover { background: var(--paper-1); color: var(--ink-1); }
-:is(.dn-btn, .dn-link, .dn-icon, .dn-line, .dn-fig):focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+:is(.dn-btn, .dn-link, .dn-icon, .dn-line, .dn-fig, .dn-again):focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 
 /* The day line keeps its own voice elsewhere; folded in this card it takes the card's. */
 .dn-page .mdv-dayline { padding: 0; margin: 0; border: 0; font-family: inherit; }
@@ -132,11 +110,9 @@ button.dn-line { cursor: pointer; }
 
 @media (max-width: 1023px) { .dn-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 767px) {
+  .dn-again { min-height: 44px; padding: 0 4px; }
   .dn-pair { grid-template-columns: minmax(0, 1fr); }
   .dn-page { padding: 16px 16px 32px; }
-  .dn-btn { min-height: 44px; }
-  .dn-icon { width: 44px; height: 44px; }
-  .dn-page .mdv-pill__opt { min-height: 44px; }
   .dn-page .mdv-head__acts > .dn-btn { width: 100%; }
   .dn-cal-grid { gap: 4px; }
   .dn-cell { min-height: 44px; padding-top: 4px; padding-bottom: 4px; gap: 0; }
@@ -169,6 +145,5 @@ button.dn-line { cursor: pointer; }
 
 /* ── reduced motion: changes still happen, they just don't travel ──────── */
 @media (prefers-reduced-motion: reduce) {
-  .dn-expand, .dn-ink, .dn-cell, .dn-btn, .dn-icon, .dn-chev, .dn-line { transition: none; }
-  .dn-skel::after { animation: none; }
+  .dn-ink, .dn-cell, .dn-btn, .dn-icon, .dn-chev, .dn-line { transition: none; }
 }

@@ -291,15 +291,19 @@ export function useMonthLedger(
   restaurantId: string | null,
   year: number,
   month: number,
-): { month: MonthLedgerState; refetch: () => void } {
-  const [state, setState] = useState<MonthLedgerState>({ state: "loading" });
+): { month: MonthLedgerState; refetch: () => Promise<void> } {
+  const key = `${restaurantId}:${year}-${month}`;
+  const [held, setHeld] = useState<{ key: string; month: MonthLedgerState }>({
+    key,
+    month: { state: "loading" },
+  });
   const cache = useRef(new Map<string, MonthLedger>());
   const seq = useRef(0);
 
   const load = useCallback(
-    (force = false) => {
+    async (force = false): Promise<void> => {
       const mySeq = ++seq.current;
-      const key = `${restaurantId}:${year}-${month}`;
+      const setState = (month: MonthLedgerState) => setHeld({ key, month });
       if (!force) {
         const hit = cache.current.get(key);
         if (hit) {
@@ -313,8 +317,10 @@ export function useMonthLedger(
         setState({ state: "loading" });
         return;
       }
-      setState({ state: "loading" });
-      dashboardApi.getCalendarRevenue(year, month, restaurantId).then((res) => {
+      // A month being read again keeps what it said until the new answer
+      // lands: the ledger on a live refresh, the refusal under "Try again".
+      setHeld((was) => (was.key === key ? was : { key, month: { state: "loading" } }));
+      await dashboardApi.getCalendarRevenue(year, month, restaurantId).then((res) => {
         if (mySeq !== seq.current) return; // a later month superseded this one
         // The service swallows a thrown failure into { daily: [] } — but a 200
         // with a null/empty body resolves the promise with `res` itself null,
@@ -394,11 +400,11 @@ export function useMonthLedger(
         setState({ state: "unknown" });
       });
     },
-    [restaurantId, year, month],
+    [key, restaurantId, year, month],
   );
 
   useEffect(() => {
-    load();
+    void load();
     return () => {
       seq.current += 1;
     };
@@ -408,13 +414,18 @@ export function useMonthLedger(
   useEffect(() => {
     const onWs = () => {
       cache.current.clear();
-      load(true);
+      void load(true);
     };
     window.addEventListener("ws:dashboard-invalidate", onWs);
     return () => window.removeEventListener("ws:dashboard-invalidate", onWs);
   }, [load]);
 
-  return { month: state, refetch: () => load(true) };
+  // The render that changes month runs before the effect that loads it, so what
+  // is held may still be the month just left: that is never this month's answer.
+  const hit = held.key === key ? null : cache.current.get(key);
+  const shown: MonthLedgerState =
+    held.key === key ? held.month : hit ? { state: "ready", ledger: hit } : { state: "loading" };
+  return { month: shown, refetch: () => load(true) };
 }
 
 /* ── One day's delivered orders (GET /procurement/orders/history) ───────── */

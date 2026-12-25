@@ -15,6 +15,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ClipboardList, MessageCircle, PackageCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { openAskAi } from '@/components/askai/events';
+import { Arriving, Figure, SkeletonRows } from '@/components/mudavym';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { animate, prefersReducedMotion, tuck } from '@/lib/mudavym';
 import { formatNumber } from '@/lib/utils';
@@ -109,7 +110,7 @@ function SwipeRow({ item }: { item: ReturnType<typeof lowStockView> }) {
           {item.vintage ? <span className="text-inkm-4"> {item.vintage}</span> : null}
         </span>
         <span className="sh-row__count" data-empty={item.stock === 0 ? 'true' : undefined}>
-          {item.stock == null ? DASH : formatNumber(item.stock)}
+          <Figure value={item.stock} format={formatNumber} empty={DASH} />
           <span className="sh-row__min"> / min {item.min == null ? DASH : formatNumber(item.min)}</span>
         </span>
       </Link>
@@ -125,9 +126,10 @@ function StaffLowStock({ items, onRetry }: { items: InventoryItem[] | null | und
     <section aria-label="Running low" className="sh-low">
       <h2 className="dn-h2">Running low</h2>
       {items === undefined && (
-        <div aria-hidden>
-          <div className="dn-skel sh-skel" />
-          <div className="dn-skel sh-skel" />
+        <div className="sh-list">
+          <Arriving ready={false} shape={<SkeletonRows rows={FIRST} rowHeight={65} />}>
+            {null}
+          </Arriving>
         </div>
       )}
       {items === null && (
@@ -137,7 +139,7 @@ function StaffLowStock({ items, onRetry }: { items: InventoryItem[] | null | und
         </p>
       )}
       {rows.length > 0 && (
-        <ul className="sh-list">
+        <ul className="sh-list mdv-handed">
           {(all ? rows : rows.slice(0, FIRST)).map((it) => (
             <SwipeRow key={it.id} item={it} />
           ))}

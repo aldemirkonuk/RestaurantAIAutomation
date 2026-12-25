@@ -4,7 +4,7 @@
  * gateway's order — flagged first, then the rest, each oldest first
  * (procurement.service.ts listPendingOrders, ADR 0256; this panel does not
  * re-sort) — with `WaitingFlag` saying why a row is flagged. A row expands
- * (settle 0fr→1fr) into the real hold ceremony, which calls the real approve
+ * (Collapse) into the real hold ceremony, which calls the real approve
  * endpoint — no fabricated success: the seal only stays if the server said
  * yes.
  *
@@ -33,6 +33,7 @@
 
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Arriving, SkeletonRows } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { useReflow } from '@/lib/mudavym/pageMotion';
 import { WaitingFlag } from './WaitingFlag';
@@ -120,9 +121,10 @@ export function WaitingOnYou({ pending, onChanged, restaurantId, seesAmounts = t
   return (
     <section aria-label="Waiting on you">
       {pending === undefined && (
-        <div className="space-y-2 pt-4">
-          <div className="dn-skel h-11" aria-hidden />
-          <div className="dn-skel h-11" aria-hidden />
+        <div className="dn-list">
+          <Arriving ready={false} shape={<SkeletonRows rows={FIRST} rowHeight={84} />}>
+            {null}
+          </Arriving>
         </div>
       )}
 

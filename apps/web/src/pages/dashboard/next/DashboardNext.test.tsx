@@ -21,6 +21,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const api = vi.hoisted(() => ({
@@ -59,6 +61,7 @@ vi.mock('@/contexts/AuthContext', async () => {
   };
 });
 
+import { dashboardTour } from '@/guidance/content/dashboard';
 import DashboardNext from './DashboardNext';
 import { CELL_SIDE, CELL_WORDS_SIZE, cellFigureSize } from './SalesCalendar';
 import { SECTION_COLUMNS, figureColumns } from './DayDetail';
@@ -95,6 +98,7 @@ function routeGets(overrides: Record<string, unknown> = {}) {
         return value instanceof Error ? Promise.reject(value) : Promise.resolve({ data: value });
       }
     }
+    if (url.includes('/settings/currency')) return Promise.resolve({ data: { code: 'USD', readable: true } });
     if (url.includes('/dashboard/stats/')) {
       return Promise.resolve({
         data: { totalWines: 0, totalBottles: 0, lowStockItems: 0, pendingOrders: 0, totalVolumeMl: 0, totalVolumeOz: 0 },
@@ -1129,6 +1133,44 @@ describe('DashboardNext — today’s net sales belong to the house on screen', 
     mount('/?month=2026-09');
     await waitFor(() => expect(todaySales()).toContain('$4,321'));
   });
+
+  it('keeps the line, without a gap, when the reader steps back to this month', async () => {
+    let answer: (() => void) | null = null;
+    let octobers = 0;
+    routeMonth((_y, m) => (m === 10 ? sold(4321, 9) : houseMonth({ month: m })));
+    const first = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string, config?: { params?: { month?: number } }) => {
+      const read = first(url, config) as Promise<unknown>;
+      if (!url.includes('calendar-revenue') || config?.params?.month !== 10 || ++octobers === 1) return read;
+      return new Promise((resolve) => {
+        answer = () => resolve(read);
+      });
+    });
+    mount('/?month=2026-09');
+    await waitFor(() => expect(todaySales()).toContain('$4,321'));
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+    expect(todaySales()).toContain('$4,321');
+    await waitFor(() => expect(answer).not.toBeNull());
+    expect(todaySales()).toContain('$4,321');
+    await act(async () => answer?.());
+    await waitFor(() => expect(cellFig('2026-10-03')).toBe('$4.3K'));
+    expect(todaySales()).toContain('$4,321');
+  });
+
+  it('says so when the month read on the way back fails', async () => {
+    let octobers = 0;
+    routeMonth((_y, m) => (m === 10 ? sold(4321, 9) : houseMonth({ month: m })));
+    const first = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string, config?: { params?: { month?: number } }) =>
+      url.includes('calendar-revenue') && config?.params?.month === 10 && ++octobers > 1
+        ? Promise.reject(new Error('503'))
+        : first(url, config),
+    );
+    mount('/?month=2026-09');
+    await waitFor(() => expect(todaySales()).toContain('$4,321'));
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+    await waitFor(() => expect(todaySales()).toBe('Net sales · todayCouldn’t be read just now—'));
+  });
 });
 
 describe('DashboardNext — the month counts and says (ADR 0290 §2, §4)', () => {
@@ -1537,5 +1579,71 @@ describe('DashboardNext — a failed activity or alerts read is not a quiet day'
     expect(within(day.activity).getByText('No recorded activity for this day.')).toBeInTheDocument();
     expect(within(day.alerts).queryByText(/couldn’t be reached/)).not.toBeInTheDocument();
     expect(within(day.activity).queryByText(/couldn’t be reached/)).not.toBeInTheDocument();
+  });
+});
+
+describe('DashboardNext — the house’s own money', () => {
+  const lira = { code: 'TRY', readable: true };
+  const selling = () =>
+    houseMonth({ days: { ...TRADING_DAY, '2026-10-03': { net_sales: 4321, checks: 9 } }, monthly_net_sales: 5121 });
+  const stats = {
+    totalWines: 3, totalBottles: 77, todayProcurementSpend: 654, monthProcurementSpend: 12345,
+  };
+  const money = (currency: unknown) => {
+    browserAt('2026-10-03T19:00:00Z');
+    routeMonth(selling, { '/settings/currency': currency, '/dashboard/stats/': stats });
+    mount('/?day=2026-10-02');
+  };
+
+  it('writes a lira house in lira everywhere, never in dollars', async () => {
+    money(lira);
+    await waitFor(() => expect(cellFig('2026-10-03')).toBe('₺4,3K'));
+    expect(screen.getByTestId('dn-today-sales').textContent).toContain('₺4.321');
+    const today = screen.getByRole('region', { name: 'Today' });
+    await waitFor(() => expect(today.textContent).toContain('₺12,3K'));
+    expect(today.textContent).toContain('₺654');
+    expect(dayCell('2026-10-02').getAttribute('aria-label')).toContain('net sales ₺800, ₺500 paid to vendors');
+    expect(screen.getByTestId('dn-day-figures').textContent).toContain('₺800');
+    expect(screen.getByTestId('dn-month-totals').textContent).toContain('₺5.121');
+    expect(document.body.textContent).not.toContain('$');
+    expect(screen.queryByTestId('dn-money-unsigned')).toBeNull();
+  });
+
+  it('puts no sign on the money of a house that never named one, and says why once', async () => {
+    money({ code: null, readable: true });
+    await waitFor(() => expect(cellFig('2026-10-03')).toBe('4.3K'));
+    expect(screen.getByTestId('dn-money-unsigned')).toHaveTextContent('currency is not recorded');
+    expect(screen.getByRole('link', { name: 'Open the currency setting' })).toHaveAttribute('href', '/settings?tab=currency');
+    expect(document.body.textContent).not.toMatch(/[$₺]/);
+  });
+
+  it('says the currency could not be read, and guesses no sign', async () => {
+    money(new Error('503'));
+    await waitFor(() => expect(screen.getByTestId('dn-money-unsigned')).toHaveTextContent('couldn’t be read just now'));
+    expect(document.body.textContent).not.toMatch(/[$₺]/);
+  });
+});
+
+describe('the lists of the desk', () => {
+  it('rule off every row, a row that is the list item included', () => {
+    const css = readFileSync(join(process.cwd(), 'src/pages/dashboard/next/dashboard-next.css'), 'utf8');
+    const divider = css.indexOf('.dn-list > * + * { border-top: 1px solid');
+    expect(divider).toBeGreaterThan(css.indexOf('\n.dn-line {'));
+  });
+});
+
+describe('the dashboard tour, on the desk', () => {
+  it('finds every step, and its tab shows it', async () => {
+    routeGets({ '/low-stock': [{ id: 'w1', wineName: 'Narince', stockLive: 1, thresholdMin: 6 }] });
+    mount();
+    await screen.findByTestId('dn-tab-low');
+    for (const step of dashboardTour.steps) {
+      if (step.open) fireEvent.click(document.querySelector(step.open)!);
+      const el = document.querySelector(step.element)!;
+      expect(el, step.element).not.toBeNull();
+      const panel = el.closest<HTMLElement>('[role="tabpanel"]');
+      expect(panel?.style.visibility ?? '', step.element).toBe('');
+      expect(Boolean(panel), step.element).toBe(Boolean(step.open));
+    }
   });
 });

@@ -3,8 +3,7 @@
  * owner or manager, once a register is connected), money paid to vendors, the
  * deliveries themselves, calendar events, alerts and activity. The day is the
  * HOUSE's day (ADR 0290): timestamps are matched to it in the house's zone.
- * Opens under the month grid inside a settle 0fr→1fr expansion (the
- * founder's named favourite; the wrapper lives in SalesCalendar).
+ * Opens under the month grid inside a Collapse (SalesCalendar).
  *
  * "Scrub the day" (sig-d lineage): the tape strip is one bar per day of the
  * month; dragging across it moves the selected day under the needle. It is
@@ -26,7 +25,8 @@ import {
   type DayOrdersState,
   type MonthSales,
 } from './useDashboardNextData';
-import { DASH, dateIn, eventKindWords, eventTime, figure, longDay, money, orderMoney, quantityWords, timeAgo } from './format';
+import { DASH, dateIn, eventKindWords, eventTime, figure, longDay, orderMoney, quantityWords, timeAgo } from './format';
+import type { HouseMoney } from './useHouseMoney';
 
 /* ── the tape ───────────────────────────────────────────────────────────── */
 
@@ -151,9 +151,9 @@ function MiniFig({ label, value, note }: { label: string; value: string; note?: 
  * subtotals the checks carried, "not recorded" when checks came and none
  * carried one, the dash when the day is not known.
  */
-function netSalesValue(day: DayLedger): string {
+function netSalesValue(day: DayLedger, money: HouseMoney): string {
   if (day.checks != null && day.checks > 0 && day.net_sales == null) return NOT_RECORDED;
-  return money(day.net_sales);
+  return money.full(day.net_sales);
 }
 
 /*
@@ -182,6 +182,7 @@ export const SECTION_COLUMNS = 'repeat(auto-fill, minmax(max(16rem, calc((100% -
 /* ── the panel ──────────────────────────────────────────────────────────── */
 
 export interface DayDetailProps {
+  money: HouseMoney;
   day: DayLedger | null; // null only while the panel is closing
   daily: DayLedger[];
   /** The house's zone: null = none set; undefined = an older gateway did not say. */
@@ -201,6 +202,7 @@ export interface DayDetailProps {
 }
 
 export function DayDetail({
+  money,
   day,
   daily,
   zone,
@@ -312,10 +314,10 @@ export function DayDetail({
         style={{ gridTemplateColumns: figureColumns(salesShown ? 6 : 4) }}
       >
         {salesShown && (
-          <MiniFig label="Net sales" value={netSalesValue(day)} note={fromChecks(day.net_checks, day.checks)} />
+          <MiniFig label="Net sales" value={netSalesValue(day, money)} note={fromChecks(day.net_checks, day.checks)} />
         )}
         {salesShown && <MiniFig label="Checks" value={figure(day.checks)} />}
-        {seesAmounts && <MiniFig label="Paid to vendors" value={money(day.procurement_spend)} />}
+        {seesAmounts && <MiniFig label="Paid to vendors" value={money.full(day.procurement_spend)} />}
         <MiniFig label="Deliveries" value={figure(day.order_count)} />
         <MiniFig label="Bottles in" value={figure(day.bottles_sold)} />
         <MiniFig label="On the calendar" value={formatNumber(day.events.length)} />
@@ -373,7 +375,7 @@ export function DayDetail({
                   the words rather than a blank. The two money figures are
                   `finalPrice` / `totalCost`, the DTO's own names; the old
                   `unitPrice` / `totalPrice` made `formatMoney(undefined)` and
-                  printed "60 × $0 · $0". `money()` is the em dash for an
+                  printed "60 × $0 · $0". `orderMoney()` is the em dash for an
                   absent figure.
                 */}
                 {/*

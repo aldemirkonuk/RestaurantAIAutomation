@@ -6,22 +6,16 @@
  * Every helper here takes `null` to mean "unknown" and returns the dash.
  */
 
-import { formatMoney, formatNumber } from '@/lib/utils';
+import { formatNumber } from '@/lib/utils';
 import { formatMoney as moneyInCurrency } from '@/lib/currency';
 import { unitWord } from '@/components/documents/canonical-format';
 
 export const DASH = '—';
 
-/** Money or the dash. `mode` follows lib/utils' FormatMode. */
-export function money(v: number | null | undefined, mode: 'compact' | 'full' | 'table' = 'full'): string {
-  return v == null || Number.isNaN(v) ? DASH : formatMoney(v, mode);
-}
-
 /**
  * An order's money in the currency the order was PLACED in, or the dash.
  *
- * `money()` above prints `$` whatever the house: a TRY house's TRY order read
- * "$456" on the approval card (browser walk 2026-11-12). An order carries its
+ * The house's own totals go through `useHouseMoney`. An order carries its
  * own `currency` (`OrderResponseDto.currency`, `procurement_orders.currency`),
  * and the bell's approval panel already prints it from there
  * (`ApproveFromBellPanel.tsx` `money`). The two surfaces approve the same
