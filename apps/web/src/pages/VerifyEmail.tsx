@@ -45,6 +45,8 @@ const SESSION_RETRY_MS = [2000, 4000, 8000] as const
  * 429 is said on the first one: the sentence already says the page keeps trying.
  */
 const POLL_TROUBLE_AFTER = 2
+/** Shown in the slot's held room, outside the live region: nothing has happened yet. */
+const POLL_RESTING_SENTENCE = 'Once verified, this page moves on.'
 const POLL_TROUBLE_SENTENCE =
   'We cannot check just now whether this address was verified. This page keeps trying; you can also reload it.'
 /**
@@ -74,9 +76,16 @@ function PollSlot({ trouble, stopped, className }: { trouble: boolean; stopped: 
           <span data-testid="verify-poll-trouble">{POLL_TROUBLE_SENTENCE}</span>
         ) : null}
       </p>
+      {!stopped && !trouble && (
+        <p className={className} style={{ gridArea: '1 / 1' }}>
+          {POLL_RESTING_SENTENCE}
+        </p>
+      )}
     </div>
   )
-}const POLL_SLOWEST_MS = 30_000
+}
+
+const POLL_SLOWEST_MS = 30_000
 const POLL_GIVE_UP_MS = 10 * 60_000
 
 /**
@@ -564,7 +573,9 @@ export function VerifyEmail() {
             ? 'Email verified'
             : token
               ? 'Verify your email'
-              : 'Check your email'
+              : mailState === 'not_sent'
+                ? 'Verify your email'
+                : 'Check your email'
         }
         voice={
           verified
@@ -574,7 +585,7 @@ export function VerifyEmail() {
             : token
               ? undefined
               : user?.email
-                ? <>We wrote to <strong>{user.email}</strong></>
+                ? <>{mailState === 'sent' ? 'We wrote to' : 'Account:'} <strong>{user.email}</strong></>
                 : undefined
         }
         homeHref="/login"
@@ -665,7 +676,7 @@ export function VerifyEmail() {
                   {mailState !== 'not_sent' && (
                     <p>
                       Open the verification link in your inbox, or type the
-                      code from the email.
+                      code.
                     </p>
                   )}
                   {inbox && (
@@ -732,7 +743,7 @@ export function VerifyEmail() {
                   )}
                 </>
               )}
-              {waiting && <PollSlot trouble={pollTrouble} stopped={pollStopped} className="mdv-note" />}
+              {waiting && <PollSlot trouble={pollTrouble} stopped={pollStopped} className="mdv-note door-slot" />}
             </>
           )}
         </div>

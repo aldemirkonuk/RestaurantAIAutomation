@@ -1297,7 +1297,7 @@ export function Landing() {
               <ul className="ld-rules">
                 <li>Orders and replies to vendors wait for your yes.</li>
                 <li>Automatic replies stay off until you turn them on. Then each waits two minutes for you to stop it.</li>
-                <li>Approvals, settings and access changes record who did them and when.</li>
+                <li>Order approvals, settings and access changes record who did them and when.</li>
               </ul>
             </div>
             {/* The sent state is an attribute, not a class: a className change from

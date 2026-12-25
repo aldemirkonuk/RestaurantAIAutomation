@@ -313,6 +313,9 @@ export default function GetStarted() {
   const [placeOffset, setPlaceOffset] = useState<number | null>(null)
   // The picked place's own website (DD-r108-55): the menu step offers to read it.
   const [placeWebsite, setPlaceWebsite] = useState<string | null>(null)
+  // Settled when the step opens: a place answered late must not remount the field someone is typing in.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const websiteFirst = useMemo(() => Boolean(placeWebsite), [step])
   // The picked place's hours (r109 g1). Not kept in the draft: a reload re-picks.
   const [placeHours, setPlaceHours] = useState<OperatingHours | null>(null)
   const [useHours, setUseHours] = useState(true)
@@ -1046,7 +1049,7 @@ export default function GetStarted() {
           </p>
         )}
         {/* A website we already know is one tap, so it comes first; otherwise the photo does. */}
-        {placeWebsite && <MenuFromWebsite website={placeWebsite} onSuccess={(result) => menuRead(result)} />}
+        {websiteFirst && <MenuFromWebsite website={placeWebsite} onSuccess={(result) => menuRead(result)} />}
         <button
           type="button"
           onClick={() => chooseMethod(menuMethod === 'photo' ? null : 'photo')}
@@ -1089,7 +1092,7 @@ export default function GetStarted() {
           {menuMethod === 'file' && <MenuCsvUpload onSuccess={menuRead} droppedFiles={droppedFiles} />}
           {menuMethod === 'typed' && <MenuManualEntry onSuccess={menuRead} currency={menuCurrency} />}
         </div>
-        {!placeWebsite && <MenuFromWebsite website={placeWebsite} onSuccess={(result) => menuRead(result)} />}
+        {!websiteFirst && <MenuFromWebsite website={placeWebsite} onSuccess={(result) => menuRead(result)} />}
         {!deskHouse && <PhoneHandoff restaurantId={user?.restaurantId || getActiveRestaurantId()} />}
         <div>
           <button type="button" onClick={() => navigate('/house', { replace: true })} className="mdv-spread-textlink">

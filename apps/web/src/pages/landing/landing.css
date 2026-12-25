@@ -197,7 +197,11 @@ html[data-mudavym-ground="charcoal"] .mdv-landing .mudavym:not([data-ground]) {
 .ld-mini-row svg { width: 14px; height: 14px; color: var(--ld-doc-seal); justify-self: end; }
 .ld-mini-row em { justify-self: end; font: 600 13px/1 var(--ld-sans); font-style: normal; color: var(--ld-doc-alarm); border: 1.5px solid var(--ld-doc-alarm); border-radius: 4px; padding: 4px 4px; white-space: nowrap; transform: rotate(-3deg); }
 .ld-mini-row.is-bad::before { content: ""; position: absolute; inset: 0 -14px; background: var(--ld-doc-alarm-tint); z-index: -1; }
-@media (max-width: 420px) { .ld-mini-row { grid-template-columns: minmax(0, 1fr) 84px; } .ld-mini-row .ld-mono { display: none; } }
+@media (max-width: 420px) {
+  .ld-mini-row { grid-template-columns: minmax(0, 1fr) 84px; gap: 4px 12px; }
+  .ld-mini-row .ld-mono { grid-area: 2 / 1; }
+  .ld-mini-row > :last-child { grid-area: 1 / 2 / span 2; }
+}
 
 /* inventory: bottles by the bar */
 .ld-mini-shelf { position: relative; height: 112px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; align-items: end; padding: 0 4px; }
@@ -420,6 +424,8 @@ html[data-mudavym-ground="charcoal"] .mdv-landing .mudavym:not([data-ground]) {
 @media (max-width: 599px) { .ld-part-body { padding-left: 16px; } }
 
 .ld-notices { display: grid; }
+.ld-notices li:last-child { padding-bottom: 0; }
+.ld-part-body .ld-note { margin: 0; }
 .ld-notices li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding-block: 16px; border: 0; border-top: 1px solid var(--ld-hair); border-radius: 0; background: none; }
 .ld-notices li > div { display: grid; gap: 4px; }
 .ld-notices b { font-weight: 600; font-size: 15px; color: var(--ink-1); }

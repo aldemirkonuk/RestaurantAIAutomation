@@ -141,6 +141,8 @@ html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code { min-height: 48px; }
   color: var(--ink-1);
 }
 .door-plate a.mdv-link:not(p > a) { display: inline-flex; align-items: center; min-height: 44px; }
+.mudavym .door-plate .mdv-note { padding: 0; border: 0; background: none; font-size: 15px; line-height: 24px; }
+.mudavym .door-plate .mdv-note.door-slot { font-size: 13px; line-height: 20px; }
 .door-more { display: grid; gap: 8px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--paper-2); }
 
 /* /get-started: one field per line, 24px apart; the drop zone is the action. */
@@ -150,6 +152,8 @@ html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code { min-height: 48px; }
 .mudavym.mdv-endpaper .mdv-spread-drop { min-height: 168px; padding: 24px; border-radius: 12px; }
 .mudavym.mdv-endpaper .mdv-spread-drop-title { font-size: 26px; line-height: 32px; }
 .mudavym.mdv-endpaper .mdv-spread-stack { gap: 24px; }
+.mudavym.mdv-endpaper .mdv-spread-stack > div:empty:not([data-testid]) { display: none; }
+.mudavym.mdv-endpaper .mdv-spread-stack > [data-testid='setup-question'] { margin-top: 0; }
 .mudavym.mdv-endpaper .mdv-spread-links,
 .mudavym.mdv-endpaper .mdv-spread-facts-line { gap: 8px 24px; }
 .mudavym.mdv-endpaper .mdv-spread-drop-sub { margin-top: 8px; }
