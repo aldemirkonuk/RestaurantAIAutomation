@@ -335,12 +335,12 @@ describe('the card, from the order and for the letter', () => {
   });
 });
 
-describe('the discard link is a 24px target (ORD-W19)', () => {
-  it('keeps its link look with a 24px hit area', () => {
+describe('the discard button is easy to hit (ORD-W19)', () => {
+  it('is a full-size button, drawn quieter than the acts beside it', () => {
     draw();
     const discard = screen.getByTestId('draft-discard');
     expect(discard).toHaveTextContent('Discard the draft');
-    expect(discard.style.minHeight).toBe('24px');
-    expect(discard.style.textDecoration).toBe('underline');
+    expect(discard).toHaveClass('od-btn');
+    expect(discard).toHaveAttribute('data-bare');
   });
 });

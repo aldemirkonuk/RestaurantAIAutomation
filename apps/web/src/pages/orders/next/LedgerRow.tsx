@@ -3,7 +3,8 @@
  *
  * Motion contract (MOTIONS.md):
  * - expand/collapse is the `settle` token on grid-template-rows 0fr→1fr, and
- *   the chevron turns on the same token — one curve, one duration, one event;
+ *   the chevron turns on the same token — one curve, one duration, one event
+ *   (both in orders.css);
  * - the expanded body shows the working for the total, drawn from the unit the
  *   PRICE is stated in rather than assumed per bottle (ADR 0119) — and the
  *   server's listed total when the two disagree, because a disagreement is
@@ -21,11 +22,11 @@
 
 import { useState } from 'react';
 import { HoldToApprove } from '@/components/mudavym';
-import { ink, settle } from '@/lib/mudavym/motion';
+import { Why } from '@/components/mudavym/Why';
 import { useApproveOrder, useMarkOrderDelivered } from '@/hooks/queries/useOrderQueries';
 import { alreadyDeliveredRefusal, alreadyDeliveredWords } from '@/services/api/orders';
 import * as ordersApi from '@/services/api/orders';
-import { EM, MONO, SANS, SERIF, fmtDate, fmtMoney } from './format';
+import { EM, fmtDate, fmtMoney } from './format';
 import {
   PRICE_UOM_LABEL,
   ROW_FEES_NOT_READ,
@@ -36,12 +37,14 @@ import {
   uomCountWord,
 } from './price-unit';
 import { STAGE_LABEL, type ApprovalGateRow, type OrderRowVM } from './useOrdersNextData';
+import './orders.css';
 
 export interface LedgerRowProps {
   row: OrderRowVM;
   expanded: boolean;
   onToggle: () => void;
-  /** Bulk selection — only offered on pending rows. */
+  /** Bulk selection — only offered on pending rows, while the page is choosing several. */
+  selecting?: boolean;
   selected: boolean;
   onSelectChange: (next: boolean) => void;
   /** True while a bulk run is executing, so per-row dies stay quiet. */
@@ -89,31 +92,20 @@ export interface LedgerRowProps {
   onOpenReceipt?: () => void;
   /** Why the gate could not be read. Said in words above the ceremony. */
   approvalGateError?: string | null;
+  /** An approval or a delivery is in flight, or has been answered. */
+  onActing?: (on: boolean) => void;
+  /** The gateway accepted it. */
+  onDone?: (what: 'approved' | 'delivered') => void;
 }
 
-const label = (text: string) => (
-  <span
-    style={{
-      fontFamily: MONO,
-      fontSize: 9,
-      fontWeight: 500,
-      letterSpacing: '0.12em',
-      textTransform: 'uppercase' as const,
-      color: 'var(--ink-4, #665D50)',
-    }}
-  >
-    {text}
-  </span>
-);
-
-/** The chevron's turn — the `settle` token, the same event as the expansion. */
-const chevronStyle = (expanded: boolean) => ({
-  flex: 'none' as const,
-  color: 'var(--ink-4, #665D50)',
-  fontSize: 11,
-  transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)',
-  transition: `transform ${settle.ms}ms ${settle.easing}`,
-});
+/** What stands under the amount: what this order waits for, or when it last moved. */
+function standing(row: OrderRowVM, held: ApprovalGateRow | null): { text: string; held?: boolean } {
+  if (held) return { text: held.requiredRole === 'owner' ? 'Needs an owner' : 'Needs a manager', held: true };
+  if (row.stage === 'cancelled') return { text: 'Cancelled' };
+  if (row.stage === 'pending') return { text: fmtDate(row.requestedAt) };
+  if (row.stage === 'delivered') return { text: fmtDate(row.deliveredAt) };
+  return { text: STAGE_LABEL[row.stage] };
+}
 
 /**
  * Does the bare row click open this order's receipt, rather than expand the row?
@@ -146,6 +138,7 @@ export function LedgerRow({
   row,
   expanded,
   onToggle,
+  selecting = true,
   selected,
   onSelectChange,
   bulkRunning,
@@ -154,12 +147,17 @@ export function LedgerRow({
   onOpenRecurrence,
   onOpenReceipt,
   approvalGateError,
+  onActing,
+  onDone,
 }: LedgerRowProps) {
   const approve = useApproveOrder();
   const deliver = useMarkOrderDelivered();
   // Bumped after a refused approval so the die (HoldToApprove) remounts armed.
   const [attempt, setAttempt] = useState(0);
   const [approveError, setApproveError] = useState<string | null>(null);
+  // A row draws its working once it has been opened, not before: fifty shut rows are fifty dies nobody asked for.
+  const [opened, setOpened] = useState(expanded);
+  if (expanded && !opened) setOpened(true);
   const [deliverError, setDeliverError] = useState<string | null>(null);
 
   const isPendingStage = row.stage === 'pending' && !row.recurring;
@@ -186,7 +184,10 @@ export function LedgerRow({
 
   const onApprove = (challenge?: string | null) => {
     setApproveError(null);
+    onActing?.(true);
     approve.mutate({ orderId: row.id, challenge }, {
+      onSettled: () => onActing?.(false),
+      onSuccess: () => onDone?.('approved'),
       onError: (err) => {
         // Since ADR 0116 a refusal's `message` IS the explanation — which rule
         // fired, what the number was, who may sign (`services/api/orders.ts`
@@ -208,9 +209,12 @@ export function LedgerRow({
 
   const onDeliver = () => {
     setDeliverError(null);
+    onActing?.(true);
     deliver.mutate(
       { orderId: row.id },
       {
+        onSettled: () => onActing?.(false),
+        onSuccess: () => onDone?.('delivered'),
         onError: (err) => {
           // An order already delivered is not a refused request, and this desk
           // stops calling it one (founder, 2026-09-05, batch 46): a 409 carries
@@ -229,26 +233,23 @@ export function LedgerRow({
     );
   };
 
+  const money = (v: number | null) => fmtMoney(v, row.currency);
+  const under = standing(row, isPendingStage && heldForApproval && approval ? approval : null);
+  const worked = row.agreement?.ok ? row.agreement : null;
+  const fees = describeFees(row.fees.fees, row.currency);
+
   return (
-    <div
-      style={{
-        borderBottom: '1px solid var(--paper-2, #EAE4D8)',
-        background: expanded ? 'var(--paper-1, #F3EFE6)' : 'transparent',
-        transition: `background ${settle.ms}ms ${settle.easing}`,
-      }}
-    >
-      <div className="flex items-center gap-3 px-3">
-        {isPendingStage ? (
-          <input
-            type="checkbox"
-            aria-label={`Select ${row.wineName ?? 'order'} for bulk approval`}
-            checked={selected}
-            onChange={(e) => onSelectChange(e.target.checked)}
-            onClick={(e) => e.stopPropagation()}
-            style={{ accentColor: 'var(--seal, #1A5E6B)', width: 14, height: 14, flex: 'none' }}
-          />
-        ) : (
-          <span aria-hidden style={{ width: 14, flex: 'none' }} />
+    <div className="od-row" data-open={expanded}>
+      <div className="od-row__line">
+        {isPendingStage && selecting && (
+          <label className="od-row__tick">
+            <input
+              type="checkbox"
+              aria-label={`Select ${row.wineName ?? 'order'} for bulk approval`}
+              checked={selected}
+              onChange={(e) => onSelectChange(e.target.checked)}
+            />
+          </label>
         )}
         {/*
           The row click, by state (OD-152). One native button either way, so
@@ -264,74 +265,28 @@ export function LedgerRow({
           aria-haspopup={clickOpensReceipt ? 'dialog' : undefined}
           data-testid="row-click"
           data-row-click={clickOpensReceipt ? 'receipt' : 'expand'}
-          className="flex flex-1 items-baseline gap-3 py-2.5 text-left"
-          style={{ fontFamily: SANS, cursor: 'pointer', minWidth: 0 }}
+          className="od-row__btn"
         >
-          <span className="min-w-0 flex-1">
-            <span
-              className="line-clamp-2 break-words"
-              style={{ fontFamily: SERIF, fontSize: 15, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}
-            >
-              {row.wineName ?? EM}
-            </span>
-            <span className="block break-words" style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+          <span className="od-row__who">
+            <span className="od-row__name">{row.wineName ?? EM}</span>
+            <span className="od-row__meta">
               {row.providerName ?? EM}
-              {/*
-                * "recurs weekly, next 12 Sep". The clause is rendered whenever
-                * the reading produced a sentence — which covers the rule AND
-                * the case where the wire named a rule this build cannot read
-                * (the label then says so, rather than the row quietly reading
-                * as one-time). `row.recurring` alone would hide that second
-                * case, which is the shape of every absence-as-health bug this
-                * page has already had once.
-                */}
+              {/* Rendered whenever the reading produced words, which includes a
+                  rule this build cannot read: `row.recurring` alone would hide it. */}
               {row.recurrenceLabel ? ` · ${row.recurrenceLabel}` : ''}
-              {/*
-                * A CHILD SAYS WHOSE OCCURRENCE IT IS. It carries no rule of its
-                * own — it is one Tuesday of somebody else's standing order —
-                * and without this the row is indistinguishable from an order a
-                * person raised by hand.
-                */}
               {row.recurrence.parentOrderId && row.recurrence.occurrenceOn
                 ? ` · one occurrence of a recurring order`
                 : ''}
             </span>
           </span>
-          <span
-            style={{
-              fontFamily: MONO,
-              fontSize: 9,
-              fontWeight: 500,
-              letterSpacing: '0.1em',
-              textTransform: 'uppercase',
-              color: row.stage === 'pending' ? 'var(--seal, #1A5E6B)' : 'var(--ink-4, #665D50)',
-              border: `1px solid ${row.stage === 'pending' ? 'var(--seal-ring, rgba(26,94,107,.32))' : 'var(--paper-2, #EAE4D8)'}`,
-              borderRadius: 3,
-              padding: '2px 6px',
-              flex: 'none',
-            }}
-          >
-            {row.stage === 'cancelled' ? 'Cancelled' : STAGE_LABEL[row.stage]}
-          </span>
-          <span
-            style={{
-              fontFamily: MONO,
-              fontSize: 13,
-              fontVariantNumeric: 'tabular-nums',
-              color: 'var(--ink-1, #211C16)',
-              flex: 'none',
-              minWidth: 84,
-              textAlign: 'right',
-            }}
-          >
-            {fmtMoney(row.total)}
+          <span className="od-row__sum">
+            <b>{money(row.total)}</b>
+            <small data-held={under.held || undefined}>{under.text}</small>
           </span>
           {clickOpensReceipt ? (
             <span className="sr-only"> — open the receipt</span>
           ) : (
-            <span aria-hidden style={chevronStyle(expanded)}>
-              ›
-            </span>
+            <span aria-hidden className="od-row__chev" data-open={expanded} />
           )}
         </button>
         {/*
@@ -346,379 +301,202 @@ export function LedgerRow({
             aria-expanded={expanded}
             aria-label={`${expanded ? 'Hide' : 'Show'} the working for ${row.wineName ?? 'this order'}`}
             data-testid="row-disclose"
-            style={{ flex: 'none', background: 'transparent', border: 0, cursor: 'pointer', padding: '10px 4px' }}
+            className="od-row__more"
           >
-            <span aria-hidden style={{ ...chevronStyle(expanded), display: 'inline-block' }}>
-              ›
-            </span>
+            <span aria-hidden className="od-row__chev" data-open={expanded} />
           </button>
         )}
       </div>
 
-      {/*
-        row expand = settle: 0fr→1fr, same token as the chevron above.
-
-        A shut row is `inert`: at 0fr its buttons are invisible but were still
-        in the tab order and the accessibility tree, so a keyboard or screen
-        reader reached "Mark delivered" on a row the pointer could not see.
-        What the click shows is now exactly what the keyboard reaches (OD-152).
-        React 18 has no `inert` prop, so the attribute is spread as a string.
-      */}
-      <div
-        data-testid="row-body"
-        {...(expanded ? {} : { inert: '' })}
-        style={{
-          display: 'grid',
-          gridTemplateRows: expanded ? '1fr' : '0fr',
-          transition: `grid-template-rows ${settle.ms}ms ${settle.easing}`,
-        }}
-      >
-        <div style={{ overflow: 'hidden' }}>
-          {/*
-            The working and the action column sit side by side only when the
-            ROW has room for both. The old `sm:grid-cols-[1fr_auto]` keyed on
-            the viewport, so at 1024px — where the ledger column is ~340px wide
-            beside the drafts rail — the 230px action column took the row and
-            squeezed the working into a one-word-wide strip (DASH-W15). A
-            wrapping flex row decides by the row's own width instead.
-          */}
-          <div className="flex flex-wrap gap-4 px-10 pb-4 pt-1" style={{ fontFamily: SANS }}>
-            {/* the working — how the total is arrived at, stated in full */}
-            <div style={{ flex: '1 1 16rem', minWidth: 0 }}>
-              {label('The working')}
-              <div
-                style={{
-                  fontFamily: MONO,
-                  fontSize: 12.5,
-                  fontVariantNumeric: 'tabular-nums',
-                  color: 'var(--ink-2, #4F473C)',
-                  marginTop: 4,
-                  lineHeight: 1.7,
-                }}
-              >
-                {/*
-                  The AGREED PRICE, with the unit it is stated in — ADR 0119.
-
-                  This is the number the whole ADR is about: "$420.00" beside a
-                  quantity in cases reads as per-bottle to the code and per-case
-                  to the desk, and the two differ by the pack in the direction
-                  that looks like a bargain. `describeStatedPrice` is the same
-                  function `AgreementSheet` prints at the moment of saving, so
-                  the row and the sheet cannot describe one agreement two ways.
-                */}
-                <div data-testid="agreed-price">
-                  {label('Agreed price')}{' '}
-                  <span style={{ color: 'var(--ink-1, #211C16)', fontWeight: 600 }}>
-                    {describeStatedPrice(row.unitPrice, row.priceUnit.stated) ?? EM}
-                  </span>
-                </div>
-                {/*
-                  The working, drawn from the PRICE's unit rather than assumed
-                  per bottle. Null when an operand is missing — in which case
-                  the row says so instead of multiplying two numbers that are
-                  not in the same unit.
-                */}
-                <div>
-                  {row.agreement && row.agreement.ok ? (
-                    <>
-                      <span data-testid="row-working">{row.agreement.working}</span>
-                      <span style={{ color: 'var(--ink-4, #665D50)' }}> = </span>
-                      <span style={{ color: 'var(--ink-1, #211C16)', fontWeight: 600 }}>
-                        {fmtMoney(row.agreement.total)}
-                      </span>
-                    </>
-                  ) : row.agreement && !row.agreement.ok ? (
-                    <span data-testid="row-uncountable" style={{ color: 'var(--seal-deep, #14515C)' }}>
-                      {row.agreement.message}
-                    </span>
-                  ) : (
-                    /*
-                      No working, and the two reasons are different facts.
-                      An UNSTATED unit is the ordinary case for every order
-                      placed before ADR 0119, and the page must not fill the
-                      gap with the per-bottle convention: totalling $420 per
-                      case as $420 per bottle prints a figure twelve times the
-                      truth, in bold, beside the right one. It prints the
-                      ledger's own number and nothing of its own.
-                    */
-                    <span data-testid="row-no-working" style={{ color: 'var(--ink-4, #665D50)' }}>
-                      {row.quantity !== null ? row.quantity : EM}{' '}
-                      {row.unitType ? uomCountWord(row.quantity, row.unitType) : 'ordered'} —{' '}
-                      {!row.priceUnit.read
-                        ? 'no working can be shown, because this view never read the unit the price is in. The figure above is the ledger’s own.'
-                        : row.priceUnit.stated === null
-                          ? `no working can be shown, because nothing says what unit ${
-                              row.unitPrice === null ? 'the price' : fmtMoney(row.unitPrice)
-                            } is in. The figure above is the ledger’s own.`
-                          : 'the working needs the order’s pack size, which this row does not carry, so the figure above is the ledger’s own and not one worked out here.'}
-                    </span>
-                  )}
-                </div>
-                {/*
-                  A price with no unit is not a stated price. The refusal is
-                  printed HERE, on the row, because until now it was a
-                  `logger.warn` in the gateway and no screen anywhere said why a
-                  house that buys by the case had an empty price register
-                  (ADR 0119 invariant 6).
-                */}
-                {!row.priceUnit.read ? (
-                  <div data-testid="price-unit-unread" style={{ color: 'var(--ink-4, #665D50)' }}>
-                    {ROW_PRICE_UNIT_NOT_READ}
-                  </div>
-                ) : row.priceUnit.stated === null ? (
-                  <div data-testid="price-unit-unstated" style={{ color: 'var(--seal-deep, #14515C)' }}>
-                    {ROW_UNSTATED_PRICE_UNIT}
-                  </div>
-                ) : null}
-                {/*
-                  "That is ordinary" — a case price on an order counted in
-                  bottles is ordinary trade (Connecticut posts the two prices
-                  separately), and saying so stops the desk reading a correct
-                  row as a mistake. Only printed when the two units can actually
-                  be counted against each other; when they cannot, the refusal
-                  above has already said the opposite.
-                */}
-                {/*
-                  THE MONEY OUTSIDE THE PRICE OF THE WINE — ADR 0119 Q3.
-
-                  Where there IS a working, the fees are already inside it —
-                  "Goods $2100.00, less allowance $100.00, plus deposit $30.00"
-                  — and this line would print the same three amounts a second
-                  time. The first capture of this pass did exactly that
-                  (`$SP/shots-price-unit-2/`), so this line now exists for the
-                  case where there is NO working: an agreement whose price unit
-                  is unstated shows no arithmetic at all, and without this its
-                  deposit would be invisible on the row that a manager approves
-                  money from.
-
-                  A route that never READ the fee columns is a different fact
-                  again, and says so unconditionally — the absence of a read is
-                  not the absence of a deposit.
-                */}
-                {!row.fees.read ? (
-                  <div data-testid="fees-unread" style={{ color: 'var(--ink-4, #665D50)' }}>
-                    {ROW_FEES_NOT_READ}
-                  </div>
-                ) : !(row.agreement && row.agreement.ok) && describeFees(row.fees.fees) ? (
-                  <div data-testid="row-fees" style={{ color: 'var(--ink-2, #4F473C)' }}>
-                    outside the price of the wine: {describeFees(row.fees.fees)}
-                  </div>
-                ) : null}
-                {row.priceUnit.stated &&
-                  row.unitType !== null &&
-                  row.priceUnit.stated.priceUom !== row.unitType &&
-                  !(row.agreement && !row.agreement.ok) && (
-                    <div data-testid="units-differ" style={{ color: 'var(--ink-4, #665D50)' }}>
-                      counted in {row.unitType}s, priced{' '}
-                      {PRICE_UOM_LABEL[row.priceUnit.stated.priceUom]} — that is ordinary
-                    </div>
-                  )}
-                {disagreement && (
-                  <div style={{ color: 'var(--seal-deep, #14515C)' }}>
-                    the ledger lists {fmtMoney(row.listedTotal)} — the two disagree; the listed figure is
-                    what will be spent
-                  </div>
+      {/* A shut row is `inert`, so what the click shows is exactly what the
+          keyboard reaches (OD-152). React 18 has no `inert` prop, so the
+          attribute is spread as a string. */}
+      <div data-testid="row-body" className="od-fold" data-open={expanded} {...(expanded ? {} : { inert: '' })}>
+        <div>
+          {opened && <div className="od-row__body">
+            {isPendingStage && (
+              <div className="od-act">
+                <span>
+                  {heldForApproval
+                    ? `Waiting on ${approval?.requiredRole === 'owner' ? 'an owner' : 'a manager'}`
+                    : `Approve · ${row.providerName ?? 'vendor'}`}
+                </span>
+                {heldForApproval && approval?.sentence && <p role="status">{approval.sentence}</p>}
+                {/* DISABLED, never hidden: a control that is visibly shut with
+                    the rule beside it teaches who to ask. */}
+                <HoldToApprove
+                  key={`die-${row.id}-${attempt}`}
+                  label={`Hold to approve · ${money(row.total)}`}
+                  approvedLabel="Approved"
+                  disabled={bulkRunning || approve.isPending || heldForApproval}
+                  onApprove={onApprove}
+                  onChallenge={onChallenge}
+                />
+                {approveError && <p role="alert" className="od-said-line">{approveError}</p>}
+                {approvalGateError && (
+                  <p role="status" className="od-said-line">
+                    This house&rsquo;s approval rules could not be read ({approvalGateError}). The gateway still
+                    decides, and will say so if it refuses.
+                  </p>
                 )}
-                <div style={{ color: 'var(--ink-4, #665D50)' }}>
-                  requested {fmtDate(row.requestedAt)} · approved {fmtDate(row.approvedAt)} · delivered{' '}
-                  {fmtDate(row.deliveredAt)}
-                </div>
-                <div style={{ color: 'var(--ink-4, #665D50)' }}>
-                  {row.orderNumber ? `no. ${row.orderNumber}` : `id ${row.id.slice(0, 8)}`}
-                  {row.notes ? ` · ${row.notes}` : ''}
-                </div>
+                {approval && approval.untestable.length > 0 && (
+                  <Why
+                    label={approval.untestable.length === 1 ? 'One rule not checked' : `${approval.untestable.length} rules not checked`}
+                  >
+                    {approval.untestable.length === 1 ? 'One rule' : `${approval.untestable.length} rules`} could not be
+                    tested on this order ({approval.untestable.join(', ')}), so{' '}
+                    {approval.untestable.length === 1 ? 'it' : 'they'} did not fire. An unknown is not a finding.
+                  </Why>
+                )}
               </div>
-            </div>
-
-            {/* the action column — one honest control per stage */}
-            <div style={{ flex: '0 0 230px', maxWidth: '100%' }}>
-              {/*
-                The correspondence, at every stage. It is not a stage control:
-                what a vendor said about an order is worth reading after the
-                order is delivered as much as before it is sealed, and the three
-                acts the sheet carries (confirm, reject, step) declare their own
-                availability inside it.
-              */}
-              {onOpenReceipt && (
+            )}
+            {row.stage === 'ordered' && (
+              <div className="od-act">
+                <span>At the door?</span>
                 <button
                   type="button"
-                  data-testid="open-receipt"
-                  onClick={onOpenReceipt}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    marginBottom: 10,
-                    padding: '7px 12px',
-                    borderRadius: 9,
-                    border: '1px solid var(--paper-2, #EAE4D8)',
-                    background: 'transparent',
-                    color: 'var(--seal-deep, #14515C)',
-                    fontFamily: SANS,
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    transition: `border-color ${ink.ms}ms ${ink.easing}`,
-                  }}
+                  onClick={onDeliver}
+                  disabled={deliver.isPending}
+                  aria-busy={deliver.isPending}
+                  className="od-btn"
+                  data-main
                 >
+                  {deliver.isPending ? 'Recording…' : 'Mark delivered'}
+                </button>
+                {deliverError && <p role="alert" className="od-said-line">{deliverError}</p>}
+              </div>
+            )}
+            {row.stage === 'approved' && (
+              <p>
+                Approved {fmtDate(row.approvedAt)}. The house places it with {row.providerName ?? 'the vendor'}.
+              </p>
+            )}
+
+            <dl className="od-facts">
+              <div>
+                <dt>Ordered</dt>
+                <dd>
+                  {row.quantity ?? EM} {row.unitType ? uomCountWord(row.quantity, row.unitType) : ''}
+                </dd>
+              </div>
+              {/* `describeStatedPrice` is what `AgreementSheet` prints at the
+                  moment of saving, so the row and the sheet cannot describe one
+                  agreement two ways (ADR 0119). */}
+              <div data-testid="agreed-price">
+                <dt>Agreed price</dt>
+                <dd>{describeStatedPrice(row.unitPrice, row.priceUnit.stated, row.currency) ?? EM}</dd>
+              </div>
+              {/* With a working the fees are already inside it; without one,
+                  a deposit would be invisible on a row a manager approves from. */}
+              {row.fees.read && !worked && fees && (
+                <div data-testid="row-fees">
+                  <dt>Outside the price</dt>
+                  <dd>{fees}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Asked</dt>
+                <dd>{fmtDate(row.requestedAt)}</dd>
+              </div>
+              {row.approvedAt && (
+                <div>
+                  <dt>Approved</dt>
+                  <dd>{fmtDate(row.approvedAt)}</dd>
+                </div>
+              )}
+              {row.deliveredAt && (
+                <div>
+                  <dt>Delivered</dt>
+                  <dd>{fmtDate(row.deliveredAt)}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Order no.</dt>
+                <dd>{row.orderNumber ?? row.id.slice(0, 8)}</dd>
+              </div>
+            </dl>
+            {row.notes && <p>{row.notes}</p>}
+            {row.currency === null && row.total !== null && (
+              <p className="od-warn">No currency is recorded on this order.</p>
+            )}
+            {row.stage === 'cancelled' && <p>Cancelled. Kept in the book, off the figures.</p>}
+
+            {row.agreement && !row.agreement.ok && (
+              <p data-testid="row-uncountable" className="od-said-line">{row.agreement.message}</p>
+            )}
+            {disagreement && (
+              <p className="od-said-line">
+                The ledger lists {money(row.listedTotal)}, the working gives {money(row.computedTotal)}. The listed
+                figure is what will be spent.
+              </p>
+            )}
+            <div className="od-whys">
+            {!row.priceUnit.read ? (
+              <Why label="The price’s unit was not read">
+                <p data-testid="price-unit-unread">{ROW_PRICE_UNIT_NOT_READ}</p>
+              </Why>
+            ) : row.priceUnit.stated === null ? (
+              <div className="od-flag">
+                <Why label="No unit on this price">
+                  <p data-testid="price-unit-unstated">{ROW_UNSTATED_PRICE_UNIT}</p>
+                </Why>
+              </div>
+            ) : null}
+            {!(row.agreement && !row.agreement.ok) && (
+              <Why label="How the total is worked out">
+                {worked ? (
+                  <p className="od-num">
+                    <span data-testid="row-working">{worked.working}</span> = <b>{money(worked.total)}</b>
+                  </p>
+                ) : (
+                  /* An UNSTATED unit yields no working: totalling $420 per case
+                     as $420 per bottle prints a figure twelve times the truth
+                     beside the right one (ADR 0119). */
+                  <p data-testid="row-no-working">
+                    {row.quantity !== null ? row.quantity : EM}{' '}
+                    {row.unitType ? uomCountWord(row.quantity, row.unitType) : 'ordered'} —{' '}
+                    {!row.priceUnit.read
+                      ? 'no working can be shown, because this view never read the unit the price is in. The figure above is the ledger’s own.'
+                      : row.priceUnit.stated === null
+                        ? `no working can be shown, because nothing says what unit ${
+                            row.unitPrice === null ? 'the price' : money(row.unitPrice)
+                          } is in. The figure above is the ledger’s own.`
+                        : 'the working needs the order’s pack size, which this row does not carry, so the figure above is the ledger’s own and not one worked out here.'}
+                  </p>
+                )}
+                {row.priceUnit.stated && row.unitType !== null && row.priceUnit.stated.priceUom !== row.unitType && (
+                  <p data-testid="units-differ">
+                    Counted in {row.unitType}s, priced {PRICE_UOM_LABEL[row.priceUnit.stated.priceUom]} — that is
+                    ordinary.
+                  </p>
+                )}
+              </Why>
+            )}
+            {!row.fees.read && (
+              <Why label="Deposits and freight were not read">
+                <p data-testid="fees-unread">{ROW_FEES_NOT_READ}</p>
+              </Why>
+            )}
+            </div>
+
+            <div className="od-acts">
+              {onOpenResponses && (
+                <button type="button" data-testid="open-responses" onClick={onOpenResponses} className="od-btn">
+                  Vendor&rsquo;s answers
+                </button>
+              )}
+              {onOpenReceipt && (
+                <button type="button" data-testid="open-receipt" onClick={onOpenReceipt} className="od-btn">
                   Open the receipt
                 </button>
               )}
-              {onOpenResponses && (
-                <button
-                  type="button"
-                  data-testid="open-responses"
-                  onClick={onOpenResponses}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    marginBottom: 10,
-                    padding: '7px 12px',
-                    borderRadius: 9,
-                    border: '1px solid var(--paper-2, #EAE4D8)',
-                    background: 'transparent',
-                    color: 'var(--seal-deep, #14515C)',
-                    fontFamily: SANS,
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    transition: `border-color ${ink.ms}ms ${ink.easing}`,
-                  }}
-                >
-                  The vendor&rsquo;s answers
-                </button>
-              )}
               {onOpenRecurrence && (
-                <button
-                  type="button"
-                  data-testid="open-recurrence"
-                  onClick={onOpenRecurrence}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    marginBottom: 10,
-                    padding: '7px 12px',
-                    borderRadius: 9,
-                    border: '1px solid var(--paper-2, #EAE4D8)',
-                    background: 'transparent',
-                    color: 'var(--seal-deep, #14515C)',
-                    fontFamily: SANS,
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    transition: `border-color ${ink.ms}ms ${ink.easing}`,
-                  }}
-                >
+                <button type="button" data-testid="open-recurrence" onClick={onOpenRecurrence} className="od-btn">
                   {row.recurring ? 'The repeating rule' : 'Make this repeat'}
                 </button>
               )}
-              {isPendingStage && (
-                <>
-                  {label(
-                    heldForApproval
-                      ? `Waiting on ${approval?.requiredRole === 'owner' ? 'an owner' : 'a manager'}`
-                      : `Approve · ${row.providerName ?? 'vendor'}`,
-                  )}
-                  <div style={{ marginTop: 4 }}>
-                    {/*
-                      The ceremony is DISABLED, never hidden. A control that
-                      disappears teaches nothing; a control that is visibly shut
-                      with the rule beside it teaches who to ask.
-                    */}
-                    <HoldToApprove
-                      key={`die-${row.id}-${attempt}`}
-                      label={`Hold to approve · ${fmtMoney(row.total)}`}
-                      approvedLabel="Approved"
-                      disabled={bulkRunning || approve.isPending || heldForApproval}
-                      onApprove={onApprove}
-                      onChallenge={onChallenge}
-                    />
-                  </div>
-                  {heldForApproval && approval?.sentence && (
-                    <p
-                      style={{
-                        marginTop: 5,
-                        fontSize: 11,
-                        lineHeight: 1.55,
-                        color: 'var(--ink-2, #4F473C)',
-                      }}
-                      role="status"
-                    >
-                      {approval.sentence}
-                    </p>
-                  )}
-                  {approval && approval.untestable.length > 0 && (
-                    <p style={{ marginTop: 4, fontSize: 10.5, lineHeight: 1.5, color: 'var(--ink-4, #665D50)' }}>
-                      {approval.untestable.length === 1 ? 'One rule' : `${approval.untestable.length} rules`}{' '}
-                      could not be tested on this order ({approval.untestable.join(', ')}), so{' '}
-                      {approval.untestable.length === 1 ? 'it' : 'they'} did not fire. An
-                      unknown is not a finding.
-                    </p>
-                  )}
-                  {approvalGateError && (
-                    <p style={{ marginTop: 4, fontSize: 10.5, lineHeight: 1.5, color: 'var(--ink-2, #4F473C)' }} role="status">
-                      This house&rsquo;s approval rules could not be read ({approvalGateError}), so
-                      nothing here says whether you may seal this. The gateway still decides, and
-                      will say so if it refuses.
-                    </p>
-                  )}
-                  {approveError && (
-                    <p style={{ marginTop: 4, fontSize: 11, lineHeight: 1.55, color: 'var(--ink-2, #4F473C)' }} role="alert">
-                      {approveError}
-                    </p>
-                  )}
-                </>
-              )}
-              {row.stage === 'approved' && (
-                <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', marginTop: 18 }}>
-                  Sealed {fmtDate(row.approvedAt)} — the house places it with{' '}
-                  {row.providerName ?? 'the vendor'}.
-                </p>
-              )}
-              {row.stage === 'ordered' && (
-                <>
-                  {label('At the door?')}
-                  <button
-                    type="button"
-                    onClick={onDeliver}
-                    disabled={deliver.isPending}
-                    style={{
-                      display: 'block',
-                      marginTop: 4,
-                      width: '100%',
-                      padding: '9px 14px',
-                      borderRadius: 10,
-                      border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                      background: 'var(--paper-0, #FAF7F1)',
-                      color: 'var(--ink-1, #211C16)',
-                      fontFamily: SANS,
-                      fontSize: 13,
-                      fontWeight: 600,
-                      cursor: deliver.isPending ? 'default' : 'pointer',
-                      opacity: deliver.isPending ? 0.6 : 1,
-                      transition: `opacity ${ink.ms}ms ${ink.easing}, border-color ${ink.ms}ms ${ink.easing}`,
-                    }}
-                  >
-                    {deliver.isPending ? 'Recording…' : 'Mark delivered'}
-                  </button>
-                  {deliverError && (
-                    <p style={{ marginTop: 4, fontSize: 11, color: 'var(--ink-2, #4F473C)' }} role="alert">
-                      {deliverError}
-                    </p>
-                  )}
-                </>
-              )}
-              {row.stage === 'delivered' && (
-                <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', marginTop: 18 }}>
-                  Delivered {fmtDate(row.deliveredAt)}.
-                </p>
-              )}
-              {row.stage === 'cancelled' && (
-                <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', marginTop: 18 }}>
-                  Cancelled — kept in the book, off the figures.
-                </p>
-              )}
             </div>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

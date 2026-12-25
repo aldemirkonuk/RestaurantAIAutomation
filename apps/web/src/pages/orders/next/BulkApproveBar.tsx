@@ -18,7 +18,7 @@ import { Seal } from '@/components/mudavym';
 import { animate, pour, stamp, tuck, useReducedMotion } from '@/lib/mudavym/motion';
 import { useApproveOrder } from '@/hooks/queries/useOrderQueries';
 import * as ordersApi from '@/services/api/orders';
-import { MONO, SANS, fmtMoney } from './format';
+import { fmtMoney } from './format';
 import type { OrderRowVM } from './useOrdersNextData';
 
 export interface BulkApproveBarProps {
@@ -92,8 +92,12 @@ export function BulkApproveBar({ selectedRows, onClear, onApproved, onRunningCha
   const [sealNote, setSealNote] = useState<string | null>(null);
 
   const count = selectedRows.length;
-  const knownTotal = selectedRows.reduce((s, r) => s + (r.total ?? 0), 0);
   const unpriced = selectedRows.filter((r) => r.total === null).length;
+  const priced = selectedRows.filter((r) => r.total !== null);
+  // Two currencies are never added up: each keeps its own sum.
+  const sum = [...new Set(priced.map((r) => r.currency))]
+    .map((c) => fmtMoney(priced.reduce((s, r) => s + (r.currency === c ? (r.total ?? 0) : 0), 0), c))
+    .join(' + ');
 
   useEffect(
     () => () => {
@@ -276,104 +280,24 @@ export function BulkApproveBar({ selectedRows, onClear, onApproved, onRunningCha
   if (count === 0 && phase !== 'done') return null;
 
   return (
-    <div
-      className="relative mb-3 rounded-xl px-4 py-3"
-      style={{
-        fontFamily: SANS,
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        background: 'var(--paper-1, #F3EFE6)',
-      }}
-    >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div style={{ minWidth: 180 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
-            {phase === 'done' && result
-              ? `${result.ok} approved — one impression.`
-              : `${count} pending selected`}
-          </span>
-          <span
-            style={{
-              display: 'block',
-              fontFamily: MONO,
-              fontSize: 11,
-              fontVariantNumeric: 'tabular-nums',
-              color: 'var(--ink-4, #665D50)',
-            }}
-          >
+    <div className="od-bulk">
+      <div className="od-bulk__top">
+        <div>
+          <b>
+            {phase === 'done' && result ? `${result.ok} approved` : `${count} chosen`}
+          </b>
+          <span className="od-num od-quiet">
             {phase === 'done' && result
               ? result.refused > 0
-                ? `${result.refused} refused by the gateway — still pending, still selected.`
-                : 'The rows settle; the seal stays rationed.'
-              : `${fmtMoney(knownTotal)} known${unpriced > 0 ? ` · ${unpriced} unpriced` : ''}`}
+                ? `${result.refused} refused, still waiting and still chosen`
+                : 'Under “On its way” now'
+              : `${sum}${unpriced > 0 ? ` · ${unpriced} without a price` : ''}`}
           </span>
-          {phase === 'done' && result && result.reasons.length > 0 && (
-            <span
-              role="status"
-              style={{
-                display: 'block',
-                fontFamily: SANS,
-                fontSize: 11,
-                lineHeight: 1.55,
-                color: 'var(--ink-2, #4F473C)',
-                marginTop: 3,
-                maxWidth: 520,
-              }}
-            >
-              {result.reasons.join(' ')}
-            </span>
-          )}
         </div>
-
-        {phase !== 'done' && (
-          <button
-            type="button"
-            onPointerDown={onPointerDown}
-            onPointerUp={releaseHold}
-            onPointerCancel={releaseHold}
-            onKeyDown={onKeyDown}
-            disabled={phase === 'running'}
-            aria-label={`Hold to approve ${count} orders with one dry impression`}
-            className="relative flex-1 overflow-hidden rounded-lg px-4"
-            style={{
-              minHeight: 40,
-              minWidth: 220,
-              border: '1px solid var(--ink-3, #7C7365)',
-              background: 'var(--paper-0, #FAF7F1)',
-              color: 'var(--ink-1, #211C16)',
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: phase === 'running' ? 'default' : 'pointer',
-              touchAction: 'none',
-              userSelect: 'none',
-              WebkitUserSelect: 'none',
-            }}
-          >
-            {/* the fill is ink, not wax — a dry action carries no accent */}
-            <div
-              ref={fillRef}
-              aria-hidden
-              style={{
-                position: 'absolute',
-                inset: 0,
-                background: 'var(--ink-3, #7C7365)',
-                opacity: 0.18,
-                transform: 'scaleX(0)',
-                transformOrigin: '0 50%',
-                pointerEvents: 'none',
-              }}
-            />
-            <span style={{ position: 'relative' }}>
-              {phase === 'running' && progress
-                ? `Approving ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
-                : phase === 'armed'
-                  ? 'Enter again to approve all'
-                  : `Hold to approve all ${count} — one impression, no wax`}
-            </span>
-          </button>
-        )}
-
         <button
           type="button"
+          className="od-btn"
+          data-bare
           onClick={() => {
             setPhase('idle');
             setResult(null);
@@ -382,20 +306,48 @@ export function BulkApproveBar({ selectedRows, onClear, onApproved, onRunningCha
             setFill(0);
             onClear();
           }}
-          style={{
-            fontSize: 12,
-            color: 'var(--ink-4, #665D50)',
-            textDecoration: 'underline',
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-          }}
         >
           {phase === 'done' ? 'Close' : 'Clear'}
         </button>
       </div>
+      {phase === 'done' && result && result.reasons.length > 0 && <p role="status">{result.reasons.join(' ')}</p>}
 
-      <div aria-live="polite" style={{ minHeight: 16, marginTop: 2, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+      {phase !== 'done' && (
+        <button
+          type="button"
+          onPointerDown={onPointerDown}
+          onPointerUp={releaseHold}
+          onPointerCancel={releaseHold}
+          onKeyDown={onKeyDown}
+          disabled={phase === 'running'}
+          aria-busy={phase === 'running'}
+          aria-label={`Hold to approve ${count} orders`}
+          className="od-hold"
+        >
+          {/* the fill is ink, not wax — a dry action carries no accent */}
+          <div
+            ref={fillRef}
+            aria-hidden
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'var(--ink-3, #7C7365)',
+              opacity: 0.18,
+              transform: 'scaleX(0)',
+              transformOrigin: '0 50%',
+              pointerEvents: 'none',
+            }}
+          />
+          <span style={{ position: 'relative' }}>
+            {phase === 'running' && progress
+              ? `Approving ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
+              : phase === 'armed'
+                ? 'Enter again to approve all'
+                : `Hold to approve ${count === 1 ? 'it' : `all ${count}`}`}
+          </span>
+        </button>
+      )}
+      <div aria-live="polite" className="od-bulk__say">
         {sealNote ?? note ?? (phase === 'armed' ? 'Press Enter again to approve — Esc cancels.' : '')}
       </div>
 

@@ -24,7 +24,7 @@ import type {
 
 const note: CSSProperties = {
   margin: '6px 0 0',
-  fontSize: 11.5,
+  fontSize: 13,
   lineHeight: 1.5,
   color: 'var(--ink-2, #4F473C)',
 };
