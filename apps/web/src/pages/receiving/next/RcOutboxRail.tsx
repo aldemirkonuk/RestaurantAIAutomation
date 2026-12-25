@@ -1,43 +1,28 @@
 /**
- * RcOutboxRail — what is queued on phones right now, and what was dropped.
+ * What this phone still holds: door counts not on the server yet, in the three
+ * states a person must tell apart.
  *
- * Shared across all three roles, because the outbox is a fact about the
- * building, not about a role. Two ledgers:
+ *   queued   will send itself; how often it tried and what failed last.
+ *   parked   the server refused it for good: "Not sent", with the reason, and
+ *            Send again (refused only) or Discard, which asks first because
+ *            the count exists nowhere else (ADR 0241 amendment).
+ *   dropped  a record from before parking existed. The count is gone; it stays
+ *            pinned by name until a person says it is handled.
  *
- * 1. QUEUED — receipts saved on a phone that have not reached the server yet
- *    (`doorOutbox`'s pending-mutation queue), each named, with its attempt
- *    attempt count (no ceiling since ADR 0241) and the last error verbatim.
- *    A receipt the server refused for good is PARKED in the same list as
- *    "Not sent" (ADR 0241 amendment, 2026-09-29 — the founder: "option 1, not
- *    sent."), with the refusal in plain words, "Send again" (refused only) and
- *    "Discard" (confirmed first: the count is not on the server).
- * 2. DROPPED — records written BEFORE that amendment, still shown and
- *    dismissable; nothing writes a new one. The original defect fix
- *    (v3.0-TECH-DEBT / motion canvas inv-09): until that amendment,
- *    `flushDoorOutbox` permanently discarded a receipt on a permanent 4xx
- *    refusal (and, before ADR 0241, after 8 attempts), deleting it from the
- *    queue, so the pending count fell exactly as it does on a delivery and a
- *    dropped receipt looked identical to a delivered one. That branch no
- *    longer exists: a refusal is parked (item 1). The drop records it wrote
- *    are still pinned here by name until a person dismisses them.
- *
- *    [Corrected 2026-09-29: a paragraph here pointed at `watchDoorOutbox(` in
- *    `DoorReceipt.tsx`. That page no longer exists and nothing in the web app
- *    calls `watchDoorOutbox` now; the door screen (`DoorNext.tsx`) re-reads
- *    the drop records and the not-sent count from storage on every pass. What
- *    is left to this rail alone is the QUEUE: each entry with its attempt
- *    count, last error or "Not sent" reason, and the actions it allows.]
- *
- * Honesty: a storage read that throws renders as "unknown", never as an
- * empty queue — and the empty state says what emptiness means.
+ * A storage read that throws is "unknown", never an empty queue.
  */
 
 import { useEffect, useRef } from 'react';
-import { animate, ink, stamp, turn, useReducedMotion } from '@/lib/mudavym/motion';
-import { EM, MONO, SANS, SERIF, capStyle, fmtDate } from './rc-format';
+import { animate, stamp, turn, useReducedMotion } from '@/lib/mudavym/motion';
+import { EM, fmtDate } from './rc-format';
 import type { OutboxData, QueuedReceiptVM } from './useReceivingNextData';
 
 const timeShort = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+/** Something here will not fix itself: the page puts the rail first. */
+export function outboxNeedsAPerson(data: OutboxData): boolean {
+  return data.drops.length > 0 || (data.queued ?? []).some((r) => r.parked);
+}
 
 /**
  * Why a parked receipt was not sent, in words a porter can act on. The HTTP
@@ -58,16 +43,6 @@ function notSentReason(p: NonNullable<QueuedReceiptVM['parked']>): string {
       return 'the server refused it';
   }
 }
-
-const linkButton = {
-  background: 'none',
-  border: 'none',
-  padding: 0,
-  fontSize: 11,
-  textDecoration: 'underline',
-  cursor: 'pointer',
-  fontFamily: SANS,
-} as const;
 
 function PinnedDrop({
   label,
@@ -108,83 +83,42 @@ function PinnedDrop({
   }, [isNew, reduced]);
 
   return (
-    <div
-      ref={ref}
-      role="alert"
-      style={{
-        border: '1px solid var(--ink-1, #211C16)',
-        borderRadius: 10,
-        background: 'var(--paper-0, #FAF7F1)',
-        padding: '10px 12px',
-        fontFamily: SANS,
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
-        <span
-          style={{
-            fontFamily: MONO,
-            fontSize: 8.5,
-            fontWeight: 700,
-            letterSpacing: '0.14em',
-            textTransform: 'uppercase',
-            color: 'var(--paper-0, #FAF7F1)',
-            background: 'var(--ink-1, #211C16)',
-            borderRadius: 3,
-            padding: '2px 6px',
-          }}
-        >
-          Dropped — needs a person
-        </span>
-        <button
-          type="button"
-          onClick={onDismiss}
-          aria-label={`Dismiss the dropped receipt ${label}`}
-          style={{
-            background: 'none',
-            border: 'none',
-            padding: 0,
-            fontSize: 11,
-            color: 'var(--ink-4, #665D50)',
-            textDecoration: 'underline',
-            cursor: 'pointer',
-            fontFamily: SANS,
-          }}
-        >
-          Handled — unpin
-        </button>
-      </div>
-      <p
-        style={{
-          fontFamily: SERIF,
-          fontSize: 13,
-          fontWeight: 600,
-          color: 'var(--ink-1, #211C16)',
-          margin: '6px 0 0',
-        }}
-      >
-        {label}
-      </p>
-      <p style={{ fontSize: 11, color: 'var(--ink-2, #4F473C)', margin: '3px 0 0', lineHeight: 1.5 }}>
-        The server refused it, and the outbox gave up on{' '}
-        {fmtDate(droppedAt)}. The count exists only on the phone that took it — re-enter it from
-        the paper record, or the stock it booked never happened.
-        {/* No "best candidate" hedge any more: the outbox writes the record
-            from the flush that caused the drop, keyed on the queue id, so the
-            name above is the order that was lost — not the closest match a
-            before/after diff could find. */}
+    <div ref={ref} role="alert" className="rcv-note rcv-note--warn">
+      <strong>{label}</strong>
+      <p>
+        This count never reached the server, so no stock was booked. It exists only on the phone that took it, which
+        gave up on {fmtDate(droppedAt)}. Enter it again from the paper.
         {tenantUnknown && (
           <em>
             {' '}
-            (Pinned before this page recorded which restaurant a drop belonged to, so it is shown
-            here without being claimed as this restaurant's.)
+            It was saved before drops recorded their restaurant, so it is shown without being claimed as this
+            restaurant&apos;s.
           </em>
         )}
       </p>
+      <div className="rcv-acts">
+        <button
+          type="button"
+          className="rcv-btn"
+          onClick={onDismiss}
+          aria-label={`Handled. Dismiss the dropped receipt ${label}`}
+        >
+          Handled
+        </button>
+      </div>
     </div>
   );
 }
 
-export function RcOutboxRail({ data }: { data: OutboxData }) {
+export interface RcOutboxRailProps {
+  data: OutboxData;
+  /** Only what a person must act on, for the top of the page. */
+  brief?: boolean;
+  /** Everything else, when a brief rail above already shows that. */
+  rest?: boolean;
+}
+
+export function RcOutboxRail({ data, brief = false, rest = false }: RcOutboxRailProps) {
   const { queued, drops, lastFlush, online, dismissDrop, flushNow, resend, discard } = data;
   const prevDropIds = useRef<Set<string>>(new Set(drops.map((d) => d.id)));
   const newIds = new Set(drops.filter((d) => !prevDropIds.current.has(d.id)).map((d) => d.id));
@@ -192,220 +126,124 @@ export function RcOutboxRail({ data }: { data: OutboxData }) {
     prevDropIds.current = new Set(drops.map((d) => d.id));
   }, [drops]);
 
+  const pins = rest ? [] : drops;
+  const rows = queued === null ? null : queued.filter((r) => (r.parked ? !rest : !brief));
+
   return (
-    <section aria-label="Door outbox" style={{ fontFamily: SANS }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-        <h2
-          style={{
-            fontFamily: SERIF,
-            fontSize: 16,
-            fontWeight: 600,
-            color: 'var(--ink-1, #211C16)',
-            margin: 0,
-          }}
-        >
-          On phones right now
-        </h2>
-        <span style={capStyle}>{online ? 'online' : 'offline — holding'}</span>
+    <section aria-label={brief ? 'Counts that were not sent' : 'Door outbox'}>
+      <div className="rcv__top">
+        <h2>{brief ? 'Not sent' : 'On this device'}</h2>
+        <span className="rcv__cap">{online ? 'online' : 'offline — holding'}</span>
       </div>
 
-      {/* dropped receipts first — the thing that must never be silent */}
-      {drops.length > 0 && (
-        <div style={{ display: 'grid', gap: 8, marginBottom: 10 }}>
-          {drops.map((d) => (
-            <PinnedDrop
-              key={d.id}
-              label={d.label}
-              droppedAt={d.droppedAt}
-              tenantUnknown={d.tenantUnknown}
-              isNew={newIds.has(d.id)}
-              onDismiss={() => dismissDrop(d.id)}
-            />
-          ))}
-        </div>
-      )}
+      <div className="rcv-trucks">
+        {pins.map((d) => (
+          <PinnedDrop
+            key={d.id}
+            label={d.label}
+            droppedAt={d.droppedAt}
+            tenantUnknown={d.tenantUnknown}
+            isNew={newIds.has(d.id)}
+            onDismiss={() => dismissDrop(d.id)}
+          />
+        ))}
 
-      {queued === null ? (
-        <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-          The phone-side queue could not be read — what is waiting is unknown, not zero.
-        </p>
-      ) : queued.length === 0 ? (
-        <p
-          style={{
-            fontSize: 12,
-            color: 'var(--ink-4, #665D50)',
-            border: '1px dashed var(--paper-2, #EAE4D8)',
-            borderRadius: 10,
-            padding: '10px 12px',
-          }}
-        >
-          Nothing queued on this device. A count taken at the door with no signal waits here and
-          sends itself when the network returns.
-        </p>
-      ) : (
-        <div style={{ display: 'grid', gap: 6 }}>
-          {queued.map((r) => (
-            <div
-              key={r.id}
-              data-ux-key={r.parked ? 'receiving-next:outbox-not-sent' : undefined}
-              style={{
-                border: r.parked
-                  ? '1px solid var(--ink-1, #211C16)'
-                  : '1px solid var(--paper-2, #EAE4D8)',
-                borderRadius: 10,
-                background: 'var(--paper-1, #F3EFE6)',
-                padding: '8px 12px',
-              }}
-            >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'baseline',
-                gap: 10,
-              }}
-            >
-              <span style={{ minWidth: 0 }}>
-                <span
-                  style={{
-                    display: 'block',
-                    fontFamily: SERIF,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: 'var(--ink-1, #211C16)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {r.label}
-                </span>
-                <span
-                  style={{
-                    display: 'block',
-                    fontSize: 10.5,
-                    color: 'var(--ink-4, #665D50)',
-                  }}
-                >
+        {rows === null ? (
+          brief ? null : <p>The phone-side queue could not be read: unknown, not zero.</p>
+        ) : rows.length === 0 ? (
+          brief ? null : <p>{rest && queued?.length ? 'Nothing else waiting to send' : 'Nothing queued on this device'}</p>
+        ) : (
+          <ul className="rcv-list">
+            {rows.map((r) => (
+              <li
+                key={r.id}
+                className="rcv-item"
+                style={{ padding: '12px 16px' }}
+                data-ux-key={r.parked ? 'receiving-next:outbox-not-sent' : undefined}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16 }}>
+                  <strong>{r.label}</strong>
+                  {r.parked ? (
+                    // An attempt count would say it is still trying.
+                    <span style={{ flex: 'none', fontWeight: 600, color: 'var(--alarm)' }}>
+                      Not sent
+                    </span>
+                  ) : (
+                    <span
+                      className="rcv__cap"
+                      style={{ flex: 'none' }}
+                      title="Attempts so far. It keeps trying until the server takes it or refuses it for good"
+                    >
+                      {r.retryCount} {r.retryCount === 1 ? 'try' : 'tries'}
+                    </span>
+                  )}
+                </div>
+                <p className="rcv__cap" style={{ marginTop: 4 }}>
                   saved {r.queuedAt ? timeShort.format(new Date(r.queuedAt)) : EM}
                   {r.parked
                     ? ` · ${notSentReason(r.parked)}`
                     : r.lastError
                       ? ` · last error: ${r.lastError}`
                       : ''}
-                </span>
-              </span>
-              {r.parked ? (
-                // Parked: nothing will send it on its own, so an attempt count
-                // ("0 tries" on an unowned one) would say it is still trying.
-                <span
-                  style={{
-                    flex: 'none',
-                    fontFamily: MONO,
-                    fontSize: 8.5,
-                    fontWeight: 700,
-                    letterSpacing: '0.14em',
-                    textTransform: 'uppercase',
-                    color: 'var(--paper-0, #FAF7F1)',
-                    background: 'var(--ink-1, #211C16)',
-                    borderRadius: 3,
-                    padding: '2px 6px',
-                  }}
-                >
-                  Not sent
-                </span>
-              ) : (
-                <span
-                  title="Attempts made so far. The outbox keeps trying until the server takes it or refuses it for good"
-                  style={{
-                    flex: 'none',
-                    fontFamily: MONO,
-                    fontSize: 11,
-                    fontVariantNumeric: 'tabular-nums',
-                    color: r.retryCount >= 6 ? 'var(--ink-1, #211C16)' : 'var(--ink-4, #665D50)',
-                    transition: `color ${ink.ms}ms ${ink.easing}`,
-                  }}
-                >
-                  {r.retryCount} {r.retryCount === 1 ? 'try' : 'tries'}
-                </span>
-              )}
-            </div>
-            {r.parked && (
-              <div style={{ display: 'flex', gap: 14, marginTop: 6 }}>
-                {r.parked.reason === 'refused' && (
-                  <button
-                    type="button"
-                    onClick={() => resend(r.id)}
-                    data-ux-key="receiving-next:outbox-send-again"
-                    aria-label={`Send ${r.label} again`}
-                    style={{ ...linkButton, color: 'var(--seal-deep, #14515C)' }}
-                  >
-                    Send again
-                  </button>
+                </p>
+                {r.parked && (
+                  <div className="rcv-acts" style={{ marginTop: 12 }}>
+                    {r.parked.reason === 'refused' && (
+                      <button
+                        type="button"
+                        className="rcv-btn"
+                        onClick={() => resend(r.id)}
+                        data-ux-key="receiving-next:outbox-send-again"
+                        aria-label={`Send ${r.label} again`}
+                      >
+                        Send again
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="rcv-btn rcv-btn--quiet"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Discard ${r.label}? The count is not on the server — it exists only on this phone. Keep the paperwork.`,
+                          )
+                        )
+                          discard(r.id);
+                      }}
+                      data-ux-key="receiving-next:outbox-discard"
+                      aria-label={`Discard ${r.label}`}
+                    >
+                      Discard
+                    </button>
+                  </div>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Discard ${r.label}? The count is not on the server — it exists only on this phone. Keep the paperwork.`,
-                      )
-                    )
-                      discard(r.id);
-                  }}
-                  data-ux-key="receiving-next:outbox-discard"
-                  aria-label={`Discard ${r.label}`}
-                  style={{ ...linkButton, color: 'var(--ink-4, #665D50)' }}
-                >
-                  Discard
-                </button>
-              </div>
-            )}
-            </div>
-          ))}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {!brief && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, marginTop: 4 }}>
+          {/* An offline flush returns 0 and 0 without trying: that is not a sync, so it never prints as one. */}
+          <span className="rcv__cap">
+            {lastFlush === null
+              ? 'no sync attempted yet this visit'
+              : lastFlush.attempted
+                ? `last sync ${timeShort.format(new Date(lastFlush.at))} · sent ${lastFlush.sent} · failed ${lastFlush.failed}`
+                : `holding since ${timeShort.format(new Date(lastFlush.at))} · no sync attempted — offline`}
+          </span>
+          <button
+            type="button"
+            className="rcv-btn rcv-btn--flush"
+            style={{ border: 0, flex: 'none' }}
+            onClick={flushNow}
+            data-ux-key="receiving-next:outbox-flush"
+          >
+            Sync now
+          </button>
         </div>
       )}
-
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'baseline',
-          gap: 8,
-          marginTop: 8,
-        }}
-      >
-        {/* Three states, and the middle one is the fix (F4). `flushDoorOutbox`
-            returns {sent:0, failed:0} without touching the network when the
-            device is offline, and stamping that as a sync printed
-            "last sync 14:32 · sent 0 · failed 0" directly under this rail's own
-            header reading "offline — holding". A non-attempt now says so. */}
-        <span style={{ fontSize: 10.5, color: 'var(--ink-4, #665D50)', fontFamily: MONO }}>
-          {lastFlush === null
-            ? 'no sync attempted yet this visit'
-            : lastFlush.attempted
-              ? `last sync ${timeShort.format(new Date(lastFlush.at))} · sent ${lastFlush.sent} · failed ${lastFlush.failed}`
-              : `holding since ${timeShort.format(new Date(lastFlush.at))} · no sync attempted — offline`}
-        </span>
-        <button
-          type="button"
-          onClick={flushNow}
-          data-ux-key="receiving-next:outbox-flush"
-          style={{
-            background: 'none',
-            border: 'none',
-            padding: 0,
-            fontSize: 11,
-            color: 'var(--seal-deep, #14515C)',
-            textDecoration: 'underline',
-            cursor: 'pointer',
-            fontFamily: SANS,
-            flex: 'none',
-          }}
-        >
-          Sync now
-        </button>
-      </div>
     </section>
   );
 }

@@ -197,6 +197,14 @@ describe('F1 — the door counts bottles, and the order is not denominated in th
     expect(screen.queryByText(/5 bottles expected/)).not.toBeInTheDocument()
   })
 
+  it('says the date on the card is the day it was ordered, not the day it arrives', async () => {
+    get.mockImplementation(
+      onlyForStatus('IN_TRANSIT', [{ id: 'o1', wineName: 'X', requestedAt: '2026-08-24T10:00:00Z' }]),
+    )
+    harness(StaffBody)
+    expect(await screen.findByText(/^ordered 24 Aug/)).toBeInTheDocument()
+  })
+
   it('says the ordered quantity in its own unit when the bottle total is absent', async () => {
     get.mockImplementation(
       onlyForStatus('CONFIRMED', [
@@ -232,7 +240,7 @@ describe('F2 — the vendor slot never passes the wine off as a distributor', ()
     )
     harness(StaffBody)
 
-    expect(await screen.findByText(/Distributor not named by the gateway/)).toBeInTheDocument()
+    expect(await screen.findByText(/Vendor not named on this order/)).toBeInTheDocument()
     expect(screen.getByText(/vendor ref prov-123/)).toBeInTheDocument()
   })
 
@@ -245,7 +253,7 @@ describe('F2 — the vendor slot never passes the wine off as a distributor', ()
     harness(StaffBody)
 
     expect(await screen.findByText('Skurnik')).toBeInTheDocument()
-    expect(screen.queryByText(/Distributor not named/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Vendor not named/)).not.toBeInTheDocument()
   })
 })
 
@@ -475,7 +483,7 @@ describe('F5 — a windowed figure renders as a floor (ADR 0051 clause 2)', () =
     harness(StaffBody)
 
     expect(await screen.findByText(/40 out for delivery/)).toBeInTheDocument()
-    expect(screen.getByText(/25 shown/)).toBeInTheDocument()
+    expect(screen.getByText(/newest 25 listed/)).toBeInTheDocument()
     expect(screen.queryByText(/^25 out for delivery/)).not.toBeInTheDocument()
   })
 
@@ -889,22 +897,20 @@ describe('Sketch 107 — vendor boxes group the queue, worst money first', () =>
     }
   })
 
-  // Confirmer walk 2026-09-18: at 390 the page scrolled 12px sideways. The
-  // ellipsised summary line reported its full nowrap width upward and grew the
-  // vendor box, the section and <main>. jsdom has no layout, so this pins the
-  // style that stops the contribution (measured in Chrome: scrollWidth 402 →
-  // 390); the real-browser measurement is in the session's report.
-  it("keeps a row's ellipsised summary from widening its parents (width 0, min-width 100%)", async () => {
-    const summary = 'Musar 2016 not on the truck; billed on SG-88213 — a long line that must ellipsise, not widen'
+  // Confirmer walk 2026-09-18: at 390 the page scrolled 12px sideways, because
+  // a nowrap summary reported its full width upward. The line is now cut by
+  // clamping, which wraps, so nothing can widen. jsdom has no layout: this pins
+  // the class and that no inline nowrap comes back; measure.mjs checks overflow.
+  it('cuts a long summary by clamping, never with a nowrap line that widens its parents', async () => {
+    const summary = 'Musar 2016 not on the truck; billed on SG-88213 — a long line that must be cut, not widen'
     get.mockResolvedValue(
       queuePayload({ items: [queueItem({ providerId: 'p-1', providerName: 'Skurnik', summary })] }),
     )
     harness(ManagerBody)
 
-    const line = (await screen.findAllByText(summary))[0]
-    expect(line.style.width).toBe('0px')
-    expect(line.style.minWidth).toBe('100%')
-    expect(line.style.whiteSpace).toBe('nowrap')
+    const line = await screen.findByText(summary)
+    expect(line.parentElement).toHaveClass('rcv-cut')
+    expect(line.style.whiteSpace).toBe('')
   })
 
   // Regression (confirmer review, 2026-09-18): the page header's own "At
@@ -920,12 +926,12 @@ describe('Sketch 107 — vendor boxes group the queue, worst money first', () =>
     )
     harness(ManagerBody)
 
-    // Both the page header's total and the row's own figure read this one
-    // EUR order — neither may fall back to the hardcoded "$" formatter.
+    // The page header's total, the row's own figure and the row's opened facts
+    // read this one EUR order — none may fall back to the hardcoded "$" formatter.
     // RcTally sets its display via a post-commit effect, so the header can
     // lag the row by a render; waitFor settles once both have caught up.
     await screen.findByText('PO-1')
-    await waitFor(() => expect(screen.getAllByText('€40')).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByText('€40')).toHaveLength(3))
     expect(screen.queryByText('$40')).not.toBeInTheDocument()
   })
 
@@ -957,10 +963,10 @@ describe('Sketch 107 — vendor boxes group the queue, worst money first', () =>
     get.mockResolvedValue(queuePayload({ items: [queueItem()], totalAtRisk: 120 }))
     harness(ManagerBody)
 
-    await screen.findByText('PO-1')
+    fireEvent.click(await screen.findByRole('button', { name: /PO-1/ }))
     expect(screen.queryByRole('button', { name: /Open the verdict ledger/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Open the order/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Edit line items at the desk/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Edit line items/ })).toBeInTheDocument()
   })
 })
 
@@ -1104,7 +1110,7 @@ describe('F10 — the hand-off carries the order, and the rate names its populat
     harness(ManagerBody)
 
     await userEvent.click(await screen.findByRole('button', { name: /PO-1/ }))
-    await userEvent.click(screen.getByRole('button', { name: /Edit line items at the desk/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Edit line items/ }))
     expect(navigate).toHaveBeenCalledWith('/receipts?order=ord-42')
   })
 

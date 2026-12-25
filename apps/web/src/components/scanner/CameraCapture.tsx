@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   Camera,
   CameraOff,
-  Upload,
   Zap,
   ZapOff,
   Image as ImageIcon,
@@ -11,7 +10,9 @@ import {
 } from 'lucide-react'
 import { SCAN_ACCEPT, isScannable, resetFileInput } from '../../lib/uploadAccept'
 import { assessSource, type FrameFlag } from '../../lib/frame-quality'
+import { Why } from '../mudavym/Why'
 import { FrameQualityRow } from './FrameQualityRow'
+import './scanner.css'
 
 const ORCHESTRATOR_URL =
   import.meta.env?.VITE_AGENT_ORCHESTRATOR_URL ||
@@ -483,68 +484,38 @@ export function CameraCapture({
     <FrameQualityRow cause={held?.cause ?? null} onRetake={retakeHeld} onSendAnyway={sendHeldAnyway} />
   )
 
+  const stop = useCameraModal ? closeCameraModal : stopCamera
+
   const cameraLiveView = (
-    <div className="flex-1 flex flex-col">
-      {/* Camera status bar */}
-      <div className="px-4 pt-4">
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <p className="text-xs sm:text-sm font-medium text-emerald-800">
-              Camera ON
-            </p>
-          </div>
-          <button
-            onClick={useCameraModal ? closeCameraModal : stopCamera}
-            className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs sm:text-sm font-medium text-red-700 border border-red-200 hover:bg-red-50 transition-colors"
-            title="Turn camera off"
-          >
-            <CameraOff className="w-4 h-4" />
-            Turn Off
-          </button>
-        </div>
-      </div>
+    <div className="scan-live">
+      <div className="scan-frame">
+        <video ref={videoRef} autoPlay playsInline muted />
+        {/* Detection boxes are drawn here */}
+        <canvas ref={overlayCanvasRef} />
 
-      {/* Video container */}
-      <div className="flex-1 relative bg-black rounded-xl overflow-hidden mx-4 mt-3">
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className="w-full h-full object-contain"
-        />
-        {/* YOLO bounding box overlay */}
-        <canvas
-          ref={overlayCanvasRef}
-          className="absolute inset-0 w-full h-full pointer-events-none"
-        />
-
-        {/* Live detection indicator */}
         <AnimatePresence>
           {isLiveDetectionOn && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
+            <motion.p
+              initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="absolute top-3 left-3 flex items-center gap-2 px-3 py-1.5 bg-black/60 backdrop-blur-sm rounded-full"
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.16 }}
+              className="scan-found"
+              role="status"
             >
-              <div className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-green-400 animate-pulse' : 'bg-amber-400'}`} />
-              <span className="text-xs text-white font-medium">
-                {wsConnected ? `YOLO Live (${boundingBoxes.length} detected)` : 'Connecting...'}
-              </span>
-            </motion.div>
+              <span aria-hidden="true" data-on={wsConnected} />
+              {wsConnected ? `${boundingBoxes.length} found` : 'Connecting…'}
+            </motion.p>
           )}
         </AnimatePresence>
 
-        {/* Capture flash animation */}
         <AnimatePresence>
           {isCapturing && (
             <motion.div
               initial={{ opacity: 1 }}
               animate={{ opacity: 0 }}
               transition={{ duration: 0.3 }}
-              className="absolute inset-0 bg-white z-10"
+              className="scan-flash"
             />
           )}
         </AnimatePresence>
@@ -552,165 +523,102 @@ export function CameraCapture({
 
       {qualityRow}
 
-      {/* Camera controls */}
-      <div className="px-4 py-4">
-        <div className="flex items-center justify-between">
-          {/* Left controls */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={toggleLiveDetection}
-              className={`p-2.5 rounded-xl transition-all ${
-                isLiveDetectionOn
-                  ? 'bg-indigo-100 text-indigo-600'
-                  : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-              }`}
-              title={isLiveDetectionOn ? 'Disable live detection' : 'Enable live detection'}
-            >
-              {isLiveDetectionOn ? <Zap className="w-5 h-5" /> : <ZapOff className="w-5 h-5" />}
-            </button>
-            <button
-              onClick={switchCamera}
-              className="p-2.5 bg-gray-100 text-gray-500 rounded-xl hover:bg-gray-200 transition-all"
-              title="Switch camera"
-            >
-              <SwitchCamera className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Center: capture button */}
+      <div className="scan-bar">
+        <div>
           <button
-            onClick={captureFrame}
-            className="w-16 h-16 bg-white border-4 border-indigo-600 rounded-full flex items-center justify-center hover:bg-indigo-50 transition-all shadow-lg active:scale-95"
-            title="Capture frame for full analysis"
+            type="button"
+            onClick={toggleLiveDetection}
+            className="scan-icon"
+            aria-pressed={isLiveDetectionOn}
+            title={isLiveDetectionOn ? 'Stop marking what it finds' : 'Mark what it finds'}
           >
-            <div className="w-12 h-12 bg-indigo-600 rounded-full flex items-center justify-center">
-              <Camera className="w-6 h-6 text-white" />
-            </div>
+            {isLiveDetectionOn ? <Zap /> : <ZapOff />}
           </button>
-
-          {/* Right controls */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="p-2.5 bg-gray-100 text-gray-500 rounded-xl hover:bg-gray-200 transition-all"
-              title="Upload an image or PDF instead"
-            >
-              <ImageIcon className="w-5 h-5" />
-            </button>
-            <button
-              onClick={useCameraModal ? closeCameraModal : stopCamera}
-              className="p-2.5 bg-red-100 text-red-600 rounded-xl hover:bg-red-200 transition-all"
-              title="Stop camera"
-            >
-              <CameraOff className="w-5 h-5" />
-            </button>
-          </div>
+          <button type="button" onClick={switchCamera} className="scan-icon" title="Switch camera">
+            <SwitchCamera />
+          </button>
+        </div>
+        <button type="button" onClick={captureFrame} className="scan-shutter" title="Take the photo">
+          <Camera />
+        </button>
+        <div>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="scan-icon"
+            title="Upload an image or PDF instead"
+          >
+            <ImageIcon />
+          </button>
+          <button type="button" onClick={stop} className="scan-icon" title="Turn the camera off">
+            <CameraOff />
+          </button>
         </div>
       </div>
     </div>
   )
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="scan">
       <input ref={fileInputRef} type="file" accept={SCAN_ACCEPT} onChange={handleFileSelect} className="hidden" />
       {/* Hidden canvas for frame capture */}
       <canvas ref={canvasRef} className="hidden" />
 
       {!isCameraActive ? (
-        /* Camera not active - show start options */
-        <div className="flex-1 flex flex-col items-center justify-center p-8">
-          <div className="text-center max-w-md">
-            {tone === 'default' && (
-              <div className="w-20 h-20 bg-indigo-100 rounded-2xl mx-auto mb-4 flex items-center justify-center">
-                <Camera className="w-10 h-10 text-indigo-600" />
-              </div>
-            )}
-            <h3 className={tone === 'spread' ? 'mdv-spread-drop-title mb-2' : 'text-xl font-semibold text-gray-900 mb-2'}>{heading}</h3>
-            <p className={tone === 'spread' ? 'mdv-spread-drop-sub mb-6' : 'text-gray-500 mb-6'}>{intro}</p>
+        <div className="scan-start">
+          <h3 className={tone === 'spread' ? 'mdv-spread-drop-title' : 'scan-title'}>{heading}</h3>
+          <p className={tone === 'spread' ? 'mdv-spread-drop-sub' : undefined}>{intro}</p>
 
-            <div className="flex flex-col gap-3">
-              <button
-                onClick={openCameraModal}
-                className={
-                  tone === 'spread'
-                    ? 'mdv-btn mdv-btn--seal w-full min-h-11'
-                    : 'w-full px-6 py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2'
-                }
-              >
-                {tone === 'default' && <Camera className="w-5 h-5" />}
-                Open Camera
-              </button>
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className={
-                  tone === 'spread'
-                    ? 'mdv-btn w-full min-h-11'
-                    : 'w-full px-6 py-3 bg-white text-gray-700 font-medium rounded-xl border-2 border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-all flex items-center justify-center gap-2'
-                }
-              >
-                {tone === 'default' && <Upload className="w-5 h-5" />}
-                Upload Image or PDF
-              </button>
-            </div>
-
-            <div className="mt-2 -mx-4">{qualityRow}</div>
-
-            {cameraError && (
-              <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
-                <CameraOff className="w-4 h-4 inline mr-2" />
-                {cameraError}
-              </div>
-            )}
-
-            {showPipeline && (
-            <div className="mt-6 p-4 bg-purple-50 border border-purple-100 rounded-xl text-left">
-              <div className="flex items-start gap-3">
-                <Zap className="w-5 h-5 text-purple-600 flex-shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-medium text-gray-900 text-sm">AI Detection Pipeline</p>
-                  <p className="text-xs text-gray-600 mt-1">
-                    Live: RF-DETR boxes only → Capture: PaddleOCR (or DeepSeek-OCR on GPU) →
-                    Fields: Gemini (Qwen2.5-VL / RolmOCR under evaluation). OCR runs on shutter, not every frame.
-                  </p>
-                </div>
-              </div>
-            </div>
-            )}
+          <div className="scan-choices">
+            <button type="button" onClick={openCameraModal} className="scan-btn scan-btn--seal">
+              Open Camera
+            </button>
+            <button type="button" onClick={() => fileInputRef.current?.click()} className="scan-btn">
+              Upload Image or PDF
+            </button>
           </div>
+
+          {qualityRow}
+
+          {cameraError && (
+            <p role="alert" className="scan-error">
+              {cameraError}
+            </p>
+          )}
+
+          {showPipeline && (
+            <Why label="AI Detection Pipeline">
+              The live view only marks where text is. The text itself is read once, from the photo you take.
+            </Why>
+          )}
         </div>
       ) : useCameraModal ? null : (
         cameraLiveView
       )}
 
-      {/* Dedicated camera modal (web dialog + mobile sheet). */}
       <AnimatePresence>
         {useCameraModal && cameraModalOpen && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center"
+            className="scan-scrim"
             onClick={closeCameraModal}
           >
             <motion.div
-              initial={{ y: 30, opacity: 0, scale: 0.98 }}
-              animate={{ y: 0, opacity: 1, scale: 1 }}
-              exit={{ y: 30, opacity: 0, scale: 0.98 }}
+              initial={{ y: 24, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 24, opacity: 0 }}
               transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-4xl sm:h-[88vh] h-[92vh] bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Camera"
+              className="scan-modal mudavym"
             >
-              <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-gray-900">Camera Capture</p>
-                  <p className="text-xs text-gray-500">
-                    {isCameraActive ? 'Camera is active' : 'Preparing camera...'}
-                  </p>
-                </div>
-                <button
-                  onClick={closeCameraModal}
-                  className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
-                >
+              <div className="scan-modal__head">
+                <p>{isCameraActive ? 'Camera on' : 'Camera'}</p>
+                <button type="button" onClick={closeCameraModal} className="scan-btn">
                   Close
                 </button>
               </div>
@@ -720,32 +628,23 @@ export function CameraCapture({
                 /* Without this branch a denied/absent camera left the modal
                    spinning forever — the error only rendered on the closed
                    state behind it, where nobody could see it. */
-                <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center">
-                  <div className="w-14 h-14 rounded-2xl bg-red-50 flex items-center justify-center">
-                    <CameraOff className="w-7 h-7 text-red-600" />
-                  </div>
-                  <p className="text-sm text-red-700 max-w-sm">{cameraError}</p>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => startCamera()}
-                      className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
-                    >
+                <div className="scan-wait">
+                  <p role="alert" className="scan-error">
+                    {cameraError}
+                  </p>
+                  <div className="scan-choices">
+                    <button type="button" onClick={() => startCamera()} className="scan-btn scan-btn--seal">
                       Try again
                     </button>
-                    <button
-                      onClick={() => fileInputRef.current?.click()}
-                      className="px-4 py-2 rounded-xl border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                    >
+                    <button type="button" onClick={() => fileInputRef.current?.click()} className="scan-btn">
                       Upload a file instead
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="flex-1 flex flex-col items-center justify-center gap-3 text-gray-600 p-6">
-                  <div className="w-10 h-10 rounded-full border-4 border-indigo-200 border-t-indigo-600 animate-spin" />
-                  <p className="text-sm font-medium">
-                    {isStartingCamera ? 'Starting camera...' : 'Waiting for camera permission...'}
-                  </p>
+                <div className="scan-wait" role="status">
+                  <span className="scan-spin" aria-hidden="true" />
+                  <p>{isStartingCamera ? 'Starting the camera…' : 'Waiting for camera permission…'}</p>
                 </div>
               )}
             </motion.div>

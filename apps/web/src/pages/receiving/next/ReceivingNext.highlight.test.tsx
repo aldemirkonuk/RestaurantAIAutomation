@@ -25,7 +25,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type {
@@ -212,5 +212,116 @@ describe('manager rendering', () => {
     role.current = 'manager';
     harness('/receiving?order=ord-9');
     expect(screen.queryByTestId('highlight-elsewhere-note')).not.toBeInTheDocument();
+  });
+});
+
+describe('the page opens on what is arriving', () => {
+  it('puts deliveries first, and keeps the queue and the money one press away', () => {
+    role.current = 'owner';
+    harness('/receiving');
+    expect(screen.getByRole('heading', { level: 1, name: 'Receiving' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Deliveries on the way' })).toBeInTheDocument();
+    expect(screen.queryByText('Needing a decision')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /To decide/ }));
+    expect(screen.getByText('Needing a decision')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Credits/ }));
+    expect(screen.getByRole('region', { name: 'Drafted credit requests' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Money recovered from vendors' })).toBeInTheDocument();
+  });
+
+  it('opens the tab the address names', () => {
+    role.current = 'manager';
+    harness('/receiving?view=credits');
+    expect(screen.getByRole('region', { name: 'Drafted credit requests' })).toBeInTheDocument();
+    // The recovered ledger is the owner's (ADR 0149 row 44).
+    expect(screen.queryByRole('region', { name: 'Money recovered from vendors' })).not.toBeInTheDocument();
+  });
+
+  it('gives staff no tabs, and no way to the money', () => {
+    role.current = 'staff';
+    harness('/receiving?view=credits');
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Drafted credit requests' })).not.toBeInTheDocument();
+  });
+});
+
+describe('a delivery nobody counted by bottle', () => {
+  const uncounted = (n: number, severity: 'fresh' | 'overdue', ageHours: number) => ({
+    orderId: `u${n}`, orderNumber: `PO-${n}`, providerId: null, providerName: null,
+    countedQtyBottles: 12, countedAt: '2026-08-30T09:00:00.000Z', ageHours, severity, papers: 0,
+  });
+  const withQueue = (over: Partial<ManagerQueueData>, check: () => void) => {
+    role.current = 'owner';
+    const original = { ...managerData };
+    Object.assign(managerData, { hasData: true, isLoading: false, ...over });
+    try {
+      harness('/receiving');
+      check();
+    } finally {
+      Object.assign(managerData, original);
+    }
+  };
+
+  it('is on the page it opens on, and in the count, when nothing else needs a decision', () => {
+    withQueue({ unverified: [uncounted(1, 'overdue', 73), uncounted(2, 'fresh', 14)], unverifiedAtFloor: true }, () => {
+      expect(screen.getByRole('region', { name: 'Deliveries on the way' })).toBeInTheDocument();
+      expect(screen.getByText(/not counted by bottle yet/)).toBeInTheDocument();
+      expect(screen.getByText(/a short case can no longer be claimed/)).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /To decide/ })).toHaveTextContent('≥2');
+    });
+  });
+
+  it('counts an order once when it is also a queue row', () => {
+    const item = { orderId: 'u1' } as ManagerQueueData['items'][number];
+    withQueue({ items: [item], unverified: [uncounted(1, 'fresh', 3)], unverifiedAtFloor: true }, () =>
+      expect(screen.getByRole('tab', { name: /To decide/ })).toHaveTextContent('≥1'),
+    );
+  });
+
+  it('says so when it is not known, and never a bare zero', () => {
+    withQueue({ unverified: null }, () => {
+      expect(screen.getByText(/the uncounted list did not load/)).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /To decide/ })).toHaveTextContent('≥0');
+    });
+    withQueue({ unverified: null, hasData: false, isError: true }, () =>
+      expect(screen.getByText(/The queue could not be loaded/)).toBeInTheDocument(),
+    );
+  });
+
+  it('is silent for a measured zero', () => {
+    withQueue({ unverified: [] }, () => {
+      expect(screen.queryByText(/not counted by bottle yet|uncounted list/)).not.toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /To decide/ })).toHaveTextContent(/decide0$/);
+    });
+  });
+});
+
+describe('a count that never left this phone', () => {
+  const drop = { id: 'd1', label: 'PO-7', droppedAt: '2026-08-30T09:00:00.000Z', tenantUnknown: false };
+  const parked = {
+    id: 'q1', label: 'PO-8', queuedAt: '2026-08-30T09:00:00.000Z', retryCount: 1, lastError: null,
+    parked: { reason: 'refused' as const, status: 409 },
+  };
+
+  it('comes before the list, once, and everything else stays at the end', () => {
+    role.current = 'staff';
+    const original = { ...outboxData };
+    Object.assign(outboxData, { drops: [drop], queued: [parked] });
+    try {
+      harness('/receiving');
+      const first = screen.getByRole('region', { name: 'Counts that were not sent' });
+      expect(first).toHaveTextContent('PO-7');
+      expect(first).toHaveTextContent('PO-8');
+      expect(
+        first.compareDocumentPosition(screen.getByRole('region', { name: 'Deliveries on the way' })) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.getAllByText('PO-7')).toHaveLength(1);
+      expect(screen.getAllByText('PO-8')).toHaveLength(1);
+      expect(screen.getByRole('region', { name: 'Door outbox' })).toHaveTextContent('Nothing else waiting to send');
+      expect(screen.getByRole('button', { name: 'Sync now' })).toBeInTheDocument();
+    } finally {
+      Object.assign(outboxData, original);
+    }
   });
 });

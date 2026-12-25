@@ -17,7 +17,7 @@
 
 import { useEffect, useRef } from 'react';
 import { animate, ink } from '@/lib/mudavym';
-import { SERIF, type MatchLine } from './DoorModel';
+import { type MatchLine } from './DoorModel';
 
 export interface DoorMatchProps {
   match: MatchLine | null;
@@ -37,7 +37,7 @@ export function DoorMatch({ match, orderUnreachable }: DoorMatchProps) {
   const lastText = useRef<string | null>(null);
 
   const text = orderUnreachable
-    ? 'The order could not be reached — the count stands on its own.'
+    ? 'The order could not be reached. Your count still stands.'
     : match?.text ?? null;
 
   useEffect(() => {
@@ -56,8 +56,7 @@ export function DoorMatch({ match, orderUnreachable }: DoorMatchProps) {
     <p
       ref={ref}
       aria-live="polite"
-      className={`mt-4 text-[17px] leading-snug ${toneClass}`}
-      style={{ fontFamily: SERIF, fontStyle: 'italic' }}
+      className={`mt-4 text-center text-base font-semibold leading-snug ${toneClass}`}
       data-ux-key="door:match"
     >
       {text}
