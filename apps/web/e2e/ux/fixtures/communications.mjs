@@ -9,7 +9,7 @@ const PEOPLE = [
   ['Kavaklıdere Şarapları A.Ş. (Ege Bölge Müdürlüğü)', 'vendor', 5, true, 'Yeni yıl fiyat listemiz ektedir. 1 Ocak itibarıyla Yakut 75 cl birim fiyatı 412,50 TL olacaktır.', { threads: 2, isNew: true, held: { name: 'Ayşe Demirtaş', mine: false, at: ago(4), by: uuid(901) } }],
   ['Tire Süt Müstahsilleri Kooperatifi', 'vendor', 27, true, 'İrsaliyede 12 teneke yazıyor, teslim alınan 11. Farkı bir sonraki faturada düşelim mi?', { order: 'PO-2026-0411', threads: 2 }],
   ['Bornova Sebze Meyve Hali 114 No’lu Dükkân', 'vendor', 53, true, 'Domates 38 TL, salatalık 29 TL, patlıcan 44 TL. Cumartesi için sipariş bekliyoruz.', { channels: ['whatsapp'] }],
-  ['Mey Diageo Satış ve Dağıtım', 'vendor', 78, true, 'Vadesi geçen 2 faturanız bulunmaktadır. Ödeme planınızı iletebilir misiniz?', { back: true, threads: 4 }],
+  ['Mey Diageo Satış ve Dağıtım', 'vendor', 78, true, 'Vadesi geçen 2 faturanız bulunmaktadır. Ödeme planınızı iletebilir misiniz?', { threads: 4 }],
   ['Çeşme Zeytinyağı Üreticileri Birliği', 'vendor', 6, false, 'Teşekkürler, 40 teneke için kaparo dekontunu ekte gönderiyoruz.', { unsent: 'DRAFT' }],
   ['Güneydoğu Baharat ve Kuruyemiş Pazarlama', 'vendor', 9, false, 'Antep fıstığı (iç, yeşil) 5 kg ve pul biber 10 kg siparişimizi teyit eder misiniz?', { unsent: 'did_not_arrive', order: 'PO-2026-0407' }],
   ['Yeşilova Et Entegre Tesisleri', 'vendor', 22, false, 'Kuzu kol için teklifinizi salı gününe kadar bekliyoruz.', { awaiting: 98 }],
@@ -39,7 +39,7 @@ const people = PEOPLE.map(([name, kind, h, waiting, lastLine, x], i) => ({
   openThreads: x.threads ?? 1, channels: x.channels ?? ['email'],
   newestOpenOrderId: x.order ? uuid(500 + i) : null, newestOpenOrderNumber: x.order ?? null,
   newToYou: x.isNew ?? false, unsentStatus: x.unsent ?? null, awaitingSince: x.awaiting ? ago(x.awaiting) : null,
-  backFromNotNow: x.back ?? false, heldBy: x.held ?? null,
+  backFromNotNow: false, heldBy: x.held ?? null,
 }))
 
 const FISH = keyOf(0)
