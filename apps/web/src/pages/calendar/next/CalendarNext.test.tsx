@@ -13,7 +13,7 @@
  */
 
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 
 const state = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
@@ -279,6 +279,8 @@ function mkData(over: Record<string, unknown> = {}) {
     record: recordWindow(),
     create: mutation(),
     update: mutation(),
+    move: { ...mutation(), mutateAsync: vi.fn().mockResolvedValue({}) },
+    readEvent: vi.fn().mockResolvedValue(null),
     remove: mutation(),
     createType: mutation(),
     deleteType: mutation(),
@@ -286,12 +288,13 @@ function mkData(over: Record<string, unknown> = {}) {
   };
 }
 
-function draw(path = '/calendar') {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <CalendarNext />
-    </MemoryRouter>,
-  );
+const page = (path = '/calendar') => (
+  <MemoryRouter initialEntries={[path]}>
+    <CalendarNext />
+  </MemoryRouter>
+);
+function draw(path?: string) {
+  return render(page(path));
 }
 
 /** The entry's own line in the month: this week's panel may name it as well. */
@@ -360,7 +363,7 @@ describe('CalendarNext — the KEEP', () => {
     const target = screen.getByLabelText(/Friday, September 18/);
     fireEvent.dragOver(target);
     fireEvent.drop(target);
-    expect((data.update as { mutate: ReturnType<typeof vi.fn> }).mutate).toHaveBeenCalledWith({
+    expect(data.move.mutateAsync).toHaveBeenCalledWith({
       id: 'e1',
       patch: { eventDate: '2026-09-18' },
     });
@@ -1728,24 +1731,76 @@ describe('CalendarNext — this week', () => {
     expect(screen.queryByRole('button', { name: 'Add a delivery' })).not.toBeInTheDocument();
   });
 
-  it('says where a dragged entry went, or that it did not go', () => {
-    const drop = () => {
-      fireEvent.dragStart(onGrid('Vega Sicilia crate'));
+  describe('a dragged entry', () => {
+    const events = [
+      event({ id: 'e1', title: 'Vega Sicilia crate', date: '2026-09-17' }),
+      event({ id: 'e2', title: 'Milk', date: '2026-09-22' }),
+    ];
+    const drop = (title = 'Vega Sicilia crate') => {
+      fireEvent.dragStart(onGrid(title));
       const target = screen.getByLabelText(/Friday, September 18/);
       fireEvent.dragOver(target);
       fireEvent.drop(target);
     };
-    const events = [event({ id: 'e1', title: 'Vega Sicilia crate', date: '2026-09-17' })];
-    state.current = mkData({ events });
-    const { unmount } = draw();
-    drop();
-    expect(screen.getByText('Vega Sicilia crate is now on Friday, September 18.')).toHaveAttribute('role', 'status');
-    unmount();
+    const settle = () => act(async () => undefined);
+    const refusal = new Error('The entry changed');
 
-    state.current = mkData({ events, update: { ...mutation(), isError: true, error: new Error('Network Error') } });
-    draw();
-    drop();
-    expect(screen.getByRole('alert')).toHaveTextContent('Vega Sicilia crate was not moved');
+    it('is said to be moving, then where it went', async () => {
+      state.current = mkData({ events });
+      draw();
+      drop();
+      expect(screen.getByText('Moving Vega Sicilia crate…')).toHaveAttribute('role', 'status');
+      await settle();
+      expect(screen.getByText('Vega Sicilia crate is now on Friday, September 18.')).toHaveAttribute('role', 'status');
+    });
+
+    /** The sheet saves through `update`; that answer must not become the move's. */
+    const saveAnother = async (rerender: () => void, answer: Record<string, unknown>) => {
+      fireEvent.click(onGrid('Milk'));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save the entry' }));
+      Object.assign((state.current as { update: object }).update, answer);
+      rerender();
+      await settle();
+    };
+
+    it('stays refused when another entry is then saved', async () => {
+      const data = mkData({ events });
+      data.move.mutateAsync.mockRejectedValue(refusal);
+      state.current = data;
+      const { rerender } = draw();
+      drop();
+      await settle();
+      expect(screen.getByRole('alert')).toHaveTextContent('Vega Sicilia crate was not moved: The entry changed');
+      await saveAnother(() => rerender(page()), { isSuccess: true, isError: false, error: null });
+      expect(data.update.mutate).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Vega Sicilia crate was not moved/)).toBeInTheDocument();
+      expect(screen.queryByText(/Vega Sicilia crate is now on/)).not.toBeInTheDocument();
+    });
+
+    it('stays moved when another entry then fails to save', async () => {
+      state.current = mkData({ events });
+      const { rerender } = draw();
+      drop();
+      await settle();
+      await saveAnother(() => rerender(page()), { isError: true, error: refusal });
+      expect(screen.getByText(/Vega Sicilia crate is now on Friday/)).toBeInTheDocument();
+      expect(screen.queryByText(/was not moved/)).not.toBeInTheDocument();
+    });
+
+    it('reports a refusal that arrives after a later move succeeded', async () => {
+      const data = mkData({ events });
+      let refuse: (e: Error) => void = () => undefined;
+      data.move.mutateAsync.mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+      state.current = data;
+      draw();
+      drop();
+      drop('Milk');
+      await settle();
+      expect(screen.getByText('Milk is now on Friday, September 18.')).toBeInTheDocument();
+      refuse(refusal);
+      await settle();
+      expect(screen.getByRole('alert')).toHaveTextContent('Vega Sicilia crate was not moved');
+    });
   });
 });
 
@@ -1816,13 +1871,34 @@ describe('CalendarNext — a link that names a day', () => {
     expect(within(screen.getByRole('dialog')).getByLabelText('Date')).toHaveValue('2026-09-17');
   });
 
-  it('opens the entry a link names, and says so when it is not in the period on screen', () => {
+  it('opens the entry a link names when it is in the period on screen', () => {
     state.current = mkData({ events: [event({ id: 'e1', title: 'Vega Sicilia crate', date: '2026-09-17' })] });
     drawAt('/calendar');
-    go('?event=gone');
-    expect(screen.getByText(/The entry you opened is not in September 2026/)).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     go('?event=e1');
     expect(within(screen.getByRole('dialog')).getByLabelText('Title')).toHaveValue('Vega Sicilia crate');
+    expect((state.current as ReturnType<typeof mkData>).readEvent).not.toHaveBeenCalled();
+  });
+
+  it('goes to the entry a link names when it is in another month', async () => {
+    const readEvent = vi.fn().mockResolvedValue(event({ id: 'far', title: 'Harvest dinner', date: '2026-11-03' }));
+    state.current = mkData({ readEvent });
+    drawAt('/calendar?event=far__occ_2026-11-03');
+    await act(async () => undefined);
+    expect(readEvent).toHaveBeenCalledWith('far');
+    expect(within(screen.getByRole('dialog')).getByLabelText('Title')).toHaveValue('Harvest dinner');
+    expect(screen.getByText('November 2026')).toBeInTheDocument();
+  });
+
+  it('says whether a linked entry is missing or could not be read', async () => {
+    const readEvent = vi.fn().mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('Network Error'));
+    state.current = mkData({ readEvent });
+    drawAt('/calendar');
+    go('?event=gone');
+    await act(async () => undefined);
+    expect(screen.getByRole('alert')).toHaveTextContent('is not in this calendar');
+    go('?event=gone');
+    await act(async () => undefined);
+    expect(screen.getByRole('alert')).toHaveTextContent('The entry you opened could not be read');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
