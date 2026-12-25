@@ -26,7 +26,7 @@ const paper = (n, p) => ({
 export const papers = [
   paper(1, { doc_number: 'EGE2026000041207', total: 48250.4, tax: 8041.73, ties_out: false, tie_out_delta: -1240, extraction_confidence: 0.81, vendorName: VENDORS[0], line_count: 9, created_at: at(28, '09:12'), doc_date: '2026-09-28' }),
   paper(2, { doc_number: 'KBR-2026-0882', total: 12380, ties_out: false, tie_out_delta: 60.5, extraction_confidence: 0.72, vendorName: VENDORS[2], line_count: 7, created_at: at(28, '07:40'), doc_date: '2026-09-28' }),
-  paper(3, { doc_number: null, doc_type: 'unknown', vendorName: null, total: null, tax: null, currency: null, moneyState: { priced: false, reason: 'The paper prints no currency, so its amounts are not filed as money.' }, ties_out: null, tie_out_delta: null, extraction_confidence: 0.2, line_count: 0, created_at: at(27, '22:51'), doc_date: null, notes: 'The photo is too dark to read.' }),
+  paper(3, { doc_number: null, doc_type: 'unknown', vendorName: null, total: null, tax: null, currency: null, moneyState: { priced: false, reason: 'The paper prints no currency, so its amounts are not filed as money.' }, ties_out: null, tie_out_delta: null, extraction_confidence: 0, line_count: 0, created_at: at(27, '22:51'), doc_date: null, notes: 'The reader is switched off right now. The paper is kept; it can be read again later.' }),
   paper(4, { doc_number: 'MRK-119043', total: 96420, vendorName: VENDORS[3], ties_out: true, line_count: 14, created_at: at(27, '15:02') }),
   paper(5, { doc_number: 'BM-7741', doc_type: 'packing_slip', total: null, tax: null, vendorName: VENDORS[4], ties_out: null, tie_out_delta: null, line_count: 11, created_at: at(26, '10:20'), doc_date: '2026-09-26' }),
   paper(6, { doc_number: 'URL-2026-318', total: 27600, vendorName: VENDORS[1], ties_out: false, tie_out_delta: 2300, line_count: 5, created_at: at(25, '12:12'), doc_date: '2026-09-25' }),
@@ -49,9 +49,24 @@ export const memos = [
 const all = [...papers, ...clean, ...verified, ...memos]
 
 const detail = (d) => ({
-  document: { ...d, imageUrl: paperImage },
+  document: {
+    ...d,
+    imageUrl: paperImage,
+    // The first paper has a quantity nobody read and a price the reader doubts.
+    ...(d.id === papers[0].id && {
+      extracted: {
+        lines: GOODS.slice(0, d.line_count).map(([, , , qty, , pack, price, sum], i) => ({ lineNo: i + 1, qty: i === 2 ? 0 : qty, packSize: pack, unitPrice: price, lineTotal: sum, ...(i === 2 && { unreadQty: true }) })),
+        fieldChecks: [
+          { lineNo: 3, field: 'qty', why: 'the quantity could not be read. It is filed as 0, which is an unread quantity and not a count of none.' },
+          { lineNo: 1, field: 'unitPrice', why: 'the quantity times the price does not come to the line total printed beside it.' },
+          { lineNo: null, field: 'docDate', why: 'the date can be read as 9 October or 10 September.' },
+        ],
+      },
+    }),
+  },
   lines: GOODS.slice(0, d.line_count).map(([sku, name, vintage, qty, uom, pack, price, sum], i) => ({
-    id: `line-${i + 1}`, line_no: i + 1, vendor_sku: sku, description: name, vintage, qty, uom, pack_size: pack, qty_bottles: qty * pack,
+    id: `line-${i + 1}`, line_no: i + 1, vendor_sku: sku, description: name, vintage, uom, pack_size: pack,
+    ...(d.id === papers[0].id && i === 2 ? { qty: 0, qty_bottles: 0 } : { qty, qty_bottles: qty * pack }),
     free_goods_qty: i === 1 ? 2 : 0, unit_price: price, line_total: sum, price_base_qty: 1, price_base_uom: uom, allowance: i === 0 ? 500 : null,
     order_line_id: i < 3 ? `ol-${i + 1}` : null, match_confidence: i < 3 ? 0.95 - i * 0.2 : null, match_method: i < 3 ? 'vendor_sku' : null,
   })),

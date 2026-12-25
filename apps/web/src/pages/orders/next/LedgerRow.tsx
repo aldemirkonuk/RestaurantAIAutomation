@@ -110,6 +110,13 @@ function standing(row: OrderRowVM, held: ApprovalGateRow | null): { text: string
   if (row.stage === 'cancelled') return { text: 'Cancelled' };
   if (row.stage === 'pending') return { text: fmtDate(row.requestedAt) };
   if (row.stage === 'delivered') return { text: fmtDate(row.deliveredAt) };
+  if (row.expectedArrival) {
+    // A bare day read as midnight here, not in UTC: a house west of it would see the day before.
+    const day = fmtDate(`${row.expectedArrival.date}T00:00:00`);
+    return row.expectedArrival.state === 'date_passed'
+      ? { text: `Was expected ${day}`, held: true }
+      : { text: `Expected ${day}` };
+  }
   return { text: STAGE_LABEL[row.stage] };
 }
 
@@ -358,6 +365,7 @@ export function LedgerRow({
                 )}
               </div>
             )}
+            {row.expectedArrival && <p data-testid="expected-arrival">{row.expectedArrival.sentence}</p>}
             {row.stage === 'ordered' && (
               <div className="od-act">
                 <span>At the door?</span>

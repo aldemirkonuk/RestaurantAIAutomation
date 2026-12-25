@@ -35,6 +35,16 @@
 .rc-first h2 { margin: 0; font-family: Fraunces, Georgia, serif; font-size: 20px; line-height: 28px; font-weight: 600; }
 .rc-first p { margin: 0; max-width: 48ch; font-size: 14px; line-height: 20px; color: var(--ink-2, #4f473c); }
 
+/* A paper kept but not read: its row, and beside it the way to have it read. */
+.rc-paper { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--paper-2, #eae4d8); }
+.rc-paper > .bk-row { flex: 1 1 0; min-width: 0; border-bottom: 0; }
+.rc-again { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: 14px; line-height: 20px; color: var(--ink-1, #211c16); }
+.rc-paper > .rc-again { padding: 0 12px; }
+.rc-paper > .rc-again:has(> [role]) { flex-basis: 100%; padding-bottom: 12px; }
+.rc-lines .bk-field[data-unsure] { border-color: var(--warn, #96601a); }
+.rc-lines .bk-field::placeholder { color: var(--ink-2, #4f473c); opacity: 1; }
+.rc-lines td .mdv-why { font-weight: 400; }
+
 /* One paper open for checking. */
 .rc-check { padding: 24px; border-radius: 16px; background: var(--paper-1, #f3efe6); }
 .rc-check-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; margin-bottom: 8px; }
