@@ -243,6 +243,87 @@ async def test_a_window_that_could_not_be_evaluated_keeps_its_sales(broken):
     assert agent.active_buffers == {}
 
 
+async def test_a_flush_cancelled_mid_window_keeps_its_sales_and_newer_ones():
+    agent = _buffers(None)
+    reading = asyncio.Event()
+
+    async def stuck_read(*_, **__):
+        reading.set()
+        await asyncio.Event().wait()
+
+    agent.database.get_inventory_item = stuck_read
+    agent.active_buffers["inv-1"] = _window(3)
+    flush = asyncio.create_task(agent._emergency_flush())
+    await reading.wait()
+    await agent._handle_sale_event(
+        {"payload": {"inventory_id": "inv-1", "quantity": 2}}
+    )
+    flush.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await flush
+
+    assert agent.active_buffers["inv-1"].total_sold == 5
+
+
+async def test_a_flush_cancelled_after_the_handover_does_not_count_twice():
+    async def publish(**kwargs):
+        if kwargs["routing_key"] == "stock.threshold.breached":
+            raise asyncio.CancelledError()
+        return True
+
+    agent = _buffers({**ROW, "threshold_min": 9}, AsyncMock(side_effect=publish))
+    agent.active_buffers["inv-1"] = _window(3)
+    with pytest.raises(asyncio.CancelledError):
+        await agent._emergency_flush()
+
+    assert _keys_published(agent) == ["stock.evaluated", "stock.threshold.breached"]
+    assert agent.active_buffers == {}
+
+
+def _probe(agent, **answer):
+    query = agent.database.supabase.table.return_value.select.return_value
+    query.eq.return_value.limit.return_value.execute = MagicMock(**answer)
+
+
+async def test_a_window_whose_item_is_gone_is_set_aside_after_three_tries():
+    agent = _buffers(None)
+    _probe(agent, return_value=SimpleNamespace(data=[]))
+    agent.logger = MagicMock()
+    agent.active_buffers["inv-1"] = _window(3)
+
+    for _ in range(2):
+        await agent._emergency_flush()
+        assert agent.active_buffers["inv-1"].total_sold == 3
+    agent.logger.error.assert_not_called()
+
+    await agent._emergency_flush()
+    await agent._emergency_flush()
+    assert agent.active_buffers == {}
+    agent.logger.error.assert_called_once()
+    insert = agent.database.supabase.table.return_value.insert
+    insert.assert_called_once()
+    kept = insert.call_args.args[0]
+    assert kept["retry_count"] == 3
+    assert [s["quantity"] for s in kept["message"]["sales"]] == [3]
+    json.dumps(kept)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"side_effect": RuntimeError("db down")},
+        {"return_value": SimpleNamespace(data=[{"id": "inv-1"}])},
+    ],
+)
+async def test_a_window_is_never_set_aside_for_a_row_that_only_failed_to_read(answer):
+    agent = _buffers(None)
+    _probe(agent, **answer)
+    agent.active_buffers["inv-1"] = _window(3)
+    for _ in range(5):
+        await agent._emergency_flush()
+    assert agent.active_buffers["inv-1"].total_sold == 3
+
+
 @pytest.mark.parametrize(
     "row",
     [
