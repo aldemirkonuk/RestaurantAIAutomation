@@ -30,7 +30,7 @@ export function useOneMoved<T extends HTMLElement>(order: readonly string[]): Re
   useLayoutEffect(() => {
     if (!ref.current) return;
     const { order: before, tops } = was.current;
-    const move = before !== order && before.length > 0 && !prefersReducedMotion() && oneMoved(before, order);
+    const move = before !== order && before.length > 0 && oneMoved(before, order) && !prefersReducedMotion();
     const now = new Map<string, number>();
     for (const row of Array.from(ref.current.children) as HTMLElement[]) {
       const key = row.dataset.key;

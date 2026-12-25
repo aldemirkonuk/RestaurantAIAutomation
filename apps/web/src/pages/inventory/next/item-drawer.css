@@ -229,7 +229,7 @@ button.ivd-card:active {
   overflow-anchor: none;
 }
 .ivd-used-g {
-  margin-top: 8px;
+  margin-top: 16px;
 }
 .ivd-used-h {
   margin: 0 0 4px;
@@ -359,7 +359,7 @@ button.ivd-card:active {
   align-content: start;
   gap: 12px;
   /* As .ivd-used-g, which stands here once the read lands. */
-  margin-top: 8px;
+  margin-top: 16px;
 }
 .ivd-hold[data-hold='used'],
 .ivd-hold[data-hold='dishes'] {

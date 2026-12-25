@@ -371,6 +371,11 @@ function DishDetails({
           />
         </div>
       ) : null}
+      {said ? (
+        <p className="cl-note ds-form__wide" role={said === 'Saved.' ? 'status' : 'alert'}>
+          {said}
+        </p>
+      ) : null}
       <div className="ds-form__wide" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {asking ? (
           <>
@@ -388,11 +393,6 @@ function DishDetails({
           </button>
         )}
       </div>
-      {said ? (
-        <p className="cl-note ds-form__wide" role={said === 'Saved.' ? 'status' : 'alert'}>
-          {said}
-        </p>
-      ) : null}
     </form>
   );
 }
