@@ -300,7 +300,9 @@ export function verdictTone(v: WineVerdict): 'beats' | 'above' | null {
 function shortDate(iso: string, todayIso: string): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
-  const year = iso.slice(0, 4) === todayIso.slice(0, 4) ? undefined : 'numeric';
+  // The year is said only where the day alone could be read as another year's.
+  const months = Math.abs(d.getTime() - Date.parse(todayIso)) / (30 * 86_400_000);
+  const year = iso.slice(0, 4) === todayIso.slice(0, 4) || months < 6 ? undefined : 'numeric';
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year, timeZone: 'UTC' });
 }
 

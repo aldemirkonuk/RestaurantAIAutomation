@@ -364,6 +364,17 @@ describe('PromotionsNext — the band and the tray (sketch 124 direction A, foun
     );
   });
 
+  it('a row says how much cheaper; the checked price it is against, and the vendor’s own claim, are one tap away', () => {
+    load([single('top', 90), single('next', 40)]);
+    renderPage();
+    const next = screen.getByTestId('offer-card-next');
+    expect(next).toHaveTextContent(/%/);
+    expect(next).not.toHaveTextContent('against');
+    fireEvent.click(within(next).getByRole('button', { name: /^Details/ }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Your lowest other vendor: Winebow at $13.10');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Their claim');
+  });
+
   it('the sheet says a landed comparison is landed', () => {
     load([offer()]);
     renderPage();
