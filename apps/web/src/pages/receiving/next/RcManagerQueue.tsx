@@ -119,14 +119,18 @@ function groupByVendor(items: QueueItemVM[], namesUnavailable: boolean): VendorG
 }
 
 /** "Nothing uncounted" and "not known" are opposite instructions, so they never look alike. */
-function UnverifiedUnknownStrip({ queueFailed }: { queueFailed: boolean }) {
+function UnverifiedUnknownStrip({ queueFailed, onRetry }: { queueFailed: boolean; onRetry: () => void }) {
   return (
     <div role="status" className="rcv-note">
-      <strong>Not known: the uncounted list did not load</strong>
-      <p>
-        {queueFailed ? 'The queue could not be loaded. ' : ''}
-        This is not a report of zero. Reload before you trust this page.
-      </p>
+      <div className="rcv-failed">
+        <p>
+          <strong>Not known: the uncounted list did not load</strong>
+          <span>{queueFailed ? 'The queue could not be loaded. ' : ''}This is not a report of zero.</span>
+        </p>
+        <button type="button" className="rcv-btn" aria-label="Read the uncounted list again" onClick={onRetry}>
+          Try again
+        </button>
+      </div>
     </div>
   );
 }
@@ -158,7 +162,7 @@ function UnverifiedStrip({ items, atFloor }: { items: UnverifiedDelivery[]; atFl
  */
 export function RcUncounted({ data, alone = false }: { data: ManagerQueueData; alone?: boolean }) {
   if (data.isLoading) return null;
-  if (data.unverified === null) return <UnverifiedUnknownStrip queueFailed={alone && data.isError} />;
+  if (data.unverified === null) return <UnverifiedUnknownStrip queueFailed={alone && data.isError} onRetry={data.refetch} />;
   if (data.unverified.length === 0) return null;
   return <UnverifiedStrip items={data.unverified} atFloor={data.unverifiedAtFloor} />;
 }

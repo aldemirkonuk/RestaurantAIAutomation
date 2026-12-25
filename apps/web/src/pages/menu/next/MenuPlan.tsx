@@ -666,9 +666,6 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
       {canManage && !plan.current && move ? (
         <p className="cl-said menu-plan__answer" data-testid="menu-plan-change-summary">
           {plural(move.moved, 'price moves', 'prices move')}.{' '}
-          {move.name
-            ? `The largest is ${move.name}, ${move.kind}: ${money(move.from, currency)} to ${money(move.to, currency)}. `
-            : ''}
           {move.kept > 0 ? `${plural(move.kept, 'locked price stays', 'locked prices stay')}.` : 'No locked price is in the way.'}
           {planNewWords(plan) ? ` ${planNewWords(plan)}` : ''}
         </p>
@@ -702,16 +699,21 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
         <>
           {typedAfter > 0 ? (
             <p className="menu-plan__warn cl-said" data-testid="menu-plan-typed-after">
-              {plural(typedAfter, 'price was', 'prices were')} set by a person after this menu was read
-              {plan.readAt ? ` (${day(plan.readAt, plan.timezone)})` : ''}. This menu would replace {typedAfter === 1 ? 'it' : 'them'}
-              {canManage ? ' unless kept' : ''}.
+              This menu would replace {plural(typedAfter, 'price', 'prices')} a person set after it was read
+              {plan.readAt ? ` (${day(plan.readAt, plan.timezone)})` : ''}
+              {canManage ? ', unless kept' : ''}.
             </p>
           ) : null}
           <details className="menu-fold">
             <summary className="cl-focus">
-              Prices it would change ({replacing.length})
+              Price changes ({replacing.length})
             </summary>
             <div className="menu-plan__prices">
+              {canManage && !plan.current && move?.name ? (
+                <p className="cl-said" data-testid="menu-plan-largest">
+                  The largest is {move.name}, {move.kind}: {money(move.from, currency)} to {money(move.to, currency)}.
+                </p>
+              ) : null}
               <Why label={showMargin ? 'What Keep and the margin mean' : 'What Keep does'}>
                 <p>
                   {canManage
@@ -806,7 +808,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
         const words = kitchenChangeWords(plan.kitchenChanges, currency);
         return words.length > 0 ? (
           <details className="menu-fold">
-            <summary className="cl-focus">What changes for the dishes ({words.length})</summary>
+            <summary className="cl-focus">Dish changes ({words.length})</summary>
             <div id={`plan-dishes-${menuId}`} tabIndex={-1} data-testid="menu-plan-dish-changes">
               <ul className="menu-words">
                 {words.map((w, i) => (
@@ -820,7 +822,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
 
       {plan.lines.length + (plan.notOnThisFile ?? []).length + plan.dormantLocks.length > 0 ? (
       <details className="menu-fold" data-testid="menu-plan-more">
-        <summary className="cl-focus">Everything else it does</summary>
+        <summary className="cl-focus">Everything else</summary>
         <div className="menu-plan__prices">
           {canManage && !plan.current && move ? (
             <p className="cl-said" data-testid="menu-plan-sentence">

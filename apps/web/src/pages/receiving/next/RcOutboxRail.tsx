@@ -12,7 +12,7 @@
  * A storage read that throws is "unknown", never an empty queue.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { animate, stamp, turn, useReducedMotion } from '@/lib/mudavym/motion';
 import { EM, fmtDate } from './rc-format';
 import type { OutboxData, QueuedReceiptVM } from './useReceivingNextData';
@@ -129,13 +129,27 @@ export function RcOutboxRail({ data, brief = false, rest = false }: RcOutboxRail
   const pins = rest ? [] : drops;
   const rows = queued === null ? null : queued.filter((r) => (r.parked ? !rest : !brief));
 
+  // Nothing held, nothing refused, and no sync that failed or could not run: one line that opens on the last sync and the button.
+  const syncTrouble = lastFlush !== null && (!lastFlush.attempted || lastFlush.failed > 0);
+  const idle = !brief && !rest && online && drops.length === 0 && queued?.length === 0 && !syncTrouble;
+  const [open, setOpen] = useState(false);
+  const body = useId();
   return (
     <section aria-label={brief ? 'Counts that were not sent' : 'Door outbox'}>
-      <div className="rcv__top">
-        <h2>{brief ? 'Not sent' : 'On this device'}</h2>
-        <span className="rcv__cap">{online ? 'online' : 'offline — holding'}</span>
-      </div>
+      {idle ? (
+        <button type="button" className="rcv-row rcv-idle" aria-expanded={open} aria-controls={body} onClick={() => setOpen((v) => !v)}>
+          <span className="rcv-strong">On this device</span>
+          <span className="rcv__cap">Nothing queued</span>
+          <span className="rcv-row__turn" aria-hidden="true" />
+        </button>
+      ) : (
+        <div className="rcv__top">
+          <h2>{brief ? 'Not sent' : 'On this device'}</h2>
+          <span className="rcv__cap">{online ? 'online' : 'offline — holding'}</span>
+        </div>
+      )}
 
+      <div id={body} hidden={idle && !open}>
       <div className="rcv-trucks">
         {pins.map((d) => (
           <PinnedDrop
@@ -244,6 +258,7 @@ export function RcOutboxRail({ data, brief = false, rest = false }: RcOutboxRail
           </button>
         </div>
       )}
+      </div>
     </section>
   );
 }

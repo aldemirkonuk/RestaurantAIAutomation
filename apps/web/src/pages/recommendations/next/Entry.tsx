@@ -64,7 +64,7 @@ import {
   type GoalSlip,
 } from './rec-daybook';
 import { ACT_LABEL, ACT_SAY, actOf } from './rec-docket';
-import { glanceFor } from './rec-glance';
+import { glanceFor, readFromStamp } from './rec-glance';
 import { WhoTakesThisPopover } from './WhoTakesThisPopover';
 import type {
   DismissChoice,
@@ -641,6 +641,7 @@ export default function Entry(props: EntryProps) {
   const { entry: e, leaf, focused, selected, expanded, team, open, lead = false } = props;
   const bodyId = useId();
   const glance = useMemo(() => glanceFor(e), [e]);
+  const readFrom = readFromStamp(e.recommendation);
   /** The control the assignment popover hangs off. */
   const assignRef = useRef<HTMLButtonElement | null>(null);
   const [menu, setMenu] = useState<
@@ -838,6 +839,11 @@ export default function Entry(props: EntryProps) {
               <span className="rc-micro" data-urgency={e.urgency === 'now' ? 'now' : undefined}>
                 {urgencyLabel(e.urgency)}
               </span>
+              {readFrom && (
+                <span className="rc-micro" data-testid="rc-read-from">
+                  {readFrom}
+                </span>
+              )}
               {e.pinned && <span className="rc-micro">Pinned</span>}
               {e.acted && <span className="rc-micro rc-micro-seal">{filing.act === 'floor' ? 'Briefed' : 'Acted'}</span>}
               {watching.length > 0 && (

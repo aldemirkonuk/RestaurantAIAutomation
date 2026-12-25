@@ -1258,8 +1258,11 @@ export function Landing() {
               <h2>One system, every part.</h2>
               <p className="ld-note">Every name and number in these pictures is a sample.</p>
             </div>
-            <ul className="ld-parts">
-              {PARTS.map((p) => (
+            {/* Two lists side by side: opening a part pushes only its own column. */}
+            <div className="ld-parts">
+              {[PARTS.slice(0, Math.ceil(PARTS.length / 2)), PARTS.slice(Math.ceil(PARTS.length / 2))].map((half) => (
+            <ul key={half[0].key}>
+              {half.map((p) => (
                 <li key={p.key}>
                   <details>
                     <summary>
@@ -1285,6 +1288,8 @@ export function Landing() {
                 </li>
               ))}
             </ul>
+              ))}
+            </div>
           </div>
         </section>
 

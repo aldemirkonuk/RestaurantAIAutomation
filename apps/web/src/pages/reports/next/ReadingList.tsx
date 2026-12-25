@@ -44,8 +44,8 @@ export default function ReadingList({ rows }: { rows: ReadingRow[] }) {
           </li>
         ))}
       </ul>
-      {/* A card shows the three loudest (reports-next.css); full screen shows them all. */}
-      {shown.length > 3 && <p className="rp-cap rp-readmore">{shown.length - 3} more in full screen</p>}
+      {/* A card shows the two loudest (reports-next.css); full screen shows them all. */}
+      {shown.length > 2 && <p className="rp-cap rp-readmore">{shown.length - 2} more in full screen</p>}
     </>
   );
 }

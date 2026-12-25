@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PageHead } from '@/components/mudavym/PageHead';
+import { SlidingPill } from '@/components/mudavym/SlidingPill';
 import { useAuth } from '../../../contexts/AuthContext';
 import {
   REPORT_TYPES,
@@ -29,7 +30,7 @@ import { BookRow } from '../../../components/documents/BookRow';
 import '../../../components/documents/books.css';
 import './sorting-office.css';
 
-const WAITING_SHOWN = 4;
+const WAITING_SHOWN = 3;
 const REPORTS_SHOWN = 5;
 const REPORTS_LISTED = 20;
 
@@ -208,7 +209,7 @@ function ReadingPane({ report, onRefiled }: { report: GeneratedReport; onRefiled
 
 export default function DocumentsReportsNext() {
   const data = useSortingOfficeData();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [allWaiting, setAllWaiting] = useState(false);
   const [allReports, setAllReports] = useState(false);
@@ -222,16 +223,30 @@ export default function DocumentsReportsNext() {
 
   const selected = data.reports.find((r) => r.id === selectedId) ?? null;
 
+  // What needs a person is one place; what is only kept is the other.
+  const filed = searchParams.get('view') === 'filed';
+  const setView = (v: 'waiting' | 'filed') =>
+    setSearchParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.delete('doc');
+        if (v === 'filed') next.set('view', v);
+        else next.delete('view');
+        return next;
+      },
+      { replace: true },
+    );
   const waiting = data.waiting;
   const listed = data.reports.slice(0, allReports ? REPORTS_LISTED : REPORTS_SHOWN);
   const back = (
-    <button type="button" className="bk-link" onClick={() => setSelectedId(null)}>
+    <button type="button" className="bk-link" onClick={() => { setSelectedId(null); setView('filed'); }}>
       ← All reports
     </button>
   );
   /** Nothing filed anywhere yet: one thing to do, said once. */
   const firstDay = !data.anyError && waiting?.length === 0 && data.reportsTotal === 0 && data.paperCount === 0;
   const roll = data.todayRoutine;
+  const reading = !!selectedId && (!!selected || data.reportsKnown);
 
   return (
     <div
@@ -245,14 +260,27 @@ export default function DocumentsReportsNext() {
       <div className="so-page">
         <PageHead
           title="Documents & Reports"
-          status={waiting === null ? `${EM} waiting for you` : waiting.length === 0 ? 'Nothing waiting for you' : `${count(waiting.length, data.paperNeedsReviewCapped)} waiting for you`}
-        />
+          status={!filed && !reading && !firstDay ? undefined : waiting === null ? `${EM} waiting for you` : waiting.length === 0 ? 'Nothing waiting for you' : `${count(waiting.length, data.paperNeedsReviewCapped)} waiting for you`}
+        >
+          {!reading && (
+            <SlidingPill<'waiting' | 'filed'>
+              role="tablist"
+              ariaLabel="Documents and reports"
+              value={filed ? 'filed' : 'waiting'}
+              onChange={setView}
+              options={[
+                { value: 'waiting', label: 'Waiting' },
+                { value: 'filed', label: 'Filed' },
+              ]}
+            />
+          )}
+        </PageHead>
 
         {data.anyError && (
           <div role={data.hasData ? 'status' : 'alert'} className="so-note">
             <span>
               {data.hasData
-                ? `It could not be refreshed: ${data.errorMessage}. Below is its last answer, or ${EM}.`
+                ? `It could not be refreshed: ${data.errorMessage}.${filed ? ` Its last answer is below, or ${EM}.` : ''}`
                 : `The registers could not be reached (${data.errorMessage}) — every count shows ${EM}; nothing below is claimed.`}
             </span>
             <button type="button" className="bk-btn" onClick={data.refetch}>
@@ -261,8 +289,8 @@ export default function DocumentsReportsNext() {
           </div>
         )}
 
-        <div className="so-grid">
-          {selectedId && (selected || data.reportsKnown) ? (
+        <div className={filed && !reading ? 'so-grid so-grid--filed' : 'so-grid'}>
+          {reading ? (
             <section aria-label="Reading pane">
               {back}
               {selected ? (
@@ -275,88 +303,93 @@ export default function DocumentsReportsNext() {
             </section>
           ) : (
             <div className="so-main">
-              {firstDay ? (
-                <div className="so-first">
-                  <h2>Nothing is filed yet</h2>
-                  <p>Add your first invoice or delivery note and it is filed here, with what needs you on top.</p>
-                  <Link to="/receipts" className="bk-btn bk-btn--main">
-                    Add a paper
-                  </Link>
-                </div>
-              ) : (
-                <section aria-label="Waiting on you">
+              {filed ? (
+                <section aria-label="House reports">
                   <h2 className="bk-head">
-                    Waiting for you{' '}
-                    <span className="bk-count">{count(waiting === null ? null : waiting.length, data.paperNeedsReviewCapped)}</span>
+                    Reports <span className="bk-count">{count(data.reportsTotal)}</span>
                   </h2>
-                  {waiting === null ? (
-                    <p className="so-quiet">Its registers haven’t all answered, so the oldest cannot be named yet.</p>
-                  ) : waiting.length === 0 ? (
-                    <p className="so-quiet">Nothing needs you.</p>
+                  {data.reportsKnown && data.reports.length === 0 ? (
+                    <p className="so-quiet">The house has written no reports yet.</p>
                   ) : (
-                    <>
-                      <div className="bk-list">
-                        {waiting.slice(0, allWaiting ? undefined : WAITING_SHOWN).map((w) => (
-                          <Link key={w.key} to={w.href} className="bk-row">
-                            <span className="bk-main">
-                              <span className="bk-name" title={w.title}>{w.title}</span>
-                              <span className="bk-sub">{w.detail}</span>
-                            </span>
-                            <span className="bk-end bk-sub">{fmtDate(w.since)}</span>
-                          </Link>
-                        ))}
-                      </div>
-                      {waiting.length > WAITING_SHOWN && (
-                        <div className="so-more">
-                          <button type="button" className="bk-link" aria-expanded={allWaiting} onClick={() => setAllWaiting((v) => !v)}>
-                            {allWaiting ? 'Show the oldest only' : `Show ${waiting.length - WAITING_SHOWN} more`}
-                          </button>
-                        </div>
+                    <div className="bk-list">
+                      {listed.map((r) => (
+                        <button key={r.id} type="button" onClick={() => setSelectedId(r.id)} className="bk-row">
+                          <span className="bk-main">
+                            <span className="bk-name" title={r.title || undefined}>{r.title || 'Untitled report'}</span>
+                            <span className="bk-sub">{labelize(r.reportType || 'report')}</span>
+                          </span>
+                          <span className="bk-end bk-sub">{fmtDate(r.createdAt)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {(data.reports.length > REPORTS_SHOWN || (data.reportsTotal ?? 0) > data.reports.length) && (
+                    <div className="so-more">
+                      {data.reports.length > REPORTS_SHOWN && (
+                        <button type="button" className="bk-link" aria-expanded={allReports} onClick={() => setAllReports((v) => !v)}>
+                          {allReports ? 'Show the newest only' : `Show ${Math.min(data.reports.length, REPORTS_LISTED) - REPORTS_SHOWN} more`}
+                        </button>
                       )}
-                    </>
+                      {data.reportsTotal !== null && data.reportsTotal > Math.min(data.reports.length, REPORTS_LISTED) && (
+                        <p className="bk-sub" style={{ margin: 0 }}>
+                          {data.reportsTotal - Math.min(data.reports.length, REPORTS_LISTED)} more filed, older than these
+                        </p>
+                      )}
+                    </div>
                   )}
                 </section>
+              ) : (
+                <>
+                  {firstDay ? (
+                    <div className="so-first">
+                      <h2>Nothing is filed yet</h2>
+                      <p>Add your first invoice or delivery note and it is filed here, with what needs you on top.</p>
+                      <Link to="/receipts" className="bk-btn bk-btn--main">
+                        Add a paper
+                      </Link>
+                    </div>
+                  ) : (
+                    <section aria-label="Waiting on you">
+                      <h2 className="bk-head">
+                        Waiting for you{' '}
+                        <span className="bk-count">{count(waiting === null ? null : waiting.length, data.paperNeedsReviewCapped)}</span>
+                      </h2>
+                      {waiting === null ? (
+                        <p className="so-quiet">Its registers haven’t all answered, so the oldest cannot be named yet.</p>
+                      ) : waiting.length === 0 ? (
+                        <p className="so-quiet">Nothing needs you.</p>
+                      ) : (
+                        <>
+                          <div className="bk-list">
+                            {waiting.slice(0, allWaiting ? undefined : WAITING_SHOWN).map((w) => (
+                              <Link key={w.key} to={w.href} className="bk-row">
+                                <span className="bk-main">
+                                  <span className="bk-name" title={w.title}>{w.title}</span>
+                                  <span className="bk-sub">{w.detail}</span>
+                                </span>
+                                <span className="bk-end bk-sub">{fmtDate(w.since)}</span>
+                              </Link>
+                            ))}
+                          </div>
+                          {waiting.length > WAITING_SHOWN && (
+                            <div className="so-more">
+                              <button type="button" className="bk-link" aria-expanded={allWaiting} onClick={() => setAllWaiting((v) => !v)}>
+                                {allWaiting ? 'Show the oldest only' : `Show ${waiting.length - WAITING_SHOWN} more`}
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </section>
+                  )}
+
+                  <IncompleteOrders />
+                </>
               )}
-
-              <IncompleteOrders />
-
-              <section aria-label="House reports">
-                <h2 className="bk-head">
-                  Reports <span className="bk-count">{count(data.reportsTotal)}</span>
-                </h2>
-                {data.reportsKnown && data.reports.length === 0 ? (
-                  <p className="so-quiet">The house has written no reports yet.</p>
-                ) : (
-                  <div className="bk-list">
-                    {listed.map((r) => (
-                      <button key={r.id} type="button" onClick={() => setSelectedId(r.id)} className="bk-row">
-                        <span className="bk-main">
-                          <span className="bk-name" title={r.title || undefined}>{r.title || 'Untitled report'}</span>
-                          <span className="bk-sub">{labelize(r.reportType || 'report')}</span>
-                        </span>
-                        <span className="bk-end bk-sub">{fmtDate(r.createdAt)}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {(data.reports.length > REPORTS_SHOWN || (data.reportsTotal ?? 0) > data.reports.length) && (
-                  <div className="so-more">
-                    {data.reports.length > REPORTS_SHOWN && (
-                      <button type="button" className="bk-link" aria-expanded={allReports} onClick={() => setAllReports((v) => !v)}>
-                        {allReports ? 'Show the newest only' : `Show ${Math.min(data.reports.length, REPORTS_LISTED) - REPORTS_SHOWN} more`}
-                      </button>
-                    )}
-                    {data.reportsTotal !== null && data.reportsTotal > Math.min(data.reports.length, REPORTS_LISTED) && (
-                      <p className="bk-sub" style={{ margin: 0 }}>
-                        {data.reportsTotal - Math.min(data.reports.length, REPORTS_LISTED)} more filed, older than these
-                      </p>
-                    )}
-                  </div>
-                )}
-              </section>
             </div>
           )}
 
+          {filed && !reading && (
           <aside aria-label="Other registers" className="so-side">
             <Register
               name="Vendor paper"
@@ -402,6 +435,7 @@ export default function DocumentsReportsNext() {
               </BookRow>
             </section>
           </aside>
+          )}
         </div>
       </div>
     </div>

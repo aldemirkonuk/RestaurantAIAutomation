@@ -244,7 +244,7 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
         {caps?.paid_lines.reached && (
           <p className="pn-cap">Only the newest {caps.paid_lines.cap} paid lines were read; older ones were not graded.</p>
         )}
-        {caps?.sightings.reached && <p className="pn-cap">Only the newest {caps.sightings.cap} sightings were read.</p>}
+        {caps?.sightings.reached && <p className="pn-cap">Newest {caps.sightings.cap} sightings only.</p>}
 
         <section aria-label="Offers">
           {isLoading && (

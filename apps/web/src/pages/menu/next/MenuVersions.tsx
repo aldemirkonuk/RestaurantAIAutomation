@@ -944,24 +944,25 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
                 </button>
               ) : null}
             </div>
-            {linkError ? (
-              <p role="alert" className="cl-said">
-                {linkError}
-              </p>
-            ) : null}
-            {checkSaid ? (
-              <p role="status" className="cl-said mdv-settle" data-testid="menu-version-link-again-said">
-                {checkSaid}
-              </p>
-            ) : null}
-            {checkError ? (
-              <p role="alert" className="cl-said" data-testid="menu-version-link-again-error">
-                {checkError}
-              </p>
-            ) : null}
           </div>
         </Collapse>
       </div>
+      {/* What a press inside the row did is said even with the row closed again. */}
+      {linkError ? (
+        <p role="alert" className="cl-said">
+          {linkError}
+        </p>
+      ) : null}
+      {checkSaid ? (
+        <p role="status" className="cl-said mdv-settle" data-testid="menu-version-link-again-said">
+          {checkSaid}
+        </p>
+      ) : null}
+      {checkError ? (
+        <p role="alert" className="cl-said" data-testid="menu-version-link-again-error">
+          {checkError}
+        </p>
+      ) : null}
     </li>
   );
 }

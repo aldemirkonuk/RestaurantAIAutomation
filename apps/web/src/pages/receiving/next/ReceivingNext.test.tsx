@@ -981,6 +981,15 @@ describe('F7 — an uncounted list that did not load is not "nothing uncounted"'
     expect(screen.getByText(/This is not a report of zero/)).toBeInTheDocument()
   })
 
+  it('is asked again from its own note', async () => {
+    get.mockRejectedValue(httpError(500, 'boom'))
+    harness(ManagerBody)
+    const again = await screen.findByRole('button', { name: 'Read the uncounted list again' })
+    get.mockClear()
+    fireEvent.click(again)
+    await waitFor(() => expect(get).toHaveBeenCalled())
+  })
+
   it('stays silent for a measured zero', async () => {
     get.mockResolvedValue(queuePayload({ unverified: [] }))
     harness(ManagerBody)

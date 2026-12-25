@@ -6,7 +6,7 @@ import type { TourDefinition } from '../tours/registry'
 export const reportsTip = {
   pageId: 'reports' as const,
   title: 'Reports',
-  body: 'How the house is doing, against what, and what changed. Open any row for more, or arrange your own sheet.',
+  body: 'How the house is doing, and what changed.',
 }
 
 export const reportsTour: TourDefinition = {

@@ -109,3 +109,5 @@ button.rc-delivery:active { border-color: var(--ink-4, #665d50); }
 
 /* The list is beside the paper here, so there is nothing to go back to. */
 @media (min-width: 1536px) { .mudavym .rc-back { display: none; } }
+.rc-foldhead { margin: 0; border-top: 1px solid var(--paper-2, #eae4d8); }
+.rc-foldhead .bk-head { flex: 1; padding: 0; }

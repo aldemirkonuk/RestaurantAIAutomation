@@ -109,6 +109,9 @@ import { BookRow } from '../../../components/documents/BookRow';
 import '../../../components/documents/books.css';
 import './receipts.css';
 
+/** A clean list this short always shows whole. */
+const CLEAN_SHOWN = 3;
+
 // The credit ledger is this page's second lane (ADR 0149 row 22). `/credits`
 // lands here as `?tab=credits`. Until 2026-09-25 that tab lazy-loaded the
 // LEGACY `ReceiptsPage`, so a live Mudavym route still rendered the old design
@@ -2328,6 +2331,11 @@ export default function ReceiptsNext() {
    * is a Tab stop. No scroll animation, no fade: focus lands where it lands.
    */
   const reviewRows = [...data.queue, ...data.clean];
+  // While papers need a look, a long clean list is one row that opens. It opens by itself for a paper of its own.
+  const [showClean, setShowClean] = useState<boolean | null>(null);
+  const cleanFolds = data.queue.length > 0 && data.clean.length > CLEAN_SHOWN;
+  const cleanOpen = !cleanFolds || (showClean ?? data.clean.some((d) => d.id === selectedId));
+  const listedRows = cleanOpen ? reviewRows : data.queue;
   const nextAfter = (id: string) => {
     const at = reviewRows.findIndex((d) => d.id === id);
     // r112 g7: the last row opens the paper before it, so a lane that still
@@ -2389,11 +2397,11 @@ export default function ReceiptsNext() {
     (back && getComputedStyle(back).display !== 'none' ? back : detailPane.current)?.focus();
   }, [selectedId]);
   const [rovingId, setRovingId] = useState<string | null>(null);
-  const rovingRowId = reviewRows.some((d) => d.id === rovingId)
+  const rovingRowId = listedRows.some((d) => d.id === rovingId)
     ? rovingId
-    : reviewRows.some((d) => d.id === selectedId)
+    : listedRows.some((d) => d.id === selectedId)
       ? selectedId
-      : (reviewRows[0]?.id ?? null);
+      : (listedRows[0]?.id ?? null);
   // A seal being held (pointer down on the detail) must not have the paper
   // swapped under it by a stray key.
   const sealHeld = useRef(false);
@@ -2402,8 +2410,8 @@ export default function ReceiptsNext() {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || sealHeld.current) return;
     const t = e.target as HTMLElement;
     if (t.closest('input, textarea, select, [contenteditable="true"]')) return;
-    const from = reviewRows.findIndex((d) => d.id === rovingRowId);
-    const to = reviewRows[from + (e.key === 'j' ? 1 : -1)];
+    const from = listedRows.findIndex((d) => d.id === rovingRowId);
+    const to = listedRows[from + (e.key === 'j' ? 1 : -1)];
     if (!to) return;
     e.preventDefault();
     setRovingId(to.id);
@@ -2633,12 +2641,25 @@ export default function ReceiptsNext() {
             {/* Read cleanly and not yet confirmed (W44): listed so every paper reaches a person. */}
             {data.cleanKnown && data.clean.length > 0 && (
               <div>
-                <h2 className="bk-head">
-                  Read cleanly, confirm when ready <span className="bk-count">{data.cleanCapped ? GE : ''}{data.clean.length}</span>
-                </h2>
-                <div className="bk-list" onKeyDown={onReviewKey}>
-                  {data.clean.map((d) => paperRow(d, 'review'))}
-                </div>
+                {cleanFolds ? (
+                  <h2 className="rc-foldhead">
+                    <button type="button" className="bk-row" aria-expanded={cleanOpen} onClick={() => setShowClean(!cleanOpen)}>
+                      <span className="bk-head">
+                        Read cleanly, confirm when ready <span className="bk-count">{data.cleanCapped ? GE : ''}{data.clean.length}</span>
+                      </span>
+                      <span className="bk-chevron" aria-hidden="true" />
+                    </button>
+                  </h2>
+                ) : (
+                  <h2 className="bk-head">
+                    Read cleanly, confirm when ready <span className="bk-count">{data.cleanCapped ? GE : ''}{data.clean.length}</span>
+                  </h2>
+                )}
+                {cleanOpen && (
+                  <div className="bk-list" onKeyDown={onReviewKey}>
+                    {data.clean.map((d) => paperRow(d, 'review'))}
+                  </div>
+                )}
               </div>
             )}
 

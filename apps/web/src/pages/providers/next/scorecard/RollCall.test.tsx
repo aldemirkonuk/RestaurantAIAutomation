@@ -113,6 +113,8 @@ describe('the Roll Call', () => {
       expect(cell).toHaveTextContent('did not answer');
       expect(cell).toHaveAttribute('title', expect.stringContaining('502 upstream'));
     }
+    // Said in the open too: a phone has no hover.
+    expect(screen.getByTestId('rc-unread')).toHaveTextContent('“Price as agreed” did not answer for any vendor: 502 upstream. Those figures are unknown, not zero.');
   });
 
   it('sorts by a measure with the vendors that cannot score kept apart, never ranked among the scored', async () => {

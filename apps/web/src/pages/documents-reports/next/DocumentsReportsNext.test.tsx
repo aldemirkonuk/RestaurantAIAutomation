@@ -267,7 +267,7 @@ describe('DocumentsReportsNext', () => {
 
   it('renders a filled window with the ≥ floor mark', async () => {
     api.paper = Array.from({ length: 100 }, (_, i) => paperDoc(`p${i}`));
-    renderPage();
+    renderPage(['/documents-reports?view=filed']);
     await waitFor(() =>
       expect(screen.getByLabelText('Vendor paper').textContent).toContain('≥100'),
     );
@@ -276,11 +276,27 @@ describe('DocumentsReportsNext', () => {
   it('the House drawer shows the exact total and discloses what the list omits', async () => {
     api.reports = [report('r1'), report('r2'), report('r3')];
     api.reportsTotal = 47;
-    renderPage();
+    renderPage(['/documents-reports?view=filed']);
     await waitFor(() =>
       expect(screen.getByLabelText('House reports').textContent).toContain('47'),
     );
     expect(screen.getByLabelText('House reports').textContent).toContain('44 more filed');
+  });
+
+  it('what waits and what is filed are two places, and a failed register is said on both', async () => {
+    api.reports = [report('r1')];
+    api.unverifiedReject = true;
+    renderPage();
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('the door count'));
+    expect(screen.getByLabelText('Waiting on you')).toBeTruthy();
+    expect(screen.queryByLabelText('House reports')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Filed' }));
+    expect(screen.getByLabelText('House reports').textContent).toContain('Report r1');
+    expect(screen.getByLabelText('Vendor paper')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('the door count');
+    fireEvent.click(screen.getByText('Report r1'));
+    fireEvent.click(screen.getByText(/All reports/));
+    expect(screen.getByLabelText('House reports')).toBeTruthy();
   });
 
   it('OD-81: a report with no file says so, disabled with the reason — never a dead button', async () => {
@@ -315,7 +331,7 @@ describe('DocumentsReportsNext', () => {
 
   it('an empty house says so in words instead of an empty pane', async () => {
     api.reports = [];
-    renderPage();
+    renderPage(['/documents-reports?view=filed']);
     await waitFor(() =>
       expect(screen.getByText(/The house has written no reports yet/)).toBeTruthy(),
     );
@@ -388,7 +404,7 @@ describe('DocumentsReportsNext', () => {
         { id: 'e3', source: 'pos_checks', occurredAt: '2026-08-01T12:00:00Z', correlationId: null, summary: 's' },
       ],
     };
-    renderPage();
+    renderPage(['/documents-reports?view=filed']);
     await waitFor(() =>
       expect(screen.getByLabelText('Conversations').textContent).toContain('7'),
     );
@@ -425,7 +441,7 @@ describe('DocumentsReportsNext', () => {
         summary: 's',
       })),
     };
-    renderPage();
+    renderPage(['/documents-reports?view=filed']);
     await waitFor(() =>
       expect(screen.getByLabelText('Filed itself today').textContent).toContain('≥100 entries'),
     );
@@ -454,7 +470,7 @@ describe('DocumentsReportsNext', () => {
         })),
       ],
     };
-    renderPage();
+    renderPage(['/documents-reports?view=filed']);
     await waitFor(() =>
       expect(screen.getByLabelText('Filed itself today').textContent).toContain('2 entries'),
     );
@@ -485,6 +501,7 @@ describe('DocumentsReportsNext', () => {
     );
     expect(screen.getByRole('status').textContent).toContain('the paper');
     expect(screen.getByRole('status').textContent).not.toContain('procurement_documents');
+    fireEvent.click(screen.getByRole('tab', { name: 'Filed' }));
     // and the count it produced is a floor, because two registers contributed
     // nothing to it
     expect(screen.getByLabelText('System log').textContent).toContain('≥1');
@@ -510,7 +527,7 @@ describe('DocumentsReportsNext', () => {
 
   it('the review strip agrees with itself: one document needs review, many need review', async () => {
     api.review = [paperDoc('p1', { status: 'needs_review' })];
-    renderPage();
+    renderPage(['/documents-reports?view=filed']);
     await waitFor(() =>
       expect(screen.getByLabelText('Vendor paper').textContent).toContain('1 needs review'),
     );
@@ -542,7 +559,7 @@ describe('DocumentsReportsNext', () => {
         { id: 'e3', source: 'pos_checks', occurredAt: yesterday, correlationId: null, summary: 's' },
       ],
     };
-    renderPage();
+    renderPage(['/documents-reports?view=filed']);
     await waitFor(() => {
       expect(screen.getByLabelText('Filed itself today').textContent).toContain('2 entries');
     });

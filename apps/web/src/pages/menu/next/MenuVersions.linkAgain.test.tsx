@@ -103,6 +103,10 @@ describe('Check <host> again (r114 menu-g1)', () => {
     // 22:30 UTC on 30 Nov is 1 Dec in Istanbul: the house's day, not the device's.
     expect(said.textContent).toMatch(/^The page reads the same as when it was read on .*1.*\. Nothing new was kept\.$/);
     expect(said.textContent).not.toMatch(/30/);
+    // Still said once the row is closed again.
+    fireEvent.click(screen.getByRole('button', { name: /^More about/ }));
+    await waitFor(() => expect(screen.queryByTestId('menu-version-link-again')).toBeNull());
+    expect(screen.getByTestId('menu-version-link-again-said')).toBeInTheDocument();
     expect(said).toHaveAttribute('role', 'status');
     expect(said).toHaveClass('mdv-settle');
     expect(mockAgain).toHaveBeenCalledWith('m1');

@@ -140,8 +140,9 @@ function figureOf(offer: OfferDto): { figure: ReactNode; tone: 'beats' | 'above'
   );
   const brief = percent && w.bestElsewhere && (
     <>
-      {percent} against {fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)}
-      {unlanded}
+      {/* A checked price is one tap away; one never checked is said here, with the price it is about. */}
+      {percent}
+      {unlanded && ` against ${fmtPrice(w.bestElsewhere.price, w.bestElsewhere.currency)}${unlanded}`}
     </>
   );
   if (w.worth) {
@@ -292,10 +293,16 @@ export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onResto
   }
 
   const { code } = conditionsOf(offer.conditions);
+  const claimNote =
+    lead?.verdict === 'no_baseline'
+      ? ', no price from this vendor to take it from'
+      : lead?.baseline && lead.baseline.source !== 'receipt_verified'
+        ? ' (their price agreed, not yet received)'
+        : '';
   return (
     <article {...shell}>
       <div className="pn-hero__lead">
-        <span className="pn-quiet">Best offer, estimated worth</span>
+        <span className="pn-quiet">Best offer, estimated</span>
         <div className={`pn-num pn-num--${tone}`}>{figure}</div>
         <span className="pn-hero__what">
           {what}
@@ -311,12 +318,14 @@ export function OfferCard({ offer, tier, today, onOpenDetail, onDismiss, onResto
       <div className="pn-hero__rest">
         {bundle && wines.length > 0 && <BottleTable wines={wines} />}
         {against && <div>{against}</div>}
-        <div className="pn-quiet">
-          <span>Their claim:</span> {claimSentence(discountOf(offer.discount_value))}
-          {lead?.verdict === 'no_baseline' ? ', no price from this vendor to take it from' : ''}
-          {lead?.baseline && lead.baseline.source !== 'receipt_verified' ? ' (their price agreed, not yet received)' : ''}
-          {code && <CodeChip code={code} />}
-        </div>
+        {/* The vendor's own claim is in the details; it stands here when something must be said about it. */}
+        {(claimNote || code) && (
+          <div className="pn-quiet">
+            <span>Their claim:</span> {claimSentence(discountOf(offer.discount_value))}
+            {claimNote}
+            {code && <CodeChip code={code} />}
+          </div>
+        )}
         <div className="pn-foot">
           <a className="pn-btn" href={`/orders?new=1&promo=${encodeURIComponent(offer.id)}`}>
             Draft an order

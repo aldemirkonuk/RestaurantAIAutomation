@@ -1,8 +1,8 @@
-/* The public catalogue's search row: plain labels, one line on a phone. */
+/* The public catalogue's search row: plain labels, one under the other on a phone, so the hint is read whole. */
 .vpo-find .mdv-label { font-family: inherit; font-size: 13px; letter-spacing: 0; text-transform: none; }
 .vpo-find .mdv-input { font-size: 16px; }
 @media (max-width: 767px) {
-  .vpo-find { display: grid; grid-template-columns: minmax(0, 1fr) 128px; }
+  .vpo-find { display: grid; grid-template-columns: minmax(0, 1fr); }
 }
 .vpo-list small { font-size: 12px; }
 /* A price and a bottle size need no label beside them. */

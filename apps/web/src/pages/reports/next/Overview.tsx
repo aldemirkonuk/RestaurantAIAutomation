@@ -244,7 +244,7 @@ function Lead({ id, graph, combo, register, data, ctx, standIn, till, onOpen }: 
       </div>
 
       {register?.failure ? (
-        <div className="rp-ov-hold" role="status">
+        <div className="rp-ov-hold" role="status" data-failed>
           <p>{failureLine(spec.register, register.failure)}</p>
           {!register.failure.forbidden && (
             <button type="button" className="rp-btn rp-focus" onClick={() => register.refetch()}>
