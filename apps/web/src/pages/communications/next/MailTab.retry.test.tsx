@@ -147,7 +147,7 @@ describe('Read again', () => {
     mount('/communications?tab=mail&thread=gm%3Aabc');
     await screen.findByTestId('thread-unread');
     fireEvent.click(screen.getByTestId('thread-read-again'));
-    await waitFor(() => expect(screen.getByTestId('thread-read-again')).toHaveTextContent('Reading…'));
+    await waitFor(() => expect(screen.getByTestId('thread-read-again')).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByTestId('thread-read-again')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(screen.getByTestId('thread-read-again'));
     expect(hits('/mail/thread')).toBe(2);

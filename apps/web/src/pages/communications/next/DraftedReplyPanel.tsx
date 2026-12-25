@@ -65,6 +65,7 @@ import {
 import { SendStandingNote, holdAct } from '@/components/orders/SendStanding';
 import { useLetterSenderStanding } from './Compose/useComposeData';
 import { Check, ConnectLink, Recheck } from './LetterRequestsPanel';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 export interface ConstraintWarning {
   code: string;
@@ -348,6 +349,7 @@ export function DraftedReplyPanel({
       setFailure(
         `The draft was not discarded (${getErrorMessage(e)}). It is still waiting.`,
       );
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -410,16 +412,16 @@ export function DraftedReplyPanel({
               onApprove={send}
             />
           )}
-          <button
-            type="button"
-            onClick={() => void discard()}
+          <PressAct
+            doneLabel=""
+            onAct={discard}
             disabled={busy}
             data-testid="draft-discard"
             className="cx-btn"
             style={{ justifySelf: 'start' }}
           >
             Throw the draft away
-          </button>
+          </PressAct>
         </div>
       }
     >
@@ -524,7 +526,7 @@ export function DraftedReplyPanel({
           </p>
         )}
         {cc.length > 0 && (
-          <ul data-testid="draft-cc-list" style={{ listStyle: 'none', margin: '5px 0 0', padding: 0 }} className="flex flex-wrap gap-1.5">
+          <ul data-testid="draft-cc-list" style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }} className="flex flex-wrap gap-2">
             {cc.map((email) => (
               <li key={email}>
                 <button
@@ -558,8 +560,8 @@ export function DraftedReplyPanel({
             <div
               data-testid="draft-readiness"
               style={{
-                margin: '0 0 10px',
-                padding: '8px 10px',
+                margin: '0 0 8px',
+                padding: '8px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--paper-2, #EAE4D8)',
                 background: 'var(--paper-1, #F3EFE6)',
@@ -568,14 +570,14 @@ export function DraftedReplyPanel({
               <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
                 Before it can leave
               </p>
-              <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 4 }}>
+              <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 4 }}>
                 <Check ok>
                   You may send for this house
                   {mailbox.basis === 'owner' ? ' as the owner' : mailbox.basis === 'manager' ? ' as a manager' : mailbox.basis === 'grant' ? ' under a send grant' : ''}.
                 </Check>
                 <Check ok={false}>
                   This house has no mailbox to send from.
-                  <span style={{ display: 'block', marginTop: 6 }}>
+                  <span style={{ display: 'block', marginTop: 8 }}>
                     <ConnectLink />
                   </span>
                 </Check>

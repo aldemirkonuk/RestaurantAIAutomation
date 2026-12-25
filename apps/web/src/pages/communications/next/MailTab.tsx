@@ -122,6 +122,8 @@ import { TheyAreAVendor } from './GuestIsVendor';
 import { MailPersonCard } from './MailPersonCard';
 import { ChooseBox, MailChoose, useChooseRow, useGoneKeys } from './MailChoose';
 import { PersonFiles } from './MailPersonFiles';
+import { PressAct } from '@/pages/receiving/next/PressAct';
+import { SkeletonRows } from '@/components/mudavym/Skeletons';
 
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', padding: 0 } as const;
 const QUIET = { fontSize: 12, color: 'var(--ink-4, #665D50)' } as const;
@@ -602,7 +604,10 @@ function PersonThreads({
           <RetryRead testId="threads-read-again" busy={again.busy} onClick={again.onPress} onRetry={() => void q.refetch()} />
         </p>
       ) : !q.data ? (
-        <p style={{ margin: 0, ...QUIET }}>Reading the threads…</p>
+        <div key="waiting">
+          <p className="sr-only">Reading the threads…</p>
+          <SkeletonRows rows={3} rowHeight={72} />
+        </div>
       ) : !person ? (
         <p role="status" data-testid="threads-missing" style={{ margin: 0, fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
           This house has no mail with that person.
@@ -720,15 +725,15 @@ function PersonThreads({
             ))}
           </ul>
           {q.hasNextPage && (
-            <button
-              type="button"
-              onClick={() => void q.fetchNextPage()}
+            <PressAct
+              doneLabel=""
+              onAct={() => q.fetchNextPage({ throwOnError: true })}
               disabled={q.isFetchingNextPage}
               className="cx-btn"
               style={{ justifySelf: 'start' }}
             >
-              {q.isFetchingNextPage ? 'Reading older threads…' : 'Show older threads'}
-            </button>
+              Show older threads
+            </PressAct>
           )}
           {q.isFetchNextPageError && (
             <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--alarm-deep, #8C3322)' }}>
@@ -967,15 +972,15 @@ function People({
         </p>
       )}
       {q.hasNextPage && openKey === null && (
-        <button
-          type="button"
-          onClick={() => void q.fetchNextPage()}
+        <PressAct
+          doneLabel=""
+          onAct={() => q.fetchNextPage({ throwOnError: true })}
           disabled={q.isFetchingNextPage}
           className="cx-btn"
           style={{ justifySelf: 'start', margin: '8px 0' }}
         >
-          {q.isFetchingNextPage ? 'Reading older people…' : 'Show older people'}
-        </button>
+          Show older people
+        </PressAct>
       )}
       {q.isFetchNextPageError && (
         <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--alarm-deep, #8C3322)' }}>
@@ -1037,20 +1042,20 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
   // (A failed people read says so in the list itself.)
   if (!all && storedKinds === null) return <div aria-hidden="true" data-testid="read-scope-pending" className={inboxSwitchedOff ? READ_SCOPE_HOLD.two : READ_SCOPE_HOLD.one} />;
   return (
-    <div className="grid gap-1.5" data-testid="read-scope" data-state={all ? 'all' : 'vendors'}>
+    <div className="grid gap-2" data-testid="read-scope" data-state={all ? 'all' : 'vendors'}>
       <p style={{ ...QUIET, margin: 0 }}>
         {readScopeLine(all, storedKinds)}{' '}
         {canAnswer && all && (
-          <button
-            type="button"
+          <PressAct
+            doneLabel=""
             data-testid="read-all-stop"
             disabled={stop.isPending}
-            onClick={() => stop.mutate({ connectionIds: grants.liveIds })}
+            onAct={() => stop.mutateAsync({ connectionIds: grants.liveIds })}
             className="mail-act"
             style={LINK_BUTTON}
           >
-            {stop.isPending ? 'Stopping…' : 'Stop reading every conversation'}
-          </button>
+            Stop reading every conversation
+          </PressAct>
         )}
         {canAnswer && !all && offered && !open && (
           <button type="button" data-testid="read-all-offer" onClick={() => setOpen(true)} className="mail-act" style={LINK_BUTTON}>
@@ -1079,7 +1084,7 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
           role="group"
           aria-label={READ_ALL_OFFER}
           data-testid="read-all-consent"
-          className="grid gap-2 rounded-lg px-3 py-2.5"
+          className="grid gap-2 rounded-lg px-3 py-2"
           style={{ background: 'var(--paper-1, #F3EFE6)', border: '1px solid var(--paper-2, #EAE4D8)', maxWidth: '68ch' }}
         >
           <p data-testid="read-all-text" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-2, #4F473C)' }}>
@@ -1094,7 +1099,7 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
               style={{
                 fontSize: 12,
                 fontWeight: 600,
-                padding: '5px 12px',
+                padding: '4px 12px',
                 borderRadius: 999,
                 border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
                 background: 'var(--seal-tint, rgba(26,94,107,.1))',
@@ -1728,7 +1733,7 @@ function ThreadRowTitle({
     <>
       {heading.title}
       {heading.quiet && (
-        <span data-testid="thread-row-no-subject" style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-4, #665D50)', marginLeft: 6 }}>
+        <span data-testid="thread-row-no-subject" style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-4, #665D50)', marginLeft: 8 }}>
           {heading.quiet}
         </span>
       )}

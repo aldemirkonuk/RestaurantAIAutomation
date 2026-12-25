@@ -49,6 +49,7 @@ import {
   type InsightSentence,
   type LetterTemplate,
 } from './Compose/useComposeData';
+import { ActButton } from '@/components/mudavym/ActButton';
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
 
@@ -232,7 +233,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
                           })
                         }
                         style={{
-                          padding: '7px 9px',
+                          padding: '8px 8px',
                           borderRadius: 8,
                           border: '1px solid var(--paper-2, #EAE4D8)',
                           background: 'var(--paper-0, #FAF7F1)',
@@ -248,7 +249,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
                             display: 'block',
                             fontSize: 12,
                             color: 'var(--ink-4, #665D50)',
-                            marginTop: 3,
+                            marginTop: 4,
                           }}
                         >
                           fields: {t.mergeFields && t.mergeFields.length > 0
@@ -280,11 +281,11 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
               openDraft({ ...BLANK });
               setSave({ kind: 'idle' });
             }}
-            className="inline-flex items-center gap-1.5 self-start"
+            className="inline-flex items-center gap-2 self-start"
             style={{
               fontSize: 12,
               fontWeight: 600,
-              padding: '5px 11px',
+              padding: '4px 12px',
               borderRadius: 8,
               border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
               background: 'transparent',
@@ -338,7 +339,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
                       setSave({ kind: 'idle' });
                     }}
                     style={{
-                      padding: '6px 9px',
+                      padding: '8px 8px',
                       borderRadius: 8,
                       border: '1px solid transparent',
                       background: 'transparent',
@@ -349,7 +350,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
                       ...lockedLook,
                     }}
                   >
-                    <Quote {...ICON} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5, color: 'var(--seal-deep, #14515C)' }} />
+                    <Quote {...ICON} aria-hidden style={{ verticalAlign: '-2px', marginRight: 4, color: 'var(--seal-deep, #14515C)' }} />
                     {i.sentence}
                   </button>
                 </li>
@@ -421,19 +422,22 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
               rows={8}
               style={{ ...fieldStyle, resize: 'vertical', lineHeight: 1.55 }}
             />
-            <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
+            <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Write a field as {'{{name}}'}. A letter is never sent with a field left empty.
             </p>
             <div className="mt-3 flex items-center gap-2">
-              <button
+              <ActButton
+                tone="none"
+                doneLabel=""
                 type="button"
+                state={save.kind === 'saving' ? 'busy' : save.kind === 'failed' ? 'failed' : 'idle'}
                 onClick={store}
-                disabled={save.kind === 'saving' || noLetter}
+                disabled={noLetter}
                 aria-describedby={noLetter ? 'tpl-no-letter' : undefined}
                 style={{
                   fontSize: 12,
                   fontWeight: 600,
-                  padding: '6px 13px',
+                  padding: '8px 12px',
                   borderRadius: 8,
                   border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
                   background: 'var(--seal-tint, rgba(26,94,107,.10))',
@@ -442,14 +446,14 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
                   opacity: noLetter ? 0.5 : 1,
                 }}
               >
-                {save.kind === 'saving' ? 'Saving…' : 'Save the template'}
-              </button>
+                Save the template
+              </ActButton>
               <button
                 type="button"
                 onClick={() => openDraft(null)}
                 style={{
                   fontSize: 12,
-                  padding: '6px 13px',
+                  padding: '8px 12px',
                   borderRadius: 8,
                   border: '1px solid var(--paper-2, #EAE4D8)',
                   background: 'transparent',
@@ -475,8 +479,8 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
 const fieldStyle = {
   width: '100%',
   fontSize: 13,
-  padding: '6px 9px',
-  marginTop: 3,
+  padding: '8px 8px',
+  marginTop: 4,
   borderRadius: 8,
   border: '1px solid var(--paper-2, #EAE4D8)',
   background: 'var(--paper-0, #FAF7F1)',

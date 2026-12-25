@@ -144,7 +144,7 @@ describe('Send at… in the composer', () => {
 
   it('enters with opacity and a 4px rise over 160 ms, and not at all under reduced motion', () => {
     expect(SEND_AT_CSS).toContain('from { opacity: 0; transform: translateY(4px) }');
-    expect(SEND_AT_CSS).toContain('animation: cmp-sendat-in 160ms cubic-bezier(0.16,1,0.3,1) both');
+    expect(SEND_AT_CSS).toContain('animation: cmp-sendat-in var(--dur-hover) var(--ease-house) both');
     expect(SEND_AT_CSS).toMatch(/prefers-reduced-motion: reduce\) \{ \.cmp-sendat-pop \{ animation: none \} \}/);
     expect(SEND_AT_CSS).not.toMatch(/cmp-sendat-out|transition/);
   });

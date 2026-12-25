@@ -882,13 +882,14 @@ export function useCalendarNextData(view: CalView, cursor: Date, filter: Calenda
     errorMessage: messageOf(eventsError),
     // Not a conclusion until the houses have been read (houseResolved).
     noRestaurant: !restaurantId && houseResolved !== false,
+    /** Settles with the entries' own read, and rejects when that read fails. */
     refetch: () => {
-      void eventsQ.refetch();
       void typesQ.refetch();
       void providersQ.refetch();
       void reminderQ.refetch();
       void weatherQ.refetch();
       void recordQ.refetch();
+      return eventsQ.refetch({ throwOnError: true });
     },
 
     /**

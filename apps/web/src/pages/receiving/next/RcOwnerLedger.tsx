@@ -10,11 +10,12 @@
 import { fmtMoney } from '@/lib/mudavym/format';
 import { Why } from '@/components/mudavym/Why';
 import { claimCurrencyCode, type RecoveryFigures } from '@/services/api/credits';
-import { RcTally } from './RcTally';
+import { Figure } from '@/components/mudavym/Figure';
+import { PressAct } from './PressAct';
 import { GE } from './rc-format';
 import { SERVER_WINDOWS, type RecoveryData, type RecoveryTrend } from './useReceivingNextData';
 
-function Figure({ label, value, hint, title }: { label: string; value: string; hint: string; title?: string }) {
+function Fact({ label, value, hint, title }: { label: string; value: string; hint: string; title?: string }) {
   return (
     <div title={title}>
       <p>{label}</p>
@@ -107,9 +108,9 @@ export function RcOwnerLedger({ data }: { data: RecoveryData }) {
           </span>
           {!failure?.forbidden && (
             <span className="rcv-acts">
-              <button type="button" className="rcv-btn" onClick={refetch}>
+              <PressAct className="rcv-btn" onAct={refetch} doneLabel="Read">
                 Try again
-              </button>
+              </PressAct>
             </span>
           )}
         </p>
@@ -127,7 +128,7 @@ export function RcOwnerLedger({ data }: { data: RecoveryData }) {
           <div>
             <p className="rcv-won__all">
               {groups.map((g) => (
-                <RcTally key={g.key} value={g.figures.recovered} format={moneyIn(g.code, floor)} className="rcv-won" />
+                <Figure key={g.key} value={g.figures.recovered} format={moneyIn(g.code, floor)} className="rcv-won" />
               ))}
             </p>
             {trend !== null && trend.length > 0 && (
@@ -165,7 +166,7 @@ export function RcOwnerLedger({ data }: { data: RecoveryData }) {
                   <h3 style={{ marginBottom: 8 }}>Claims in {g.code ?? 'a currency not recorded'}</h3>
                 )}
                 <div className="rcv-facts">
-                  <Figure
+                  <Fact
                     label="Still owed"
                     title={statsFloorNote}
                     value={money(f.outstanding)}
@@ -175,8 +176,8 @@ export function RcOwnerLedger({ data }: { data: RecoveryData }) {
                         : ''
                     }`}
                   />
-                  <Figure label="Promised" title={statsFloorNote} value={money(f.promised)} hint="Their word, no memo yet" />
-                  <Figure label="They refused" title={statsFloorNote} value={money(f.rejected)} hint="Asked for and turned down" />
+                  <Fact label="Promised" title={statsFloorNote} value={money(f.promised)} hint="Their word, no memo yet" />
+                  <Fact label="They refused" title={statsFloorNote} value={money(f.rejected)} hint="Asked for and turned down" />
                 </div>
               </div>
             );

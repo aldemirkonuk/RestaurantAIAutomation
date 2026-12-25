@@ -9,6 +9,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../services/api/client';
 import { useHouse } from './useMailData';
 import { ACT, ALERT, QUIET } from './MailSetupParts';
+import { ActButton } from '@/components/mudavym/ActButton';
+import { useAct } from '@/components/mudavym/useAct';
 
 export const SIGNATURE_MAX = 600;
 const URL = '/communications/letters/signature';
@@ -74,15 +76,17 @@ export function SignatureEditor({ address }: { address: string }) {
   });
   const stored = q.data?.body ?? '';
   const value = draft ?? stored;
+  const put = useAct(() => save.mutateAsync(value));
   const id = `sig-${address}`;
   return (
     <form
-      className="grid gap-1.5"
+      className="grid gap-2"
       data-testid="setup-signature"
       onSubmit={(e) => {
         e.preventDefault();
+        if (value === stored) return;
         setSaved(false);
-        save.mutate(value);
+        void put.go();
       }}
     >
       <label htmlFor={id} style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
@@ -103,15 +107,15 @@ export function SignatureEditor({ address }: { address: string }) {
           setSaved(false);
           setDraft(e.target.value);
         }}
-        style={{ width: '100%', maxWidth: '68ch', fontSize: 13, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)' }}
+        style={{ width: '100%', maxWidth: '68ch', fontSize: 13, padding: '8px 8px', borderRadius: 8, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)' }}
       />
       <p style={QUIET}>
         {value.length}/{SIGNATURE_MAX}. A new letter from this address starts with it; it can be changed there.
       </p>
       <span className="flex flex-wrap items-center gap-3">
-        <button type="submit" style={ACT} disabled={!q.isSuccess || save.isPending || value === stored}>
-          {save.isPending ? 'Saving…' : 'Save the signature'}
-        </button>
+        <ActButton doneLabel="" type="submit" style={ACT} disabled={!q.isSuccess || (value === stored && put.state === 'idle')} state={put.state}>
+          Save the signature
+        </ActButton>
         <span role="status" aria-live="polite" data-testid="setup-signature-saved" className={saved ? 'mail-fade-in' : undefined} style={QUIET}>
           {saved ? (stored ? 'Saved.' : 'Saved: no signature.') : ''}
         </span>

@@ -18,8 +18,9 @@
  * typed-in figure.
  */
 
-import { Sheet } from '@/components/mudavym';
+import { Sheet, SkeletonRows } from '@/components/mudavym';
 import type { LineHistoryEntry, LineReceived } from '@/services/api/receiving';
+import { PressAct } from './PressAct';
 import { EM } from './rc-format';
 import { bottles, entryWords, fmtWhen } from './rc-history-words';
 import { useLineHistory } from './useReceivingNextData';
@@ -105,17 +106,17 @@ export function RcLineHistory({
               ? 'This account is not permitted to read the desk. Only an owner or a manager can.'
               : `The history could not be read (${h.failure?.message ?? 'request failed'}).`}{' '}
             {!h.failure?.forbidden && (
-              <button type="button" onClick={h.refetch} className="rcv-btn">
+              <PressAct onAct={h.refetch} doneLabel="Read" className="rcv-btn">
                 Try again
-              </button>
+              </PressAct>
             )}
           </p>
         )}
 
         {!h.isError && h.isLoading && (
-          <p role="status">
-            Reading the door receipts…
-          </p>
+          <div role="status" aria-label="Reading the door receipts">
+            <SkeletonRows rows={4} rowHeight={64} />
+          </div>
         )}
 
         {h.hasData && shown === 0 && (
@@ -148,19 +149,14 @@ export function RcLineHistory({
             )}
 
             {h.hasMore && (
-              <button
-                type="button"
+              <PressAct
                 data-ux-key="receiving-next:history-older"
-                onClick={h.fetchOlder}
-                disabled={h.isFetchingOlder}
+                onAct={h.fetchOlder}
+                doneLabel="Read"
                 className="rcv-btn"
               >
-                {h.isFetchingOlder
-                  ? 'Reading older entries…'
-                  : h.olderFailure
-                    ? 'Try the older entries again'
-                    : `Show ${olderCount} older`}
-              </button>
+                {h.olderFailure ? 'Try the older entries again' : `Show ${olderCount} older`}
+              </PressAct>
             )}
           </>
         )}

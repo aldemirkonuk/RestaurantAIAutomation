@@ -13,6 +13,8 @@ import { Collapse } from '@/components/mudavym/Collapse';
 import type { ProcurementCredit } from '@/services/api/credits';
 import { STATE_WORDS, reasonWords } from '@/services/api/credit-words';
 import { fmtMoney } from '@/lib/mudavym/format';
+import { useReflow } from '@/lib/mudavym/pageMotion';
+import { PressAct } from './PressAct';
 import { fmtDate, num } from './rc-format';
 import { useApproveCreditDraft, type CreditDraftsData } from './useReceivingNextData';
 
@@ -38,14 +40,13 @@ function DraftCard({ draft }: { draft: ProcurementCredit }) {
   };
 
   return (
-    <li className="rcv-item">
+    <li className="rcv-item" data-key={draft.id}>
       <button type="button" className="rcv-row" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}>
         <span>
           <span className="rcv-strong">{reasonWords(draft.reason)}</span>
           {draft.summary && <span>{draft.summary}</span>}
           <span className="rcv__cap">
             Opened {fmtDate(draft.opened_at)}
-            {draft.order_id ? ` · order ${draft.order_id.slice(0, 8)}` : ''}
             {draft.self_evidenced && (
               <span className="rcv-tag" title="Provable from the vendor's own paperwork">
                 {' '}
@@ -63,6 +64,7 @@ function DraftCard({ draft }: { draft: ProcurementCredit }) {
           <p>
             {STATE_WORDS[draft.state] ?? draft.state}
             {draft.document_id ? ' · document attached' : ' · no document attached'}
+            {draft.order_id ? ` · order ${draft.order_id.slice(0, 8)}` : ''}
           </p>
           <div>
             <HoldToApprove
@@ -86,21 +88,21 @@ function DraftCard({ draft }: { draft: ProcurementCredit }) {
 
 export function RcCreditDrafts({ data }: { data: CreditDraftsData }) {
   const { drafts, hasData, isError, refetch } = data;
+  const reflow = useReflow<HTMLUListElement>(drafts.map((d) => d.id).join('|'));
 
   return (
     <section aria-label="Drafted credit requests">
       <div className="rcv__top">
         <h2>Drafted, not sent</h2>
-        {drafts.length > 0 && <span className="rcv__cap">Nothing goes to a vendor until you hold to send</span>}
       </div>
 
       {isError && (
         <div role="alert" className="rcv-note rcv-note--warn">
           <p>Drafts could not be loaded — how many exist is unknown.</p>
           <div className="rcv-acts">
-            <button type="button" className="rcv-btn" onClick={refetch}>
+            <PressAct className="rcv-btn" onAct={refetch} doneLabel="Read">
               Try again
-            </button>
+            </PressAct>
           </div>
         </div>
       )}
@@ -115,7 +117,7 @@ export function RcCreditDrafts({ data }: { data: CreditDraftsData }) {
       )}
 
       {drafts.length > 0 && (
-        <ul className="rcv-list rcv-list--unsent">
+        <ul ref={reflow} className="rcv-list rcv-list--unsent">
           {drafts.map((d) => (
             <DraftCard key={d.id} draft={d} />
           ))}

@@ -63,6 +63,13 @@ import { revealLetter } from './Compose/newer-in-thread';
 import { tabMove } from './mail-keys';
 import { useMailSummary } from './useMailData';
 import { useWritingBeat } from './useMailWriters';
+import { PressAct } from '@/pages/receiving/next/PressAct';
+import { useKeptNotice } from '@/pages/receiving/next/useKeptNotice';
+import { useSettled } from '@/pages/receiving/next/useSettled';
+import { allRead } from './all-read';
+import { SkeletonRows } from '@/components/mudavym/Skeletons';
+import { Figure } from '@/components/mudavym/Figure';
+import { useReflow } from '@/lib/mudavym/pageMotion';
 
 // Who is writing is drawn only on the Mail list, so its code is fetched when that list shows it.
 const WhoIsWriting = lazy(() => loaders.whoIsWriting());
@@ -122,7 +129,7 @@ function GlanceFigure({
           color: failed ? 'var(--alarm-deep, #8C3322)' : 'var(--ink-1, #211C16)',
         }}
       >
-        {unknown ? EM : floor ? `${GE}${value}` : value}
+        <Figure value={value} format={(n) => (floor ? `${GE}${n}` : String(n))} empty={EM} />
       </span>
     </div>
   );
@@ -276,7 +283,7 @@ export default function CommunicationsNext() {
   }, [linked, houseDrafts.drafts]); // eslint-disable-line react-hooks/exhaustive-deps
   const closeDraft = () => {
     setDraft(null);
-    houseDrafts.refetch();
+    rereadDrafts();
     if (linked) {
       // The link was what put the page on Letters; the tab is named before it goes (g4).
       // Only when Letters is what is showing: a letter opened from a Mail thread leaves Mail.
@@ -335,6 +342,9 @@ export default function CommunicationsNext() {
     ? null
     : waitingParts.reduce<number>((a, n) => a + (n ?? 0), 0);
   const waitingFailed = letterQ.isError || data.failed.drafts || houseDrafts.failed;
+  // Three reads fill "To send"; they land together and the rest of the page comes under them.
+  const toSendLanded = useSettled(waitingCount !== null || waitingFailed, 2500);
+  const draftRows = useReflow<HTMLUListElement>(toSendLanded ? data.drafts.map((d) => d.id).join('|') : '');
   // COMMS-W33: every read on the page that could not be read, for the banner.
   // Each part of the page says its own reason and when its rows are from.
   const failedReads: FailedRead[] = [
@@ -359,13 +369,20 @@ export default function CommunicationsNext() {
       : `To send: ${waitingCount} as it was ${fmtAsOf(waitingAt)}. It could not be read again.`;
   // "Try again" re-reads everything on the page; it used to re-read two of six.
   const queryClient = useQueryClient();
-  const readAgain = () => {
-    data.refetch();
-    void letterQ.refetch();
-    houseDrafts.refetch();
-    for (const key of ['comms-senders', 'comms-strangers', 'house-letter-queued'])
-      void queryClient.invalidateQueries({ queryKey: [key] });
-  };
+  // Any of them refused is a refusal: the button never ticks beside a banner that still stands.
+  const banner = useKeptNotice(failedReads.length > 0 ? failedReadsSentence(failedReads) : null, () =>
+    allRead([
+      data.refetch(),
+      houseDrafts.refetch(),
+      ...(letterStanding.restaurantId ? [letterQ.refetch({ throwOnError: true })] : []),
+      ...['comms-senders', 'comms-strangers', 'house-letter-queued'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }, { throwOnError: true }),
+      ),
+    ]),
+  );
+  // Read again behind a sheet that has closed: the page's own banner says a refusal.
+  const rereadDrafts = () => void Promise.resolve(houseDrafts.refetch()).catch(() => undefined);
+  const rereadBook = () => void Promise.resolve(data.refetch()).catch(() => undefined);
 
   /* Mail and Letters (founder /goal 2026-11-07). The tab is in the address so
      a refresh, a shared link and Back keep it: `?tab=mail`, or a person
@@ -563,7 +580,7 @@ export default function CommunicationsNext() {
             said "Request failed with status code 500" and "those figures show —
             because they failed, not because they are still in flight" over
             figures that showed 4, 3 and 3. */}
-        {failedReads.length > 0 && (
+        {banner.notice && (
           <div
             role="alert"
             className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
@@ -573,14 +590,14 @@ export default function CommunicationsNext() {
               background: 'var(--paper-1, #F3EFE6)',
             }}
           >
-            <span style={{ fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>{failedReadsSentence(failedReads)}</span>
-            <button
-              type="button"
-              onClick={readAgain}
+            <span style={{ fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>{banner.notice}</span>
+            <PressAct
+              doneLabel=""
+              onAct={banner.again}
               className="cx-btn"
             >
               Try again
-            </button>
+            </PressAct>
           </div>
         )}
 
@@ -594,7 +611,7 @@ export default function CommunicationsNext() {
           style={waitingCount === null && !waitingFailed ? { minHeight: 64 } : undefined}
         >
           <h2 className="cx-h2" style={{ marginBottom: 16 }} aria-label={waitingSaid} title={waitingSaid}>
-            To send · {waitingCount ?? EM}
+            To send · <Figure value={waitingCount} empty={EM} />
           </h2>
           {replyLinked && !replyHit && replyOpened !== replyLinked && (data.draftsKnown || data.failed.drafts) && (
             <p
@@ -621,7 +638,8 @@ export default function CommunicationsNext() {
               Nothing is waiting to be sent.
             </p>
           )}
-          {letterStanding.restaurantId && (
+          {!toSendLanded && <SkeletonRows rows={4} rowHeight={72} />}
+          {toSendLanded && letterStanding.restaurantId && (
             <LetterRequestsPanel
               restaurantId={letterStanding.restaurantId}
               canRelease={letterStanding.canRelease}
@@ -634,7 +652,7 @@ export default function CommunicationsNext() {
               The act the census calls owed: a letter the house drafted, read and
               sent by a person's hold (ADR 0118). The list and the strip's figure
               come from the SAME read, so they cannot disagree. */}
-          {data.draftsKnown && data.drafts.length > 0 && (
+          {toSendLanded && data.draftsKnown && data.drafts.length > 0 && (
             <section
               aria-label="Drafts waiting"
               style={{ marginBottom: 32 }}
@@ -643,9 +661,9 @@ export default function CommunicationsNext() {
               <h3 className="cx-h3" style={{ marginBottom: 4 }}>
                 The house has written · {data.drafts.length} waiting
               </h3>
-              <ul className="cx-list">
+              <ul ref={draftRows} className="cx-list" style={{ position: 'relative' }}>
                 {data.drafts.map((d) => (
-                  <li key={d.id} className="cx-draft">
+                  <li key={d.id} data-key={d.id} className="cx-draft">
                     <span className="cx-draft__what">
                       <span className="cx-row__name" style={{ fontWeight: 600 }}>{d.wineName ?? 'An order'}</span>
                       <span className="cx-small">
@@ -691,7 +709,7 @@ export default function CommunicationsNext() {
               {/* COMMS-W33: the rows above stay openable; this says when they are from. It used
                   to say "none can be opened from here" under rows that could be. */}
               {data.failed.drafts && (
-                <p role="status" data-testid="drafts-stale" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '6px 0 0' }}>
+                <p role="status" data-testid="drafts-stale" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
                   {readAgainFailed(data.draftsError ?? '', data.draftsAt ?? 0, false)}
                 </p>
               )}
@@ -709,7 +727,7 @@ export default function CommunicationsNext() {
                 : `The replies the house has written could not be read (${data.draftsError ?? ''}). That does not mean none are waiting.`}
             </p>
           )}
-          {(houseDrafts.failed || (houseDrafts.drafts?.length ?? 0) > 0) && (
+          {toSendLanded && (houseDrafts.failed || (houseDrafts.drafts?.length ?? 0) > 0) && (
             <div>
               <HouseDrafts
                 drafts={houseDrafts.drafts}
@@ -750,6 +768,7 @@ export default function CommunicationsNext() {
         </section>
 
         {/* What is behind the page: the last 30 days, and the rule every letter follows. */}
+        {toSendLanded && (
         <section aria-label="Letters in the last 30 days">
           <h2 className="cx-h3">Last 30 days</h2>
           <div className="cx-figures">
@@ -779,6 +798,7 @@ export default function CommunicationsNext() {
             .
           </Why>
         </section>
+        )}
 
         {/* "Who is writing" moved into the Mail tab on 2026-11-13 (r21);
             the page still mounts it, as MailTab's whoIsWriting. */}
@@ -855,7 +875,7 @@ export default function CommunicationsNext() {
           open
           onClose={closeDraft}
           onHold={(w) => letters.hold(draft.id, w)}
-          onDiscarded={houseDrafts.refetch}
+          onDiscarded={rereadDrafts}
           prefill={{
             draftId: draft.id,
             providerId: draftFrom?.to?.providerId ?? draft.providerId,
@@ -881,8 +901,8 @@ export default function CommunicationsNext() {
           setDraftOpen(null);
           dropReply();
         }}
-        onSent={() => data.refetch()}
-        onDiscarded={() => data.refetch()}
+        onSent={rereadBook}
+        onDiscarded={rereadBook}
       />
     </div>
   );

@@ -67,7 +67,11 @@ export function useHouseDrafts(enabled = true) {
     error: q.isError && !refused ? failedReadWords(q.error) : null,
     /** When the drafts last answered (0 = never); said when a later read fails (COMMS-W33). */
     at: q.dataUpdatedAt,
-    refetch: () => void qc.invalidateQueries({ queryKey: houseDraftsKey(restaurantId) }),
+    /** Rejects when the read failed. A 403 is `withheld`, an answer. */
+    refetch: () =>
+      qc.invalidateQueries({ queryKey: houseDraftsKey(restaurantId) }, { throwOnError: true }).catch((e: unknown) => {
+        if ((e as { response?: { status?: number } } | null)?.response?.status !== 403) throw e;
+      }),
   };
 }
 
@@ -144,7 +148,7 @@ export function HouseDrafts({
         </ul>
       )}
       {stale && (drafts?.length ?? 0) > 0 && (
-        <p role="status" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '6px 0 0' }}>
+        <p role="status" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
           {readAgainFailed(error ?? '', at, false)}
         </p>
       )}

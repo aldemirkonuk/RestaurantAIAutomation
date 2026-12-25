@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render as rtlRender, screen, fireEvent, within } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { ProcurementHistoryItem } from '../../../hooks/queries/useConversationQueries';
@@ -524,7 +524,7 @@ describe('CommunicationsNext', () => {
     ] };
     mockData.current = { ...base, drafts: [{ id: 'a1', orderId: 'o1' }, { id: 'a2', orderId: 'o2' }] };
     render(<CommunicationsNext />);
-    expect(screen.getByText('To send · 4')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To send · 4' })).toBeInTheDocument();
     expect(screen.getByLabelText('To send')).toContainElement(screen.getByTestId('letter-requests-stub'));
   });
 
@@ -546,7 +546,7 @@ describe('CommunicationsNext', () => {
   it('the waiting figure is unknown while any of its lists is unanswered', () => {
     mockDrafts.current = { ...mockDrafts.current, drafts: null };
     render(<CommunicationsNext />);
-    expect(screen.getByText('To send · —')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To send · —' })).toBeInTheDocument();
     expect(screen.queryByText('Nothing is waiting to be sent.')).toBeNull();
   });
 
@@ -566,7 +566,7 @@ describe('CommunicationsNext', () => {
 
   it('says plainly when nothing is waiting, once every list has answered', () => {
     render(<CommunicationsNext />);
-    expect(screen.getByText('To send · 0')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To send · 0' })).toBeInTheDocument();
     expect(screen.getByText('Nothing is waiting to be sent.')).toBeInTheDocument();
   });
 
@@ -575,7 +575,7 @@ describe('CommunicationsNext', () => {
   it('Letters never says "waiting on you": that is Mail’s count of vendors owed a reply', () => {
     mockLetters.current = { ...mockLetters.current, data: { requests: [{ id: 'r1' }] } };
     const { container } = render(<CommunicationsNext />);
-    expect(screen.getByText('To send · 1')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To send · 1' })).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/waiting on you/i);
     expect(container.querySelector('[aria-label*="waiting on you" i]')).toBeNull();
   });
@@ -815,6 +815,19 @@ describe('a read that fails after it answered (COMMS-W33)', () => {
     expect(keys).toEqual(expect.arrayContaining(['["comms-senders"]', '["comms-strangers"]', '["house-letter-queued"]']));
     invalidate.mockRestore();
   });
+
+  it.each(['the book', 'the asked letters', 'the drafted letters'])(
+    '"Try again" is refused, never ticked, when %s could not be read again',
+    async (which) => {
+      const refused = (name: string) => (name === which ? () => Promise.reject(new Error('500')) : () => Promise.resolve());
+      mockData.current = { ...base, refetch: refused('the book'), drafts: [], draftsKnown: false, failed: { ...noFailures, drafts: true }, draftsError: 'boom' };
+      mockLetters.current = { ...mockLetters.current, refetch: ((o?: { throwOnError?: boolean }) => (o?.throwOnError ? refused('the asked letters')() : Promise.resolve())) as () => void };
+      mockDrafts.current = { ...mockDrafts.current, refetch: refused('the drafted letters') };
+      render(<CommunicationsNext />);
+      fireEvent.click(screen.getByText('Try again'));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toHaveAttribute('data-state', 'failed'));
+    },
+  );
 });
 
 describe('words left in a sheet stay on the page (COMMS-W34)', () => {

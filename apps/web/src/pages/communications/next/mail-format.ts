@@ -551,7 +551,7 @@ export interface MailSummary {
   /** Letters in over the last 30 days, Mail's own count (D6). Absent from an older server. */
   inLast30?: number;
   heldAtDoor: number | null;
-  doors: {
+  doors?: {
     houseMailbox: { lastStoredAt: string | null };
     whatsapp: { lastStoredAt: string | null };
     mudavymMail: { lastStoredAt: string | null };
@@ -703,7 +703,8 @@ function at(iso: string | null | undefined): number | null {
  */
 export function nothingArrivedYet(summary: MailSummary): boolean {
   const d = summary.doors;
-  return !d?.houseMailbox?.lastStoredAt && !d?.whatsapp?.lastStoredAt && !d?.mudavymMail?.lastStoredAt;
+  // Doors the server did not send are unread, and unread is not "nothing arrived".
+  return Boolean(d) && !d?.houseMailbox?.lastStoredAt && !d?.whatsapp?.lastStoredAt && !d?.mudavymMail?.lastStoredAt;
 }
 
 export const NOTHING_ARRIVED_YET = 'No vendor letter has reached Mail yet.';
@@ -997,7 +998,8 @@ export function mailStatusLine(
 ): MailStatus {
   const mailbox = houseMailboxStatus(reader, { readFailed: opts.readerFailed, now: opts.now });
   const test = opts.test ?? NO_TEST;
-  const address = summary?.address.address ?? null;
+  const address = summary?.address?.address ?? null;
+  const doorsRead = Boolean(summary?.doors);
   const ago = (t: number) => shortSpan(opts.now - t);
 
   if (mailbox.state === 'failing') {
@@ -1005,8 +1007,8 @@ export function mailStatusLine(
   }
 
   const mailboxOpen = mailbox.state === 'reading' || mailbox.state === 'behind';
-  const lastInMailbox = at(summary?.doors.houseMailbox.lastStoredAt);
-  const lastAtAddress = address ? at(summary?.doors.mudavymMail.lastStoredAt) : null;
+  const lastInMailbox = at(summary?.doors?.houseMailbox?.lastStoredAt);
+  const lastAtAddress = address ? at(summary?.doors?.mudavymMail?.lastStoredAt) : null;
   // The test letter proves the address on its own: it reached it.
   const testArrived = test.state === 'known' ? at(test.arrivedAt) : null;
   const proof = newest(mailboxOpen ? lastInMailbox : null, lastAtAddress, testArrived);
@@ -1043,14 +1045,14 @@ export function mailStatusLine(
   }
 
   if (mailboxOpen) {
-    const tail = summary ? 'no letter yet' : 'when the last letter came could not be read';
+    const tail = doorsRead ? 'no letter yet' : 'when the last letter came could not be read';
     return mailbox.state === 'behind' && mailboxNote
       ? { state: 'reading', words: `Reading your mailbox · ${tail} · ${mailboxNote}`, tone: 'warn' }
       : { state: 'reading', words: `Reading your mailbox · ${tail}`, tone: 'ink' };
   }
 
   if (address) {
-    const parts = [test.state === 'failed' ? 'Address made, no letter stored yet' : 'Address made, no letter yet'];
+    const parts = [!doorsRead ? 'Address made, when the last letter came could not be read' : test.state === 'failed' ? 'Address made, no letter stored yet' : 'Address made, no letter yet'];
     if (lastInMailbox !== null) parts.push(`the last letter came to your mailbox ${ago(lastInMailbox)} ago`);
     if (mailboxNote) parts.push(mailboxNote);
     return { state: 'unproven', words: parts.join(' · '), tone: 'warn' };
@@ -1068,7 +1070,7 @@ export function mailStatusLine(
   }
 
   const mailboxKnownOff = mailbox.state === 'not_connected';
-  if (mailboxKnownOff && summary !== null) {
+  if (mailboxKnownOff && summary?.address) {
     return { state: 'not_connected', words: 'Not connected', tone: 'warn' };
   }
   if (mailboxKnownOff) {

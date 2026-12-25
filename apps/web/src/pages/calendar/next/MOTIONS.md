@@ -11,12 +11,13 @@ nowhere else.
 
 | id | token | curve · ms | fires |
 |---|---|---|---|
-| `cn-turn` | `turn` | `cubic-bezier(.32,.72,0,1)` · 420ms | the view stage when the magnification changes (Month ↔ Week ↔ Day ↔ Agenda) — "show the working": the same book, a page turned. Opacity + 8px rise |
-| `cn-lines` | `settle` | HOUSE · 420ms, 36ms apart, 8 at most | the lines of "This week" and of an opened day arriving once (`useArrive`). Changing the day changes the panel beside the grid, so the lines arrive and the grid stays still |
+| `cn-turn` | `settle` | HOUSE · 320ms | the view stage when the magnification changes (Month ↔ Week ↔ Day ↔ Agenda) — "show the working": the same book, a page turned. Opacity + 8px rise. (`turn` until 2026-12-25; it is longer than the 320ms a page may take) |
+| `cn-lines` | `settle` | HOUSE · 320ms, 36ms apart, 8 at most | the lines of "This week" and of an opened day arriving once (`useArrive`). A line of "This week" that moves up, because the one above it arrived, slides there (`useReflow`) |
 | `cn-fold` | `Collapse` | HOUSE · 280ms | the rest of the week behind "N more", the phone's search and filter, and "About this calendar" |
 | `cn-sheet-tuck` | `tuck` | HOUSE · 300ms, spring 380/32 shape | the event sheet arriving from the right, 28px + fade. **Since 2026-09-04 this is the house primitive's own `tuck`** (`components/mudavym/Sheet.tsx`, ADR 0112), run through `animate()`; the page's `@keyframes cn-sheet-in` is retired. Same curve, same distance — an object that moved under a hand |
 | `cn-drag` | **none, deliberately** | live `pointermove`, un-eased | a block dragged or resized in the Week/Day grid. Easing between 15-minute snaps would draw a time the operator never chose, so the block tracks the finger exactly and the ghost clock reads the snapped value |
-| `cn-drop-tuck` | `tuck` | spring 380/32 `linear(…)` · 300ms | the same block settling into its committed `top`/`height` after the pointer lifts. Suppressed (`transition: none`) for as long as the finger is down |
+| `cn-drop` | `settle` | HOUSE · 320ms | a block let go goes back to where the book still has it, then slides to its new time once the move is saved (`useReflow`, transform only). A refused move therefore ends where it began |
+| `cn-act` | `ActButton` | the shared layer | Save, Write it in, Add, a type's ×, Save the note, the calendar link's own buttons and Try again: busy where they were pressed, a tick only after the server answered, a refusal in words beside them |
 | `cn-ink` | `ink` | HOUSE · 160ms | hover/focus micro-states on day cells, ribbons, ledger lines, tabs, chips and buttons — border, ground and ink only; nothing moves |
 | `cn-hold-pour` | `pour` | `linear` · 620ms | the `HoldToApprove` fill while the operator holds to delete. Linear because they are timing it against their own thumb; an early release retreats on `tuck` and says what did not happen |
 | `cn-seal-stamp` | `stamp` | spring 500/26, ~11% overshoot · 360ms | the seal landing when the delete hold completes. The only motion on this page allowed to overshoot, and the only place the wax is spent |
@@ -28,8 +29,8 @@ nowhere else.
   schedule is a reference you scan, and thirty-five cells rippling on every
   month change would be decoration. Months change instantly; only the stage
   fades on `turn`.
-- **Nothing tallies.** There is no `tally` on this page. The standing line's
-  counts are counts of record, not live figures, and an unknown (`—`) must never
+- **One figure moves.** "N arrived today" is a `Figure`: it changes while the
+  page is open, when a delivery is received. The standing line's counts are counts of record, not live figures, and an unknown (`—`) must never
   animate — a moving number reads as a measurement being taken.
 - **The day ledger does not close with a ceremony.** Closing it puts "This
   week" back in the same place; leaving is not an event.
@@ -40,7 +41,7 @@ nowhere else.
 - **`prefers-reduced-motion`**: every WAAPI motion above collapses to its end
   state through `animate()`'s reduced-motion branch, and every CSS motion is
   disabled by the `@media (prefers-reduced-motion: reduce)` block at the foot of
-  `calendar-next.css` (`.cn-ink`, `.cn-cell`, `.cn-block`); the
+  `calendar-next.css` (`.cn-ink`, `.cn-cell`); the
   sheet's arrival is skipped by the primitive itself rather than by a CSS
   override. The changes still happen; they stop travelling. `HoldToApprove`
   additionally swaps its timed hold for a two-step confirm.

@@ -78,6 +78,8 @@ import {
 import { leavesAt, type SendAtChoice, type SendAtChosen, SendAtMenu } from './SendAtMenu';
 import { RemindField, type RemindChoice } from './RemindField';
 import { NEWER_CSS, newerFrom, type NewerItem, newerLine, type SeenThrough } from './newer-in-thread';
+import { ActButton } from '@/components/mudavym/ActButton';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
 
@@ -631,6 +633,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
       onDiscarded?.();
     } catch (e) {
       setSend({ kind: 'refused', message: `It was NOT discarded — ${errText(e)}`, guardrails: [] });
+      throw e;
     }
   }, [draftId, onDiscarded]);
 
@@ -646,6 +649,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
       // A failed cancel must never look like a successful one: the letter is
       // still on its way, and saying so is the only honest move.
       setSend({ ...send, cancelFailed: `It was NOT pulled back — ${errText(e)}` });
+      throw e;
     }
   }, [send, data]);
 
@@ -783,7 +787,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             <p
               data-testid="answer-unseen"
               role="note"
-              className="flex items-start gap-1.5"
+              className="flex items-start gap-2"
               style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}
             >
               <Info size={13} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
@@ -852,7 +856,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             The letter
           </label>
           {prefill?.draftNotices !== undefined && (
-            <p data-testid="compose-drafted" role="note" style={{ margin: '0 0 6px', fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}>
+            <p data-testid="compose-drafted" role="note" style={{ margin: '0 0 8px', fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}>
               {prefill.draftNotices.length
                 ? `Written for you; read it before sending. It says ${prefill.draftNotices
                     .map((n) => `\u201c${n}\u201d`)
@@ -901,18 +905,21 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
 
         {/* ── See it as it leaves (r109 mail-gap g6) ───────────────────────── */}
         <div className="grid gap-2">
-          <button
+          <ActButton
+            tone="none"
+            doneLabel=""
             type="button"
             data-testid="letter-see"
+            state={see.kind === 'loading' ? 'busy' : see.kind === 'failed' ? 'failed' : 'idle'}
             onClick={() => void seeIt()}
-            disabled={!letter || !!seeWhy || see.kind === 'loading'}
+            disabled={!letter || !!seeWhy}
             aria-describedby={seeWhy ? 'letter-see-why' : undefined}
             aria-expanded={see.kind === 'shown'}
             className="cx-link"
             style={{ justifySelf: 'start' }}
           >
-            {see.kind === 'loading' ? 'Reading it…' : 'See it as it leaves'}
-          </button>
+            See it as it leaves
+          </ActButton>
           {seeWhy && (
             <p id="letter-see-why" data-testid="letter-see-why" style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--ink-4, #665D50)' }}>
               {seeWhy}
@@ -930,7 +937,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
             >
               <MailMotionStyles />
-              <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '3px 12px', fontSize: 12, lineHeight: 1.5 }}>
+              <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 12px', fontSize: 12, lineHeight: 1.5 }}>
                 <dt style={{ color: 'var(--ink-4, #665D50)' }}>From</dt>
                 <dd style={{ margin: 0, color: 'var(--ink-1, #211C16)' }}>
                   {see.letter.from.address
@@ -1039,9 +1046,9 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
                   </p>
                 ))}
                 {remaining !== null && remaining > 0 && (
-                  <button
-                    type="button"
-                    onClick={cancel}
+                  <PressAct
+                    doneLabel=""
+                    onAct={cancel}
                     className="cx-btn"
                     style={{ marginTop: 8 }}
                   >
@@ -1049,7 +1056,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
                     {send.sendAtChosen && remaining > 60 && leavesAt(send.sendAtChosen)
                       ? `Leaves ${leavesAt(send.sendAtChosen)} · Pull it back`
                       : `Pull it back (${remaining}s)`}
-                  </button>
+                  </PressAct>
                 )}
                 {remaining === 0 && (
                   <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
@@ -1104,15 +1111,18 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           </div>
           <div className="cx-row-of">
           {mayAsk ? (
-            <button
+            <ActButton
+              tone="none"
+              doneLabel="Asked"
               type="button"
               data-testid="letter-ask"
+              state={send.kind === 'queueing' ? 'busy' : send.kind === 'refused' ? 'failed' : send.kind === 'asked' ? 'done' : 'idle'}
               onClick={() => void ask()}
-              disabled={!canAsk}
+              disabled={!canAsk && send.kind !== 'queueing'}
               className="cx-btn cx-btn--main"
             >
-              {send.kind === 'queueing' ? 'Asking…' : 'Ask a manager to send it'}
-            </button>
+              Ask a manager to send it
+            </ActButton>
           ) : ceremony === 'seal' ? (
             <HoldToApprove
               onChallenge={mint}
@@ -1122,15 +1132,18 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               approvedLabel="Queued"
             />
           ) : (
-            <button
+            <ActButton
+              tone="none"
+              doneLabel="Queued"
               type="button"
               data-testid="letter-send"
               onClick={() => void queue()}
-              disabled={!canSend}
+              state={send.kind === 'queueing' ? 'busy' : send.kind === 'queued' ? 'done' : send.kind === 'refused' ? 'failed' : 'idle'}
+              disabled={!canSend && send.kind !== 'queueing'}
               className="cx-btn cx-btn--main"
             >
-              {send.kind === 'queueing' ? 'Queueing…' : send.kind === 'queued' ? 'Queued' : 'Send'}
-            </button>
+              Send
+            </ActButton>
           )}
           {/* A time on the house's clock (r110 g1): an owner's or a manager's
               own letter, on the click ceremony; the gateway refuses it else. */}
@@ -1138,14 +1151,14 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             <SendAtMenu disabled={!canSend} onChoose={(choice) => void queue(undefined, choice)} />
           )}
           {draftId && send.kind !== 'queued' && discarded === null && (
-            <button
-              type="button"
+            <PressAct
+              doneLabel=""
               data-testid="letter-discard"
-              onClick={discard}
+              onAct={discard}
               className="cx-btn"
             >
               Discard the draft
-            </button>
+            </PressAct>
           )}
           </div>
         </div>
@@ -1193,10 +1206,10 @@ function AnsweredLetterRow({ letter }: { letter: AnsweredLetter }) {
           data-testid="answered-letter-text"
           tabIndex={0}
           style={{
-            marginTop: 6,
+            marginTop: 8,
             maxHeight: 220,
             overflowY: 'auto',
-            padding: '10px 12px',
+            padding: '8px 12px',
             borderRadius: 8,
             border: '1px solid var(--paper-2, #EAE4D8)',
             background: 'var(--paper-0, #FAF7F1)',
@@ -1228,13 +1241,13 @@ function NewerNotice({ items, onSendAnyway, onReadFirst }: { items: NewerItem[];
   const btn = {
     fontSize: 12,
     fontWeight: 600,
-    padding: '5px 11px',
+    padding: '4px 12px',
     borderRadius: 8,
     border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
     cursor: 'pointer',
   } as const;
   return (
-    <div role="alert" data-testid="letter-newer" className="cmp-newer grid gap-1.5">
+    <div role="alert" data-testid="letter-newer" className="cmp-newer grid gap-2">
       <style>{NEWER_CSS}</style>
       <p ref={head} tabIndex={-1} style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-1, #211C16)', outline: 'none', overflowWrap: 'anywhere' }}>
         {newerLine(newest)}

@@ -17,8 +17,10 @@
  * never drawn at midnight and never at "09:00 by default".
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { tuck } from '../../../lib/mudavym/motion';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useIsPhone } from '../../../hooks/useIsPhone';
+import { animate, settle } from '../../../lib/mudavym/motion';
+import { useReflow } from '../../../lib/mudavym/pageMotion';
 import {
   EM,
   addDays,
@@ -36,6 +38,9 @@ import type { MovePatch } from './MonthLedger';
 import { isDelivery, type CalEvent, type CalendarData } from './useCalendarNextData';
 
 const HOUR_PX = 44;
+/** On a phone an hour is tall enough for two thumbs: open it above, stretch it below. */
+const HOUR_PX_PHONE = 88;
+const TOUCH = 44;
 const START_HOUR = 6;
 const END_HOUR = 24;
 const START_MIN = START_HOUR * 60;
@@ -70,8 +75,22 @@ export function placed(e: CalEvent): { start: number; end: number } | null {
   return { start, end };
 }
 
+/** One day's column. A block that moved slides to its new time. */
+function DayColumn({ places, children }: { places: string; children: ReactNode }) {
+  const ref = useReflow<HTMLDivElement>(places);
+  return (
+    <div ref={ref} className="cn-col">
+      {children}
+    </div>
+  );
+}
+
 export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, onMove }: TimeGridProps) {
+  const isPhone = useIsPhone();
+  const hourPx = isPhone ? HOUR_PX_PHONE : HOUR_PX;
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  /** A block let go somewhere else was moved, not pressed. */
+  const letGo = useRef(false);
   const originRef = useRef<{ x: number; y: number; colWidth: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -114,6 +133,17 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, 
 
   const dragging = drag !== null;
 
+  // Taller hours show fewer of them, so the phone opens on the day's first entry.
+  const first = keys
+    .flatMap((key) => (data.byDay.get(key) ?? []).map(placed))
+    .reduce<number | null>((least, p) => (p && (least === null || p.start < least) ? p.start : least), null);
+  const opened = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!isPhone || !bodyRef.current || first === null || opened.current === keys[0]) return;
+    opened.current = keys[0];
+    bodyRef.current.scrollTop = Math.max(0, ((first - START_MIN) / 60 - 0.5) * hourPx);
+  });
+
   // Window-level listeners: a fast pointer leaves the block behind, and the
   // gesture must still finish (and commit) rather than sticking mid-air.
   useEffect(() => {
@@ -122,7 +152,7 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, 
       const origin = originRef.current;
       const cur = dragRef.current;
       if (!origin || !cur) return;
-      const dMin = snapMinutes(((ev.clientY - origin.y) / HOUR_PX) * 60, 15);
+      const dMin = snapMinutes(((ev.clientY - origin.y) / hourPx) * 60, 15);
       const dDay = cur.mode === 'move' ? Math.round((ev.clientX - origin.x) / origin.colWidth) : 0;
       if (dMin === cur.dMin && dDay === cur.dDay) return;
       setDrag({ ...cur, dMin, dDay });
@@ -131,7 +161,22 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, 
       const cur = dragRef.current;
       originRef.current = null;
       setDrag(null);
-      if (cur) commitRef.current(cur);
+      if (!cur || (cur.dMin === 0 && cur.dDay === 0)) return;
+      letGo.current = true;
+      setTimeout(() => (letGo.current = false), 0);
+      // Back to where the book still has it; it slides on once the move is saved.
+      const block = bodyRef.current?.querySelector<HTMLElement>('.cn-block[data-dragging]');
+      if (block && cur.mode === 'move')
+        animate(
+          block,
+          [
+            { transform: `translate(${cur.dDay * 100}%, ${(cur.dMin / 60) * hourPx}px)` },
+            { transform: 'none' },
+          ],
+          settle,
+          { fill: 'none' },
+        );
+      commitRef.current(cur);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -141,7 +186,7 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, 
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
-  }, [dragging]);
+  }, [dragging, hourPx]);
 
   const beginDrag = (e: React.PointerEvent, event: CalEvent, mode: DragMode) => {
     // An occurrence has no row of its own: the gateway exposes no
@@ -157,7 +202,7 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, 
   };
 
   return (
-    <div className="cn-time">
+    <div className="cn-time" style={{ '--cn-hour': `${hourPx}px` } as CSSProperties}>
       <div className="cn-time-head" style={{ gridTemplateColumns: template }}>
         <span />
         {columns.map((d) => (
@@ -170,7 +215,7 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, 
 
       {/* all-day, and anything the gateway sent without a time */}
       <div className="cn-allday" style={{ gridTemplateColumns: template }}>
-        <span className="cn-hour" style={{ height: 'auto', borderTop: 0, paddingTop: 6 }}>
+        <span className="cn-hour" style={{ height: 'auto', borderTop: 0, paddingTop: 8 }}>
           all day
         </span>
         {keys.map((key) => (
@@ -212,7 +257,10 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, 
           ))}
         </div>
         {keys.map((key) => (
-          <div key={key} className="cn-col">
+          <DayColumn
+            key={key}
+            places={(data.byDay.get(key) ?? []).map((e) => `${e.id}@${placed(e)?.start ?? ''}`).join('|')}
+          >
             {Array.from({ length: END_HOUR - START_HOUR }, (_, i) => (
               // Pointer affordance only; the keyboard route to the same sheet
               // is the header's "New event" and the day ledger's "Add to this
@@ -233,11 +281,13 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, 
               const end = resizing
                 ? Math.max(p.start + 15, p.end + d.dMin)
                 : start + (p.end - p.start);
-              const top = ((start - START_MIN) / 60) * HOUR_PX;
-              const height = Math.max(22, ((end - start) / 60) * HOUR_PX);
+              const top = ((start - START_MIN) / 60) * hourPx;
+              const height = Math.max(isPhone ? TOUCH : 22, ((end - start) / 60) * hourPx);
+              const handle = isPhone ? Math.min(TOUCH, height - TOUCH) : 8;
               return (
                 <div
                   key={e.id}
+                  data-key={e.id}
                   className="cn-block"
                   data-spine={isDelivery(e)}
                   data-ruled={data.isRuledOff(e)}
@@ -246,25 +296,25 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, 
                     top,
                     height,
                     transform: d && d.dDay ? `translateX(${d.dDay * 100}%)` : undefined,
-                    // tuck — the block settling back into the grid after a
-                    // commit. Suppressed while the finger is down, where the
-                    // motion must be un-eased.
-                    transition: d ? 'none' : `top ${tuck.ms}ms ${tuck.easing}, height ${tuck.ms}ms ${tuck.easing}`,
                   }}
                   onPointerDown={(ev) => beginDrag(ev, e, 'move')}
                 >
                   <button
                     type="button"
                     className="cn-block-open"
-                    onClick={() => onOpenEvent(e)}
+                    style={{ paddingBottom: e.isOccurrence ? undefined : Math.max(handle, 4) }}
+                    onClick={() => {
+                      if (!letGo.current) onOpenEvent(e);
+                    }}
                   >
                     <span className="cn-ribbon-time">{d ? fromMinutes(start) : clock(e.startTime)}</span>{' '}
                     <span style={{ fontWeight: 600 }}>{e.title}</span>
                   </button>
-                  {!e.isOccurrence && (
+                  {!e.isOccurrence && handle >= 8 && (
                     <button
                       type="button"
                       className="cn-handle"
+                      style={{ height: handle }}
                       aria-label={`Resize ${e.title}`}
                       onPointerDown={(ev) => beginDrag(ev, e, 'resize')}
                     />
@@ -272,7 +322,7 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, 
                 </div>
               );
             })}
-          </div>
+          </DayColumn>
         ))}
       </div>
     </div>

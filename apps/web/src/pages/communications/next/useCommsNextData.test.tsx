@@ -339,3 +339,20 @@ describe('useCommsNextData — enabled (r107 mail-gap g6)', () => {
     await waitFor(() => expect(active()).toHaveLength(1));
   });
 });
+
+describe('reading again', () => {
+  it.each(['/procurement', '/mail/summary'])('rejects when %s is refused, once every read has answered', async (path) => {
+    auth('rest-A');
+    let refused = false;
+    const get = (url: string) =>
+      refused && url.includes(path) ? Promise.reject(new Error('500')) : Promise.resolve({ data: url.includes('/mail/') ? {} : [] });
+    mockApiGet.mockImplementation(get);
+    mockAxiosGet.mockImplementation(get);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useCommsNextData(), { wrapper: wrapper(qc) });
+    await waitFor(() => expect(result.current.draftsKnown && result.current.hasData).toBe(true));
+    await expect(result.current.refetch()).resolves.toBeUndefined();
+    refused = true;
+    await expect(result.current.refetch()).rejects.toThrow('500');
+  });
+});

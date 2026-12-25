@@ -15,6 +15,7 @@
  * ALERTED first and what a staff list shows first. Owners and managers keep
  * seeing everything.
  */
+import { PressAct } from '@/pages/receiving/next/PressAct';
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Sheet } from '@/components/mudavym';
@@ -104,24 +105,22 @@ function AreaBlock({
           />
         </label>
         {renamed && (
-          <button
-            type="button"
+          <PressAct
             className="tm-ctl tm-ctl--sm"
             disabled={m.rename.isPending}
-            onClick={() => m.rename.mutate({ kind: area.kind, name: name.trim() })}
+            onAct={() => m.rename.mutateAsync({ kind: area.kind, name: name.trim() })}
           >
             Save name
-          </button>
+          </PressAct>
         )}
-        <button
-          type="button"
+        <PressAct
           className="tm-ctl tm-ctl--sm tm-ctl--quiet"
           disabled={m.rename.isPending}
-          onClick={() => m.rename.mutate({ kind: area.kind, enabled: !area.enabled })}
+          onAct={() => m.rename.mutateAsync({ kind: area.kind, enabled: !area.enabled })}
         >
           {/* The words say what pressing does; the state is said below when off. */}
           {area.enabled ? 'Turn off' : 'Turn on'}
-        </button>
+        </PressAct>
       </div>
 
       {!area.enabled && (
@@ -168,23 +167,21 @@ function AreaBlock({
                     </span>
                   )}
                 </span>
-                <span style={{ display: 'inline-flex', gap: 6 }}>
-                  <button
-                    type="button"
+                <span style={{ display: 'inline-flex', gap: 8 }}>
+                  <PressAct
                     className="tm-ctl tm-ctl--sm tm-ctl--quiet"
                     disabled={m.put.isPending}
-                    onClick={() => m.put.mutate({ kind: area.kind, memberId: p.memberId, lead: !p.lead })}
+                    onAct={() => m.put.mutateAsync({ kind: area.kind, memberId: p.memberId, lead: !p.lead })}
                   >
                     {p.lead ? 'Remove lead' : 'Make lead'}
-                  </button>
-                  <button
-                    type="button"
+                  </PressAct>
+                  <PressAct
                     className="tm-ctl tm-ctl--sm tm-ctl--quiet"
                     disabled={m.remove.isPending}
-                    onClick={() => m.remove.mutate({ kind: area.kind, memberId: p.memberId })}
+                    onAct={() => m.remove.mutateAsync({ kind: area.kind, memberId: p.memberId })}
                   >
                     Remove
-                  </button>
+                  </PressAct>
                 </span>
               </li>
             );
@@ -207,17 +204,17 @@ function AreaBlock({
               </option>
             ))}
           </select>
-          <button
-            type="button"
+          <PressAct
             className="tm-ctl tm-ctl--sm"
             disabled={adding === '' || m.put.isPending}
-            onClick={() => {
-              m.put.mutate({ kind: area.kind, memberId: adding });
+            doneLabel="Added"
+            onAct={async () => {
+              await m.put.mutateAsync({ kind: area.kind, memberId: adding });
               setAdding('');
             }}
           >
             Add
-          </button>
+          </PressAct>
         </div>
       )}
     </section>

@@ -10,6 +10,11 @@
  * a control whose backend is not real is disabled with the reason.
  */
 
+import { PressAct } from '@/pages/receiving/next/PressAct';
+import { useKeptNotice } from '@/pages/receiving/next/useKeptNotice';
+import { useSettled } from '@/pages/receiving/next/useSettled';
+import { Arriving, SkeletonCards, SkeletonRows } from '@/components/mudavym/Skeletons';
+import { Figure } from '@/components/mudavym/Figure';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Copy, Download, LayoutGrid, Megaphone, MoreHorizontal, Send, Upload, UserRoundPlus, UsersRound } from 'lucide-react';
@@ -128,14 +133,14 @@ function GapRow({
           {reason ? <span className="tm-gap__why">{reason}</span> : null}
         </span>
       </div>
-      <button
-        type="button"
+      <PressAct
         className="tm-ctl"
-        disabled={!canAssign || assign.isPending}
-        onClick={() => assign.mutate()}
+        disabled={!canAssign}
+        doneLabel="Assigned"
+        onAct={() => assign.mutateAsync()}
       >
-        {assign.isPending ? 'Assigning…' : 'Assign'}
-      </button>
+        Assign
+      </PressAct>
       <MutationError when={assign.isError}>
         The assignment did not go through, so the place is still open. Try again, or set the shift by hand in the
         week below.
@@ -183,14 +188,13 @@ function CertRow({ block }: { block: CertExposureVM }) {
           no linked account — a request would reach nobody
         </span>
       ) : (
-        <button
-          type="button"
+        <PressAct
           className="tm-ctl tm-ctl--sm"
-          disabled={renew.isPending}
-          onClick={() => renew.mutate()}
+          doneLabel="Sent"
+          onAct={() => renew.mutateAsync()}
         >
-          {renew.isPending ? 'Sending…' : 'Request renewal'}
-        </button>
+          Request renewal
+        </PressAct>
       )}
       {renew.isSuccess && held && (
         // ADR 0218, round-2 answer 3: the sender sees "away until <date>".
@@ -228,7 +232,7 @@ export default function TeamNext({ ground }: { ground?: 'charcoal' }) {
   if (!user || role == null) {
     return (
       <div className="tm-page mudavym">
-        <p className="tm-quiet" style={{ padding: 40, textAlign: 'center' }}>
+        <p className="tm-quiet" style={{ padding: 48, textAlign: 'center' }}>
           Loading team…
         </p>
       </div>
@@ -237,7 +241,7 @@ export default function TeamNext({ ground }: { ground?: 'charcoal' }) {
   if (!activeRestaurantId && !user.restaurantId) {
     return (
       <div className="tm-page mudavym">
-        <p className="tm-note" style={{ padding: 40, textAlign: 'center' }}>
+        <p className="tm-note" style={{ padding: 48, textAlign: 'center' }}>
           No restaurant selected. Switch branch from the header, then open Team again.
         </p>
       </div>
@@ -302,6 +306,14 @@ function TeamNextManager({
 
   const phone = useIsPhone();
   const data = useTeamNextData(weekStart);
+  const unread = useKeptNotice(
+    !data.isError
+      ? null
+      : data.week
+        ? `The week could not be refreshed (${data.errorMessage}) — what is below is the last answer, not the present.`
+        : `The gateway could not be reached (${data.errorMessage}). The week is unknown — nothing below is claimed.`,
+    data.refetch,
+  );
   const house = useHouseAreas();
   const labor = data.labor;
   /**
@@ -329,7 +341,7 @@ function TeamNextManager({
    */
   const assumedLine =
     labor?.assumedBreak && labor.assumedBreak.shifts > 0 ? (
-      <p style={{ fontSize: 13, color: 'var(--ink-4)', margin: '6px 0 0' }}>
+      <p style={{ fontSize: 13, color: 'var(--ink-4)', margin: '8px 0 0' }}>
         {`${labor.assumedBreak.shifts} shift${labor.assumedBreak.shifts === 1 ? ' has' : 's have'} no break recorded, so ${labor.assumedBreak.shifts === 1 ? 'it is' : 'each is'} counted with the legal minimum break (assumed, ${fmtHours(labor.assumedBreak.hours)} in all). Record the real break on the shift to replace it.`}
       </p>
     ) : null;
@@ -400,6 +412,22 @@ function TeamNextManager({
     data.shifts !== null &&
     data.shifts.length === 0;
 
+  /** Until both have answered, a new house and a running one look the same: nothing only one of them has is drawn. */
+  const unsure =
+    (data.members === null && !data.membersFailed) ||
+    (data.members !== null &&
+      data.members.every((m) => m.role === 'owner') &&
+      data.shifts === null &&
+      !data.isError);
+  /** The cards land together; a slow read says so in its own card after this long. */
+  const landed = useSettled(
+    !unsure &&
+      (data.shifts !== null || data.isError) &&
+      (rules !== null || data.rulesFailed) &&
+      (now !== null || nowFailed),
+    2500,
+  );
+
   const status = starting
     ? 'Add the people who work here, then build the week.'
     : now === null
@@ -460,7 +488,7 @@ function TeamNextManager({
             </>
           }
           action={
-            starting ? (
+            unsure ? undefined : starting ? (
               <button type="button" className="tm-ctl tm-ctl--seal" onClick={pick({ kind: 'member', member: null })}>
                 <UserRoundPlus className="tm-icon" aria-hidden="true" />
                 Add a person
@@ -471,25 +499,32 @@ function TeamNextManager({
           }
         />
 
-        {data.isError && (
+        {unread.notice && (
           <div className="tm-banner" role="alert">
-            <span>
-              {data.week
-                ? `The week could not be refreshed (${data.errorMessage}) — what is below is the last answer, not the present.`
-                : `The gateway could not be reached (${data.errorMessage}). The week is unknown — nothing below is claimed.`}
-            </span>
-            <button type="button" className="tm-ctl" onClick={data.refetch}>
+            <span>{unread.notice}</span>
+            <PressAct className="tm-ctl" doneLabel="Read" onAct={unread.again}>
               Try again
-            </button>
+            </PressAct>
           </div>
         )}
 
+        <Arriving
+          ready={landed}
+          label="Reading the schedule…"
+          shape={
+            <>
+              <SkeletonCards cards={2} height={phone ? 260 : 340} />
+              <SkeletonRows rows={phone ? 4 : 2} rowHeight={48} />
+              <SkeletonRows rows={6} rowHeight={56} />
+            </>
+          }
+        >
         <div className="tm-top">
           <section aria-label="Coverage gaps" className="tm-card2">
             <div className="tm-card2__head">
               <h2>{weekStart === thisWeek ? 'Uncovered this week' : `Uncovered, ${fmtWeekRange(weekStart)}`}</h2>
               <output className="tm-num" data-warn={places > 0 ? 'true' : undefined}>
-                {data.gapsKnown && rules !== null && !engineIdle ? places : EM}
+                <Figure value={data.gapsKnown && rules !== null && !engineIdle ? places : null} />
               </output>
             </div>
             {data.rulesFailed ? (
@@ -497,7 +532,7 @@ function TeamNextManager({
                 The coverage rules could not be read, so whether anything is required this week is unknown.
               </p>
             ) : !data.gapsKnown && !data.isError ? (
-              <p className="tm-quiet">Reading the schedule…</p>
+              <SkeletonRows rows={SHOWN} rowHeight={64} />
             ) : engineIdle ? (
               <>
                 <p className="tm-note">
@@ -522,7 +557,11 @@ function TeamNextManager({
                 {rules.length === 1 ? '' : 's'}.
               </p>
             ) : data.gaps.length === 0 ? (
-              <p className="tm-quiet">{data.isError ? 'The week could not be read.' : 'Reading the schedule…'}</p>
+              data.isError ? (
+                <p className="tm-quiet">The week could not be read.</p>
+              ) : (
+                <SkeletonRows rows={SHOWN} rowHeight={64} />
+              )
             ) : (
               <>
                 <ul className="tm-gaps" ref={firstGaps}>
@@ -592,7 +631,7 @@ function TeamNextManager({
             </Why>
           </section>
 
-          {!starting && (
+          {!starting && !unsure && (
           <OnNowCard
             now={now}
             failed={nowFailed}
@@ -630,7 +669,7 @@ function TeamNextManager({
                       ? fmtHours(labor.totalHours)
                       : labor.totalCost === 0 && data.shifts?.length === 0
                         ? 'no shifts yet'
-                        : fmtMoneyWhole(labor.totalCost, data.money)
+                        : <Figure value={labor.totalCost} format={(n) => fmtMoneyWhole(n, data.money)} />
             }
           >
             {!data.week || !labor ? (
@@ -642,7 +681,7 @@ function TeamNextManager({
               // withheld by the gateway, not unknown, and the page says which.
               <div>
                 <p className="tm-note">Worked, breaks taken out.</p>
-                <p style={{ fontSize: 13, color: 'var(--ink-4)', margin: '6px 0 0' }}>
+                <p style={{ fontSize: 13, color: 'var(--ink-4)', margin: '8px 0 0' }}>
                   Wages and labour cost are shown to the owner only.
                 </p>
                 {assumedLine}
@@ -664,7 +703,7 @@ function TeamNextManager({
                   {fmtHours(labor.totalHours)} worked
                   {data.target.pct === null ? ' · no target set' : ` · target ${data.target.pct}% of sales`}
                 </p>
-                <p style={{ fontSize: 12, color: 'var(--ink-4)', margin: '6px 0 0' }}>
+                <p style={{ fontSize: 12, color: 'var(--ink-4)', margin: '8px 0 0' }}>
                   Wages only, for the shifts on the schedule — not SGK, meals or bonuses.
                 </p>
                 {(labor.ownerShiftsLeftOut ?? 0) > 0 && (
@@ -673,14 +712,14 @@ function TeamNextManager({
                   // manager's total; the page says so, so it is not read as the week.
                   <p
                     data-testid="owner-pay-left-out"
-                    style={{ fontSize: 12, color: 'var(--ink-2)', margin: '6px 0 0' }}
+                    style={{ fontSize: 12, color: 'var(--ink-2)', margin: '8px 0 0' }}
                   >
                     {`Leaves out the owner's ${labor.ownerShiftsLeftOut} shift${labor.ownerShiftsLeftOut === 1 ? '' : 's'}: an owner's pay is seen by an owner only.`}
                   </p>
                 )}
                 {assumedLine}
                 {data.target.pct === null && (
-                  <p style={{ fontSize: 12, color: 'var(--ink-4)', margin: '6px 0 0' }}>
+                  <p style={{ fontSize: 12, color: 'var(--ink-4)', margin: '8px 0 0' }}>
                     {data.target.why}
                   </p>
                 )}
@@ -785,7 +824,8 @@ function TeamNextManager({
           notes={data.notes}
           notesFailed={data.notesFailed}
           receipts={data.week?.receipts ?? null}
-          published={data.published}
+          published={data.week ? data.published : null}
+          weekFailed={data.isError && !data.week}
           weekStart={weekStart}
           onCompose={() => setOverlay({ kind: 'note', only: null })}
         />
@@ -837,7 +877,7 @@ function TeamNextManager({
               </button>
             </div>
           </div>
-          {!starting && (
+          {!starting && !unsure && (
           <SlidingPill<Lens>
             ariaLabel="Lens"
             className="tm-lens"
@@ -880,6 +920,7 @@ function TeamNextManager({
           onOpenFormerStaff={() => setOverlay({ kind: 'former' })}
         />
         </div>
+        </Arriving>
       </div>
 
       {overlay?.kind === 'more' && (
@@ -946,7 +987,7 @@ function TeamNextManager({
           certs={data.certs}
           restaurantId={rid ?? null}
           onClose={() => setOverlay({ kind: 'roster' })}
-          onChanged={() => data.refetch?.()}
+          onChanged={() => void data.refetch?.()?.catch(() => undefined)}
         />
       )}
       {overlay?.kind === 'areas' && (

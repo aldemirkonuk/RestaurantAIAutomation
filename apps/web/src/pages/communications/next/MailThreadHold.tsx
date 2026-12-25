@@ -23,11 +23,12 @@ import { SANS } from './cm-format';
 import { heldByWords, type MailHeldBy } from './mail-format';
 import { prefersReducedMotion } from './mail-motion';
 import { heldByOther, useHoldPeople, useThreadHold } from './useMailHold';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const ACT = {
   fontSize: 12,
   fontWeight: 600,
-  padding: '6px 12px',
+  padding: '8px 12px',
   borderRadius: 8,
   border: '1px solid var(--rule, rgba(33,28,22,.14))',
   background: 'transparent',
@@ -118,20 +119,20 @@ export function MailThreadHold({
     >
       {line}
       {!heldBy && (
-        <button type="button" data-testid="thread-take" className="cx-btn" disabled={busy} onClick={() => hold.mutate({ kind: 'take' })}>
+        <PressAct doneLabel="" data-testid="thread-take" className="cx-btn" disabled={busy} onAct={() => hold.mutateAsync({ kind: 'take' })}>
           Take it
-        </button>
+        </PressAct>
       )}
       {heldBy && !heldBy.mine && (
-        <button
-          type="button"
+        <PressAct
+          doneLabel=""
           data-testid="thread-take-over"
           className="cx-btn"
           disabled={busy}
-          onClick={() => hold.mutate({ kind: 'take_over', expect: heldBy.by })}
+          onAct={() => hold.mutateAsync({ kind: 'take_over', expect: heldBy.by })}
         >
           Take it over
-        </button>
+        </PressAct>
       )}
       <button
         type="button"
@@ -146,15 +147,15 @@ export function MailThreadHold({
         Give to…
       </button>
       {heldBy?.mine && (
-        <button
-          type="button"
+        <PressAct
+          doneLabel=""
           data-testid="thread-let-go"
           className="cx-btn"
           disabled={busy}
-          onClick={() => hold.mutate({ kind: 'let_go', expect: heldBy.by })}
+          onAct={() => hold.mutateAsync({ kind: 'let_go', expect: heldBy.by })}
         >
           Let it go
-        </button>
+        </PressAct>
       )}
       {giving && (
         <div style={{ flexBasis: '100%' }}>

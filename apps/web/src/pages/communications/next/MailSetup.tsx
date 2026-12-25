@@ -35,6 +35,11 @@ import { MailMotionStyles } from './mail-motion';
 import { SignatureEditor } from './MailSignature';
 import { ACT, ALERT, LINK, NOT_YOURS, Part, QUIET, TEXT, TONE } from './MailSetupParts';
 import { useChooseSender, useMailSetup, type MailSenderChoice, type MailSetupView } from './useMailSetup';
+import { ActButton } from '@/components/mudavym/ActButton';
+import { useAct } from '@/components/mudavym/useAct';
+import { SkeletonCards } from '@/components/mudavym/Skeletons';
+import { useSettled } from '@/pages/receiving/next/useSettled';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 /** Where Google's permission returns to: this page, in the Mail tab. */
 export const MAIL_SETUP_RETURN = '/communications?tab=mail&setup=1';
@@ -130,6 +135,7 @@ function Senders({
     setPicked(null);
     setSaved(true);
   };
+  const pin = useAct(() => (current ? choose.mutateAsync(current, { onSuccess: done }) : false));
 
   return (
     <Part title="Which address letters leave from">
@@ -182,13 +188,13 @@ function Senders({
           className="grid gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (current && mayPin) {
+            if (current && mayPin && current !== chosenConnectionId && !choose.isPending) {
               setSaved(false);
-              choose.mutate(current, { onSuccess: done });
+              void pin.go();
             }
           }}
         >
-          <fieldset style={{ border: 0, margin: 0, padding: 0 }} className="grid gap-1.5">
+          <fieldset style={{ border: 0, margin: 0, padding: 0 }} className="grid gap-2">
             <legend style={{ ...QUIET, marginBottom: 4 }}>The house&rsquo;s connected mailboxes</legend>
             {choices.map((c) => (
               <label
@@ -212,7 +218,7 @@ function Senders({
                 />
                 <span>
                   {choiceName(c)}
-                  {c.sending && <span style={{ ...QUIET, marginLeft: 6 }}>· letters leave from here now</span>}
+                  {c.sending && <span style={{ ...QUIET, marginLeft: 8 }}>· letters leave from here now</span>}
                 </span>
               </label>
             ))}
@@ -225,21 +231,21 @@ function Senders({
           )}
           {view.canChange ? (
             <span className="flex flex-wrap items-center gap-3">
-              <button type="submit" style={ACT} disabled={!mayPin || current === chosenConnectionId || choose.isPending}>
-                {choose.isPending ? 'Saving…' : 'Save'}
-              </button>
+              <ActButton tone="none" doneLabel="" type="submit" style={ACT} disabled={!mayPin || (current === chosenConnectionId && pin.state === 'idle')} state={pin.state}>
+                Save
+              </ActButton>
               {chosenConnectionId && (
-                <button
-                  type="button"
+                <PressAct
+                  doneLabel=""
                   style={LINK}
                   disabled={choose.isPending}
-                  onClick={() => {
+                  onAct={() => {
                     setSaved(false);
-                    choose.mutate(null, { onSuccess: done });
+                    return choose.mutateAsync(null, { onSuccess: done });
                   }}
                 >
                   Let Mudavym choose again
-                </button>
+                </PressAct>
               )}
             </span>
           ) : (
@@ -301,6 +307,8 @@ export function MailSetup({
   const navigate = useNavigate();
   const now = Date.now();
   const offered = useGmailOffered(q.data?.canChange === true);
+  // The sender's line sits above the lists: they land with it, once.
+  const landed = useSettled(Boolean(q.data) && (sender !== null || senderFailed), q.data ? 500 : 5000);
   return (
     <section aria-label="Mail setup" className="grid gap-3" style={{ fontFamily: SANS }} data-testid="mail-setup">
       <MailMotionStyles />
@@ -316,8 +324,11 @@ export function MailSetup({
         <p role="alert" data-testid="setup-unread" style={ALERT}>
           {setupFailWords(q.error, 'read')}
         </p>
-      ) : !q.data ? (
-        <p style={QUIET}>Reading the mail setup…</p>
+      ) : !q.data || !landed ? (
+        <div key="waiting">
+          <p className="sr-only">Reading the mail setup…</p>
+          <SkeletonCards cards={3} height={112} />
+        </div>
       ) : (
         <>
           {/* r21: "switched off" had no way forward from Mail. The switch is

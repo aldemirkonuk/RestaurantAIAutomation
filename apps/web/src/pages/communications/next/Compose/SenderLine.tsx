@@ -133,14 +133,14 @@ export function SenderLine({
         </span>
       </div>
       {kind === 'none' ? (
-        <div data-testid="sender-readiness" style={{ marginTop: 6 }}>
+        <div data-testid="sender-readiness" style={{ marginTop: 8 }}>
           <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
             Before it can leave
           </p>
-          <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 4 }}>
+          <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 4 }}>
             <Check ok={false}>
               This house has no mailbox to send from.
-              <span style={{ display: 'block', marginTop: 6 }}>
+              <span style={{ display: 'block', marginTop: 8 }}>
                 <ConnectLink />
               </span>
             </Check>
@@ -159,7 +159,7 @@ export function SenderLine({
         <div
           data-testid="sender-reply-from"
           className="flex flex-wrap items-center gap-x-2"
-          style={{ marginTop: 5, minHeight: 44, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}
+          style={{ marginTop: 4, minHeight: 44, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}
         >
           <span>{reply.from ? replyFromWords(reply.from) : 'Reading where their letter came…'}</span>
           {reply.from &&

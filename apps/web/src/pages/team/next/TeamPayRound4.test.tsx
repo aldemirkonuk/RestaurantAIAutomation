@@ -278,7 +278,8 @@ describe('the pay switch on a manager’s row', () => {
     });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(onChanged).toHaveBeenCalled();
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText(/clock|may already have started/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
   it('says when the removal was judged on this device\'s clock, and waits to be closed', async () => {
@@ -287,7 +288,7 @@ describe('the pay switch on a manager’s row', () => {
       shiftsUnjudged: 0,
       clock: { zone: 'Europe/Istanbul', source: 'device' },
     });
-    const note = await screen.findByRole('status');
+    const note = (await screen.findByText(/no time zone set/)).closest('[role="status"]');
     expect(note).toHaveTextContent(/no time zone set.*this device's clock \(Europe\/Istanbul\).*Set the restaurant's time zone in Settings/);
     expect(onChanged).toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
@@ -301,7 +302,7 @@ describe('the pay switch on a manager’s row', () => {
       shiftsUnjudged: 2,
       clock: { zone: null, source: 'none' },
     });
-    const note = await screen.findByRole('status');
+    const note = (await screen.findByText(/2 shifts of theirs/)).closest('[role="status"]');
     expect(note).toHaveTextContent(/2 shifts of theirs may already have started.*kept with them, whole/);
     expect(onClose).not.toHaveBeenCalled();
   });

@@ -114,7 +114,7 @@ export default function ReminderRegister({
         </p>
       )}
 
-      <div className="cn-rule2" style={{ margin: '10px 0 8px' }} />
+      <div className="cn-rule2" style={{ margin: '12px 0 8px' }} />
 
       <JobAccount
         status={status}

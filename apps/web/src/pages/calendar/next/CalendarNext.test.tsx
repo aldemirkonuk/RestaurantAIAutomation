@@ -426,8 +426,9 @@ describe('CalendarNext — the KEEP', () => {
     expect(within(sheet).getByLabelText('Date')).toHaveValue('2026-09-15');
   });
 
-  it('edits an existing entry, custom types included', () => {
+  it('edits an existing entry, custom types included', async () => {
     const data = mkData({
+      createType: { ...mutation(), mutateAsync: vi.fn().mockResolvedValue({}) },
       events: [event({ id: 'e1', title: 'Vega Sicilia crate', date: '2026-09-17' })],
     });
     state.current = data;
@@ -442,10 +443,13 @@ describe('CalendarNext — the KEEP', () => {
     ).toBeInTheDocument();
     fireEvent.change(within(sheet).getByLabelText('New type name'), { target: { value: 'Stocktake' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Add' }));
-    expect((data.createType as { mutate: ReturnType<typeof vi.fn> }).mutate).toHaveBeenCalledWith(
-      { name: 'Stocktake', color: SEAL_HEX },
-      expect.anything(),
-    );
+    expect((data.createType as unknown as { mutateAsync: ReturnType<typeof vi.fn> }).mutateAsync).toHaveBeenCalledWith({
+      name: 'Stocktake',
+      color: SEAL_HEX,
+    });
+    await act(async () => undefined);
+    // Emptied only once the server has it, so a refusal keeps the name.
+    expect(within(sheet).getByLabelText('New type name')).toHaveValue('');
   });
 });
 
@@ -1701,7 +1705,7 @@ describe('CalendarNext — this week', () => {
     ]);
     expect(within(week).getByText('waiting for approval')).toHaveAttribute('data-act', 'true');
     expect(within(week).queryByText('Milk')).not.toBeInTheDocument();
-    expect(within(week).getByText('1 arrived today')).toBeInTheDocument();
+    expect(week).toHaveTextContent('1 arrived today');
     expect(within(week).queryByText('Next month tasting')).not.toBeInTheDocument();
   });
 
@@ -1887,6 +1891,27 @@ describe('CalendarNext — a link that names a day', () => {
     expect(readEvent).toHaveBeenCalledWith('far');
     expect(within(screen.getByRole('dialog')).getByLabelText('Title')).toHaveValue('Harvest dinner');
     expect(screen.getByText('November 2026')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the next period', () => screen.getByRole('button', { name: 'Next period' })],
+    ['another view', () => screen.getByRole('button', { name: 'Agenda' })],
+    ['a day', () => screen.getByRole('gridcell', { name: /Thursday, September 17/ })],
+  ])('drops a linked entry still waiting for its period once the person moves to %s', async (_, pressed) => {
+    const readEvent = vi.fn().mockResolvedValue(event({ id: 'far', title: 'Harvest dinner', date: '2026-11-03' }));
+    state.current = mkData({ readEvent, hasEvents: false, isLoading: true });
+    const { rerender } = drawAt('/calendar?event=far');
+    fireEvent.click(pressed());
+    state.current = mkData({ readEvent });
+    rerender(
+      <MemoryRouter initialEntries={['/calendar']}>
+        <CalendarNext />
+        <Nav />
+      </MemoryRouter>,
+    );
+    await act(async () => undefined);
+    expect(readEvent).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('says whether a linked entry is missing or could not be read', async () => {

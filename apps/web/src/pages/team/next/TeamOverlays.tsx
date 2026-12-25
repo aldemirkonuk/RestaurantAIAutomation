@@ -18,6 +18,7 @@
  * publish destroys nothing, so it gets the die pressed dry: a plain confirm.
  */
 
+import { PressAct } from '@/pages/receiving/next/PressAct';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -126,7 +127,7 @@ export function PublishPanel({
             receipts. Nothing is deleted.
           </p>
         )}
-        <div className="tm-actions" style={{ marginTop: 14 }}>
+        <div className="tm-actions" style={{ marginTop: 16 }}>
           <button type="button" className="tm-ctl tm-ctl--quiet" onClick={onClose}>
             Not yet
           </button>
@@ -138,14 +139,13 @@ export function PublishPanel({
               disabled={publish.isPending}
             />
           ) : (
-            <button
-              type="button"
+            <PressAct
               className="tm-ctl tm-ctl--seal"
               disabled={publish.isPending}
-              onClick={() => publish.mutate()}
+              onAct={() => publish.mutateAsync()}
             >
-              {publish.isPending ? 'Publishing…' : 'Publish the week'}
-            </button>
+              Publish the week
+            </PressAct>
           )}
         </div>
       </div>
@@ -196,7 +196,7 @@ export function CopyWeekPanel({
           is deleted before last week&apos;s arrive — including anything added by hand.
           This cannot be undone.
         </p>
-        <div className="tm-actions" style={{ marginTop: 14 }}>
+        <div className="tm-actions" style={{ marginTop: 16 }}>
           <button type="button" className="tm-ctl tm-ctl--quiet" onClick={onClose}>
             Leave it
           </button>
@@ -269,6 +269,7 @@ export function CrewNoteStrip({
   notesFailed,
   receipts,
   published,
+  weekFailed,
   weekStart,
   onCompose,
 }: {
@@ -278,7 +279,8 @@ export function CrewNoteStrip({
   notesFailed: boolean;
   /** `schedule_receipts` rows for the published week; `null` until it answers. */
   receipts: Array<{ member_id: string; seen_at: string }> | null;
-  published: boolean;
+  published: boolean | null;
+  weekFailed: boolean;
   weekStart: string;
   onCompose: () => void;
 }) {
@@ -333,7 +335,13 @@ export function CrewNoteStrip({
         </div>
         <div>
           <h3 className="tm-h3">Who has opened the week</h3>
-          {!published ? (
+          {published === null ? (
+            <p className="tm-quiet" role={weekFailed ? 'alert' : undefined}>
+              {weekFailed
+                ? 'The week could not be read, so whether it is published and who has opened it is unknown.'
+                : 'Reading the week…'}
+            </p>
+          ) : !published ? (
             <p className="tm-quiet">
               The week is not published, so there is nothing for anyone to have opened.
             </p>
@@ -583,7 +591,7 @@ export function CrewNoteSheet({
               control stays off rather than reporting a delivery that did not happen.
             </p>
           ) : (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
               {recipients.map((m) => {
                 const w = awayNow(m);
                 const label = resolveName(m).text;
@@ -632,14 +640,13 @@ export function CrewNoteSheet({
           <button type="button" className="tm-ctl tm-ctl--quiet" onClick={onClose}>
             Cancel
           </button>
-          <button
-            type="button"
+          <PressAct
             className="tm-ctl tm-ctl--seal"
             disabled={send.isPending || message.trim() === '' || n === 0}
-            onClick={() => send.mutate()}
+            onAct={() => send.mutateAsync()}
           >
-            {send.isPending ? 'Sending…' : `Send to ${n}`}
-          </button>
+            {`Send to ${n}`}
+          </PressAct>
         </div>
       </div>
     </Sheet>
@@ -748,30 +755,27 @@ export function TimeOffSheet({
               {` · ${leaveWords(r.leave_type)}`}
             </div>
             <div className="tm-actions">
-              <button
-                type="button"
+              <PressAct
                 className="tm-ctl tm-ctl--sm"
                 disabled={review.isPending}
-                onClick={() => review.mutate({ id: r.id, status: 'approved', leaveType: 'paid' })}
+                onAct={() => review.mutateAsync({ id: r.id, status: 'approved', leaveType: 'paid' })}
               >
                 Approve as paid
-              </button>
-              <button
-                type="button"
+              </PressAct>
+              <PressAct
                 className="tm-ctl tm-ctl--sm"
                 disabled={review.isPending}
-                onClick={() => review.mutate({ id: r.id, status: 'approved', leaveType: 'unpaid' })}
+                onAct={() => review.mutateAsync({ id: r.id, status: 'approved', leaveType: 'unpaid' })}
               >
                 Approve as unpaid
-              </button>
-              <button
-                type="button"
+              </PressAct>
+              <PressAct
                 className="tm-ctl tm-ctl--quiet tm-ctl--sm"
                 disabled={review.isPending}
-                onClick={() => review.mutate({ id: r.id, status: 'denied' })}
+                onAct={() => review.mutateAsync({ id: r.id, status: 'denied' })}
               >
                 Deny
-              </button>
+              </PressAct>
             </div>
           </div>
         ))}
@@ -788,22 +792,20 @@ export function TimeOffSheet({
             </div>
             {r.status === 'approved' && (r.leave_type ?? 'unknown') === 'unknown' && (
               <div className="tm-actions">
-                <button
-                  type="button"
+                <PressAct
                   className="tm-ctl tm-ctl--quiet tm-ctl--sm"
                   disabled={review.isPending}
-                  onClick={() => review.mutate({ id: r.id, status: 'approved', leaveType: 'paid' })}
+                  onAct={() => review.mutateAsync({ id: r.id, status: 'approved', leaveType: 'paid' })}
                 >
                   Mark paid
-                </button>
-                <button
-                  type="button"
+                </PressAct>
+                <PressAct
                   className="tm-ctl tm-ctl--quiet tm-ctl--sm"
                   disabled={review.isPending}
-                  onClick={() => review.mutate({ id: r.id, status: 'approved', leaveType: 'unpaid' })}
+                  onAct={() => review.mutateAsync({ id: r.id, status: 'approved', leaveType: 'unpaid' })}
                 >
                   Mark unpaid
-                </button>
+                </PressAct>
               </div>
             )}
           </div>
@@ -830,14 +832,13 @@ export function TimeOffSheet({
             </p>
           </label>
           <div className="tm-actions">
-            <button
-              type="button"
+            <PressAct
               className="tm-ctl"
               disabled={add.isPending || addFor === ''}
-              onClick={() => add.mutate()}
+              onAct={() => add.mutateAsync()}
             >
-              {add.isPending ? 'Filing…' : 'File it'}
-            </button>
+              File it
+            </PressAct>
           </div>
         </div>
       </div>

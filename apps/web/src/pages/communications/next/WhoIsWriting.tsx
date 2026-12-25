@@ -45,20 +45,21 @@ import {
   useSetSenderTrust,
   useStrangers,
 } from './useSendersDeskData';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const H3: CSSProperties = {
   fontSize: 12,
   fontWeight: 600,
   color: 'var(--ink-4, #665D50)',
-  margin: '0 0 6px',
+  margin: '0 0 8px',
 };
-const LEDE: CSSProperties = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 10px', maxWidth: '62ch' };
-const HONEST: CSSProperties = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '10px 0 0', maxWidth: '62ch' };
+const LEDE: CSSProperties = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 8px', maxWidth: '62ch' };
+const HONEST: CSSProperties = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '8px 0 0', maxWidth: '62ch' };
 const ALERT: CSSProperties = { fontFamily: SANS, fontSize: 12, color: 'var(--alarm-deep, #8C3322)', margin: '8px 0 0' };
-const ROW: CSSProperties = { borderBottom: '1px solid var(--paper-2, #EAE4D8)', padding: '9px 0' };
+const ROW: CSSProperties = { borderBottom: '1px solid var(--paper-2, #EAE4D8)', padding: '8px 0' };
 const CHIP: CSSProperties = {
   fontSize: 12,
-  padding: '1px 6px',
+  padding: '1px 8px',
   borderRadius: 4,
   border: '1px solid var(--paper-2, #EAE4D8)',
   color: 'var(--ink-4, #665D50)',
@@ -66,7 +67,7 @@ const CHIP: CSSProperties = {
 
 function Failed({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" style={{ ...ALERT, margin: 0, padding: '10px 12px', borderRadius: 8, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}>
+    <p role="alert" style={{ ...ALERT, margin: 0, padding: '8px 12px', borderRadius: 8, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}>
       {children}
     </p>
   );
@@ -89,7 +90,7 @@ function staleRead(q: { isError: boolean; error: unknown; data?: readonly unknow
 
 function Stale({ q, what, children }: { q: { error: unknown; dataUpdatedAt: number; data?: readonly unknown[] }; what?: string; children?: ReactNode }) {
   return (
-    <p role="status" style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '6px 0 0' }}>
+    <p role="status" style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
       {readAgainFailed(failedReadWords(q.error), q.dataUpdatedAt, (q.data?.length ?? 0) === 0, what)}
       {children}
     </p>
@@ -142,6 +143,7 @@ function TrustedSenders({
       await writeAndConfirm(s, false);
     } catch (err) {
       setUntrustFailure(writeFailureSentence(`Untrusting ${s.domain}`, readFailure(err)));
+      throw err;
     }
   };
 
@@ -197,9 +199,9 @@ function TrustedSenders({
                   </span>
                 </div>
                 {st.tone === 'trusted' ? (
-                  <button type="button" style={BTN_QUIET} disabled={setTrust.isPending} onClick={() => untrust(s)}>
+                  <PressAct doneLabel="" style={BTN_QUIET} disabled={setTrust.isPending} onAct={() => untrust(s)}>
                     Untrust
-                  </button>
+                  </PressAct>
                 ) : (
                   <button type="button" style={BTN_PRIMARY} aria-label={`Trust ${s.domain}`} onClick={() => setTrusting(s)}>
                     Trust…
@@ -263,9 +265,9 @@ function Strangers({
   const retry = (
     <>
       {' '}
-      <button type="button" style={BTN_QUIET} onClick={() => refetch()}>
+      <PressAct doneLabel="" style={BTN_QUIET} onAct={() => refetch({ throwOnError: true })}>
         Retry
-      </button>
+      </PressAct>
     </>
   );
   const busy = promote.isPending || putAway.isPending || restore.isPending;
@@ -281,16 +283,19 @@ function Strangers({
       undoTimer.current = setTimeout(() => setUndo((u) => (u?.id === p.id ? null : u)), UNDO_MS);
     } catch (err) {
       setActFailure(writeFailureSentence(`Putting ${name} away`, readFailure(err)));
+      throw err;
     }
   };
   const onUndo = async () => {
-    if (!undo) return;
+    if (!undo) return false;
     setActFailure(null);
     try {
-      await restore.mutateAsync(undo.id);
+      const r = await restore.mutateAsync(undo.id);
+      if (r?.restored === false) throw new Error('it was not brought back');
       setUndo(null);
     } catch (err) {
       setActFailure(writeFailureSentence(`Bringing ${undo.name} back`, readFailure(err)));
+      throw err;
     }
   };
 
@@ -314,11 +319,11 @@ function Strangers({
         offer. Nothing here is trusted, and Mudavym never answers it on its own.
       </p>
       {undo && (
-        <p role="status" style={{ ...LEDE, display: 'flex', alignItems: 'center', gap: 10 }}>
+        <p role="status" style={{ ...LEDE, display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>{undo.name} — put away</span>
-          <button type="button" style={BTN_QUIET} disabled={restore.isPending} onClick={onUndo}>
+          <PressAct key={undo.id} doneLabel="" style={BTN_QUIET} disabled={restore.isPending} onAct={onUndo}>
             Undo
-          </button>
+          </PressAct>
         </p>
       )}
       {isLoading ? (
@@ -346,13 +351,13 @@ function Strangers({
                     {p.sender_email ? `<${p.sender_email}>` : p.domain || EM} · {fmtDay(p.last_seen_at ?? p.first_seen_at)}
                   </span>
                 </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '5px 0' }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '4px 0' }}>
                   {elsewhere && <span style={CHIP}>{nameById.get(p.restaurant_id ?? '') ?? 'another house'}</span>}
                   {strangerChips(p).map((c) => (
                     <span key={c} style={CHIP}>{c}</span>
                   ))}
                 </div>
-                {p.subject && <p style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 6px' }}>{p.subject}</p>}
+                {p.subject && <p style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 8px' }}>{p.subject}</p>}
                 {heldNote(p) && <Quiet>{heldNote(p)}</Quiet>}
                 {elsewhere ? (
                   <Quiet>Belongs to another house — switch to it to add or put it away.</Quiet>
@@ -372,9 +377,9 @@ function Strangers({
                       Add as a vendor…
                     </button>
                     )}
-                    <button type="button" style={BTN_QUIET} disabled={busy} aria-label={`Put ${name} away`} onClick={() => onPutAway(p)}>
+                    <PressAct doneLabel="" style={BTN_QUIET} disabled={busy} aria-label={`Put ${name} away`} onAct={() => onPutAway(p)}>
                       Put away
-                    </button>
+                    </PressAct>
                     {!manages && !p.held_reason && (
                       <span id={`add-why-${p.id}`} style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                         Only an owner or manager can add a vendor.
@@ -478,7 +483,7 @@ export default function WhoIsWriting() {
     <section aria-label="Who is writing"
       ref={sectionRef}
       data-testid="who-section"
-      style={{ marginTop: 40, minHeight: held ?? undefined }}
+      style={{ marginTop: 48, minHeight: held ?? undefined }}
     >
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap', marginBottom: open ? 14 : 0 }}>
         <h2 style={{ ...H3, fontSize: 12, margin: 0 }}>Who is writing</h2>

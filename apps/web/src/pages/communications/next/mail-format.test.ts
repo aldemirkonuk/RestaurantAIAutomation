@@ -22,6 +22,7 @@ import {
   letterLook,
   mailStatusLine,
   mailTabLabel,
+  nothingArrivedYet,
   readErrorWords,
   setupFailWords,
   senderLine,
@@ -637,6 +638,14 @@ describe('the mail status line', () => {
   const line = (r: MailboxReader | null, sm: MailSummary | null, o: Partial<{ readerFailed: boolean; summaryFailed: boolean }> = {}) =>
     mailStatusLine(r, sm, { readerFailed: false, summaryFailed: false, now: NOW, ...o });
 
+  it('a summary that lacks its doors is unread, never "no letter yet" and never "not connected"', () => {
+    const at = (address: string | null) => summary({ doors: undefined, address: { configured: true, address } });
+    const reads: MailboxReader = { granted: true, enabled: true, lastReadAt: new Date(NOW - MIN).toISOString(), lastError: null, bookAddresses: 4 };
+    expect(line(reads, at(null)).words).toBe('Reading your mailbox · when the last letter came could not be read');
+    expect(line({ ...reads, granted: false }, at('house@mail.mudavym.test')).words).toMatch(/^Address made, when the last letter came could not be read/);
+    expect(line({ ...reads, granted: false }, { ...at(null), address: undefined } as unknown as MailSummary).words).not.toBe('Not connected');
+  });
+
   it('connected, with when the newest letter came through either way in', () => {
     const sm = summary({
       doors: {
@@ -962,7 +971,10 @@ describe('day 1, before any letter has arrived', () => {
 
   it('a summary without doors does not crash the header', () => {
     const s = { ...summary(), doors: undefined } as unknown as MailSummary;
-    expect(() => headerSentence(s, { failed: false, now: NOW, on: 'you' })).not.toThrow();
+    expect(headerSentence(s, { failed: false, now: NOW, on: 'you' })).toBe('No one is waiting on you.');
+    // Unread doors never read as an empty house.
+    expect(nothingArrivedYet(s)).toBe(false);
+    expect(mailTabLabel(s)).toBe('Mail · 0');
   });
 });
 

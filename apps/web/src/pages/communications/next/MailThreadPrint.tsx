@@ -19,6 +19,7 @@ import type { InfiniteData } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useHouse, type useMailThread } from './useMailData';
 import { letterLook, type MailMessage, type MailThreadPage } from './mail-format';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 export const PRINT_CAP = 200;
 export const NOTES_LEFT_OUT = 'House notes are not printed: they stay in the house.';
@@ -157,7 +158,7 @@ export function PrintThreadAct({ q, title, person, zone }: { q: ThreadQuery; tit
   }, [print]);
 
   const start = async () => {
-    if (busy || print) return;
+    if (busy || print) return false;
     setBusy(true);
     setFailed(null);
     try {
@@ -175,22 +176,23 @@ export function PrintThreadAct({ q, title, person, zone }: { q: ThreadQuery; tit
       setPrint({ letters: all.slice(-PRINT_CAP), capped });
     } catch {
       setFailed('The earlier letters could not be read, so nothing was printed. Try again.');
+      return Promise.reject(new Error('unread'));
     } finally {
       setBusy(false);
     }
+    return true;
   };
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => void start()}
-        disabled={busy}
+      <PressAct
+        doneLabel=""
+        onAct={start}
         className="mail-act max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
         style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
       >
-        {busy ? 'Reading the thread to print…' : 'Print'}
-      </button>
+        Print
+      </PressAct>
       {failed && (
         <span role="alert" style={{ fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
           {failed}

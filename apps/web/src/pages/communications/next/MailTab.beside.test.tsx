@@ -68,6 +68,20 @@ beforeEach(() => {
   });
 });
 
+describe('a summary that came back without its doors', () => {
+  it('draws the page and says what was not read, with no zero in its place', async () => {
+    reader = { ...reader, lastReadAt: new Date(Date.now() - 60_000).toISOString() };
+    const base = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (url: string) =>
+      url === '/mail/summary' ? { data: { ...SUMMARY, doors: undefined } } : base(url),
+    );
+    mount();
+    expect(await screen.findAllByTestId('mail-person')).toHaveLength(7);
+    expect(screen.queryByText('No vendor letter has reached Mail yet.')).toBeNull();
+    expect(await screen.findByText(/when the last letter came could not be read/)).toBeInTheDocument();
+  });
+});
+
 describe('the list beside the conversation', () => {
   it('nothing open: the whole list, and a place that opens the longest wait', async () => {
     mount();

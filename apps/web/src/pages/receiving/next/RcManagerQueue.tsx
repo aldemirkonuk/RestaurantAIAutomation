@@ -9,16 +9,17 @@
  * in `RcLineHistory` (sketch 107, approach 1; ADR 0160 §107).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Collapse } from '@/components/mudavym/Collapse';
+import { Figure } from '@/components/mudavym/Figure';
 import { SlidingPill } from '@/components/mudavym/SlidingPill';
 import { Why } from '@/components/mudavym/Why';
 import { scrollBehavior } from '@/lib/mudavym/motion';
 import { useReflow } from '@/lib/mudavym/pageMotion';
 import type { UnverifiedDelivery } from '@/services/api/receiving';
 import { RcLineHistory } from './RcLineHistory';
-import { RcTally } from './RcTally';
+import { PressAct } from './PressAct';
 import { EM, GE, fmtDate, fmtIntFloor, fmtMoneyWholeCcy, fmtMoneyWholeFloor } from './rc-format';
 import {
   LANE_LABEL,
@@ -119,7 +120,7 @@ function groupByVendor(items: QueueItemVM[], namesUnavailable: boolean): VendorG
 }
 
 /** "Nothing uncounted" and "not known" are opposite instructions, so they never look alike. */
-function UnverifiedUnknownStrip({ queueFailed, onRetry }: { queueFailed: boolean; onRetry: () => void }) {
+function UnverifiedUnknownStrip({ queueFailed, onRetry }: { queueFailed: boolean; onRetry: () => unknown }) {
   return (
     <div role="status" className="rcv-note">
       <div className="rcv-failed">
@@ -127,9 +128,9 @@ function UnverifiedUnknownStrip({ queueFailed, onRetry }: { queueFailed: boolean
           <strong>Not known: the uncounted list did not load</strong>
           <span>{queueFailed ? 'The queue could not be loaded. ' : ''}This is not a report of zero.</span>
         </p>
-        <button type="button" className="rcv-btn" aria-label="Read the uncounted list again" onClick={onRetry}>
+        <PressAct className="rcv-btn" aria-label="Read the uncounted list again" onAct={onRetry} doneLabel="Read">
           Try again
-        </button>
+        </PressAct>
       </div>
     </div>
   );
@@ -140,7 +141,7 @@ function UnverifiedStrip({ items, atFloor }: { items: UnverifiedDelivery[]; atFl
   return (
     <div className={`rcv-note${overdue > 0 ? ' rcv-note--warn' : ''}`}>
       <p>
-        <strong>{fmtIntFloor(items.length, atFloor)}</strong> {items.length === 1 && !atFloor ? 'delivery' : 'deliveries'} not counted by bottle yet · oldest{' '}
+        <strong>{fmtIntFloor(items.length, atFloor)}</strong> {items.length === 1 && !atFloor ? 'delivery' : 'deliveries'} not counted by bottle, oldest{' '}
         {items[0]?.ageHours ?? EM}h
       </p>
       {overdue > 0 && (
@@ -149,7 +150,7 @@ function UnverifiedStrip({ items, atFloor }: { items: UnverifiedDelivery[]; atFl
             {GE}
             {overdue} past two days
           </strong>
-          : a short case can no longer be claimed.
+          : too late to claim.
         </p>
       )}
     </div>
@@ -191,18 +192,17 @@ function QueueRow({
       >
         <span>
           <span className="rcv-strong">{item.itemName ?? order}</span>
-          {/* One line, cut by clamping: a nowrap line would widen every parent
-              up to the page (12px of sideways scroll at 390). */}
+          {/* Clamped, never nowrap: a nowrap line would widen every parent up to
+              the page (12px of sideways scroll at 390). */}
           <span className="rcv-cut">
             <span>{item.summary || `verdict: ${item.verdict}`}</span>
           </span>
           <span className="rcv__cap">
-            {item.chip}
-            {item.itemName ? ` · ${order}` : ''}
+            {/* The summary already says what the verdict names; the name itself is inside the row. */}
+            {[item.summary ? null : item.chip, item.itemName ? order : null].filter(Boolean).join(' · ')}
             {item.selfEvidenced && (
               <span className="rcv-tag" title="Their packing slip and their invoice disagree: provable from their own paperwork">
-                {' '}
-                · Provable
+                {item.summary && !item.itemName ? '' : ' · '}Provable
               </span>
             )}
           </span>
@@ -228,6 +228,10 @@ function QueueRow({
         <div className="rcv-open">
           {!item.summary && <p>The match engine returned &quot;{item.verdict}&quot; with no sentence.</p>}
           <div className="rcv-facts">
+            <div>
+              <p>Found</p>
+              <p>{item.chip}</p>
+            </div>
             <div>
               <p>Claims</p>
               <p title={`The gateway links at most ${SERVER_WINDOWS.LINKED_CREDITS} credit rows per restaurant, so a claim can sit outside the count.`}>
@@ -373,12 +377,12 @@ export function RcManagerQueue({
           <span className="rcv__cap">At risk</span>{' '}
           {/* One figure per currency, never a sum across them. */}
           {data.totalAtRiskByCurrency === null || data.totalAtRiskByCurrency.length === 0 ? (
-            <RcTally value={null} className="rcv-strong" />
+            <Figure value={null} className="rcv-strong" />
           ) : (
             data.totalAtRiskByCurrency.map((c, i) => (
               <span key={c.currency ?? ''}>
                 {i > 0 && ' + '}
-                <RcTally
+                <Figure
                   value={c.amount}
                   format={(n) => fmtMoneyWholeFloor(n, data.itemsAtFloor, c.currency)}
                   className="rcv-strong"
@@ -423,9 +427,9 @@ export function RcManagerQueue({
             </p>
             {!data.failure?.forbidden && (
               <div className="rcv-acts">
-                <button type="button" className="rcv-btn" onClick={data.refetch}>
+                <PressAct className="rcv-btn" onAct={data.refetch} doneLabel="Read">
                   Try again
-                </button>
+                </PressAct>
               </div>
             )}
           </div>
@@ -504,10 +508,11 @@ export function RcManagerQueue({
                     </div>
                   )}
                   <div className="rcv-list">
-                    {shown.map((item) => (
+                    {shown.map((item, i) => (
                       <div
                         key={item.orderId}
-                        className="rcv-item"
+                        className={`rcv-item${capped && i >= VENDOR_BOX_CAP ? ' mdv-arrive' : ''}`}
+                        style={capped && i >= VENDOR_BOX_CAP ? ({ '--i': i - VENDOR_BOX_CAP } as CSSProperties) : undefined}
                         id={`receiving-queue-row-${item.orderId}`}
                         data-testid={`receiving-queue-row-${item.orderId}`}
                       >

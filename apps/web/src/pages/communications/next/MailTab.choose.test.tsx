@@ -182,11 +182,11 @@ describe('Choose in the Waiting view', () => {
     expect(names()).toEqual(['vendor:p1', 'vendor:p2', 'vendor:p3']);
   });
 
-  it('acts are 44 px on a coarse pointer, and the leave fade is 120 ms ease-in, none under reduced motion', async () => {
+  it('acts are 44 px on a coarse pointer, and the leave fade is the exit token, none under reduced motion', async () => {
     mount('owner');
     await toWaiting();
     expect(screen.getByTestId('choose-start').className).toContain('[@media(pointer:coarse)]:min-h-[44px]');
-    expect(MAIL_MOTION_CSS).toMatch(/\.mail-leave \{ animation: mail-fade-out 120ms ease-in both/);
+    expect(MAIL_MOTION_CSS).toMatch(/\.mail-leave \{ animation: mail-fade-out var\(--dur-fade\) var\(--ease-exit\) both/);
     const reduced = MAIL_MOTION_CSS.slice(MAIL_MOTION_CSS.indexOf('prefers-reduced-motion'));
     expect(reduced).toMatch(/\.mail-leave \{ animation: none !important \}/);
   });

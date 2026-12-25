@@ -27,7 +27,7 @@ const api = vi.hoisted(() => ({
   copyWeek: vi.fn(() => Promise.resolve({})),
   offerCover: vi.fn(() => Promise.resolve({})),
   updateTeamMember: vi.fn(() => Promise.resolve({})),
-  week: {} as Record<string, unknown>,
+  week: {} as Record<string, unknown> | Promise<never> | Error,
   members: [] as unknown[],
   certs: [] as unknown[],
   templates: [] as unknown[],
@@ -79,7 +79,7 @@ vi.mock('../../../services/api/team', () => ({
   deleteTeamMember: vi.fn(() => Promise.resolve(undefined)),
   ingestSales: vi.fn(() => Promise.resolve({})),
   ingestSalesBatch: vi.fn(() => Promise.resolve({})),
-  getWeek: () => Promise.resolve(api.week),
+  getWeek: () => (api.week instanceof Error ? Promise.reject(api.week) : Promise.resolve(api.week)),
   getTeamMembers: () => Promise.resolve(api.members),
   getCertifications: () => Promise.resolve(api.certs),
   getCoverageTemplates: () => Promise.resolve(api.templates),
@@ -350,5 +350,42 @@ describe('the blocker sentence claims only what the schema supports', () => {
     // What IS known: whose credential expired, and how much of their week is
     // exposed if it turns out to be required.
     expect(screen.getByText(/which shifts require it is not recorded/i)).toBeInTheDocument();
+  });
+});
+
+describe('while the week is unread', () => {
+  const never = new Promise<never>(() => undefined);
+  const opened = () => within(screen.getByRole('region', { name: 'Week note' }));
+
+  it('calls the week unread in the note, never unpublished', async () => {
+    api.members = [member('m1', 'Ana', 'line'), member('m2', 'Ben', 'line')];
+    api.week = never;
+    render(<TeamNext />, { wrapper });
+    expect(await screen.findByText('Who has opened the week', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(opened().getByText('Reading the week…')).toBeInTheDocument();
+    expect(opened().queryByText(/is not published/)).not.toBeInTheDocument();
+  });
+
+  it('says a failed week could not be read, and still never that it is unpublished', async () => {
+    api.members = [member('m1', 'Ana', 'line')];
+    api.week = new Error('Network Error');
+    render(<TeamNext />, { wrapper });
+    expect(await screen.findByText(/could not be read, so whether it is published/)).toBeInTheDocument();
+    expect(opened().queryByText(/is not published/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the lens back until it knows this is not a new house', async () => {
+    api.members = [{ ...member('m1', 'Ana', 'line'), role: 'owner' }];
+    api.week = never;
+    render(<TeamNext />, { wrapper });
+    await screen.findByText('Who has opened the week', {}, { timeout: 4000 });
+    expect(screen.queryByRole('group', { name: 'Lens' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Compliance' })).not.toBeInTheDocument();
+  });
+
+  it('offers the lens to a running house', async () => {
+    api.members = [member('m1', 'Ana', 'line'), member('m2', 'Ben', 'line')];
+    render(<TeamNext />, { wrapper });
+    expect(await screen.findByRole('button', { name: 'Compliance' })).toBeInTheDocument();
   });
 });

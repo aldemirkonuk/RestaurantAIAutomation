@@ -25,6 +25,7 @@ import { useRef, useState } from 'react';
 import { apiClient } from '../../../../services/api/client';
 import { SANS } from './compose-format';
 import { errText } from './useComposeData';
+import { ActButton } from '@/components/mudavym/ActButton';
 
 /** One stored file, as POST /communications/letters/files returns it. */
 export interface LetterFile {
@@ -137,31 +138,34 @@ export function MailFilePicker({
         aria-label="Files for this letter"
         onChange={(e) => void pick(e.target.files)}
       />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <button
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <ActButton
+          tone="none"
+          doneLabel=""
           type="button"
           data-testid="letter-files-attach"
-          disabled={disabled || busy || files.length >= MAX_LETTER_FILES}
+          disabled={disabled || files.length >= MAX_LETTER_FILES}
+          state={busy ? 'busy' : refused ? 'failed' : 'idle'}
           onClick={() => input.current?.click()}
           style={{
             minHeight: 44,
-            padding: '0 14px',
+            padding: '0 16px',
             borderRadius: 8,
             border: '1px solid var(--paper-2, #EAE4D8)',
             background: 'transparent',
             color: 'var(--ink-1, #211C16)',
             fontSize: 13,
-            cursor: disabled || busy ? 'not-allowed' : 'pointer',
+            cursor: disabled ? 'not-allowed' : 'pointer',
           }}
         >
-          {busy ? 'Uploading…' : 'Attach files'}
-        </button>
+          Attach files
+        </ActButton>
         <span data-testid="letter-files-total" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           {files.length} of {MAX_LETTER_FILES} files · {megabytes(total)} MB of 5 MB
         </span>
       </div>
       {refused && (
-        <p role="alert" data-testid="letter-files-refused" style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--alarm, #9B3A2A)' }}>
+        <p role="alert" data-testid="letter-files-refused" style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--alarm, #9B3A2A)' }}>
           {refused}
         </p>
       )}

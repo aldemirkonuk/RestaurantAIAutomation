@@ -39,8 +39,10 @@ import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { Why } from '@/components/mudavym/Why';
 import { Collapse } from '@/components/mudavym/Collapse';
+import { PressAct } from '@/pages/receiving/next/PressAct';
+import { useKeptNotice } from '@/pages/receiving/next/useKeptNotice';
 import { useIsPhone } from '@/hooks/useIsPhone';
-import { animate, turn } from '@/lib/mudavym';
+import { animate, settle } from '@/lib/mudavym';
 import {
   EM,
   addDays,
@@ -174,6 +176,14 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   const data = useCalendarNextData(view, cursor, { q, type: typeFilter });
+  const unread = useKeptNotice(
+    !data.isError
+      ? null
+      : data.hasEvents
+        ? `The book could not be refreshed (${data.errorMessage}) — what is drawn below is the last answer, not the present.`
+        : `The calendar register could not be read (${data.errorMessage}). Nothing below is claimed: the days keep their places and their entries are unknown.`,
+    data.refetch,
+  );
 
   /**
    * What the page is allowed to say about reminders, in one line.
@@ -266,7 +276,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           { opacity: 0, transform: 'translateY(8px)' },
           { opacity: 1, transform: 'none' },
         ],
-        turn,
+        settle,
       );
     }
   }, [view]);
@@ -374,7 +384,17 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
 
   const dropLinked = () => {
     wantNo.current += 1;
+    // Still waiting for the period to be read: it has not been asked for yet.
+    setWanted(null);
     setLinked(null);
+  };
+  const showView = (next: CalView) => {
+    dropLinked();
+    setView(next);
+  };
+  const pickDay = (day: string | null) => {
+    dropLinked();
+    setSelected(day);
   };
 
   /* ── keyboard: parity with the shipping page (NEW-399) ────────────────── */
@@ -390,16 +410,16 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           goToday();
           break;
         case 'm':
-          setView('month');
+          showView('month');
           break;
         case 'w':
-          setView('week');
+          showView('week');
           break;
         case 'd':
-          setView('day');
+          showView('day');
           break;
         case 'a':
-          setView('agenda');
+          showView('agenda');
           break;
         case 'n':
           e.preventDefault();
@@ -646,7 +666,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
                 setCursor(parseDayKey(selected));
               }
               if (key !== 'month') setSelected(null);
-              setView(key);
+              showView(key);
             }}
             options={VIEWS.map((v) => ({ value: v.key, label: v.label, title: `${v.label} (${v.hint})` }))}
           />
@@ -722,21 +742,17 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           </p>
         )}
 
-        {data.isError && !data.forbidden && (
+        {unread.notice && !data.forbidden && (
           <div role="alert" className="cn-notice">
-            <span>
-              {data.hasEvents
-                ? `The book could not be refreshed (${data.errorMessage}) — what is drawn below is the last answer, not the present.`
-                : `The calendar register could not be read (${data.errorMessage}). Nothing below is claimed: the days keep their places and their entries are unknown.`}
-            </span>
-            <button type="button" className="cn-btn cn-ink" onClick={data.refetch}>
+            <span>{unread.notice}</span>
+            <PressAct className="cn-btn cn-ink" doneLabel="Read" onAct={unread.again}>
               Try again
-            </button>
+            </PressAct>
           </div>
         )}
 
         {data.isLoading && !data.hasEvents && (
-          <p role="status" className="cn-quiet">
+          <p role="status" className="sr-only">
             Reading the entries for {data.start} → {data.end}…
           </p>
         )}
@@ -787,7 +803,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
                 data={data}
                 cursor={cursor}
                 selected={selected}
-                onSelect={setSelected}
+                onSelect={pickDay}
                 onOpenEvent={openEvent}
                 compact={isPhone}
                 whole={whole}
@@ -906,7 +922,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           if (notingId) setAnswered((prev) => new Set(prev).add(notingId));
           setNotingId(null);
         }}
-        onSaved={() => data.refetch()}
+        onSaved={() => void data.refetch().catch(() => undefined)}
       />
       {linkOpen && <CalendarLinkSheet state={calLink} onClose={() => setLinkOpen(false)} />}
     </div>

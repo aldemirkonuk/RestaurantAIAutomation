@@ -41,10 +41,10 @@ export function ProvenanceChip({ insight }: { insight: InsightSentence }) {
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: 5,
+        gap: 4,
         fontSize: 12,
         fontWeight: 600,
-        padding: '2px 7px',
+        padding: '2px 8px',
         borderRadius: 4,
         background: 'var(--seal-tint, rgba(26,94,107,.10))',
         color: 'var(--seal-deep, #14515C)',
@@ -100,7 +100,7 @@ export function InsightPicker({
       {chosen.length > 0 && (
         <ul
           data-testid="chosen-insights"
-          style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 6 }}
+          style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 8 }}
         >
           {chosen.map((i) => (
             <li
@@ -109,7 +109,7 @@ export function InsightPicker({
               style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
             >
               <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-1, #211C16)' }}>{i.sentence}</p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <ProvenanceChip insight={i} />
                 <button
                   type="button"
@@ -158,7 +158,7 @@ export function InsightPicker({
               style={{
                 flex: 1,
                 fontSize: 12,
-                padding: '5px 9px',
+                padding: '4px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--paper-2, #EAE4D8)',
                 background: 'var(--paper-0, #FAF7F1)',
@@ -166,7 +166,7 @@ export function InsightPicker({
               }}
             />
           </div>
-          <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 2 }}>
+          <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 2 }}>
             {shown
               .filter((i) => !chosen.some((c) => c.candidateKey === i.candidateKey))
               .map((i) => (
@@ -180,7 +180,7 @@ export function InsightPicker({
                       textAlign: 'left',
                       fontSize: 12,
                       lineHeight: 1.4,
-                      padding: '6px 9px',
+                      padding: '8px 8px',
                       borderRadius: 8,
                       border: '1px solid transparent',
                       background: 'transparent',

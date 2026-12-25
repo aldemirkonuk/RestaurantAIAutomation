@@ -226,6 +226,9 @@ describe('SalesSheet — several at once', () => {
     expect((await screen.findByTestId('sales-result')).textContent).toMatch(
       /Saved 1 service\. 1 row was not saved because the person is not on this house’s roster: Bo on/,
     );
+    // Part of the list was left out, so the button does not say "Saved" over it.
+    await waitFor(() => expect(document.querySelector('.mdv-act[data-state="busy"]')).toBeNull());
+    expect(document.querySelector('.mdv-act[data-state="done"]')).toBeNull();
   });
 
   it('reads a CSV, shows every row before sending, and sends the good ones as csv', async () => {

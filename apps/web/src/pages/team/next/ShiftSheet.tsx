@@ -16,6 +16,7 @@
  * a recorded break clears the record rather than keeping it.
  */
 
+import { PressAct } from '@/pages/receiving/next/PressAct';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Sheet } from '@/components/mudavym';
@@ -307,14 +308,13 @@ export function ShiftSheet({
               >
                 Keep it
               </button>
-              <button
-                type="button"
+              <PressAct
                 className="tm-ctl tm-ctl--sm"
                 disabled={remove.isPending}
-                onClick={() => remove.mutate()}
+                onAct={() => remove.mutateAsync()}
               >
-                {remove.isPending ? 'Removing…' : 'Remove the shift'}
-              </button>
+                Remove the shift
+              </PressAct>
             </div>
           </div>
         )}
@@ -331,14 +331,13 @@ export function ShiftSheet({
           ) : (
             <span />
           )}
-          <button
-            type="button"
+          <PressAct
             className="tm-ctl tm-ctl--seal"
             disabled={save.isPending || !timesValid || !breakValid}
-            onClick={() => save.mutate()}
+            onAct={() => save.mutateAsync()}
           >
-            {save.isPending ? 'Saving…' : editing ? 'Save the shift' : 'Add the shift'}
-          </button>
+            {editing ? 'Save the shift' : 'Add the shift'}
+          </PressAct>
         </div>
       </div>
     </Sheet>

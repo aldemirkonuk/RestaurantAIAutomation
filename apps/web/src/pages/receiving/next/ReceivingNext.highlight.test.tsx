@@ -124,6 +124,9 @@ vi.mock('./useReceivingNextData', async (importOriginal) => {
 
 import ReceivingNext from './ReceivingNext';
 
+/** These reads never answer here, so what waits for them shows at its cap. */
+const LATE = { timeout: 4000 };
+
 function harness(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -215,18 +218,33 @@ describe('manager rendering', () => {
   });
 });
 
+describe('the line under the title', () => {
+  it('says what is known of an order nobody has put on a truck: it is not here yet', () => {
+    role.current = 'staff';
+    const original = { ...staffData };
+    Object.assign(staffData, { hasData: true, isLoading: false, totalOutForDelivery: 12 });
+    try {
+      const { container } = harness('/receiving');
+      expect(screen.getByText('12 not here yet')).toBeInTheDocument();
+      expect(container).not.toHaveTextContent(/on the way/i);
+    } finally {
+      Object.assign(staffData, original);
+    }
+  });
+});
+
 describe('the page opens on what is arriving', () => {
-  it('puts deliveries first, and keeps the queue and the money one press away', () => {
+  it('puts deliveries first, and keeps the queue and the money one press away', async () => {
     role.current = 'owner';
     harness('/receiving');
     expect(screen.getByRole('heading', { level: 1, name: 'Receiving' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Deliveries on the way' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Deliveries not here yet' })).toBeInTheDocument();
     expect(screen.queryByText('Needing a decision')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /To decide/ }));
     expect(screen.getByText('Needing a decision')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Credits/ }));
     expect(screen.getByRole('region', { name: 'Drafted credit requests' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Money recovered from vendors' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Money recovered from vendors' }, LATE)).toBeInTheDocument();
   });
 
   it('opens the tab the address names', () => {
@@ -253,20 +271,36 @@ describe('a delivery nobody counted by bottle', () => {
   const withQueue = (over: Partial<ManagerQueueData>, check: () => void) => {
     role.current = 'owner';
     const original = { ...managerData };
+    const trucks = { ...staffData };
     Object.assign(managerData, { hasData: true, isLoading: false, ...over });
+    Object.assign(staffData, { hasData: true, isLoading: false });
     try {
       harness('/receiving');
       check();
     } finally {
       Object.assign(managerData, original);
+      Object.assign(staffData, trucks);
     }
   };
 
+  it('is said within a moment even while the deliveries are still being read', async () => {
+    role.current = 'owner';
+    const original = { ...managerData };
+    Object.assign(managerData, { hasData: true, isLoading: false, unverified: [uncounted(1, 'overdue', 73)] });
+    try {
+      harness('/receiving');
+      expect(await screen.findByText(/too late to claim/)).toBeInTheDocument();
+      expect(screen.getByRole('status', { name: 'Reading the deliveries' })).toBeInTheDocument();
+    } finally {
+      Object.assign(managerData, original);
+    }
+  });
+
   it('is on the page it opens on, and in the count, when nothing else needs a decision', () => {
     withQueue({ unverified: [uncounted(1, 'overdue', 73), uncounted(2, 'fresh', 14)], unverifiedAtFloor: true }, () => {
-      expect(screen.getByRole('region', { name: 'Deliveries on the way' })).toBeInTheDocument();
-      expect(screen.getByText(/not counted by bottle yet/)).toBeInTheDocument();
-      expect(screen.getByText(/a short case can no longer be claimed/)).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Deliveries not here yet' })).toBeInTheDocument();
+      expect(screen.getByText(/not counted by bottle/)).toBeInTheDocument();
+      expect(screen.getByText(/too late to claim/)).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: /To decide/ })).toHaveTextContent('≥2');
     });
   });
@@ -290,7 +324,7 @@ describe('a delivery nobody counted by bottle', () => {
 
   it('is silent for a measured zero', () => {
     withQueue({ unverified: [] }, () => {
-      expect(screen.queryByText(/not counted by bottle yet|uncounted list/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/not counted by bottle|uncounted list/)).not.toBeInTheDocument();
       expect(screen.getByRole('tab', { name: /To decide/ })).toHaveTextContent(/decide0$/);
     });
   });
@@ -303,7 +337,7 @@ describe('a count that never left this phone', () => {
     parked: { reason: 'refused' as const, status: 409 },
   };
 
-  it('comes before the list, once, and everything else stays at the end', () => {
+  it('comes before the list, once, and everything else stays at the end', async () => {
     role.current = 'staff';
     const original = { ...outboxData };
     Object.assign(outboxData, { drops: [drop], queued: [parked] });
@@ -313,12 +347,12 @@ describe('a count that never left this phone', () => {
       expect(first).toHaveTextContent('PO-7');
       expect(first).toHaveTextContent('PO-8');
       expect(
-        first.compareDocumentPosition(screen.getByRole('region', { name: 'Deliveries on the way' })) &
+        first.compareDocumentPosition(screen.getByRole('region', { name: 'Deliveries not here yet' })) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       expect(screen.getAllByText('PO-7')).toHaveLength(1);
       expect(screen.getAllByText('PO-8')).toHaveLength(1);
-      expect(screen.getByRole('region', { name: 'Door outbox' })).toHaveTextContent('Nothing else waiting to send');
+      expect(await screen.findByRole('region', { name: 'Door outbox' }, LATE)).toHaveTextContent('Nothing else waiting to send');
       expect(screen.getByRole('button', { name: 'Sync now' })).toBeInTheDocument();
     } finally {
       Object.assign(outboxData, original);

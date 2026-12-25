@@ -18,6 +18,10 @@
  * is filed as not yet said.
  */
 
+import { PressAct } from '@/pages/receiving/next/PressAct';
+import { useKeptNotice } from '@/pages/receiving/next/useKeptNotice';
+import { useSettled } from '@/pages/receiving/next/useSettled';
+import { SkeletonRows } from '@/components/mudavym/Skeletons';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -76,6 +80,15 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
   });
   const payload = q.data;
   const weekKnown = payload !== undefined;
+  const why = q.error instanceof Error ? q.error.message : 'unknown error';
+  const unread = useKeptNotice(
+    !q.isError
+      ? null
+      : payload
+        ? `Your week could not be refreshed (${why}) — what is below is the last answer, not the present.`
+        : `Your week could not be loaded (${why}). Nothing below is claimed — this is not a week off.`,
+    () => q.refetch({ throwOnError: true }),
+  );
   const invalidate = () =>
     void qc.invalidateQueries({ queryKey: ['team-next-my-week', rid, weekStart] });
 
@@ -106,16 +119,23 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
   /** What the person says about pay; `unknown` = left to whoever approves. */
   const [leaveType, setLeaveType] = useState<LeaveType>('unknown');
   const askOff = useMutation({
-    mutationFn: (memberId: string) =>
+    mutationFn: (v: { memberId: string; from: string; to: string }) =>
       createTimeOff({
-        memberId,
-        startDate: days[0],
-        endDate: days[6],
+        memberId: v.memberId,
+        startDate: v.from,
+        endDate: v.to,
         reason: 'Requested from My Shifts',
         ...(leaveType !== 'unknown' ? { leaveType } : {}),
       }),
   });
 
+  /** What became of an ask is said on the week it was for, and on no other. */
+  const askedHere = askOff.variables?.from === days[0];
+
+  // The manager's note and the banners sit above the days, so all of them land together, once.
+  // The cap counts from the week's own answer: a slow note may not keep a known shift back for long.
+  const weekRead = payload !== undefined || q.isError;
+  const landed = useSettled(weekRead && (notesQ.data !== undefined || notesQ.isError), weekRead ? 800 : 5000);
   const memberId = payload?.member?.id ?? null;
   const today = todayIso();
   const next =
@@ -171,75 +191,55 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
           <span className="tm-quiet">{fmtWeekRange(weekStart)}</span>
         </PageHead>
 
-        {q.isError && (
+        {unread.notice && (
           <div className="tm-banner" role="alert">
-            <span>
-              {payload
-                ? `Your week could not be refreshed (${q.error instanceof Error ? q.error.message : 'unknown error'}) — what is below is the last answer, not the present.`
-                : `Your week could not be loaded (${q.error instanceof Error ? q.error.message : 'unknown error'}). Nothing below is claimed — this is not a week off.`}
-            </span>
-            <button type="button" className="tm-ctl" onClick={() => void q.refetch()}>
+            <span>{unread.notice}</span>
+            <PressAct className="tm-ctl" doneLabel="Read" onAct={unread.again}>
               Try again
-            </button>
+            </PressAct>
           </div>
         )}
 
-        {unlinked && (
+        {landed && unlinked && (
           <div className="tm-banner" role="status">
             <span>
-              Your account is not linked to a roster row here, so this page cannot show a shift or send a time off
-              request for you. Ask your manager to add you, and check your shifts with them until then.
+              Ask your manager to add you. Until then, check your shifts and ask for time off with them.
             </span>
           </div>
         )}
 
-        <MutationError when={ack.isError}>
-          Your manager was not told you have seen this week. Try again.
-        </MutationError>
-        <MutationError when={claim.isError}>
-          The shift was not claimed — it is still open for someone else.
-        </MutationError>
-        <MutationError when={askOff.isError}>
-          The request did not reach your manager. Nothing is on their desk.
-        </MutationError>
-
-        {memberId && payload?.schedule?.status === 'published' && !payload.acknowledged && (
+        {landed && memberId && payload?.schedule?.status === 'published' && !payload.acknowledged && (
           <div className="tm-banner">
             <span>
               The week of {fmtDayShort(payload.schedule.week_start)} is published. Let your manager know you
               have seen it.
             </span>
-            <button
-              type="button"
+            <PressAct
+              key={payload.schedule.id}
               className="tm-ctl tm-ctl--seal"
-              disabled={ack.isPending}
-              onClick={() => payload.schedule && ack.mutate(payload.schedule.id)}
+              doneLabel=""
+              onAct={() => (payload.schedule ? ack.mutateAsync(payload.schedule.id) : false)}
             >
-              <Check className="tm-icon" aria-hidden="true" />
-              {ack.isPending ? 'Sending…' : 'I have seen it'}
-            </button>
+              <Check className="tm-icon" aria-hidden="true" />I have seen it
+            </PressAct>
           </div>
         )}
-        {payload?.schedule?.status === 'published' && payload.acknowledged && (
-          <p className="tm-quiet" style={{ marginBottom: 14 }}>
+        <MutationError when={ack.isError && ack.variables === payload?.schedule?.id}>
+          Your manager was not told you have seen this week. Try again.
+        </MutationError>
+        {landed && payload?.schedule?.status === 'published' && payload.acknowledged && (
+          <p className="tm-quiet" style={{ marginBottom: 16 }}>
             You have told your manager you have seen this week.
           </p>
         )}
-        {weekKnown && payload?.schedule === null && (
-          <p className="tm-quiet" style={{ marginBottom: 14 }}>
+        {landed && weekKnown && payload?.schedule === null && (
+          <p className="tm-quiet" style={{ marginBottom: 16 }}>
             No schedule has been published for this week yet, so anything below is a draft
             your manager is still working on.
           </p>
         )}
 
-        {askOff.isSuccess && (
-          <p className="tm-quiet" style={{ marginBottom: 14 }}>
-            Your request went to your manager just now. Whoever approves it decides whether the days are paid. The
-            answer does not show on this page, so ask them for it.
-          </p>
-        )}
-
-        {notesQ.isError || (notesQ.data && !notesQ.data.readable) ? (
+        {!landed ? null : notesQ.isError || (notesQ.data && !notesQ.data.readable) ? (
           <p className="tm-alert" role="alert">
             The notes about this week could not be read, so whether your manager has said
             anything is unknown — not no.
@@ -261,14 +261,13 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
                     </p>
                   ) : (
                     <div className="tm-actions">
-                      <button
-                        type="button"
+                      <PressAct
                         className="tm-ctl tm-ctl--sm"
                         disabled={markRead.isPending}
-                        onClick={() => markRead.mutate(n.id)}
+                        onAct={() => markRead.mutateAsync(n.id)}
                       >
-                        {markRead.isPending ? 'Marking…' : 'Mark as read'}
-                      </button>
+                        Mark as read
+                      </PressAct>
                     </div>
                   )}
                 </div>
@@ -277,10 +276,12 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
           </section>
         ) : null}
 
-        {q.isLoading ? (
-          <p className="tm-quiet">Reading your week…</p>
+        {q.isLoading || !landed ? (
+          <div key="waiting" aria-hidden="true">
+            <SkeletonRows rows={7} rowHeight={56} />
+          </div>
         ) : (
-          <div className="tm-days">{days.map((d, i) => {
+          <div key="days" className="tm-days">{days.map((d, i) => {
             const mine = (payload?.mine ?? []).filter((s) => s.shift_date === d);
             return (
               <div className="tm-day" key={d} data-today={d === today}>
@@ -308,14 +309,17 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
           })}</div>
         )}
 
-        {(payload?.open ?? []).length > 0 && memberId && (
+        {landed && (payload?.open ?? []).length > 0 && memberId && (
           <section className="tm-panel" style={{ marginTop: 32 }}>
             <h2 className="tm-panel__title">Open shifts you can pick up</h2>
+            <MutationError when={claim.isError}>
+              The shift was not claimed — it is still open for someone else.
+            </MutationError>
             {payload!.open.map((s) => (
               <div
                 key={s.id}
                 className="tm-day"
-                style={{ background: 'transparent', border: 0, padding: '6px 0' }}
+                style={{ background: 'transparent', border: 0, padding: '8px 0' }}
               >
                 <div className="tm-day__body">
                   <span style={{ fontSize: 13 }}>
@@ -323,21 +327,21 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
                     {fmtTime(s.start_time)}–{fmtTime(s.end_time)}
                     {s.role ? ` · ${s.role}` : ''}
                   </span>
-                  <button
-                    type="button"
+                  <PressAct
                     className="tm-ctl tm-ctl--sm"
                     style={{ marginLeft: 'auto' }}
                     disabled={claim.isPending}
-                    onClick={() => claim.mutate({ shiftId: s.id, memberId })}
+                    onAct={() => claim.mutateAsync({ shiftId: s.id, memberId })}
                   >
-                    {claim.isPending ? 'Claiming…' : 'Take it'}
-                  </button>
+                    Take it
+                  </PressAct>
                 </div>
               </div>
             ))}
           </section>
         )}
 
+        {landed && (
         <div className="tm-lines tm-lines--one">
         <Fold
           label="Away"
@@ -401,18 +405,32 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
                 <option value="unpaid">Unpaid leave</option>
               </select>
             </label>
-            <button
-              type="button"
+            <PressAct
+              key={weekStart}
               className="tm-ctl tm-ctl--quiet"
               disabled={askOff.isPending}
-              onClick={() => askOff.mutate(memberId)}
+              onAct={() => askOff.mutateAsync({ memberId, from: days[0], to: days[6] })}
             >
-              {askOff.isPending ? 'Sending…' : 'Ask for this week off'}
-            </button>
+              Ask for this week off
+            </PressAct>
           </div>
+          {askOff.isSuccess && askedHere && (
+            <p className="tm-quiet" role="status" style={{ marginTop: 12 }}>
+              Your request went to your manager just now. Whoever approves it decides whether the days are paid. The
+              answer does not show on this page, so ask them for it.
+            </p>
+          )}
+          {askOff.isError && askedHere && (
+            <div style={{ marginTop: 12 }}>
+              <MutationError when>
+                The request did not reach your manager. Nothing is on their desk.
+              </MutationError>
+            </div>
+          )}
         </Fold>
         )}
         </div>
+        )}
       </div>
     </div>
   );

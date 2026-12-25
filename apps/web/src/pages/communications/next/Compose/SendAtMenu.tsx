@@ -38,7 +38,7 @@ export function leavesAt(chosen: SendAtChosen | null | undefined): string | null
 
 export const SEND_AT_CSS = `
   @keyframes cmp-sendat-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
-  .cmp-sendat-pop { animation: cmp-sendat-in 160ms cubic-bezier(0.16,1,0.3,1) both }
+  .cmp-sendat-pop { animation: cmp-sendat-in var(--dur-hover) var(--ease-house) both }
   @media (prefers-reduced-motion: reduce) { .cmp-sendat-pop { animation: none } }
 `;
 
@@ -76,11 +76,11 @@ export function SendAtMenu({ disabled, onChoose }: { disabled: boolean; onChoose
         aria-controls={open ? menuId : undefined}
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5"
+        className="inline-flex items-center gap-2"
         style={{
           fontSize: 13,
           fontWeight: 600,
-          padding: '7px 12px',
+          padding: '8px 12px',
           borderRadius: 9,
           border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
           background: 'transparent',
@@ -135,7 +135,7 @@ export function SendAtMenu({ disabled, onChoose }: { disabled: boolean; onChoose
                 width: '100%',
                 textAlign: 'left',
                 minHeight: 36,
-                padding: '8px 10px',
+                padding: '8px 8px',
                 fontSize: 13,
                 borderRadius: 8,
                 border: '1px solid transparent',

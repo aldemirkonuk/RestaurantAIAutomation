@@ -35,6 +35,7 @@
  * somebody may work.
  */
 
+import { ActButton } from '@/components/mudavym/ActButton';
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Sheet } from '@/components/mudavym';
@@ -335,20 +336,19 @@ export function CertificationsSheet({
               Leave it as it is
             </button>
           )}
-          <button
-            type="button"
+          <ActButton
+            tone="none"
             className="tm-ctl"
             data-primary="true"
             data-testid="cert-save"
-            disabled={busy}
+            state={add.isPending || change.isPending ? 'busy' : failure ? 'failed' : 'idle'}
+            doneLabel=""
+            failedLabel="That was not saved"
+            disabled={remove.isPending}
             onClick={submit}
           >
-            {busy
-              ? 'Writing it down…'
-              : editingId
-                ? 'Save the correction'
-                : 'Put it on the file'}
-          </button>
+            {editingId ? 'Save the correction' : 'Put it on the file'}
+          </ActButton>
         </div>
 
         {failure && (

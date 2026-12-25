@@ -455,6 +455,22 @@ describe('L3 — a person may say whether their own leave is paid', () => {
     expect('leaveType' in (api.createTimeOff.mock.calls[0][0] as object)).toBe(false);
   });
 
+  it('says the ask went on the week it was for, and on no other', async () => {
+    render(<MyShiftsNext />, { wrapper });
+    await screen.findByRole('button', { name: /^Ask for time off/ });
+    // Both weeks are in hand, so moving between them takes nothing off the page.
+    fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
+    await screen.findByRole('button', { name: /^Ask for time off/ });
+    fireEvent.click(screen.getByRole('button', { name: 'This week' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Ask for time off/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for this week off' }));
+    expect(await screen.findByText(/Your request went to your manager/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask for this week off' })).toHaveAttribute('data-state', 'done');
+    fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
+    expect(await screen.findByRole('button', { name: 'Ask for this week off' })).toHaveAttribute('data-state', 'idle');
+    expect(screen.queryByText(/Your request went to your manager/)).toBeNull();
+  });
+
   it('files the type the person picked', async () => {
     render(<MyShiftsNext />, { wrapper });
     fireEvent.click(await screen.findByRole('button', { name: /^Ask for time off/ }));
@@ -474,9 +490,11 @@ describe('L3 — a person may say whether their own leave is paid', () => {
       acknowledged: false,
     };
     render(<MyShiftsNext />, { wrapper });
-    const said = await screen.findByText(/not linked to a roster row/);
+    const said = await screen.findByText(/not on the roster here, so your shifts are unknown/);
     expect(said.closest('[inert]')).toBeNull();
-    expect(screen.getByText(/not on the roster here, so your shifts are unknown/)).toBeInTheDocument();
+    // Said once; the line below it is only what to do.
+    expect(screen.getByText(/Ask your manager to add you/)).toBeInTheDocument();
+    expect(screen.queryByText(/not linked/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No more shifts/)).not.toBeInTheDocument();
     expect(screen.queryByText('Off')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'I have seen it' })).not.toBeInTheDocument();

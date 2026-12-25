@@ -15,9 +15,12 @@
 .cx.cx .cx-when { font-size: 12px; color: var(--ink-4, #665D50); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Anything pressed: colour on hover, a small press, a clear ring. */
-.cx-btn, .cx-link, .cx-chip, .cx-row, .cx-tab { font-family: inherit; cursor: pointer; transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out, transform 120ms ease-out; }
+.cx-btn, .cx-link, .cx-chip, .cx-row, .cx-tab { font-family: inherit; cursor: pointer; transition: background-color var(--dur-hover) var(--ease-house), border-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house), scale var(--dur-press) var(--ease-press); }
 .cx-btn:focus-visible, .cx-link:focus-visible, .cx-chip:focus-visible, .cx-tab:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: 2px; box-shadow: none; }
-.cx-btn:active:not(:disabled), .cx-chip:active:not(:disabled) { transform: scale(0.98); }
+.cx-btn:active:not(:disabled), .cx-chip:active:not(:disabled) { scale: 0.98; }
+/* The shared act button stacks its label and its answer in one cell. */
+.cx-btn.mdv-act, .cx-link.mdv-act, .cx-chip.mdv-act { display: inline-grid; }
+.cx-btn > .mdv-act__label, .cx-link > .mdv-act__label { display: inline-flex; align-items: center; gap: 8px; }
 .cx-btn:disabled, .cx-link:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .cx-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--ink-3, #B8AF9F); background: transparent; color: var(--ink-1, #211C16); font-size: 14px; font-weight: 600; line-height: 1.3; text-align: center; }
@@ -30,7 +33,7 @@
 .cx-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--paper-2, #EAE4D8); background: transparent; color: var(--ink-2, #4F473C); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .cx-chip:hover { background: var(--paper-1, #F3EFE6); }
 .cx-chip[aria-pressed='true'] { border-color: var(--seal-ring, rgba(26, 94, 107, 0.32)); background: var(--seal-tint, rgba(26, 94, 107, 0.1)); color: var(--seal-deep, #14515C); }
-.cx-caret { width: 7px; height: 7px; margin: 0 2px 0 4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform 160ms ease-out; }
+.cx-caret { width: 7px; height: 7px; margin: 0 2px 0 4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform var(--dur-hover) var(--ease-house); }
 [aria-expanded='true'] > .cx-caret { transform: translateY(2px) rotate(-135deg); }
 
 .cx-tab { min-height: 44px; margin-bottom: -1px; padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 14px; font-weight: 600; color: var(--ink-4, #665D50); }
@@ -68,7 +71,7 @@
 
 /* The body of a sheet or panel. */
 .cx-sheet { padding: 16px; }
-@media (min-width: 768px) { .cx-sheet { padding: 20px 24px 24px; } }
+@media (min-width: 768px) { .cx-sheet { padding: 24px; } }
 .cx-warn { padding: 8px 12px; border-radius: 8px; background: var(--warn-tint, rgba(150, 96, 26, 0.12)); color: var(--ink-1, #211C16); font-size: 14px; }
 
 /* Send stays in reach while the letter is long. */
@@ -131,5 +134,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .cx-btn, .cx-link, .cx-chip, .cx-row, .cx-tab, .cx-caret { transition: none; }
-  .cx-btn:active:not(:disabled), .cx-chip:active:not(:disabled) { transform: none; }
+  .cx-btn:active:not(:disabled), .cx-chip:active:not(:disabled) { scale: none; }
 }

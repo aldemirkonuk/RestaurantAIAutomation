@@ -20,6 +20,8 @@
  *    table, and a schedule is one.
  */
 
+import { PressAct } from '@/pages/receiving/next/PressAct';
+import { SkeletonRows } from '@/components/mudavym/Skeletons';
 import { useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
@@ -256,7 +258,11 @@ export function WeekGrid({
    * message to real people.
    */
   const cover = useMutation({
-    mutationFn: (s: Shift) => offerCover(s.id, candidatesFor(s).map((m) => m.id)),
+    mutationFn: async (s: Shift) => {
+      const r = await offerCover(s.id, candidatesFor(s).map((m) => m.id));
+      if (r?.notified === 0) throw new Error('nobody was reached');
+      return r;
+    },
   });
 
   function candidatesFor(s: Shift): TeamMember[] {
@@ -281,6 +287,14 @@ export function WeekGrid({
   }
 
   const selectedShift = rows.find((s) => s.id === selected) ?? null;
+  /** What the row under it goes on showing while it folds away. */
+  const lastShift = useRef<Shift | null>(null);
+  if (selectedShift) lastShift.current = selectedShift;
+  /** Pressed in the menu, which has closed: the shift itself says it is out. */
+  const waiting = [duplicate, drop].flatMap((m) => {
+    const v = m.isPending ? m.variables : undefined;
+    return v ? [typeof v === 'string' ? v : v.id] : [];
+  });
   const unassigned = rows.filter((s) => !s.member_id);
 
   /**
@@ -305,25 +319,40 @@ export function WeekGrid({
 
   const detail = (s: Shift, m: TeamMember) => (
     <ShiftDetail
+      key={s.id}
       shift={s}
       member={m}
       candidates={candidatesFor(s)}
       onEdit={() => onEditShift({ shift: s })}
-      onCallout={() => callout.mutate(s.id)}
-      onCover={() => cover.mutate(s)}
+      onCallout={() => callout.mutateAsync(s.id)}
+      onCover={() => cover.mutateAsync(s)}
       onMore={(el) => {
         menuAnchor.current = el;
         setMenuFor(s);
       }}
       calloutPending={callout.isPending}
-      calloutFailed={callout.isError ? getErrorMessage(callout.error) : null}
+      calloutFailed={callout.isError && callout.variables === s.id ? getErrorMessage(callout.error) : null}
       coverPending={cover.isPending}
-      coverFailed={cover.isError}
-      coverSent={cover.isSuccess}
+      coverFailed={cover.isError && cover.variables?.id === s.id}
+      coverSent={cover.isSuccess && cover.variables?.id === s.id}
       moneyVisible={moneyVisible}
       money={money}
     />
   );
+
+  /** A refusal is said in its own shift's panel; when that panel is not the one open, it is said here by name. */
+  const ofShift = (id: string | undefined) => {
+    const s = id === undefined || id === selected ? undefined : rows.find((x) => x.id === id);
+    if (!s) return null;
+    const m = (members ?? []).find((x) => x.id === s.member_id);
+    return `${m ? `${resolveName(m).text}, ` : ''}${fmtDayShort(s.shift_date)} at ${fmtTime(s.start_time)}`;
+  };
+  const calloutOf = callout.isError ? ofShift(callout.variables) : null;
+  const coverOf = cover.isError ? ofShift(cover.variables?.id) : null;
+  const elsewhere = [
+    calloutOf && `${calloutOf}: the call-out was not reported. ${getErrorMessage(callout.error)}`,
+    coverOf && `${coverOf}: the cover offer did not send. Nobody was asked.`,
+  ].filter((x): x is string => Boolean(x));
 
   const menus = (
     <>
@@ -398,6 +427,12 @@ export function WeekGrid({
         </Popover>
       )}
 
+      {elsewhere.map((said) => (
+        <p key={said} className="tm-alert" role="alert" style={{ margin: 12 }}>
+          {said}
+        </p>
+      ))}
+
       {(duplicate.isError || drop.isError) && (
         <p className="tm-alert" role="alert" style={{ margin: 12 }}>
           {duplicate.isError
@@ -447,7 +482,11 @@ export function WeekGrid({
           </p>
         )}
         {shifts === null ? (
-          <p className="tm-quiet">{weekFailed ? 'The week could not be read.' : 'Reading the schedule…'}</p>
+          weekFailed ? (
+            <p className="tm-quiet">The week could not be read.</p>
+          ) : (
+            <WeekWait rows={6} height={56} />
+          )
         ) : todays.length === 0 ? (
           <p className="tm-quiet">Nobody is on the schedule this day.</p>
         ) : (
@@ -462,6 +501,7 @@ export function WeekGrid({
                     type="button"
                     data-state={s.state}
                     data-flag={flagged ? 'true' : undefined}
+                    aria-busy={waiting.includes(s.id) || undefined}
                     aria-expanded={m ? selected === s.id : undefined}
                     onClick={() => (m ? setSelected(selected === s.id ? null : s.id) : onEditShift({ shift: s }))}
                   >
@@ -536,14 +576,12 @@ export function WeekGrid({
         </div>
 
         {membersFailed ? (
-          <p className="tm-alert" role="alert" style={{ margin: 14 }}>
+          <p className="tm-alert" role="alert" style={{ margin: 16 }}>
             The roster could not be read, so the grid has no rows to draw — who works here
             is unknown, not nobody.
           </p>
         ) : members === null ? (
-          <p className="tm-quiet" style={{ padding: 24, textAlign: 'center' }}>
-            Reaching the gateway…
-          </p>
+          <WeekWait rows={6} height={54} />
         ) : members.length === 0 ? (
           <p className="tm-note" style={{ padding: 24, textAlign: 'center' }}>
             Nobody is on the roster, so there is no week to build. Add the first person
@@ -596,6 +634,7 @@ export function WeekGrid({
                               data-selected={selected === s.id ? 'true' : undefined}
                               data-flag={flagged ? 'true' : undefined}
                               data-state={s.state}
+                              aria-busy={waiting.includes(s.id) || undefined}
                               onClick={() => setSelected(selected === s.id ? null : s.id)}
                               onContextMenu={(e) => {
                                 e.preventDefault();
@@ -625,7 +664,9 @@ export function WeekGrid({
                     );
                   })}
                 </div>
-                {showExpander && selectedShift && detail(selectedShift, m)}
+                <Collapse open={showExpander} unmountWhenClosed>
+                  {lastShift.current?.member_id === m.id && detail(lastShift.current, m)}
+                </Collapse>
               </div>
             );
           })
@@ -660,6 +701,19 @@ export function WeekGrid({
   );
 }
 
+function WeekWait({ rows, height }: { rows: number; height: number }) {
+  return (
+    <div aria-busy="true">
+      <span className="sr-only" role="status">
+        Reading the schedule…
+      </span>
+      <div aria-hidden="true">
+        <SkeletonRows rows={rows} rowHeight={height} />
+      </div>
+    </div>
+  );
+}
+
 /* ── the row expander under a selected shift ─────────────────────────────── */
 
 function ShiftDetail({
@@ -682,8 +736,8 @@ function ShiftDetail({
   member: TeamMember;
   candidates: TeamMember[];
   onEdit: () => void;
-  onCallout: () => void;
-  onCover: () => void;
+  onCallout: () => Promise<unknown>;
+  onCover: () => Promise<unknown>;
   onMore: (anchor: HTMLElement) => void;
   calloutPending: boolean;
   /** Why the call-out was refused, in the gateway's words. */
@@ -758,22 +812,22 @@ function ShiftDetail({
         <button type="button" className="tm-ctl" onClick={onEdit}>
           Edit shift
         </button>
-        <button
-          type="button"
+        <PressAct
           className="tm-ctl tm-ctl--quiet"
           disabled={calloutPending}
-          onClick={onCallout}
+          doneLabel="Reported"
+          onAct={onCallout}
         >
-          {calloutPending ? 'Reporting…' : 'Report a call-out'}
-        </button>
-        <button
-          type="button"
+          Report a call-out
+        </PressAct>
+        <PressAct
           className="tm-ctl tm-ctl--quiet"
           disabled={coverPending || candidates.length === 0}
-          onClick={onCover}
+          doneLabel="Offered"
+          onAct={onCover}
         >
-          {coverPending ? 'Offering…' : `Offer cover to ${candidates.length}`}
-        </button>
+          {`Offer cover to ${candidates.length}`}
+        </PressAct>
         <button type="button" className="tm-ctl tm-ctl--quiet" onClick={(e) => onMore(e.currentTarget)}>
           Copy or delete
         </button>

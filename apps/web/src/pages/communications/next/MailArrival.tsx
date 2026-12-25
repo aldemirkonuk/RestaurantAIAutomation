@@ -14,6 +14,7 @@ import { MONO } from './cm-format';
 import { setupFailWords, shortSpan } from './mail-format';
 import { ACT, ALERT, NOT_YOURS, Part, QUIET, TEXT } from './MailSetupParts';
 import { useMakeAddress, useStartTestLetter, waitingForTestLetter, type MailSetupView } from './useMailSetup';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 /**
  * Who a test letter says it is from. The From line of a letter is written by
@@ -98,9 +99,9 @@ function TestLetter({ view, now }: { view: MailSetupView; now: number }) {
       <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>Send a test letter</h4>
       {state}
       {view.canChange ? (
-        <button type="button" style={ACT} disabled={start.isPending} onClick={() => start.mutate()}>
-          {start.isPending ? 'Starting…' : latest ? 'Send another test letter' : 'Send a test letter'}
-        </button>
+        <PressAct doneLabel="" style={ACT} onAct={() => start.mutateAsync()}>
+          {latest ? 'Send another test letter' : 'Send a test letter'}
+        </PressAct>
       ) : (
         <p style={QUIET}>Only an owner or a manager of this house can send a test letter.</p>
       )}
@@ -149,9 +150,9 @@ export function MailArrival({ view, now }: { view: MailSetupView; now: number })
             to it reach this house.
           </p>
           {view.canChange ? (
-            <button type="button" style={ACT} disabled={make.isPending} onClick={() => make.mutate()}>
-              {make.isPending ? 'Making it…' : 'Make the address'}
-            </button>
+            <PressAct doneLabel="" style={ACT} onAct={() => make.mutateAsync()}>
+              Make the address
+            </PressAct>
           ) : (
             <p style={QUIET}>{NOT_YOURS}</p>
           )}
@@ -167,7 +168,7 @@ export function MailArrival({ view, now }: { view: MailSetupView; now: number })
             <code style={{ fontFamily: MONO, fontSize: 13, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
               {address}
             </code>
-            <button type="button" style={{ ...ACT, padding: '3px 10px', fontSize: 12 }} onClick={() => void copyAddress(address)}>
+            <button type="button" style={{ ...ACT, padding: '4px 8px', fontSize: 12 }} onClick={() => void copyAddress(address)}>
               Copy
             </button>
             {copy !== 'idle' && (
@@ -176,7 +177,7 @@ export function MailArrival({ view, now }: { view: MailSetupView; now: number })
               </span>
             )}
           </div>
-          <ol data-testid="setup-forwarding" style={{ ...TEXT, margin: 0, paddingLeft: 18 }} className="grid gap-1">
+          <ol data-testid="setup-forwarding" style={{ ...TEXT, margin: 0, paddingLeft: 16 }} className="grid gap-1">
             {/* r28 gap 11. Order letters already carry this address as their
                 Reply-To (procurement.service.ts sendProviderEmail), so asking
                 the owner to "put it on your orders" was advice to do what is

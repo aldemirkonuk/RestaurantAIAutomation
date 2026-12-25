@@ -27,9 +27,10 @@ import { SANS } from './cm-format';
 import type { BookEntry } from './Compose/useComposeData';
 import { AddVendorPanel, BTN_PRIMARY, BTN_QUIET } from './SenderActs';
 import { readFailure, writeFailureSentence } from './senders-format';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const TAP = { minHeight: 44 } as const;
-const NOTE = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 10px' } as const;
+const NOTE = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 8px' } as const;
 
 interface Refiled {
   key: string;
@@ -103,6 +104,7 @@ export function TheyAreAVendor({
       done(await refile(address, v.providerId));
     } catch (err) {
       setFailure(writeFailureSentence(`Filing ${who} under that vendor`, readFailure(err)));
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -166,20 +168,21 @@ export function TheyAreAVendor({
             ) : (
               <div className="flex flex-wrap gap-2" data-testid="refile-vendors">
                 {vendors.map((v) => (
-                  <button
+                  <PressAct
+                    doneLabel=""
                     key={v.providerId}
                     type="button"
                     disabled={busy}
-                    onClick={() => void toExisting(v)}
+                    onAct={() => toExisting(v)}
                     style={{ ...BTN_QUIET, ...TAP }}
                   >
                     {v.holds ? `${v.name} (already holds this address)` : v.name}
-                  </button>
+                  </PressAct>
                 ))}
               </div>
             )}
             {failure && (
-              <p role="alert" style={{ ...NOTE, color: 'var(--alarm-deep, #8C3322)', marginTop: 10 }}>
+              <p role="alert" style={{ ...NOTE, color: 'var(--alarm-deep, #8C3322)', marginTop: 8 }}>
                 {failure}
               </p>
             )}

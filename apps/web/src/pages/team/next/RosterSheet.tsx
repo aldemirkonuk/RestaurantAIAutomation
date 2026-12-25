@@ -20,6 +20,8 @@
  * account's name so one save repairs the row for good.
  */
 
+import { ActButton } from '@/components/mudavym/ActButton';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -71,7 +73,7 @@ function ZoneSetupSwitch({ userId }: { userId: string }) {
   return (
     <div data-testid="zone-setup-access">
       <span className="tm-label">Zones</span>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <label className="tm-choice">
         <input
           type="checkbox"
           checked={on}
@@ -832,7 +834,7 @@ export function MemberSheet({
                 offered here. Nothing about their access changed.
               </p>
             ) : (
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <label className="tm-choice">
                 <input
                   type="checkbox"
                   checked={payOn}
@@ -893,18 +895,18 @@ export function MemberSheet({
               >
                 Keep them
               </button>
-              <button
-                type="button"
+              <ActButton
                 className="tm-ctl tm-ctl--sm"
+                tone="none"
+                doneLabel="Removed"
+                state={remove.isPending ? 'busy' : remove.isSuccess ? 'done' : remove.isError ? 'failed' : 'idle'}
                 disabled={remove.isPending || needsAck || (!!handover.to && handoverPreview.isFetching)}
                 onClick={() => remove.mutate(handingOver)}
               >
-                {remove.isPending
-                  ? 'Removing…'
-                  : handingOver
+                {handingOver
                     ? `Remove and hand over ${handingOver.shiftIds.length === 1 ? '1 shift' : `${handingOver.shiftIds.length} shifts`}`
                     : 'Remove and revoke access'}
-              </button>
+              </ActButton>
             </div>
           </div>
         )}
@@ -921,14 +923,13 @@ export function MemberSheet({
           ) : (
             <span />
           )}
-          <button
-            type="button"
+          <PressAct
             className="tm-ctl tm-ctl--seal"
             disabled={save.isPending || form.displayName.trim() === ''}
-            onClick={() => save.mutate()}
+            onAct={() => save.mutateAsync()}
           >
-            {save.isPending ? 'Saving…' : editing ? 'Save' : 'Add to the roster'}
-          </button>
+            {editing ? 'Save' : 'Add to the roster'}
+          </PressAct>
         </div>
       </div>
     </Sheet>

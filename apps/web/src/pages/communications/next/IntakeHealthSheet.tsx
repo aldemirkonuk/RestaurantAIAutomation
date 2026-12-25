@@ -23,7 +23,7 @@ import { Sheet } from '@/components/mudavym';
 import type { Detent } from '@/components/mudavym/Sheet';
 import { EM, MONO, SANS } from './cm-format';
 import { readFailure, writeFailureSentence } from './senders-format';
-import { useCheckNow, useIntakeReadAgain } from './useMailData';
+import { useCheckNow, useIntakeReadAgain, type CheckNowResult } from './useMailData';
 import {
   houseMailboxStatus,
   heldAtDoorWords,
@@ -38,6 +38,7 @@ import {
   type MailSummary,
   type SenderLineInput,
 } from './mail-format';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const FULL: readonly Detent[] = ['full'];
 
@@ -52,7 +53,7 @@ const LABEL: CSSProperties = {
   fontSize: 12,
   fontWeight: 600,
   color: 'var(--ink-4, #665D50)',
-  margin: '0 0 6px',
+  margin: '0 0 8px',
 };
 const CELL: CSSProperties = { fontSize: 12, color: 'var(--ink-2, #4F473C)', overflowWrap: 'anywhere' };
 const DT: CSSProperties = { fontSize: 12, color: 'var(--ink-4, #665D50)' };
@@ -141,14 +142,19 @@ export function IntakeHealthSheet({
   const [checked, setChecked] = useState<string | null>(null);
   const runCheckNow = async () => {
     setChecked(null);
+    let r: CheckNowResult;
     try {
-      const r = await checkNow.mutateAsync();
+      r = await checkNow.mutateAsync();
       setChecked(r.says);
     } catch (err) {
       const f = readFailure(err);
       // Inside the minute the server says when to try again; that is the answer.
       setChecked(f.status === 429 ? f.message : writeFailureSentence('Checking now', f));
+      throw err;
     }
+    // A 200 can still say nothing was read; only a read ticks.
+    if (r.outcome === 'no_grant' || r.outcome === 'error') throw new Error('nothing was read');
+    return r.outcome !== 'busy';
   };
   const reading = reader?.granted === true && reader.enabled;
   const cadence = pushCadence(reader?.push, now);
@@ -161,9 +167,11 @@ export function IntakeHealthSheet({
       setOffered(`Offered again: ${r.queued}.`);
     } catch (err) {
       setOffered(writeFailureSentence('Reading again', readFailure(err)));
+      throw err;
     }
   };
-  const known = summary !== null;
+  // A summary without its doors has not said when anything came: unread, not empty.
+  const known = Boolean(summary?.doors);
   const lastRead =
     reader?.lastReadAt && reader.granted === true ? lastStoredWords(reader.lastReadAt, true, now) : EM;
   const address = summary?.address ?? null;
@@ -187,8 +195,8 @@ export function IntakeHealthSheet({
       title="How mail reaches the house"
     >
       {/* The primitive's body has no inset of its own; 16px matches its header. */}
-      <div className="grid gap-5" style={{ fontFamily: SANS, padding: '4px 16px 24px' }}>
-        {summaryFailed && !known && (
+      <div className="grid gap-6" style={{ fontFamily: SANS, padding: '4px 16px 24px' }}>
+        {(summaryFailed || summary !== null) && !known && (
           <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
             When the last letters came could not be read, so they show {EM}. That does not mean nothing arrived.
           </p>
@@ -199,7 +207,7 @@ export function IntakeHealthSheet({
             name="Your mailbox"
             status={house}
             lastRead={lastRead}
-            lastStored={lastStoredWords(summary?.doors.houseMailbox.lastStoredAt, known, now)}
+            lastStored={lastStoredWords(summary?.doors?.houseMailbox?.lastStoredAt, known, now)}
           />
           {reading && (
             <div className="flex flex-wrap items-center gap-2">
@@ -208,25 +216,24 @@ export function IntakeHealthSheet({
                 {cadence.cadence}
               </span>
               {canCheck && (
-                <button
-                  type="button"
+                <PressAct
+                  doneLabel=""
                   data-testid="check-now"
-                  className="max-md:inline-flex max-md:min-h-[44px] max-md:items-center"
-                  disabled={checkNow.isPending}
-                  onClick={() => void runCheckNow()}
+                  className="min-h-[32px] max-md:min-h-[44px]"
+                  onAct={runCheckNow}
                   style={{
                     fontSize: 12,
                     fontWeight: 600,
-                    padding: '3px 10px',
+                  padding: '4px 12px',
                     borderRadius: 6,
                     border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
                     background: 'transparent',
                     color: 'var(--seal-deep, #14515C)',
-                    cursor: checkNow.isPending ? 'default' : 'pointer',
+                    cursor: 'pointer',
                   }}
                 >
-                  {checkNow.isPending ? 'Checking…' : 'Check now'}
-                </button>
+                  Check now
+                </PressAct>
               )}
               {cadence.line && (
                 <span data-testid="push-line" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', flexBasis: '100%' }}>
@@ -245,38 +252,38 @@ export function IntakeHealthSheet({
             name="Mudavym's mailbox and your Mudavym address"
             status={shared.status}
             lastRead={shared.lastRead}
-            lastStored={lastStoredWords(summary?.doors.mudavymMail.lastStoredAt, known, now)}
+            lastStored={lastStoredWords(summary?.doors?.mudavymMail?.lastStoredAt, known, now)}
           />
           <Door
             testId="door-whatsapp"
             name="WhatsApp"
             status={unrecorded}
             lastRead={`${EM} not recorded yet`}
-            lastStored={lastStoredWords(summary?.doors.whatsapp.lastStoredAt, known, now)}
+            lastStored={lastStoredWords(summary?.doors?.whatsapp?.lastStoredAt, known, now)}
           />
-          <p data-testid="held-at-door" style={{ ...CELL, margin: '6px 0 0' }}>
+          <p data-testid="held-at-door" style={{ ...CELL, margin: '8px 0 0' }}>
             Letters held before reaching the house: {heldAtDoorWords(intake, now)}
           </p>
           {intake.kind === 'known' && waiting > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
+              <PressAct
+                doneLabel=""
+                className="min-h-[32px] max-md:min-h-[44px]"
                 data-testid="read-again"
-                disabled={readAgain.isPending}
-                onClick={() => void runReadAgain()}
+                onAct={runReadAgain}
                 style={{
                   fontSize: 12,
                   fontWeight: 600,
-                  padding: '3px 10px',
+                  padding: '4px 12px',
                   borderRadius: 6,
                   border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
                   background: 'transparent',
                   color: 'var(--seal-deep, #14515C)',
-                  cursor: readAgain.isPending ? 'default' : 'pointer',
+                  cursor: 'pointer',
                 }}
               >
                 Read again
-              </button>
+              </PressAct>
               {offered && (
                 <span role="status" data-testid="read-again-result" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                   {offered}
@@ -300,7 +307,7 @@ export function IntakeHealthSheet({
         <Section title="Your Mudavym address">
           {!address ? (
             <p style={{ ...CELL, margin: 0 }} data-testid="mudavym-address">
-              {summaryFailed ? `${EM} The house's Mudavym address could not be read.` : `${EM} Reading…`}
+              {summaryFailed || summary !== null ? `${EM} The house's Mudavym address could not be read.` : `${EM} Reading…`}
             </p>
           ) : !address.configured ? (
             <p style={{ ...CELL, margin: 0 }} data-testid="mudavym-address">
@@ -317,11 +324,12 @@ export function IntakeHealthSheet({
               </code>
               <button
                 type="button"
+                className="min-h-[32px] max-md:min-h-[44px]"
                 onClick={() => void copyAddress(address.address as string)}
                 style={{
                   fontSize: 12,
                   fontWeight: 600,
-                  padding: '3px 10px',
+                  padding: '4px 12px',
                   borderRadius: 6,
                   border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
                   background: 'transparent',

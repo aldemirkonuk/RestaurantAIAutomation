@@ -22,6 +22,7 @@ import { secondsLeft } from './Compose/compose-format';
 import { errText, useQueuedLetters } from './Compose/useComposeData';
 import { SANS } from './cm-format';
 import { leavesAt } from './Compose/SendAtMenu';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const NOTE: CSSProperties = { margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-4, #665D50)' };
 
@@ -30,7 +31,6 @@ export function QueuedPullBack({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const [tick, setTick] = useState(0);
   const [outcome, setOutcome] = useState<{ ok: boolean; says: string } | null>(null);
-  const [pulling, setPulling] = useState(false);
 
   const letter = queued?.find((q) => q.id === id) ?? null;
   const remaining = letter ? secondsLeft(letter.dispatchAt) : null;
@@ -46,7 +46,6 @@ export function QueuedPullBack({ id }: { id: string }) {
   }, [letter, outcome?.ok]);
 
   const pull = async () => {
-    setPulling(true);
     try {
       const { data } = await apiClient.post<{ says: string }>(`/communications/letters/${id}/cancel`);
       setOutcome({ ok: true, says: data.says });
@@ -54,8 +53,7 @@ export function QueuedPullBack({ id }: { id: string }) {
       void queryClient.invalidateQueries({ queryKey: procurementHistoryKeys.all });
     } catch (e) {
       setOutcome({ ok: false, says: `It was NOT pulled back — ${errText(e)}` });
-    } finally {
-      setPulling(false);
+      throw e;
     }
   };
 
@@ -76,27 +74,15 @@ export function QueuedPullBack({ id }: { id: string }) {
     body = (
       <div className="flex flex-wrap items-center gap-2">
         {leaves && <span style={{ ...NOTE, color: 'var(--ink-2, #4F473C)' }}>Leaves {leaves} ·</span>}
-        <button
-          type="button"
-          onClick={pull}
-          disabled={pulling}
+        <PressAct
+          doneLabel=""
+          onAct={pull}
           data-testid="book-pull-back"
-          className="inline-flex items-center gap-1.5"
-          style={{
-            fontFamily: SANS,
-            fontSize: 12,
-            fontWeight: 600,
-            padding: '4px 10px',
-            borderRadius: 8,
-            border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-            background: 'var(--paper-0, #FAF7F1)',
-            color: 'var(--seal-deep, #14515C)',
-            cursor: pulling ? 'progress' : 'pointer',
-          }}
+          className="cx-btn"
         >
           <Undo2 size={13} strokeWidth={1.8} aria-hidden="true" />
           {leaves ? 'Pull it back' : `Pull it back (${remaining}s)`}
-        </button>
+        </PressAct>
         <span style={NOTE}>Only the person who wrote it can pull it back.</span>
       </div>
     );
@@ -104,7 +90,7 @@ export function QueuedPullBack({ id }: { id: string }) {
 
   if (!body && !(outcome && !outcome.ok)) return null;
   return (
-    <div data-testid="book-queued" className="flex flex-col gap-1 pb-2.5 pl-14 pr-2" style={{ fontFamily: SANS }}>
+    <div data-testid="book-queued" className="flex flex-col gap-1 pb-2 pl-14 pr-2" style={{ fontFamily: SANS }}>
       {body}
       {outcome && !outcome.ok && (
         <p role="alert" style={{ ...NOTE, color: 'var(--alarm-deep, #8C3322)' }}>{outcome.says}</p>

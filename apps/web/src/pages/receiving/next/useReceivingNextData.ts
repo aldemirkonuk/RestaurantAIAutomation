@@ -191,7 +191,8 @@ export interface StaffLaneData {
   isError: boolean;
   isFetching: boolean;
   failure: FailureVM | null;
-  refetch: () => void;
+  /** Rejects when the read fails again, so a retry button can say so. */
+  refetch: () => unknown;
 }
 
 
@@ -281,7 +282,7 @@ export function useStaffDeliveries(): StaffLaneData {
     isError: q.isError,
     isFetching: q.isFetching,
     failure: failureOf(q.isError, q.error),
-    refetch: () => void q.refetch(),
+    refetch: () => q.refetch({ throwOnError: true }),
   };
 }
 
@@ -431,7 +432,8 @@ export interface ManagerQueueData {
   isError: boolean;
   errorMessage: string | null;
   failure: FailureVM | null;
-  refetch: () => void;
+  /** Rejects when the read fails again, so a retry button can say so. */
+  refetch: () => unknown;
 }
 
 export function useManagerQueue(): ManagerQueueData {
@@ -494,7 +496,7 @@ export function useManagerQueue(): ManagerQueueData {
       isError: q.isError,
       errorMessage: q.isError ? err?.message ?? 'request failed' : null,
       failure: failureOf(q.isError, q.error),
-      refetch: () => void q.refetch(),
+      refetch: () => q.refetch({ throwOnError: true }),
     };
   }, [q.data, q.isLoading, q.isError, q.error, q.refetch]);
 }
@@ -528,8 +530,9 @@ export interface LineHistoryData {
   /** An older page failed; the shown pages still stand. */
   olderFailure: FailureVM | null;
   isFetchingOlder: boolean;
-  fetchOlder: () => void;
-  refetch: () => void;
+  fetchOlder: () => unknown;
+  /** Rejects when the read fails again, so a retry button can say so. */
+  refetch: () => unknown;
 }
 
 export function useLineHistory(orderId: string | null): LineHistoryData {
@@ -561,8 +564,8 @@ export function useLineHistory(orderId: string | null): LineHistoryData {
       failure: failureOf(firstFailed, q.error),
       olderFailure: q.isFetchNextPageError ? failureOf(true, q.error) : null,
       isFetchingOlder: q.isFetchingNextPage,
-      fetchOlder: () => void q.fetchNextPage(),
-      refetch: () => void q.refetch(),
+      fetchOlder: () => q.fetchNextPage({ throwOnError: true }),
+      refetch: () => q.refetch({ throwOnError: true }),
     };
   }, [q.data, q.isLoading, q.isError, q.error, q.isFetchNextPageError, q.isFetchingNextPage, q.fetchNextPage, q.refetch]);
 }
@@ -576,7 +579,8 @@ export interface CreditDraftsData {
   isLoading: boolean;
   isError: boolean;
   failure: FailureVM | null;
-  refetch: () => void;
+  /** Rejects when the read fails again, so a retry button can say so. */
+  refetch: () => unknown;
 }
 
 export function useCreditDrafts(): CreditDraftsData {
@@ -591,7 +595,7 @@ export function useCreditDrafts(): CreditDraftsData {
     isLoading: q.isLoading,
     isError: q.isError,
     failure: failureOf(q.isError, q.error),
-    refetch: () => void q.refetch(),
+    refetch: () => q.refetch({ throwOnError: true }),
   };
 }
 
@@ -652,7 +656,8 @@ export interface RecoveryData {
   isLoading: boolean;
   isError: boolean;
   failure: FailureVM | null;
-  refetch: () => void;
+  /** Rejects when the read fails again, so a retry button can say so. */
+  refetch: () => unknown;
 }
 
 export function useOwnerRecovery(): RecoveryData {
@@ -711,10 +716,8 @@ export function useOwnerRecovery(): RecoveryData {
       isLoading: statsQ.isLoading,
       isError: statsQ.isError,
       failure: failureOf(statsQ.isError, statsQ.error),
-      refetch: () => {
-        void statsQ.refetch();
-        void creditedQ.refetch();
-      },
+      refetch: () =>
+        Promise.all([statsQ.refetch({ throwOnError: true }), creditedQ.refetch({ throwOnError: true })]),
     };
   }, [
     statsQ.data,
@@ -808,7 +811,7 @@ function toDroppedVM(d: DroppedDoorReceipt): DroppedReceiptVM {
  * directly under a header reading "offline — holding".
  */
 export type FlushRecord =
-  | { attempted: true; sent: number; failed: number; at: string }
+  | { attempted: true; sent: number; failed: number; /** Refused for good: kept here as "Not sent". */ parked?: number; at: string }
   | { attempted: false; reason: 'offline' | 'unreachable'; at: string };
 
 export interface OutboxData {
@@ -819,9 +822,10 @@ export interface OutboxData {
   lastFlush: FlushRecord | null;
   online: boolean;
   dismissDrop: (id: string) => void;
-  flushNow: () => void;
+  /** Resolves with what this pass did; null when a pass was already out. */
+  flushNow: () => Promise<FlushRecord | null>;
   /** Send one parked `refused` receipt again (un-park, then flush). */
-  resend: (id: string) => void;
+  resend: (id: string) => Promise<void>;
   /** Give one parked receipt up. The caller confirms first: the count is not on the server. */
   discard: (id: string) => void;
 }
@@ -919,8 +923,8 @@ export function useDoorOutbox(): OutboxData {
     }
   }, [rid]);
 
-  const flushNow = useCallback(async () => {
-    if (busyRef.current) return;
+  const flushNow = useCallback(async (): Promise<FlushRecord | null> => {
+    if (busyRef.current) return null;
     busyRef.current = true;
     try {
       let before: PendingMutation[] = [];
@@ -957,13 +961,13 @@ export function useDoorOutbox(): OutboxData {
         res !== null &&
         res.sent + res.failed + res.parked === 0;
       const at = new Date().toISOString();
-      if (res === null || raced) {
-        setLastFlush({ attempted: false, reason: 'offline', at });
-      } else if (res.unreachable) {
-        setLastFlush({ attempted: false, reason: 'unreachable', at });
-      } else {
-        setLastFlush({ attempted: true, sent: res.sent, failed: res.failed, at });
-      }
+      const done: FlushRecord =
+        res === null || raced
+          ? { attempted: false, reason: 'offline', at }
+          : res.unreachable
+            ? { attempted: false, reason: 'unreachable', at }
+            : { attempted: true, sent: res.sent, failed: res.failed, parked: res.parked, at };
+      setLastFlush(done);
 
       // Drop records are READ, never reconstructed — and since the ADR 0241
       // amendment (2026-09-29) nothing writes a new one: a refused receipt is
@@ -972,6 +976,7 @@ export function useDoorOutbox(): OutboxData {
       // (the door screen's acknowledgement) is reflected here.
       setDrops(readDroppedDoorReceipts(rid).map(toDroppedVM));
       await refreshQueue();
+      return done;
     } finally {
       busyRef.current = false;
     }
@@ -1010,15 +1015,16 @@ export function useDoorOutbox(): OutboxData {
   );
 
   const resend = useCallback(
-    (id: string) => {
-      void (async () => {
-        try {
-          await resendDoorReceipt(id);
-        } catch {
-          /* the entry is left as it was; the re-read below shows its state */
-        }
-        await refreshQueue();
-      })();
+    async (id: string) => {
+      try {
+        await resendDoorReceipt(id);
+      } catch {
+        /* the entry is left as it was; the re-read below shows its state */
+      }
+      await refreshQueue();
+      // Only a receipt that left this phone was sent.
+      const left = await offlineStorage.getPendingMutationsByType(DOOR_MUTATION_TYPE);
+      if (left.some((m) => m.id === id)) throw new Error('still on this phone');
     },
     [refreshQueue],
   );
@@ -1043,7 +1049,7 @@ export function useDoorOutbox(): OutboxData {
     lastFlush,
     online,
     dismissDrop,
-    flushNow: () => void flushNow(),
+    flushNow,
     resend,
     discard,
   };

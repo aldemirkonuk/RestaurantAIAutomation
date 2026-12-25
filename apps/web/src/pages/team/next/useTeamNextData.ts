@@ -376,7 +376,8 @@ export interface TeamNextData {
   isError: boolean;
   errorMessage: string;
   noRestaurant: boolean;
-  refetch: () => void;
+  /** Settles with the week's own read, and rejects when that read fails. */
+  refetch: () => Promise<unknown>;
 }
 
 function hoursOf(s: Shift): number {
@@ -701,13 +702,13 @@ export function useTeamNextData(anchor: Date | string = new Date()): TeamNextDat
     errorMessage: weekQ.error instanceof Error ? weekQ.error.message : 'unknown error',
     noRestaurant: !enabled,
     refetch: () => {
-      void weekQ.refetch();
       void membersQ.refetch();
       void certsQ.refetch();
       void rulesQ.refetch();
       void timeOffQ.refetch();
       void trailQ.refetch();
       void notesQ.refetch();
+      return weekQ.refetch({ throwOnError: true });
     },
   };
 }

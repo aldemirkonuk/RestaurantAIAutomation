@@ -149,7 +149,7 @@ describe("a received letter's Details", () => {
   });
 
   it('fades in over 160 ms and not at all under reduced motion', () => {
-    expect(MAIL_MOTION_CSS).toMatch(/\.mail-fade-in \{ animation: mail-fade-in 160ms/);
+    expect(MAIL_MOTION_CSS).toMatch(/\.mail-fade-in \{ animation: mail-fade-in var\(--dur-hover\)/);
     expect(MAIL_MOTION_CSS.slice(MAIL_MOTION_CSS.indexOf('prefers-reduced-motion'))).toMatch(/\.mail-fade-in[^{]*\{ animation: none !important \}/);
   });
 });

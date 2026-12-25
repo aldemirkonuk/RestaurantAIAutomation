@@ -13,7 +13,9 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Collapse } from '@/components/mudavym/Collapse';
+import { useReflow } from '@/lib/mudavym/pageMotion';
 import { SealedRejectDie } from '@/components/orders/SealedRejectDie';
+import { PressAct } from './PressAct';
 import { fmtDate } from './rc-format';
 import { useAnswerNotYet, useArrivalAsks } from './useArrivalAsks';
 import type { ArrivalAsk } from './useArrivalAsks';
@@ -38,7 +40,7 @@ function Ask({ a }: { a: ArrivalAsk }) {
   const [cancelling, setCancelling] = useState(false);
   const [cancelledNote, setCancelledNote] = useState<string | null>(null);
   return (
-    <li data-testid="arrival-ask" className="rcv-item" style={{ padding: 16 }}>
+    <li data-testid="arrival-ask" data-key={a.orderId} className="rcv-item" style={{ padding: 16 }}>
       <h3>
         {name}
         {a.providerName ? ` · ${a.providerName}` : ''}
@@ -58,9 +60,9 @@ function Ask({ a }: { a: ArrivalAsk }) {
           </Link>
         )}
         {canSayNotYet && (
-          <button type="button" className="rcv-btn" disabled={notYet.isPending} onClick={() => notYet.mutate(a.orderId)}>
-            {notYet.isPending ? 'Recording…' : 'Not yet'}
-          </button>
+          <PressAct className="rcv-btn" doneLabel="Noted" onAct={() => notYet.mutateAsync(a.orderId)}>
+            Not yet
+          </PressAct>
         )}
         {!cancelling && (
           <button type="button" className="rcv-btn rcv-btn--quiet" onClick={() => setCancelling(true)}>
@@ -107,8 +109,9 @@ export function RcArrivalAsks({ enabled }: { enabled: boolean }) {
   const q = useArrivalAsks(enabled);
   const [open, setOpen] = useState(false);
   const id = useId();
-  if (!enabled) return null;
   const asks = q.data?.asks ?? [];
+  const reflow = useReflow<HTMLUListElement>(asks.map((a) => a.orderId).join('|'));
+  if (!enabled) return null;
   const worst = asks.reduce((n, a) => Math.max(n, a.daysPast), 0);
   return (
     <section data-testid="arrival-asks" aria-label="Orders past their date">
@@ -119,9 +122,14 @@ export function RcArrivalAsks({ enabled }: { enabled: boolean }) {
               <strong>Late orders could not be read</strong>
               <span>{message(q.error, 'No reason was given.')} So this list is unknown, not empty.</span>
             </p>
-            <button type="button" className="rcv-btn" aria-label="Read the late orders again" disabled={q.isFetching} onClick={() => void q.refetch()}>
-              {q.isFetching ? 'Trying…' : 'Try again'}
-            </button>
+            <PressAct
+              className="rcv-btn"
+              aria-label="Read the late orders again"
+              doneLabel="Read"
+              onAct={() => q.refetch({ throwOnError: true })}
+            >
+              Try again
+            </PressAct>
           </div>
         </div>
       ) : !q.data ? (
@@ -151,7 +159,7 @@ export function RcArrivalAsks({ enabled }: { enabled: boolean }) {
           </button>
           <div id={id}>
             <Collapse open={open}>
-              <ul style={{ borderTop: '1px solid var(--paper-2)' }}>
+              <ul ref={reflow} style={{ borderTop: '1px solid var(--paper-2)' }}>
                 {asks.map((a) => (
                   <Ask key={a.orderId} a={a} />
                 ))}

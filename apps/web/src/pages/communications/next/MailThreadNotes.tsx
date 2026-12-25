@@ -17,6 +17,8 @@ import { fmtWhen } from './cm-format';
 import { prefersReducedMotion } from './mail-motion';
 import { mailKeys, useHouse } from './useMailData';
 import type { MailThreadNote, MailThreadPage } from './mail-format';
+import { ActButton } from '@/components/mudavym/ActButton';
+import { useAct } from '@/components/mudavym/useAct';
 
 export const NOTE_MAX = 1000;
 
@@ -139,7 +141,7 @@ export function NoteItem({
             data-testid="mail-note-delete"
             onClick={onDelete}
             aria-label="Delete this note"
-            style={{ minHeight: 44, margin: '-14px 0 -14px auto', background: 'none', border: 0, padding: '0 6px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+            style={{ minHeight: 44, margin: '-14px 0 -14px auto', background: 'none', border: 0, padding: '0 8px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
           >
             Delete
           </button>
@@ -156,6 +158,7 @@ export function NoteItem({
 export function NoteWriter({ onKeep, pending }: { onKeep: (body: string) => Promise<unknown>; pending: boolean }) {
   const [body, setBody] = useState('');
   const words = body.trim();
+  const keep = useAct(() => onKeep(words).then(() => setBody('')));
   return (
     <form
       data-testid="mail-note-writer"
@@ -163,7 +166,7 @@ export function NoteWriter({ onKeep, pending }: { onKeep: (body: string) => Prom
       onSubmit={(e) => {
         e.preventDefault();
         if (!words || words.length > NOTE_MAX || pending) return;
-        void onKeep(words).then(() => setBody(''), () => undefined);
+        void keep.go();
       }}
     >
       <label htmlFor="mail-note-body" className="cx-label" style={{ margin: 0 }}>
@@ -179,15 +182,16 @@ export function NoteWriter({ onKeep, pending }: { onKeep: (body: string) => Prom
         className="cx-field"
         style={{ background: 'var(--paper-1, #F3EFE6)', resize: 'vertical' }}
       />
-      <button
+      <ActButton
+        tone="none"
+        doneLabel="Kept"
         type="submit"
         data-testid="mail-note-keep"
-        disabled={!words || pending}
+        disabled={!words && keep.state !== 'done'}
         className="cx-btn"
-        style={{ justifySelf: 'start' }}
-      >
-        {pending ? 'Keeping…' : 'Keep note'}
-      </button>
+        style={{ justifySelf: 'start' }} state={keep.state}>
+        Keep note
+      </ActButton>
     </form>
   );
 }

@@ -156,7 +156,7 @@ describe('the "No answer yet" chip', () => {
   });
 
   it('changes colour in one 160 ms step, and not at all under reduced motion', () => {
-    expect(MAIL_MOTION_CSS).toMatch(/\.mail-chip \{ transition: background-color 160ms[^}]*\}/);
+    expect(MAIL_MOTION_CSS).toMatch(/\.mail-chip \{ transition: background-color var\(--dur-hover\)[^}]*\}/);
     const reduced = MAIL_MOTION_CSS.slice(MAIL_MOTION_CSS.indexOf('prefers-reduced-motion'));
     expect(reduced).toMatch(/\.mail-chip \{ transition: none !important \}/);
   });

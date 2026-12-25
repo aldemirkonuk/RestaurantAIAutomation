@@ -1,3 +1,5 @@
+import { Figure } from '@/components/mudavym/Figure';
+import { SkeletonRows } from '@/components/mudavym/Skeletons';
 import { useMemo, useState } from 'react';
 import type { AreasReadout } from '../../../services/api/areas';
 import type { Shift, TeamMember } from '../../../services/api/team';
@@ -43,12 +45,16 @@ export function OnNowCard({
     <section className="tm-card2" aria-label="On now">
       <div className="tm-card2__head">
         <h2>On now</h2>
-        <output className="tm-num">{now === null ? EM : now.on.length}</output>
+        <output className="tm-num">
+          <Figure value={now === null ? null : now.on.length} />
+        </output>
       </div>
-      {now === null ? (
-        <p className="tm-quiet" role={failed ? 'alert' : undefined}>
-          {failed ? 'This week could not be read, so who is on is unknown.' : 'Reading the schedule…'}
+      {now === null && failed ? (
+        <p className="tm-quiet" role="alert">
+          This week could not be read, so who is on is unknown.
         </p>
+      ) : now === null ? (
+        <SkeletonRows rows={3} rowHeight={48} />
       ) : (
         <>
           <div ref={rows} className="tm-groups">
