@@ -474,9 +474,11 @@ describe('L3 — a person may say whether their own leave is paid', () => {
       acknowledged: false,
     };
     render(<MyShiftsNext />, { wrapper });
-    const said = await screen.findByText(/not linked to a roster row/);
+    const said = await screen.findByText(/not on the roster here, so your shifts are unknown/);
     expect(said.closest('[inert]')).toBeNull();
-    expect(screen.getByText(/not on the roster here, so your shifts are unknown/)).toBeInTheDocument();
+    // Said once; the line below it is only what to do.
+    expect(screen.getByText(/Ask your manager to add you/)).toBeInTheDocument();
+    expect(screen.queryByText(/not linked/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No more shifts/)).not.toBeInTheDocument();
     expect(screen.queryByText('Off')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'I have seen it' })).not.toBeInTheDocument();

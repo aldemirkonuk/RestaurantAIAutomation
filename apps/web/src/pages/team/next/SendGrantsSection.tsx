@@ -28,6 +28,7 @@
  * own panel and controls, no table.
  */
 
+import { PressAct } from '@/pages/receiving/next/PressAct';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { HoldToApprove } from '@/components/mudavym';
@@ -303,14 +304,13 @@ export function SendGrantsSection({
                           onApprove={act(g.id, 'revoke')}
                         />
                       </div>
-                      <button
-                        type="button"
+                      <PressAct
                         className="tm-ctl tm-ctl--quiet tm-ctl--sm"
                         disabled={visibility.isPending}
-                        onClick={() => visibility.mutate({ id: g.id, ownerOnly: !g.ownerOnly })}
+                        onAct={() => visibility.mutateAsync({ id: g.id, ownerOnly: !g.ownerOnly })}
                       >
                         {g.ownerOnly ? 'Let managers see it' : 'Make it owner-only'}
-                      </button>
+                      </PressAct>
                     </div>
                   )}
                 </li>

@@ -72,8 +72,12 @@
   background: transparent;
   color: var(--seal-deep);
   cursor: pointer;
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1), color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--dur-hover) var(--ease-house),
+    border-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house),
+    scale var(--dur-press) var(--ease-press);
+}
+.tm-ctl.mdv-act {
+  display: inline-grid;
 }
 .tm-ctl:hover:not(:disabled) {
   background: var(--seal-tint);
@@ -204,7 +208,7 @@
   padding: 8px;
   min-height: 54px;
   cursor: pointer;
-  transition: background 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background var(--dur-hover) var(--ease-house);
 }
 .tm-membercell:hover {
   background: var(--paper-2);
@@ -275,15 +279,20 @@
   text-align: left;
   border: 1px solid var(--paper-2);
   border-left: 2px solid var(--paper-2);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--paper-1);
-  padding: 5px 8px;
+  min-height: 44px;
+  padding: 4px 8px;
   cursor: pointer;
-  transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color var(--dur-hover) var(--ease-house),
+    background var(--dur-hover) var(--ease-house);
 }
 .tm-chip:hover {
   border-color: var(--seal-ring);
+}
+.tm-chip[aria-busy='true'],
+.tm-daylist li > button[aria-busy='true'] {
+  opacity: 0.55;
 }
 .tm-chip[data-selected='true'] {
   background: var(--seal-tint);
@@ -325,12 +334,12 @@
   flex: 1;
   min-height: 24px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--paper-2);
   cursor: pointer;
-  transition: color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color var(--dur-hover) var(--ease-house),
+    background var(--dur-hover) var(--ease-house);
 }
 .tm-add:hover {
   color: var(--seal-deep);
@@ -373,7 +382,7 @@
 .tm-card {
   border: 1px solid var(--paper-2);
   background: var(--paper-0);
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 12px;
 }
 .tm-card__h {
@@ -381,12 +390,12 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-4);
-  margin: 0 0 6px;
+  margin: 0 0 8px;
 }
 .tm-kv {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   font-size: 12px;
   padding: 2px 0;
   color: var(--ink-2);
@@ -411,14 +420,14 @@
 .tm-rrow__btn {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   text-align: left;
   border: 0;
   background: transparent;
-  padding: 9px 16px;
+  padding: 8px 16px;
   cursor: pointer;
-  transition: background 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background var(--dur-hover) var(--ease-house);
 }
 .tm-rrow__btn:hover {
   background: var(--paper-1);
@@ -458,13 +467,13 @@
 /* ── forms inside a sheet ────────────────────────────────────────────────── */
 .tm-form {
   display: grid;
-  gap: 10px;
-  padding: 12px 16px 14px;
+  gap: 12px;
+  padding: 12px 16px 16px;
 }
 .tm-two {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 .tm-label {
   display: block;
@@ -472,7 +481,7 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-4);
-  margin-bottom: 3px;
+  margin-bottom: 4px;
 }
 .tm-input,
 .tm-select,
@@ -481,7 +490,7 @@
   width: 100%;
   font-family: var(--tm-sans);
   font-size: 14px;
-  padding: 7px 9px;
+  padding: 8px;
   color: var(--ink-1);
   background: var(--paper-0);
   border: 1px solid var(--paper-2);
@@ -496,17 +505,17 @@
   font-size: 12px;
   line-height: 1.45;
   color: var(--ink-4);
-  margin: 3px 0 0;
+  margin: 4px 0 0;
 }
 
 /* A refusal or a failure, in words. Ink and a rule — never red, because the
    house has exactly one chromatic colour and it is the seal (ADR 0042). */
 .tm-alert {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   padding: 12px;
   border: 1px solid var(--paper-2);
   border-left: 2px solid var(--ink-1);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--paper-1);
   font-size: 13px;
   line-height: 1.5;
@@ -610,7 +619,7 @@
 }
 .tm-salesgrid .tm-input {
   min-width: 64px;
-  padding: 5px 7px;
+  padding: 4px 8px;
 }
 .tm-salesgrid tr[data-refused='true'] td,
 .tm-salesgrid tr[data-refused='true'] th {
@@ -766,7 +775,7 @@
   text-align: left;
   color: var(--ink-1);
   cursor: pointer;
-  transition: color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color var(--dur-hover) var(--ease-house);
 }
 .tm-line {
   border-bottom: 1px solid var(--paper-2);
@@ -806,7 +815,7 @@
 }
 .tm-fold__turn {
   color: var(--ink-4);
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-pill) var(--ease-house);
 }
 .tm-fold__h > button[aria-expanded='true'] > .tm-fold__turn,
 .tm-daylist button[aria-expanded='true'] > .tm-fold__turn {
@@ -909,7 +918,7 @@
   font-size: 12px;
   color: var(--ink-2);
   cursor: pointer;
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--dur-hover) var(--ease-house);
 }
 .tm-daystrip b {
   font-size: 14px;
@@ -958,7 +967,7 @@
   text-align: left;
   color: var(--ink-1);
   cursor: pointer;
-  transition: color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color var(--dur-hover) var(--ease-house);
 }
 .tm-daylist__who {
   flex: 1 1 0;

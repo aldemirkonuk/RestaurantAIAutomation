@@ -10,6 +10,8 @@
  * round-2 answer 7, 2026-09-21). Dates only — there is no field for a reason,
  * on purpose.
  */
+import { ActButton } from '@/components/mudavym/ActButton';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AwayMarker } from '@/components/mudavym/AwayMarker';
@@ -98,7 +100,7 @@ export function AwayCard({
     <Card title={title}>
       {window ? (
         <>
-          <p className="tm-note" style={{ margin: '0 0 6px' }}>
+          <p className="tm-note" style={{ margin: '0 0 8px' }}>
             <AwayMarker
               name={self ? 'You' : personLabel}
               personLabel={personLabel}
@@ -126,7 +128,7 @@ export function AwayCard({
           style={{ padding: '8px 0 0' }}
           onSubmit={(e) => {
             e.preventDefault();
-            if (valid) save.mutate();
+            if (valid && !save.isPending) save.mutate();
           }}
         >
           <div className="tm-two">
@@ -154,9 +156,17 @@ export function AwayCard({
             </label>
           </div>
           <div className="tm-actions">
-            <button type="submit" className="tm-ctl" disabled={!valid || save.isPending}>
-              {save.isPending ? 'Saving…' : 'Save Away dates'}
-            </button>
+            <ActButton
+              type="submit"
+              tone="none"
+              className="tm-ctl"
+              state={save.isPending ? 'busy' : save.isError ? 'failed' : 'idle'}
+              doneLabel=""
+              failedLabel="Away was not saved"
+              disabled={!valid}
+            >
+              Save Away dates
+            </ActButton>
             <button type="button" className="tm-ctl tm-ctl--quiet" onClick={() => setEditing(false)}>
               Cancel
             </button>
@@ -180,14 +190,13 @@ export function AwayCard({
             {window ? 'Change dates' : 'Set Away dates'}
           </button>
           {window && (
-            <button
-              type="button"
+            <PressAct
               className="tm-ctl tm-ctl--sm tm-ctl--quiet"
               disabled={end.isPending}
-              onClick={() => end.mutate()}
+              onAct={() => end.mutateAsync()}
             >
-              {end.isPending ? 'Ending…' : window.activeNow ? 'End Away now' : 'Cancel Away'}
-            </button>
+              {window.activeNow ? 'End Away now' : 'Cancel Away'}
+            </PressAct>
           )}
         </div>
       )}

@@ -29,6 +29,7 @@
  * save, because "log" suggests adding.
  */
 
+import { PressAct } from '@/pages/receiving/next/PressAct';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Sheet } from '@/components/mudavym';
@@ -307,18 +308,18 @@ export function SalesSheet({
               still here — try again.
             </MutationError>
             <div className="tm-actions" style={{ justifyContent: 'flex-end' }}>
-              <button
-                type="button"
+              <PressAct
                 className="tm-ctl tm-ctl--seal"
-                disabled={saveOne.isPending || rosterUnknown}
-                onClick={() => {
+                disabled={rosterUnknown}
+                doneLabel="Saved"
+                onAct={() => {
                   setOneTouched(true);
                   setResult(null);
-                  if (oneVerdict.ok) saveOne.mutate();
+                  return oneVerdict.ok ? saveOne.mutateAsync() : false;
                 }}
               >
-                {saveOne.isPending ? 'Saving…' : 'Save the service'}
-              </button>
+                Save the service
+              </PressAct>
             </div>
           </>
         ) : (
@@ -522,21 +523,19 @@ export function SalesSheet({
               here — try again.
             </MutationError>
             <div className="tm-actions" style={{ justifyContent: 'flex-end' }}>
-              <button
-                type="button"
+              <PressAct
                 className="tm-ctl tm-ctl--seal"
-                disabled={saveSeveral.isPending || ready.length === 0 || rosterUnknown}
-                onClick={() => {
+                disabled={ready.length === 0 || rosterUnknown}
+                doneLabel="Saved"
+                onAct={() => {
                   setResult(null);
-                  saveSeveral.mutate();
+                  return saveSeveral.mutateAsync();
                 }}
               >
-                {saveSeveral.isPending
-                  ? 'Saving…'
-                  : ready.length === 0
-                    ? 'Nothing to save yet'
-                    : `Save ${ready.length} service${ready.length === 1 ? '' : 's'}`}
-              </button>
+                {ready.length === 0
+                  ? 'Nothing to save yet'
+                  : `Save ${ready.length} service${ready.length === 1 ? '' : 's'}`}
+              </PressAct>
             </div>
           </>
         )}

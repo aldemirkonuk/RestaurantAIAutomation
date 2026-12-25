@@ -21,6 +21,7 @@
  *   DELETE /restaurants/:rid/team/coverage-templates/:id   → the removed row, or 404
  */
 
+import { PressAct } from '@/pages/receiving/next/PressAct';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Sheet } from '@/components/mudavym';
@@ -108,14 +109,13 @@ export function CoverageRuleForm({ weekStart }: { weekStart: string }) {
             onChange={(e) => setForm({ ...form, minStaff: e.target.value })}
           />
         </label>
-        <button
-          type="button"
+        <PressAct
           className="tm-ctl"
           disabled={!form.role.trim() || add.isPending}
-          onClick={() => add.mutate()}
+          onAct={() => add.mutateAsync()}
         >
-          {add.isPending ? 'Adding…' : 'Add coverage rule'}
-        </button>
+          Add coverage rule
+        </PressAct>
       </div>
       <MutationError when={add.isError}>
         The rule was not saved, so the rule file is unchanged. Try again.
@@ -165,7 +165,7 @@ function RuleRow({
         )}
       </div>
       {confirming && (
-        <div className="tm-alert" style={{ marginTop: 6 }}>
+        <div className="tm-alert" style={{ marginTop: 8 }}>
           <p style={{ margin: 0 }}>
             Removing this rule stops the staffing engine asking for {rule.min_staff}{' '}
             {rule.role} on {rule.day_of_week == null ? 'every' : DOW_JS[rule.day_of_week]}{' '}
@@ -181,14 +181,13 @@ function RuleRow({
             >
               Keep it
             </button>
-            <button
-              type="button"
+            <PressAct
               className="tm-ctl tm-ctl--sm"
               disabled={remove.isPending}
-              onClick={() => remove.mutate()}
+              onAct={() => remove.mutateAsync()}
             >
-              {remove.isPending ? 'Removing…' : 'Remove the rule'}
-            </button>
+              Remove the rule
+            </PressAct>
           </div>
         </div>
       )}
