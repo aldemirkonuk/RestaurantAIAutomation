@@ -39,7 +39,7 @@ export type HeldVM =
 /** The legacy page kept this for a minute; the queue moves on the 2-minute sweep. */
 export const HELD_POLL_MS = 60_000;
 
-export function useHeldLowStock(): HeldVM & { refresh: () => void } {
+export function useHeldLowStock(): HeldVM & { refresh: () => Promise<void> } {
   const { activeRestaurantId } = useAuth();
   const [vm, setVm] = useState<HeldVM>({ state: 'loading' });
   const tenant = useRef<string | null>(activeRestaurantId);
@@ -50,15 +50,15 @@ export function useHeldLowStock(): HeldVM & { refresh: () => void } {
     setVm({ state: 'loading' });
   }, [activeRestaurantId]);
 
-  const read = useCallback(async () => {
+  const read = useCallback(async (): Promise<boolean> => {
     // Identity still resolving: stay loading rather than fail once and stick
     // (the legacy page's measured bug — an ungated first read reported
     // "could not be read" over a queue that reads fine).
-    if (!activeRestaurantId) return;
+    if (!activeRestaurantId) return false;
     const forTenant = activeRestaurantId;
     try {
       const view = await fetchHeldLowStock(forTenant);
-      if (tenant.current !== forTenant) return;
+      if (tenant.current !== forTenant) return false;
       const held = Array.isArray(view?.held) ? view.held : [];
       setVm({
         state: 'ready',
@@ -77,9 +77,11 @@ export function useHeldLowStock(): HeldVM & { refresh: () => void } {
           digest: view?.digest ?? null,
         },
       });
+      return true;
     } catch (err) {
-      if (tenant.current !== forTenant) return;
+      if (tenant.current !== forTenant) return false;
       setVm({ state: 'unreadable', failure: failureOf(err) });
+      return false;
     }
   }, [activeRestaurantId]);
 
@@ -89,5 +91,10 @@ export function useHeldLowStock(): HeldVM & { refresh: () => void } {
     return () => clearInterval(id);
   }, [read]);
 
-  return { ...vm, refresh: () => void read() };
+  /** For a control somebody pressed: rejects when the read did not land. */
+  const refresh = useCallback(async () => {
+    if (!(await read())) throw new Error('');
+  }, [read]);
+
+  return { ...vm, refresh };
 }

@@ -19,11 +19,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { RotateCw, SlidersHorizontal, TriangleAlert } from 'lucide-react';
+import { Answer } from '@/components/house/Answer';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { SlidingPill, type SlidingPillOption } from '@/components/mudavym/SlidingPill';
+import { Arriving, SkeletonRows } from '@/components/mudavym';
 import { Why } from '@/components/mudavym/Why';
-import { useArrive, useReflow } from '@/lib/mudavym/pageMotion';
+import { useReflow } from '@/lib/mudavym/pageMotion';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Notification } from '@/services/api/notifications';
 import BookRow from './BookRow';
@@ -52,15 +54,15 @@ interface Ghost {
   title: string;
 }
 
-function DoneInPlace({ ghost, onUndo }: { ghost: Ghost; onUndo: () => void }) {
+function DoneInPlace({ ghost, onUndo }: { ghost: Ghost; onUndo: () => unknown }) {
   return (
     <li className="nt-ghost" data-key={`done-${ghost.id}`}>
       <span role="status" className="min-w-0 break-words">
         <b>Done.</b> {ghost.title}
       </span>
-      <button type="button" className="nt-btn" onClick={onUndo}>
+      <Answer run={onUndo} busy="Reopening…" done="Open again" className="nt-btn">
         Undo
-      </button>
+      </Answer>
     </li>
   );
 }
@@ -217,7 +219,7 @@ function Book({ ground }: NotificationsNextProps) {
     (n: Notification) => {
       const at = bands.needs.findIndex((x) => x.id === n.id);
       setGhost(at === -1 ? null : { id: n.id, at, title: plainText(n.title) || 'Untitled entry' });
-      markRead(n.id);
+      return markRead(n.id);
     },
     [bands.needs, markRead],
   );
@@ -297,8 +299,8 @@ function Book({ ground }: NotificationsNextProps) {
         case 'e':
           if (!row) return;
           e.preventDefault();
-          if (String(row.status) === 'unread') markDone(row);
-          else data.markUnread(row.id);
+          // A refusal is said by the page's own failure line.
+          void Promise.resolve(String(row.status) === 'unread' ? markDone(row) : data.markUnread(row.id)).catch(() => undefined);
           break;
         case 's':
           if (!row || String(row.status) !== 'unread') return;
@@ -330,6 +332,8 @@ function Book({ ground }: NotificationsNextProps) {
   const ready = data.book.register.state === 'ready';
   const failure = data.book.register.state === 'unreadable' ? data.book.register.failure : null;
 
+  const settled = (ready || failure !== null) && held.state !== 'loading';
+
   const narrowed = [
     data.filters.type && (TYPE_CHOICES.find((c) => c.type === data.filters.type)?.label ?? data.filters.type),
     data.filters.status && { unread: 'open', read: 'done', archived: 'archived' }[data.filters.status as string],
@@ -357,7 +361,6 @@ function Book({ ground }: NotificationsNextProps) {
   const listRef = useReflow<HTMLUListElement>(
     [...shown.map((n) => n.id), left ? `done-${left.id}` : ''].join(','),
   );
-  const arrive = useArrive<HTMLUListElement>(ready);
 
   const options: SlidingPillOption<Tab>[] = [
     { value: 'needs', label: 'Needs you', count: needCount == null ? EM : String(needCount) },
@@ -397,8 +400,8 @@ function Book({ ground }: NotificationsNextProps) {
       <DoneInPlace
         key={`done-${left.id}`}
         ghost={left}
-        onUndo={() => {
-          data.markUnread(left.id);
+        onUndo={async () => {
+          await data.markUnread(left.id);
           setGhost(null);
         }}
       />,
@@ -408,9 +411,9 @@ function Book({ ground }: NotificationsNextProps) {
   const heldFirst = held.state === 'ready' && held.view.summary.critical > 0;
 
   const readBack = ready && data.book.hasMore && (
-    <button type="button" onClick={data.readFurtherBack} className="nt-link">
+    <Answer run={data.readFurtherBack} busy="Reading…" done="Read" className="nt-link">
       Read further back
-    </button>
+    </Answer>
   );
 
   return (
@@ -510,10 +513,10 @@ function Book({ ground }: NotificationsNextProps) {
               </span>
             </span>
             {!failure.forbidden && (
-              <button type="button" onClick={data.refresh} className="nt-btn nt-btn--soft">
+              <Answer leaves run={data.refresh} why={null} busy="Reading…" failed="Still not read" className="nt-btn nt-btn--soft">
                 <RotateCw size={16} strokeWidth={1.75} aria-hidden />
                 Try again
-              </button>
+              </Answer>
             )}
           </div>
         )}
@@ -532,19 +535,18 @@ function Book({ ground }: NotificationsNextProps) {
         )}
 
         {tab === 'needs' && (
-          <>
+          // Drawn at once, when both reads are in: the held band stands above
+          // the lines or below them by what it holds, and must not push them.
+          <Arriving
+            ready={settled}
+            shape={<SkeletonRows rows={10} rowHeight={65} />}
+            label="Reading the book and the low-stock wines held for the digest."
+          >
             {/* A held critical is a stockout nobody has heard of: it is read first
                 (founder, 2026-09-26, round 8). With none, the band waits below. */}
             {heldFirst && <HeldBand held={held} />}
             <section aria-label="Needs you" className={heldFirst ? 'nt-section' : undefined}>
               {heldFirst && <h2 className="nt-h2">New lines</h2>}
-              {!ready && !failure && (
-                <>
-                  <div className="nt-skel" aria-hidden />
-                  <div className="nt-skel" aria-hidden />
-                  <div className="nt-skel" aria-hidden />
-                </>
-              )}
               {ready && bands.needs.length === 0 && !left && (
                 <>
                   <p className="nt-note mt-2">
@@ -571,14 +573,15 @@ function Book({ ground }: NotificationsNextProps) {
                   </button>
                 )}
                 {bands.needs.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={data.markAllRead}
+                  <Answer
+                    run={data.markAllRead}
+                    why={null}
+                    busy="Marking them done…"
                     title="Every unread line in THIS restaurant's book, including pages not on screen. No other restaurant is touched."
                     className="nt-link"
                   >
                     Mark every open line done
-                  </button>
+                  </Answer>
                 )}
                 {readBack}
               </div>
@@ -587,7 +590,7 @@ function Book({ ground }: NotificationsNextProps) {
             <HouseBand drafts={bands.drafts} bookUnreadable={failure !== null} onRuleOff={data.markRead} />
 
             {!heldFirst && <HeldBand held={held} />}
-          </>
+          </Arriving>
         )}
 
         {tab === 'done' && (
@@ -599,7 +602,7 @@ function Book({ ground }: NotificationsNextProps) {
                   : 'Nothing has been marked done on this page yet.'}
               </p>
             )}
-            <ul ref={arrive} className="nt-list">
+            <ul className="nt-list">
               {bands.ruled.map((n) =>
                 line(n, { subdued: true, onReopen: () => data.markUnread(n.id), onDelete: () => data.remove(n.id) }),
               )}
@@ -689,17 +692,15 @@ function Book({ ground }: NotificationsNextProps) {
               </span>
               {data.refreshing ? ', reading now' : ''}.
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                data.refresh();
-                held.refresh();
-              }}
+            <Answer
+              run={() => Promise.all([data.refresh(), held.refresh()])}
+              busy="Reading…"
+              done="Read"
               className="nt-btn mb-4 mt-2"
             >
               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
               Read it now
-            </button>
+            </Answer>
             <h3 className="nt-h3 mb-2">On a keyboard</h3>
             <dl className="nt-keys">
               {[

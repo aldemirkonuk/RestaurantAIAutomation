@@ -184,13 +184,14 @@ export interface NotificationsNextData {
   setFilters: (next: BookFilters) => void;
   /** The last thing that did not happen, in words. Cleared on the next try. */
   failureNote: string | null;
-  refresh: () => void;
-  readFurtherBack: () => void;
-  markRead: (id: string) => void;
-  markUnread: (id: string) => void;
-  archive: (id: string) => void;
-  remove: (id: string) => void;
-  markAllRead: () => void;
+  refresh: () => Promise<void>;
+  readFurtherBack: () => Promise<void>;
+  /** The four writes settle when the register has answered, and reject with why when it refused. */
+  markRead: (id: string) => Promise<void>;
+  markUnread: (id: string) => Promise<void>;
+  archive: (id: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
+  markAllRead: () => Promise<boolean>;
   /** Put a line down for `ms`. It wakes on its own — see `nt-snooze.ts`. */
   snooze: (id: string, ms: number) => void;
   wake: (id: string) => void;
@@ -221,7 +222,7 @@ export function useNotificationsNextData(): NotificationsNextData {
   const pagesRef = useRef(1);
   const alive = useRef(true);
   const tenant = useRef<string | null>(activeRestaurantId);
-  /** Mirror of the rendered rows, so an optimistic write can be rolled back. */
+  /** Mirror of the rendered rows, for a write that lands between two reads. */
   const rowsRef = useRef<Notification[] | null>(null);
   /** Mirror of the fold counts, so `snooze()` can record what it saw. */
   const foldedRef = useRef<Record<string, number>>({});
@@ -262,8 +263,9 @@ export function useNotificationsNextData(): NotificationsNextData {
     // `window_` is derived from `filters.day`, which is the real dependency.
   }, [filters.type, filters.status, filters.day]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const read = useCallback(async () => {
-    if (!userId || !activeRestaurantId) return; // identity still resolving — stay loading
+  /** True when every page asked for was read. */
+  const read = useCallback(async (): Promise<boolean> => {
+    if (!userId || !activeRestaurantId) return false; // identity still resolving — stay loading
     const forTenant = activeRestaurantId;
     const wanted = pagesRef.current;
     setRefreshing(true);
@@ -311,7 +313,7 @@ export function useNotificationsNextData(): NotificationsNextData {
         break;
       }
     }
-    if (!alive.current || tenant.current !== forTenant) return;
+    if (!alive.current || tenant.current !== forTenant) return false;
 
     if (bookRes.status === 'rejected') {
       const failure = failureOf(bookRes.reason);
@@ -334,6 +336,7 @@ export function useNotificationsNextData(): NotificationsNextData {
 
     setLastReadAt(new Date());
     setRefreshing(false);
+    return bookRes.status === 'fulfilled' && olderFailure === null;
   }, [userId, activeRestaurantId, publish, filterParams]);
 
   useEffect(() => {
@@ -358,56 +361,55 @@ export function useNotificationsNextData(): NotificationsNextData {
     };
   }, [read]);
 
-  /* ── writes: optimistic, but a refusal rolls back AND says so ─────────── */
+  /* ── writes: the line stands until the register has answered ──────────── */
 
+  /** Rejects with the sentence that says why, for the control that was pressed. */
   const patchRow = useCallback(
     async (id: string, next: string | null, request: () => Promise<unknown>, what: string) => {
+      const forTenant = tenant.current;
       setFailureNote(null);
-      const previous = rowsRef.current;
-      if (previous) {
+      try {
+        await request();
+      } catch (err) {
+        const f = failureOf(err);
+        const note = f.forbidden
+          ? `Your account is not allowed to ${what} (${f.status ?? 'refused'}). Nothing changed.`
+          : `“${what}” did not reach the server (${f.message}). Nothing changed.`;
+        if (tenant.current === forTenant) setFailureNote(note);
+        throw new Error(note);
+      }
+      if (tenant.current !== forTenant) return;
+      const held = rowsRef.current;
+      if (held) {
         const rows =
           next === null
-            ? previous.filter((r) => r.id !== id)
-            : previous.map((r) => (r.id === id ? ({ ...r, status: next } as Notification) : r));
+            ? held.filter((r) => r.id !== id)
+            : held.map((r) => (r.id === id ? ({ ...r, status: next } as Notification) : r));
         rowsRef.current = rows;
         setBook((b) => ({ ...b, register: { state: 'ready', rows } }));
       }
-      try {
-        await request();
-        await read();
-      } catch (err) {
-        const f = failureOf(err);
-        if (previous) {
-          rowsRef.current = previous;
-          setBook((b) => ({ ...b, register: { state: 'ready', rows: previous } }));
-        }
-        setFailureNote(
-          f.forbidden
-            ? `Your account is not allowed to ${what} (${f.status ?? 'refused'}). Nothing changed.`
-            : `“${what}” did not reach the server (${f.message}). Nothing changed.`,
-        );
-      }
+      void read();
     },
     [read],
   );
 
   const markRead = useCallback(
     (id: string) =>
-      void patchRow(id, 'read', () => apiClient.patch(`/notifications/${id}/read`), 'rule this off'),
+      patchRow(id, 'read', () => apiClient.patch(`/notifications/${id}/read`), 'rule this off'),
     [patchRow],
   );
   const markUnread = useCallback(
     (id: string) =>
-      void patchRow(id, 'unread', () => apiClient.patch(`/notifications/${id}/unread`), 'reopen this'),
+      patchRow(id, 'unread', () => apiClient.patch(`/notifications/${id}/unread`), 'reopen this'),
     [patchRow],
   );
   const archive = useCallback(
     (id: string) =>
-      void patchRow(id, 'archived', () => apiClient.patch(`/notifications/${id}/archive`), 'archive this'),
+      patchRow(id, 'archived', () => apiClient.patch(`/notifications/${id}/archive`), 'archive this'),
     [patchRow],
   );
   const remove = useCallback(
-    (id: string) => void patchRow(id, null, () => apiClient.delete(`/notifications/${id}`), 'delete this'),
+    (id: string) => patchRow(id, null, () => apiClient.delete(`/notifications/${id}`), 'delete this'),
     [patchRow],
   );
 
@@ -420,19 +422,20 @@ export function useNotificationsNextData(): NotificationsNextData {
    * row for this `userId` in every restaurant they belong to — a cross-tenant
    * WRITE behind a button whose label names one book.
    */
-  const markAllRead = useCallback(() => {
-    if (!userId || !activeRestaurantId) return;
+  const markAllRead = useCallback(async () => {
+    if (!userId || !activeRestaurantId) return false;
     setFailureNote(null);
-    apiClient
-      .patch('/notifications/read/all', undefined, {
+    try {
+      await apiClient.patch('/notifications/read/all', undefined, {
         params: { userId, restaurantId: activeRestaurantId },
-      })
-      .then(() => read())
-      .catch((err) => {
-        setFailureNote(
-          `Ruling this restaurant’s open lines off failed (${failureOf(err).message}). Nothing changed.`,
-        );
       });
+    } catch (err) {
+      const note = `Ruling this restaurant’s open lines off failed (${failureOf(err).message}). Nothing changed.`;
+      setFailureNote(note);
+      throw new Error(note);
+    }
+    await read();
+    return true;
   }, [userId, activeRestaurantId, read]);
 
   /**
@@ -484,10 +487,15 @@ export function useNotificationsNextData(): NotificationsNextData {
     setFiltersState(next);
   }, []);
 
+  /** For a control somebody pressed: rejects when the read did not land. */
+  const refresh = useCallback(async () => {
+    if (!(await read())) throw new Error('');
+  }, [read]);
+
   const readFurtherBack = useCallback(() => {
     pagesRef.current += 1;
-    void read();
-  }, [read]);
+    return refresh();
+  }, [refresh]);
 
   const stack: BookStack = useMemo(() => {
     if (book.register.state !== 'ready') return { items: [], foldedById: {}, foldedCount: 0 };
@@ -566,7 +574,7 @@ export function useNotificationsNextData(): NotificationsNextData {
     filters,
     setFilters,
     failureNote,
-    refresh: () => void read(),
+    refresh,
     readFurtherBack,
     markRead,
     markUnread,

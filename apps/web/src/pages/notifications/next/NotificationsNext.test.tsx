@@ -315,11 +315,12 @@ describe('NotificationsNext — the day-book', () => {
       </MemoryRouter>,
     );
     const items = within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('listitem', { hidden: true });
-    expect(screen.getByRole('status').textContent).toMatch(/^Done\. 3 wines dropped below par/);
+    const place = () => screen.getAllByRole('status').find((el) => /^Done\. /.test(el.textContent ?? ''))!;
+    expect(place().textContent).toMatch(/^Done\. 3 wines dropped below par/);
     // It sits where the line was: above the one that was below it.
     expect(items.length).toBeGreaterThan(0);
     expect(
-      screen.getByRole('status').compareDocumentPosition(screen.getByText('Chablis is below par')) &
+      place().compareDocumentPosition(screen.getByText('Chablis is below par')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));

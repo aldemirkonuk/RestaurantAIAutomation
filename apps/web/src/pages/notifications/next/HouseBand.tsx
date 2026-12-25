@@ -21,10 +21,11 @@
 
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check } from 'lucide-react';
+import { Answer } from '@/components/house/Answer';
 import type { Notification } from '@/services/api/notifications';
 import { plainText, timeAgo } from './nt-format';
 
-function DraftCard({ row, onRuleOff }: { row: Notification; onRuleOff: () => void }) {
+function DraftCard({ row, onRuleOff }: { row: Notification; onRuleOff: () => unknown }) {
   const to = row.actionUrl?.startsWith('/') ? row.actionUrl : '/communications';
   const title = plainText(row.title);
   const message = plainText(row.message);
@@ -40,10 +41,10 @@ function DraftCard({ row, onRuleOff }: { row: Notification; onRuleOff: () => voi
           Read the draft
           <ArrowRight size={16} strokeWidth={1.75} aria-hidden />
         </Link>
-        <button type="button" onClick={onRuleOff} className="nt-btn mdv-press">
+        <Answer run={onRuleOff} busy="Marking…" className="nt-btn mdv-press">
           <Check size={16} strokeWidth={1.75} aria-hidden />
           Mark done
-        </button>
+        </Answer>
       </div>
     </li>
   );
@@ -53,7 +54,7 @@ export interface HouseBandProps {
   drafts: Notification[];
   /** The inbox itself could not be read — so "nothing" here is not a finding. */
   bookUnreadable: boolean;
-  onRuleOff: (id: string) => void;
+  onRuleOff: (id: string) => unknown;
 }
 
 export function HouseBand({ drafts, bookUnreadable, onRuleOff }: HouseBandProps) {

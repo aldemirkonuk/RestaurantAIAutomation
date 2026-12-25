@@ -51,7 +51,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Panel } from '@/components/mudavym';
+import { Arriving, Panel, SkeletonRows } from '@/components/mudavym';
 import { SealedApproveDie } from '@/components/orders/SealedApproveDie';
 import { apiClient, getErrorMessage } from '@/services/api/client';
 import { formatMoney } from '@/lib/currency';
@@ -229,19 +229,21 @@ export function ApproveFromBellPanel({
       }
       closeLabel="Not now"
       footer={
-        <span className="text-[11.5px] text-inkm-4">
+        <span className="text-[12px] text-inkm-4">
           The seal never sits in the bell. The bell hands off to this panel.
         </span>
       }
     >
       {register.state === 'reading' && (
-        <p className="text-[12.5px] text-inkm-3" data-testid="bell-approve-reading">
-          Reading the order…
-        </p>
+        <div data-testid="bell-approve-reading">
+          <Arriving ready={false} label="Reading the order…" shape={<SkeletonRows rows={5} rowHeight={28} />}>
+            {null}
+          </Arriving>
+        </div>
       )}
 
       {register.state === 'unreadable' && (
-        <p role="status" className="text-[12.5px] text-inkm-2" data-testid="bell-approve-unreadable">
+        <p role="status" className="text-[13px] text-inkm-2" data-testid="bell-approve-unreadable">
           {register.refused
             ? `This account may not read this order (${register.message}). Nothing is shown because nothing could be read — the order has not gone anywhere.`
             : `The order could not be read (${register.message}). Nothing is shown because nothing could be read — this is not a missing order.`}
@@ -249,7 +251,7 @@ export function ApproveFromBellPanel({
       )}
 
       {order && (
-        <dl className="grid gap-2" data-testid="bell-approve-figures">
+        <dl className="mdv-handed grid gap-2" data-testid="bell-approve-figures">
           {[
             [
               'Lines',
@@ -270,17 +272,17 @@ export function ApproveFromBellPanel({
             ['Vendor', order.providerName ?? EM],
           ].map(([k, v]) => (
             <div key={String(k)} className="flex gap-2">
-              <dt className="min-w-[72px] pt-0.5 text-[9px] font-semibold uppercase tracking-[0.11em] text-inkm-4">
+              <dt className="min-w-[72px] pt-0.5 text-[11px] font-semibold uppercase tracking-[0.11em] text-inkm-4">
                 {k}
               </dt>
-              <dd className="m-0 text-[12.5px] text-inkm-1">{v}</dd>
+              <dd className="m-0 text-[13px] text-inkm-1">{v}</dd>
             </div>
           ))}
         </dl>
       )}
 
       {order && (
-        <p className="mt-2 text-[11px] text-inkm-4" data-testid="bell-approve-provenance">
+        <p className="mt-2 text-[12px] text-inkm-4" data-testid="bell-approve-provenance">
           Read from the order itself just now, not from the bell’s line — a notice is a sentence
           from the moment it was written.
           {order.requestedAt
@@ -290,7 +292,7 @@ export function ApproveFromBellPanel({
       )}
 
       {settled && (
-        <p role="status" className="mt-3 text-[12.5px] text-inkm-2" data-testid="bell-approve-settled">
+        <p role="status" className="mt-3 text-[13px] text-inkm-2" data-testid="bell-approve-settled">
           {settled} Only an order waiting for approval can be sealed, so no hold is offered.
         </p>
       )}
@@ -316,7 +318,7 @@ export function ApproveFromBellPanel({
       )}
 
       {done && (
-        <p role="status" className="mt-2 text-[11.5px] text-inkm-2" data-testid="bell-approve-done">
+        <p role="status" className="mt-2 text-[12px] text-inkm-2" data-testid="bell-approve-done">
           {done}
         </p>
       )}
