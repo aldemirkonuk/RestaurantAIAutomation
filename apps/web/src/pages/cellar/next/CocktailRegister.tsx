@@ -962,7 +962,7 @@ export default function CocktailRegister({
                       <td>
                         <span className="cl-name">{c.display_name ?? c.name}</span>
                         <span className="cl-sub">
-                          {c.menu_section || c.glass || 'No section or glass yet'}
+                          {[c.menu_section, c.glass].filter(Boolean).join(', ') || 'No section or glass yet'}
                         </span>
                         {matchedGoods(c.id)[0] ? (
                           <span className="cl-sub" data-testid={`drink-good-${c.id}`}>

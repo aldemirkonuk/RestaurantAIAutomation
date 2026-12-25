@@ -273,6 +273,9 @@ describe('the sheet', () => {
     expect(await screen.findByTestId('auction-failure')).toHaveTextContent(
       /carried in.*NOT saved \(lot table down\)/s,
     );
+    // Read out as a note to see: half of it did go through.
+    expect(screen.getByText('See the note')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('That did not go through')).toBeNull();
     // The stock write itself is not repeated or rolled back from here.
     expect(onCarry).toHaveBeenCalledTimes(1);
   });

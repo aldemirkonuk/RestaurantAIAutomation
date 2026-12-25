@@ -538,6 +538,7 @@ export default function HouseContents() {
                 type="submit"
                 tone="none"
                 state={saving ? 'busy' : error ? 'failed' : 'idle'}
+                failedLabel="See the note"
                 busyLabel="Adding…"
                 disabled={!supplier.trim() || email === null}
                 className="house-main inline-flex min-h-11 items-center mt-5 bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-40"

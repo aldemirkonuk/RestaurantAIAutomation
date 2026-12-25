@@ -86,6 +86,27 @@ describe('DishesPage: a said line is for the last thing done', () => {
     expect(within(panel).queryByRole('alert')).toBeNull();
   });
 
+  it('after a refusal, a form that cannot be sent has a button that cannot be pressed', async () => {
+    h.post.mockRejectedValue({ response: { status: 409, data: { message: 'Already on your list.' } } });
+    h.patch.mockRejectedValue({ response: { status: 409, data: { message: 'Already on your list.' } } });
+    mount(`/dishes?open=${A}`);
+    const panel = await screen.findByTestId(`dish-details-${A}`);
+    fireEvent.change(within(panel).getByLabelText('Dish name'), { target: { value: 'Mezze' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+    await within(panel).findByRole('alert');
+    expect(within(panel).getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    fireEvent.change(within(panel).getByLabelText('Dish name'), { target: { value: '' } });
+    expect(within(panel).getByRole('button', { name: 'Save changes' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a dish' }));
+    const add = within(await screen.findByTestId('dish-add'));
+    fireEvent.change(add.getByLabelText('Dish name'), { target: { value: 'Mezze' } });
+    fireEvent.click(add.getByRole('button', { name: 'Add dish' }));
+    await add.findByRole('alert');
+    fireEvent.change(add.getByLabelText('Dish name'), { target: { value: ' ' } });
+    expect(add.getByRole('button', { name: 'Add dish' })).toBeDisabled();
+  });
+
   it('the add form drops its refusal when any field is edited', async () => {
     h.post.mockRejectedValue({ response: { status: 409, data: { message: 'A dish named Lamb shank is already on your list.' } } });
     mount();

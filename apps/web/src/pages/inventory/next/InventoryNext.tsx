@@ -977,6 +977,13 @@ export default function InventoryNext() {
         ))}
       </div>
   ) : null;
+  const unreadWhy =
+    data.unread.length > 0 ? (
+      <p className={countMode ? 'iv-note' : undefined} data-testid="inv-unread-why">
+        {data.unread.length === 1 ? 'One read did not answer: ' : 'Some reads did not answer: '}
+        {data.unread.join('; ')}.
+      </p>
+    ) : null;
   const searchEl = (
     <label className="iv-search">
       <span className="iv-sr">{words.search}</span>
@@ -1202,8 +1209,10 @@ export default function InventoryNext() {
             )}
 
             {countMode ? (
-              <div className="iv-toolbar" data-solo="true" data-testid="inventory-toolbar">
+              /* Beside the search, never above it: an answer that fails late moves no row. */
+              <div className="iv-toolbar iv-toolbar--count" data-testid="inventory-toolbar">
                 {searchEl}
+                <UnreadLine unread={data.unread} short onRead={data.rereadUnread} />
               </div>
             ) : phone ? (
               <>
@@ -1431,18 +1440,15 @@ export default function InventoryNext() {
               </p>
             ) : null}
 
-            {countMode ? null : (
+            {countMode ? (
+              unreadWhy
+            ) : (
               <>
             <Why label="About these numbers">
             <p data-testid="inventory-read-sentence">
               {readSentence(rows, data.currency, !locs.unavailable, words, goodOf, data.canManage)}
             </p>
-            {data.unread.length > 0 ? (
-              <p data-testid="inv-unread-why">
-                {data.unread.length === 1 ? 'One read did not answer: ' : 'Some reads did not answer: '}
-                {data.unread.join('; ')}.
-              </p>
-            ) : null}
+            {unreadWhy}
             <p className="iv-footer" data-testid="inventory-footer">
               {visible.length === rows.length ? `All ${fmtCount(rows.length)}` : fmtCount(visible.length)} of {fmtCount(rows.length)} {words.many} are
               listed{filterWords ? ` (${filterWords})` : ''}, {sortWords(sort, visible, words)}.

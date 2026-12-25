@@ -129,6 +129,26 @@ describe('ContextualInsights: an item leaves only once the gateway answered', ()
     expect(screen.getByText(ONE.sentence)).toBeInTheDocument();
   });
 
+  it('takes one reason: the others wait, also after the list of reasons is closed and opened', async () => {
+    serve([ONE]);
+    api.post.mockReturnValue(new Promise(() => {}));
+    render(<ContextualInsights host="inventory" />);
+    await screen.findByText(ONE.sentence);
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+    fireEvent.click(dismiss);
+    const picks = () => within(screen.getByRole('group', { name: 'Why dismiss it' })).getAllByRole('button');
+    fireEvent.click(picks()[0]);
+    await waitFor(() => expect(picks()[1]).toBeDisabled());
+    expect(picks()[0]).toBeEnabled();
+    fireEvent.click(dismiss);
+    fireEvent.click(dismiss);
+    for (const p of picks()) {
+      expect(p).toBeDisabled();
+      fireEvent.click(p);
+    }
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
   it('is gone once it was saved', async () => {
     serve([ONE]);
     api.post.mockResolvedValue({ data: {} });
@@ -145,7 +165,7 @@ describe('ContextualInsights: a chip’s words are the page’s own ink', () => 
   it('on the page’s own paper, with no page overriding it', () => {
     const chip = /\n\.ci-chip \{([^}]*)\}/.exec(css)![1];
     expect(chip).toMatch(/background-color: var\(--paper-2,/);
-    expect(chip).toMatch(/\n  color: var\(--ink-1,/);
+    expect(chip).toMatch(/\n {2}color: var\(--ink-1,/);
     const page = readFileSync(resolve(__dirname, '../../pages/inventory/next/inventory-next.css'), 'utf8');
     expect(page).not.toContain('ci-chip');
   });

@@ -159,7 +159,7 @@ export default function MenuDishesOffer({
               ? ` ${someNames(unpriced)} ${unpriced.length === 1 ? 'comes' : 'come'} with no price, because the menu gives ${unpriced.length === 1 ? 'it' : 'them'} two.`
               : ''}
           </p>
-          <ActButton tone="none" className="cl-btn cl-focus" state={act.state} busyLabel="Adding…" doneLabel="Added" onClick={() => void act.go()}>
+          <ActButton tone="none" className="cl-btn cl-focus" state={act.state} busyLabel="Adding…" doneLabel="Added" failedLabel="See the note" onClick={() => void act.go()}>
             {items.length === 1 ? 'Add this dish from the menu' : `Add the menu’s ${dishes(items.length)}`}
           </ActButton>
         </div>

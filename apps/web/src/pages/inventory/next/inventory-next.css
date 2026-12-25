@@ -1700,6 +1700,17 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
 .iv-toolbar--phone > * {
   flex: none;
 }
+.iv-toolbar--count {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+}
+.iv-toolbar--count > .iv-search {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.iv-toolbar--count > .iv-unread {
+  flex: none;
+}
 .iv-toolbar--phone .iv-search {
   min-width: 0;
 }

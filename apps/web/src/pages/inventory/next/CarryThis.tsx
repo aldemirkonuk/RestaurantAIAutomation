@@ -141,7 +141,7 @@ export default function CarryThis({
           <input className="iv-field iv-focus" inputMode="numeric" value={par} onChange={(e) => setPar(e.target.value)} />
         </label>
         {blocked && trimmed !== '' ? <p className="iv-note">{blocked}</p> : null}
-        <ActButton type="submit" tone="none" className="iv-btn iv-focus" data-seal="true" state={carried} busyLabel="Adding…" doneLabel="Added" disabled={blocked !== null}>
+        <ActButton type="submit" tone="none" className="iv-btn iv-focus" data-seal="true" state={carried} busyLabel="Adding…" doneLabel="Added" failedLabel="See the note" disabled={blocked !== null}>
           Carry this
         </ActButton>
         {said ? (

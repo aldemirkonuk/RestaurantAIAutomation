@@ -18,7 +18,7 @@ const C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'; // several lines
 const D = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'; // no price, menu 40
 const TAKE = `/recipes/${RID}/dishes/take-menu-prices`;
 
-const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: 'manager', priceA: 500 as number, taken: false, noRecipe: false, menuGate: null as Promise<void> | null, inStep: false, menuC: null as unknown }));
+const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: 'manager', priceA: 500 as number, taken: false, noRecipe: false, menuGate: null as Promise<void> | null, inStep: false, menuC: null as unknown, moneyUnread: false }));
 vi.mock('../../services/api/client', () => ({
   apiClient: { get: h.get, post: h.post, put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   getErrorStatus: () => null,
@@ -42,9 +42,10 @@ beforeEach(() => {
   h.menuGate = null;
   h.inStep = false;
   h.menuC = null;
+  h.moneyUnread = false;
   h.post.mockReset();
   h.get.mockReset().mockImplementation(async (url: string) => {
-    if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'TRY', country: 'Turkey', readable: true, reason: null, statedAt: null } };
+    if (url === '/settings/currency') return { data: h.moneyUnread ? { restaurantId: RID, code: null, country: null, readable: false, reason: null, statedAt: null } : { restaurantId: RID, code: 'TRY', country: 'Turkey', readable: true, reason: null, statedAt: null } };
     if (url === `/recipes/${RID}/dishes`) {
       return { data: [list(A, 'Mezze', h.priceA), list(B, 'Lamb shank', 900), list(C, 'Apple pie', 80), list(D, 'Bread', h.inStep ? 40 : null)] };
     }
@@ -166,6 +167,14 @@ describe('/dishes: take the menu\'s prices together', () => {
     h.menuC = menuC;
     mount();
     await screen.findByRole('button', { name: `Your menu: ${says}` });
+  });
+
+  it('a price that differs while the currency is unread is said as differing, not as never compared', async () => {
+    h.inStep = true;
+    h.moneyUnread = true;
+    h.menuC = { found: 'one', prices: [95], agrees: false };
+    mount();
+    await screen.findByRole('button', { name: 'Your menu: 1 price differs' });
   });
 
   it('a refused write says nothing was changed, in the gateway\'s words', async () => {

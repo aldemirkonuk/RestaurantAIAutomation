@@ -241,7 +241,7 @@ function AddDish({ onAdded, sections, main }: { onAdded: (id: string) => void; s
           {PRICE_UNREAD}
         </p>
       ) : null}
-      <ActButton type="submit" tone="none" className="cl-btn cl-focus" data-main={main} state={act.state} busyLabel="Adding…" doneLabel="Added" disabled={blocked && act.state === 'idle'}>
+      <ActButton type="submit" tone="none" className="cl-btn cl-focus" data-main={main} state={act.state} busyLabel="Adding…" doneLabel="Added" disabled={blocked && (act.state === 'idle' || act.state === 'failed')}>
         Add dish
       </ActButton>
       {said ? (
@@ -347,7 +347,7 @@ function DishDetails({
           onChange={(e) => { setPrice(e.target.value); setSaid(null); }}
         />
       </label>
-      <ActButton type="submit" tone="none" className="cl-btn cl-focus" state={save.state} busyLabel="Saving…" doneLabel="Saved" disabled={blocked && save.state === 'idle'}>
+      <ActButton type="submit" tone="none" className="cl-btn cl-focus" state={save.state} busyLabel="Saving…" doneLabel="Saved" disabled={blocked && (save.state === 'idle' || save.state === 'failed')}>
         Save changes
       </ActButton>
       {read.bad ? (

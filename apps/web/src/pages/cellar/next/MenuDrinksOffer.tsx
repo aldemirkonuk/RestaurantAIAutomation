@@ -128,7 +128,7 @@ export default function MenuDrinksOffer() {
               : ''}
           </p>
           <div>
-            <ActButton tone="none" className="cl-btn cl-focus" state={added} busyLabel="Adding…" doneLabel="Added" onClick={() => void run()}>
+            <ActButton tone="none" className="cl-btn cl-focus" state={added} busyLabel="Adding…" doneLabel="Added" failedLabel="See the note" onClick={() => void run()}>
               {items.length === 1 ? 'Add this cocktail from the menu' : `Add the menu’s ${cocktails(items.length)}`}
             </ActButton>
           </div>

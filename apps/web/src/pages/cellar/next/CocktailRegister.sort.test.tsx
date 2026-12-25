@@ -32,7 +32,7 @@ vi.mock('./useCellarNextData', () => ({
   useCocktailRegister: () => ({
     data: h.loading ? null : {
       rows: [
-        { id: id(1), name: 'Bravo', price: 10, ...base },   // 2.00 / 10 = 20 %
+        { id: id(1), name: 'Bravo', price: 10, ...base, menu_section: 'House', glass: 'Rocks' },   // 2.00 / 10 = 20 %
         { id: id(2), name: 'Alpha', price: 10, ...base },   // 4.00 / 10 = 40 %
         { id: id(3), name: 'Charlie', price: 10, ...base }, // incomplete cost
         { id: id(4), name: 'Delta', price: 10, ...base },   // no recipe
@@ -169,4 +169,10 @@ describe('exporting the list', () => {
     fireEvent.click(screen.getByTestId('sort-cost'));
     expect(table).toHaveAttribute('data-every', 'true');
   });
+});
+
+it('a row names the glass beside the menu section, so a bartender need not open the drink', async () => {
+  mount();
+  const name = await screen.findByText('Bravo');
+  expect(name.closest('td')!.querySelector('.cl-sub')).toHaveTextContent('House, Rocks');
 });

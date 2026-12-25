@@ -111,7 +111,7 @@ interface Insight {
 }
 
 /** One reason to put an item away: it stands busy until the gateway answered. */
-function PutAway({ title, onPick, children }: { title: string; onPick: () => Promise<boolean>; children: string }) {
+function PutAway({ title, out, onPick, children }: { title: string; out: boolean; onPick: () => Promise<boolean>; children: string }) {
   const act = useAct(onPick);
   return (
     <ActButton
@@ -119,6 +119,7 @@ function PutAway({ title, onPick, children }: { title: string; onPick: () => Pro
       state={act.state}
       title={title}
       failedLabel="Not saved"
+      disabled={out && act.state !== "busy"}
       onClick={() => void act.go()}
       className="ci-act px-2 py-0.5 rounded-md bg-[var(--paper-1,#f3f4f6)] text-[var(--ink-2,#374151)] hover:bg-[var(--paper-2,#e5e7eb)]"
     >
@@ -148,6 +149,8 @@ export function ContextualInsights({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(defaultOpen);
+  /** Items whose dismissal has not been answered yet: one reason each, never two. */
+  const [leaving, setLeaving] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   // The last choice that landed, so Undo reverses the act it actually was
   // (round 3: "Not right now" is this person's own snooze, woken — not a
@@ -285,7 +288,10 @@ export function ContextualInsights({
   const dismiss = async (ins: Insight, choice: DismissChoiceId) => {
     if (!ins.actKey || ins.ruleWide) return false;
     setActError(null);
-    if (!(await action(ins, patchForChoice(choice)))) {
+    setLeaving((prev) => [...prev, ins.ruleKey]);
+    const landed = await action(ins, patchForChoice(choice));
+    setLeaving((prev) => prev.filter((k) => k !== ins.ruleKey));
+    if (!landed) {
       load();
       throw new Error("not saved");
     }
@@ -469,7 +475,7 @@ export function ContextualInsights({
                             >
                               <span className="text-[var(--ink-3,#6b7280)]">Why?</span>
                               {DISMISS_CHOICES.map((r) => (
-                                <PutAway key={r.id} title={r.note} onPick={() => dismiss(ins, r.id)}>
+                                <PutAway key={r.id} title={r.note} out={leaving.includes(ins.ruleKey)} onPick={() => dismiss(ins, r.id)}>
                                   {r.label}
                                 </PutAway>
                               ))}

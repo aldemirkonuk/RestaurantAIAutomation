@@ -129,6 +129,7 @@ vi.mock('@/components/mudavym/DeliveriesToName', () => ({
 
 import { toast } from 'sonner';
 import InventoryNext from './InventoryNext';
+import { producerBeside } from './InventoryTable';
 import { IV_DEFAULT, readView, writeView } from './iv-url';
 import { fold, headWords, matchesSearch, needsYouFirst, readSentence, sortRows, sortWords, toRow, typeLabel, typeOf } from './useInventoryNextData';
 
@@ -2645,6 +2646,21 @@ describe('/inventory on a phone', () => {
     expect(bar.textContent).toContain('Never counted');
   });
 
+  it('staff on a phone are told what could not be read, by name, and can read it again', () => {
+    phone(true);
+    const rereadUnread = vi.fn();
+    mock.data = data({ canManage: false, rows: rowsOf(), unread: ['the open bottles', 'the storage locations', 'the price advice'], rereadUnread });
+    renderPage();
+    const line = screen.getByTestId('inv-unread');
+    // In the search's own row, so an answer that fails late pushes no row down.
+    expect(screen.getByTestId('inventory-toolbar')).toContainElement(line);
+    fireEvent.click(within(line).getByRole('button', { name: '3 unread. Read again' }));
+    expect(rereadUnread).toHaveBeenCalledTimes(1);
+    const why = screen.getByTestId('inv-unread-why');
+    expect(why.textContent).toBe('Some reads did not answer: the open bottles; the storage locations; the price advice.');
+    expect(why.closest('details')).toBeNull();
+  });
+
   it('the Count bar opens that good, and an owner on a phone has no Count bar', () => {
     phone(true);
     mock.data = data({ canManage: false, rows: rowsOf() });
@@ -2718,5 +2734,19 @@ describe('search finds goods by the recipe that uses them (r114 inventory-g4)', 
     ]);
     expect(document.body.textContent).toContain('No good matches this search by its own names and these filters');
     expect(screen.queryByTestId('inv-recipe-note')).toBeNull();
+  });
+});
+
+describe('the producer under a name', () => {
+  const beside = (name: string, producer: string | null) => producerBeside(row({ name, producer }));
+  it('goes only when the name opens with the whole of it, the trade word aside', () => {
+    expect(beside('Suvla Sur Merlot', 'Suvla')).toBeNull();
+    expect(beside('Urla Vourla', 'Urla Şarapçılık')).toBeNull();
+    expect(beside('Urla Vourla', 'Urla Bağları')).toBe('Urla Bağları');
+    expect(beside('Domaine Tempier Bandol', 'domaine  Tempier')).toBeNull();
+    expect(beside('Château Musar', 'Château Margaux')).toBe('Château Margaux');
+    expect(beside('The Botanist', 'The Bruichladdich Distillery')).toBe('The Bruichladdich Distillery');
+    expect(beside('Efesli', 'Efes')).toBe('Efes');
+    expect(beside('Merlot', null)).toBeNull();
   });
 });

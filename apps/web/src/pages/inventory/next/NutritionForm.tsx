@@ -360,7 +360,7 @@ export default function NutritionForm({ restaurantId, itemId, data, startWithLoo
           </p>
         ) : null}
         <p className="ivn-acts">
-          <ActButton type="submit" tone="none" className="iv-btn iv-focus" data-seal="true" state={saved} busyLabel="Saving…" doneLabel="Saved" disabled={blocked !== null}>
+          <ActButton type="submit" tone="none" className="iv-btn iv-focus" data-seal="true" state={saved} busyLabel="Saving…" doneLabel="Saved" failedLabel="See the note" disabled={blocked !== null}>
             Save
           </ActButton>
           {cancelLabel === null ? null : (

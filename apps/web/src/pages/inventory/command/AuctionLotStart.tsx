@@ -411,6 +411,7 @@ export function AuctionLotStart({ open, onClose, onCarry }: AuctionLotStartProps
             data-testid="auction-carry"
             busyLabel="Carrying it in…"
             doneLabel="Carried in"
+            failedLabel="See the note"
             style={{
               minHeight: 44,
               fontSize: 14,

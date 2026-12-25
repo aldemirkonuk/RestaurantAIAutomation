@@ -293,6 +293,7 @@ export default function BottleLeaf({
                   state={broughtIn}
                   busyLabel="Booking…"
                   doneLabel="Booked"
+                  failedLabel="See the note"
                   disabled={!restaurantId}
                   onClick={() =>
                     bringIn.mutate(

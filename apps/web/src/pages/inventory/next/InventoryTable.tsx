@@ -107,11 +107,12 @@ function zoneCell(row: InvRow, zoneName: (id: string | null) => string, unavaila
   return held.map((z) => zoneName(z.locationId)).join(' · ');
 }
 
-/** The producer under the name, unless the name already opens with it ("Suvla Sur Merlot", Suvla). */
+const TRADE = / (şarapları|şarapçılık|winery|wines|vineyards)$/;
+/** The producer under the name, unless the name already opens with the whole of it, the trade's own word aside ("Urla Vourla", Urla Şarapçılık). */
 export function producerBeside(row: InvRow): string | null {
-  const first = row.producer?.trim().split(/\s+/)[0]?.toLocaleLowerCase() ?? '';
-  const name = row.name?.trim().toLocaleLowerCase() ?? '';
-  return first !== '' && (name === first || name.startsWith(`${first} `)) ? null : row.producer;
+  const said = (s: string | null) => s?.trim().replace(/\s+/g, ' ').toLocaleLowerCase() ?? '';
+  const producer = said(row.producer).replace(TRADE, '');
+  return producer !== '' && `${said(row.name)} `.startsWith(`${producer} `) ? null : row.producer;
 }
 
 /**
