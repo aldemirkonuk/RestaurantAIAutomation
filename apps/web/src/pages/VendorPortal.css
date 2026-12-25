@@ -7,3 +7,4 @@
 .vpo-list small { font-size: 12px; }
 /* A price and a bottle size need no label beside them. */
 .vpo-list .vpo-plain { display: none; }
+.mudavym .vpo-count.vpo-count { padding-inline: 0; }

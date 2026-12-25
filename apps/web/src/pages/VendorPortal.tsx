@@ -1,4 +1,5 @@
 import { PublicShell } from '../components/mudavym/PublicShell'
+import { SkeletonRows } from '../components/mudavym/Skeletons'
 import { Why } from '../components/mudavym/Why'
 import './VendorPortal.css'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
@@ -186,7 +187,7 @@ export function VendorPortal() {
               : page.displayName
         }
         eyebrow={!loading && (error || !page) ? 'Vendor catalogue' : undefined}
-        voice={page?.tagline ?? undefined}
+        voice={page?.tagline ?? (loading ? '\u00a0' : undefined)}
         homeHref="/"
         seal={false}
         footer={
@@ -202,7 +203,12 @@ export function VendorPortal() {
       >
         <div className="mdv-pub__stack">
           {loading ? (
-            <p role="status">Loading catalogue…</p>
+            <div aria-busy="true" className="mdv-sk">
+              <span role="status" className="sr-only">
+                Loading catalogue…
+              </span>
+              <SkeletonRows rows={14} rowHeight={72} />
+            </div>
           ) : error || !page ? (
             <div className="mdv-pub__plate mdv-pub__stack">
               <p role="alert">
@@ -249,7 +255,7 @@ export function VendorPortal() {
                   </select>
                 </div>
               </div>
-              <p className="mdv-note">
+              <p className="mdv-note vpo-count">
                 {visible.length} of {page.listings.length} listings
                 {page.updatedAt && !Number.isNaN(Date.parse(page.updatedAt))
                   ? ` · Updated ${new Date(page.updatedAt).toLocaleDateString(undefined, { timeZone: 'UTC' })}`
