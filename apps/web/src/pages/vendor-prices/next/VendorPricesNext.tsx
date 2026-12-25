@@ -1,62 +1,29 @@
 /**
- * VendorPricesNext — the Mudavym redesign of `/vendor-prices` (ADR 0160
- * §112: direction A, "the ladder", with C's chart and paper trail grafted).
+ * /vendor-prices: who is cheapest for this bottle (ADR 0160 §112, ADR 0443).
  *
- * The founder, on this page specifically: "this has to be the most technical
- * area … this is gonna be a quant type of thing … very well built and very
- * organized and tidy looking so that people can understand what they're
- * looking at" — and "I also like the ladder look since I can see everything
- * … I also like the comparison between our house and the public pages."
+ * The cheapest price comes first, with the vendor's name; the public sites stand
+ * beside it. Under it, one tab at a time: every price ranked, the shape over
+ * time, the paper behind each.
  *
- * What this build carries from the sketch (ADR 0160 §112 "Owed"):
- *  - the ladder never hides a rung the house has (every admitted AND struck
- *    row is drawn, grouped and ranked exactly as the engine judged it);
- *  - a consensus never crosses a comparison class OR a currency — a mixed
- *    class draws one ladder lane per currency with its figures suppressed,
- *    never a blend (`laneGroups`, fork 1 and fork 2);
- *  - C's paper trail on every record, no extra click (`PaperTrail`) — fork 6's
- *    load behaviour as the founder answered it 2026-09-18: "Always on the
- *    record, loaded fresh", so the compare read that feeds it is never
- *    served from cache (`useCompare`'s `gcTime: 0` / `staleTime: 0`); a
- *    sighting's identity panel still reads only when its sheet opens
- *    (`SightingSheet`, `useSightingIdentity`);
- *  - the house's own paper is badged landed/agreed for free, and links to
- *    the order and its receipt (`paperBadge`/`orderIdOf`, fork 6b);
- *  - currency is required with no default on a hand-typed price (fork 2,
- *    C's option (a) — not A's own (c), a founder question; see the fix note);
- *  - C's strip chart, client-side over data already loaded (`PriceHistoryChart`);
- *  - the house-versus-public comparison, drawn in one row above the ladder;
- *  - a masthead standing line and a below-average box before a bottle is
- *    picked, built from the identity/price-index/sweep status endpoints;
- *  - the house-wide identity log as a drawer, reachable from the page
- *    (ADR 0144 §3: "a drawer opened from a row", never a co-equal tab), and
- *    still readable by staff when the ladder itself refuses them.
+ * Two lines are never crossed: what was quoted to this house is never pooled
+ * with a public listing, and no figure crosses two currencies. A price set
+ * aside as an outlier is drawn, struck, at the end of its list.
  *
- * What it does NOT carry — named rather than silently dropped (CLAUDE.md
- * §0.5): the seal's "lowest quote before terms" (needs `vendor-terms`), C's
- * full page-turn popover with per-mark counts and cross-checked totals, and
- * fork 6(a)'s full provenance (document, message, person) — the founder put
- * this in the FIRST build, not a later step, and none of it is built: the
- * `document_id` + line-reference migration, both writer changes, the
- * attach-a-paper upload, and the conversation message-and-person link
- * (additionally blocked on a different lane's
- * `GET /conversations/by-order/:orderId` tenant-scope gap). Only the ORDER
- * this lands in — before or after this page's own flag ever flips on — is
- * an open founder question; see `vendor-prices.md`.
+ * The compare read is never served from a cache (`useCompare`): the paper on a
+ * record is read fresh each time the record opens.
  */
 
-import { useId, useMemo, useState, type KeyboardEvent } from 'react'
-import { Wordmark } from '@/components/mudavym'
+import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { PageHead } from '../../../components/mudavym/PageHead'
+import { SlidingPill } from '../../../components/mudavym/SlidingPill'
+import { Why } from '../../../components/mudavym/Why'
 import { Sheet } from '../../../components/mudavym/Sheet'
+import { useArrive } from '../../../lib/mudavym/pageMotion'
 import { useAuth } from '../../../contexts/AuthContext'
 import type { VendorObservationRow } from '../../../services/api/vendorIntel'
 import { apiErrorMessage, apiErrorStatus, comparisonClassLabel } from '../../../services/api/vendorIntel'
-import { ink } from '../../../lib/mudavym/motion'
 import {
   EM,
-  MONO,
-  SANS,
-  SERIF,
   ageWords,
   confidenceHeadline,
   confidenceSentence,
@@ -84,16 +51,9 @@ import {
   useWineSearch,
   type ProductRef,
 } from './useVendorPricesNextData'
+import './vendor-prices.css'
 
-/**
- * The wine picker — an ARIA combobox, not a div that only a mouse can use.
- * Measured before this pass: Tab moved focus to a result button, and one
- * second later `onBlur`'s 150ms timeout had already hidden the list under it,
- * landing focus on `<body>`; Enter on the input did nothing, and there were
- * no arrow keys. This rebuild keeps the list open on a genuine blur only
- * (`onBlur` checks `relatedTarget` against the picker's own root) and adds
- * the combobox role, an active-descendant and Up/Down/Enter/Escape.
- */
+/** The bottle picker: an ARIA combobox. The list stays open until focus leaves the whole picker. */
 function WinePicker({ onPick }: { onPick: (wineId: string) => void }) {
   const [query, setQuery] = useState('')
   const debounced = useDebounced(query)
@@ -138,7 +98,7 @@ function WinePicker({ onPick }: { onPick: (wineId: string) => void }) {
   return (
     <div
       id={rootId}
-      style={{ position: 'relative', maxWidth: 420 }}
+      className="vp-pick"
       onBlur={(e) => {
         // A genuine blur — focus left the whole picker, not merely moved from
         // the input to one of its own result buttons.
@@ -163,48 +123,21 @@ function WinePicker({ onPick }: { onPick: (wineId: string) => void }) {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        placeholder="Search the wine library, 750ml and up…"
-        style={{
-          width: '100%',
-          fontFamily: SANS,
-          fontSize: 13.5,
-          padding: '9px 12px',
-          borderRadius: 10,
-          border: '1px solid var(--paper-2, #EAE4D8)',
-          background: 'var(--paper-0, #FFFDF8)',
-          color: 'var(--ink-1, #211C16)',
-        }}
+        placeholder="Find a bottle"
       />
       {showList && (
         <ul
           id={listboxId}
           role="listbox"
           aria-label="Wine search results"
-          style={{
-            listStyle: 'none',
-            margin: 0,
-            position: 'absolute',
-            zIndex: 20,
-            top: '100%',
-            left: 0,
-            right: 0,
-            marginTop: 4,
-            maxHeight: 320,
-            overflowY: 'auto',
-            borderRadius: 10,
-            border: '1px solid var(--paper-2, #EAE4D8)',
-            background: 'var(--paper-0, #FFFDF8)',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
-            padding: 0,
-          }}
         >
           {isLoading && (
-            <li role="presentation" style={{ padding: '10px 12px', fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
+            <li role="presentation">
               Searching…
             </li>
           )}
           {!isLoading && results.length === 0 && (
-            <li role="presentation" style={{ padding: '10px 12px', fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
+            <li role="presentation">
               No wine in the library matches "{debounced}".
             </li>
           )}
@@ -219,19 +152,6 @@ function WinePicker({ onPick }: { onPick: (wineId: string) => void }) {
                 type="button"
                 onMouseEnter={() => setActiveIndex(i)}
                 onClick={() => pick(w.id)}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  textAlign: 'left',
-                  padding: '8px 12px',
-                  border: 'none',
-                  borderBottom: '1px solid var(--paper-1, #F3EFE6)',
-                  background: i === activeIndex ? 'var(--paper-1, #F3EFE6)' : 'transparent',
-                  cursor: 'pointer',
-                  fontFamily: SANS,
-                  fontSize: 12.5,
-                  color: 'var(--ink-1, #211C16)',
-                }}
               >
                 {w.displayName ?? wineLabel(w)}
               </button>
@@ -239,257 +159,6 @@ function WinePicker({ onPick }: { onPick: (wineId: string) => void }) {
           ))}
         </ul>
       )}
-    </div>
-  )
-}
-
-function ConsensusCard({
-  label,
-  consensus,
-  trends,
-  currency,
-}: {
-  label: string
-  consensus: {
-    consensusPrice: number | null
-    bestPrice: number | null
-    bestVendorName: string | null
-    admittedCount: number
-    outlierCount: number
-    confidence: number
-    sourceBreakdown: Record<string, number>
-    notes: string[]
-  }
-  trends: Array<{ windowDays: number; pctChange: number | null; note: string; currentCount: number }>
-  currency: string
-}) {
-  return (
-    <div
-      style={{
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        borderRadius: 12,
-        padding: '12px 14px',
-        background: 'var(--paper-1, #F3EFE6)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        minWidth: 220,
-        flex: '1 1 260px',
-      }}
-    >
-      <span style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--seal-deep, #14515C)' }}>
-        {label}
-      </span>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <span style={{ fontFamily: SERIF, fontSize: 22, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
-          {money(consensus.consensusPrice, currency)}
-        </span>
-        <span style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>consensus /750ml</span>
-      </div>
-      <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
-        Lowest admitted: {money(consensus.bestPrice, currency)}
-        {consensus.bestVendorName ? ` — ${consensus.bestVendorName}` : ''}
-      </span>
-      <span style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
-        {countWords(consensus.admittedCount, 'admitted sighting')} · {consensus.outlierCount} set aside
-      </span>
-      <span style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
-        Confidence {confidenceHeadline(consensus.confidence)}
-      </span>
-      <div style={{ display: 'flex', gap: 6 }}>
-        {trends.map((t) => (
-          <div
-            key={t.windowDays}
-            role="group"
-            aria-label={`${t.windowDays} day trend: ${trendWords(t.pctChange, t.currentCount)}. ${t.note}`}
-            style={{
-              flex: 1,
-              padding: '4px 6px',
-              borderRadius: 6,
-              background: 'var(--paper-0, #FFFDF8)',
-              textAlign: 'center',
-            }}
-          >
-            <div style={{ fontFamily: MONO, fontSize: 8.5, color: 'var(--ink-4, #665D50)' }}>{t.windowDays}d</div>
-            <div style={{ fontFamily: MONO, fontSize: 10.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
-              {trendWords(t.pctChange, t.currentCount)}
-            </div>
-          </div>
-        ))}
-      </div>
-      {/* Unconditional (review finding: the confidence formula sat exposed
-          on the card at all times) — the parameters live here now, behind
-          the disclosure the founder's own honesty rule already asks for
-          (ADR 0113: never a bare percent, but the working is not the
-          headline either), never printed unless someone asks. */}
-      <details style={{ fontFamily: SANS, fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
-        <summary style={{ cursor: 'pointer' }}>How this was calculated</summary>
-        <p style={{ margin: '4px 0 0' }}>{confidenceSentence(consensus.confidence, consensus.sourceBreakdown)}</p>
-        {consensus.notes.length > 0 && (
-          <ul style={{ margin: '4px 0 0', paddingLeft: 16 }}>
-            {consensus.notes.map((n, i) => (
-              <li key={i}>{n}</li>
-            ))}
-          </ul>
-        )}
-      </details>
-    </div>
-  )
-}
-
-/** Below ~600px the table's fixed columns cannot fit — measured overflow at
- * 390px was 511px of scrollWidth against a 390px viewport, with the "Open"
- * affordance itself off-screen. Below that width each rung becomes a card
- * (`data-label` + `::before`, the standard responsive-table technique) so
- * every field — including Open — stays on screen with no horizontal scroll. */
-const LADDER_CSS = `
-.vp-ladder-wrap { overflow-x: auto; }
-@media (max-width: 599px) {
-  .vp-ladder-wrap { overflow-x: visible; }
-  .vp-ladder table, .vp-ladder thead, .vp-ladder tbody, .vp-ladder tr, .vp-ladder th, .vp-ladder td { display: block; width: 100%; }
-  .vp-ladder thead { position: absolute; left: -9999px; }
-  .vp-ladder tr { border: 1px solid var(--paper-2, #EAE4D8); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
-  .vp-ladder td { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border: none !important; text-align: right; }
-  .vp-ladder td::before { content: attr(data-label); font-family: ${SANS}; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-4, #665D50); text-align: left; }
-}
-`
-
-function LadderTable({ rows, windowDays, onOpen }: { rows: VendorObservationRow[]; windowDays: number; onOpen: (row: VendorObservationRow) => void }) {
-  return (
-    <div className="vp-ladder-wrap vp-ladder">
-      <p style={{ fontFamily: SANS, fontSize: 10.5, color: 'var(--ink-4, #665D50)', margin: '0 0 4px' }}>
-        Last {windowDays} days only — an older rung is dropped, not hidden.
-      </p>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: SANS, fontSize: 12 }}>
-        <thead>
-          <tr style={{ textAlign: 'left', color: 'var(--ink-4, #665D50)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            <th style={{ padding: '4px 8px' }}>Vendor</th>
-            <th style={{ padding: '4px 8px' }}>Source</th>
-            <th style={{ padding: '4px 8px' }}>As quoted</th>
-            <th style={{ padding: '4px 8px', fontFamily: MONO }}>/ 750ml</th>
-            <th style={{ padding: '4px 8px' }}>Seen</th>
-            <th style={{ padding: '4px 8px' }} />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const badge = paperBadge(r.sourceRef)
-            return (
-              <tr
-                key={r.id}
-                style={{
-                  borderTop: '1px solid var(--paper-2, #EAE4D8)',
-                  opacity: r.isOutlier ? 0.55 : 1,
-                  textDecoration: r.isOutlier ? 'line-through' : 'none',
-                  transition: `background ${ink.ms}ms ${ink.easing}`,
-                }}
-              >
-                <td data-label="Vendor" style={{ padding: '6px 8px', color: 'var(--ink-1, #211C16)' }}>{r.vendorName ?? EM}</td>
-                <td data-label="Source" style={{ padding: '6px 8px' }}>
-                  <span style={{ fontFamily: MONO, fontSize: 10.5 }}>
-                    {sourceLabel(r.sourceType)}
-                    {r.trustTier !== null ? ` · t${r.trustTier}` : ''}
-                  </span>
-                  {badge && (
-                    <span
-                      style={{
-                        marginLeft: 6,
-                        fontFamily: MONO,
-                        fontSize: 9,
-                        padding: '1px 5px',
-                        borderRadius: 4,
-                        background: 'var(--seal-tint, rgba(26,94,107,.1))',
-                        color: 'var(--seal-deep, #14515C)',
-                      }}
-                    >
-                      {badge}
-                    </span>
-                  )}
-                </td>
-                <td data-label="As quoted" style={{ padding: '6px 8px', fontFamily: MONO }}>
-                  {money(r.rawPrice, r.currency)} <span style={{ color: 'var(--ink-4, #665D50)' }}>{packWords(r.packSize, r.unitVolumeMl)}</span>
-                </td>
-                <td data-label="/ 750ml" style={{ padding: '6px 8px', fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}>
-                  {r.normalizedUnitPrice === null ? EM : money(r.normalizedUnitPrice, r.currency)}
-                </td>
-                <td data-label="Seen" style={{ padding: '6px 8px', color: 'var(--ink-4, #665D50)' }}>{ageWords(r.observedAt)}</td>
-                <td data-label="Open" style={{ padding: '6px 8px', textAlign: 'right' }}>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(r)}
-                    aria-label={`Open the sighting from ${r.vendorName ?? 'an unnamed vendor'}, ${money(r.rawPrice, r.currency)}`}
-                    style={{
-                      fontFamily: SANS,
-                      fontSize: 11,
-                      fontWeight: 600,
-                      padding: '3px 9px',
-                      borderRadius: 6,
-                      border: '1px solid var(--paper-2, #EAE4D8)',
-                      background: 'transparent',
-                      color: 'var(--seal-deep, #14515C)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Open
-                  </button>
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-/** The founder's own comparison — "our house and the public pages" — drawn
- * in one row above the ladder, not two stacked sections each with its own
- * table (review finding: the comparison "is not visible at a glance"). Only
- * drawn when both sides are single-currency (a mixed side has no figure to
- * put in the row, and a suppressed note already explains why below). */
-type Side = { consensus: ConsensusInput; currency: string; trends: TrendInput[] } | 'mixed' | null
-
-function HouseVsPublicRow({ quoted, publicSite }: { quoted: Side; publicSite: Side }) {
-  if (quoted === null && publicSite === null) return null
-  const quotedCard = quoted && quoted !== 'mixed' ? quoted : null
-  const publicCard = publicSite && publicSite !== 'mixed' ? publicSite : null
-  return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-      {quotedCard ? (
-        <ConsensusCard label="Quoted to this house" consensus={quotedCard.consensus} trends={quotedCard.trends} currency={quotedCard.currency} />
-      ) : (
-        <EmptySide label="Quoted to this house" mixed={quoted === 'mixed'} />
-      )}
-      {publicCard ? (
-        <ConsensusCard label="Public vendor site (tier 4)" consensus={publicCard.consensus} trends={publicCard.trends} currency={publicCard.currency} />
-      ) : (
-        <EmptySide label="Public vendor site (tier 4)" mixed={publicSite === 'mixed'} />
-      )}
-      {quotedCard && publicCard && quotedCard.currency === publicCard.currency && quotedCard.consensus.consensusPrice !== null && publicCard.consensus.consensusPrice !== null && (
-        <div style={{ display: 'flex', alignItems: 'center', padding: '0 6px', fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-          Gap: {money(Math.abs(quotedCard.consensus.consensusPrice - publicCard.consensus.consensusPrice), quotedCard.currency)}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function EmptySide({ label, mixed }: { label: string; mixed: boolean }) {
-  return (
-    <div
-      style={{
-        border: '1px dashed var(--paper-2, #EAE4D8)',
-        borderRadius: 12,
-        padding: '12px 14px',
-        color: 'var(--ink-4, #665D50)',
-        fontFamily: SANS,
-        fontSize: 11.5,
-        minWidth: 220,
-        flex: '1 1 260px',
-      }}
-    >
-      <div style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 6 }}>{label}</div>
-      {mixed ? 'Mixed currencies — no single figure; see the ladders below.' : 'No sighting in this class yet.'}
     </div>
   )
 }
@@ -512,6 +181,165 @@ interface TrendInput {
   currentCount: number
 }
 
+type Bucket = ReturnType<typeof laneGroups>[number]
+interface Side {
+  consensus: ConsensusInput
+  currency: string
+  trends: TrendInput[]
+  /** The admitted price the lowest figure came from, when the read holds it. */
+  best: VendorObservationRow | null
+}
+
+/** What one class may state in one figure: 'mixed' when its rows are in two currencies, null when it has none. */
+function sideOf(bucket: Bucket | undefined, consensus: ConsensusInput | undefined, trends: TrendInput[] | undefined): Side | 'mixed' | null {
+  if (!bucket) return null
+  if (bucket.currencies.length > 1) return 'mixed'
+  if (!consensus) return null
+  const best = bucket.lanes[0].rows.find((r) => !r.isOutlier && r.normalizedUnitPrice === consensus.bestPrice) ?? null
+  return { consensus, currency: bucket.currencies[0], trends: trends ?? [], best }
+}
+
+const CLASS_WORDS: Record<string, string> = { quoted: 'Quoted', public_site: 'Public sites' }
+const classWords = (cls: Bucket['cls']) => CLASS_WORDS[cls] ?? comparisonClassLabel(cls)
+
+function BestPrice({ label, side, second }: { label: string; side: Side | 'mixed' | null; second?: boolean }) {
+  const cls = `vp-side${second ? ' vp-side--second' : ''}`
+  if (side === null || side === 'mixed') {
+    return (
+      <div className={cls}>
+        <span className="vp-side__label">{label}</span>
+        <span className="vp-side__typical">{side === 'mixed' ? 'Mixed currencies: no single cheapest.' : 'No price seen yet.'}</span>
+      </div>
+    )
+  }
+  const { consensus, currency, best } = side
+  return (
+    <div className={cls}>
+      <span className="vp-side__label">{label}</span>
+      <span className="vp-side__price">{money(consensus.bestPrice, currency)}</span>
+      <span className="vp-side__who">{consensus.bestVendorName ?? 'Vendor not named'}</span>
+      <span className="vp-side__typical">
+        Usual <span>{money(consensus.consensusPrice, currency)}</span>
+        {best ? ` · seen ${ageWords(best.observedAt)}` : ''}
+      </span>
+    </div>
+  )
+}
+
+/** Every price of one class, cheapest first, the struck ones last. The row opens its record. */
+function Ladder({ bucket, onOpen }: { bucket: Bucket; onOpen: (row: VendorObservationRow) => void }) {
+  const mixed = bucket.currencies.length > 1
+  return (
+    <>
+      {mixed && (
+        <p className="vp-note">
+          {bucket.currencies.length} currencies in this class ({bucket.currencies.join(', ')}): ranked apart, never against each other.
+        </p>
+      )}
+      {bucket.lanes.map((lane) => {
+        const low = lane.rows.find((r) => !r.isOutlier && r.normalizedUnitPrice !== null)?.normalizedUnitPrice ?? null
+        return (
+          <div key={lane.currency}>
+            {mixed && <h3 style={{ marginTop: 16 }}>{lane.currency}</h3>}
+            <ol className="vp-list">
+              {lane.rows.map((r) => {
+                const badge = paperBadge(r.sourceRef)
+                const over = low !== null && r.normalizedUnitPrice !== null && !r.isOutlier ? r.normalizedUnitPrice - low : null
+                return (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      className="vp-row"
+                      data-testid="vp-ladder-row"
+                      data-struck={r.isOutlier ? '' : undefined}
+                      onClick={() => onOpen(r)}
+                      aria-label={`Open the sighting from ${r.vendorName ?? 'an unnamed vendor'}, ${money(r.rawPrice, r.currency)}`}
+                      title={`${sourceLabel(r.sourceType)}${r.trustTier !== null ? `, trust tier ${r.trustTier}` : ''}. ${money(r.rawPrice, r.currency)} for ${packWords(r.packSize, r.unitVolumeMl)}`}
+                    >
+                      <span style={{ minWidth: 0 }}>
+                        <span className="vp-row__name">{r.vendorName ?? EM}</span>
+                        <span className="vp-row__meta">
+                          {badge ? <b>{badge}</b> : sourceLabel(r.sourceType)} · {ageWords(r.observedAt)}
+                        </span>
+                      </span>
+                      <span className="vp-row__fig">
+                        <span>{r.normalizedUnitPrice === null ? EM : money(r.normalizedUnitPrice, r.currency)}</span>
+                        <small>
+                          {r.isOutlier
+                            ? 'set aside'
+                            : r.normalizedUnitPrice === null
+                              ? 'size not stated'
+                              : over === 0
+                                ? 'lowest'
+                                : `+${money(over, r.currency)}`}
+                        </small>
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+/** One class over time: the chart, then how far it moved over each window. */
+function OverTime({ bucket, side, onOpen }: { bucket: Bucket; side: Side | 'mixed' | null; onOpen: (row: VendorObservationRow) => void }) {
+  return (
+    <section style={{ marginTop: 20 }}>
+      <h3>{classWords(bucket.cls)}</h3>
+      {bucket.lanes.map((lane) => (
+        <div key={lane.currency}>
+          {bucket.currencies.length > 1 && <p className="vp-quiet">{lane.currency}</p>}
+          <PriceHistoryChart rows={lane.rows} currency={lane.currency} onOpen={onOpen} />
+        </div>
+      ))}
+      {side && side !== 'mixed' && side.trends.length > 0 && (
+        <div className="vp-trends">
+          {side.trends.map((t) => (
+            <div key={t.windowDays} role="group" aria-label={`${t.windowDays} day trend: ${trendWords(t.pctChange, t.currentCount)}. ${t.note}`}>
+              <small>{t.windowDays} days</small>
+              {/* One ink for a rise and a fall: no colour judges a price move until the pair is chosen (ADR 0160). */}
+              <span style={{ color: 'var(--ink-1)' }}>{trendWords(t.pctChange, t.currentCount)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function HowSure({ sides, gap, windowDays }: { gap: string | null; sides: { label: string; side: Side | 'mixed' | null }[]; windowDays: number }) {
+  return (
+    <Why label="How sure is this">
+      {sides.map(({ label, side }) =>
+        side && side !== 'mixed' ? (
+          <div key={label} style={{ marginBottom: 12 }}>
+            <p style={{ fontWeight: 600 }}>
+              {label}: {confidenceHeadline(side.consensus.confidence)}
+            </p>
+            <p>
+              {countWords(side.consensus.admittedCount, 'price')} counted, {side.consensus.outlierCount} set aside.{' '}
+              {confidenceSentence(side.consensus.confidence, side.consensus.sourceBreakdown)}
+            </p>
+            {side.consensus.notes.map((n, i) => (
+              <p key={i}>{n}</p>
+            ))}
+          </div>
+        ) : null,
+      )}
+      {gap !== null && <p style={{ marginBottom: 12 }}>The usual quoted price and the usual public one are {gap} apart.</p>}
+      <p>
+        Prices are per 750 ml, from the last {windowDays} days; an older one is dropped. “Usual” weighs each price by how
+        recent and how trusted it is. A public listing (trust tier 4) is never pooled with a quote made to you.
+      </p>
+    </Why>
+  )
+}
+
 /** The refusal a staff session gets from `compare` (owner/manager only) —
  * kept, with the server's own words, and no "Try again": a 403 will answer
  * the same way every time. Staff keep the house-wide identity log and the
@@ -519,26 +347,18 @@ interface TrendInput {
 function StaffRefusal({ message }: { message: string }) {
   const candidates = useHouseIdentityCandidates()
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div role="alert" style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)', borderRadius: 10, padding: '12px 14px' }}>
-        <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', margin: 0 }}>
-          Vendor prices are owner and manager only on this house. {message}
-        </p>
-      </div>
+    <>
+      <p role="alert" className="vp-note vp-note--bad">
+        Vendor prices are owner and manager only on this house. {message}
+      </p>
       {candidates.data && candidates.data.items.length > 0 && (
-        <div>
-          <div style={{ fontFamily: MONO, fontSize: 10.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-4, #665D50)', marginBottom: 6 }}>
-            Waiting for a person ({candidates.data.items.length})
-          </div>
-          <p style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-            Bottles proposed as the same identity, not yet confirmed or rejected. Deciding one needs an
-            owner or manager account on this house — the log below shows what has already been decided,
-            not a place to decide from here.
-          </p>
+        <div style={{ margin: '0 0 16px' }}>
+          <h2>Waiting for a person ({candidates.data.items.length})</h2>
+          <p className="vp-quiet">Same-bottle matches nobody has decided. Deciding one needs an owner or manager account on this house.</p>
         </div>
       )}
       <IdentityDecisionLog />
-    </div>
+    </>
   )
 }
 
@@ -551,27 +371,21 @@ function ComparisonPanel({ productRef, wineId }: { productRef: ProductRef; wineI
   const { data: wine } = useSelectedWine(productRef)
   const [openRow, setOpenRow] = useState<VendorObservationRow | null>(null)
   const [recordOpen, setRecordOpen] = useState(false)
+  const [asked, setTab] = useState<string | null>(null)
+  const arrive = useArrive<HTMLDivElement>(Boolean(data))
 
   const buckets = useMemo(() => (data ? laneGroups(data.observations).sort((a, b) => classSortKey(a.cls) - classSortKey(b.cls)) : []), [data])
 
-  if (isLoading) {
-    return <p style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4, #665D50)' }}>Reading the register…</p>
-  }
+  if (isLoading) return <p className="vp-quiet">Reading the prices…</p>
 
   if (isError) {
-    const status = apiErrorStatus(error)
-    if (status === 403) {
+    if (apiErrorStatus(error) === 403) {
       return <StaffRefusal message={apiErrorMessage(error, 'This account is not an owner or manager.')} />
     }
     return (
-      <div
-        role="alert"
-        style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)', borderRadius: 10, padding: '12px 14px', display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}
-      >
-        <span style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-          The register could not be read ({apiErrorMessage(error, 'unknown error')}). This is unknown, not empty.
-        </span>
-        <button type="button" onClick={() => refetch()} style={{ fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 8, border: '1px solid var(--seal-ring, rgba(26,94,107,.32))', background: 'transparent', color: 'var(--seal-deep, #14515C)', cursor: 'pointer' }}>
+      <div role="alert" className="vp-note vp-note--bad">
+        <span>The prices could not be read ({apiErrorMessage(error, 'unknown error')}). This is unknown, not empty.</span>
+        <button type="button" className="vp-btn vp-btn--quiet" onClick={() => refetch()}>
           Try again
         </button>
       </div>
@@ -581,234 +395,191 @@ function ComparisonPanel({ productRef, wineId }: { productRef: ProductRef; wineI
   if (!data) return null
 
   const productName = data.productName ?? (wine ? wineLabel(wine) : null)
-  const quotedBucket = buckets.find((b) => b.cls === 'quoted')
-  const publicBucket = buckets.find((b) => b.cls === 'public_site')
-  const quotedSide: Side = !quotedBucket
-    ? null
-    : quotedBucket.currencies.length > 1
-      ? 'mixed'
-      : data.consensusByClass.quoted
-        ? { consensus: data.consensusByClass.quoted, currency: quotedBucket.currencies[0], trends: data.trendsByClass.quoted ?? [] }
-        : null
-  const publicSide: Side = !publicBucket
-    ? null
-    : publicBucket.currencies.length > 1
-      ? 'mixed'
-      : data.consensusByClass.public_site
-        ? { consensus: data.consensusByClass.public_site, currency: publicBucket.currencies[0], trends: data.trendsByClass.public_site ?? [] }
-        : null
+  const bucketOf = (cls: string) => buckets.find((b) => b.cls === cls)
+  const quoted = sideOf(bucketOf('quoted'), data.consensusByClass.quoted, data.trendsByClass.quoted)
+  const publicSite = sideOf(bucketOf('public_site'), data.consensusByClass.public_site, data.trendsByClass.public_site)
+  const sideFor = (cls: string) => (cls === 'quoted' ? quoted : cls === 'public_site' ? publicSite : null)
+
+  const gap =
+    quoted && quoted !== 'mixed' && publicSite && publicSite !== 'mixed' && quoted.currency === publicSite.currency &&
+    quoted.consensus.consensusPrice !== null && publicSite.consensus.consensusPrice !== null
+      ? money(Math.abs(quoted.consensus.consensusPrice - publicSite.consensus.consensusPrice), quoted.currency)
+      : null
+
+  const tabs = [
+    ...buckets.map((b) => ({ value: b.cls as string, label: classWords(b.cls), count: b.lanes.reduce((n, l) => n + l.rows.length, 0) })),
+    { value: 'time', label: 'Trend' },
+    { value: 'paper', label: 'Paper' },
+  ]
+  const tab = asked && tabs.some((t) => t.value === asked) ? asked : tabs[0].value
+  const shown = bucketOf(tab)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-        <h2 style={{ fontFamily: SERIF, fontSize: 22, fontWeight: 600, margin: 0, color: 'var(--ink-1, #211C16)' }}>
-          {productName ?? 'Product not named on the row'}
-        </h2>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {isFetching && <span style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>Refreshing…</span>}
-          {wineId && (
-            <button
-              type="button"
-              onClick={() => setRecordOpen(true)}
-              style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, padding: '7px 14px', borderRadius: 9, border: 'none', background: 'var(--seal, #1A5E6B)', color: '#fff', cursor: 'pointer' }}
-            >
-              Add a price you were quoted
-            </button>
-          )}
-        </div>
+    <div ref={arrive}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <h2 className="vp-bottle">{productName ?? 'Product not named on the row'}</h2>
+        {wineId && (
+          <button type="button" className="vp-btn" onClick={() => setRecordOpen(true)}>
+            Add a price
+          </button>
+        )}
       </div>
 
-      {!data.complete && (
-        <p style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4, #665D50)', margin: 0 }}>
-          The read stopped at the gateway's cap — the counts and figures below are a floor, not a total.
+      {buckets.length === 0 ? (
+        <p className="vp-note" style={{ marginTop: 16 }}>
+          No price has been seen for this bottle in the last {data.windowDays} days. It appears here when a quote, a receipt or a
+          public listing is read.
         </p>
+      ) : (
+        <>
+          <div className="vp-answer" aria-busy={isFetching}>
+            <BestPrice label="Cheapest quoted to you, 750 ml" side={quoted} />
+            <BestPrice label="Cheapest public site" side={publicSite} second />
+          </div>
+
+          {!data.complete && (
+            <p className="vp-note vp-note--bad">The read stopped at its cap: there may be more prices, and a cheaper one, than shown.</p>
+          )}
+
+          <SlidingPill role="tablist" ariaLabel="Prices for this bottle" value={tab} onChange={setTab} options={tabs} />
+          {shown && <Ladder bucket={shown} onOpen={setOpenRow} />}
+          {tab === 'time' && buckets.map((b) => <OverTime key={b.cls} bucket={b} side={sideFor(b.cls)} onOpen={setOpenRow} />)}
+          {tab === 'paper' && <PaperTrail rows={data.observations} windowDays={data.windowDays} complete={data.complete} onOpen={setOpenRow} />}
+
+          <div className="vp-foot">
+            <HowSure
+              gap={gap}
+              windowDays={data.windowDays}
+              sides={[
+                { label: 'Quoted to you', side: quoted },
+                { label: 'Public sites', side: publicSite },
+              ]}
+            />
+          </div>
+        </>
       )}
 
-      <HouseVsPublicRow quoted={quotedSide} publicSite={publicSide} />
-
-      {buckets.length === 0 && (
-        <p style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4, #665D50)' }}>
-          No price has been seen for this bottle in the last {data.windowDays} days — nothing to rank yet. Record one
-          with “Add a price you were quoted”, or it will appear here when a quote, receipt or public listing is read.
-        </p>
-      )}
-
-      {buckets.map((b) => {
-        const mixed = b.currencies.length > 1
-        // `quoted`/`public_site`, single-currency, already carry the label on
-        // their `ConsensusCard` in `HouseVsPublicRow` above — a second,
-        // identical label here would be a duplicate on the page, not a second
-        // fact. Anything else (a mixed class, or a class the founder's two
-        // named classes do not cover) still needs its own heading.
-        const labelledAbove = !mixed && (b.cls === 'quoted' || b.cls === 'public_site')
-        return (
-          <section key={b.cls} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {!labelledAbove && (
-              <div style={{ fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)' }}>
-                {comparisonClassLabel(b.cls)}
-              </div>
-            )}
-            {mixed && (
-              <p style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: 0 }}>
-                {b.currencies.length} currencies in this class ({b.currencies.join(', ')}) — no figure, chip or "lowest" name crosses them. One ladder per currency below.
-              </p>
-            )}
-            {b.lanes.map((lane) => (
-              <div key={lane.currency} style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
-                {mixed && (
-                  <div style={{ fontFamily: MONO, fontSize: 10.5, fontWeight: 600, color: 'var(--ink-2, #4F473C)', minWidth: 44 }}>{lane.currency}</div>
-                )}
-                <div style={{ flex: 1, minWidth: 280 }}>
-                  <PriceHistoryChart rows={lane.rows} currency={lane.currency} onOpen={setOpenRow} />
-                  <LadderTable rows={lane.rows} windowDays={data.windowDays} onOpen={setOpenRow} />
-                </div>
-              </div>
-            ))}
-          </section>
-        )
-      })}
-
-      {data.observations.length > 0 && (
-        <PaperTrail rows={data.observations} windowDays={data.windowDays} complete={data.complete} onOpen={setOpenRow} />
-      )}
-
-      {openRow && (
-        <SightingSheet
-          row={openRow}
-          productName={productName}
-          productRef={productRef}
-          onClose={() => setOpenRow(null)}
-        />
-      )}
+      {openRow && <SightingSheet row={openRow} productName={productName} productRef={productRef} onClose={() => setOpenRow(null)} />}
 
       {wineId && <RecordPriceForm open={recordOpen} onClose={() => setRecordOpen(false)} wineId={wineId} productName={productName} />}
     </div>
   )
 }
 
-/** The masthead standing line — what the identity register, the price index
- * and (owner only) the two sweeps hold, so the page is not just a title, a
- * search box and one sentence before a bottle is picked. */
-function MastheadStatus({ role }: { role: 'owner' | 'manager' | 'staff' | null }) {
+/** What feeds this page and whether it is running. Closed unless something could not be read. */
+function RegisterHealth({ role }: { role: 'owner' | 'manager' | 'staff' | null }) {
   const { identity, priceIndex, siteSweep, shopSweep } = useMastheadStatus(role)
   if (role !== 'owner' && role !== 'manager') return null
 
-  const line = (label: string, node: React.ReactNode) => (
-    <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
-      <span style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)' }}>{label}</span>
-      <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>{node}</span>
+  const owner = role === 'owner'
+  const failed = [identity, priceIndex, ...(owner ? [siteSweep, shopSweep] : [])].filter((q) => q.isError).length
+  const refused = (e: unknown) => `could not be read (${apiErrorMessage(e, 'unknown error')})`
+  const auto = (armed: boolean) => (armed ? '' : ', not yet checking automatically')
+  const line = (label: string, node: ReactNode) => (
+    <div>
+      <dt>{label}</dt>
+      <dd>{node}</dd>
     </div>
   )
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, padding: '8px 0', borderTop: '1px solid var(--paper-2, #EAE4D8)', borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}>
-      {line(
-        'Identity register',
-        identity.isError
-          ? `could not be read (${apiErrorMessage(identity.error, 'unknown error')})`
-          : identity.data
-            ? `${identity.data.identities ?? EM} confirmed identities, ${identity.data.candidates?.pending ?? EM} waiting for a person`
-            : 'reading…',
-      )}
-      {line(
-        'Price index',
-        priceIndex.isError
-          ? `could not be read (${apiErrorMessage(priceIndex.error, 'unknown error')})`
-          : priceIndex.data
-            ? `${priceIndex.data.sources.filter((s) => s.rows > 0).length} of ${priceIndex.data.sources.length} sources holding rows${priceIndex.data.armed ? '' : ' — not yet checking automatically'}`
-            : 'reading…',
-      )}
-      {role === 'owner' ? (
-        <>
-          {line(
-            'Site sweep',
-            siteSweep.isError
-              ? `could not be read (${apiErrorMessage(siteSweep.error, 'unknown error')})`
-              : siteSweep.data
-                ? `${siteSweep.data.activeCount} of ${siteSweep.data.totalCount} vendors writing rows${siteSweep.data.armed ? '' : ' — not yet checking automatically'}, counted since this server last restarted`
-                : 'reading…',
-          )}
-          {line(
-            'Shop sweep',
-            shopSweep.isError
-              ? `could not be read (${apiErrorMessage(shopSweep.error, 'unknown error')})`
-              : shopSweep.data
-                ? `${shopSweep.data.activeCount} of ${shopSweep.data.totalCount} shops writing rows${shopSweep.data.armed ? '' : ' — not yet checking automatically'}, counted since this server last restarted`
-                : 'reading…',
-          )}
-        </>
-      ) : (
-        line('Site & shop sweep', 'owner only')
-      )}
-    </div>
+    <Why label={failed > 0 ? `Where prices come from (${failed} not read)` : 'Where prices come from'}>
+      <dl className="vp-facts">
+        {line(
+          'Identity register',
+          identity.isError
+            ? refused(identity.error)
+            : identity.data
+              ? `${identity.data.identities ?? EM} confirmed bottles, ${identity.data.candidates?.pending ?? EM} waiting for a person`
+              : 'reading…',
+        )}
+        {line(
+          'Price index',
+          priceIndex.isError
+            ? refused(priceIndex.error)
+            : priceIndex.data
+              ? `${priceIndex.data.sources.filter((s) => s.rows > 0).length} of ${priceIndex.data.sources.length} sources hold prices${auto(priceIndex.data.armed)}`
+              : 'reading…',
+        )}
+        {owner ? (
+          <>
+            {line(
+              'Vendor sites',
+              siteSweep.isError
+                ? refused(siteSweep.error)
+                : siteSweep.data
+                  ? `${siteSweep.data.activeCount} of ${siteSweep.data.totalCount} giving prices${auto(siteSweep.data.armed)}, counted since this server last restarted`
+                  : 'reading…',
+            )}
+            {line(
+              'Shops',
+              shopSweep.isError
+                ? refused(shopSweep.error)
+                : shopSweep.data
+                  ? `${shopSweep.data.activeCount} of ${shopSweep.data.totalCount} giving prices${auto(shopSweep.data.armed)}, counted since this server last restarted`
+                  : 'reading…',
+            )}
+          </>
+        ) : (
+          line('Vendor sites and shops', 'owner only')
+        )}
+      </dl>
+    </Why>
   )
 }
 
-/** "Newest below the earlier mean" — the cross-product news box, built from
- * the endpoint of the same name (T-not-named in the review: the page before
- * a bottle is picked "is nearly empty" though the endpoint already exists). */
-function BelowAverageBox({ role, onPick }: { role: 'owner' | 'manager' | 'staff' | null; onPick: (wineId: string) => void }) {
+/** Bottles whose newest price sits under their own earlier mean: the page's answer before one is picked. */
+function CheaperNow({ role, onPick }: { role: 'owner' | 'manager' | 'staff' | null; onPick: (wineId: string) => void }) {
   const q = useBelowAverage(role)
+  const list = useArrive<HTMLUListElement>(Boolean(q.data))
   if (role !== 'owner' && role !== 'manager') return null
-  if (q.isLoading) return null
+  if (q.isLoading) return <p className="vp-quiet">Reading the newest prices…</p>
   if (q.isError) {
     return (
-      <p style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
-        Newest below the earlier mean: could not be read ({apiErrorMessage(q.error, 'unknown error')}).
+      <p role="alert" className="vp-note vp-note--bad">
+        Which bottles got cheaper could not be read ({apiErrorMessage(q.error, 'unknown error')}).
       </p>
     )
   }
   if (!q.data) return null
+  const scanned = `${countWords(q.data.scanned.observations, 'price')} read, last ${q.data.window.days} days`
   if (q.data.items.length === 0) {
-    // ADR 0020: an empty answer is said, not left as a blank space the reader
-    // cannot tell from "still loading" or "not built".
     return (
-      <p style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: 0 }}>
-        Newest below the earlier mean: none in the {q.data.window.days} day window —{' '}
-        {countWords(q.data.scanned.observations, 'sighting')} scanned, no bottle's newest price sits below its earlier mean.
+      <p className="vp-note">
+        No bottle is cheaper than usual right now ({scanned}).
       </p>
     )
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)' }}>
-        Newest below the earlier mean — {q.data.window.days} day window, {countWords(q.data.scanned.observations, 'sighting')} scanned
-      </div>
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
-        {q.data.items.map((it) => (
-          <li key={`${it.productKey}:${it.sourceClass}`}>
-            <button
-              type="button"
-              onClick={() => {
-                const m = /^wine:(.+)$/.exec(it.productKey)
-                if (m) onPick(m[1])
-              }}
-              disabled={!it.productKey.startsWith('wine:')}
-              style={{
-                display: 'flex',
-                width: '100%',
-                justifyContent: 'space-between',
-                gap: 10,
-                padding: '8px 10px',
-                borderRadius: 8,
-                border: '1px solid var(--paper-2, #EAE4D8)',
-                background: 'transparent',
-                fontFamily: SANS,
-                fontSize: 12,
-                textAlign: 'left',
-                cursor: it.productKey.startsWith('wine:') ? 'pointer' : 'default',
-                color: 'var(--ink-1, #211C16)',
-              }}
-            >
-              <span>{it.productName ?? 'Product not named on the row'}</span>
-              <span style={{ fontFamily: MONO, color: 'var(--ink-2, #4F473C)' }}>
-                {money(it.latest.unitPrice, it.currency)} vs mean {money(it.average.unitPrice, it.currency)} ({countWords(it.average.observations, 'earlier sighting')})
-              </span>
-            </button>
-          </li>
-        ))}
+    <section>
+      <h2>Cheaper than usual</h2>
+      <p className="vp-row__meta">{scanned}</p>
+      <ul ref={list} className="vp-list">
+        {q.data.items.map((it) => {
+          const wineId = /^wine:(.+)$/.exec(it.productKey)?.[1]
+          return (
+            <li key={`${it.productKey}:${it.sourceClass}`}>
+              <button
+                type="button"
+                className="vp-row"
+                onClick={() => wineId && onPick(wineId)}
+                disabled={!wineId}
+                title={`Usual ${money(it.average.unitPrice, it.currency)} from ${countWords(it.average.observations, 'earlier price')}`}
+              >
+                <span style={{ minWidth: 0 }}>
+                  <span className="vp-row__name">{it.productName ?? 'Product not named on the row'}</span>
+                  <span className="vp-row__meta">{it.latest?.vendorName ?? 'Vendor not named'}</span>
+                </span>
+                <span className="vp-row__fig">
+                  <span>{money(it.latest.unitPrice, it.currency)}</span>
+                  <small>usual {money(it.average.unitPrice, it.currency)}</small>
+                </span>
+              </button>
+            </li>
+          )
+        })}
       </ul>
-    </div>
+    </section>
   )
 }
 
@@ -816,53 +587,40 @@ export default function VendorPricesNext() {
   const { activeRole } = useAuth()
   const [ref, setWineId] = useSelectedProduct()
   const [logOpen, setLogOpen] = useState(false)
+  const manages = activeRole === 'owner' || activeRole === 'manager'
 
   return (
-    <div className="mudavym min-h-screen" style={{ background: 'var(--paper-0, #FFFDF8)', color: 'var(--ink-1, #211C16)' }}>
-      <style>{`
-        @media (prefers-reduced-motion: reduce) { .mudavym * { transition: none !important; animation: none !important } }
-        ${LADDER_CSS}
-      `}</style>
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16 }}>
-          <div>
-            <Wordmark size={13} />
-            <h1 style={{ fontFamily: SERIF, fontSize: 30, fontWeight: 600, letterSpacing: '-0.015em', lineHeight: 1.1, margin: '4px 0 0', color: 'var(--ink-1, #211C16)' }}>
-              Vendor prices
-            </h1>
-            <p style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '4px 0 0', maxWidth: 520 }}>
-              The wine library, per bottle. Pick one to see every vendor's price beside it, with the source and the
-              paper behind each figure — never pooled across your own paper and the public register.
-            </p>
+    <div className="mudavym min-h-screen" style={{ background: 'var(--paper-0)', color: 'var(--ink-1)' }}>
+      <div className="vp">
+        <PageHead
+          title="Vendor prices"
+          status={ref ? undefined : 'Find who sells a bottle cheapest'}
+        >
+          <div className="vp-find">
+            <WinePicker onPick={setWineId} />
+            {ref && (
+              <button type="button" className="vp-btn vp-btn--quiet" onClick={() => setWineId(null)}>
+                Cheaper now
+              </button>
+            )}
           </div>
-          {(activeRole === 'owner' || activeRole === 'manager') && (
-            <button
-              type="button"
-              onClick={() => setLogOpen(true)}
-              style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, padding: '7px 12px', borderRadius: 8, border: '1px solid var(--paper-2, #EAE4D8)', background: 'transparent', color: 'var(--seal-deep, #14515C)', cursor: 'pointer' }}
-            >
-              Identity log
-            </button>
-          )}
-        </header>
-
-        <WinePicker onPick={setWineId} />
+        </PageHead>
 
         {ref?.kind === 'identity' ? (
-          <p style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4, #665D50)' }}>
-            This link names a bottle by its confirmed identity, which this register cannot search by yet.
-            Pick the bottle from the search box above.
-          </p>
+          <p className="vp-note">This link names a bottle this page cannot open yet. Find the bottle above.</p>
         ) : ref ? (
           <ComparisonPanel key={`${ref.kind}:${ref.id}`} productRef={ref} wineId={ref.kind === 'wine' ? ref.id : null} />
         ) : (
-          <>
-            <MastheadStatus role={activeRole} />
-            <BelowAverageBox role={activeRole} onPick={setWineId} />
-            <p style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4, #665D50)' }}>
-              Search for a bottle above to open its price register.
-            </p>
-          </>
+          <CheaperNow role={activeRole} onPick={setWineId} />
+        )}
+
+        {manages && (
+          <div className="vp-foot" style={ref ? { marginTop: 0 } : undefined}>
+            <RegisterHealth role={activeRole} />
+            <button type="button" className="vp-btn vp-btn--quiet" onClick={() => setLogOpen(true)}>
+              Identity log
+            </button>
+          </div>
         )}
       </div>
 

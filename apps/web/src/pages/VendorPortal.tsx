@@ -1,4 +1,6 @@
 import { PublicShell } from '../components/mudavym/PublicShell'
+import { Why } from '../components/mudavym/Why'
+import './VendorPortal.css'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
@@ -183,7 +185,7 @@ export function VendorPortal() {
               ? 'Catalogue unavailable'
               : page.displayName
         }
-        eyebrow={error || !page ? 'Vendor catalogue' : 'Published vendor catalogue'}
+        eyebrow={!loading && (error || !page) ? 'Vendor catalogue' : undefined}
         voice={page?.tagline ?? undefined}
         homeHref="/"
         seal={false}
@@ -217,6 +219,153 @@ export function VendorPortal() {
             </div>
           ) : (
             <>
+              <div className="mdv-pub__toolbar vpo-find">
+                <div>
+                  <label htmlFor="vendor-search" className="mdv-label">
+                    Find a wine
+                  </label>
+                  <input
+                    id="vendor-search"
+                    className="mdv-input"
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Wine, producer, grape or place"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="vendor-sort" className="mdv-label">
+                    Sort by
+                  </label>
+                  <select
+                    id="vendor-sort"
+                    className="mdv-input"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                  >
+                    <option value="name">Name</option>
+                    <option value="price">Price per 750ml</option>
+                    <option value="vintage">Newest vintage</option>
+                  </select>
+                </div>
+              </div>
+              <p className="mdv-note">
+                {visible.length} of {page.listings.length} listings
+                {page.updatedAt && !Number.isNaN(Date.parse(page.updatedAt))
+                  ? ` · Updated ${new Date(page.updatedAt).toLocaleDateString(undefined, { timeZone: 'UTC' })}`
+                  : ''}
+              </p>
+              {!visible.length ? (
+                <div className="mdv-pub__plate">
+                  <p>
+                    {query
+                      ? 'No listings match your search.'
+                      : 'This vendor has not published any listings yet.'}
+                  </p>
+                  {query && (
+                    <button className="mdv-btn" onClick={() => setQuery('')}>
+                      Clear search
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div
+                  className="mdv-pub__scroll vpo-list"
+                  role="region"
+                  aria-label={`${page.displayName} catalogue`}
+                  tabIndex={0}
+                >
+                  <table className="mdv-pub__board" role="table">
+                    <caption className="sr-only">
+                      {page.displayName} published wine catalogue
+                    </caption>
+                    <thead role="rowgroup">
+                      <tr role="row">
+                        <th scope="col" role="columnheader">
+                          Wine
+                        </th>
+                        <th scope="col" role="columnheader">
+                          Format
+                        </th>
+                        <th scope="col" role="columnheader" className="mdv-pub__num">
+                          List price
+                        </th>
+                        <th scope="col" role="columnheader" className="mdv-pub__num">
+                          Per 750ml
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                      {visible.map((l) => (
+                        <tr key={l.id} role="row">
+                          <td role="cell" className="mdv-pub__wine">
+                            <strong>{l.productName}</strong>
+                            <small>
+                              {[
+                                l.producer,
+                                l.vintage ?? 'vintage not stated',
+                                [l.region, l.country]
+                                  .filter(Boolean)
+                                  .join(', ') || 'origin not stated',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </small>
+                            {l.grapeVarieties && (
+                              <small>{l.grapeVarieties}</small>
+                            )}
+                            <small>
+                              {l.inStock === null
+                                ? 'Availability not stated'
+                                : l.inStock
+                                  ? 'In stock'
+                                  : 'Out of stock'}
+                            </small>
+                            {l.notes && <small>{l.notes}</small>}
+                          </td>
+                          <td role="cell" className="mdv-pub__detail">
+                            <span className="mdv-pub__cellname vpo-plain" aria-hidden="true">
+                              Format:{' '}
+                            </span>
+                            {formatFormat(l)}
+                            {l.minOrderQuantity !== null && (
+                              <small>Minimum order: {l.minOrderQuantity}</small>
+                            )}
+                            {l.leadTimeDays !== null && (
+                              <small>Lead time: {l.leadTimeDays} days</small>
+                            )}
+                          </td>
+                          <td role="cell" className="mdv-pub__price mdv-pub__num">
+                            <span className="mdv-pub__cellname vpo-plain" aria-hidden="true">
+                              List price:{' '}
+                            </span>
+                            {formatMoney(l.price, l.currency)}
+                            {l.price !== null && (
+                              <small>
+                                {formatMoney(l.price, l.currency).includes(l.currency) ? '' : `${l.currency} · `}per{' '}
+                                {l.packSize > 1 ? 'pack' : 'unit'}
+                              </small>
+                            )}
+                          </td>
+                          <td role="cell" className="mdv-pub__per750 mdv-pub__num">
+                            <span className="mdv-pub__cellname" aria-hidden="true">
+                              Per 750ml:{' '}
+                            </span>
+                            {formatMoney(unitPrice(l), l.currency)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <Why label="About these prices">
+                <p>
+                  These are published list prices. Contact the vendor for your
+                  terms. A dash means the price or bottle size is not stated;
+                  prices in different currencies are not converted.
+                </p>
+              </Why>
               {(page.about ||
                 page.logoUrl ||
                 page.contactEmail ||
@@ -261,160 +410,6 @@ export function VendorPortal() {
                   </div>
                 </section>
               )}
-              <div className="mdv-pub__toolbar">
-                <div>
-                  <label htmlFor="vendor-search" className="mdv-label">
-                    Find a wine
-                  </label>
-                  <input
-                    id="vendor-search"
-                    className="mdv-input"
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Wine, producer, grape or place"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="vendor-sort" className="mdv-label">
-                    Sort catalogue
-                  </label>
-                  <select
-                    id="vendor-sort"
-                    className="mdv-input"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                  >
-                    <option value="name">Name</option>
-                    <option value="price">Per 750ml, within currency</option>
-                    <option value="vintage">Vintage, newest first</option>
-                  </select>
-                </div>
-              </div>
-              <p className="mdv-note">
-                {visible.length} of {page.listings.length} listings
-                {page.updatedAt && !Number.isNaN(Date.parse(page.updatedAt))
-                  ? ` · Updated ${new Date(page.updatedAt).toLocaleDateString(undefined, { timeZone: 'UTC' })}`
-                  : ''}
-              </p>
-              {!visible.length ? (
-                <div className="mdv-pub__plate">
-                  <p>
-                    {query
-                      ? 'No listings match your search.'
-                      : 'This vendor has not published any listings yet.'}
-                  </p>
-                  {query && (
-                    <button className="mdv-btn" onClick={() => setQuery('')}>
-                      Clear search
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div
-                  className="mdv-pub__scroll"
-                  role="region"
-                  aria-label={`${page.displayName} catalogue`}
-                  tabIndex={0}
-                >
-                  <table className="mdv-pub__board" role="table">
-                    <caption className="sr-only">
-                      {page.displayName} published wine catalogue
-                    </caption>
-                    <thead role="rowgroup">
-                      <tr role="row">
-                        <th scope="col" role="columnheader">
-                          Wine
-                        </th>
-                        <th scope="col" role="columnheader">
-                          Vintage
-                        </th>
-                        <th scope="col" role="columnheader">
-                          Origin
-                        </th>
-                        <th scope="col" role="columnheader">
-                          Format
-                        </th>
-                        <th scope="col" role="columnheader" className="mdv-pub__num">
-                          List price
-                        </th>
-                        <th scope="col" role="columnheader" className="mdv-pub__num">
-                          Per 750ml
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody role="rowgroup">
-                      {visible.map((l) => (
-                        <tr key={l.id} role="row">
-                          <td role="cell" className="mdv-pub__wine">
-                            <strong>{l.productName}</strong>
-                            {l.producer && <small>{l.producer}</small>}
-                            {l.grapeVarieties && (
-                              <small>{l.grapeVarieties}</small>
-                            )}
-                            <small>
-                              {l.inStock === null
-                                ? 'Availability not stated'
-                                : l.inStock
-                                  ? 'In stock'
-                                  : 'Out of stock'}
-                            </small>
-                            {l.notes && <small>{l.notes}</small>}
-                          </td>
-                          <td role="cell" className="mdv-pub__detail">
-                            <span className="mdv-pub__cellname" aria-hidden="true">
-                              Vintage:{' '}
-                            </span>
-                            {l.vintage ?? 'Not stated'}
-                          </td>
-                          <td role="cell" className="mdv-pub__detail">
-                            <span className="mdv-pub__cellname" aria-hidden="true">
-                              Origin:{' '}
-                            </span>
-                            {[l.region, l.country].filter(Boolean).join(', ') ||
-                              'Not stated'}
-                          </td>
-                          <td role="cell" className="mdv-pub__detail">
-                            <span className="mdv-pub__cellname" aria-hidden="true">
-                              Format:{' '}
-                            </span>
-                            {formatFormat(l)}
-                            {l.minOrderQuantity !== null && (
-                              <small>Minimum order: {l.minOrderQuantity}</small>
-                            )}
-                            {l.leadTimeDays !== null && (
-                              <small>Lead time: {l.leadTimeDays} days</small>
-                            )}
-                          </td>
-                          <td role="cell" className="mdv-pub__price mdv-pub__num">
-                            <span className="mdv-pub__cellname" aria-hidden="true">
-                              List price:{' '}
-                            </span>
-                            {formatMoney(l.price, l.currency)}
-                            {l.price !== null && (
-                              <small>
-                                {l.currency} · per{' '}
-                                {l.packSize > 1 ? 'pack' : 'unit'}
-                              </small>
-                            )}
-                          </td>
-                          <td role="cell" className="mdv-pub__per750 mdv-pub__num">
-                            <span className="mdv-pub__cellname" aria-hidden="true">
-                              Per 750ml:{' '}
-                            </span>
-                            {formatMoney(unitPrice(l), l.currency)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              <p className="mdv-note">
-                These are published list prices. Contact the vendor for your
-                terms. A dash means the price or bottle size is not stated;
-                prices in different currencies are not converted.
-              </p>
             </>
           )}
         </div>

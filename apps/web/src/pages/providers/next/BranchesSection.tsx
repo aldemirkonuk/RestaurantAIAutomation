@@ -26,7 +26,7 @@ import {
   PROVIDER_LOCATION_TYPES,
   type ProviderLocation,
 } from '../../../services/api/providers';
-import { MONO, SANS } from './pv-format';
+import { SANS } from './pv-format';
 import {
   changesFrom,
   useVendorBranches,
@@ -35,11 +35,8 @@ import {
 } from './useVendorBranches';
 
 const LABEL: React.CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9.5,
+  fontSize: 14,
   fontWeight: 600,
-  letterSpacing: '0.14em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
   margin: '14px 0 6px',
 };
@@ -53,7 +50,7 @@ const BODY: React.CSSProperties = {
 
 const QUIET: React.CSSProperties = {
   ...BODY,
-  fontSize: 11.5,
+  fontSize: 12,
   color: 'var(--ink-4, #665D50)',
   margin: '2px 0 0',
 };
@@ -69,7 +66,7 @@ const REFUSAL: React.CSSProperties = {
 
 const FIELD: React.CSSProperties = {
   fontFamily: SANS,
-  fontSize: 12.5,
+  fontSize: 14,
   padding: '5px 8px',
   borderRadius: 7,
   border: '1px solid var(--paper-2, #EAE4D8)',
@@ -80,11 +77,8 @@ const FIELD: React.CSSProperties = {
 
 const FIELD_LABEL: React.CSSProperties = {
   display: 'block',
-  fontFamily: MONO,
-  fontSize: 9,
+  fontSize: 14,
   fontWeight: 600,
-  letterSpacing: '0.11em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
   marginBottom: 3,
 };
@@ -150,11 +144,8 @@ function PrimaryChip() {
   return (
     <span
       style={{
-        fontFamily: MONO,
-        fontSize: 8.5,
+        fontSize: 14,
         fontWeight: 600,
-        letterSpacing: '0.11em',
-        textTransform: 'uppercase',
         whiteSpace: 'nowrap',
         padding: '3px 7px',
         borderRadius: 3,
@@ -333,7 +324,7 @@ function RemoveBranch({
       : `Removes ${branch.name} from this vendor.`;
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-      <span role="status" style={{ ...BODY, fontSize: 11.5 }}>
+      <span role="status" style={{ ...BODY, fontSize: 12 }}>
         {consequence}
       </span>
       <Btn

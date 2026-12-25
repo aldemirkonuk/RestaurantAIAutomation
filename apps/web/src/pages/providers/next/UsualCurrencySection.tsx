@@ -32,7 +32,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { apiClient } from '../../../services/api/client';
 import { CURRENCY_CODES, currencyLabel } from '../../../lib/currency';
-import { EM, MONO, SANS } from './pv-format';
+import { EM, SANS } from './pv-format';
 
 interface UsualCurrency {
   providerId: string;
@@ -133,11 +133,8 @@ export function UsualCurrencySection({
   const label = (
     <h3
       style={{
-        fontFamily: MONO,
-        fontSize: 9.5,
+        fontSize: 14,
         fontWeight: 600,
-        letterSpacing: '0.14em',
-        textTransform: 'uppercase',
         color: 'var(--ink-4, #665D50)',
         margin: '14px 0 6px',
       }}
@@ -150,7 +147,7 @@ export function UsualCurrencySection({
     <p
       style={{
         fontFamily: SANS,
-        fontSize: 11.5,
+        fontSize: 12,
         lineHeight: 1.45,
         color: tone ?? 'var(--ink-4, #665D50)',
         margin: '6px 0 0',
@@ -173,7 +170,7 @@ export function UsualCurrencySection({
         <p
           style={{
             fontFamily: SANS,
-            fontSize: 11.5,
+            fontSize: 12,
             color: 'var(--alarm, #A33A2B)',
             display: 'flex',
             gap: 6,
@@ -211,7 +208,7 @@ export function UsualCurrencySection({
         <span
           data-testid="vendor-usual-currency-code"
           style={{
-            fontFamily: MONO,
+            fontVariantNumeric: 'tabular-nums',
             fontSize: 16,
             letterSpacing: '0.06em',
             color: code ? 'var(--ink-1, #211C16)' : 'var(--ink-4, #665D50)',
@@ -223,7 +220,7 @@ export function UsualCurrencySection({
           <span
             style={{
               fontFamily: SANS,
-              fontSize: 11,
+              fontSize: 12,
               color: 'var(--ink-4, #665D50)',
               textAlign: 'right',
             }}
@@ -247,7 +244,7 @@ export function UsualCurrencySection({
           value={choice}
           onChange={(e) => setChoice(e.target.value)}
           style={{
-            fontFamily: MONO,
+            fontVariantNumeric: 'tabular-nums',
             fontSize: 12,
             padding: '6px 8px',
             borderRadius: 6,
@@ -271,10 +268,7 @@ export function UsualCurrencySection({
           disabled={!canManage || !choice || save.isPending}
           onClick={() => save.mutate()}
           style={{
-            fontFamily: MONO,
-            fontSize: 10,
-            letterSpacing: '0.1em',
-            textTransform: 'uppercase',
+            fontSize: 14,
             padding: '7px 12px',
             borderRadius: 6,
             border: '1px solid var(--seal-ring, #14515C)',

@@ -14,7 +14,7 @@ import { Panel } from '../../../components/mudavym';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useDeleteProvider } from '../../../hooks/queries/useProviderQueries';
 import type { Provider } from '../../../services/api/providers';
-import { MONO, SANS } from './pv-format';
+import { SANS } from './pv-format';
 
 /** The confirmation's words. Exported for the test. */
 export function removalAsk(name: string): string {
@@ -53,11 +53,8 @@ export function RemoveVendor({
     <div className="px-4 pb-6" style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)', fontFamily: SANS }}>
       <h3
         style={{
-          fontFamily: MONO,
-          fontSize: 9.5,
+          fontSize: 14,
           fontWeight: 600,
-          letterSpacing: '0.14em',
-          textTransform: 'uppercase',
           color: 'var(--ink-4, #665D50)',
           margin: '14px 0 6px',
         }}
@@ -169,7 +166,7 @@ function RemoveVendorAsk({
         </div>
       }
     >
-      <div style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.55, padding: '4px 0' }}>
+      <div style={{ fontFamily: SANS, fontSize: 14, lineHeight: 1.55, padding: '4px 0' }}>
         <p data-testid="vendor-remove-ask" style={{ margin: 0 }}>
           {removalAsk(provider.name)}
         </p>

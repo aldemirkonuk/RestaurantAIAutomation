@@ -24,11 +24,12 @@
  * A FAILED READ prints the failure and says it is not a coverage of zero.
  */
 
+import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle } from 'lucide-react';
 import { apiClient } from '../../../services/api/client';
 import { useAuthStore } from '../../../stores';
-import { MONO, SANS } from './pv-format';
+import { Collapse } from '../../../components/mudavym/Collapse';
+import './vendors.css';
 
 export interface UsualCurrencyCoverage {
   stated: number;
@@ -42,31 +43,6 @@ function serverMessage(e: unknown, fallback: string): string {
     ?.message;
   return typeof msg === 'string' && msg.trim() ? msg : fallback;
 }
-
-const shell: React.CSSProperties = {
-  fontFamily: SANS,
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  background: 'var(--paper-1, #F3EFE6)',
-  borderRadius: 12,
-  padding: '12px 14px',
-  margin: '0 0 12px',
-};
-
-const heading = (
-  <h2
-    style={{
-      fontFamily: MONO,
-      fontSize: 9.5,
-      fontWeight: 600,
-      letterSpacing: '0.14em',
-      textTransform: 'uppercase',
-      color: 'var(--ink-4, #665D50)',
-      margin: '0 0 6px',
-    }}
-  >
-    Usual currencies stated
-  </h2>
-);
 
 export function UsualCurrencyCoveragePanel({
   knownIds,
@@ -89,30 +65,20 @@ export function UsualCurrencyCoveragePanel({
     },
   });
 
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+
   if (coverage.isError)
     return (
-      <section data-testid="usual-currency-coverage" style={shell}>
-        {heading}
-        <p
-          role="alert"
-          style={{
-            fontSize: 12,
-            lineHeight: 1.45,
-            color: 'var(--alarm, #A33A2B)',
-            display: 'flex',
-            gap: 6,
-            alignItems: 'flex-start',
-            margin: 0,
-          }}
-        >
-          <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ marginTop: 2 }} />
+      <section data-testid="usual-currency-coverage" className="pv-fold">
+        <h2 className="pv-group">Usual currencies stated</h2>
+        <p role="alert" className="pv-note pv-note--bad">
           <span>
             {serverMessage(
               coverage.error,
               'How many vendors have stated a usual currency could not be read.',
             )}{' '}
-            That is a failed read, not a house whose vendors have stated none —
-            nothing here says how many have.
+            That is a failed read, not a house whose vendors have stated none.
           </span>
         </p>
       </section>
@@ -120,11 +86,9 @@ export function UsualCurrencyCoveragePanel({
 
   if (coverage.isLoading)
     return (
-      <section data-testid="usual-currency-coverage" style={shell}>
-        {heading}
-        <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: 0 }}>
-          Counting how many vendors have stated a usual currency…
-        </p>
+      <section data-testid="usual-currency-coverage" className="pv-fold">
+        <h2 className="pv-group">Usual currencies stated</h2>
+        <p className="pv-quiet">Counting how many vendors have stated a usual currency…</p>
       </section>
     );
 
@@ -132,65 +96,45 @@ export function UsualCurrencyCoveragePanel({
   const unstated = data?.unstated ?? [];
 
   return (
-    <section data-testid="usual-currency-coverage" style={shell}>
-      {heading}
-      <p
-        data-testid="usual-currency-coverage-sentence"
-        style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--ink-2, #4F473C)', margin: 0 }}
-      >
+    <section data-testid="usual-currency-coverage" className="pv-fold">
+      <h2 className="pv-group">Usual currencies stated</h2>
+      <p data-testid="usual-currency-coverage-sentence" className="pv-quiet">
         {data?.sentence ?? ''}
       </p>
 
       {unstated.length > 0 && (
-        <ul
-          data-testid="usual-currency-unstated"
-          style={{
-            listStyle: 'none',
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 6,
-            padding: 0,
-            margin: '8px 0 0',
-          }}
-        >
-          {unstated.map((v) => {
-            const label = v.recorded
-              ? `${v.name} — recorded as ${v.recorded}, which is not a currency`
-              : v.name;
-            // A vendor the grid does not hold cannot be opened from here, and a
-            // button that silently does nothing is worse than plain text that
-            // says why.
-            if (!knownIds.has(v.id))
-              return (
-                <li
-                  key={v.id}
-                  style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}
-                >
-                  {label} (not in the list below)
-                </li>
-              );
-            return (
-              <li key={v.id}>
-                <button
-                  type="button"
-                  onClick={() => onOpenVendor(v.id)}
-                  style={{
-                    fontFamily: SANS,
-                    fontSize: 11.5,
-                    padding: '4px 9px',
-                    borderRadius: 999,
-                    border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                    background: 'transparent',
-                    color: 'var(--seal-deep, #14515C)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {label}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <button
+            type="button"
+            className="pv-link"
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? 'Hide them' : `See the ${unstated.length} without one`}
+          </button>
+          <div id={listId}>
+            <Collapse open={open} unmountWhenClosed>
+              <ul data-testid="usual-currency-unstated" className="pv-chips">
+                {unstated.map((v) => {
+                  const label = v.recorded
+                    ? `${v.name} — recorded as ${v.recorded}, which is not a currency`
+                    : v.name;
+                  // A vendor this page does not hold cannot be opened from here:
+                  // plain text that says why, never a button that does nothing.
+                  if (!knownIds.has(v.id)) return <li key={v.id}>{label} (not in your list)</li>;
+                  return (
+                    <li key={v.id}>
+                      <button type="button" className="pv-chip" onClick={() => onOpenVendor(v.id)}>
+                        {label}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Collapse>
+          </div>
+        </>
       )}
     </section>
   );

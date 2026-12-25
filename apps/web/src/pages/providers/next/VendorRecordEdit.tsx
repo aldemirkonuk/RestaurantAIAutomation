@@ -25,7 +25,7 @@ import { useMemo, useState } from 'react';
 import { updateProvider, type Provider } from '../../../services/api/providers';
 import { getErrorMessage } from '../../../services/api/client';
 import { BUSINESS_TYPES } from './NewVendorSheet';
-import { MONO, SANS } from './pv-format';
+import { SANS } from './pv-format';
 
 /** What a card or a sheet shows for a vendor's type. */
 export function businessTypeLabel(type: string | null | undefined): string {
@@ -80,11 +80,8 @@ export function VendorRecordEdit({
   };
 
   const label: React.CSSProperties = {
-    fontFamily: MONO,
-    fontSize: 9.5,
+    fontSize: 14,
     fontWeight: 500,
-    letterSpacing: '0.12em',
-    textTransform: 'uppercase',
     color: 'var(--ink-4, #665D50)',
   };
 
@@ -92,7 +89,7 @@ export function VendorRecordEdit({
     return (
       <div className="flex items-baseline justify-between gap-4 py-1.5" data-testid="vendor-record">
         <span style={label}>Business type</span>
-        <span style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-1, #211C16)' }}>
+        <span style={{ fontFamily: SANS, fontSize: 14, color: 'var(--ink-1, #211C16)' }}>
           {businessTypeLabel(provider.primaryBusinessType)}{' '}
           <button
             type="button"
@@ -106,7 +103,7 @@ export function VendorRecordEdit({
             }}
             style={{
               marginLeft: 8,
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: 600,
               padding: '2px 8px',
               borderRadius: 6,
@@ -120,7 +117,7 @@ export function VendorRecordEdit({
           </button>
         </span>
         {says && (
-          <span role="status" data-testid="vendor-record-says" style={{ fontSize: 11.5 }}>
+          <span role="status" data-testid="vendor-record-says" style={{ fontSize: 12 }}>
             {says}
           </span>
         )}
@@ -134,7 +131,7 @@ export function VendorRecordEdit({
         <legend style={label}>Business type</legend>
         <div className="flex flex-wrap gap-2" style={{ marginTop: 4 }}>
           {['', ...options].map((t) => (
-            <label key={t || 'not-stated'} style={{ fontSize: 12.5 }}>
+            <label key={t || 'not-stated'} style={{ fontSize: 14 }}>
               <input type="radio" name="vendor-type" checked={type === t} onChange={() => setType(t)} />{' '}
               {businessTypeLabel(t)}
             </label>
@@ -150,7 +147,7 @@ export function VendorRecordEdit({
         onChange={(e) => setName(e.target.value)}
         style={{
           width: '100%',
-          fontSize: 12.5,
+          fontSize: 14,
           padding: '6px 8px',
           borderRadius: 6,
           border: '1px solid var(--paper-2, #EAE4D8)',
@@ -192,7 +189,7 @@ export function VendorRecordEdit({
         </button>
       </div>
       {problem && (
-        <p role="alert" data-testid="vendor-record-problem" style={{ fontSize: 11.5, margin: '6px 0 0' }}>
+        <p role="alert" data-testid="vendor-record-problem" style={{ fontSize: 12, margin: '6px 0 0' }}>
           {problem}
         </p>
       )}

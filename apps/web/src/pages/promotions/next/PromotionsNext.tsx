@@ -1,64 +1,26 @@
 /**
- * PromotionsNext — `/promotions`, sketch 113 direction B with C's density
- * and bundles (ADR 0160 §113). See this directory's other files for the
- * grading arithmetic (`../../../../api-gateway/.../offer-grade.ts`, mirrored
- * client-side by `promotions-format.ts`), the data hook, the card and the
- * sheet. This file is the page's spine: the head, the docket's three folds
- * (open · put away · cannot be graded) and a one-line hand-off to
- * `/communications`.
+ * `/promotions`: which offers are worth taking (ADR 0160 §113, ADR 0165).
  *
- * OFFERS ONLY (ADR 0160 §113, Open item 3, founder 2026-09-18: "they move to
- * /communications, and the hold-to-trust and add-vendor acts go with them;
- * /promotions holds offers only"). Trusted senders and Strangers, with their
- * two acts, used to be tabs here (`SendersProspectsPanel.tsx`, an interim the
- * lane disclosed while `/communications` had nowhere to put them). They now
- * live in `pages/communications/next/WhoIsWriting.tsx`; the hand-off line
- * below is direction B's own ("Senders and strangers are mail, not money…
- * Open in Communications →", sketch 113 `direction-b.html:316`) — a link, with
- * no read of sender data, so this page still holds no sender code.
+ * The offer worth the most comes first with its worth and its one act; the
+ * others that gain something follow as rows, then the ones that are cheaper but
+ * carry no worth, with the reason. The rest fold under them. A row
+ * opens the offer's sheet, which holds every fact the row leaves out.
  *
- * DARK, BEHIND `PageGate` (2026-09-25): routed as
- * `<PageGate page="promotions" …>` and held back from LIVE_PAGES, so it
- * renders only where `mudavym_design_promotions` is on (OFF by default,
- * 20261015000000). The gate claims the shell and carries the header, as for
- * every other rebuilt page — this component no longer does either itself.
- * [2026-09-27, ADR 0149 row 54: no longer dark — founder item 53 ("Live in
- * code at cutover (Recommended)") put `promotions` in LIVE_PAGES, so this
- * renders for every house with no flag read; the PageGate stays for the QA
- * override.]
- * The ground follows the person's choice (ADR 0169); nothing here forces
- * charcoal any more.
+ * RANK ONCE, THEN HIDE. `rankOffers` runs over every offer on the table; a
+ * scope or a filter only hides, so an offer is never promoted because a bigger
+ * one was filtered away. Scope and filters live in the URL (`?scope=`,
+ * `?vendor=`, `?cat=`, `?soon=1`, `?low=1`, `?q=`).
  *
- * THE BAND, AND BUNDLES AS TRAYS (founder, 2026-09-25, round 5 — sketch 124
- * direction A; ADR 0160 §113). The docket is a row per size tier, in strict
- * rank order top to bottom: the hero band across the page, the large cards
- * three across, then every compact tile five across (`bandsOf`). A bundle is
- * ranked with the single offers by its rolled-up total and drawn as a tray at
- * the tier that total earns; a bundle whose total is withheld is compact.
- * Undated offers stay on the table, labelled "no end date" (sketch 113 Q6).
- *
- * HOUSE-FIRST, THEN WIDER (founder item 36, 2026-09-25/26 — ADR 0160 §113,
- * round-6 bracket; research-filters.md's adversarial pass). The page opens on
- * "On my menu" (the house's CURRENT menu(s)); "Everything I stock" and "All
- * offers" are one tap wider, each with its live count. A house with no menu
- * read yet opens on "Everything I stock" under a banner that says so. Facets:
- * vendor, ends soon, search, coarse category, running low (counted stock
- * only). Everything lives in the URL (`?scope=`, `?vendor=`, `?cat=`,
- * `?soon=1`, `?low=1`, `?q=`), so a reload or a shared link shows the same.
- *
- * RANK ONCE, THEN HIDE. `rankOffers` runs over EVERY offer on the table and a
- * rung or facet only hides cards (`visible`): a box keeps the size its worth
- * earned against the whole book, so the hero of "All" is still drawn as the
- * hero in "On my menu" if it is there, and a small offer never becomes a hero
- * because the bigger ones were filtered away. The "cannot be graded" fold is
- * scoped the same way (F11); the put-away fold is the house's own list and is
- * not. The standing line reads the unscoped `data` on purpose: it states what
- * is on the table, not what a filter shows.
+ * Offers only: senders and strangers live in `/communications`.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { RestaurantBranchSwitcher } from '../../../components/layout/RestaurantBranchSwitcher';
+import { Collapse } from '../../../components/mudavym/Collapse';
+import { PageHead } from '../../../components/mudavym/PageHead';
+import { Why } from '../../../components/mudavym/Why';
+import { useArrive, useReflow } from '../../../lib/mudavym/pageMotion';
 import OfferCard from './OfferCard';
 import OfferSheet from './OfferSheet';
 import ScopeBar, { useNarrow } from './ScopeBar';
@@ -67,12 +29,15 @@ import {
   bandsOf,
   failureOf,
   failureSentence,
+  gainOf,
   onTheTable,
   putAwayOffers,
   rankOffers,
   standingLine,
   ungradableOffers,
   type OfferDto,
+  type OfferGain,
+  type PromotionsReadDto,
   type RankedOffer,
 } from './promotions-format';
 import {
@@ -101,8 +66,84 @@ export interface PromotionsNextProps {
   ground?: 'charcoal';
 }
 
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+function HowWorked({ data }: { data: PromotionsReadDto }) {
+  const { ledger, house } = data;
+  const menus = house?.menus ?? [];
+  const cover = house?.coverage;
+  const bottles = data.offers.filter(onTheTable).reduce((n, o) => n + o.applicable_wines.length, 0);
+  return (
+    <Why label="How the worth is worked out">
+      <p>
+        Each offer is set against your lowest other vendor for the same bottle, never against the vendor&rsquo;s own claim. The
+        worth is an estimate at your own buying rate, not a saving already banked.
+      </p>
+      <p>
+        Read {new Date(data.read_at).toLocaleString()}: {plural(bottles, 'bottle line')} on offer, {ledger.paid_lines} paid lines, {ledger.house_sightings} house sightings
+        and {ledger.market_sightings} market sightings over {ledger.window_days} days.
+        {ledger.skipped_sightings > 0
+          ? ` ${ledger.skipped_sightings} register rows skipped: no pack size or volume, or an outlier.`
+          : ''}
+      </p>
+      {menus.length > 0 && cover && (
+        <p data-testid="pn-coverage">
+          &ldquo;On my menu&rdquo; reads {menus.length === 1 ? 'your current menu' : `your ${menus.length} current menus`}
+          {menus[0].read_at ? `, current since ${menus[0].read_at.slice(0, 10)}` : ''}: {cover.linked} of{' '}
+          {plural(cover.drinkLines, 'drink line')} linked to a wine
+          {cover.notLinked > 0
+            ? ` · ${cover.notLinked} not linked, so no offer can match ${cover.notLinked === 1 ? 'it' : 'them'}`
+            : ''}
+          .
+        </p>
+      )}
+    </Why>
+  );
+}
+
+/** Rows slide to their new places when the scope, a filter or a put-away changes them. */
+function Rows({ list, className, label, card }: { list: RankedOffer[]; className: string; label: string; card: (r: RankedOffer) => ReactNode }) {
+  const ref = useReflow<HTMLDivElement>(list.map((r) => r.offer.id).join());
+  return (
+    <div ref={ref} className={className} role="list" aria-label={label}>
+      {list.map((r) => (
+        <div role="listitem" key={r.offer.id} data-key={r.offer.id}>
+          {card(r)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A named group that opens in place. */
+function Fold({ label, count, open, onToggle, children, testId }: {
+  label: string;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+  testId?: string;
+}) {
+  return (
+    <section className="pn-fold" data-testid={testId}>
+      <button type="button" className="pn-fold__head" aria-expanded={open} onClick={onToggle}>
+        <span>{label}</span>
+        <span className="pn-fold__n">{count}</span>
+        <span className="pn-fold__mark" data-open={open} aria-hidden="true" />
+      </button>
+      <Collapse open={open}>{children}</Collapse>
+    </section>
+  );
+}
+
+const UNGRADED_WORD: Record<string, string> = {
+  no_wines: 'names no wine',
+  not_a_price: 'not a price',
+};
+
 export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
-  const [showPutAway, setShowPutAway] = useState(false);
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const flip = (k: string) => setFolds((f) => ({ ...f, [k]: !f[k] }));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const today = useMemo(todayIso, []);
 
@@ -113,7 +154,6 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
   const offers: OfferDto[] = useMemo(() => data?.offers ?? [], [data]);
   const narrow = useNarrow();
 
-  // The ladder and the facets are the URL (see the header).
   const [params, setParams] = useSearchParams();
   const ready = scopeReady(data);
   const chosenRung = parseRung(params.get('scope'));
@@ -126,7 +166,6 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
   const menus = data?.house?.menus ?? [];
   const noMenu = ready && menus.length === 0;
 
-  // RANK ONCE over everything on the table; the rung and facets only hide.
   const ranked = useMemo(() => rankOffers(offers), [offers]);
   const shown = useMemo(() => ranked.filter((r) => visible(r.offer, rung, facets, today)), [ranked, rung, facets, today]);
   const bands = useMemo(() => bandsOf(shown), [shown]);
@@ -145,6 +184,16 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
   const rungLabel = RUNGS.find((r) => r.id === rung)?.label ?? 'All offers';
   const selected = offers.find((o) => o.id === selectedId) ?? null;
   const busy = dismiss.isPending || restore.isPending;
+
+  const compact = (g: OfferGain) => bands.compact.filter((r) => gainOf(r) === g);
+  const gains = compact('gain');
+  const cheaper = compact('cheaper');
+  const unknown = compact('unknown');
+  const flat = compact('none');
+  const better = Boolean(bands.hero) || bands.large.length + gains.length + cheaper.length > 0;
+
+  const arrive = useArrive<HTMLDivElement>(Boolean(data));
+
   const card = (r: RankedOffer) => (
     <OfferCard
       offer={r.offer}
@@ -156,37 +205,23 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
       busy={busy}
     />
   );
+  const rows = (list: RankedOffer[], cls: string, label: string) =>
+    list.length > 0 && <Rows list={list} className={cls} label={label} card={card} />;
+  const empty = (words: string, label: string, act: () => void) => (
+    <div className="pn-state" data-testid="pn-scope-empty">
+      <p>{words}</p>
+      <button type="button" className="pn-btn" onClick={act}>
+        {label}
+      </button>
+    </div>
+  );
+  const caps = data?.ledger.caps;
 
   return (
     <div className="mudavym pn-page" data-ground={ground}>
       <div className="pn-wrap">
-        <header>
-          <p className="pn-eyebrow">The house's vendors</p>
-          <h1 className="pn-title">Promotions.</h1>
-          <RestaurantBranchSwitcher />
-          {data && (
-            <>
-              <p className="pn-standing">
-                <b>{standingLine(data)}</b>
-              </p>
-              <p className="pn-readat">
-                Read {new Date(data.read_at).toLocaleString()} · {data.ledger.paid_lines} paid lines,{' '}
-                {data.ledger.house_sightings} house sightings, {data.ledger.market_sightings} market sightings over{' '}
-                {data.ledger.window_days} days
-                {data.ledger.skipped_sightings > 0 ? ` (${data.ledger.skipped_sightings} register rows skipped — no pack size or volume, or an outlier)` : ''}.
-                {data.ledger.caps?.paid_lines.reached
-                  ? ` Only the newest ${data.ledger.caps.paid_lines.cap} paid lines were read; older ones in the window were not graded.`
-                  : ''}
-                {data.ledger.caps?.sightings.reached
-                  ? ` Only the newest ${data.ledger.caps.sightings.cap} sightings were read.`
-                  : ''}
-              </p>
-            </>
-          )}
-        </header>
-
-        {data && ready && (
-          <>
+        <PageHead title="Promotions" status={data ? standingLine(data) : undefined} more={<RestaurantBranchSwitcher />}>
+          {data && ready && (
             <ScopeBar
               rung={rung}
               counts={counts}
@@ -198,185 +233,158 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
               counted={data.house ? { counted: data.house.shelf.counted, active: data.house.shelf.active } : null}
               narrow={narrow}
             />
-            {noMenu && rung !== 'all' ? (
-              <p className="pn-banner" role="status" data-testid="pn-no-menu">
-                No menu read yet — showing everything you stock.{' '}
-                <Link to="/house/menu">Read your menu →</Link>
-              </p>
-            ) : (
-              menus.length > 0 &&
-              data.house && (
-                <p className="pn-coverage" data-testid="pn-coverage">
-                  &ldquo;On my menu&rdquo; reads {menus.length === 1 ? 'your current menu' : `your ${menus.length} current menus`}
-                  {menus[0].read_at ? `, current since ${menus[0].read_at.slice(0, 10)}` : ''} ·{' '}
-                  {data.house.coverage.linked} of {data.house.coverage.drinkLines} drink line
-                  {data.house.coverage.drinkLines === 1 ? '' : 's'} linked to a wine
-                  {data.house.coverage.notLinked > 0
-                    ? ` · ${data.house.coverage.notLinked} not linked, so no offer can match ${data.house.coverage.notLinked === 1 ? 'it' : 'them'}`
-                    : ''}
-                  .
-                </p>
-              )
-            )}
-          </>
-        )}
+          )}
+        </PageHead>
 
-        <section aria-label="Offers" className="pn-offers">
+        {data && ready && noMenu && rung !== 'all' && (
+          <p className="pn-note" role="status" data-testid="pn-no-menu">
+            <span>No menu read yet, showing everything you stock.</span> <Link to="/house/menu">Read your menu</Link>
+          </p>
+        )}
+        {caps?.paid_lines.reached && (
+          <p className="pn-cap">Only the newest {caps.paid_lines.cap} paid lines were read; older ones were not graded.</p>
+        )}
+        {caps?.sightings.reached && <p className="pn-cap">Only the newest {caps.sightings.cap} sightings were read.</p>}
+
+        <section aria-label="Offers">
           {isLoading && (
-            <div className="pn-row-large" aria-busy="true">
-              {[0, 1, 2].map((i) => (
-                <div className="pn-card pn-card--large" key={i} aria-hidden="true">
-                  <div className="pn-skel" style={{ margin: 0, height: 14, width: '50%' }} />
-                  <div className="pn-skel" style={{ margin: 0, height: 52 }} />
-                  <div className="pn-skel" style={{ margin: 0, height: 14, width: '80%' }} />
-                </div>
+            <div aria-busy="true" aria-label="Reading the offers">
+              {[96, 64, 64, 64].map((h, i) => (
+                <div className="pn-skel" key={i} style={{ height: h }} aria-hidden="true" />
               ))}
             </div>
           )}
 
-          {isError &&
-            (() => {
-              const f = failureOf(error);
-              return (
-                <div className="pn-state pn-state--failed" role="alert">
-                  <div className="pn-state__k">read failed · the offers</div>
-                  <p className="pn-state__t">The offers could not be read.</p>
-                  <p>{failureSentence(f)}</p>
-                </div>
-              );
-            })()}
+          {isError && (
+            <div className="pn-note pn-note--failed" role="alert">
+              <strong>The offers could not be read.</strong> <span>{failureSentence(failureOf(error))}</span>
+            </div>
+          )}
 
           {!isLoading && !isError && data && (
-            <>
+            <div ref={arrive}>
               {onTable.length === 0 ? (
                 <div className="pn-state">
-                  <p>No offers are on the table right now. This lane is active and listening.</p>
+                  <p>When a vendor writes with an offer, it is graded and listed here.</p>
                 </div>
               ) : shown.length === 0 && ungradable.length === 0 ? (
-                <div className="pn-state" data-testid="pn-scope-empty">
-                  {activeFacetCount(facets) > 0 ? (
-                    <>
-                      <p>No offer in &ldquo;{rungLabel}&rdquo; matches these filters.</p>
-                      <button type="button" className="pn-btn" onClick={() => setScope(chosenRung, NO_FACETS)}>
-                        Clear filters
-                      </button>
-                    </>
-                  ) : rung === 'menu' && noMenu ? (
-                    <>
-                      <p>No menu read yet, so no offer can be matched to it.</p>
-                      <button type="button" className="pn-btn" onClick={() => setScope('stock', facets)}>
-                        See everything you stock →
-                      </button>
-                    </>
-                  ) : rung === 'menu' ? (
-                    <>
-                      <p>Nothing on your menu is on offer right now.</p>
-                      <button type="button" className="pn-btn" onClick={() => setScope('stock', facets)}>
-                        See everything you stock →
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <p>Nothing you stock is on offer right now.</p>
-                      <button type="button" className="pn-btn" onClick={() => setScope('all', facets)}>
-                        See all offers →
-                      </button>
-                    </>
-                  )}
-                </div>
-              ) : shown.length === 0 ? null : (
-                <div className="pn-band" data-testid="pn-band">
-                  {bands.hero && (
-                    <div className="pn-row-hero" role="list" aria-label="The offer worth the most">
-                      <div role="listitem">{card(bands.hero)}</div>
-                    </div>
-                  )}
-                  {bands.large.length > 0 && (
-                    <div className="pn-row-large" role="list" aria-label="The next offers by worth">
-                      {bands.large.map((r) => (
-                        <div role="listitem" key={r.offer.id}>
-                          {card(r)}
-                        </div>
+                activeFacetCount(facets) > 0 ? (
+                  empty(`No offer in “${rungLabel}” matches these filters.`, 'Clear filters', () => setScope(chosenRung, NO_FACETS))
+                ) : rung === 'menu' ? (
+                  empty(
+                    noMenu ? 'No menu read yet, so no offer can be matched to it.' : 'Nothing on your menu is on offer right now.',
+                    'See everything you stock',
+                    () => setScope('stock', facets),
+                  )
+                ) : (
+                  empty('Nothing you stock is on offer right now.', 'See all offers', () => setScope('all', facets))
+                )
+              ) : (
+                shown.length > 0 && (
+                  <div data-testid="pn-band">
+                    {bands.hero && (
+                      <div className="pn-row-hero" role="list" aria-label="The offer worth the most">
+                        <div role="listitem">{card(bands.hero)}</div>
+                      </div>
+                    )}
+                    {rows(bands.large, 'pn-row-large', 'The next offers by worth')}
+                    {rows(gains, 'pn-row-compact', 'Every other offer that gains, in rank order')}
+                    {cheaper.length > 0 && (
+                      <>
+                        <h2 className="pn-group">
+                          Cheaper, worth not known <span>{cheaper.length}</span>
+                        </h2>
+                        {rows(cheaper, 'pn-row-compact', 'Offers cheaper than your lowest other vendor, with no worth to rank by')}
+                      </>
+                    )}
+                    {unknown.length > 0 &&
+                      (better ? (
+                        <Fold label="Worth not known" count={unknown.length} open={Boolean(folds.unknown)} onToggle={() => flip('unknown')}>
+                          {rows(unknown, 'pn-row-compact', 'Offers that could not be compared')}
+                        </Fold>
+                      ) : (
+                        <>
+                          <h2 className="pn-group">
+                            Worth not known <span>{unknown.length}</span>
+                          </h2>
+                          {rows(unknown, 'pn-row-compact', 'Offers that could not be compared')}
+                        </>
                       ))}
-                    </div>
-                  )}
-                  {bands.compact.length > 0 && (
-                    <div className="pn-row-compact" role="list" aria-label="Every other offer, in rank order">
-                      {bands.compact.map((r) => (
-                        <div role="listitem" key={r.offer.id}>
-                          {card(r)}
-                        </div>
+                    {flat.length > 0 &&
+                      (better || unknown.length > 0 ? (
+                        <Fold label="No gain shown" count={flat.length} open={Boolean(folds.flat)} onToggle={() => flip('flat')}>
+                          {rows(flat, 'pn-row-compact', 'Offers with no gain shown')}
+                        </Fold>
+                      ) : (
+                        <>
+                          <p className="pn-note">
+                            {ungradable.length > 0
+                              ? 'No offer that could be graded beats what you pay now.'
+                              : 'No offer here beats what you pay now.'}
+                          </p>
+                          {rows(flat, 'pn-row-compact', 'Offers with no gain shown')}
+                        </>
                       ))}
-                    </div>
-                  )}
-                </div>
+                  </div>
+                )
               )}
 
               {ungradable.length > 0 && (
-                <div className="pn-ungr">
-                  <h3>Cannot be graded</h3>
-                  <p className="pn-lede">
-                    {ungradable.length} offer{ungradable.length === 1 ? '' : 's'}
-                    {rung === 'all' ? ' on the table' : ` in “${rungLabel}”`} name no wine the ledger can price, or
-                    carry no percentage or amount off — in the vendor's own words below, never a fabricated figure.
+                <Fold label="Cannot be graded" count={ungradable.length} open={Boolean(folds.ungraded)} onToggle={() => flip('ungraded')}>
+                  <p className="pn-fold__why">
+                    {plural(ungradable.length, 'offer')}
+                    {rung === 'all' ? ' on the table' : ` in “${rungLabel}”`} name no wine the ledger can price, or carry no
+                    percentage or amount off.
                   </p>
-                  <div className="pn-docket pn-docket--dense">
-                    {ungradable.map((o) => (
-                      <article className="pn-card pn-card--compact" key={o.id}>
-                        <div className="pn-card__top">
-                          <span className="pn-card__vendor">{o.provider_name ?? 'Unnamed vendor'}</span>
-                        </div>
-                        <div className="pn-num pn-num--none">
-                          {o.grade.status === 'no_wines'
-                            ? 'names no wine'
-                            : o.grade.status === 'not_a_price'
-                              ? 'not a price'
-                              : 'the ledger has no lines'}
-                        </div>
-                        <button type="button" className="pn-btn pn-btn--quiet" onClick={() => setSelectedId(o.id)}>
-                          Details
-                        </button>
-                      </article>
-                    ))}
-                  </div>
-                </div>
+                  {ungradable.map((o) => (
+                    <button
+                      type="button"
+                      className="pn-line"
+                      key={o.id}
+                      onClick={() => setSelectedId(o.id)}
+                      aria-label={`Details: ${o.provider_name ?? 'Unnamed vendor'}, ${o.name}`}
+                    >
+                      <span className="pn-line__name">{o.provider_name ?? 'Unnamed vendor'}</span>
+                      <span className="pn-quiet">{UNGRADED_WORD[o.grade.status] ?? 'the ledger has no lines'}</span>
+                    </button>
+                  ))}
+                </Fold>
               )}
 
               {putAway.length > 0 && (
-                <div className="pn-fold">
-                  <b>
-                    {putAway.length} put away for the house
-                  </b>
-                  <button type="button" onClick={() => setShowPutAway((v) => !v)}>
-                    {showPutAway ? 'hide' : 'show'}
-                  </button>
-                </div>
-              )}
-              {showPutAway && putAway.length > 0 && (
-                <div className="pn-docket pn-docket--dense" style={{ marginTop: 10 }}>
+                <Fold label="Put away for the house" count={putAway.length} open={Boolean(folds.away)} onToggle={() => flip('away')}>
                   {putAway.map((o) => (
-                    <article className="pn-card pn-card--compact" key={o.id}>
-                      <div className="pn-card__top">
-                        <span className="pn-card__vendor">{o.provider_name ?? 'Unnamed vendor'}</span>
-                      </div>
-                      <span className="pn-mono" style={{ fontSize: 11, color: 'var(--ink-4)' }}>
-                        put away {o.dismissed_at ? new Date(o.dismissed_at).toLocaleDateString() : ''}
+                    <div className="pn-line" key={o.id}>
+                      <span style={{ minWidth: 0 }}>
+                        <span className="pn-line__name">{o.provider_name ?? 'Unnamed vendor'}</span>
+                        <span className="pn-line__sub">
+                          {o.name}
+                          {o.dismissed_at ? `, put away ${new Date(o.dismissed_at).toLocaleDateString()}` : ''}
+                        </span>
                       </span>
-                      <button type="button" className="pn-btn pn-btn--quiet" disabled={busy} onClick={() => restore.mutate(o.id)}>
+                      <button
+                        type="button"
+                        className="pn-btn pn-btn--quiet"
+                        disabled={busy}
+                        onClick={() => restore.mutate(o.id)}
+                        aria-label={`Restore ${o.name}`}
+                      >
                         Restore
                       </button>
-                    </article>
+                    </div>
                   ))}
-                </div>
+                </Fold>
               )}
-            </>
+            </div>
           )}
         </section>
 
-        <p className="pn-handoff">
-          Senders and strangers are mail, not money — they live with the rest of the house&rsquo;s mail.{' '}
-          <Link to="/communications">Open in Communications →</Link>
-        </p>
+        <footer className="pn-end">
+          {data ? <HowWorked data={data} /> : <span />}
+          <Link to="/communications" title="Senders and strangers live with the rest of the house’s mail">
+            Open in Communications
+          </Link>
+        </footer>
       </div>
 
       <OfferSheet

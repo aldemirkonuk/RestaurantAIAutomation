@@ -9,12 +9,6 @@
  * Tone is not here: "How their mail reads" follows this card in the sheet, for
  * owners and managers only (the founder, 2026-09-21).
  *
- * FIGURE SIZE (the founder, 2026-09-21: "The font size are a little big"): the
- * figure steps down one place on the scale this page already uses (13 · 14 ·
- * 15 · 16 · 18) — the percent from 18 to 16 px serif, its count beside it from
- * 10.5 to 10 px mono. The line's label stays 12.5 px, so the figure still
- * leads its line and the hierarchy holds.
- *
  * Honesty, in the order a reader meets it:
  *   - loading: the labels are drawn and the figures are not — no zero flashes;
  *   - the read failed: the failure in words, and no line claimed;
@@ -30,8 +24,8 @@
 
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { ink } from '../../../../lib/mudavym/motion';
-import { MONO, SANS, SERIF } from '../pv-format';
+import { SlidingPill } from '../../../../components/mudavym/SlidingPill';
+import { SANS, SERIF } from '../pv-format';
 import { DocketSheet } from './DocketSheet';
 import { SC } from './sc-copy';
 import { dayLabel, figureOf, formatsOf, rowsLabel, windowLabel } from './sc-format';
@@ -42,44 +36,23 @@ import { serverMessage, useVendorCard } from './useVendorScorecard';
 
 /** The figure's two sizes, one step down from 18 / 10.5 (the founder, 2026-09-21). */
 export const FIGURE_PX = 16;
-export const FIGURE_COUNT_PX = 10;
+export const FIGURE_COUNT_PX = 12;
 
 const eyebrow: React.CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9.5,
+  fontSize: 14,
   fontWeight: 600,
-  letterSpacing: '0.14em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
   margin: '14px 0 6px',
 };
 
 export function WindowChips({ value, onChange }: { value: WindowDays; onChange: (w: WindowDays) => void }) {
   return (
-    <span role="group" aria-label={SC.window.group} style={{ display: 'inline-flex', gap: 4 }}>
-      {WINDOWS.map((w) => (
-        <button
-          key={w}
-          type="button"
-          aria-pressed={w === value}
-          onClick={() => onChange(w)}
-          className="sc-chip"
-          style={{
-            fontFamily: MONO,
-            fontSize: 10.5,
-            padding: '3px 8px',
-            borderRadius: 6,
-            border: `1px solid ${w === value ? 'var(--seal-ring, rgba(26,94,107,.32))' : 'var(--paper-2, #EAE4D8)'}`,
-            background: w === value ? 'var(--paper-1, #F3EFE6)' : 'transparent',
-            color: w === value ? 'var(--ink-1, #211C16)' : 'var(--ink-4, #665D50)',
-            cursor: 'pointer',
-            transition: `border-color ${ink.ms}ms ${ink.easing}, color ${ink.ms}ms ${ink.easing}`,
-          }}
-        >
-          {SC.window.chip(w)}
-        </button>
-      ))}
-    </span>
+    <SlidingPill<`${WindowDays}`>
+      ariaLabel={SC.window.group}
+      value={`${value}`}
+      onChange={(w) => onChange(Number(w) as WindowDays)}
+      options={WINDOWS.map((w) => ({ value: `${w}` as const, label: SC.window.chip(w) }))}
+    />
   );
 }
 
@@ -88,7 +61,7 @@ function ListedClaims({ m, f }: { m: MeasureResult; f: Formats }) {
   if (!m.listed || m.listed.length === 0) return null;
   return (
     <div data-testid="ledger-listed-claims" style={{ marginTop: 4 }}>
-      <p style={{ margin: 0, fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
+      <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
         {SC.ledger.claimsBelowMinimum(m.minimum)}
       </p>
       <ul style={{ margin: '2px 0 0', padding: 0 }}>
@@ -96,9 +69,9 @@ function ListedClaims({ m, f }: { m: MeasureResult; f: Formats }) {
           <li
             key={e.id}
             data-testid="ledger-listed-claim"
-            style={{ listStyle: 'none', fontSize: 11, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}
+            style={{ listStyle: 'none', fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}
           >
-            <span style={{ fontFamily: MONO, fontSize: 10, color: 'var(--ink-4, #665D50)', marginRight: 6 }}>
+            <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12, color: 'var(--ink-4, #665D50)', marginRight: 6 }}>
               {dayLabel(e.at, f)}
             </span>
             {e.title} — {e.detail}
@@ -122,7 +95,7 @@ function Line({ m, f, onRows }: { m: MeasureResult; f: Formats; onRows: (k: Meas
       <div className="flex items-baseline justify-between gap-3">
         <span
           style={{
-            fontSize: 12.5,
+            fontSize: 14,
             fontWeight: 600,
             color: 'var(--ink-1, #211C16)',
           }}
@@ -150,7 +123,7 @@ function Line({ m, f, onRows }: { m: MeasureResult; f: Formats; onRows: (k: Meas
           {fig.small && (
             <small
               style={{
-                fontFamily: MONO,
+                fontVariantNumeric: 'tabular-nums',
                 fontSize: FIGURE_COUNT_PX,
                 fontWeight: 400,
                 fontStyle: 'normal',
@@ -166,7 +139,7 @@ function Line({ m, f, onRows }: { m: MeasureResult; f: Formats; onRows: (k: Meas
       <p
         style={{
           margin: '3px 0 0',
-          fontSize: 11.5,
+          fontSize: 12,
           lineHeight: 1.45,
           color: m.outcome === 'could_not_read' ? 'var(--alarm, #A33A2B)' : 'var(--ink-2, #4F473C)',
         }}
@@ -177,8 +150,8 @@ function Line({ m, f, onRows }: { m: MeasureResult; f: Formats; onRows: (k: Meas
       <div className="flex items-baseline justify-between gap-3" style={{ marginTop: 4 }}>
         <span
           style={{
-            fontFamily: MONO,
-            fontSize: 10,
+            fontVariantNumeric: 'tabular-nums',
+            fontSize: 12,
             color: 'var(--ink-4, #665D50)',
           }}
         >
@@ -190,8 +163,8 @@ function Line({ m, f, onRows }: { m: MeasureResult; f: Formats; onRows: (k: Meas
             onClick={() => onRows(m.key)}
             className="sc-rows"
             style={{
-              fontFamily: MONO,
-              fontSize: 10.5,
+              fontVariantNumeric: 'tabular-nums',
+              fontSize: 12,
               padding: 0,
               border: 0,
               background: 'transparent',
@@ -205,8 +178,8 @@ function Line({ m, f, onRows }: { m: MeasureResult; f: Formats; onRows: (k: Meas
         ) : (
           <span
             style={{
-              fontFamily: MONO,
-              fontSize: 10,
+              fontVariantNumeric: 'tabular-nums',
+              fontSize: 12,
               color: 'var(--ink-4, #665D50)',
             }}
           >
@@ -260,7 +233,7 @@ export function LedgerCard({ providerId, providerName }: { providerId: string; p
       <div className="flex flex-wrap items-center justify-between gap-2" style={{ marginBottom: 4 }}>
         <WindowChips value={days} onChange={setDays} />
         {q.data && (
-          <span style={{ fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
+          <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
             {windowLabel(q.data.window.from, q.data.window.to, formatsOf(q.data.house))} · {SC.window.against(days)}
           </span>
         )}
@@ -289,7 +262,7 @@ export function LedgerCard({ providerId, providerName }: { providerId: string; p
             onClick={() => void q.refetch()}
             style={{
               marginTop: 6,
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: 600,
               padding: '4px 10px',
               borderRadius: 8,
@@ -306,7 +279,7 @@ export function LedgerCard({ providerId, providerName }: { providerId: string; p
         <div data-testid="ledger-loading" aria-busy="true">
           <p
             style={{
-              fontSize: 11.5,
+              fontSize: 12,
               color: 'var(--ink-4, #665D50)',
               margin: '6px 0',
             }}
@@ -320,7 +293,7 @@ export function LedgerCard({ providerId, providerName }: { providerId: string; p
               style={{
                 padding: '9px 0',
                 borderTop: '1px solid var(--paper-2, #EAE4D8)',
-                fontSize: 12.5,
+                fontSize: 14,
               }}
             >
               <span style={{ color: 'var(--ink-2, #4F473C)' }}>{l}</span>
@@ -331,7 +304,7 @@ export function LedgerCard({ providerId, providerName }: { providerId: string; p
         <Body card={q.data} onRows={setRowsFor} />
       )}
 
-      <details style={{ marginTop: 8, fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+      <details style={{ marginTop: 8, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
         <summary style={{ cursor: 'pointer', color: 'var(--seal-deep, #14515C)' }}>
           {SC.ledger.howScored}
         </summary>
@@ -341,22 +314,10 @@ export function LedgerCard({ providerId, providerName }: { providerId: string; p
             {q.data.house.deadline}
           </p>
         )}
+        <p data-testid="ledger-alerting" style={{ margin: '6px 0 0', lineHeight: 1.5 }}>
+          {q.data?.alerting.sentence ?? SC.ledger.alertingFallback}
+        </p>
       </details>
-
-      <p
-        data-testid="ledger-alerting"
-        style={{
-          margin: '10px 0 0',
-          padding: '8px 10px',
-          border: '1px dashed var(--paper-2, #EAE4D8)',
-          borderRadius: 10,
-          fontSize: 11,
-          lineHeight: 1.45,
-          color: 'var(--ink-4, #665D50)',
-        }}
-      >
-        {q.data?.alerting.sentence ?? SC.ledger.alertingFallback}
-      </p>
 
       {rowsFor && (
         <DocketSheet

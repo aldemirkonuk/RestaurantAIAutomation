@@ -296,14 +296,22 @@ export function verdictTone(v: WineVerdict): 'beats' | 'above' | null {
   return null;
 }
 
+/** "2 Jan", with the year only when it is not this one. The date is a calendar day, so it is read in UTC. */
+function shortDate(iso: string, todayIso: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  const year = iso.slice(0, 4) === todayIso.slice(0, 4) ? undefined : 'numeric';
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year, timeZone: 'UTC' });
+}
+
 export function offerStateWord(o: OfferDto, todayIso: string): { word: string; soon: boolean } {
   if (o.state === 'dismissed') return { word: 'put away', soon: false };
   if (o.state === 'undated') return { word: 'no end date', soon: false };
   if (o.state === 'passed') return { word: 'ended', soon: false };
   if (!o.end_date) return { word: 'no end date', soon: false };
   const days = Math.ceil((Date.parse(o.end_date) - Date.parse(todayIso)) / 86_400_000);
-  if (days <= 7) return { word: `${o.end_date} · ${Math.max(days, 0)} d`, soon: true };
-  return { word: o.end_date, soon: false };
+  if (days <= 7) return { word: days <= 0 ? 'ends today' : `${days} day${days === 1 ? '' : 's'} left`, soon: true };
+  return { word: `until ${shortDate(o.end_date, todayIso)}`, soon: false };
 }
 
 /* ── the discount claim, as the mail stated it (never the grade) ────────── */
@@ -357,6 +365,33 @@ export function headlineWineOf(wines: WineGrade[]): WineGrade | null {
   }
   const withDelta = wines.find((w) => w.deltaPct != null);
   return withDelta ?? wines[0];
+}
+
+/**
+ * The bottle a card names: the one whose worth ranks the offer, else the one
+ * cheapest against the other vendors, else `headlineWineOf`. A withheld worth
+ * never hands the card to a bottle that loses.
+ */
+export function leadWineOf(wines: WineGrade[]): WineGrade | null {
+  const gains = wines.filter((w) => (w.worth?.amount ?? 0) > 0);
+  if (gains.length > 0) return gains.reduce((a, b) => (b.worth!.amount > a.worth!.amount ? b : a));
+  const cheaper = wines.filter((w) => w.verdict === 'beats');
+  if (cheaper.length > 0) return cheaper.reduce((a, b) => ((b.deltaPct ?? 0) < (a.deltaPct ?? 0) ? b : a));
+  return headlineWineOf(wines);
+}
+
+/**
+ * How firm the other vendor's price is: `landed` is a receipt checked against
+ * an invoice; every other word means nobody checked it.
+ */
+export function comparisonFooting(line: LedgerLine): { word: string; explained: string; landed: boolean } {
+  if (line.source === 'receipt_verified') return { word: 'landed', explained: 'landed: an accepted invoice', landed: true };
+  if (line.kind === 'paid') return { word: 'agreed', explained: 'agreed: never checked against an invoice', landed: false };
+  if (line.source === 'quote') return { word: 'quoted', explained: 'quoted: not a price you paid', landed: false };
+  if (line.source === 'invoice') return { word: 'invoiced', explained: 'read from an invoice, receipt not verified', landed: false };
+  if (line.source === 'api_catalog' || line.source === 'website_scrape')
+    return { word: 'listed', explained: 'seen on a list: not a price you paid', landed: false };
+  return { word: 'noted', explained: 'written down, never checked against an invoice', landed: false };
 }
 
 /**
@@ -509,6 +544,29 @@ export interface Bands {
   compact: RankedOffer[];
 }
 
+export type OfferGain = 'gain' | 'cheaper' | 'unknown' | 'none';
+
+/**
+ * What is known about an offer's gain. A withheld worth is not a zero worth:
+ * `cheaper` beats the lowest other vendor with no figure to put on it,
+ * `unknown` could not be compared, and only `none` is known to gain nothing.
+ */
+export function gainOf({ offer, rankWorth }: Pick<RankedOffer, 'offer' | 'rankWorth'>): OfferGain {
+  if (rankWorth != null && rankWorth > 0) return 'gain';
+  const { wines } = offer.grade;
+  const noBetter = (w: WineGrade) => w.verdict === 'above' || w.verdict === 'matches';
+  if (isBundleOffer(offer)) {
+    if (rankWorth != null) return 'none';
+    if (wines.length > 0 && wines.every(noBetter)) return 'none';
+    // A bundle is bought whole, so one cheaper bottle does not make it cheaper.
+    return wines.some((w) => w.verdict === 'beats') && wines.every((w) => w.verdict === 'beats' || w.verdict === 'matches')
+      ? 'cheaper'
+      : 'unknown';
+  }
+  if (wines.some((w) => w.verdict === 'beats' && w.worth == null)) return 'cheaper';
+  return wines.every((w) => w.worth != null || noBetter(w)) ? 'none' : 'unknown';
+}
+
 export function bandsOf(ranked: RankedOffer[]): Bands {
   return {
     hero: ranked.find((r) => r.tier === 'hero') ?? null,
@@ -525,13 +583,11 @@ export function putAwayOffers(offers: OfferDto[]): OfferDto[] {
 
 export function standingLine(read: PromotionsReadDto): string {
   const onTable = read.offers.filter(onTheTable);
-  const wineLines = onTable.reduce((n, o) => n + o.applicable_wines.length, 0);
   const vendors = new Set(onTable.map((o) => o.provider_id)).size;
   if (onTable.length === 0) {
-    return `No offers on the table — read ${new Date(read.read_at).toLocaleString()}, ${read.ledger.window_days} days of your own price history behind it.`;
+    return `No offers on the table, read ${new Date(read.read_at).toLocaleString()} against ${read.ledger.window_days} days of your own prices`;
   }
   const offerWord = onTable.length === 1 ? 'offer' : 'offers';
   const vendorWord = vendors === 1 ? 'vendor' : 'vendors';
-  const lineWord = wineLines === 1 ? 'bottle line' : 'bottle lines';
-  return `${onTable.length} ${offerWord} from ${vendors} ${vendorWord} · ${wineLines} ${lineWord}.`;
+  return `${onTable.length} ${offerWord} from ${vendors} ${vendorWord}`;
 }

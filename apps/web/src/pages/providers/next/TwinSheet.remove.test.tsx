@@ -46,6 +46,7 @@ describe('TwinSheet — remove', () => {
         <TwinSheet provider={{ id: 'prov-9', name: 'Kavaklıdere' } as never} onClose={onClose} />
       </QueryClientProvider>,
     );
+    fireEvent.click(screen.getByRole('tab', { name: 'People' }));
     fireEvent.click(screen.getByTestId('vendor-remove'));
     fireEvent.click(screen.getByTestId('vendor-remove-confirm'));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));

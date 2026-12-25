@@ -28,7 +28,7 @@ import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Sheet } from '../../../../components/mudavym/Sheet';
 import { ink } from '../../../../lib/mudavym/motion';
-import { MONO, SANS } from '../pv-format';
+import { SANS } from '../pv-format';
 import { SC } from './sc-copy';
 import { dayLabel, figureOf, fmtMoney, formatsOf, windowLabel } from './sc-format';
 import type { Formats } from './sc-format';
@@ -69,7 +69,7 @@ function Tally({
       <span
         style={{
           display: 'block',
-          fontSize: 10,
+          fontSize: 12,
           color: 'var(--ink-4, #665D50)',
         }}
       >
@@ -78,7 +78,7 @@ function Tally({
       <span
         style={{
           display: 'block',
-          fontSize: 12.5,
+          fontSize: 14,
           fontWeight: fig.scored ? 600 : 400,
           fontStyle: fig.scored ? 'normal' : 'italic',
           color: fig.scored ? 'var(--ink-1, #211C16)' : 'var(--ink-4, #665D50)',
@@ -90,8 +90,8 @@ function Tally({
         <span
           style={{
             display: 'block',
-            fontFamily: MONO,
-            fontSize: 9.5,
+            fontVariantNumeric: 'tabular-nums',
+            fontSize: 12,
             color: 'var(--ink-4, #665D50)',
           }}
         >
@@ -147,8 +147,8 @@ function Entry({ e, f }: { e: DocketEntry; f: Formats }) {
         <span style={{ fontSize: 12, color: 'var(--ink-1, #211C16)' }}>
           <span
             style={{
-              fontFamily: MONO,
-              fontSize: 10.5,
+              fontVariantNumeric: 'tabular-nums',
+              fontSize: 12,
               color: 'var(--ink-4, #665D50)',
               marginRight: 8,
             }}
@@ -159,8 +159,8 @@ function Entry({ e, f }: { e: DocketEntry; f: Formats }) {
         </span>
         <span
           style={{
-            fontFamily: MONO,
-            fontSize: 10,
+            fontVariantNumeric: 'tabular-nums',
+            fontSize: 12,
             whiteSpace: 'nowrap',
             color:
               s.tone === 'miss'
@@ -176,7 +176,7 @@ function Entry({ e, f }: { e: DocketEntry; f: Formats }) {
       <p
         style={{
           margin: '2px 0 0',
-          fontSize: 11.5,
+          fontSize: 12,
           lineHeight: 1.45,
           color: 'var(--ink-2, #4F473C)',
         }}
@@ -185,8 +185,8 @@ function Entry({ e, f }: { e: DocketEntry; f: Formats }) {
         {e.measure === 'priceAsAgreed' && e.agreed != null && e.invoiced != null && (
           <span
             style={{
-              fontFamily: MONO,
-              fontSize: 10.5,
+              fontVariantNumeric: 'tabular-nums',
+              fontSize: 12,
               color: 'var(--ink-4, #665D50)',
             }}
           >
@@ -201,7 +201,7 @@ function Entry({ e, f }: { e: DocketEntry; f: Formats }) {
         <p
           style={{
             margin: '2px 0 0',
-            fontSize: 10.5,
+            fontSize: 12,
             fontStyle: 'italic',
             color: 'var(--ink-4, #665D50)',
           }}
@@ -242,7 +242,7 @@ export function DocketSheet({
       title={title}
       spine={filter ? LABEL[filter] : SC.docket.spine}
     >
-      <div className="px-4 py-3" style={{ fontFamily: SANS }} data-testid="docket">
+      <div className="pv-sheet px-4 py-3" style={{ fontFamily: SANS }} data-testid="docket">
         {q.isError ? (
           <p
             role="alert"
@@ -261,7 +261,7 @@ export function DocketSheet({
             </span>
           </p>
         ) : !q.data || !card ? (
-          <p aria-busy="true" style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+          <p aria-busy="true" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
             {SC.docket.reading}
           </p>
         ) : (
@@ -288,7 +288,7 @@ export function DocketSheet({
             <p
               style={{
                 margin: '10px 0 4px',
-                fontSize: 11,
+                fontSize: 12,
                 lineHeight: 1.45,
                 color: 'var(--ink-4, #665D50)',
               }}
@@ -296,13 +296,14 @@ export function DocketSheet({
               {filter
                 ? SC.docket.filtered(current?.label ?? LABEL[filter], q.data.entries.length, days)
                 : SC.docket.unfiltered(days)}
+              {current ? ` ${current.priorSentence}` : ''}
             </p>
             {current && current.outcome !== 'answered' && (
               <p
                 data-testid="docket-refusal"
                 style={{
                   margin: '4px 0 6px',
-                  fontSize: 11.5,
+                  fontSize: 12,
                   lineHeight: 1.45,
                   color:
                     current.outcome === 'could_not_read' ? 'var(--alarm, #A33A2B)' : 'var(--ink-2, #4F473C)',
@@ -321,7 +322,7 @@ export function DocketSheet({
                     role="alert"
                     style={{
                       margin: '4px 0',
-                      fontSize: 11.5,
+                      fontSize: 12,
                       color: 'var(--alarm, #A33A2B)',
                     }}
                   >
@@ -330,7 +331,7 @@ export function DocketSheet({
                   </p>
                 ))}
             {q.data.entries.length === 0 ? (
-              <p data-testid="docket-empty" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+              <p data-testid="docket-empty" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
                 {SC.docket.empty(days)}
               </p>
             ) : (

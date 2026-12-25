@@ -67,7 +67,8 @@ describe('the usual-currency coverage panel', () => {
     expect(
       await screen.findByText('3 of your 14 vendors have stated a usual currency.'),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Bodega Álvaro' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^See the \d+ without one/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Bodega Álvaro' }));
     expect(opened).toEqual(['b']);
   });
 
@@ -87,6 +88,7 @@ describe('the usual-currency coverage panel', () => {
     expect(
       await screen.findByText('None of your 14 vendors has stated a usual currency.'),
     ).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /^See the \d+ without one/ }));
     expect(screen.getByTestId('usual-currency-unstated')).toBeInTheDocument();
   });
 
@@ -113,6 +115,7 @@ describe('the usual-currency coverage panel', () => {
       },
     });
     renderIt(['b']);
+    fireEvent.click(await screen.findByRole('button', { name: /^See the \d+ without one/ }));
     expect(
       await screen.findByRole('button', {
         name: 'Zed Cellars — recorded as ZZZ, which is not a currency',
@@ -132,7 +135,8 @@ describe('the usual-currency coverage panel', () => {
       },
     });
     renderIt(['b']);
-    expect(await screen.findByText(/Retired Imports \(not in the list below\)/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /^See the \d+ without one/ }));
+    expect(await screen.findByText(/Retired Imports \(not in your list\)/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Retired Imports/ })).not.toBeInTheDocument();
   });
 

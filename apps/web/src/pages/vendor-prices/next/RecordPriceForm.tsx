@@ -36,7 +36,8 @@ import { useAuth } from '../../../contexts/AuthContext'
 import { useProviders } from '../../../hooks/queries/useProviderQueries'
 import { PaperAlreadyOnFileError, apiErrorMessage, attachPaper, type ManualObservationInput } from '../../../services/api/vendorIntel'
 import { SCAN_ACCEPT, resolveMimeType } from '../../../lib/uploadAccept'
-import { COMMON_CURRENCIES, HAND_SOURCES, MONO, SANS, dateWords } from './vp-format'
+import './vendor-prices.css'
+import { COMMON_CURRENCIES, HAND_SOURCES, SANS, dateWords } from './vp-format'
 import { useObservationSources, useProviderUsualCurrency, useRecordPrice } from './useVendorPricesNextData'
 
 /** File to bare base64 (no data: prefix, which the document door does not want). */
@@ -55,7 +56,7 @@ function toBase64(file: File): Promise<string> {
 const inputStyle: CSSProperties = {
   width: '100%',
   fontFamily: SANS,
-  fontSize: 13,
+  fontSize: 14,
   padding: '8px 10px',
   borderRadius: 8,
   border: '1px solid var(--paper-2, #EAE4D8)',
@@ -65,11 +66,8 @@ const inputStyle: CSSProperties = {
 
 const labelStyle: CSSProperties = {
   display: 'block',
-  fontFamily: MONO,
-  fontSize: 10,
+  fontSize: 14,
   fontWeight: 600,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
   marginBottom: 4,
 }
@@ -185,9 +183,9 @@ export function RecordPriceForm({
     )
 
   return (
-    <Panel open={open} onClose={onClose} label="Record a price you were quoted" eyebrow="New sighting" title="Add a price">
+    <Panel open={open} onClose={onClose} label="Record a price you were quoted" title="Add a price">
       <form
-        className="px-4 py-4"
+        className="vp-sheet px-4 py-4"
         style={{ display: 'grid', gap: 12 }}
         onSubmit={async (e) => {
           e.preventDefault()
@@ -221,7 +219,7 @@ export function RecordPriceForm({
         }}
       >
         <p style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)', margin: 0 }}>
-          {productName ?? 'This bottle'} — every field here becomes a rung on the ladder, with the source you pick.
+          {productName ?? 'This bottle'} — saved to its price list with the source you pick.
         </p>
 
         <fieldset style={{ border: 'none', margin: 0, padding: 0 }}>
@@ -234,12 +232,13 @@ export function RecordPriceForm({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 8,
-                  padding: '8px 10px',
+                  gap: 10,
+                  minHeight: 48,
+                  padding: '6px 12px',
                   borderRadius: 8,
                   border: `1px solid ${sourceType === s.value ? 'var(--seal-ring, rgba(26,94,107,.32))' : 'var(--paper-2, #EAE4D8)'}`,
                   fontFamily: SANS,
-                  fontSize: 12.5,
+                  fontSize: 14,
                   cursor: 'pointer',
                 }}
               >
@@ -251,8 +250,10 @@ export function RecordPriceForm({
                   checked={sourceType === s.value}
                   onChange={() => setSourceType(s.value)}
                 />
-                <strong>{s.label}</strong>
-                <span style={{ color: 'var(--ink-4, #665D50)' }}> — {s.hint}</span>
+                <span>
+                  <strong style={{ display: 'block', lineHeight: 1.3 }}>{s.label}</strong>
+                  <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>{s.hint}</span>
+                </span>
               </label>
             ))}
           </div>
@@ -285,7 +286,7 @@ export function RecordPriceForm({
             <label style={labelStyle} htmlFor="vp-price">Price</label>
             <input
               id="vp-price"
-              style={{ ...inputStyle, fontFamily: MONO }}
+              style={{ ...inputStyle, fontVariantNumeric: 'tabular-nums' }}
               type="number"
               step="0.01"
               min="0"
@@ -305,7 +306,7 @@ export function RecordPriceForm({
             </label>
             <input
               id="vp-currency"
-              style={{ ...inputStyle, fontFamily: MONO, textTransform: 'uppercase' }}
+              style={{ ...inputStyle, }}
               value={currency}
               onChange={(e) => {
                 setCurrencyTouched(true)
@@ -329,7 +330,7 @@ export function RecordPriceForm({
             <label style={labelStyle} htmlFor="vp-pack">Pack (bottles)</label>
             <input
               id="vp-pack"
-              style={{ ...inputStyle, fontFamily: MONO }}
+              style={{ ...inputStyle, fontVariantNumeric: 'tabular-nums' }}
               type="number"
               min="1"
               value={packSize}
@@ -340,7 +341,7 @@ export function RecordPriceForm({
             <label style={labelStyle} htmlFor="vp-vol">Bottle size (ml)</label>
             <input
               id="vp-vol"
-              style={{ ...inputStyle, fontFamily: MONO }}
+              style={{ ...inputStyle, fontVariantNumeric: 'tabular-nums' }}
               type="number"
               min="1"
               value={unitVolumeMl}
@@ -366,7 +367,7 @@ export function RecordPriceForm({
             style={{ ...inputStyle, padding: '6px 8px' }}
           />
           {paper && (
-            <p style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
+            <p style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
               {paper.name} will be stored with this house's documents and named on the price.
             </p>
           )}
@@ -456,7 +457,7 @@ export function RecordPriceForm({
               type="button"
               disabled={!canSubmit || mutation.isPending}
               onClick={() => record(paperOnFile.documentId)}
-              style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, padding: '8px 12px', borderRadius: 8, border: '1px solid var(--seal-ring, rgba(26,94,107,.32))', background: 'transparent', color: 'var(--seal, #1A5E6B)', cursor: 'pointer' }}
+              style={{ fontFamily: SANS, fontSize: 14, fontWeight: 600, padding: '8px 12px', borderRadius: 8, border: '1px solid var(--seal-ring, rgba(26,94,107,.32))', background: 'transparent', color: 'var(--seal, #1A5E6B)', cursor: 'pointer' }}
             >
               {paperOnFile.docNumber
                 ? `Record it with paper no. ${paperOnFile.docNumber} already on file`
@@ -466,7 +467,7 @@ export function RecordPriceForm({
               type="button"
               disabled={!canSubmit || mutation.isPending}
               onClick={() => record(undefined)}
-              style={{ fontFamily: SANS, fontSize: 12.5, padding: '8px 12px', borderRadius: 8, border: '1px solid var(--paper-2, #EAE4D8)', background: 'transparent', color: 'var(--ink-2, #4F473C)', cursor: 'pointer' }}
+              style={{ fontFamily: SANS, fontSize: 14, padding: '8px 12px', borderRadius: 8, border: '1px solid var(--paper-2, #EAE4D8)', background: 'transparent', color: 'var(--ink-2, #4F473C)', cursor: 'pointer' }}
             >
               Record it without a paper
             </button>
@@ -483,7 +484,7 @@ export function RecordPriceForm({
           disabled={!canSubmit || mutation.isPending || attaching}
           style={{
             fontFamily: SANS,
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: 600,
             padding: '10px 14px',
             borderRadius: 10,

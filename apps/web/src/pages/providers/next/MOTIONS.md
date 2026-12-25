@@ -1,18 +1,19 @@
 # ProvidersNext — motions, canonical
 
-Two motions, both from `src/lib/mudavym/motion.ts`. This page is deliberately
-the quietest in the set: the founder's MERGE verdict prized "small buckets,
-less crowded", and a grid that shimmers contradicts it.
+The quietest page in the set: a vendor list is a reference, not an arrival.
+Curves and helpers come from `lib/mudavym/motion.ts`, `lib/mudavym/pageMotion.ts`
+and the page kit (`SlidingPill`, `Why`, `Collapse`).
 
-| id | token | curve · ms | fires |
-|---|---|---|---|
-| `pv-sheet-settle` | `settle` | HOUSE · 320ms | the TwinSheet sliding in from the right when a bucket card opens; 24px travel + fade, `prefers-reduced-motion` renders it in place |
-| `pv-card-ink` | `ink` | HOUSE · 160ms | bucket-card hover/focus — border warms to the seal ring, ground lifts one paper step; nothing translates, nothing scales |
+| what moves | helper | fires |
+|---|---|---|
+| the page body | `useArrive` | once, when the first read answers |
+| vendor rows, Roll Call rows | `useReflow` | a scope, a filter or a sort changes the order: rows slide to their new places |
+| the scope, view, window and sheet-tab pills | `SlidingPill` | the choice changes |
+| "See the N without one", "How this is scored" | `Collapse`, `Why` | opened or closed by hand |
+| row hover and focus | 160 ms ground tint | nothing translates or scales |
 
-Deliberate non-motions: cards do not stagger in (a vendor roster is a
-reference, not an arrival); open-order counts do not tally (they are counts of
-record, not live figures); the sheet's close is instant (leaving is not a
-ceremony).
+Deliberate non-motions: open-order counts do not tally (they are counts of
+record, not live figures); the sheet's close is instant.
 
 ## Terms section (2026-09-04)
 

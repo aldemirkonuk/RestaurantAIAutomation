@@ -119,11 +119,11 @@ describe('the ledger card', () => {
   // The founder, 2026-09-21: "The font size are a little big". One step down
   // the page's own scale: the percent 18 -> 16 px, its count 10.5 -> 10 px, the
   // label left at 12.5 px so the figure still leads its line.
-  it('prints the figure one step smaller — 16 px, its count 10 px — and still larger than its label', async () => {
+  it('prints the figure one step smaller — 16 px, its count 12 px — and still larger than its label', async () => {
     renderIt();
     const fig = await screen.findByTestId('ledger-figure-onTime');
     expect(fig).toHaveStyle({ fontSize: '16px' });
-    expect(fig.querySelector('small')).toHaveStyle({ fontSize: '10px' });
+    expect(fig.querySelector('small')).toHaveStyle({ fontSize: '12px' });
     const label = within(screen.getByTestId('ledger-line-onTime')).getByText('On time');
     expect(parseFloat(label.style.fontSize)).toBeLessThan(16);
   });

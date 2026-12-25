@@ -27,7 +27,7 @@
 import { ink, useReducedMotion } from '../../../lib/mudavym/motion';
 import type { ProviderContact } from '../../../services/api/providers';
 import { useProviderContacts, PHONE_TYPE_CHOICES } from './useProviderContacts';
-import { MONO, SANS } from './pv-format';
+import { SANS } from './pv-format';
 
 interface Props {
   providerId: string;
@@ -35,11 +35,8 @@ interface Props {
 }
 
 const LABEL: React.CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9.5,
+  fontSize: 14,
   fontWeight: 600,
-  letterSpacing: '0.14em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
   margin: '14px 0 6px',
 };
@@ -67,7 +64,7 @@ const REFUSAL: React.CSSProperties = {
 /** The field shape `TermsSection` uses, so two editors on one sheet match. */
 const FIELD: React.CSSProperties = {
   fontFamily: SANS,
-  fontSize: 11.5,
+  fontSize: 12,
   padding: '3px 8px',
   borderRadius: 7,
   border: '1px solid var(--paper-2, #EAE4D8)',
@@ -131,8 +128,8 @@ function ReachChip({
     <span
       data-tone={tone}
       style={{
-        fontFamily: MONO,
-        fontSize: 8.5,
+        fontVariantNumeric: 'tabular-nums',
+        fontSize: 12,
         fontWeight: 600,
         letterSpacing: '0.11em',
         textTransform: 'uppercase',
@@ -238,7 +235,7 @@ export function ContactsList({
 
               {/* The server's own sentence. Never re-worded here. */}
               {c.reachSays && (
-                <p style={{ ...BODY, fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '2px 0 0' }}>
+                <p style={{ ...BODY, fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '2px 0 0' }}>
                   {c.reachSays}
                 </p>
               )}
@@ -247,7 +244,7 @@ export function ContactsList({
                 <label
                   style={{
                     ...BODY,
-                    fontSize: 11.5,
+                    fontSize: 12,
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
@@ -256,11 +253,8 @@ export function ContactsList({
                 >
                   <span
                     style={{
-                      fontFamily: MONO,
-                      fontSize: 9,
+                      fontSize: 14,
                       fontWeight: 600,
-                      letterSpacing: '0.11em',
-                      textTransform: 'uppercase',
                       color: 'var(--ink-4, #665D50)',
                     }}
                   >
@@ -298,7 +292,7 @@ export function ContactsList({
 
       {/* The write is in flight: said, not only dimmed. */}
       {saving && (
-        <p role="status" style={{ ...BODY, fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '6px 0 0' }}>
+        <p role="status" style={{ ...BODY, fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '6px 0 0' }}>
           Saving the type of line{savingName ? ` for ${savingName}` : ''}…
         </p>
       )}
