@@ -126,7 +126,8 @@ function houseClient(opts: { mappings?: Row[]; proposals?: Row[] } = {}) {
         update: (row: Row) => {
           if (table === "pos_catalog_match_proposals")
             calls.proposalUpdates.push(row);
-          return { eq: async () => ({ error: null }) };
+          const done: any = Object.assign(Promise.resolve({ error: null }), { eq: () => done });
+          return done;
         },
       };
       return q;
