@@ -83,6 +83,7 @@ import {
   type CocktailInput,
   type RegisterVM,
 } from './useCellarNextData';
+import { failureWords } from '../../../lib/unreachable';
 
 // "At the bar" (r114 drinks-g2): its code is fetched the first time it is pressed, not with the list.
 const AtTheBar = lazyWithRefresh(() => import('./recipe/AtTheBar'));
@@ -498,7 +499,7 @@ export default function CocktailRegister({
       setEditId(null);
     } catch (e) {
       setSaid(
-        `Nothing was written${e instanceof Error ? ` — ${e.message}` : ''}. The list is unchanged.`,
+        `Nothing was written${e instanceof Error ? ` — ${failureWords(e, '')}` : ''}. The list is unchanged.`,
       );
     }
   };
@@ -537,7 +538,7 @@ export default function CocktailRegister({
         `“${name}” is off the list. The row was dated, not deleted — a cocktail that came off in September is a fact about the season.`,
       );
     } catch (e) {
-      setSaid(`“${name}” was NOT retired${e instanceof Error ? ` — ${e.message}` : ''}.`);
+      setSaid(`“${name}” was NOT retired${e instanceof Error ? ` — ${failureWords(e, '')}` : ''}.`);
     } finally {
       setConfirmRetire(null);
     }
