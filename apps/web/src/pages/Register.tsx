@@ -845,7 +845,7 @@ export function Register() {
     return {
       ...voice,
       folio: '',
-      title: landingName ? `Create the account for ${landingName}` : 'Who keeps this book?',
+      title: landingName ? `Create the account for ${landingName}` : 'Create your account',
       lede: 'Your account first, then your restaurant.',
     }
   }

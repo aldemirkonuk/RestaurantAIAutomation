@@ -252,7 +252,7 @@ export default function DocumentsReportsNext() {
           <div role={data.hasData ? 'status' : 'alert'} className="so-note">
             <span>
               {data.hasData
-                ? `It could not be refreshed: ${data.errorMessage}. Shown: its last answer, or ${EM}.`
+                ? `It could not be refreshed: ${data.errorMessage}. Below is its last answer, or ${EM}.`
                 : `The registers could not be reached (${data.errorMessage}) — every count shows ${EM}; nothing below is claimed.`}
             </span>
             <button type="button" className="bk-btn" onClick={data.refetch}>

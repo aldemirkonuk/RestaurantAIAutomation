@@ -40,6 +40,7 @@ import {
   type ActiveConversationDto,
 } from '../../../hooks/queries/useDraftEmailQueries';
 import { fmtMoney, sortKey } from './so-format';
+import { nameOf } from '../../logs/next/lg-format';
 
 /**
  * The server-side windows this page reads through, each citing the query that
@@ -318,7 +319,7 @@ export function useSortingOfficeData(): SortingOfficeData {
       isFetching: timelineQ.isFetching,
       error: timelineSourcesFailed
         ? new Error(
-            `${(timelineQ.data?.failedSources ?? []).join(', ')} could not be read; the log counts are a floor`,
+            `${(timelineQ.data?.failedSources ?? []).map(nameOf).join(', ')} could not be read, so its counts are the least there were`,
           )
         : null,
     }),

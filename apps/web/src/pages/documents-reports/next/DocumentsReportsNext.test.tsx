@@ -483,7 +483,8 @@ describe('DocumentsReportsNext', () => {
     await waitFor(() =>
       expect(screen.getByRole('status').textContent).toContain('could not be refreshed'),
     );
-    expect(screen.getByRole('status').textContent).toContain('procurement_documents');
+    expect(screen.getByRole('status').textContent).toContain('the paper');
+    expect(screen.getByRole('status').textContent).not.toContain('procurement_documents');
     // and the count it produced is a floor, because two registers contributed
     // nothing to it
     expect(screen.getByLabelText('System log').textContent).toContain('≥1');

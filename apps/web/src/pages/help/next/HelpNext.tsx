@@ -204,7 +204,7 @@ export default function HelpNext({ ground }: HelpNextProps) {
       <div className="hl-page__in">
         <PageHead
           title="Help"
-          action={<button type="button" className="hl-btn" data-tone="main" onClick={() => setSupportPanelOpen(true)}>Write to support</button>}
+          action={<button type="button" className="hl-btn" data-tone={support.state === 'configured' ? 'main' : undefined} onClick={() => setSupportPanelOpen(true)}>Write to support</button>}
         >
           <SearchField value={query} onChange={setQuery} label="Search help" />
         </PageHead>

@@ -96,6 +96,8 @@
 
 @media (max-width: 767px) {
   .rcv-won { font-size: 24px; }
+  /* Two warnings above the first delivery: tighter, so its button stays on the first screen. */
+  .rcv-note { gap: 0; padding: 8px 12px; }
   .rcv__page { padding: 16px 16px 32px; }
   .rcv .mdv-head__tools > .mdv-pill { width: 100%; }
   .rcv .mdv-pill__opt { flex: 1; min-height: 44px; padding: 8px; }

@@ -16,6 +16,8 @@
 
 .pv-group { display: flex; align-items: baseline; gap: 8px; margin: 24px 0 4px; font-family: inherit; font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .pv-group:first-child { margin-top: 0; }
+/* First in its own section, but the list has something above that section. */
+* + section > .pv-group:first-child { margin-top: 24px; }
 .pv-group span { font-weight: 400; color: var(--ink-4); }
 
 .pv-list { list-style: none; margin: 0; padding: 0; }
