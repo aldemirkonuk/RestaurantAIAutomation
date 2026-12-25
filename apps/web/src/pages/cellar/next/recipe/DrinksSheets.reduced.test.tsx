@@ -98,7 +98,7 @@ describe.each(SHEETS)('$name under reduced motion', ({ node, opener, ready }) =>
 });
 
 describe.each(SHEETS)('$name with motion allowed', ({ node, opener, ready }) => {
-  it('opens on its motion (so the reduced pin is not vacuous) and leaves with no exit animation', async () => {
+  it('opens on its motion (so the reduced pin is not vacuous) and closes at once, only its picture leaving', async () => {
     reduced = false;
     mount(node());
     fireEvent.click(screen.getByTestId(opener));
@@ -107,9 +107,12 @@ describe.each(SHEETS)('$name with motion allowed', ({ node, opener, ready }) => 
     expect(animate).toHaveBeenCalled();
     expect(dialog.closest('[data-motion]')?.getAttribute('data-motion') ?? dialog.getAttribute('data-motion')).not.toBe('none');
     animate.mockClear();
-    // ADR 0112: no overlay exit animation except the dirty-sheet tear; neither sheet holds a draft.
+    // The close is never waited for. What may still move is an inert picture of the sheet, for 160 ms (MOTIONS.md).
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(animate).not.toHaveBeenCalled();
+    expect(document.querySelector('.mdv-ovl:not([data-leaving="true"])')).toBeNull();
+    for (const el of animate.mock.instances as unknown as Element[]) {
+      expect(el.closest('[data-leaving="true"]')?.hasAttribute('inert')).toBe(true);
+    }
   });
 });

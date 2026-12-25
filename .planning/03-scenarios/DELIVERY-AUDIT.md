@@ -132,7 +132,7 @@ reads as *"nothing to report"* forever.
 | Fixed on `fix/swallowed-read-errors-and-guard` | 8 | 5 |
 | **Remaining, baselined and non-growing** | **191 of 215** | 42 |
 
-> **134 as of 2026-12-25, on the 2026-12-25 batch (ADR 0443)** (`check_read_errors_not_swallowed.py`: 2409 files scanned, 134 sites, 134 baselined, 0 allowlisted, PASS). The low-stock alert claim now binds its error, so `low-stock-alerts.service.ts::inventory_alert_state::data` is retired; two `toast.service.ts` reads, one in `storage-locations.service.ts` and one in `wines.service.ts` went the same way.
+> **120 as of 2026-12-25, on the 2026-12-25 batch (ADR 0443)** (`check_read_errors_not_swallowed.py`: 2427 files scanned, 120 sites, 120 baselined, 0 allowlisted, PASS). The low-stock alert claim now binds its error, so `low-stock-alerts.service.ts::inventory_alert_state::data` is retired; two `toast.service.ts` reads, one in `storage-locations.service.ts` and one in `wines.service.ts` went the same way, and fourteen in accounts, team, schedule and mobile.
 >
 > **139 as of 2026-12-16, on merge-train `duet/train-nov-early-2` (#897, `fix/invites-keep-their-address`)** (`check_read_errors_not_swallowed.py` on that tree: 2250 files scanned, 139 sites, 139 baselined, 0 allowlisted, PASS). `acceptInviteAsExistingUser`'s actor read binds its error, so `auth.service.ts::users::actor` is retired.
 

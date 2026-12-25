@@ -163,8 +163,8 @@ describe('a long read says its pages (r113 menu-g6)', () => {
     expect(pagesReadWords(12, 40)).toBe('Read pages 1-12 of 40');
   });
 
-  it('settles the bar on the house curve in 240 ms, and not at all under reduced motion', () => {
-    expect(css).toMatch(/\.mdv-drop__bar--pages i\s*\{\s*transition: transform 240ms cubic-bezier\(0\.16, 1, 0\.3, 1\);\s*\}/);
+  it('settles the bar on the house curve in the shared 220 ms, and not at all under reduced motion', () => {
+    expect(css).toMatch(/\.mdv-drop__bar--pages i\s*\{\s*transition: transform var\(--dur-pill\) var\(--ease-house\);\s*\}/);
     const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).toMatch(/\.mdv-drop__bar--pages i\s*\{\s*transition: none;/);
     expect(reduced).toMatch(/\.mdv-drop__dots i\s*\{\s*animation: none;/);

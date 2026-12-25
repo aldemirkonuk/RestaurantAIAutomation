@@ -45,6 +45,7 @@ import {
   type Shift,
   type TeamMember,
 } from '../../../services/api/team';
+import { getErrorMessage } from '../../../services/api/client';
 import {
   DOW,
   EM,
@@ -237,7 +238,9 @@ export function WeekGrid({
   });
   const callout = useMutation({
     mutationFn: (shiftId: string) => reportCallout(shiftId),
-    onSuccess: onChanged,
+    // Read again on a refusal too: a 409 means the shift may already be a
+    // call-out with its cover on the schedule.
+    onSettled: onChanged,
   });
   const drop = useMutation({
     mutationFn: (shiftId: string) => deleteShift(shiftId),
@@ -313,7 +316,7 @@ export function WeekGrid({
         setMenuFor(s);
       }}
       calloutPending={callout.isPending}
-      calloutFailed={callout.isError}
+      calloutFailed={callout.isError ? getErrorMessage(callout.error) : null}
       coverPending={cover.isPending}
       coverFailed={cover.isError}
       coverSent={cover.isSuccess}
@@ -683,7 +686,8 @@ function ShiftDetail({
   onCover: () => void;
   onMore: (anchor: HTMLElement) => void;
   calloutPending: boolean;
-  calloutFailed: boolean;
+  /** Why the call-out was refused, in the gateway's words. */
+  calloutFailed: string | null;
   coverPending: boolean;
   coverFailed: boolean;
   coverSent: boolean;
@@ -776,8 +780,7 @@ function ShiftDetail({
       </div>
       {calloutFailed && (
         <p className="tm-alert" role="alert">
-          The call-out was not reported, so the shift is unchanged and still shows as
-          worked.
+          The call-out was not reported. {calloutFailed}
         </p>
       )}
       {coverFailed && (

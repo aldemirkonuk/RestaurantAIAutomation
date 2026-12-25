@@ -159,7 +159,7 @@ describe('EndpaperShell', () => {
       )
       // name (one fade), full stop (stamp), two rules (settle), kicker + voice (ink)
       expect(calls).toHaveLength(6)
-      expect(calls.map((c) => c.options.duration)).toEqual([280, 360, 320, 320, 160, 160])
+      expect(calls.map((c) => c.options.duration)).toEqual([280, 320, 320, 320, 160, 160])
       expect(calls.map((c) => c.options.delay)).toEqual([0, 200, 240, 300, 560, 560])
       first.unmount()
       calls = []

@@ -3,6 +3,10 @@ import { ConfigService } from "@nestjs/config";
 import { allowanceForTier, windowStartIso } from "./spend-tiers";
 import { DatabaseService } from "../../database/database.service";
 import { getCorrelationId } from "./correlation";
+import {
+  noteAiProviderNotConfigured,
+  noteAiProviderStatus,
+} from "../../health/ai-provider-state";
 
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
@@ -315,6 +319,7 @@ export class ModelClientService {
     if (!apiKey) {
       // Sites keep their own pre-checks (each has a distinct degrade path);
       // this is the backstop for a site that forgot one.
+      noteAiProviderNotConfigured();
       throw new ModelClientError("ANTHROPIC_API_KEY is not configured");
     }
 
@@ -404,6 +409,7 @@ export class ModelClientService {
         continue;
       }
 
+      noteAiProviderStatus(res.status);
       if (res.ok) {
         let payload: any;
         try {
