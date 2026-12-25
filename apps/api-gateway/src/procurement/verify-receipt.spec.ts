@@ -144,6 +144,8 @@ interface Calls {
   receiptEvents: Row[];
   /** `house_item_research` inserts: research queued for a wine the library lacks (ADR 0192, third amendment). */
   researchInserts: Row[];
+  /** `notifications` updates: the group closed, its house, and whether only unread rows were touched. */
+  noticesClosed: { group: string; house: string; from: string }[];
 }
 
 /**
@@ -184,6 +186,8 @@ function makeDb(opts: {
   latestReconciledEvent?: Row | null;
   /** The idempotence check's read of the latest `reconciled` event fails with this. */
   latestReconciledReadError?: { message: string } | null;
+  /** Closing a bell notice fails with this. */
+  noticeError?: { message: string } | null;
 }) {
   const calls: Calls = {
     orderUpdates: [],
@@ -194,6 +198,7 @@ function makeDb(opts: {
     priceHistoryInserts: [],
     receiptEvents: [],
     researchInserts: [],
+    noticesClosed: [],
   };
   const owned = new Set(opts.ownedInventoryIds ?? [OWN_INVENTORY]);
 
@@ -272,6 +277,11 @@ function makeDb(opts: {
             },
             error: null,
           };
+        }
+
+        if (table === "notifications" && op === "update") {
+          calls.noticesClosed.push({ group: filters.group_key, house: filters.restaurant_id, from: filters.status });
+          return opts.noticeError ? { data: null, error: opts.noticeError } : { data: null, error: null };
         }
 
         // inventory_events: no prior event, so markDelivered proceeds to book.
@@ -1555,5 +1565,33 @@ describe("verifyReceipt — the fee sentence on a price variance prints the agre
   it("a dollar agreement still reads in dollars", async () => {
     const notes = await notesFor("USD");
     expect(notes).toContain("an allowance of $5.00");
+  });
+});
+
+describe("verifyReceipt — a discrepancy notice is closed by a later matching check", () => {
+  const discrepancy = `receipt_discrepancy:${ORDER}`;
+  const billed = { invoiceUnitPrice: 40, invoiceCurrency: "USD", acceptedQuantity: 10 };
+
+  it("closes this house's open notice when the invoice now matches", async () => {
+    const { db, calls } = makeDb({ orderRow: deliveredOrder });
+    await service(db).verifyReceipt(REST, ORDER, USER, { ...billed, invoiceQuantity: 10 } as any);
+    expect(calls.noticesClosed).toContainEqual({ group: discrepancy, house: REST, from: "unread" });
+  });
+
+  it("leaves it open when the check still finds a discrepancy, or saw no invoice", async () => {
+    const wrong = makeDb({ orderRow: deliveredOrder });
+    await service(wrong.db).verifyReceipt(REST, ORDER, USER, { ...billed, invoiceQuantity: 12 } as any);
+    expect(wrong.calls.noticesClosed.map((n) => n.group)).not.toContain(discrepancy);
+
+    const noInvoice = makeDb({ orderRow: deliveredOrder });
+    await service(noInvoice.db).verifyReceipt(REST, ORDER, USER, { acceptedQuantity: 10 } as any);
+    expect(noInvoice.calls.noticesClosed.map((n) => n.group)).not.toContain(discrepancy);
+  });
+
+  it("still answers the verified receipt when the notice could not be closed", async () => {
+    const { db } = makeDb({ orderRow: deliveredOrder, noticeError: { message: "offline" } });
+    await expect(
+      service(db).verifyReceipt(REST, ORDER, USER, { ...billed, invoiceQuantity: 10 } as any),
+    ).resolves.toBeTruthy();
   });
 });

@@ -84,6 +84,41 @@ export function deadlineOf(
   };
 }
 
+/** What this house can honestly say about where a confirmed order is. */
+export interface ExpectedArrival {
+  state: "expected" | "date_passed";
+  date: string;
+  sentence: string;
+}
+
+/**
+ * Nothing in this system hears that a van has left: no vendor tells us and no
+ * person is asked. So a confirmed order with a date is never "on its way" here.
+ * It is expected on that date, or the date has gone by and nobody has said it
+ * arrived. No zone is known on this read, so the date has only passed once it
+ * has passed everywhere.
+ */
+export function expectedArrivalOf(
+  status: string | null | undefined,
+  expected: string | null | undefined,
+  nowMs: number,
+): ExpectedArrival | null {
+  if (status !== "CONFIRMED") return null;
+  const d = deadlineOf(expected, null);
+  if (!d) return null;
+  return isPastDue(nowMs, d)
+    ? {
+        state: "date_passed",
+        date: d.date,
+        sentence: `It was expected on ${d.date} and nobody has recorded it arriving.`,
+      }
+    : {
+        state: "expected",
+        date: d.date,
+        sentence: `The vendor confirmed it and it is expected on ${d.date}. Nobody has said it has left the vendor.`,
+      };
+}
+
 export type LandedVerdict = "on_time" | "late" | "undecided";
 
 /** An arrival against its deadline. `undecided` only when no zone is known. */

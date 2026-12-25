@@ -205,7 +205,7 @@ import {
   CancelReasonCode,
   verdictFor as cancelReasonVerdictFor,
 } from "./cancel-reason";
-import { deadlineOf } from "./delivery-deadline";
+import { deadlineOf, expectedArrivalOf } from "./delivery-deadline";
 import { type BlanksAtSend, signatureSlotRe, unfilledSlotsRefusal, unfilledTemplateSlots } from "./unfilled-slots";
 import { houseFrame } from "../common/house-frame";
 import {
@@ -496,6 +496,8 @@ interface ProcurementOrderRow {
    * column list has not learned the order names no currency.
    */
   currency?: string | null;
+  /** Same key test. */
+  expected_delivery_date?: string | null;
 }
 
 /**
@@ -7294,6 +7296,22 @@ export class ProcurementService {
       .eq("group_key", `receipt_verify:${orderId}`)
       .eq("status", "unread");
 
+    // A discrepancy raised by an earlier check is settled once the invoice
+    // matches; without this the critical notice stays open for good. A failed
+    // update leaves the notice up, which is the safe side, and is logged.
+    if (match && hasInvoice && match.verdict === "matched") {
+      const { error: settledError } = await this.databaseService.supabase
+        .from("notifications")
+        .update({ status: "read", read_at: new Date().toISOString() })
+        .eq("restaurant_id", restaurantId)
+        .eq("group_key", `receipt_discrepancy:${orderId}`)
+        .eq("status", "unread");
+      if (settledError)
+        this.logger.warn(
+          `the discrepancy notice of order ${orderId} could not be closed after a matching check: ${settledError.message}`,
+        );
+    }
+
     // What the vendor actually charged, once a human checked the invoice against
     // the delivery. `effectiveUnitCost` is the landed cost the match computed —
     // the same number written onto the corrected inventory lot — so the price
@@ -7817,6 +7835,15 @@ export class ProcurementService {
       status: row.status as ProcurementOrderStatus,
       requestedAt: row.requested_at ?? undefined,
       approvedAt: row.approved_at ?? undefined,
+      // The key test again: a route that did not read the date says nothing.
+      expectedDeliveryDate:
+        "expected_delivery_date" in row
+          ? (row.expected_delivery_date ?? null)
+          : undefined,
+      expectedArrival:
+        "expected_delivery_date" in row
+          ? expectedArrivalOf(row.status, row.expected_delivery_date, Date.now())
+          : undefined,
       deliveredAt: row.delivered_at ?? undefined,
       completedAt: row.completed_at ?? undefined,
       // The key test again: `null` is "the row names no currency", absence is
@@ -8557,8 +8584,7 @@ export class ProcurementService {
           ...raw,
           wine_name: raw.inventory?.wine_name || null,
         };
-        // The order's own stated date, read from the row: `OrderResponseDto`
-        // does not carry `expected_delivery_date` (ADR 0284).
+        // The order's own stated date, read from the row (ADR 0284).
         await this.createCalendarEventForOrder(
           restaurantId,
           this.mapOrderRow(mappedRow),
