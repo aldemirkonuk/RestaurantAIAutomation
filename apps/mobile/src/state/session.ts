@@ -38,8 +38,10 @@ export class SignInError extends Error {
 
 /** The refresh got no verdict on the session: offline, timeout, 429 or 5xx. */
 export class SessionUnreachableError extends Error {
-  constructor() {
-    super("Couldn't reach Mudavym. Check your connection and try again.");
+  constructor(
+    message = "Couldn't reach Mudavym. Check your connection and try again.",
+  ) {
+    super(message);
   }
 }
 

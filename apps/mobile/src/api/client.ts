@@ -74,7 +74,11 @@ export async function api<T = unknown>(
   const doFetch = async (token: string | null): Promise<Response> => {
     assertScope();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
     signal?.addEventListener("abort", () => controller.abort(), { once: true });
     try {
       return await fetch(`${API_URL}${path}`, {
@@ -93,6 +97,11 @@ export async function api<T = unknown>(
     } catch (error) {
       if (signal?.aborted) throw error;
       // Not an `ApiError`: no status, so the outbox keeps the action.
+      // A slow write may have landed; only a keyed one is safe to send again.
+      if (timedOut && method !== "GET" && !idempotencyKey)
+        throw new SessionUnreachableError(
+          "No answer came back. This may have been saved. Check before you try again.",
+        );
       throw new SessionUnreachableError();
     } finally {
       clearTimeout(timer);

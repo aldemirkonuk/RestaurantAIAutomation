@@ -89,6 +89,22 @@ describe("a refresh with no verdict keeps the person signed in", () => {
   });
 });
 
+it("says a write that timed out may have been saved, and only a write", async () => {
+  global.fetch = jest.fn(
+    (_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      }),
+  ) as unknown as typeof fetch;
+  await expect(api("/stock", { method: "POST", timeoutMs: 1 })).rejects.toThrow(
+    /may have been saved/,
+  );
+  await expect(
+    api("/stock", { method: "POST", timeoutMs: 1, idempotencyKey: "k" }),
+  ).rejects.toThrow(/Couldn't reach Mudavym/);
+  await expect(api("/stock", { timeoutMs: 1 })).rejects.toThrow(/Couldn't reach Mudavym/);
+});
+
 it("renews once for six requests that expire together", async () => {
   routes["/stock"] = (init) =>
     bearer(init) === "Bearer new" ? { status: 200 } : { status: 401 };

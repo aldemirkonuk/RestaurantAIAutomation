@@ -47,7 +47,10 @@ async function expoToken(): Promise<string> {
   return data;
 }
 
+let registrations = 0;
+
 async function register(): Promise<void> {
+  registrations += 1;
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("default", {
       name: "Mudavym",
@@ -113,21 +116,45 @@ export async function syncPush(userId: string): Promise<void> {
   }
 }
 
-/** Runs with the ending session's own token, before the server logs it out. */
+/**
+ * Runs with the ending session's own token, before the server logs it out.
+ * When the server cannot be told (offline, or that token has expired), the
+ * phone gives up its own push registration instead.
+ */
 export async function dropPushDevice(accessToken: string): Promise<void> {
   if (!Device.isDevice) return;
+  const before = registrations;
+  if (await removeFromServer(accessToken).catch(() => false)) return;
+  // Someone who signed in meanwhile may have registered this phone again.
+  if (registrations !== before) return;
+  await Notifications.unregisterForNotificationsAsync();
+}
+
+/** False when the server did not confirm; true also when nothing was there. */
+async function removeFromServer(accessToken: string): Promise<boolean> {
   let token = storage.getString(TOKEN_KEY);
   if (!token) {
     // Registered by a version that kept no copy: ask Expo for the same token.
     const { status } = await Notifications.getPermissionsAsync();
-    if (status !== "granted") return;
+    if (status !== "granted") return true;
     token = await expoToken();
   }
-  const res = await fetch(
-    `${API_URL}/mobile/devices/${encodeURIComponent(token)}`,
-    { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } },
-  );
-  if (res.ok) storage.delete(TOKEN_KEY);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3_000);
+  try {
+    const res = await fetch(
+      `${API_URL}/mobile/devices/${encodeURIComponent(token)}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: controller.signal,
+      },
+    );
+    if (res.ok) storage.delete(TOKEN_KEY);
+    return res.ok;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 onSessionEnd(dropPushDevice);

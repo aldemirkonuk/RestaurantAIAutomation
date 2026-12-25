@@ -51,7 +51,7 @@ const SECTIONS: Item[] = [
   },
   {
     title: "Notifications",
-    body: "Turning on push registers a device token with Mudavym so alerts can reach this phone. It identifies the device, not you, and turning it off in Settings or signing out removes it. Notification content is your own operational data — low stock, an order status.",
+    body: "Turning on push registers a device token with Mudavym so alerts can reach this phone. It identifies the device, not you, and turning it off in Settings or signing out removes it. If you sign out with no signal, also turn Mudavym's notifications off in the phone's settings to be sure. Notification content is your own operational data — low stock, an order status.",
   },
   {
     title: "The camera",

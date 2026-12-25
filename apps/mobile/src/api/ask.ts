@@ -8,14 +8,22 @@ import { api } from "./client";
 
 export interface AskCell {
   id: string;
+  /** Names the figure, e.g. `below:count` or `orders:shown`. */
+  key: string;
   label: string;
   value: string | number | boolean | null;
   unit: string | null;
+  provenance: "stated" | "defaulted" | "derived" | "not_recorded";
+}
+
+export interface AskRow {
+  key: string;
+  cells: AskCell[];
 }
 
 export interface AskFinding {
   asOf: string;
-  rows: { cells: AskCell[] }[];
+  rows: AskRow[];
   choices?: { id: string; label: string }[];
 }
 
@@ -87,12 +95,27 @@ export function askAboutChoice(folio: AskFolio, choiceId: string): AskInput | nu
   };
 }
 
+export interface AskFigure {
+  id: string;
+  label: string;
+  value: string;
+  /** Said under any figure the house did not itself record. */
+  mark: string | null;
+  assumed: boolean;
+}
+
 export interface AskView {
   /** Where the answer comes from, or why there is none. */
   title: string;
   line: string | null;
-  /** One group per record, so two records' figures are never told apart by guess. */
-  records: { id: string; label: string; value: string }[][];
+  /** The reading's own counts, the unknown ones included. Always shown. */
+  summary: AskFigure[];
+  /** The records the answer points at, one group each. */
+  records: AskFigure[][];
+  /** Every record that came back, `records` included. */
+  all: AskFigure[][];
+  /** How many records match, which can be more than came back. */
+  total: number;
   choices: { id: string; label: string }[];
   asOf: string | null;
   pending: boolean;
@@ -152,9 +175,64 @@ function figure(cell: AskCell): string {
   return unit ? `${body} ${unit}` : body;
 }
 
+function markOf(cell: AskCell): string | null {
+  if (figure(cell) === "—") return "Not recorded";
+  switch (cell.provenance) {
+    case "stated":
+      return null;
+    case "defaulted":
+      return "Assumed. Your house never set this.";
+    case "derived":
+      return "Worked out from your records";
+    case "not_recorded":
+      return "Not recorded";
+    default:
+      return "Source not known";
+  }
+}
+
+const figures = (row: AskRow): AskFigure[] =>
+  row.cells.map((c) => ({
+    id: c.id,
+    label: c.label,
+    value: figure(c),
+    mark: markOf(c),
+    assumed: c.provenance === "defaulted",
+  }));
+
+const isSummary = (row: AskRow) => /(^|[:-])coverage$/.test(row.key);
+
+/** These count lots or movements but list places or lanes, and list them all. */
+const GROUPED = new Set(["inventory.locations", "inventory.movements"]);
+
+/** The gateway sends at most 100 records; its first count is the real total. */
+function totalOf(folio: AskFolio, rows: AskRow[], listed: number): number {
+  if (folio.reading_id && GROUPED.has(folio.reading_id)) return listed;
+  const counted = rows.find(isSummary)?.cells[0]?.value;
+  return typeof counted === "number" ? Math.max(counted, listed) : listed;
+}
+
+/** Null when nothing is left out. */
+export function recordCount(shown: number, total: number): string | null {
+  return shown < total
+    ? `Showing ${shown.toLocaleString()} of ${total.toLocaleString()} records.`
+    : null;
+}
+
+/** The gateway offers at most this many matches to pick from. */
+const MAX_CHOICES = 30;
+
 export function askView(folio: AskFolio): AskView {
   const { answer } = folio;
-  const none = { line: null, records: [], choices: [], asOf: null };
+  const none = {
+    line: null,
+    summary: [],
+    records: [],
+    all: [],
+    total: 0,
+    choices: [],
+    asOf: null,
+  };
   if (folio.status === "failed" && !answer) {
     return { ...none, title: "No answer", line: "Ask it again.", pending: false };
   }
@@ -171,22 +249,28 @@ export function askView(folio: AskFolio): AskView {
     return { ...none, title, line: answer.text ?? null, pending: false };
   }
   const focus = new Set((answer.focus ?? []).map((f) => f.cellId));
-  const records =
-    answer.kind === "reading"
-      ? (answer.finding?.rows ?? [])
-          .filter((row) => row.cells.some((c) => focus.has(c.id)))
-          .map((row) =>
-            row.cells.map((c) => ({ id: c.id, label: c.label, value: figure(c) })),
-          )
-      : [];
+  const rows = answer.kind === "reading" ? (answer.finding?.rows ?? []) : [];
+  const items = rows.filter((row) => !isSummary(row));
+  const choices = answer.kind === "clarify" ? (answer.finding?.choices ?? []) : [];
   return {
     title,
     line:
       answer.line ??
+      (choices.length >= MAX_CHOICES
+        ? `The first ${MAX_CHOICES} matches. If yours is missing, ask with its full name.`
+        : undefined) ??
       (answer.reason ? REASON[answer.reason] : undefined) ??
-      (records.length === 0 ? "We couldn't answer that one." : null),
-    records,
-    choices: answer.kind === "clarify" ? (answer.finding?.choices ?? []) : [],
+      (rows.length === 0 ? "We couldn't answer that one." : null),
+    // How many the gateway sent is not how many are on screen: `recordCount` says that.
+    summary: rows
+      .filter(isSummary)
+      .flatMap((row) => figures({ ...row, cells: row.cells.filter((c) => !/:shown$/.test(c.key)) })),
+    records: items
+      .filter((row) => row.cells.some((c) => focus.has(c.id)))
+      .map(figures),
+    all: items.map(figures),
+    total: totalOf(folio, rows, items.length),
+    choices,
     asOf: answer.kind === "reading" ? (answer.finding?.asOf ?? null) : null,
     pending: false,
   };

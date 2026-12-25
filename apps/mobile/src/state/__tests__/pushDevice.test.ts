@@ -4,6 +4,7 @@ jest.mock("expo-constants", () => ({ __esModule: true, default: {} }));
 jest.mock("expo-notifications", () => ({
   getPermissionsAsync: jest.fn(),
   requestPermissionsAsync: jest.fn(),
+  unregisterForNotificationsAsync: jest.fn(async () => undefined),
   getExpoPushTokenAsync: jest.fn(async () => ({ data: "ExpoPushToken[a]" })),
 }));
 jest.mock("@/config", () => ({ API_URL: "https://example.invalid/api" }));
@@ -87,10 +88,34 @@ it("drops the device on every sign-out, with the ending session's token", async 
   await enablePush("alice");
   global.fetch = jest.fn().mockResolvedValue({ ok: true });
   await dropPushDevice("alice-token");
-  expect(fetch).toHaveBeenCalledWith(`https://example.invalid/api${DEVICE}`, {
-    method: "DELETE",
-    headers: { Authorization: "Bearer alice-token" },
-  });
+  expect(fetch).toHaveBeenCalledWith(
+    `https://example.invalid/api${DEVICE}`,
+    expect.objectContaining({
+      method: "DELETE",
+      headers: { Authorization: "Bearer alice-token" },
+    }),
+  );
+  expect(Notifications.unregisterForNotificationsAsync).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["no signal", () => Promise.reject(new Error("offline"))],
+  ["an expired token", () => Promise.resolve({ ok: false, status: 401 })],
+])("silences this phone itself at sign-out with %s", async (_name, answer) => {
+  await enablePush("alice");
+  global.fetch = jest.fn(answer) as unknown as typeof fetch;
+  await dropPushDevice("alice-token");
+  expect(Notifications.unregisterForNotificationsAsync).toHaveBeenCalledTimes(1);
+});
+
+it("leaves the next person's registration alone when the last sign-out ends late", async () => {
+  await enablePush("alice");
+  global.fetch = jest.fn(async () => {
+    await enablePush("bob");
+    throw new Error("timed out");
+  }) as unknown as typeof fetch;
+  await dropPushDevice("alice-token");
+  expect(Notifications.unregisterForNotificationsAsync).not.toHaveBeenCalled();
 });
 
 it("registers again for the same person's next session, and never prompts", async () => {

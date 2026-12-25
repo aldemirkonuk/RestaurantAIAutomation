@@ -14,11 +14,43 @@ import { statusOf, authErrorMessage } from "@/auth/outcomes";
 import {
   askAboutChoice,
   askView,
+  recordCount,
   newRequestId,
   submitAsk,
+  type AskFigure,
   type AskFolio,
   type AskInput,
 } from "@/api/ask";
+
+function Figure({ figure }: { figure: AskFigure }) {
+  return (
+    <View accessible>
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          gap: space.md,
+        }}
+      >
+        <AppText variant="footnote" tone="secondary" style={{ flex: 1 }}>
+          {figure.label}
+        </AppText>
+        <AppText variant="bodyMedium" style={{ flexShrink: 1 }}>
+          {figure.value}
+        </AppText>
+      </View>
+      {figure.mark ? (
+        <AppText
+          variant="caption"
+          tone={figure.assumed ? "warning" : "secondary"}
+          style={{ textAlign: "right" }}
+        >
+          {figure.mark}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
 
 /** Ask the house's books a question. The route keeps its old name for links. */
 export default function AskScreen() {
@@ -28,6 +60,7 @@ export default function AskScreen() {
   const [problem, setProblem] = useState<string | null>(null);
   // The ask whose answer has not arrived. Sent again as it is, never as new.
   const [open, setOpen] = useState<AskInput | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const running = useRef(false);
 
   const send = async (input: AskInput) => {
@@ -36,6 +69,7 @@ export default function AskScreen() {
     setBusy(true);
     setProblem(null);
     setFolio(null);
+    setShowAll(false);
     setOpen(input);
     try {
       const next = await submitAsk(input);
@@ -61,6 +95,8 @@ export default function AskScreen() {
   };
 
   const view = folio ? askView(folio) : null;
+  const shown = view ? (showAll ? view.all : view.records) : [];
+  const count = view ? recordCount(shown.length, view.total) : null;
 
   return (
     <>
@@ -101,29 +137,29 @@ export default function AskScreen() {
               {view.title}
             </AppText>
             {view.line ? <AppText variant="body">{view.line}</AppText> : null}
-            {view.records.map((record, i) => (
-              <View key={i} style={{ gap: space.xs }}>
-                {i > 0 ? <Hairline /> : null}
-                {record.map((figure) => (
-                  <View
-                    key={figure.id}
-                    accessible
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      gap: space.md,
-                    }}
-                  >
-                    <AppText variant="footnote" tone="secondary" style={{ flex: 1 }}>
-                      {figure.label}
-                    </AppText>
-                    <AppText variant="bodyMedium" style={{ flexShrink: 1 }}>
-                      {figure.value}
-                    </AppText>
-                  </View>
+            {view.summary.map((f) => (
+              <Figure key={f.id} figure={f} />
+            ))}
+            {shown.map((record, i) => (
+              <View key={record[0]?.id ?? i} style={{ gap: space.xs }}>
+                {i > 0 || view.summary.length > 0 ? <Hairline /> : null}
+                {record.map((f) => (
+                  <Figure key={f.id} figure={f} />
                 ))}
               </View>
             ))}
+            {count ? <AppText variant="footnote">{count}</AppText> : null}
+            {!showAll && view.all.length > view.records.length ? (
+              <LinkRow
+                label={
+                  view.all.length < view.total
+                    ? `Show the first ${view.all.length}`
+                    : `Show all ${view.all.length}`
+                }
+                icon="chevron-down"
+                onPress={() => setShowAll(true)}
+              />
+            ) : null}
             {view.choices.map((choice) => (
               <LinkRow
                 key={choice.id}
