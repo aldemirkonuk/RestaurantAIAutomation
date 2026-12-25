@@ -1,7 +1,8 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { DatabaseService } from "../../database/database.service";
 import { DocumentExtractorService } from "../documents/document-extractor.service";
-import { DocumentIntakeService } from "../documents/document-intake.service";
+import { DocumentIntakeService, READER_OFF } from "../documents/document-intake.service";
+import { ModelClientError } from "../../common/model-client/model-client.service";
 import { CanonicalDocumentService } from "./canonical-document.service";
 import { LineMappingService } from "./line-mapping.service";
 import { VendorResolutionService } from "../vendor-identity/vendor-resolution.service";
@@ -162,7 +163,11 @@ describe("price base and printed literals — write", () => {
     // bucket with nothing pointing at them. A billing problem at the model
     // vendor must not be able to discard a restaurant's invoice.
     extractor.extract.mockRejectedValue(
-      new Error("Anthropic 400: Your credit balance is too low"),
+      new ModelClientError(
+        "Anthropic 400: Your credit balance is too low",
+        400,
+        "Your credit balance is too low",
+      ),
     );
 
     const res = await service.ingest({
@@ -180,7 +185,8 @@ describe("price base and printed literals — write", () => {
     // Stored unread, in needs_review, WITH the reason on the record.
     expect(row.status).toBe("needs_review");
     expect(row.doc_type).toBe("unknown");
-    expect(String(row.notes)).toContain("credit balance is too low");
+    // In words for the person holding the paper, not the provider's own.
+    expect(row.notes).toBe(READER_OFF);
     // And never an invoice that billed nothing.
     expect(row.total).toBeNull();
     expect(

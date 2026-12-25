@@ -30,6 +30,7 @@ import { DocumentIntakeService } from "./documents/document-intake.service";
 import { MemberForwardIntakeService } from "./documents/member-forward-intake.service";
 import { LinePartsController } from "./documents/line-parts.controller";
 import { PaperSplitController } from "./documents/paper-split.controller";
+import { ReadAgainController } from "./documents/read-again.controller";
 import { PaperSplitService } from "./documents/paper-split.service";
 import { LinePartsService } from "./documents/line-parts.service";
 import { DocumentExtractorService } from "./documents/document-extractor.service";
@@ -106,6 +107,7 @@ import { RecipesModule } from "../recipes/recipes.module";
     // r111 invoices-r111-g5: a mixed-case line split into its goods.
     LinePartsController,
     PaperSplitController,
+    ReadAgainController,
     ReceivingController,
     CreditsController,
     // r111 invoices-r111-g1: the owner closes a month (#2761).

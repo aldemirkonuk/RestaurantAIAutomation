@@ -1,4 +1,4 @@
-import { bottlesAfterEdit, DocumentIntakeService } from "./document-intake.service";
+import { bottlesAfterEdit, DocumentIntakeService, READER_BUSY } from "./document-intake.service";
 import { DocumentExtractorService } from "./document-extractor.service";
 import { UnreadableFileError } from "./photo-file";
 
@@ -114,7 +114,8 @@ describe("the same file again", () => {
     const h = harness(earlier({}), async () => {
       throw new Error("credit balance is too low");
     });
-    expect(await h.service.ingest(INPUT)).toEqual({ documentId: "doc-1", parsed: null, duplicate: true });
+    // On file and still unread is not "already read": the answer says which.
+    expect(await h.service.ingest(INPUT)).toEqual({ documentId: "doc-1", parsed: null, duplicate: true, unread: READER_BUSY });
     expect(h.calls.every((c) => c.verb === "select")).toBe(true);
   });
 });

@@ -14,7 +14,7 @@ export interface NumberReading {
 
 /** A currency word or sign beside a figure. Anything else left over is not a number. */
 const CURRENCY_WORDS =
-  /(?:₺|\$|€|£|\b(?:TRY|TL|USD|EUR|GBP|CHF)\b|(?<=\d)(?:TRY|TL|USD|EUR|GBP|CHF)\b)/giu;
+  /(?:₺|\$|€|£|₽|руб(?:\.|лей|ля|ль)?|\b(?:TRY|TL|USD|EUR|GBP|CHF|RUB)\b|(?<=\d)(?:TRY|TL|USD|EUR|GBP|CHF|RUB)\b)/giu;
 
 /** One bare figure, or null when the text is not exactly one figure. */
 export function readNumber(

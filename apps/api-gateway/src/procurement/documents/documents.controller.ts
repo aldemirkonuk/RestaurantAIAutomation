@@ -1324,6 +1324,9 @@ export class DocumentsController {
       // immediately, without a second round trip.
       document: holder ? result.parsed : doorEchoOf(result.parsed),
       ...(holder ? {} : { amountsWithheld: true }),
+      // On file and not read: said to everybody, because the door's cut-down
+      // echo carries no warnings.
+      ...(result.unread ? { unread: result.unread } : {}),
       ...(catalog ? { catalog } : {}),
       // ADR 0104 D15 — and so is what resolving the vendor answered, refusals
       // included. Omitting a refusal would leave the caller unable to tell

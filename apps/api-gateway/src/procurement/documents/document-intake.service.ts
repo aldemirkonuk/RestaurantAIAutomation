@@ -19,6 +19,12 @@ import {
 import { filedAtSentence } from "./fx-convert";
 import { applyTieOut, moneyEquals, ParsedDocument, ParsedLine } from "./parsed-document";
 import { UnreadableFileError } from "./photo-file";
+import { readSupplierSheet } from "./sheet/supplier-sheet";
+import {
+  ModelClientError,
+  ModelSpendCeilingError,
+  ModelSpendLedgerUnreadableError,
+} from "../../common/model-client/model-client.service";
 import { parsedFromDocumentRows } from "../canonical/from-document-rows";
 import { LineMatch, matchLines, MatchLinesResult } from "./line-matcher";
 import { looksLikeX12, parseX12 } from "./x12";
@@ -159,6 +165,11 @@ export interface IntakeResult {
    * unable to tell either from "resolution never ran".
    */
   vendor?: VendorResolution;
+  /**
+   * The paper is on file and nobody has read it, because the reader was off or
+   * did not answer. The sentence to show, whoever is asking.
+   */
+  unread?: string;
 }
 
 /** What the extraction door reports back beyond the document itself. */
@@ -558,14 +569,16 @@ export class DocumentIntakeService {
         .eq("restaurant_id", input.restaurantId)
         .eq("sha256", sha256)
         .maybeSingle();
-      if (existing.data?.id)
-        return (
-          (await this.readUnreadPaper(existing.data as UnreadPaperRow, input, bytes)) ?? {
-            documentId: existing.data.id,
-            parsed: null,
-            duplicate: true,
-          }
-        );
+      if (existing.data?.id) {
+        const again = await this.readUnreadPaper(existing.data as UnreadPaperRow, input, bytes);
+        if (again && !("stillUnread" in again)) return again;
+        return {
+          documentId: existing.data.id,
+          parsed: null,
+          duplicate: true,
+          ...unreadNote(again?.stillUnread),
+        };
+      }
 
       // Decision E47 — the photo and upload channels arrive as a `buffer`
       // with no `storagePath` of their own (the email channel already has
@@ -658,6 +671,7 @@ export class DocumentIntakeService {
           ? { ...parsedWithStorage, warnings: [...parsedWithStorage.warnings, persisted.linesFailure] }
           : parsedWithStorage,
         duplicate: Boolean(stamped.duplicateOf),
+        ...unreadNote(parsedWithStorage.warnings),
         ...(stored.failure ? { storageError: stored.failure } : {}),
         ...(resolved ? { vendor: resolved.vendor } : {}),
         ...stamped,
@@ -674,6 +688,75 @@ export class DocumentIntakeService {
   }
 
   /**
+   * Read a paper stored unread once more, from the file already kept for it.
+   *
+   * The one way back for a paper that arrived while the reader was off: nobody
+   * has to find the file and send it again. Only a paper that was never read is
+   * read, so nothing a person corrected can be overwritten.
+   */
+  async readStoredPaper(restaurantId: string, documentId: string): Promise<ReadAgainResult> {
+    const refuse = (status: ReadAgainRefusal["status"], refused: string): ReadAgainRefusal => ({ ok: false, status, refused });
+    const client = this.db.getClient();
+    const { data: row, error } = await client
+      .from("procurement_documents")
+      .select("id, provider_id, doc_type, status, extraction_confidence, storage_path")
+      .eq("id", documentId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (error) {
+      this.logger.warn(`document ${documentId} could not be looked up to read it again: ${error.message}`);
+      return refuse(502, "This paper could not be looked up just now. Nothing was changed. Try again.");
+    }
+    if (!row) return refuse(404, "This paper is not on file here.");
+    const paper = row as UnreadPaperRow;
+    if (!isUnread(paper))
+      return refuse(409, "This paper was already read, so it was not read again. Correct a line on the paper itself.");
+    if (!paper.storage_path)
+      return refuse(422, "No file was kept for this paper, so it cannot be read again. Take a new photo of it and send that.");
+
+    // The order it was sent for decides the currency its money is filed in.
+    const links = await client
+      .from("procurement_document_links")
+      .select("order_id")
+      .eq("document_id", documentId)
+      .eq("restaurant_id", restaurantId)
+      .limit(2);
+    const file = await client.storage.from("vendor-attachments").download(paper.storage_path);
+    if (links.error || file.error || !file.data) {
+      this.logger.warn(`document ${documentId} could not be fetched to read it again: ${links.error?.message ?? file.error?.message ?? "no bytes came back"}`);
+      return refuse(502, "This paper's file could not be opened just now. Nothing was changed. Try again.");
+    }
+    const orders = (links.data ?? []) as Array<{ order_id: string }>;
+    const bytes = Buffer.from(await file.data.arrayBuffer());
+    const read = await this.readUnreadPaper(
+      paper,
+      {
+        restaurantId,
+        providerId: paper.provider_id,
+        orderId: orders.length === 1 ? orders[0].order_id : null,
+        source: "upload",
+        buffer: bytes,
+        filename: paper.storage_path.split("/").pop() ?? null,
+        mimeType: file.data.type || null,
+        storagePath: paper.storage_path,
+      },
+      bytes,
+    );
+    // Somebody else's read of it landed first.
+    if (!read) return refuse(409, "This paper was read by somebody else just now. Open it again.");
+    if ("stillUnread" in read) {
+      const off = unreadNote(read.stillUnread).unread;
+      if (off) return refuse(503, off);
+      return {
+        ...refuse(422, read.stillUnread.join(" ") || "Nothing could be read off this paper. Take a new photo of it and send that."),
+        quotesPaper: true,
+      };
+    }
+    if (read.error) return refuse(409, read.error);
+    return { ok: true, result: read };
+  }
+
+  /**
    * The same file again, after a first try that could not be read.
    *
    * The model being down, or out of credit, stores the paper unread. Sending
@@ -684,14 +767,8 @@ export class DocumentIntakeService {
     row: UnreadPaperRow,
     input: IntakeInput,
     bytes: Buffer,
-  ): Promise<IntakeResult | null> {
-    if (
-      row.doc_type !== "unknown" ||
-      (row.status !== "needs_review" && row.status !== "received") ||
-      row.extraction_confidence == null ||
-      Number(row.extraction_confidence) !== 0
-    )
-      return null;
+  ): Promise<IntakeResult | StillUnread | null> {
+    if (!isUnread(row)) return null;
     const unfinished = (why: string): IntakeResult => ({
       documentId: row.id,
       parsed: null,
@@ -712,7 +789,7 @@ export class DocumentIntakeService {
       return unfinished("an earlier read saved its lines and not its header. Do not book it from there; take a new photo of it.");
 
     const read = await this.route(input, bytes);
-    if (read.docType === "unknown" || !read.lines.length || !read.extractionModel) return null;
+    if (read.docType === "unknown" || !read.lines.length) return { stillUnread: read.warnings };
     if (row.provider_id && read.docNumber) {
       // This row already names its vendor, so writing the number on it can meet
       // the one-number-per-vendor rule after the lines are in.
@@ -745,7 +822,7 @@ export class DocumentIntakeService {
         input.restaurantId,
         row.id,
         parsed,
-        read.extractionModel,
+        read.extractionModel ?? null,
         null,
         { orderId: input.orderId ?? null, providerId: row.provider_id ? null : (input.providerId ?? null) },
       );
@@ -997,17 +1074,38 @@ export class DocumentIntakeService {
       }
     }
 
-    if (!this.extractor.available())
-      return this.unreadable(
-        "No extraction model is configured, so the document was stored unread.",
+    // A supplier's spreadsheet is read by its own column names, as the
+    // e-invoice file is, and never sent to the model unless they are unknown.
+    const sheet = await readSupplierSheet(bytes, input.filename, input.mimeType);
+    if (sheet.kind === "refused") return this.unreadable(sheet.reason);
+    if (sheet.kind === "read") {
+      const ruled = applyCurrencyRules({
+        doc: sheet.doc,
+        houseCurrency: house.code,
+        orderCurrency: order.code,
+        hasMatchedOrder: order.matched,
+        orderLabel: order.label,
+        fileField: "price column's currency",
+      });
+      const failures = [house.failure, order.failure].filter(
+        (f): f is string => typeof f === "string",
       );
+      return failures.length
+        ? { ...ruled, warnings: [...ruled.warnings, ...failures] }
+        : ruled;
+    }
+
+    if (!this.extractor.available()) return this.unreadable(READER_OFF);
 
     try {
-      const extracted = await this.extractor.extract(
-        bytes.toString("base64"),
-        input.mimeType,
-        input.restaurantId,
-      );
+      const extracted =
+        sheet.kind === "unknown_columns"
+          ? await this.extractor.extractText(sheet.text, input.restaurantId)
+          : await this.extractor.extract(
+              bytes.toString("base64"),
+              input.mimeType,
+              input.restaurantId,
+            );
       /*
        * Rules 1 and 2, on the model path (founder, 2026-09-06).
        *
@@ -1051,15 +1149,14 @@ export class DocumentIntakeService {
        * The failure is NAMED on the document (it becomes a warning, so the row
        * lands in `needs_review` with the reason in `notes`) and returned to the
        * uploader in the same response. It is never silently an empty invoice.
+       * The provider's own words go to the log only.
        */
       if (err instanceof UnreadableFileError) return this.unreadable(err.message);
       const reason = err?.message ?? "unknown error";
       this.logger.warn(
         `extraction failed, storing the document unread: ${reason}`,
       );
-      return this.unreadable(
-        `The extraction model could not be reached, so the document was stored unread: ${reason}`,
-      );
+      return this.unreadable(readerFailureWords(err));
     }
   }
 
@@ -2130,7 +2227,8 @@ export class DocumentIntakeService {
     restaurantId: string,
     documentId: string,
     parsed: ParsedDocument,
-    model: string,
+    /** Null when no model read it: an e-invoice file or a spreadsheet. */
+    model: string | null,
     userId: string | null,
     /** The order and the vendor a person named when sending the paper again. */
     named: { orderId?: string | null; providerId?: string | null } = {},
@@ -3743,6 +3841,61 @@ function isEinvoiceFileName(mimeLower: string, nameLower: string): boolean {
     mimeLower === "text/xml" ||
     nameLower.endsWith(".zip") ||
     mimeLower.includes("zip")
+  );
+}
+
+/** What a person reads when the model turned the house's key away. One sentence, the same everywhere. */
+export const READER_OFF =
+  "The reader is switched off right now. The paper is kept; it can be read again later.";
+export const READER_BUSY =
+  "The reader did not answer just now, so the document was stored unread. The paper is kept; it can be read again later.";
+export const READER_LIMIT =
+  "The limit for reading papers was reached or could not be checked, so the document was stored unread. The paper is kept; it can be read again later.";
+
+/**
+ * A failed read in words a person can act on. The provider's own message is
+ * for the log: it names keys, accounts and models, and tells nobody at the
+ * door what to do.
+ */
+export function readerFailureWords(err: unknown): string {
+  // The house's own limit, or its count, stopped the read before it was sent.
+  if (err instanceof ModelSpendCeilingError || err instanceof ModelSpendLedgerUnreadableError)
+    return READER_LIMIT;
+  if (!(err instanceof ModelClientError)) return READER_BUSY;
+  const said = err.apiMessage ?? "";
+  // 401/403 is the key and 402 the account; an empty account can also answer 400.
+  if (err.status === 401 || err.status === 402 || err.status === 403 || /credit balance/i.test(said)) return READER_OFF;
+  if (/not configured/.test(err.message)) return READER_OFF;
+  if (err.status === 413 || (err.status === 400 && /image|document|pdf|media|too large|too long/i.test(said)))
+    return "The reader could not open this file, so the document was stored unread. If it is a PDF with a password, save it without one. Otherwise take a new photo of the paper and send that.";
+  return READER_BUSY;
+}
+
+export interface ReadAgainRefusal {
+  ok: false;
+  status: 404 | 409 | 422 | 502 | 503;
+  refused: string;
+  /** `refused` carries the reader's notes, which may quote the paper's amounts. */
+  quotesPaper?: true;
+}
+export type ReadAgainResult = { ok: true; result: IntakeResult } | ReadAgainRefusal;
+
+const unreadNote = (warnings: string[] | undefined): { unread?: string } => {
+  const said = warnings?.find((w) => [READER_OFF, READER_BUSY, READER_LIMIT].includes(w));
+  return said ? { unread: said } : {};
+};
+
+/** The paper was asked about again and is still not read; the reader's own reasons. */
+interface StillUnread {
+  stillUnread: string[];
+}
+
+function isUnread(row: UnreadPaperRow): boolean {
+  return (
+    row.doc_type === "unknown" &&
+    (row.status === "needs_review" || row.status === "received") &&
+    row.extraction_confidence != null &&
+    Number(row.extraction_confidence) === 0
   );
 }
 
