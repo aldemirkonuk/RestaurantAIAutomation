@@ -369,8 +369,7 @@
   border-left: 0;
   border-top: 1px solid var(--paper-2);
   border-radius: 16px 16px 0 0;
-  /* The second shadow is 16 px of paper under the edge, for the hand's pull. */
-  box-shadow: 0 -18px 48px rgba(23, 19, 15, 0.18), 0 16px 0 var(--paper-0);
+  box-shadow: 0 -18px 48px rgba(23, 19, 15, 0.18);
 }
 .mdv-ovl--sheet[data-form='bottom'] .mdv-ovl__head {
   touch-action: none;
@@ -716,7 +715,7 @@
   box-shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.45);
 }
 .mdv-hint__title {
-  font-family: var(--mdv-sans, 'DM Sans', system-ui, sans-serif);
+  font-family: var(--mdv-sans, system-ui, sans-serif);
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-1);
@@ -883,7 +882,7 @@ html .mdv-ovl .mdv-input::placeholder {
   border-left: 2px solid var(--seal-ring);
   border-radius: 10px;
   background: var(--paper-1);
-  font-family: var(--mdv-sans, 'DM Sans', system-ui, sans-serif);
+  font-family: var(--mdv-sans, system-ui, sans-serif);
 }
 .mdv-stub__eyebrow {
   display: block;
@@ -955,7 +954,7 @@ html .mdv-ovl .mdv-input::placeholder {
   margin-bottom: 3px;
 }
 .mdv-bound__body {
-  font-family: var(--mdv-sans, 'DM Sans', system-ui, sans-serif);
+  font-family: var(--mdv-sans, system-ui, sans-serif);
   font-size: 12px;
   line-height: 1.55;
   color: var(--ink-1);
@@ -993,14 +992,14 @@ html .mdv-ovl .mdv-input::placeholder {
 }
 .mdv-denied__body {
   margin: 0;
-  font-family: var(--mdv-sans, 'DM Sans', system-ui, sans-serif);
+  font-family: var(--mdv-sans, system-ui, sans-serif);
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--ink-1);
 }
 .mdv-denied__grant {
   margin: 4px 0 0;
-  font-family: var(--mdv-sans, 'DM Sans', system-ui, sans-serif);
+  font-family: var(--mdv-sans, system-ui, sans-serif);
   font-size: 11px;
   line-height: 1.5;
   color: var(--ink-4);

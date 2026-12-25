@@ -116,8 +116,8 @@ export function useSheetHand({
       g.lastT = e.timeStamp;
       g.dy = e.clientY - g.y;
       if (prefersReducedMotion()) return;
-      // Up is resisted: the sheet gets taller on release, not by leaving the edge.
-      place(g.dy > 0 ? g.dy : Math.max(-12, g.dy * 0.12));
+      // Never off its bottom edge: pulled up, it gets taller on release.
+      place(Math.max(0, g.dy));
     },
     onPointerUp: (e) => {
       const g = grip.current;
@@ -142,7 +142,7 @@ export function useSheetHand({
       rests.forEach((d, i) => {
         if (Math.abs(heights[i] - ahead) < Math.abs(PART[to] * window.innerHeight - ahead)) to = d;
       });
-      rest(dy > 0 ? dy : Math.max(-12, dy * 0.12), to);
+      rest(Math.max(0, dy), to);
     },
     onPointerCancel: () => {
       const g = grip.current;
