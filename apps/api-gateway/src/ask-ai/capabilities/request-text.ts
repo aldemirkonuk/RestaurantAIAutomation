@@ -100,7 +100,8 @@ export function wordMatch(typed: string, known: string, allowTypo = true): numbe
 /* ─────────────────────────────────────────────── dates ───── */
 
 export type When =
-  | { type: "day"; date: string }
+  /** `week` when the words said a week and this is only its first day. */
+  | { type: "day"; date: string; week?: true }
   | { type: "month"; month: string }
   | { type: "days"; days: number };
 
@@ -122,6 +123,11 @@ export const shiftDay = (iso: string, by: number): string => {
   return d.toISOString().slice(0, 10);
 };
 export const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+/** The first and last day of a YYYY-MM. */
+export const monthSpan = (month: string): [string, string] => {
+  const [y, m] = month.split("-").map(Number);
+  return [`${month}-01`, new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)];
+};
 const real = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
@@ -141,6 +147,10 @@ const MONTHWORD = one("month months ay aydaki ayin ayda ayki");
 const YEARWORD = one("year years yil yilin sene senenin");
 const YEARLY = one("yearly annual yillik senelik");
 const EVENING = one("evening morning night aksam aksamki sabah gece");
+const AGO = one("ago once");
+const SINCE = one("since beri");
+const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, iki: 2, uc: 3, dort: 4, bes: 5, alti: 6 };
+const PERIOD = one("ago once since beri until before after between quarter ceyrek weekend weekends haftasonu day days week weeks month months year years gun hafta ay yil sene onceki evvelki");
 const LINK = one("on for from of in at the icin gunu gunku gunki");
 
 export interface Dated { when: When | null; rest: Token[] }
@@ -150,6 +160,22 @@ export interface Dated { when: When | null; rest: Token[] }
  * is the next one to come, or for `past` questions the last one gone by.
  */
 export function takeWhen(tokens: Token[], today: string, past = false): Dated {
+  const since = tokens.findIndex((t) => SINCE.has(t.norm));
+  if (since < 0) return takeOne(tokens, today, past);
+  // "Since Monday" is a span up to today, not Monday.
+  const dated = takeOne(tokens.filter((_, i) => i !== since), today, true);
+  if (!dated.when || dated.when.type === "days") return { when: null, rest: tokens };
+  const from = dated.when.type === "day" ? dated.when.date : `${dated.when.month}-01`;
+  const days = Math.round((Date.parse(today) - Date.parse(from)) / 86_400_000) + 1;
+  return days >= 1 && days <= 365 ? { when: { type: "days", days }, rest: dated.rest } : { when: null, rest: tokens };
+}
+
+/** Words of time still standing after the date was taken out: a second date, or a period not understood here. */
+export function timeLeft(rest: Token[], today: string, years = true): boolean {
+  return takeOne(rest, today, true).when !== null || rest.some((t) => PERIOD.has(t.norm) || (years && /^(20\d\d|q[1-4])$/.test(t.norm)));
+}
+
+function takeOne(tokens: Token[], today: string, past: boolean): Dated {
   const n = tokens.map((t) => t.norm);
   const cut = (i: number, len: number, when: When): Dated => {
     let from = i, to = i + len;
@@ -182,6 +208,8 @@ export function takeWhen(tokens: Token[], today: string, past = false): Dated {
     if (TODAY.has(w)) return cut(i, 1, { type: "day", date: today });
     if (TOMORROW.has(w)) return cut(i, 1, { type: "day", date: shiftDay(today, 1) });
     if (YESTERDAY.has(w)) return cut(i, 1, { type: "day", date: shiftDay(today, -1) });
+    const back = /^\d{1,3}$/.test(w) ? +w : COUNT[w];
+    if (back && back <= 365 && DAYWORD.has(next ?? "") && AGO.has(n[i + 2] ?? "")) return cut(i, 3, { type: "day", date: shiftDay(today, -back) });
     if (LAST.has(w) && /^\d{1,3}$/.test(next ?? "")) {
       const k = +next, unit = n[i + 2];
       const days = DAYWORD.has(unit) ? k : WEEKWORD.has(unit) ? k * 7 : MONTHWORD.has(unit) ? k * 30 : YEARWORD.has(unit) ? k * 365 : 0;
@@ -191,11 +219,12 @@ export function takeWhen(tokens: Token[], today: string, past = false): Dated {
       if (WEEKWORD.has(next ?? "")) {
         if (THIS.has(w)) return cut(i, 2, { type: "days", days: ((weekdayOf(today) + 6) % 7) + 1 });
         if (LAST.has(w)) return cut(i, 2, { type: "days", days: 7 });
-        return cut(i, 2, { type: "day", date: shiftDay(today, 7 - ((weekdayOf(today) + 6) % 7)) });
+        return cut(i, 2, { type: "day", date: shiftDay(today, 7 - ((weekdayOf(today) + 6) % 7)), week: true });
       }
       if (MONTHWORD.has(next ?? "")) {
         if (THIS.has(w)) return cut(i, 2, { type: "days", days: d });
         if (LAST.has(w)) return cut(i, 2, { type: "month", month: iso(m === 1 ? y - 1 : y, m === 1 ? 12 : m - 1, 1).slice(0, 7) });
+        return cut(i, 2, { type: "month", month: iso(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 1).slice(0, 7) });
       }
       if (YEARWORD.has(next ?? "") && !NEXT.has(w)) {
         const days = Math.round((Date.parse(today) - Date.parse(iso(y, 1, 1))) / 86_400_000) + 1;
@@ -216,7 +245,9 @@ export function takeWhen(tokens: Token[], today: string, past = false): Dated {
         const date = dayMonth(+after[1], month + 1);
         if (date) return cut(i, 2, { type: "day", date });
       }
-      const year = /^20\d\d$/.test(next ?? "") ? +next : month + 1 > m ? y - 1 : y;
+      const last = LAST.has(n[i - 1] ?? "");
+      const year = /^20\d\d$/.test(next ?? "") ? +next : month + 1 > m || (last && month + 1 === m) ? y - 1 : y;
+      if (last) return cut(i - 1, 2, { type: "month", month: iso(year, month + 1, 1).slice(0, 7) });
       return cut(i, /^20\d\d$/.test(next ?? "") ? 2 : 1, { type: "month", month: iso(year, month + 1, 1).slice(0, 7) });
     }
     const wd = at(WEEKDAYS, w, true);

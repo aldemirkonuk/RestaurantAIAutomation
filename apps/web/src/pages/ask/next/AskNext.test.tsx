@@ -17,9 +17,9 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskFolio, AskReading } from '@/services/api/ask';
 
-const auth = vi.hoisted(() => ({ role: 'owner' as 'owner' | 'manager' | 'staff' | null }));
+const auth = vi.hoisted(() => ({ role: 'owner' as 'owner' | 'manager' | 'staff' | null, house: 'r1' }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ activeRestaurantId: 'r1', activeRole: auth.role }),
+  useAuth: () => ({ activeRestaurantId: auth.house, activeRole: auth.role }),
 }));
 
 const api = vi.hoisted(() => ({
@@ -104,6 +104,7 @@ function ask(text: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   auth.role = 'owner';
+  auth.house = 'r1';
   api.catalogue.mockResolvedValue(OWNER_SHELF);
   api.folios.mockResolvedValue([]);
   askRoute.route.mockResolvedValue({ kind: 'unknown' });
@@ -337,5 +338,44 @@ describe('a request the gateway decides by code', () => {
     expect((heard.mock.calls[0][0] as CustomEvent).detail).toEqual({ ask: 'order 12 gin' });
     expect(api.submit).not.toHaveBeenCalled();
     window.removeEventListener(ASK_AI_OPEN_EVENT, heard);
+  });
+});
+
+describe('a switch of house', () => {
+  const page = (qc: QueryClient) => (
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/ask']}>
+        <Routes>
+          <Route path="/ask" element={<AskNext />} />
+          <Route path="/ask/f/:folioId" element={<p>a folio</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+
+  it("takes the first house's figure off the screen", async () => {
+    askRoute.route.mockResolvedValue({ kind: 'figures', capability: 'figures.sales', title: 'Sales', params: {} });
+    askRoute.figures.mockResolvedValue({ capability: 'figures.sales', title: 'Sales', status: 'read', line: 'What the till took.', rows: [] });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(page(qc));
+    ask('sales');
+    expect(await screen.findByText('What the till took.')).toBeTruthy();
+    auth.house = 'r2';
+    view.rerender(page(qc));
+    expect(screen.queryByText('What the till took.')).toBeNull();
+  });
+
+  it('does not open an answer that was asked in the first house', async () => {
+    let answer!: (f: AskFolio) => void;
+    api.submit.mockReturnValue(new Promise((r) => (answer = r)));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(page(qc));
+    ask('why is the sky blue');
+    await waitFor(() => expect(api.submit).toHaveBeenCalled());
+    auth.house = 'r2';
+    view.rerender(page(qc));
+    answer(folio({}));
+    await waitFor(() => expect(api.folios).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText('a folio')).toBeNull();
   });
 });

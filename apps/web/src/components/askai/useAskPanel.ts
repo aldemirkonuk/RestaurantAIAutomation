@@ -45,7 +45,7 @@ export function useAskPanel(): AskPanelState {
         return
       }
       if (detail?.ask) {
-        queue(detail.ask)
+        queue({ words: detail.ask, draft: detail.draft })
         setOpen(true)
         return
       }

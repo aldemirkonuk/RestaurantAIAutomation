@@ -7,7 +7,7 @@ import { NotificationsService } from "../../notifications/notifications.service"
 import { readPriceMovers, serializeMovers } from "../../procurement/documents/price-movers.reader";
 import { ScheduleService } from "../../team/schedule.service";
 import { capabilityById, cleanParams, dayWords, Params, refusalFor } from "./capability-catalogue";
-import { shiftDay, weekdayOf } from "./request-text";
+import { monthSpan, shiftDay, weekdayOf } from "./request-text";
 
 export interface FigureCell {
   label: string;
@@ -37,6 +37,7 @@ export interface FigureAsker { userId: string; restaurantId: string; role: strin
 type Body = Omit<FigureAnswer, "capability" | "title">;
 
 const TOP = 5;
+const TIMES = ["days", "day", "month", "date"];
 const NO_ZONE: Body = { status: "not_set_up", line: "Set the house's time zone first, so each day is the house's own.", rows: [], href: "/settings?tab=time-zone", hrefTitle: "Settings" };
 const window = (from: string, to: string) => (from === to ? dayWords(from) : `${dayWords(from)} to ${dayWords(to)}`);
 
@@ -66,6 +67,9 @@ export class FiguresService {
     const refusal = refusalFor(cap, asker.role);
     if (refusal) return { ...head, status: "refused", line: refusal, rows: [] };
     const params = cleanParams(cap, rawParams);
+    // A time this figure cannot take is an error, never its usual window in place of it.
+    const asked = rawParams && typeof rawParams === "object" ? (rawParams as Record<string, unknown>) : {};
+    if (TIMES.some((k) => asked[k] !== undefined && asked[k] !== null && params[k] === undefined)) throw new BadRequestException(`${cap.title} cannot be read for that time.`);
     try {
       return { ...head, ...(await this.read(cap.id, asker, params)) };
     } catch (error: any) {
@@ -81,7 +85,7 @@ export class FiguresService {
       case "figures.top_items": return this.items(asker, days, "top");
       case "figures.slow_items": return this.items(asker, days, "slow");
       case "figures.vendor_spend": return this.vendorSpend(asker);
-      case "figures.price_changes": return this.priceChanges(asker, days);
+      case "figures.price_changes": return this.priceChanges(asker, params);
       case "figures.on_shift": return this.onShift(asker, params.date === undefined ? null : String(params.date));
       case "figures.notifications": return this.unread(asker);
       default: throw new Error(`${id} has no reader`);
@@ -148,10 +152,16 @@ export class FiguresService {
     };
   }
 
-  private async priceChanges({ restaurantId }: FigureAsker, days: number): Promise<Body> {
-    const to = await this.today(restaurantId);
-    if (!to) return NO_ZONE;
-    const from = shiftDay(to, -(days - 1));
+  private async priceChanges({ restaurantId }: FigureAsker, params: Params): Promise<Body> {
+    let from: string, to: string;
+    if (params.day !== undefined) from = to = String(params.day);
+    else if (params.month !== undefined) [from, to] = monthSpan(String(params.month));
+    else {
+      const today = await this.today(restaurantId);
+      if (!today) return NO_ZONE;
+      to = today;
+      from = shiftDay(to, -(Number(params.days ?? 30) - 1));
+    }
     const m = serializeMovers(await readPriceMovers(this.db.getClient(), restaurantId, from, to));
     const where = { covers: `verified invoices, ${window(from, to)}`, href: "/receipts", hrefTitle: "Receipts" };
     if (!m.papers) return { status: "empty", line: "No verified invoice falls in this time.", rows: [], ...where };
@@ -175,7 +185,8 @@ export class FiguresService {
     const onDay = (week.shifts as any[]).filter((s) => s.shift_date === day);
     const out = onDay.filter((s) => s.state === "callout").length;
     const shifts = onDay.filter((s) => s.state !== "callout").sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
-    const draft = week.schedule?.status !== "published" ? " This week is not published yet." : "";
+    // The schedule row is null both when there is none and when it was not read, so only a row that is there is called unpublished.
+    const draft = !week.schedule ? " No published schedule was found for this week." : week.schedule.status !== "published" ? " This week is not published yet." : "";
     if (!shifts.length) return { status: "empty", line: `No shift is on the schedule for this day.${draft}`, rows: [], ...where };
     const { data, error } = await this.db.getClient().from("team_members").select("id, display_name").eq("restaurant_id", asker.restaurantId);
     if (error) throw new Error(error.message);

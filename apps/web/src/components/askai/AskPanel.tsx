@@ -385,9 +385,11 @@ function AskPanelBody({
   // Words typed in the palette or on the Ask page, asked here once.
   useEffect(() => {
     if (!open || queued === null || busy) return
-    const words = takeQueued()
-    if (words) start(words)
-  }, [open, queued, busy, takeQueued, start])
+    const next = takeQueued()
+    if (!next) return
+    if (next.draft) void sendPropose(next.words)
+    else start(next.words)
+  }, [open, queued, busy, takeQueued, start, sendPropose])
 
   useEffect(() => {
     if (routed.result?.kind === 'figures') setText('')
@@ -560,6 +562,8 @@ function AskPanelBody({
               chooseMode('ask')
               void askTheBooks(words)
             }}
+            onDraft={(words) => void sendPropose(words)}
+            proposing={mode === 'propose'}
           />
         )}
 

@@ -22,14 +22,22 @@ export function RoutedAnswer({
   busy,
   onPick,
   onAnyway,
+  onDraft,
+  proposing = false,
 }: {
   result: RoutedResult
   busy: boolean
   onPick: (words: string) => void
   /** Sends the same words to the books after all. */
   onAnyway: (words: string) => void
+  /** Sends the same words to be drafted after all; only a seal applies what comes back. */
+  onDraft: (words: string) => void
+  /** The person had chosen to propose, so drafting is always offered. */
+  proposing?: boolean
 }) {
   const failed = result.kind === 'failed' || (result.kind === 'figures' && result.answer.status === 'could_not_read')
+  // Words read as a command may have been a question; a refusal by role or house has no way round it.
+  const missed = result.kind === 'refused' && result.decision.reason === 'no_such_act'
   return (
     <article className="mdv-askp__folio" data-testid="ask-routed" data-kind={result.kind} role={failed ? 'alert' : 'status'}>
       <p className="mdv-askp__q">{result.words}</p>
@@ -37,11 +45,23 @@ export function RoutedAnswer({
       {result.kind === 'refused' && (
         <>
           <p className="mdv-askp__line">{result.decision.line}</p>
-          {result.decision.href && (
+          {(result.decision.href || missed) && (
             <p className="mdv-askp__acts">
-              <Link className="mdv-link" to={result.decision.href}>
-                Open {result.decision.hrefTitle}
-              </Link>
+              {result.decision.href && (
+                <Link className="mdv-link" to={result.decision.href}>
+                  Open {result.decision.hrefTitle}
+                </Link>
+              )}
+              {missed && (result.decision.draft || proposing) && (
+                <button type="button" className="mdv-link" disabled={busy} onClick={() => onDraft(result.words)}>
+                  Draft it for a seal
+                </button>
+              )}
+              {missed && (
+                <button type="button" className="mdv-link" disabled={busy} onClick={() => onAnyway(result.words)}>
+                  Ask the books
+                </button>
+              )}
             </p>
           )}
         </>
@@ -51,7 +71,7 @@ export function RoutedAnswer({
           <p className="mdv-askp__title">{result.decision.question}</p>
           <p className="mdv-askp__acts">
             {result.decision.options.map((o) => (
-              <button key={o.capability} type="button" className="mdv-chip" disabled={busy} onClick={() => onPick(o.text)}>
+              <button key={o.text} type="button" className="mdv-chip" disabled={busy} onClick={() => onPick(o.text)}>
                 {o.title}
               </button>
             ))}

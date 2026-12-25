@@ -27,7 +27,7 @@
  * not be read — each in words, none as an empty page.
  */
 
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -247,7 +247,13 @@ function FolioDocument({
 
 /* ───────────────────────────────────────────── the page ──── */
 
-export default function AskNext({ ground }: AskNextProps) {
+/** Keyed by the house: an answer read in one house never stays on screen in the next. */
+export default function AskNext(props: AskNextProps) {
+  const { activeRestaurantId } = useAuth();
+  return <AskPage key={activeRestaurantId ?? ''} {...props} />;
+}
+
+function AskPage({ ground }: AskNextProps) {
   useEffect(() => ensureFraunces(), []);
   const { folioId } = useParams<{ folioId?: string }>();
   const location = useLocation();
@@ -274,12 +280,22 @@ export default function AskNext({ ground }: AskNextProps) {
   const groups = useMemo(() => groupShelf(readings), [readings]);
   const shown: AskFolio | null = folioId ? (answered?.id === folioId ? answered : folioQ.data ?? null) : answered;
 
+  // An answer that lands after a switch of house belongs to the page that asked.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+
   async function send(req: AskSubmit) {
     setBusy(true);
     setFailure(null);
     setLastRequest(req);
     try {
       const saved = await askApi.submit(req);
+      if (!here.current) return;
       setAnswered(saved);
       queryClient.setQueryData(keys.folio(saved.id), saved);
       void queryClient.invalidateQueries({ queryKey: keys.book });
@@ -409,6 +425,7 @@ export default function AskNext({ ground }: AskNextProps) {
                   routed.clear();
                   void send({ requestId: newRequestId(), utterance });
                 }}
+                onDraft={(words) => openAskAi({ ask: words, draft: true })}
               />
             </div>
           )}

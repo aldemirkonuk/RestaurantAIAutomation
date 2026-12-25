@@ -131,8 +131,8 @@ export function parseReadingPick(
     args[key] = value;
   }
   const capability = typeof pick.capability === "string" && capabilityById(pick.capability) ? pick.capability : undefined;
-  const words = typeof pick.words === "string" && pick.words !== "" ? pick.words : undefined;
-  if (words && (!utterance.includes(words) || words.length > 200)) throw new Error("invented_reading_argument");
+  // Optional beside a pick that stands on its own: words the person never typed are dropped, not the ask.
+  const words = typeof pick.words === "string" && pick.words !== "" && pick.words.length <= 200 && utterance.includes(pick.words) ? pick.words : undefined;
   return { questionClass: pick.questionClass as QuestionClass, args, ...(capability ? { capability } : {}), ...(words ? { words } : {}) };
 }
 

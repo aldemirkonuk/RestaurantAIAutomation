@@ -80,6 +80,11 @@ export interface AskPending {
   words: string
 }
 
+export interface AskQueued {
+  words: string
+  draft?: boolean
+}
+
 export interface AskSession {
   /** Whose sitting this is, `<person>@<house>`, or null before anyone is. */
   scope: string | null
@@ -103,10 +108,10 @@ export interface AskSession {
   settleProposal: (actionId: string) => void
   clearRefusal: () => void
   /** Words typed outside the panel, waiting for its body to ask them once. */
-  queued: string | null
-  queue: (words: string) => void
+  queued: AskQueued | null
+  queue: (next: AskQueued) => void
   /** Hands the queued words over and forgets them. */
-  takeQueued: () => string | null
+  takeQueued: () => AskQueued | null
 }
 
 export function useAskSession(scope: string | null, open: boolean): AskSession {
@@ -117,8 +122,8 @@ export function useAskSession(scope: string | null, open: boolean): AskSession {
   const [error, setError] = useState<string | null>(null)
   const [proposals, setProposals] = useState<AskAiProposal[]>([])
   const [pending, setPending] = useState<AskPending | null>(null)
-  const [queued, setQueued] = useState<string | null>(null)
-  const queuedRef = useRef<string | null>(null)
+  const [queued, setQueued] = useState<AskQueued | null>(null)
+  const queuedRef = useRef<AskQueued | null>(null)
   // The gate is a ref, not `pending`: a body mounted after the send began
   // reads `pending` from a later render, but two sends in one tick must
   // still see each other.
@@ -265,15 +270,15 @@ export function useAskSession(scope: string | null, open: boolean): AskSession {
 
   const clearRefusal = useCallback(() => setRefusal(null), [])
 
-  const queue = useCallback((words: string) => {
-    queuedRef.current = words
-    setQueued(words)
+  const queue = useCallback((next: AskQueued) => {
+    queuedRef.current = next
+    setQueued(next)
   }, [])
   const takeQueued = useCallback(() => {
-    const words = queuedRef.current
+    const next = queuedRef.current
     queuedRef.current = null
     setQueued(null)
-    return words
+    return next
   }, [])
 
   // The reset above runs after the render in which the scope changed, so in

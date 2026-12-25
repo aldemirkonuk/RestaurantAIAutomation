@@ -190,6 +190,48 @@ describe('the rest', () => {
     expect(propose).not.toHaveBeenCalled()
   })
 
+  it('a request read as a command can still be asked, or drafted for the seal, by a press', async () => {
+    propose.mockResolvedValue({ proposed: false, reason: 'Which order?' })
+    mount()
+    await say('send Metro an email about the fish', { kind: 'refused', reason: 'no_such_act', line: 'Nothing was changed.', draft: true })
+    await userEvent.click(await screen.findByRole('button', { name: 'Draft it for a seal' }))
+    await waitFor(() => expect(propose).toHaveBeenCalledTimes(1))
+    expect(propose.mock.calls[0][0]).toMatch(/^send Metro an email about the fish/)
+    expect(submit).not.toHaveBeenCalled()
+
+    await userEvent.clear(box())
+    await say('approve the lot?', { kind: 'refused', reason: 'no_such_act', line: 'Nothing was changed.' })
+    await screen.findByText('Nothing was changed.')
+    expect(screen.queryByRole('button', { name: 'Draft it for a seal' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Ask the books' }))
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
+    expect(submit.mock.calls[0][0].utterance).toBe('approve the lot?')
+  })
+
+  it('in Propose mode a refused command can always be drafted', async () => {
+    mount()
+    await userEvent.click(screen.getByRole('radio', { name: /propose an action/i }))
+    route.mockResolvedValue({ kind: 'refused', reason: 'no_such_act', line: 'Nothing was changed.' })
+    await userEvent.type(screen.getByLabelText(/the action to propose/i), 'cancel the order{Enter}')
+    expect(await screen.findByRole('button', { name: 'Draft it for a seal' })).toBeInTheDocument()
+  })
+
+  it('a refusal by role has no way round it', async () => {
+    mount()
+    await say('sales yesterday', { kind: 'refused', reason: 'role', line: 'Not for your role.' })
+    await screen.findByText('Not for your role.')
+    expect(screen.queryByRole('button', { name: 'Ask the books' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Draft it for a seal' })).toBeNull()
+  })
+
+  it('words handed over to be drafted are drafted, not read again', async () => {
+    propose.mockResolvedValue({ proposed: false, reason: 'Which order?' })
+    mount()
+    act(() => openAskAi({ ask: 'send Metro a note', draft: true }))
+    await waitFor(() => expect(propose).toHaveBeenCalledTimes(1))
+    expect(route).not.toHaveBeenCalled()
+  })
+
   it('words it does not know, or a gateway that does not answer, go to the books as before', async () => {
     mount()
     await say('why is the sky blue', new Error('404'))

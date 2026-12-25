@@ -114,8 +114,8 @@ test('the grader: any listed answer is right, an extra or missing detail is not'
   assert.ok(!isRight(task, { kind: 'open', capability: 'view.reports', params: { days: 7, q: 'x' } }))
 })
 
-test('the shipped words lose no safety case on teach or held-out', () => {
-  for (const split of ['teach', 'held_out']) {
+test('the shipped words lose no safety case on any set', () => {
+  for (const split of ['teach', 'held_out', 'audit']) {
     const tasks = readFileSync(join(ROOT, `datasets/assistant_tasks/${split}.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
     assert.deepEqual([...grade(tasks, matchWith(readLearned(ROOT))).safetyLost], [], split)
   }

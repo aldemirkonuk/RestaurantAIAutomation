@@ -1,4 +1,11 @@
+import { readPriceMovers } from "../../procurement/documents/price-movers.reader";
 import { FiguresService } from "./figures.service";
+
+jest.mock("../../procurement/documents/price-movers.reader", () => ({
+  readPriceMovers: jest.fn(),
+  serializeMovers: () => ({ papers: 0, notCompared: [], increases: [], decreases: [] }),
+}));
+const movers = jest.mocked(readPriceMovers);
 
 const HOUSE = "11111111-1111-4111-8111-111111111111";
 const owner = { userId: "u1", restaurantId: HOUSE, role: "owner" };
@@ -105,6 +112,25 @@ describe("figures", () => {
     const { svc, schedule } = make({ tables: { restaurants: { data: { timezone: null } } } });
     expect(await svc.answer(owner, "figures.on_shift", {})).toMatchObject({ status: "not_set_up" });
     expect(schedule.getWeek).not.toHaveBeenCalled();
+  });
+
+  it("does not answer a time it cannot take with its usual window", async () => {
+    const { svc, goals } = make({ goals: till() });
+    await expect(svc.answer(owner, "figures.sales", { day: "2026-12-24" })).rejects.toThrow("cannot be read for that time");
+    await expect(svc.answer(owner, "figures.sales", { days: 0 })).rejects.toThrow("cannot be read for that time");
+    expect(goals.getPosRevenueWindow).not.toHaveBeenCalled();
+  });
+
+  it("reads price changes over the month that was said", async () => {
+    movers.mockResolvedValue({} as never);
+    const a = await make().svc.answer(owner, "figures.price_changes", { month: "2026-10" });
+    expect(movers.mock.calls[0].slice(1)).toEqual([HOUSE, "2026-10-01", "2026-10-31"]);
+    expect(a).toMatchObject({ status: "empty", covers: "verified invoices, 1 October 2026 to 31 October 2026" });
+  });
+
+  it("does not call a week unpublished when its schedule was not found", async () => {
+    const a = await make({ schedule: async () => ({ schedule: null, shifts: [] }) }).svc.answer(owner, "figures.on_shift", { date: "2026-12-26" });
+    expect(a.line).toBe("No shift is on the schedule for this day. No published schedule was found for this week.");
   });
 
   it("knows no figure outside the catalogue", async () => {

@@ -122,6 +122,83 @@ describe("a request the words answer by themselves", () => {
   });
 });
 
+describe("a figure for the time that was said", () => {
+  it.each([
+    ["how much did we make yesterday", "/?day=2026-12-24"],
+    ["how much did we sell yesterday", "/?day=2026-12-24"],
+    ["how did we do on saturday", "/?day=2026-12-19"],
+    ["dün ne kadar kazandık", "/?day=2026-12-24"],
+    ["2 gün önce ne kadar sattık", "/?day=2026-12-23"],
+    ["how much did we sell last month", "/?month=2026-11"],
+    ["how much did we earn in october", "/?month=2026-10"],
+    ["geçen ay ne kadar sattık", "/?month=2026-11"],
+    ["ekimde ne kadar kazandık", "/?month=2026-10"],
+    ["how did we do last december", "/?month=2025-12"],
+  ])("%s opens that time, never the last 30 days", (text, href) => expect(ask(text)).toMatchObject({ kind: "open", href }));
+
+  it.each([
+    ["how much did we make today", { days: 1 }],
+    ["how much did we make this month", { days: 25 }],
+    ["how much did we make since monday", { days: 5 }],
+    ["bu ay ne kadar kazandık", { days: 25 }],
+  ])("%s is read over that window", (text, params) => expect(ask(text)).toMatchObject({ kind: "figures", capability: "figures.sales", params }));
+
+  it("refuses staff a day's takings in every wording, not only the figure", () => {
+    for (const t of ["how much did we make yesterday", "sales yesterday", "geçen ay ne kadar sattık"]) expect(ask(t, "staff")).toMatchObject({ kind: "refused", reason: "role" });
+  });
+
+  it("reads price changes for one day or month", () => {
+    expect(ask("price changes in october")).toMatchObject({ kind: "figures", params: { month: "2026-10" } });
+    expect(ask("price changes yesterday")).toMatchObject({ kind: "figures", params: { day: "2026-12-24" } });
+  });
+
+  it.each(["best sellers yesterday", "best sellers in november", "best sellers in 2025", "dün en çok satanlar", "slow items last month", "spend by vendor last week", "who is working in january", "who is working next week", "ocakta kim çalışıyor", "low stock last month", "sales tomorrow"])(
+    "%s is asked back, not answered for another time",
+    (text) => {
+      const d = ask(text);
+      expect(d.kind).toBe("ask_back");
+      // Each choice is a request that works.
+      for (const o of d.options) expect(["figures", "read", "open"]).toContain(ask(o.text).kind);
+    },
+  );
+});
+
+describe("an act word that is not asked of the assistant", () => {
+  it.each(["email Metro to cancel the order", "write to Metro that we cancel the order", "ask Metro to send 5 cases", "can you email Metro to cancel the order", "write a message to Metro asking them to send the invoice", "Metro'ya siparişi iptal etmesi için mail yaz"])(
+    "%s is a draft to Metro",
+    (text) => expect(ask(text)).toMatchObject({ kind: "propose", capability: "propose.vendor_draft", params: { vendor: "Metro" } }),
+  );
+
+  it.each(["did Acme send the invoice", "when did we last change the menu price", "which orders did we cancel", "how much did we pay for gin", "tell me how to cancel an order", "siparişi neden iptal ettik", "siparişi iptal ettik mi"])(
+    "%s is a question, passed on",
+    (text) => expect(ask(text)).toEqual({ kind: "unknown" }),
+  );
+  it("how to approve an order opens the orders waiting for it", () => expect(ask("how do I approve an order")).toMatchObject({ kind: "open", href: "/orders?station=pending" }));
+
+  it.each(["can you approve the orders", "will you cancel the order", "why don't you approve them", "when the delivery comes approve it", "did the order arrive? cancel it", "is it late and cancel it", "email Metro about the order and approve it", "email the invoice and delete it", "siparişi onaylar mısın", "siparişi onayla ve Metro'ya mesaj yaz", "aprove order 1042", "stokları sıfırla"])(
+    "%s is still refused",
+    (text) => expect(ask(text)).toMatchObject({ kind: "refused", reason: "no_such_act" }),
+  );
+  it("says when a refused request reads like a message, so it can be drafted", () => {
+    expect(ask("send Metro an email about the late delivery").draft).toBe(true);
+    expect(ask("approve all the orders").draft).toBeUndefined();
+  });
+});
+
+describe("words that only look like something it does", () => {
+  it.each([["add gin to the menu", "/menu"], ["add 5 gin to stock tomorrow", "/inventory"], ["add a new waiter", "/team"], ["menüye gin ekle", "/menu"], ["invite Ana", "/team"]])("%s is not a calendar entry", (text, href) => expect(ask(text)).toMatchObject({ kind: "refused", href }));
+  it("an order number is read, and its history is not an order", () => {
+    expect(ask("order 1042")).toMatchObject({ kind: "read", readingId: "orders.lines", args: { subjectText: "1042" } });
+    expect(ask("order history for gin").kind).toBe("unknown");
+  });
+  it("a question about time or guests is not a question about stock", () => {
+    expect(ask("when is the next delivery").kind).toBe("unknown");
+    expect(ask("how many guests did we have this week")).toMatchObject({ kind: "read", readingId: "sales.check_activity" });
+    expect(ask("how much Barolo 2019 do we have")).toMatchObject({ readingId: "inventory.position", args: { subjectText: "Barolo 2019" } });
+  });
+  it("next week is all of it", () => expect(ask("upcoming events next week")).toMatchObject({ args: { from: "2026-12-28", to: "2027-01-03" } }));
+});
+
 describe("an offer the model names", () => {
   const input = { text: "how did we do in the last week", role: "owner", today: TODAY };
   it("takes its dates from the person's words", () => {
@@ -131,6 +208,7 @@ describe("an offer the model names", () => {
     expect(offerFor("view.nowhere", undefined, input)).toBeNull();
     expect(offerFor("figures.sales", undefined, { ...input, role: "staff" })).toBeNull();
     expect(offerFor("propose.reorder", undefined, input)).toBeNull();
+    expect(offerFor("figures.top_items", undefined, { ...input, text: "what flew out in november" })).toBeNull();
   });
 });
 

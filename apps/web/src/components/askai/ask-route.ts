@@ -18,7 +18,8 @@ export type AskDecision =
   | { kind: 'read'; capability: string; title: string; readingId: string; version: number; args: AskReadingArgs }
   | { kind: 'propose'; capability: string; title: string; params: Record<string, string | number> }
   | { kind: 'ask_back'; question: string; options: AskOption[] }
-  | { kind: 'refused'; line: string; href?: string; hrefTitle?: string }
+  /** `draft`: the words read like a message to someone, which can be drafted for the seal. */
+  | { kind: 'refused'; reason?: 'no_such_act' | 'other_house' | 'rules' | 'role'; line: string; href?: string; hrefTitle?: string; draft?: boolean }
   | { kind: 'unknown' }
 
 export interface FigureCell {

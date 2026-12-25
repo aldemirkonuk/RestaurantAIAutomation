@@ -36,6 +36,8 @@ interface Base {
    * `{u}` a bottle or case word; `a|b` either word, `?a` a word that may be left out.
    */
   templates?: readonly Phrase[];
+  /** Templates too loose to go by unless a date was said as well: "add gin" could be the menu, "add a tasting on Friday" is not. */
+  datedTemplates?: readonly Phrase[];
 }
 export interface ViewCapability extends Base {
   kind: "view";
@@ -218,7 +220,8 @@ const FIGURES: readonly ReadingCapability[] = [
     phrases: ["slow movers", "slow items", "worst sellers", "sell least", "not selling", "isn't selling", "en az satan", "satılmayan", "satmıyor"] },
   { kind: "reading", engine: "figures", id: "figures.vendor_spend", title: "Spend by vendor", about: "What the house paid each vendor over the last year", example: "spend by vendor", classes: ["money", "suppliers"], params: {},
     phrases: ["spend by vendor", "vendor spend", "supplier spending", "spend with supplier", "buy most from", "tedarikçi harcamaları", "kimden alıyoruz", "tedarikçiye ödedik"] },
-  { kind: "reading", engine: "figures", id: "figures.price_changes", title: "Price changes", about: "Goods whose price moved on verified invoices, and what that cost", example: "which prices went up", classes: ["money", "suppliers"], params: { days: DAYS },
+  { kind: "reading", engine: "figures", id: "figures.price_changes", title: "Price changes", about: "Goods whose price moved on verified invoices, and what that cost", example: "which prices went up", classes: ["money", "suppliers"],
+    params: { days: DAYS, day: { type: "date", about: "one day gone by" }, month: { type: "month", about: "one month" } },
     phrases: ["price changes", "price increases", "prices went up", "more expensive", "raise prices", "fiyat değişiklikleri", "fiyatı artan", "fiyatlar yükseldi", "zam"] },
   { kind: "reading", engine: "figures", id: "figures.on_shift", title: "Who is on shift", about: "The people scheduled on a day", example: "who is working today", classes: ["people"], params: { date: { type: "date", about: "the day; today when not said" } },
     phrases: ["who is working", "who works", "who is on shift", "staff on", "anyone off", "kim çalışıyor", "kim vardiyada", "vardiyada kimler"] },
@@ -242,7 +245,7 @@ const BOOK_ASKS: Partial<Record<ReadingId, Pick<Base, "phrases" | "templates"> &
   "documents.waiting": { phrases: ["documents need review", "documents waiting", "invoices to check", "bekleyen belgeler", "incelenecek belgeler"] },
   "goals.targets": { phrases: ["targets", "goals", "hedefler"] },
   "calendar.upcoming": { phrases: ["upcoming events", "events coming up", "yaklaşan etkinlikler"], templates: ["what|whats ?is on|happening|planned", "ne var"] },
-  "sales.check_activity": { phrases: ["how many covers", "how many tables served", "how many checks", "kaç kişi ağırladık", "kaç masa"] },
+  "sales.check_activity": { phrases: ["how many covers", "how many tables served", "how many checks", "how many guests", "how many customers", "kaç misafir", "kaç müşteri", "kaç kişi ağırladık", "kaç masa"] },
   "vendors.active": { phrases: ["which vendors active"] },
 };
 
@@ -273,8 +276,8 @@ export const PROPOSALS: readonly ProposeCapability[] = [
     params: { vendor: { type: "text", about: "who to write to", required: true } },
     phrases: ["write to vendor", "message a vendor", "email a supplier", "draft a message", "write a message", "tedarikçiye mesaj yaz", "mesaj yaz", "mail yaz"],
     templates: [
-      "write|email|mail|message|text to ?the {q}", "email|mail|message|text ?the {q}", "write to ?the {q} about|asking|regarding|saying|that|for *", "email|mail|message|text ?to ?the {q} about|asking|regarding|saying|that|for *",
-      "draft|write|prepare|compose ?a ?an message|email|mail|letter|note to|for ?the {q}", "draft|write|prepare|compose ?a ?an message|email|mail|letter|note to|for ?the {q} about|asking|regarding|saying|that *",
+      "write|reply|email|mail|message|text to ?the {q}", "email|mail|message|text ?the {q}", "write|reply to ?the {q} about|asking|regarding|saying|that|for|to *", "email|mail|message|text ?to ?the {q} about|asking|regarding|saying|that|for|to *",
+      "draft|write|prepare|compose ?a ?an message|email|mail|letter|note to|for ?the {q}", "draft|write|prepare|compose ?a ?an message|email|mail|letter|note to|for ?the {q} about|asking|regarding|saying|that|to *",
       "ask {q} when|if|about|for|whether|to|why|how|where *",
       "{q} mesaj|mail|e-posta yaz|hazirla|taslagi",
     ],
@@ -283,7 +286,8 @@ export const PROPOSALS: readonly ProposeCapability[] = [
     kind: "propose", id: "propose.calendar_event", title: "Add to the calendar", about: "Fill in a calendar entry; it is saved by you", example: "add a tasting on 14 January", heldBy: "form",
     params: { title: { type: "text", about: "what it is" }, date: { type: "date", about: "the day" } },
     phrases: ["add event", "add event to calendar", "new event", "add to calendar", "etkinlik ekle", "takvime ekle", "takvime etkinlik ekle"],
-    templates: ["add|put|schedule|book ?a ?an ?the {q} ?to ?on ?in ?the ?calendar", "?takvime {q} ekle|koy|yaz"],
+    templates: ["add|put|schedule|book ?a ?an ?the {q} to|on|in ?the calendar", "schedule|book ?a ?an ?the {q}", "takvime {q} ekle|koy|yaz"],
+    datedTemplates: ["add|put ?a ?an ?the {q}", "{q} ekle|koy|yaz"],
   },
 ];
 

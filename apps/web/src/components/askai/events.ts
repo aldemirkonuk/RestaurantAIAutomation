@@ -22,6 +22,8 @@ export interface AskOpenDetail {
   followUp?: { folioId: string; utterance: string }
   /** Words typed somewhere else (the palette, the Ask page) for the panel to answer. */
   ask?: string
+  /** `ask` was read as a command and the person wants it drafted for the seal instead. */
+  draft?: boolean
 }
 
 /**
