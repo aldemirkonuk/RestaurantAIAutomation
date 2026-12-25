@@ -28,6 +28,7 @@ interface ExpoPushTicket {
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const CHUNK_SIZE = 100;
+const EXPO_TIMEOUT_MS = 10_000;
 
 /**
  * What a push attempt actually did. Four outcomes, none of which is "sent".
@@ -45,7 +46,7 @@ export type PushOutcomeKind =
 
 export interface PushOutcome {
   outcome: PushOutcomeKind;
-  /** Registered devices the payload was handed to. 0 for every other outcome. */
+  /** Devices Expo took a ticket for. 0 for every other outcome. */
   tokens: number;
   /** The sentence a surface prints. Never a bare code. */
   detail: string;
@@ -114,6 +115,8 @@ export class ExpoPushService {
       .eq("user_id", userId);
     if (error) {
       this.logger.warn(`unregisterDevice failed: ${error.message}`);
+      // Sign-out must not look complete while this phone would still be pushed.
+      throw new Error(error.message);
     }
   }
 
@@ -170,14 +173,32 @@ export class ExpoPushService {
         };
       }
 
-      await this.sendToTokens(
+      const { accepted, gone, failure } = await this.sendToTokens(
         data.map((row: any) => row.expo_push_token),
         payload,
       );
+      if (accepted > 0) {
+        const missed = data.length - accepted;
+        return {
+          outcome: "accepted_by_service",
+          tokens: accepted,
+          detail:
+            `Handed to Expo for ${accepted} registered device(s). Expo accepting it is not proof a handset showed it.` +
+            (missed > 0 ? ` ${missed} other device(s) were not taken.` : ""),
+        };
+      }
+      if (gone === data.length) {
+        return {
+          outcome: "no_device_registered",
+          tokens: 0,
+          detail:
+            "The device(s) on file no longer accept pushes from the mobile app, so there was nowhere to send a push. Nothing was sent.",
+        };
+      }
       return {
-        outcome: "accepted_by_service",
-        tokens: data.length,
-        detail: `Handed to Expo for ${data.length} registered device(s). Expo accepting it is not proof a handset showed it.`,
+        outcome: "read_failed",
+        tokens: 0,
+        detail: `The push service did not take it (${failure ?? "no reason given"}), so we do not know that anybody was reached.`,
       };
     } catch (e: any) {
       this.logger.warn(`sendToUsers failed: ${e?.message}`);
@@ -286,9 +307,11 @@ export class ExpoPushService {
   private async sendToTokens(
     tokens: string[],
     payload: ExpoPushPayload,
-  ): Promise<void> {
+  ): Promise<{ accepted: number; gone: number; failure: string | null }> {
     const valid = tokens.filter((t) => t?.startsWith("ExponentPushToken"));
-    if (!valid.length) return;
+    let accepted = 0;
+    let gone = tokens.length - valid.length;
+    let failure: string | null = null;
 
     for (let i = 0; i < valid.length; i += CHUNK_SIZE) {
       const chunk = valid.slice(i, i + CHUNK_SIZE);
@@ -311,8 +334,10 @@ export class ExpoPushService {
             Accept: "application/json",
           },
           body: JSON.stringify(messages),
+          signal: AbortSignal.timeout(EXPO_TIMEOUT_MS),
         });
         if (!res.ok) {
+          failure = `HTTP ${res.status}`;
           this.logger.warn(`Expo push HTTP ${res.status}`);
           continue;
         }
@@ -321,13 +346,15 @@ export class ExpoPushService {
         // Prune tokens Expo says are gone (uninstalled app, revoked perms).
         const dead: string[] = [];
         tickets.forEach((ticket, idx) => {
-          if (
-            ticket.status === "error" &&
-            ticket.details?.error === "DeviceNotRegistered"
-          ) {
+          if (ticket.status === "ok") {
+            accepted++;
+          } else if (ticket.details?.error === "DeviceNotRegistered") {
             dead.push(chunk[idx]);
+          } else {
+            failure = ticket.details?.error ?? ticket.message ?? "refused";
           }
         });
+        gone += dead.length;
         if (dead.length) {
           await this.databaseService.supabase
             .from("mobile_devices")
@@ -336,8 +363,10 @@ export class ExpoPushService {
           this.logger.log(`Pruned ${dead.length} dead push token(s)`);
         }
       } catch (e: any) {
-        this.logger.warn(`Expo push send failed: ${e?.message}`);
+        failure = e?.message ?? String(e);
+        this.logger.warn(`Expo push send failed: ${failure}`);
       }
     }
+    return { accepted, gone, failure };
   }
 }

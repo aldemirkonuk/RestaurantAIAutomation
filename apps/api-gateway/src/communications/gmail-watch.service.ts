@@ -105,10 +105,21 @@ export class GmailWatchService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Start or renew the Gmail watch subscription
+   * Start or renew the Gmail watch subscription.
+   *
+   * A stored cursor is kept (its TTL refreshed): this runs on every deploy and
+   * renewal, and jumping to the mailbox's current historyId would skip every
+   * letter that arrived since the last push.
    */
   async startWatch(): Promise<void> {
-    if (!this.isConfigured) return;
+    const current = await this.watchInbox();
+    if (!current) return;
+    await this.updateHistoryId((await this.getLastHistoryId()) ?? current);
+  }
+
+  /** Subscribe to INBOX changes; the mailbox's current historyId, cursor untouched. */
+  private async watchInbox(): Promise<string | null> {
+    if (!this.isConfigured) return null;
 
     const topicName = this.configService.get<string>("GMAIL_PUBSUB_TOPIC");
     const labelIds = this.configService
@@ -128,14 +139,6 @@ export class GmailWatchService implements OnModuleInit, OnModuleDestroy {
       const historyId = response.data.historyId;
       const expiration = response.data.expiration;
 
-      // Store historyId in Redis for incremental fetches
-      if (historyId) {
-        await this.cacheService.set(
-          this.HISTORY_ID_KEY,
-          historyId.toString(),
-          604800,
-        ); // 7 days TTL
-      }
       if (expiration) {
         await this.cacheService.set(
           this.WATCH_EXPIRY_KEY,
@@ -147,6 +150,7 @@ export class GmailWatchService implements OnModuleInit, OnModuleDestroy {
       this.logger.log(
         `Gmail Watch started — historyId: ${historyId}, expires: ${expiration ? new Date(Number(expiration)).toISOString() : "unknown"}`,
       );
+      return historyId?.toString() ?? null;
     } catch (error) {
       this.logger.error(`Failed to start Gmail watch: ${error}`);
       throw error;
@@ -234,25 +238,7 @@ export class GmailWatchService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
-      const messages: gmail_v1.Schema$Message[] = [];
-      for (const id of ids) {
-        try {
-          const fullMessage = await this.gmail.users.messages.get({
-            userId: "me",
-            id,
-            format: "full",
-          });
-          messages.push(fullMessage.data);
-        } catch (error: any) {
-          if (error?.code === 404 || error?.status === 404) {
-            this.logger.warn(
-              `Gmail message ${id} no longer exists (404) — skipped`,
-            );
-            continue;
-          }
-          throw error;
-        }
-      }
+      const messages = await this.getMessages(ids);
 
       if (!readEveryPage) {
         this.logger.warn(
@@ -267,15 +253,74 @@ export class GmailWatchService implements OnModuleInit, OnModuleDestroy {
 
       return messages;
     } catch (error: any) {
-      // 404 means historyId is too old — need a full sync
-      if (error?.code === 404) {
-        this.logger.warn("History ID expired — performing full re-watch");
-        await this.startWatch();
-        return [];
-      }
+      // 404 means Gmail no longer keeps history that far back.
+      if (error?.code === 404) return this.recoverExpiredHistory();
       this.logger.error(`Failed to fetch new messages: ${error}`);
       return [];
     }
+  }
+
+  /**
+   * The cursor points past what Gmail's history keeps, so read the inbox of the
+   * cursor's whole lifetime (7 days) instead; the bridge drops letters it
+   * already stored. The new cursor is taken before the read and stored after
+   * it, so a failed read is tried again by the next push.
+   */
+  private async recoverExpiredHistory(): Promise<gmail_v1.Schema$Message[]> {
+    this.logger.warn("History ID expired — re-reading the last 7 days");
+    try {
+      const current = await this.watchInbox();
+      const ids: string[] = [];
+      let pageToken: string | undefined;
+      for (let page = 0; page < GmailWatchService.HISTORY_PAGE_LIMIT; page++) {
+        const { data } = await this.gmail.users.messages.list({
+          userId: "me",
+          labelIds: ["INBOX"],
+          q: "newer_than:7d",
+          maxResults: 500,
+          ...(pageToken ? { pageToken } : {}),
+        });
+        for (const m of data.messages || []) if (m.id) ids.push(m.id);
+        pageToken = data.nextPageToken || undefined;
+        if (!pageToken) break;
+      }
+      if (pageToken) {
+        this.logger.error(
+          `Gmail inbox recovery stopped at ${ids.length} letters; older ones were not read`,
+        );
+      }
+      // Gmail lists newest first; replay them in the order they arrived.
+      const messages = await this.getMessages(ids.reverse());
+      if (current) await this.updateHistoryId(current);
+      return messages;
+    } catch (error) {
+      this.logger.error(`Gmail inbox recovery failed: ${error}`);
+      return [];
+    }
+  }
+
+  /** Full letters for these ids; one deleted since (404) is skipped. */
+  private async getMessages(ids: string[]): Promise<gmail_v1.Schema$Message[]> {
+    const messages: gmail_v1.Schema$Message[] = [];
+    for (const id of ids) {
+      try {
+        const fullMessage = await this.gmail.users.messages.get({
+          userId: "me",
+          id,
+          format: "full",
+        });
+        messages.push(fullMessage.data);
+      } catch (error: any) {
+        if (error?.code === 404 || error?.status === 404) {
+          this.logger.warn(
+            `Gmail message ${id} no longer exists (404) — skipped`,
+          );
+          continue;
+        }
+        throw error;
+      }
+    }
+    return messages;
   }
 
   /**

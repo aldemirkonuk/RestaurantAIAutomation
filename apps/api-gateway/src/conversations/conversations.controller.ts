@@ -40,6 +40,16 @@ function houseOf(user: AuthUser): string {
   return user.restaurantId;
 }
 
+/** A page number from the query; anything unreadable is the first page. */
+function pageOf(raw?: string): number {
+  return Math.max(1, parseInt(raw ?? "", 10) || 1);
+}
+
+/** Rows asked for, 1 to 100; anything unreadable is 20. */
+function limitOf(raw?: string): number {
+  return Math.min(100, Math.max(1, parseInt(raw ?? "", 10) || 20));
+}
+
 interface ApproveConversationDto {
   approved: boolean;
   modified_message?: string;
@@ -160,8 +170,8 @@ export class ConversationsController {
         // HOUSE_DRAFT/HOUSE_CANCELLED credit-claim letter through this route
         // (PR #476 audit round 2, R1b).
         callerRole: role,
-        page: page ? parseInt(page, 10) : 1,
-        limit: limit ? parseInt(limit, 10) : 20,
+        page: pageOf(page),
+        limit: limitOf(limit),
         sortBy: sortBy || "created_at",
         sortOrder: (sortOrder as "asc" | "desc") || "desc",
       });
@@ -241,8 +251,8 @@ export class ConversationsController {
         // not owner or manager never sees a HOUSE_DRAFT/HOUSE_CANCELLED
         // credit-claim letter here (PR #476 audit, 9d04c0fb6).
         callerRole: role,
-        page: page ? parseInt(page, 10) : 1,
-        limit: limit ? parseInt(limit, 10) : 20,
+        page: pageOf(page),
+        limit: limitOf(limit),
         sortBy: "created_at",
         sortOrder: "desc",
       });
@@ -251,6 +261,10 @@ export class ConversationsController {
         `Failed to list conversation threads: ${error.message}`,
         error.stack,
       );
+      const msg = String(error?.message || "");
+      if (msg.startsWith("Invalid ")) {
+        throw new HttpException(msg, HttpStatus.BAD_REQUEST);
+      }
       throw new HttpException(
         "Failed to list conversation threads",
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -309,8 +323,8 @@ export class ConversationsController {
       return await this.conversationsService.listConversations({
         restaurantId,
         providerId,
-        page: page ? parseInt(page, 10) : 1,
-        limit: limit ? parseInt(limit, 10) : 20,
+        page: pageOf(page),
+        limit: limitOf(limit),
         sortBy: "created_at",
         sortOrder: "desc",
         callerRole: role,
@@ -459,7 +473,7 @@ export class ConversationsController {
       return {
         conversation_id: conversation.id,
         order_id: conversation.order_id,
-        provider: conversation.provider,
+        provider: conversation.providers ?? null,
         messages: conversation.messages || [],
         status: conversation.manager_approval_status,
         paused_at: conversation.paused_at,

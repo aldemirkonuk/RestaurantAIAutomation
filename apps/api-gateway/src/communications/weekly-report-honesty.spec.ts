@@ -186,16 +186,12 @@ describe("weekly manager email — no fabricated figures", () => {
     expect(data.totalValue).not.toBe(1000);
   });
 
-  it("reports nothing rather than mock data when the database is unreachable", async () => {
+  it("sends no report at all when the inventory cannot be read", async () => {
+    // It used to mail "0 bottles, 0 low stock, $0" as if measured. The throw
+    // reaches `runPerTenant`, which counts the house failed.
     const service = await makeService({ inventoryThrows: true });
 
-    const data = await weekly(service);
-
-    expect(data.totalBottles).toBe(0);
-    expect(data.totalValue).toBe(0);
-    expect(data.lowStockCount).toBe(0);
-    expect(data.topSellers).toEqual([]);
-    expect(data.lowStockItems).toEqual([]);
+    await expect(weekly(service)).rejects.toThrow("db down");
   });
 
   it("still returns a usable report when only the consumption query fails", async () => {

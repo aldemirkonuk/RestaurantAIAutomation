@@ -179,7 +179,8 @@ const CODE = SOURCE.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) =>
  * The file holds this many `.insert(` / `.update(` writes. Same floor logic as
  * MIN_READ_SITES: fewer means the extractor rotted, not that the file got clean.
  */
-const MIN_WRITE_SITES = 6;
+// The four reminder advance and deactivate writes are one claim since 2026-12-25.
+const MIN_WRITE_SITES = 3;
 
 /** `.from("t")` plus everything up to the next `.from(` or `;`. */
 function readSites(src: string): ReadSite[] {
@@ -300,7 +301,9 @@ describe("scheduled-tasks reads: columns exist, and a failure is not an empty re
     const findings: string[] = [];
     for (const site of sites) {
       const handled =
-        /\berror\b/.test(site.lead) || /readRows\s*[<(]/.test(site.lead);
+        /\berror\b/.test(site.lead) ||
+        // `readWholeWindow` throws on an error, and on a page short of the count.
+        /(readRows|readWholeWindow)\s*[<(]/.test(site.lead);
       if (!handled) {
         findings.push(
           `scheduled-tasks.service.ts:${site.line} reads ${site.table} and ` +
@@ -317,8 +320,8 @@ describe("scheduled-tasks reads: columns exist, and a failure is not an empty re
     // around a write is inert for database errors. Nothing is corrupted; a good
     // row is simply never written, and nothing records that it failed — damage
     // that cannot be enumerated afterwards, let alone repaired. Two of these
-    // dropped an in-app notification; the other four leave a custom reminder
-    // still due, so the 15-minute cron re-mails it indefinitely.
+    // dropped an in-app notification; the third is the claim of a custom
+    // reminder, which must be known to have landed before anything is sent.
     const writes = writeSites(CODE);
     expect(writes.length).toBeGreaterThanOrEqual(MIN_WRITE_SITES);
     const findings: string[] = [];

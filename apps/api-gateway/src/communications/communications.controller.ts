@@ -309,6 +309,9 @@ export class CommunicationsController {
   /**
    * Send a low stock alert via all channels
    */
+  // No caller sends here, and the body names both the address and the words, so
+  // in production this was a relay open to any signed-in user (ADR 0084).
+  @UseGuards(NonProductionGuard)
   @Post("alerts/low-stock")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -381,6 +384,9 @@ export class CommunicationsController {
   /**
    * Send a daily summary SMS
    */
+  // No caller sends here, and the body names both the address and the words, so
+  // in production this was a relay open to any signed-in user (ADR 0084).
+  @UseGuards(NonProductionGuard)
   @Post("alerts/daily-summary")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Send daily summary SMS to manager" })
@@ -1332,8 +1338,18 @@ export class CommunicationsController {
         this.configService.get<string>("GMAIL_SENDER_EMAIL") ||
         "wineops.ai@gmail.com";
 
+      let failed = 0;
       for (const msg of newMessages) {
-        await this.relayInboundGmail(msg, senderEmail, "push");
+        const relayed = await this.relayInboundGmail(msg, senderEmail, "push");
+        if (relayed === "failed") failed++;
+      }
+      if (failed > 0) {
+        // The fetch already moved the cursor past these letters. Put it back so
+        // the next push reads them again; the bridge drops the ones it stored.
+        await this.gmailWatchService.updateHistoryId(lastHistoryId);
+        this.logger.error(
+          `${failed} inbound letter(s) not handed on; the cursor was put back so the next push retries`,
+        );
       }
 
       return { status: "processed", messages: newMessages.length } as any;
@@ -1443,7 +1459,7 @@ export class CommunicationsController {
         if (relayed === "published") processed++;
       }
 
-      // Update historyId to current so next push notification works correctly
+      // Renew the subscription; the push cursor stays where it was.
       await this.gmailWatchService.startWatch();
 
       return { status: "ok", fetched: ids.length, processed };

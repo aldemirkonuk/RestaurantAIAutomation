@@ -91,10 +91,12 @@ type Opts = {
  *  which is what PostgREST does, and what a bag-of-rows stub cannot do. */
 function makeService(opts: Opts) {
   const selects: Record<string, string> = {};
+  const eqs: Array<[string, unknown]> = [];
   const client = {
     from: (table: string) => {
       const builder: any = {};
-      for (const m of ["eq", "gte", "lte", "order", "limit", "in"]) {
+      builder.eq = (c: string, v: unknown) => (eqs.push([c, v]), builder);
+      for (const m of ["gte", "lte", "order", "limit", "in"]) {
         builder[m] = () => builder;
       }
       builder.select = (sel: string) => {
@@ -149,7 +151,7 @@ function makeService(opts: Opts) {
     {} as any,
     {} as any,
   );
-  return { service, selects };
+  return { service, selects, eqs };
 }
 
 const summaries = (s: ScheduledTasksService) =>
@@ -212,6 +214,34 @@ describe("weekly report — the Vendor Communication Summary can read its table"
     expect(out[0].messageCount).toBe(2);
     expect(out[0].summary).toContain("Re: Malbec pricing");
     expect(out[0].summary).toContain("price_quote");
+  });
+
+  it("counts every vendor letter of the week, and none that never left", async () => {
+    const letter = (id: string, over: any = {}) => ({
+      id,
+      provider_id: "p1",
+      message_text: id,
+      status: null,
+      created_at: `2026-09-01T10:00:${id.slice(1)}Z`,
+      ...over,
+    });
+    const { service, eqs } = makeService({
+      conversations: [
+        ...Array.from({ length: 60 }, (_, i) =>
+          letter(`c${String(i).padStart(2, "0")}`),
+        ),
+        letter("d1", { status: "HOUSE_DRAFT" }),
+        letter("d2", { status: "HOUSE_CANCELLED" }),
+      ],
+      providers: [{ id: "p1", name: "Premium Wine" }],
+    });
+
+    const out = await summaries(service);
+
+    expect(out[0].messageCount).toBe(60);
+    // The newest letter is the one described, whatever order the pages came in.
+    expect(out[0].summary).toContain("Latest: c59");
+    expect(eqs).toContainEqual(["kind", "vendor"]);
   });
 
   it("falls back to a message_text preview when a row has no subject", async () => {
