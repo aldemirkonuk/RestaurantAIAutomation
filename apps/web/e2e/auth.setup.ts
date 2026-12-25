@@ -50,3 +50,18 @@ export async function mockAuthState(
     { roles: studioRoles, userId: MOCK_USER.userId, email: MOCK_USER.email },
   )
 }
+
+/**
+ * This person has chosen a theme, so the first-visit question ("How should
+ * Mudavym look for you?") never opens over the page. Dismissing it with a
+ * timed click missed it on a slow machine. Call it after the spec's own
+ * `page.route` handlers (the last one registered answers first) and before
+ * `page.goto()`.
+ */
+export async function themeChosen(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/users\/[^/]+\/preferences/, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ preferences: { ground: 'paper' } }) })
+      : route.fallback(),
+  )
+}
