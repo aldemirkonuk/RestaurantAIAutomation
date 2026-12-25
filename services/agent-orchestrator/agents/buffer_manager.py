@@ -276,26 +276,29 @@ class BufferManagerAgent(BaseAgent):
         # Immediate threshold check (no buffer delay)
         if new_stock_live < threshold_min:
             # Calculate urgency
-            sales_velocity_7d = 0
+            inventory: Dict[str, Any] = {}
             try:
-                inventory = await self.database.get_inventory_item(
-                    inventory_id, use_cache=False
+                inventory = (
+                    await self.database.get_inventory_item(
+                        inventory_id, use_cache=False
+                    )
+                    or {}
                 )
-                if inventory:
-                    sales_velocity_7d = inventory.get("sales_velocity_7d", 0)
-            except Exception:
-                pass
+            except Exception as exc:
+                # The breach is already known from the event itself; an
+                # unreadable row must not silence it.
+                self.logger.warning(
+                    f"Manual override: could not read {inventory_id} ({exc}); "
+                    "alerting without velocity or in-transit"
+                )
+            # `or 0`: both columns are NULL for a newly stocked wine.
+            sales_velocity_7d = inventory.get("sales_velocity_7d") or 0
 
             estimated_stockout_days = (
                 new_stock_live / sales_velocity_7d if sales_velocity_7d > 0 else 999
             )
 
-            in_transit = 0
-            try:
-                if inventory:
-                    in_transit = inventory.get("in_transit_quantity", 0)
-            except Exception:
-                pass
+            in_transit = inventory.get("in_transit_quantity") or 0
 
             if in_transit == 0:
                 urgency = (
@@ -313,11 +316,7 @@ class BufferManagerAgent(BaseAgent):
                             "inventory_id": inventory_id,
                             "restaurant_id": restaurant_id,
                             "master_wine_id": wine_id,
-                            "wine_name": (
-                                inventory.get("wine_name", "Unknown")
-                                if inventory
-                                else "Unknown"
-                            ),
+                            "wine_name": inventory.get("wine_name") or "Unknown",
                             "stock_before": old_stock_live,
                             "stock_after": new_stock_live,
                             "threshold": threshold_min,
@@ -379,13 +378,13 @@ class BufferManagerAgent(BaseAgent):
                     )
 
                     # Evaluate each expired buffer
+                    evaluated = 0
                     for inventory_id, buffer in expired_buffers:
-                        await self._evaluate_buffer(inventory_id, buffer)
+                        evaluated += await self._close_buffer(inventory_id, buffer)
 
-                        # Remove from active buffers
-                        del self.active_buffers[inventory_id]
-
-                    self.logger.info(f"✓ Evaluated {len(expired_buffers)} buffers")
+                    self.logger.info(
+                        f"✓ Evaluated {evaluated} of {len(expired_buffers)} buffers"
+                    )
 
             except asyncio.CancelledError:
                 self.logger.info("Periodic evaluation cancelled")
@@ -393,8 +392,37 @@ class BufferManagerAgent(BaseAgent):
             except Exception as e:
                 self.logger.error(f"Error in periodic evaluation: {e}", exc_info=True)
 
-    async def _evaluate_buffer(self, inventory_id: str, buffer: BufferWindow) -> None:
+    async def _close_buffer(self, inventory_id: str, buffer: BufferWindow) -> bool:
+        """Take a window out of the active set and evaluate it.
+
+        Taken out BEFORE the awaits, so a sale that lands meanwhile opens a new
+        window instead of being deleted with this one, and a flush running beside
+        the periodic pass cannot evaluate it twice. If its sales could not be
+        handed on, they go back and the next pass tries again: they are counted
+        nowhere else.
         """
+        if self.active_buffers.get(inventory_id) is not buffer:
+            return False
+        del self.active_buffers[inventory_id]
+
+        if await self._evaluate_buffer(inventory_id, buffer):
+            return True
+
+        newer = self.active_buffers.get(inventory_id)
+        if newer is not None:
+            buffer.sales.extend(newer.sales)
+        buffer.initial_stock = None
+        self.active_buffers[inventory_id] = buffer
+        self.logger.error(
+            f"Window for {inventory_id} not evaluated; {buffer.total_sold} sold "
+            "bottles kept for the next pass"
+        )
+        return False
+
+    async def _evaluate_buffer(self, inventory_id: str, buffer: BufferWindow) -> bool:
+        """
+        Returns whether the window's sales were handed on (stock.evaluated out).
+
         Evaluate buffer at end of window - THIS IS THE CRITICAL LOGIC
 
         Steps:
@@ -404,6 +432,7 @@ class BufferManagerAgent(BaseAgent):
         4. Publish stock.evaluated event
         5. Publish stock.threshold.breached if needed (with deduplication)
         """
+        handed_on = False
         try:
             # Get current inventory state
             inventory = await self.database.get_inventory_item(
@@ -412,7 +441,7 @@ class BufferManagerAgent(BaseAgent):
 
             if not inventory:
                 self.logger.error(f"Inventory not found: {inventory_id}")
-                return
+                return False
 
             current_stock = inventory.get("stock_live", 0)
             threshold = inventory.get("threshold_min", 3)
@@ -428,7 +457,7 @@ class BufferManagerAgent(BaseAgent):
             )
 
             # Always publish stock.evaluated event
-            await self.publish(
+            handed_on = await self.publish(
                 exchange_name="stock.events",
                 routing_key="stock.evaluated",
                 message_body={
@@ -447,6 +476,8 @@ class BufferManagerAgent(BaseAgent):
                 },
                 priority=7,
             )
+            if not handed_on:
+                return False
 
             # Check if threshold breached AND not already alerted at this level
             if final_stock < threshold:
@@ -524,6 +555,8 @@ class BufferManagerAgent(BaseAgent):
                 f"Failed to evaluate buffer for {inventory_id}: {e}", exc_info=True
             )
 
+        return handed_on
+
     async def _emergency_flush(self) -> None:
         """
         Emergency flush - evaluate all buffers immediately
@@ -533,11 +566,13 @@ class BufferManagerAgent(BaseAgent):
 
         buffers_to_flush = list(self.active_buffers.items())
 
+        flushed = 0
         for inventory_id, buffer in buffers_to_flush:
-            await self._evaluate_buffer(inventory_id, buffer)
-            del self.active_buffers[inventory_id]
+            flushed += await self._close_buffer(inventory_id, buffer)
 
-        self.logger.info(f"✓ Emergency flushed {len(buffers_to_flush)} buffers")
+        self.logger.info(
+            f"✓ Emergency flushed {flushed} of {len(buffers_to_flush)} buffers"
+        )
 
     async def _persist_buffer_to_redis(self, buffer: BufferWindow) -> None:
         """Persist buffer to Redis for reliability (async, non-blocking)"""

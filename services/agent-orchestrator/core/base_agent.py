@@ -21,6 +21,7 @@ from datetime import datetime, timedelta
 from enum import Enum
 from dataclasses import dataclass, field
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 import traceback
 
 from pydantic import BaseModel
@@ -31,6 +32,7 @@ from core.message_bus import (
     EventPriority,
     CircuitBreaker,
     CircuitBreakerConfig,
+    CircuitOpenError,
     ConsumerUnavailable,
 )
 from core.database import DatabaseClient
@@ -38,6 +40,12 @@ from utils.logger import setup_logger, set_log_context
 
 
 T = TypeVar("T")
+
+# (agent, correlation id) of the message the current task is handling. An agent
+# runs several messages at once, so the id cannot live on the instance alone.
+_message_correlation: ContextVar[Optional[tuple]] = ContextVar(
+    "agent_message_correlation", default=None
+)
 
 
 # =============================================================================
@@ -351,10 +359,23 @@ class BaseAgent(ABC):
         self.logger = setup_logger(f"agent.{agent_name}")
 
         # Distributed tracing (INFRA-04)
-        self._current_correlation_id: Optional[str] = None
+        self._last_correlation_id: Optional[str] = None
         set_log_context(agent_name=self.agent_name)
 
         self.logger.info(f"🤖 Agent initialized: {agent_name} (v{self.config.version})")
+
+    @property
+    def _current_correlation_id(self) -> Optional[str]:
+        """The id of the message this task is handling, else the last one set."""
+        current = _message_correlation.get()
+        if current is not None and current[0] is self:
+            return current[1]
+        return getattr(self, "_last_correlation_id", None)
+
+    @_current_correlation_id.setter
+    def _current_correlation_id(self, value: Optional[str]) -> None:
+        self._last_correlation_id = value
+        _message_correlation.set((self, value))
 
     # =========================================================================
     # ABSTRACT METHODS (Must implement)
@@ -713,9 +734,12 @@ class BaseAgent(ABC):
                 if self._circuit_breaker:
                     if not self._circuit_breaker.is_available:
                         self.metrics.circuit_breaker_trips += 1
-                        self.logger.warning("Circuit breaker open, skipping message")
-                        self.metrics.messages_skipped += 1
-                        return
+                        # A failed attempt, not a skip: the delivery is already
+                        # acknowledged, so returning here would lose it. It is
+                        # retried and then dead-lettered like any other failure.
+                        raise CircuitOpenError(
+                            f"Circuit breaker open for {self.agent_name}"
+                        )
 
                     async with self._circuit_breaker:
                         await asyncio.wait_for(
@@ -832,6 +856,11 @@ class BaseAgent(ABC):
     # IDEMPOTENCY (INFRA-01)
     # =========================================================================
 
+    def _idempotency_row_id(self, message_id: str) -> str:
+        """`idempotency_keys` is keyed on message_id alone, so the agent is part
+        of the key: several agents may handle the same event."""
+        return f"{self.agent_name}:{message_id}"
+
     async def _check_idempotency(self, message_id: str) -> bool:
         """Check if message was already processed. Fails OPEN (returns False on error)."""
         if not message_id:
@@ -840,7 +869,7 @@ class BaseAgent(ABC):
             result = (
                 self.database.supabase.table("idempotency_keys")
                 .select("message_id")
-                .eq("message_id", message_id)
+                .eq("message_id", self._idempotency_row_id(message_id))
                 .execute()
             )
             return len(result.data) > 0
@@ -855,7 +884,7 @@ class BaseAgent(ABC):
         try:
             self.database.supabase.table("idempotency_keys").insert(
                 {
-                    "message_id": message_id,
+                    "message_id": self._idempotency_row_id(message_id),
                     "agent_name": self.agent_name,
                     "result": (
                         result
@@ -866,6 +895,19 @@ class BaseAgent(ABC):
             ).execute()
         except Exception as e:
             self.logger.warning(f"Failed to mark message processed: {e}")
+
+    async def _forget_processed(self, message_id: str) -> None:
+        """Take back a mark made before the work, when the work then failed."""
+        if not message_id:
+            return
+        try:
+            self.database.supabase.table("idempotency_keys").delete().eq(
+                "message_id", self._idempotency_row_id(message_id)
+            ).execute()
+        except Exception as e:
+            self.logger.error(
+                f"Could not take back the processed mark for {message_id}: {e}"
+            )
 
     # =========================================================================
     # DECISION LOGGING (INFRA-02)

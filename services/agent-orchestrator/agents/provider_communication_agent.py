@@ -15,6 +15,7 @@ Architecture (D-32-01 through D-32-08):
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -68,6 +69,15 @@ def _ordinal(n: int) -> str:
 # ──────────────────────────────────────────────────────────────────────────────
 # Agent
 # ──────────────────────────────────────────────────────────────────────────────
+
+
+# Under the 30 s task timeout, and the base agent's retries outlast the 30 s lock.
+DRAFT_LOCK_CHECKS = 5
+DRAFT_LOCK_POLL_SECONDS = 4.0
+
+
+class DraftInProgress(Exception):
+    """Another path holds this order's draft lock and has not finished."""
 
 
 class ProviderCommunicationAgent(BaseAgent):
@@ -169,7 +179,7 @@ class ProviderCommunicationAgent(BaseAgent):
 
         try:
             if "order.created" in routing_key:
-                await self._handle_order_created(payload)
+                await self._draft_or_wait_for_the_other_path(payload)
             elif "draft.approved" in routing_key:
                 await self._handle_draft_approved(payload)
             elif "draft.discarded" in routing_key:
@@ -182,6 +192,8 @@ class ProviderCommunicationAgent(BaseAgent):
             await self._mark_processed(
                 idempotency_key, {"status": "ok", "routing_key": routing_key}
             )
+        except DraftInProgress:
+            raise  # retried by the base agent; nothing has failed yet
         except Exception as exc:
             self.logger.error(
                 f"ProviderCommunicationAgent failed [{routing_key}]: {exc}"
@@ -365,32 +377,31 @@ class ProviderCommunicationAgent(BaseAgent):
     # ORDER CREATED HANDLER (D-32-01)
     # =========================================================================
 
-    async def _handle_order_created(self, payload: Dict[str, Any]) -> None:
-        """
-        D-32-01: Main order trigger handler.
-        Steps:
-          0. Per-order draft lock — the only guard both entry paths share
-          1. Rate limit check (D-32-04)
-          2. Email type selection (D-32-02)
-          3. Build context window (D-32-03)
-          4. Token hard cap (TOKENBDGT-01)
-          5. Pre-draft constraint check + duplicate order block (C-10)
-          6. Haiku draft generation
-          7. SpendLogger call (TOKENBDGT-03)
-          8. Post-draft constraint check + disclaimer append (D-32-08)
-          9. Auto-send gate (D-32-07) → determine final_status
-         10. INSERT procurement_conversations
-         11. Notify (AUTO_SENT publishes event; PENDING_APPROVAL notifies manager)
-        """
-        order_id = payload.get("order_id", "")
-        restaurant_id = payload.get("restaurant_id", "")
-        provider_id = payload.get("provider_id", "")
+    async def _draft_or_wait_for_the_other_path(self, payload: Dict[str, Any]) -> None:
+        """The HTTP trigger drafts the same order, and nothing retries it. While it
+        holds the lock this copy is the only second chance the letter has, so it
+        waits for the outcome instead of reporting itself done."""
+        for _ in range(DRAFT_LOCK_CHECKS):
+            if await self._handle_order_created(payload):
+                return
+            await asyncio.sleep(DRAFT_LOCK_POLL_SECONDS)
+        raise DraftInProgress(
+            f"order {payload.get('order_id')} is still being drafted elsewhere"
+        )
 
-        if not all([order_id, restaurant_id, provider_id]):
+    async def _handle_order_created(self, payload: Dict[str, Any]) -> bool:
+        """Draft the order's letter once. False only while another path holds the
+        order's lock; a draft that raises gives back the lock and the mark, or its
+        own retry would skip it as already generated."""
+        order_id = payload.get("order_id", "")
+
+        if not all(
+            [order_id, payload.get("restaurant_id"), payload.get("provider_id")]
+        ):
             self.logger.warning(
                 f"Missing required fields in order.created payload: {payload}"
             )
-            return
+            return True
 
         # Step 0: Per-order lock (T-32-03-03).
         #
@@ -407,18 +418,45 @@ class ProviderCommunicationAgent(BaseAgent):
         # that still holds when Redis is down and the lock fails open.
         lock_key = f"draft_lock:{order_id}"
         if not await self._acquire_draft_lock(lock_key):
-            self.logger.info(
-                f"Draft lock held for order {order_id} — skipping duplicate"
-            )
-            return
+            self.logger.info(f"Draft lock held for order {order_id}")
+            return False
 
         order_idem_key = f"prov_comm:order_created:{order_id}"
-        if await self._check_idempotency(order_idem_key):
-            self.logger.info(
-                f"Draft already generated for order {order_id} — skipping duplicate"
-            )
-            return
-        await self._mark_processed(order_idem_key, {"status": "drafting"})
+        try:
+            if await self._check_idempotency(order_idem_key):
+                self.logger.info(
+                    f"Draft already generated for order {order_id} — skipping duplicate"
+                )
+                return True
+            await self._mark_processed(order_idem_key, {"status": "drafting"})
+            try:
+                await self._draft_order_letter(payload)
+            except BaseException:  # a task timeout arrives as CancelledError
+                await self._forget_processed(order_idem_key)
+                raise
+            return True
+        finally:
+            await self._release_draft_lock(lock_key)
+
+    async def _draft_order_letter(self, payload: Dict[str, Any]) -> None:
+        """
+        D-32-01: Main order trigger handler.
+        Steps:
+          1. Rate limit check (D-32-04)
+          2. Email type selection (D-32-02)
+          3. Build context window (D-32-03)
+          4. Token hard cap (TOKENBDGT-01)
+          5. Pre-draft constraint check + duplicate order block (C-10)
+          6. Haiku draft generation
+          7. SpendLogger call (TOKENBDGT-03)
+          8. Post-draft constraint check + disclaimer append (D-32-08)
+          9. Auto-send gate (D-32-07) → determine final_status
+         10. INSERT procurement_conversations
+         11. Notify (AUTO_SENT publishes event; PENDING_APPROVAL notifies manager)
+        """
+        order_id = payload.get("order_id", "")
+        restaurant_id = payload.get("restaurant_id", "")
+        provider_id = payload.get("provider_id", "")
 
         # Step 1: Daily rate limit (D-32-04)
         rate_key = f"negotiation_draft:{restaurant_id}:day"
@@ -963,6 +1001,14 @@ class ProviderCommunicationAgent(BaseAgent):
         except Exception as exc:
             self.logger.warning(f"Draft lock acquisition failed (fail open): {exc}")
             return True
+
+    async def _release_draft_lock(self, key: str) -> None:
+        if not self.redis:
+            return
+        try:
+            await self.redis.delete(key)
+        except Exception as exc:
+            self.logger.warning(f"Draft lock not released, it expires alone: {exc}")
 
     # =========================================================================
     # AUTO-SEND GATE (D-32-07 / OUTBOUND-08)
