@@ -36,23 +36,21 @@ export default function NoAccessScreen() {
   return (
     <AuthShell
       title="No restaurant yet."
-      intro="Your account is fine — it just isn't attached to a restaurant."
+      intro="Your account isn't part of a restaurant."
     >
       <AuthNotice tone="warning">
         <AppText variant="footnote">
           Signed in as {user?.email ?? "this account"}.
         </AppText>
         <AppText variant="footnote">
-          Opening your own restaurant? Start below, once your address is
-          verified. Joining one? An owner or manager has to send you an invite
-          link. Open it on this phone and tap Accept.
+          Joining a team? Ask for an invite link and open it on this phone.
         </AppText>
       </AuthNotice>
 
       <AuthButton
         label={
           verified
-            ? "I am opening a restaurant of my own"
+            ? "Open my own restaurant"
             : "Verify my address first"
         }
         onPress={() =>

@@ -12,7 +12,7 @@ import { haptic } from "@/design/haptics";
 import { api } from "@/api/client";
 import { requestThenAdopt, useSession } from "@/state/session";
 import { readHouseAnswer } from "@/auth/houseChoice";
-import { verifyTokenFromPaste } from "@/auth/deepLink";
+import { verifyCodeFromPaste, verifyTokenFromPaste } from "@/auth/deepLink";
 import {
   authErrorMessage,
   routeAfterVerification,
@@ -23,32 +23,34 @@ import {
   fetchOnboardingProgress,
   resendVerification,
   verifyEmail,
+  type VerificationMail,
 } from "@/api/auth";
 
 /** `resend-verification` is rate-limited to 1/min server-side. */
 const RESEND_COOLDOWN_SECONDS = 60;
 
+/** The server says whether the mail left; only "sent" may claim it did. */
+const RESEND_NOTE: Record<VerificationMail, string> = {
+  sent: "Sent. Use the newest email.",
+  unconfirmed: "It may take a minute. Use the newest email.",
+  not_sent: "We couldn't send it. Try again in a minute.",
+};
+
 /**
- * "Check your email", and the button that redeems the link.
+ * "Check your email", and the box that takes its code.
  *
- * Reached two ways, and both matter on a phone:
- *
- *  - straight after Path B registration, holding a token that is not yet
- *    usable for anything else;
- *  - from the verification mail, whose link is
- *    `${FRONTEND_URL}/verify-email?token=…` (`auth.service.ts:705`) — a web
- *    URL, so the paste box is the honest route until Universal Links exist.
+ * The mail carries a six-digit code and a link. Typing the code is the way
+ * that works on a phone: the link is a web URL and opens a browser, so it can
+ * only be pasted here (Universal Links need a file on the web origin).
  *
  * The resend cooldown is mirrored locally rather than waiting for the 429.
- * The server enforces one per minute; a button that looks live and answers
- * "too many requests" teaches people to mash it.
  *
  * Onward routing mirrors `VerifyEmail.tsx:41-43` — Get Started, unless a menu
  * has already been imported, in which case straight to the dashboard.
  */
 export default function VerifyEmailScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ token?: string }>();
+  const params = useLocalSearchParams<{ token?: string; mail?: string }>();
   const user = useSession((s) => s.user);
   const status = useSession((s) => s.status);
   const refreshUser = useSession((s) => s.refreshUser);
@@ -57,9 +59,10 @@ export default function VerifyEmailScreen() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resendNote, setResendNote] = useState<string | null>(null);
+  const [mail, setMail] = useState<VerificationMail | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const autoAttempted = useRef(false);
+  const moving = useRef(false);
   // The address is verified but the houses could not be read (ADR 0020: a
   // failed read says it failed); the link is spent, so "Try again" re-reads.
   const [housesUnread, setHousesUnread] = useState(false);
@@ -76,6 +79,8 @@ export default function VerifyEmailScreen() {
   // hold, not from the phone's copy of the person (see
   // `routeAfterVerificationFromHouses`).
   const goOn = useCallback(async () => {
+    if (moving.current) return;
+    moving.current = true;
     setHousesUnread(false);
     let read: ReturnType<typeof readHouseAnswer> = null;
     try {
@@ -84,6 +89,7 @@ export default function VerifyEmailScreen() {
       read = null;
     }
     if (!read) {
+      moving.current = false;
       setHousesUnread(true);
       return;
     }
@@ -98,7 +104,7 @@ export default function VerifyEmailScreen() {
   }, [router]);
 
   const redeem = useCallback(
-    async (candidate: string) => {
+    async (proof: { code: string } | { token: string }) => {
       setBusy(true);
       setError(null);
       try {
@@ -106,7 +112,7 @@ export default function VerifyEmailScreen() {
         // unverified session into a usable one without a second sign-in. A
         // sign-out pressed while this was in flight wins: the pair is dropped
         // and nothing more happens here.
-        const { outcome } = await requestThenAdopt(() => verifyEmail(candidate));
+        const { outcome } = await requestThenAdopt(() => verifyEmail(proof));
         if (outcome === "superseded") return;
         if (outcome === "noTokens") await refreshUser();
         haptic.confirm();
@@ -118,11 +124,13 @@ export default function VerifyEmailScreen() {
         // account).
         setError(
           statusOf(e) === 401
-            ? "Sign in to the account this link was sent for, then open the link again. Not your password? Sign in with a code emailed to this address."
+            ? "Sign in to the account this email was sent to. We'll finish from there."
             : statusOf(e) === 403
-              ? "This link is for a different account. Sign out, then sign in to the account it was sent to."
+              ? "This email was sent to a different account. Sign out, then sign in to that one."
               : statusOf(e) === 400 || statusOf(e) === 404
-                ? "That link has expired or has already been used. Send yourself a new one."
+                ? "code" in proof
+                  ? "That code is wrong or has expired. Use the newest email, or send a new one."
+                  : "That link has expired or was already used. Send a new one."
                 : authErrorMessage(e),
         );
         haptic.warn();
@@ -138,31 +146,47 @@ export default function VerifyEmailScreen() {
   useEffect(() => {
     if (linkToken && !autoAttempted.current) {
       autoAttempted.current = true;
-      void redeem(linkToken);
+      void redeem({ token: linkToken });
     }
   }, [linkToken, redeem]);
 
+  // Verified somewhere else, in the browser or on another phone: move on.
+  const verifiedElsewhere =
+    status === "signedIn" && user?.emailVerified === true && !busy;
+  useEffect(() => {
+    if (verifiedElsewhere) void goOn();
+  }, [verifiedElsewhere, goOn]);
+
   const submitPasted = () => {
-    const candidate = verifyTokenFromPaste(token);
-    if (!candidate) {
-      setError("Paste the link from your verification email.");
+    const code = verifyCodeFromPaste(token);
+    const link = code ? null : verifyTokenFromPaste(token);
+    if (!code && !link) {
+      setError("Type the 6 digits from the email, or paste its link.");
       return;
     }
-    void redeem(candidate);
+    void redeem(code ? { code } : { token: link as string });
   };
 
   const resend = async () => {
     if (cooldown > 0 || busy) return;
-    setResendNote(null);
+    setMail(null);
     setError(null);
     try {
-      await resendVerification();
-      setResendNote("Sent. Check your mail.");
+      const answer = await resendVerification();
+      const next = answer.verificationMail ?? "unconfirmed";
+      setMail(next);
       setCooldown(RESEND_COOLDOWN_SECONDS);
-      haptic.confirm();
+      if (next === "not_sent") haptic.warn();
+      else haptic.confirm();
     } catch (e) {
+      if (statusOf(e) === 409) {
+        // Already verified: read that back and move on.
+        await refreshUser();
+        void goOn();
+        return;
+      }
       if (statusOf(e) === 429) {
-        setResendNote("One a minute, please.");
+        setError("You can ask for one email a minute.");
         setCooldown(RESEND_COOLDOWN_SECONDS);
       } else {
         setError(authErrorMessage(e));
@@ -175,26 +199,33 @@ export default function VerifyEmailScreen() {
     <AuthShell
       title="Check your email."
       intro={
-        user?.email
-          ? `We sent a verification link to ${user.email}.`
-          : "We sent you a verification link."
+        params.mail === "not_sent" && mail === null
+          ? "We couldn't send your code. Send it again below."
+          : user?.email
+            ? `Enter the 6-digit code we sent to ${user.email}.`
+            : "Enter the 6-digit code from the email."
       }
     >
       <AuthField
-        label="Verification link or code"
+        label="Code"
         value={token}
         onChangeText={(next) => {
           setToken(next);
           setError(null);
+          const code = verifyCodeFromPaste(next);
+          if (code && !busy) void redeem({ code });
         }}
         autoCapitalize="none"
         autoCorrect={false}
-        placeholder="https://…/verify-email?token=…"
+        autoComplete="one-time-code"
+        textContentType="oneTimeCode"
+        keyboardType="number-pad"
+        placeholder="123456"
+        hint="Or paste the link from the email."
         editable={!busy}
-        multiline
       />
 
-      <AuthButton label="Verify my email" onPress={submitPasted} busy={busy} />
+      <AuthButton label="Verify" onPress={submitPasted} busy={busy} />
 
       {error ? (
         <AuthNotice tone="danger">
@@ -207,7 +238,7 @@ export default function VerifyEmailScreen() {
       {housesUnread ? (
         <AuthNotice tone="warning">
           <AppText variant="footnote">
-            Your address is verified, but we couldn't read your houses just now.
+            Your email is verified, but we couldn't load your restaurants.
           </AppText>
           <AuthLink
             label="Try again"
@@ -217,9 +248,9 @@ export default function VerifyEmailScreen() {
         </AuthNotice>
       ) : null}
 
-      {resendNote ? (
-        <AuthNotice tone="success">
-          <AppText variant="footnote">{resendNote}</AppText>
+      {mail ? (
+        <AuthNotice tone={mail === "sent" ? "success" : "warning"}>
+          <AppText variant="footnote">{RESEND_NOTE[mail]}</AppText>
         </AuthNotice>
       ) : null}
 
@@ -229,7 +260,7 @@ export default function VerifyEmailScreen() {
       {status === "signedIn" ? (
         <AuthButton
           label={
-            cooldown > 0 ? `Send again in ${cooldown}s` : "Send the link again"
+            cooldown > 0 ? `Send again in ${cooldown}s` : "Send a new code"
           }
           onPress={resend}
           disabled={cooldown > 0 || busy}
@@ -237,7 +268,7 @@ export default function VerifyEmailScreen() {
         />
       ) : (
         <AppText variant="footnote" tone="tertiary" align="center">
-          Sign in first if you need a new link sent.
+          Sign in to have a new code sent.
         </AppText>
       )}
 
@@ -251,8 +282,14 @@ export default function VerifyEmailScreen() {
         />
       ) : (
         <AuthLink
-          label="Back to sign in"
-          onPress={() => router.replace("/login")}
+          label="Sign in"
+          onPress={() =>
+            router.replace(
+              `/login?redirect=${encodeURIComponent(
+                linkToken ? `/verify-email?token=${linkToken}` : "/verify-email",
+              )}` as never,
+            )
+          }
         />
       )}
     </AuthShell>

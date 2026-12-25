@@ -1,6 +1,12 @@
 import React, { useEffect } from "react";
 import { AppState } from "react-native";
-import { Stack, useRouter, useSegments } from "expo-router";
+import {
+  Stack,
+  useGlobalSearchParams,
+  usePathname,
+  useRouter,
+  useSegments,
+} from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -24,10 +30,15 @@ import {
 } from "@/lib/queryClient";
 import { useOutbox } from "@/state/outbox";
 import { useSession } from "@/state/session";
+import { syncPush } from "@/state/pushDevice";
 import { connectSocket, disconnectSocket } from "@/lib/socket";
 import { attachPushListeners } from "@/lib/push";
-import { resolveAuthRedirect } from "@/auth/routes";
-import { clearPendingRoute, peekPendingRoute } from "@/auth/pendingRoute";
+import { hrefToResume, resolveAuthRedirect } from "@/auth/routes";
+import {
+  clearPendingRoute,
+  peekPendingRoute,
+  setPendingRoute,
+} from "@/auth/pendingRoute";
 import { color } from "@/design/tokens";
 import { GuidanceProvider } from "@/guidance/GuidanceProvider";
 import { TourSheet } from "@/guidance/TourSheet";
@@ -72,15 +83,67 @@ hydrateQueryCache();
  */
 function useAuthRouting() {
   const status = useSession((s) => s.status);
+  const emailVerified = useSession((s) => s.user?.emailVerified);
   const segments = useSegments();
+  const pathname = usePathname();
+  const params = useGlobalSearchParams();
   const router = useRouter();
 
   useEffect(() => {
-    const target = resolveAuthRedirect(status, segments, peekPendingRoute());
+    const target = resolveAuthRedirect(
+      status,
+      segments,
+      peekPendingRoute(),
+      emailVerified,
+    );
     if (!target) return;
     clearPendingRoute();
+    // A link that opened a locked phone is still where the person was going.
+    if (status === "locked") {
+      setPendingRoute(hrefToResume(pathname, segments, params));
+    }
     router.replace(target as never);
-  }, [status, segments, router]);
+    // The address is read with the segments it belongs to, not on its own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, segments, emailVerified, router]);
+}
+
+/**
+ * Keep asking for the profile while a usable session has none: every screen
+ * reads the house from it. Slows down to once a minute.
+ */
+function useProfile() {
+  const unread = useSession((s) => s.status === "signedIn" && !s.user);
+
+  useEffect(() => {
+    if (!unread) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const attempt = async (delay: number) => {
+      await useSession.getState().refreshUser();
+      if (!stopped) {
+        timer = setTimeout(() => void attempt(Math.min(delay * 2, 60_000)), delay);
+      }
+    };
+    void attempt(5_000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [unread]);
+}
+
+let lastProfileRead = Date.now();
+
+/** This phone's alerts follow the person and the house they are in. */
+function usePushRegistration() {
+  const status = useSession((s) => s.status);
+  const userId = useSession((s) => s.user?.id);
+  const houseId = useSession((s) => s.user?.restaurantId);
+
+  useEffect(() => {
+    if (status === "signedIn" && userId && houseId) void syncPush(userId);
+  }, [status, userId, houseId]);
 }
 
 /**
@@ -136,6 +199,8 @@ export default function RootLayout() {
   useAuthRouting();
   useLiveChannel();
   usePushRouting();
+  useProfile();
+  usePushRegistration();
 
   useEffect(() => {
     useSession.getState().hydrate();
@@ -145,6 +210,15 @@ export default function RootLayout() {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         useOutbox.getState().flush();
+        // A role, a house or a verified address may have changed elsewhere.
+        // Not on every glance: `/auth` is limited per address, and a whole
+        // restaurant shares one.
+        const { user, refreshUser } = useSession.getState();
+        const waiting = user?.emailVerified === false;
+        if (waiting || Date.now() - lastProfileRead > 5 * 60_000) {
+          lastProfileRead = Date.now();
+          void refreshUser();
+        }
         queryClient.invalidateQueries();
       }
     });

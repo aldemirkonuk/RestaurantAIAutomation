@@ -1,15 +1,12 @@
 export type GuidanceEventName =
   | "tip_shown"
-  | "tip_snoozed"
   | "tip_dismissed"
-  | "tip_take_tour"
   | "tour_started"
   | "tour_step"
   | "tour_completed"
   | "tour_skipped"
   | "guide_card_clicked"
   | "wine_agent_opened"
-  | "services_visited"
   | "learn_opened";
 
 export function trackGuidance(

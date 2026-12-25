@@ -25,53 +25,36 @@ export function TipStrip({ pageId }: { pageId: PageTourId }) {
         gap: space.sm,
       }}
     >
-      <AppText variant="bodyMedium">{tip.title}</AppText>
-      <AppText variant="footnote" tone="secondary">
-        {tip.body}
-      </AppText>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+      <AppText variant="footnote">{tip.body}</AppText>
+      <View style={{ flexDirection: "row", gap: space.sm }}>
         <PressableScale
-          onPress={() => guidance.completeTipViaTour(pageId)}
+          onPress={() => guidance.startTour(pageId)}
+          accessibilityRole="button"
           style={{
             backgroundColor: color.wineStrong,
-            paddingHorizontal: 14,
-            paddingVertical: 10,
+            paddingHorizontal: space.lg,
             borderRadius: radius.control,
             minHeight: 44,
             justifyContent: "center",
           }}
         >
-          <AppText variant="footnote" style={{ color: "#fff", fontWeight: "600" }}>
-            Take tour
-          </AppText>
-        </PressableScale>
-        <PressableScale
-          onPress={() => guidance.snoozeTip(pageId)}
-          style={{
-            paddingHorizontal: 14,
-            paddingVertical: 10,
-            borderRadius: radius.control,
-            minHeight: 44,
-            justifyContent: "center",
-            backgroundColor: color.surface,
-          }}
-        >
-          <AppText variant="footnote" tone="secondary">
-            Later
+          <AppText variant="footnote" tone="onWine">
+            Show me
           </AppText>
         </PressableScale>
         <PressableScale
           onPress={() => guidance.dismissTip(pageId)}
+          accessibilityRole="button"
+          accessibilityHint="Closes this tip for good. Help can bring it back."
           style={{
-            paddingHorizontal: 14,
-            paddingVertical: 10,
+            paddingHorizontal: space.lg,
             borderRadius: radius.control,
             minHeight: 44,
             justifyContent: "center",
           }}
         >
-          <AppText variant="footnote" tone="tertiary">
-            Don't show
+          <AppText variant="footnote" tone="secondary">
+            Got it
           </AppText>
         </PressableScale>
       </View>

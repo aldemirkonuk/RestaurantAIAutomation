@@ -2,7 +2,6 @@ import type { PageTourId } from "./types";
 
 export interface TipDefinition {
   pageId: PageTourId;
-  title: string;
   body: string;
 }
 
@@ -14,54 +13,51 @@ export interface TourStep {
 export const TIP_REGISTRY: Record<PageTourId, TipDefinition> = {
   dashboard: {
     pageId: "dashboard",
-    title: "Today",
-    body: "Your decision feed — act on stock risk and orders without hunting menus.",
+    body: "What needs a decision now: stock at risk and orders to approve.",
   },
   inventory: {
     pageId: "inventory",
-    title: "Cellar",
-    body: "See stock, low bottles, and open a wine for counts or reorder.",
+    body: "Your stock. Tap a wine to count it or reorder.",
   },
   orders: {
     pageId: "orders",
-    title: "Supply",
-    body: "Track open POs from approval through delivery.",
+    body: "Your open orders, from approval to delivery.",
   },
 };
 
 export const TOUR_REGISTRY: Record<PageTourId, TourStep[]> = {
   dashboard: [
     {
-      title: "Pulse strip",
-      description: "Quick vitals for the shift — what needs attention first.",
+      title: "The strip at the top",
+      description: "The numbers for this shift.",
     },
     {
-      title: "Decision cards",
-      description: "Swipe or tap to clear risks and keep the floor moving.",
+      title: "The cards",
+      description: "One decision each. Swipe or tap to settle it.",
     },
     {
-      title: "Settings & Learn",
-      description: "Avatar opens settings; Learn recovers tips and Wine Agent.",
+      title: "Settings and Help",
+      description: "Both are at the top right.",
     },
   ],
   inventory: [
     {
       title: "Filters",
-      description: "Jump to low, reorder, or still stock before service.",
+      description: "Show only what is low, due to reorder, or not moving.",
     },
     {
-      title: "Wine rows",
-      description: "Open any bottle for detail, counts, or receiving.",
+      title: "A wine",
+      description: "Tap it to see its history or count it.",
     },
   ],
   orders: [
     {
-      title: "Open orders",
-      description: "Everything still in flight lives in Open.",
+      title: "Open",
+      description: "Every order not yet delivered.",
     },
     {
       title: "Done",
-      description: "Recent closed orders stay handy for receiving checks.",
+      description: "Recent finished orders, to check against a delivery.",
     },
   ],
 };

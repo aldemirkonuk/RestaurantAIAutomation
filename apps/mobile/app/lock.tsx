@@ -62,6 +62,7 @@ export default function LockScreen() {
           <View style={{ gap: space.md, alignItems: "center", marginTop: space.lg }}>
             <PressableScale
               onPress={tryUnlock}
+              accessibilityRole="button"
               style={{
                 backgroundColor: color.wine,
                 borderRadius: radius.control,
@@ -73,9 +74,13 @@ export default function LockScreen() {
                 Try again
               </AppText>
             </PressableScale>
-            <PressableScale onPress={() => signOut()}>
+            <PressableScale
+              onPress={() => void signOut()}
+              accessibilityRole="button"
+              style={{ minHeight: 44, justifyContent: "center" }}
+            >
               <AppText variant="footnote" tone="tertiary">
-                Sign in with password instead
+                Use my password
               </AppText>
             </PressableScale>
           </View>

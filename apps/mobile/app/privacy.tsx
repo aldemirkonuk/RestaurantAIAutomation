@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { AppText } from "@/components/ui/AppText";
 import { Card, Screen } from "@/components/ui/Screen";
 import { AuthLink } from "@/components/auth/AuthShell";
+import { useClose } from "@/components/auth/ModalHeader";
 import { color, space } from "@/design/tokens";
 import { useSession } from "@/state/session";
 
@@ -14,9 +15,9 @@ import { useSession } from "@/state/session";
  * the code actually does rather than boilerplate", and it is: it describes
  * cookies, `localStorage` and what leaves *the browser*. None of those exist
  * here. Session tokens live in the iOS Keychain / Android Keystore through
- * `expo-secure-store` (`src/state/session.ts:5-6`), the offline cache lives in
+ * `expo-secure-store` (`src/state/session.ts`), the offline cache lives in
  * MMKV (`src/lib/mmkv.ts`), and the phone registers a push token the browser
- * never has (`src/lib/push.ts:56`). Web's analytics section is also wrong for
+ * never has (`src/state/pushDevice.ts`). Web's analytics section is also wrong for
  * the phone in the *user's favour*: `trackGuidance`
  * (`src/guidance/analytics.ts:15-21`) writes to the console in development and
  * does nothing in a release build, so mobile ships no telemetry at all.
@@ -50,7 +51,7 @@ const SECTIONS: Item[] = [
   },
   {
     title: "Notifications",
-    body: "Turning on push registers a device token with Mudavym so alerts can reach this phone. It identifies the device, not you, and unregistering in Settings removes it. Notification content is your own operational data — low stock, an order status.",
+    body: "Turning on push registers a device token with Mudavym so alerts can reach this phone. It identifies the device, not you, and turning it off in Settings or signing out removes it. If you sign out with no signal, also turn Mudavym's notifications off in the phone's settings to be sure. Notification content is your own operational data — low stock, an order status.",
   },
   {
     title: "The camera",
@@ -66,13 +67,14 @@ const SECTIONS: Item[] = [
   },
   {
     title: "Sharing with partners",
-    body: "Sharing with logistics and POS partners is off by default and stays off until you turn it on and confirm which partner. We do not sell your data and do not share it with advertisers.",
+    body: "This app has no switch that shares your data with a partner. We do not sell your data and do not share it with advertisers.",
   },
 ];
 
 export default function PrivacyScreen() {
   const router = useRouter();
   const status = useSession((s) => s.status);
+  const close = useClose();
 
   return (
     <Screen>
@@ -107,9 +109,9 @@ export default function PrivacyScreen() {
         <Card style={{ gap: space.xs, backgroundColor: color.surfaceTertiary }}>
           <AppText variant="headline">Your controls</AppText>
           <AppText variant="footnote" tone="secondary">
-            Notification channels, service permissions and push registration all
-            live in Settings. Unlinking a sign-in provider or deleting your
-            account is on the web dashboard under your profile.
+            Notifications on this phone are in Settings. Unlinking a sign-in
+            provider or deleting your account is on the web dashboard, under
+            your profile.
           </AppText>
           {status === "signedIn" ? (
             <AuthLink
@@ -120,7 +122,7 @@ export default function PrivacyScreen() {
           ) : null}
         </Card>
 
-        <AuthLink label="Back" onPress={() => router.back()} />
+        <AuthLink label="Back" onPress={close} />
       </ScrollView>
     </Screen>
   );

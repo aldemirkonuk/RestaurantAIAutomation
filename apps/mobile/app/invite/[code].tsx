@@ -13,6 +13,7 @@ import { haptic } from "@/design/haptics";
 import { useSession } from "@/state/session";
 import { describeInviteRejection, normalizeInviteCode } from "@/auth/inviteCode";
 import { authErrorMessage, statusOf } from "@/auth/outcomes";
+import { ApiError } from "@/api/client";
 import { acceptInvite, fetchInvitePreview, type InvitePreview } from "@/api/auth";
 
 /**
@@ -32,19 +33,21 @@ export default function InviteLandingScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ code?: string }>();
   const status = useSession((s) => s.status);
-  const refreshUser = useSession((s) => s.refreshUser);
+  const chooseHouse = useSession((s) => s.chooseHouse);
 
   const code = normalizeInviteCode(params.code ?? "");
 
   const [preview, setPreview] = useState<InvitePreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [accepting, setAccepting] = useState(false);
-  const [accepted, setAccepted] = useState(false);
+  const [joined, setJoined] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
     fetchInvitePreview(code)
       .then((result) => {
         if (!cancelled) setPreview(result);
@@ -58,30 +61,38 @@ export default function InviteLandingScreen() {
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, attempt]);
 
   const accept = async () => {
     if (accepting) return;
     setAccepting(true);
     setError(null);
+    let houseId: string | undefined;
     try {
-      await acceptInvite(code);
-      await refreshUser();
-      setAccepted(true);
-      haptic.confirm();
+      houseId = (await acceptInvite(code)).restaurantId;
     } catch (e) {
-      // 409 is "you are already on this team", which is not a failure —
-      // the user is exactly where the invite was trying to put them.
-      if (statusOf(e) === 409) {
-        setAccepted(true);
-        haptic.confirm();
-      } else {
+      // 409 is "you are already on this team": the person is exactly where the
+      // invite was trying to put them, and the answer names the house.
+      if (statusOf(e) !== 409) {
         setError(authErrorMessage(e));
+        setAccepting(false);
         haptic.warn();
+        return;
       }
-    } finally {
-      setAccepting(false);
+      const body = e instanceof ApiError ? e.body : undefined;
+      const named = (body as { restaurantId?: unknown } | null | undefined)
+        ?.restaurantId;
+      houseId = typeof named === "string" ? named : undefined;
     }
+    haptic.confirm();
+    // Accepting mints no session, so the phone would stay in its old house.
+    if (houseId && (await chooseHouse(houseId))) {
+      if (router.canDismiss()) router.dismissAll();
+      router.replace("/");
+      return;
+    }
+    setJoined(true);
+    setAccepting(false);
   };
 
   if (loading) {
@@ -94,14 +105,25 @@ export default function InviteLandingScreen() {
     );
   }
 
-  if (accepted) {
-    const where = preview?.valid ? (preview.restaurant ?? "the team") : "the team";
+  if (joined) {
+    const name = preview?.valid ? (preview.restaurant ?? "the team") : "the team";
     return (
-      <AuthShell title="You're in.">
-        <AuthNotice tone="success">
-          <AppText variant="footnote">{where} is on your account now.</AppText>
+      <AuthShell title="You're in." intro={`${name} is on your account.`}>
+        <AuthButton
+          label="Choose a restaurant"
+          onPress={() => router.replace("/choose-house")}
+        />
+      </AuthShell>
+    );
+  }
+
+  if (!preview && error) {
+    return (
+      <AuthShell title="Couldn't check the invite.">
+        <AuthNotice tone="warning">
+          <AppText variant="footnote">{error}</AppText>
         </AuthNotice>
-        <AuthButton label="Open Mudavym" onPress={() => router.replace("/")} />
+        <AuthButton label="Try again" onPress={() => setAttempt((n) => n + 1)} />
       </AuthShell>
     );
   }
@@ -111,13 +133,13 @@ export default function InviteLandingScreen() {
       <AuthShell title="That invite won't work.">
         <AuthNotice tone="danger">
           <AppText variant="footnote" tone="danger">
-            {error ??
-              describeInviteRejection(
-                preview && preview.valid === false ? preview.reason : undefined,
-              )}
+            {describeInviteRejection(preview?.reason)}
           </AppText>
         </AuthNotice>
-        <AuthButton label="Back to sign in" onPress={() => router.replace("/login")} />
+        <AuthButton
+          label={status === "signedIn" ? "Back to the app" : "Back to sign in"}
+          onPress={() => router.replace(status === "signedIn" ? "/" : "/login")}
+        />
       </AuthShell>
     );
   }
@@ -134,7 +156,7 @@ export default function InviteLandingScreen() {
 
   if (status === "signedIn") {
     return (
-      <AuthShell title="Add this restaurant?" intro={`${intro}.`}>
+      <AuthShell title={`Join ${where}?`} intro={`${intro}.`}>
         {error ? (
           <AuthNotice tone="danger">
             <AppText variant="footnote" tone="danger">
@@ -142,7 +164,7 @@ export default function InviteLandingScreen() {
             </AppText>
           </AuthNotice>
         ) : null}
-        <AuthButton label={`Add ${where}`} onPress={accept} busy={accepting} />
+        <AuthButton label={`Join ${where}`} onPress={accept} busy={accepting} />
         <AuthLink label="Not now" onPress={() => router.replace("/")} />
       </AuthShell>
     );
@@ -150,11 +172,8 @@ export default function InviteLandingScreen() {
 
   return (
     <AuthShell title="You've been invited." intro={`${intro}.`}>
-      <AppText variant="footnote" tone="tertiary">
-        Code {code}
-      </AppText>
       <AuthButton
-        label="Create an account to accept"
+        label="Create an account"
         onPress={() => router.push(`/register?invite=${code}` as never)}
       />
       <AuthButton

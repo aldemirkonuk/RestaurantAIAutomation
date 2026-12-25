@@ -91,8 +91,8 @@ describe("statusOf / messageOf", () => {
     expect(authErrorMessage(error)).toBe("Nope");
   });
 
-  it("returns null for a plain Error, which is what session.signIn throws", () => {
-    expect(statusOf(new Error("Sign-in failed."))).toBeNull();
+  it("returns null for a plain Error, which never had an answer", () => {
+    expect(statusOf(new Error("Something broke."))).toBeNull();
   });
 
   it("returns null for a TypeError, which is what a dead network throws", () => {

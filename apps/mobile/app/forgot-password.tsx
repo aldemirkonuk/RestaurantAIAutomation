@@ -73,11 +73,10 @@ export default function ForgotPasswordScreen() {
           <AppText variant="footnote">{ENUMERATION_SAFE_SENT_MESSAGE}</AppText>
         </AuthNotice>
         <AppText variant="footnote" tone="tertiary">
-          The link opens the web dashboard. If you'd rather finish here, copy
-          the link or the code out of the mail and paste it on the next screen.
+          Open the link, or copy it and paste it here.
         </AppText>
         <AuthButton
-          label="I have the code"
+          label="Paste the link"
           onPress={() => router.replace("/reset-password")}
         />
         <AuthLink label="Back to sign in" onPress={() => router.replace("/login")} />
@@ -88,7 +87,7 @@ export default function ForgotPasswordScreen() {
   return (
     <AuthShell
       title="Reset your password."
-      intro="Enter the address you sign in with and we'll send a link."
+      intro="We'll email you a link."
     >
       <AuthField
         label="Email"
@@ -110,7 +109,7 @@ export default function ForgotPasswordScreen() {
       {outcome === "rateLimited" ? (
         <AuthNotice tone="warning">
           <AppText variant="footnote">
-            That's a few requests in a short time. Wait a minute, then try again.
+            Too many requests. Wait a minute, then try again.
           </AppText>
         </AuthNotice>
       ) : null}
@@ -118,8 +117,8 @@ export default function ForgotPasswordScreen() {
       {outcome === "serverError" ? (
         <AuthNotice tone="danger">
           <AppText variant="footnote" tone="danger">
-            We couldn't send that just now. Check your connection and try again
-            — nothing has been sent yet.
+            We couldn't confirm that was sent. Check your connection and try
+            again.
           </AppText>
         </AuthNotice>
       ) : null}
@@ -127,7 +126,7 @@ export default function ForgotPasswordScreen() {
       <AuthButton label="Send reset link" onPress={submit} busy={busy} />
       <AuthLink label="Back to sign in" onPress={() => router.replace("/login")} />
       <AuthLink
-        label="I already have a reset code"
+        label="I already have a reset link"
         onPress={() => router.push("/reset-password")}
       />
     </AuthShell>

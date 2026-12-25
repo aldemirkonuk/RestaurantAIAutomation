@@ -3,6 +3,7 @@ import {
   parseLink,
   resetTokenFromPaste,
   safeRedirectTarget,
+  verifyCodeFromPaste,
   verifyTokenFromPaste,
 } from "@/auth/deepLink";
 
@@ -150,5 +151,19 @@ describe("safeRedirectTarget", () => {
     expect(safeRedirectTarget("")).toBeNull();
     expect(safeRedirectTarget(null)).toBeNull();
     expect(safeRedirectTarget(undefined)).toBeNull();
+  });
+});
+
+describe("verifyCodeFromPaste", () => {
+  it("takes six digits, spaced or not", () => {
+    expect(verifyCodeFromPaste("123456")).toBe("123456");
+    expect(verifyCodeFromPaste(" 123 456 ")).toBe("123456");
+  });
+
+  it("is not a link, a token or part of a code", () => {
+    for (const raw of ["12345", "1234567", "abc123", ""]) {
+      expect(verifyCodeFromPaste(raw)).toBeNull();
+    }
+    expect(verifyCodeFromPaste(`${WEB}/verify-email?token=123456`)).toBeNull();
   });
 });

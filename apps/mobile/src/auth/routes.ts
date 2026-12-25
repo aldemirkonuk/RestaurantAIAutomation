@@ -92,6 +92,8 @@ export function resolveAuthRedirect(
    * that file for why the screens do not navigate themselves.
    */
   afterAuth?: string | null,
+  /** `false` only when the server said so; the gateway refuses such a session. */
+  emailVerified?: boolean,
 ): string | null {
   const head = segments[0];
 
@@ -111,8 +113,39 @@ export function resolveAuthRedirect(
     return "/lock";
   }
 
-  // signedIn
+  // signedIn, address not proved: every house read answers 403, so the only
+  // useful screen is the one that proves it. An invite can still be read.
+  if (emailVerified === false) {
+    if (ALWAYS_PUBLIC_SET.has(head ?? "") || EITHER_SIDE_SET.has(head ?? "")) {
+      return null;
+    }
+    return afterAuth && /^\/(verify-email|invite)\b/.test(afterAuth)
+      ? afterAuth
+      : "/verify-email";
+  }
+
   if (head === LOCK_ROUTE) return afterAuth ?? "/";
   if (SIGNED_OUT_ONLY_SET.has(head ?? "")) return afterAuth ?? "/";
   return null;
+}
+
+/**
+ * The address of the screen a locked phone was opened on, so an invite or
+ * verification link still leads there once the gate is passed. `null` for home.
+ */
+export function hrefToResume(
+  pathname: string,
+  segments: readonly string[],
+  params: Record<string, string | string[] | undefined>,
+): string | null {
+  if (pathname === "/" || pathname === `/${LOCK_ROUTE}`) return null;
+  const query = Object.entries(params)
+    .filter(([key]) => !segments.some((s) => s === `[${key}]` || s === `[...${key}]`))
+    .flatMap(([key, value]) =>
+      typeof value === "string"
+        ? [`${encodeURIComponent(key)}=${encodeURIComponent(value)}`]
+        : [],
+    )
+    .join("&");
+  return query ? `${pathname}?${query}` : pathname;
 }

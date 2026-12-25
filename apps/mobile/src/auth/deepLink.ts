@@ -132,6 +132,16 @@ export function verifyTokenFromPaste(raw: string): string | null {
 }
 
 /**
+ * The six digits the verification mail carries beside its link, typed or
+ * pasted with spaces. Checked before the token: `{ code }` and `{ token }` are
+ * different fields on the server and a code sent as a token is refused.
+ */
+export function verifyCodeFromPaste(raw: string): string | null {
+  const digits = raw.replace(/\s/g, "");
+  return /^\d{6}$/.test(digits) ? digits : null;
+}
+
+/**
  * And for the invite box: a pasted `${FRONTEND_URL}/invite/ABCD2345`, a
  * `/register?invite=…`, or the eight characters on their own.
  */

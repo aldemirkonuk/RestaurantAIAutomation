@@ -1,33 +1,22 @@
 export type PageTourId = "dashboard" | "inventory" | "orders";
 
+/** "snoozed" is no longer written; older versions saved it. */
 export type TipStatus = "unseen" | "snoozed" | "dismissed" | "completed";
 export type TourStatus = "unseen" | "in_progress" | "completed" | "skipped";
 
 export interface PageGuidanceState {
-  tip: TipStatus;
-  tour: TourStatus;
-  snooze_until?: string;
+  tip?: TipStatus;
+  tour?: TourStatus;
 }
 
 export interface GuidanceState {
-  global: {
-    hide_all_tips: boolean;
-    tips_snoozed_until?: string;
-  };
+  global: { hide_all_tips: boolean };
   pages: Partial<Record<PageTourId, PageGuidanceState>>;
-  guide: {
-    use_cards_seen: string[];
-  };
 }
 
 export const DEFAULT_GUIDANCE_STATE: GuidanceState = {
-  global: {
-    hide_all_tips: false,
-  },
+  global: { hide_all_tips: false },
   pages: {},
-  guide: {
-    use_cards_seen: [],
-  },
 };
 
 export const PAGE_TOUR_IDS: PageTourId[] = ["dashboard", "inventory", "orders"];
@@ -40,7 +29,7 @@ export const ROUTE_TO_PAGE_TOUR: Record<string, PageTourId> = {
 };
 
 export const TOUR_LABELS: Record<PageTourId, string> = {
-  dashboard: "Today overview",
-  inventory: "Cellar command",
-  orders: "Supply workflow",
+  dashboard: "Today",
+  inventory: "Cellar",
+  orders: "Supply",
 };

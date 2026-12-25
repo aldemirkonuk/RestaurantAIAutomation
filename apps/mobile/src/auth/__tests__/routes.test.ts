@@ -5,6 +5,7 @@ import {
   EITHER_SIDE,
   PUBLIC_ROUTES,
   SIGNED_OUT_ONLY,
+  hrefToResume,
   resolveAuthRedirect,
 } from "@/auth/routes";
 import {
@@ -222,5 +223,43 @@ describe("every public route has a screen", () => {
       fs.existsSync(asFile) ||
       (fs.existsSync(asDir) && fs.statSync(asDir).isDirectory());
     expect(exists).toBe(true);
+  });
+});
+
+describe("a session whose address is not proved", () => {
+  const go = (segments: string[], afterAuth?: string | null) =>
+    resolveAuthRedirect("signedIn", segments, afterAuth, false);
+
+  it("goes to the one screen that can prove it", () => {
+    expect(go(["(tabs)"])).toBe("/verify-email");
+    expect(go(["choose-house"])).toBe("/verify-email");
+    expect(go(["lock"], "/cellar")).toBe("/verify-email");
+  });
+
+  it("is left alone where it can already act", () => {
+    for (const route of ["verify-email", "invite", "privacy"]) {
+      expect(go([route])).toBeNull();
+    }
+    expect(go(["login"], "/verify-email?token=t")).toBe("/verify-email?token=t");
+  });
+
+  it("does not hold a session that never said", () => {
+    expect(resolveAuthRedirect("signedIn", ["(tabs)"], null, undefined)).toBeNull();
+  });
+});
+
+describe("hrefToResume", () => {
+  it("rebuilds the link a locked phone was opened with", () => {
+    expect(
+      hrefToResume("/invite/ABCD1234", ["invite", "[code]"], { code: "ABCD1234" }),
+    ).toBe("/invite/ABCD1234");
+    expect(
+      hrefToResume("/verify-email", ["verify-email"], { token: "a b" }),
+    ).toBe("/verify-email?token=a%20b");
+  });
+
+  it("has nothing to resume at home or at the gate", () => {
+    expect(hrefToResume("/", ["(tabs)"], {})).toBeNull();
+    expect(hrefToResume("/lock", ["lock"], {})).toBeNull();
   });
 });

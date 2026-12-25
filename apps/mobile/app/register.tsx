@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AppText } from "@/components/ui/AppText";
 import { PressableScale } from "@/components/ui/PressableScale";
@@ -82,6 +82,9 @@ export default function RegisterScreen() {
   const [invitePreview, setInvitePreview] = useState<string | null>(null);
 
   const redirect = safeRedirectTarget(params.redirect);
+  const nameField = useRef<TextInput>(null);
+  const emailField = useRef<TextInput>(null);
+  const passwordField = useRef<TextInput>(null);
 
   /**
    * Validate the code as it is typed (`register.md` §1a: "validated live as
@@ -89,16 +92,10 @@ export default function RegisterScreen() {
    * partial code tells the user nothing and rate-limits them for the attempt
    * that would have.
    */
-  const lastPreviewed = useRef<string>("");
   useEffect(() => {
     const normalized = normalizeInviteCode(code);
-    if (!isCompleteInviteCode(normalized)) {
-      setInvitePreview(null);
-      lastPreviewed.current = "";
-      return;
-    }
-    if (lastPreviewed.current === normalized) return;
-    lastPreviewed.current = normalized;
+    setInvitePreview(null);
+    if (!isCompleteInviteCode(normalized)) return;
 
     let cancelled = false;
     fetchInvitePreview(normalized)
@@ -107,7 +104,7 @@ export default function RegisterScreen() {
         if (preview.valid) {
           const where = preview.restaurant ?? preview.organization ?? "the team";
           setInvitePreview(
-            preview.role ? `${where} — as ${preview.role}` : `${where}`,
+            preview.role ? `${where}, as ${preview.role}` : where,
           );
           setIssues((prev) => ({ ...prev, code: null }));
         } else {
@@ -128,25 +125,26 @@ export default function RegisterScreen() {
   }, [code]);
 
   /** "Live 'email already in use' check while typing" (`register.md` §1a). */
-  const lastChecked = useRef<string>("");
   useEffect(() => {
     const address_ = normalizeEmail(email);
     if (emailError(address_)) return;
-    if (lastChecked.current === address_) return;
+    // An answer about an address that has since been edited is dropped.
+    let cancelled = false;
     const timer = setTimeout(() => {
-      lastChecked.current = address_;
       checkEmailAvailable(address_)
         .then((result) => {
+          if (cancelled || result.available) return;
           setIssues((prev) => ({
             ...prev,
-            email: result.available
-              ? null
-              : "That address already has an account — sign in instead.",
+            email: "That address already has an account. Sign in instead.",
           }));
         })
         .catch(() => {});
     }, 500);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [email]);
 
   const submit = async () => {
@@ -186,7 +184,16 @@ export default function RegisterScreen() {
                 email: address_,
                 password,
               });
-        setPendingRoute(path === "join" ? (redirect ?? "/") : "/verify-email");
+        // A join whose address is not proved yet is sent on to verify by the
+        // layout, which reads that from the session itself.
+        const unsent = tokens.verificationMail === "not_sent";
+        setPendingRoute(
+          path === "join" && !unsent
+            ? (redirect ?? "/")
+            : unsent
+              ? "/verify-email?mail=not_sent"
+              : "/verify-email",
+        );
         return tokens;
       });
       if (outcome === "noTokens") throw new Error("No session was returned.");
@@ -211,35 +218,37 @@ export default function RegisterScreen() {
       title={path === "join" ? "Join your team." : "Open a restaurant."}
       intro={
         path === "join"
-          ? "Someone sent you an eight-character code. That's all you need."
-          : "Create the owner account first. Once your address is verified, you will open the restaurant."
+          ? "Use the code from your invite."
+          : "First your account, then the restaurant."
       }
     >
       <PathSwitch path={path} onChange={setPath} disabled={busy} />
 
       {path === "join" ? (
-        <>
-          <AuthField
-            label="Invite code"
-            value={code}
-            onChangeText={(next) => {
-              // Paste the whole link if that is what is on the clipboard.
-              setCode(inviteCodeFromPaste(next) ?? next.toUpperCase());
-              setIssues((prev) => ({ ...prev, code: null }));
-            }}
-            error={issues.code}
-            hint={invitePreview ? `Invite to ${invitePreview}` : undefined}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            placeholder="ABCD2345"
-            maxLength={40}
-            editable={!busy}
-          />
-        </>
+        <AuthField
+          label="Invite code"
+          next={nameField}
+          value={code}
+          onChangeText={(next) => {
+            // Paste the whole link if that is what is on the clipboard.
+            setCode(inviteCodeFromPaste(next) ?? next.toUpperCase());
+            setIssues((prev) => ({ ...prev, code: null }));
+          }}
+          error={issues.code}
+          hint={invitePreview ? `Invite to ${invitePreview}` : undefined}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          placeholder="ABCD2345"
+          // Room for a whole pasted invite link, not only its eight characters.
+          maxLength={300}
+          editable={!busy}
+        />
       ) : null}
 
       <AuthField
         label="Your name"
+        inputRef={nameField}
+        next={emailField}
         value={name}
         onChangeText={(next) => {
           setName(next);
@@ -253,6 +262,8 @@ export default function RegisterScreen() {
 
       <AuthField
         label="Email"
+        inputRef={emailField}
+        next={passwordField}
         value={email}
         onChangeText={(next) => {
           setEmail(next);
@@ -268,6 +279,9 @@ export default function RegisterScreen() {
 
       <AuthField
         label="Password"
+        inputRef={passwordField}
+        returnKeyType="go"
+        onSubmitEditing={submit}
         value={password}
         onChangeText={(next) => {
           setPassword(next);
@@ -278,7 +292,7 @@ export default function RegisterScreen() {
           strength === "strong"
             ? "Strong."
             : strength === "fair"
-              ? "Fine. Longer would be better."
+              ? "Good enough. Longer is better."
               : "At least 8 characters."
         }
         secureTextEntry
@@ -341,9 +355,12 @@ function PathSwitch({
           <PressableScale
             key={option.value}
             onPress={() => !disabled && onChange(option.value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
             style={{
               flex: 1,
-              paddingVertical: space.sm,
+              minHeight: 44,
+              justifyContent: "center",
               borderRadius: radius.control - 4,
               alignItems: "center",
               backgroundColor: active ? color.surface : "transparent",

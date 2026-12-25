@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { TextInput } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { AppText } from "@/components/ui/AppText";
 import {
@@ -8,7 +9,6 @@ import {
   AuthNotice,
   AuthShell,
 } from "@/components/auth/AuthShell";
-import { space } from "@/design/tokens";
 import { haptic } from "@/design/haptics";
 import {
   confirmationError,
@@ -53,6 +53,7 @@ export default function ResetPasswordScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const confirmField = useRef<TextInput>(null);
 
   // A token that arrived on the URL is not shown as a field to edit — it is
   // just used. Only a hand-pasted one needs a box.
@@ -93,7 +94,7 @@ export default function ResetPasswordScreen() {
       <AuthShell title="Password changed.">
         <AuthNotice tone="success">
           <AppText variant="footnote">
-            You can sign in with the new password now.
+            Sign in with your new password.
           </AppText>
         </AuthNotice>
         <AuthButton label="Sign in" onPress={() => router.replace("/login")} />
@@ -107,14 +108,12 @@ export default function ResetPasswordScreen() {
     <AuthShell
       title="Choose a new password."
       intro={
-        linkToken
-          ? "We've read the code from your link."
-          : "Paste the link from your reset email, or just the code inside it."
+        linkToken ? undefined : "Paste the link from your reset email first."
       }
     >
       {!linkToken ? (
         <AuthField
-          label="Reset code or link"
+          label="Reset link"
           value={token}
           onChangeText={(next) => {
             setToken(next);
@@ -131,6 +130,7 @@ export default function ResetPasswordScreen() {
 
       <AuthField
         label="New password"
+        next={confirmField}
         value={password}
         onChangeText={(next) => {
           setPassword(next);
@@ -142,7 +142,7 @@ export default function ResetPasswordScreen() {
             ? strength === "strong"
               ? "Strong."
               : strength === "fair"
-                ? "Fine. Longer would be better."
+                ? "Good enough. Longer is better."
                 : "At least 8 characters."
             : "At least 8 characters."
         }
@@ -153,7 +153,8 @@ export default function ResetPasswordScreen() {
       />
 
       <AuthField
-        label="Again"
+        label="Type it again"
+        inputRef={confirmField}
         value={confirmation}
         onChangeText={(next) => {
           setConfirmation(next);
@@ -192,14 +193,6 @@ export default function ResetPasswordScreen() {
         label="Back to sign in"
         onPress={() => router.replace("/login")}
       />
-      <AppText
-        variant="footnote"
-        tone="tertiary"
-        align="center"
-        style={{ marginTop: space.xs }}
-      >
-        Reset codes can only be used once.
-      </AppText>
     </AuthShell>
   );
 }

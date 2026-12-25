@@ -1,5 +1,9 @@
 import { API_URL } from "@/config";
-import { refreshAccessToken, useSession } from "@/state/session";
+import {
+  SessionUnreachableError,
+  refreshAccessToken,
+  useSession,
+} from "@/state/session";
 
 export class ApiError extends Error {
   constructor(
@@ -70,7 +74,11 @@ export async function api<T = unknown>(
   const doFetch = async (token: string | null): Promise<Response> => {
     assertScope();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
     signal?.addEventListener("abort", () => controller.abort(), { once: true });
     try {
       return await fetch(`${API_URL}${path}`, {
@@ -86,6 +94,15 @@ export async function api<T = unknown>(
         body: body != null ? JSON.stringify(body) : undefined,
         signal: controller.signal,
       });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      // Not an `ApiError`: no status, so the outbox keeps the action.
+      // A slow write may have landed; only a keyed one is safe to send again.
+      if (timedOut && method !== "GET" && !idempotencyKey)
+        throw new SessionUnreachableError(
+          "No answer came back. This may have been saved. Check before you try again.",
+        );
+      throw new SessionUnreachableError();
     } finally {
       clearTimeout(timer);
     }
@@ -94,8 +111,12 @@ export async function api<T = unknown>(
   const token = useSession.getState().accessToken;
   let res = await doFetch(token);
 
-  if (res.status === 401) {
-    const refreshed = await refreshAccessToken();
+  // Signed out, a 401 is the server's answer to this request, not a dead session.
+  if (res.status === 401 && useSession.getState().status !== "signedOut") {
+    // Another request may have renewed the token while this one was out.
+    const latest = useSession.getState().accessToken;
+    const refreshed =
+      latest && latest !== token ? latest : await refreshAccessToken();
     assertScope();
     if (!refreshed) {
       // Session is dead — sign out so the UI lands on login, not a spinner.
@@ -107,9 +128,14 @@ export async function api<T = unknown>(
 
   if (!res.ok) {
     const errBody = await res.json().catch(() => null);
+    const said = errBody?.message;
     throw new ApiError(
       res.status,
-      errBody?.message ?? `Request failed (${res.status})`,
+      Array.isArray(said)
+        ? said.join(" ")
+        : typeof said === "string"
+          ? said
+          : `Request failed (${res.status})`,
       errBody,
     );
   }
