@@ -615,12 +615,17 @@ export class ScheduleService {
   /** Staff opening a published schedule records a read receipt. */
   async acknowledge(userId: string, restaurantId: string, scheduleId: string) {
     await this.team.assertAccess(userId, restaurantId);
-    const { data: schedule } = await this.sb
+    const { data: schedule, error: scheduleErr } = await this.sb
       .from("schedules")
       .select("id")
       .eq("id", scheduleId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
+    this.refuseFailedRead(
+      scheduleErr,
+      `acknowledge: could not read schedule ${scheduleId} in ${restaurantId}`,
+      "Could not read this schedule, so it was not marked as seen. Try again.",
+    );
     if (!schedule) throw new NotFoundException("Schedule not found");
 
     const { data: member, error: memberErr } = await this.sb
@@ -957,12 +962,17 @@ export class ScheduleService {
       "manager",
       { payAccess: true },
     );
-    const { data: original } = await this.sb
+    const { data: original, error: originalErr } = await this.sb
       .from("shifts")
       .select("*")
       .eq("id", shiftId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
+    this.refuseFailedRead(
+      originalErr,
+      `reportCallout: could not read shift ${shiftId} in ${restaurantId}`,
+      "Could not read this shift, so the call-out was not reported.",
+    );
     if (!original) throw new NotFoundException("Shift not found");
     await this.team.assertOnTheRoster(
       restaurantId,
@@ -970,33 +980,17 @@ export class ScheduleService {
       "Shift not found",
     );
 
-    const alreadyOut = () =>
-      new ConflictException(
-        "This shift is already marked as a call-out, and its cover is open.",
+    const coverNote = `Cover for call-out (${original.member_id ?? "unassigned"})`;
+    const wasOut = original.state === "callout";
+    // Marked out does not prove a cover was opened: an edit can set the state
+    // by itself. Such a shift is given its cover here instead of refused.
+    if (wasOut && (await this.calloutHasCover(restaurantId, original, coverNote)))
+      throw new ConflictException(
+        "This shift is already marked as a call-out, and its cover shift is on the schedule.",
       );
-    if (original.state === "callout") throw alreadyOut();
 
-    // Keep the original on the caller's row as "callout" (strike-through),
-    // and open a fresh unassigned cover slot for the same window.
-    const { data: calloutShift, error: calloutErr } = await this.sb
-      .from("shifts")
-      .update({
-        state: "callout",
-        note: dto.reason
-          ? `Call-out: ${dto.reason}`
-          : (original.note ?? "Called out — cover needed"),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", shiftId)
-      .eq("restaurant_id", restaurantId)
-      // The database decides between two presses, so only one opens a cover.
-      .neq("state", "callout")
-      .select()
-      .maybeSingle();
-    if (calloutErr)
-      throw new InternalServerErrorException("Failed to mark call-out");
-    if (!calloutShift) throw alreadyOut();
-
+    // The cover first, the mark second, so a failed insert changes nothing and
+    // the press can simply be repeated.
     const { data: openShift, error: openErr } = await this.sb
       .from("shifts")
       .insert({
@@ -1009,7 +1003,7 @@ export class ScheduleService {
         role: original.role,
         shift_type: "open",
         state: "open",
-        note: `Cover for call-out (${original.member_id ?? "unassigned"})`,
+        note: coverNote,
         // The same window keeps the break on record for it, so the cover is
         // counted (and priced, once assigned) like the shift it replaces;
         // nothing on record stays nothing on record (ADR 0215).
@@ -1018,8 +1012,61 @@ export class ScheduleService {
       })
       .select()
       .single();
-    if (openErr || !openShift)
-      throw new InternalServerErrorException("Failed to open cover shift");
+    if (openErr || !openShift) {
+      this.logger.error(
+        `reportCallout: could not open the cover for shift ${shiftId}: ` +
+          (openErr?.message ?? "no row came back"),
+      );
+      throw new InternalServerErrorException(
+        "Failed to open the cover shift, so the call-out was not reported. Try again.",
+      );
+    }
+
+    // Keep the original on the caller's row as "callout" (strike-through).
+    const mark = this.sb
+      .from("shifts")
+      .update({
+        state: "callout",
+        note: dto.reason
+          ? `Call-out: ${dto.reason}`
+          : (original.note ?? "Called out — cover needed"),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", shiftId)
+      .eq("restaurant_id", restaurantId);
+    // The database decides between two presses: the one that marks nothing
+    // takes its own cover back below, so only one cover stays.
+    const { data: calloutShift, error: calloutErr } = await (
+      wasOut
+        ? mark.eq("updated_at", original.updated_at)
+        : mark.neq("state", "callout")
+    )
+      .select()
+      .maybeSingle();
+    if (calloutErr || !calloutShift) {
+      const { error: undoErr } = await this.sb
+        .from("shifts")
+        .delete()
+        .eq("id", openShift.id)
+        .eq("restaurant_id", restaurantId);
+      if (calloutErr || undoErr)
+        this.logger.error(
+          `reportCallout: shift ${shiftId} not marked ` +
+            `(${calloutErr?.message ?? "changed meanwhile"}); cover ${openShift.id} ` +
+            (undoErr ? `left behind: ${undoErr.message}` : "taken back"),
+        );
+      const leftover = undoErr
+        ? " An open shift for the same hours was left on the schedule and needs deleting."
+        : "";
+      if (calloutErr)
+        throw new InternalServerErrorException(
+          `Failed to mark the call-out, so it was not reported.${leftover}`,
+        );
+      throw new ConflictException(
+        "This shift was changed from another screen a moment ago, so this call-out was not recorded. " +
+          `Reload the week to see it.${leftover}`,
+      );
+    }
 
     await this.notifications.persistForRestaurant(restaurantId, {
       type: "system",
@@ -1036,6 +1083,39 @@ export class ScheduleService {
     };
   }
 
+  /**
+   * Whether a called-out shift has its cover row, open or already assigned.
+   * No column links the two, so they are matched on the hours and the note
+   * the cover is opened with, and counted: two like shifts need two covers.
+   */
+  private async calloutHasCover(
+    restaurantId: string,
+    shift: any,
+    coverNote: string,
+  ): Promise<boolean> {
+    const { data, error } = await this.sb
+      .from("shifts")
+      .select("id, member_id, state, note")
+      .eq("restaurant_id", restaurantId)
+      .eq("shift_date", shift.shift_date)
+      .eq("start_time", shift.start_time)
+      .eq("end_time", shift.end_time);
+    this.refuseFailedRead(
+      error,
+      `reportCallout: could not look for the cover of shift ${shift.id}`,
+      "This shift is marked as a call-out, but its cover could not be checked. Try again.",
+    );
+    const rows = (data ?? []) as any[];
+    const covers = rows.filter((r) => r.note === coverNote).length;
+    const out = rows.filter(
+      (r) =>
+        r.state === "callout" &&
+        r.note !== coverNote &&
+        (r.member_id ?? null) === (shift.member_id ?? null),
+    ).length;
+    return covers >= Math.max(out, 1);
+  }
+
   /** Push the open shift to the selected (qualified/available) members. */
   async offerCover(
     userId: string,
@@ -1044,12 +1124,17 @@ export class ScheduleService {
     dto: OfferCoverDto,
   ) {
     await this.team.assertAccess(userId, restaurantId, "manager");
-    const { data: shift } = await this.sb
+    const { data: shift, error: shiftErr } = await this.sb
       .from("shifts")
       .select("*")
       .eq("id", shiftId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
+    this.refuseFailedRead(
+      shiftErr,
+      `offerCover: could not read shift ${shiftId} in ${restaurantId}`,
+      "Could not read this shift, so nobody was asked. Try again.",
+    );
     if (!shift) throw new NotFoundException("Shift not found");
     await this.team.assertOnTheRoster(restaurantId, shift, "Shift not found");
 
@@ -1099,12 +1184,17 @@ export class ScheduleService {
     const { role } = viewer;
     await this.team.assertMemberInRestaurant(restaurantId, dto.memberId);
 
-    const { data: shift } = await this.sb
+    const { data: shift, error: shiftErr } = await this.sb
       .from("shifts")
       .select("id, member_id, state, start_time, end_time")
       .eq("id", shiftId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
+    this.refuseFailedRead(
+      shiftErr,
+      `assignCover: could not read shift ${shiftId} in ${restaurantId}`,
+      "Could not read this shift, so it was not assigned. Try again.",
+    );
     if (!shift) throw new NotFoundException("Shift not found");
     await this.team.assertOnTheRoster(restaurantId, shift, "Shift not found");
 
