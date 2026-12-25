@@ -233,3 +233,7 @@
   font-size: 11px;
   color: var(--ink-4);
 }
+
+.mdv-askp .mdv-field input {
+  background: transparent;
+}
