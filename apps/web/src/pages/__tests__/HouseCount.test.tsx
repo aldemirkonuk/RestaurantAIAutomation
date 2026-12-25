@@ -26,7 +26,7 @@ vi.mock('../../lib/spotCountOutbox', () => ({
   submitSpotCount,
   newClientCountId: () => `key-${++keyN}`,
 }))
-vi.mock('../../lib/mudavym/motion', () => ({ prefersReducedMotion: () => reduced.on }))
+vi.mock('../../lib/mudavym/motion', async (actual) => ({ ...(await actual<object>()), prefersReducedMotion: () => reduced.on }))
 vi.mock('../../components/brand/BrandMark', () => ({ BrandMark: () => <span>Mudavym</span> }))
 
 import HouseCount, { CARD_ENTER } from '../HouseCount'
@@ -192,8 +192,8 @@ describe('/house/count walks the shelf', () => {
     expect(animate).toHaveBeenCalledTimes(1)
     expect(animate.mock.calls[0][0][0]).toEqual({ transform: 'translateX(24px)', opacity: 0 })
     expect(animate.mock.calls[0][0][1]).toEqual({ transform: 'translateX(0)', opacity: 1 })
-    expect(animate.mock.calls[0][1]).toEqual({ duration: 200, easing: 'cubic-bezier(0.16,1,0.3,1)' })
-    expect(CARD_ENTER).toEqual({ px: 24, ms: 200, easing: 'cubic-bezier(0.16,1,0.3,1)' })
+    expect(animate.mock.calls[0][1]).toEqual({ duration: 220, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
+    expect(CARD_ENTER).toEqual({ px: 24, ms: 220, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
     expect(document.activeElement).toBe(field())
     await press('Back')
     expect(animate.mock.calls[1][0][0]).toEqual({ transform: 'translateX(-24px)', opacity: 0 })
