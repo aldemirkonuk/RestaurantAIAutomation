@@ -1,6 +1,7 @@
 import React from "react";
 import { View, ViewStyle, StyleProp } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppText } from "./AppText";
 import { color, space } from "@/design/tokens";
 
 interface ScreenProps {
@@ -60,6 +61,29 @@ export function Card({
         style,
       ]}
     >
+      {children}
+    </View>
+  );
+}
+
+/** The one heading of a screen, with an optional quiet line under it. */
+export function ScreenHeader({
+  title,
+  children,
+}: {
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <View
+      style={{
+        paddingHorizontal: space.lg,
+        paddingTop: space.md,
+        paddingBottom: space.lg,
+        gap: space.xs,
+      }}
+    >
+      <AppText variant="heading">{title}</AppText>
       {children}
     </View>
   );

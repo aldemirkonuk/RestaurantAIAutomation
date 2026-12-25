@@ -1,13 +1,20 @@
 import React, { useState } from "react";
-import { Alert, RefreshControl, ScrollView, View } from "react-native";
+import { Alert, FlatList, RefreshControl, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { Stack, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "@/components/ui/AppText";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Hairline, Screen } from "@/components/ui/Screen";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState, FreshnessLabel } from "@/components/ui/StateViews";
-import { color, font, radius, space } from "@/design/tokens";
+import { usePullRefresh } from "@/components/ui/usePullRefresh";
+import { capWords, rowMeta } from "@/components/today/inboxView";
+import { rise } from "@/design/enter";
+import { haptic } from "@/design/haptics";
+import { color, font, radius, space, touchTarget } from "@/design/tokens";
 import {
   useNotificationActions,
   useNotifications,
@@ -22,6 +29,9 @@ const TABS: Array<{ key: InboxFilter; label: string }> = [
   { key: "archived", label: "Archived" },
 ];
 
+/** The busy key of "Mark all read"; every other key is a notification id. */
+const ALL = "all";
+
 const PRIORITY_TONE: Record<string, string> = {
   critical: color.danger,
   high: color.warning,
@@ -29,21 +39,10 @@ const PRIORITY_TONE: Record<string, string> = {
   low: color.inkQuaternary,
 };
 
-function relative(iso?: string | null): string {
-  if (!iso) return "";
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return "";
-  const mins = Math.round((Date.now() - then) / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.round(hrs / 24)}d ago`;
-}
-
 function NotificationRow({
   item,
   filter,
+  busy,
   onOpen,
   onRead,
   onUnread,
@@ -52,6 +51,8 @@ function NotificationRow({
 }: {
   item: AppNotification;
   filter: InboxFilter;
+  /** One of its actions is on its way: no second tap. */
+  busy: boolean;
   onOpen: () => void;
   onRead: () => void;
   onUnread: () => void;
@@ -68,7 +69,8 @@ function NotificationRow({
         onPress={() => {
           setExpanded((v) => !v);
         }}
-        accessibilityLabel={item.title}
+        accessibilityState={{ expanded }}
+        accessibilityHint={expanded ? "Hides the actions" : "Shows the actions"}
         style={{
           flexDirection: "row",
           gap: space.md,
@@ -101,8 +103,11 @@ function NotificationRow({
           >
             {item.message}
           </AppText>
-          <AppText variant="caption" tone="tertiary">
-            {relative(item.timestamp ?? item.createdAt)}
+          <AppText
+            variant="caption"
+            tone={filter === "unread" && item.priority === "critical" ? "danger" : "tertiary"}
+          >
+            {rowMeta(item, Date.now())}
           </AppText>
         </View>
         <Ionicons
@@ -114,7 +119,8 @@ function NotificationRow({
       </PressableScale>
 
       {expanded ? (
-        <View
+        <Animated.View
+          entering={rise()}
           style={{
             flexDirection: "row",
             flexWrap: "wrap",
@@ -125,69 +131,64 @@ function NotificationRow({
           }}
         >
           {destination ? (
-            <Action label={item.actionLabel || "Open"} primary onPress={onOpen} />
+            <Button
+              label={item.actionLabel || "Open"}
+              kind="primary"
+              disabled={busy}
+              onPress={onOpen}
+            />
           ) : null}
           {filter === "unread" ? (
-            <Action label="Mark read" onPress={onRead} />
+            <Button label="Mark read" disabled={busy} onPress={onRead} />
           ) : (
-            <Action label="Mark unread" onPress={onUnread} />
+            <Button label="Mark unread" disabled={busy} onPress={onUnread} />
           )}
           {filter !== "archived" ? (
-            <Action label="Archive" onPress={onArchive} />
+            <Button label="Archive" disabled={busy} onPress={onArchive} />
           ) : null}
-          <Action label="Delete" destructive onPress={onDelete} />
-        </View>
+          <Button label="Delete" kind="danger" disabled={busy} onPress={onDelete} />
+        </Animated.View>
       ) : null}
       <Hairline inset={space.lg} />
     </View>
   );
 }
 
-function Action({
-  label,
-  onPress,
-  primary,
-  destructive,
-}: {
-  label: string;
-  onPress: () => void;
-  primary?: boolean;
-  destructive?: boolean;
-}) {
-  return (
-    <PressableScale
-      onPress={onPress}
-      accessibilityLabel={label}
-      style={{
-        paddingHorizontal: space.lg,
-        paddingVertical: 7,
-        borderRadius: radius.pill,
-        backgroundColor: primary ? color.wine : color.fill,
-      }}
-    >
-      <AppText
-        variant="caption"
-        tone={primary ? "onWine" : destructive ? "danger" : "secondary"}
-      >
-        {label}
-      </AppText>
-    </PressableScale>
-  );
-}
-
 export default function NotificationsScreen() {
   const router = useRouter();
   const [filter, setFilter] = useState<InboxFilter>("unread");
-  const { data, isLoading, isError, refetch, isRefetching, dataUpdatedAt } =
-    useNotifications(filter);
+  const { data, isError, refetch, dataUpdatedAt } = useNotifications(filter);
   const actions = useNotificationActions();
+  const pull = usePullRefresh(refetch);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   const items = data ?? [];
+
+  /** `useNotificationActions` never queues these, so a failure is said here. */
+  const act = async (id: string, what: string, run: () => Promise<unknown>) => {
+    if (busy.has(id)) return;
+    setBusy((prev) => new Set(prev).add(id));
+    setRefusal(null);
+    try {
+      await run();
+    } catch {
+      haptic.warn();
+      setRefusal(`Could not ${what}. Try again.`);
+    } finally {
+      setBusy((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  };
 
   const open = (item: AppNotification) => {
     const destination = routeForActionUrl(item.actionUrl);
     if (!destination) return;
-    if (item.status === "unread") actions.markRead.mutate(item.id);
+    if (item.status === "unread")
+      void act(item.id, "mark it read", () => actions.markRead.mutateAsync(item.id));
     router.push(destination as any);
   };
 
@@ -197,7 +198,8 @@ export default function NotificationsScreen() {
       {
         text: "Delete",
         style: "destructive",
-        onPress: () => actions.remove.mutate(item.id),
+        onPress: () =>
+          void act(item.id, "delete it", () => actions.remove.mutateAsync(item.id)),
       },
     ]);
   };
@@ -215,22 +217,18 @@ export default function NotificationsScreen() {
             color: color.ink,
           },
           headerLeft: () => (
-            <PressableScale onPress={() => router.back()} accessibilityLabel="Close">
-              <Ionicons name="close" size={24} color={color.inkSecondary} />
-            </PressableScale>
+            <IconButton icon="close" label="Close" size={24} onPress={() => router.back()} />
           ),
           headerRight: () =>
             filter === "unread" && items.length > 0 ? (
-              <PressableScale
-                onPress={() => {
-                  actions.markAllRead.mutate();
-                }}
-                accessibilityLabel="Mark all read"
-              >
-                <AppText variant="caption" tone="wine">
-                  Mark all read
-                </AppText>
-              </PressableScale>
+              <Button
+                kind="plain"
+                label="Mark all read"
+                disabled={busy.has(ALL)}
+                onPress={() =>
+                  void act(ALL, "mark them read", () => actions.markAllRead.mutateAsync())
+                }
+              />
             ) : null,
         }}
       />
@@ -248,19 +246,23 @@ export default function NotificationsScreen() {
           return (
             <PressableScale
               key={t.key}
-              onPress={() => setFilter(t.key)}
+              onPress={() => {
+                setRefusal(null);
+                setFilter(t.key);
+              }}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               style={{
                 paddingHorizontal: space.lg,
-                paddingVertical: 7,
+                minHeight: touchTarget,
+                justifyContent: "center",
                 borderRadius: radius.pill,
                 backgroundColor: active ? color.wine : color.surface,
                 borderWidth: 1,
                 borderColor: active ? color.wine : color.hairline,
               }}
             >
-              <AppText variant="caption" tone={active ? "onWine" : "secondary"}>
+              <AppText variant="bodyMedium" tone={active ? "onWine" : "secondary"}>
                 {t.label}
               </AppText>
             </PressableScale>
@@ -268,7 +270,18 @@ export default function NotificationsScreen() {
         })}
       </View>
 
-      {isLoading && !data ? (
+      {refusal ? (
+        <AppText
+          variant="footnote"
+          tone="danger"
+          accessibilityLiveRegion="assertive"
+          style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}
+        >
+          {refusal}
+        </AppText>
+      ) : null}
+
+      {!data && !isError ? (
         <View style={{ paddingHorizontal: space.lg, gap: space.lg }}>
           {[0, 1, 2, 3, 4].map((i) => (
             <View key={i} style={{ gap: 6 }}>
@@ -277,54 +290,65 @@ export default function NotificationsScreen() {
             </View>
           ))}
         </View>
-      ) : isError && !data ? (
+      ) : !data ? (
         <ErrorState
-          title="Couldn't load notifications"
+          title="Could not read your notifications"
           message="Check your connection and try again."
           onAction={() => refetch()}
         />
       ) : (
-        <ScrollView
+        <FlatList
+          data={items}
+          keyExtractor={(item) => item.id}
           refreshControl={
-            <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={refetch}
-              tintColor={color.inkQuaternary}
-            />
+            <RefreshControl {...pull} tintColor={color.seal} colors={[color.seal]} />
           }
           contentContainerStyle={{ paddingBottom: space.huge }}
-        >
-          <FreshnessLabel updatedAt={dataUpdatedAt || null} />
-          {items.length === 0 ? (
+          ListHeaderComponent={
+            <FreshnessLabel updatedAt={dataUpdatedAt || null} failed={isError} />
+          }
+          ListEmptyComponent={
             <EmptyState
               title={
                 filter === "unread"
-                  ? "Nothing needs you"
+                  ? "No unread notifications"
                   : filter === "read"
                     ? "Nothing read yet"
                     : "Nothing archived"
               }
-              message={
-                filter === "unread"
-                  ? "New alerts land here and on Today."
-                  : undefined
-              }
             />
-          ) : (
-            items.map((item) => (
-              <NotificationRow
-                key={item.id}
-                item={item}
-                filter={filter}
-                onOpen={() => open(item)}
-                onRead={() => actions.markRead.mutate(item.id)}
-                onUnread={() => actions.markUnread.mutate(item.id)}
-                onArchive={() => actions.archive.mutate(item.id)}
-                onDelete={() => confirmDelete(item)}
-              />
-            ))
+          }
+          ListFooterComponent={
+            capWords(items.length) ? (
+              <AppText
+                variant="caption"
+                tone="tertiary"
+                align="center"
+                style={{ padding: space.lg }}
+              >
+                {capWords(items.length)}
+              </AppText>
+            ) : null
+          }
+          renderItem={({ item }) => (
+            <NotificationRow
+              item={item}
+              filter={filter}
+              busy={busy.has(item.id) || busy.has(ALL)}
+              onOpen={() => open(item)}
+              onRead={() =>
+                void act(item.id, "mark it read", () => actions.markRead.mutateAsync(item.id))
+              }
+              onUnread={() =>
+                void act(item.id, "mark it unread", () => actions.markUnread.mutateAsync(item.id))
+              }
+              onArchive={() =>
+                void act(item.id, "archive it", () => actions.archive.mutateAsync(item.id))
+              }
+              onDelete={() => confirmDelete(item)}
+            />
           )}
-        </ScrollView>
+        />
       )}
     </Screen>
   );

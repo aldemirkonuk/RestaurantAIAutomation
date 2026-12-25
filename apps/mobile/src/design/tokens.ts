@@ -1,47 +1,53 @@
 /**
- * WineOps mobile design tokens.
+ * Mudavym mobile design tokens: the web's paper ground
+ * (`apps/web/src/styles/mudavym.css`, `[data-ground="paper"]`). Tints are
+ * written opaque because some of them feed Skia gradients.
  *
- * Light, Stripe-clean operator tool matching the web dashboard: neutral slate
- * ink, white surfaces, ONE accent (wine) used identically everywhere.
- * Semantic colors (success/warning/danger) signal state, never decoration.
+ * `wine*` is the app's one accent. The names are older than the colour: the
+ * accent is the house seal, so new code should read `color.seal`.
  *
- * Radius rule (locked): cards 16, controls 12, pills full. Nothing else.
+ * Radius rule: cards 16, controls 12, pills full. Nothing else.
  */
 
-export const color = {
-  // Surfaces
-  surface: "#FFFFFF",
-  surfaceSecondary: "#F7F8F9",
-  surfaceTertiary: "#F1F3F5",
+const seal = "#1A5E6B";
+const sealDeep = "#14515C";
 
-  // Ink (slate, matching web tailwind)
-  ink: "#111827",
-  inkSecondary: "#4B5563",
-  inkTertiary: "#6B7280",
-  inkQuaternary: "#9CA3AF",
+export const color = {
+  // Grounds: cards on paper-0, the page on paper-1
+  surface: "#FFFDF8",
+  surfaceSecondary: "#F3EFE6",
+  surfaceTertiary: "#EAE4D8",
+
+  // Ink. Every step is readable text on both grounds; Quaternary is for icons.
+  ink: "#211C16",
+  inkSecondary: "#4F473C",
+  inkTertiary: "#665D50",
+  inkQuaternary: "#7C7365",
 
   // Hairlines and fills
-  hairline: "#ECEEF0",
-  fill: "#F3F4F6",
-  fillStrong: "#E5E7EB",
+  hairline: "#E3DCCE",
+  fill: "#EFE9DD",
+  fillStrong: "#DED6C6",
 
-  // Brand accent — wine. The only accent on the page.
-  wine: "#AC204A",
-  wineStrong: "#7C1D3C",
-  wineDeep: "#450A1E",
-  wineTint: "#FDF2F4",
-  wineTintStrong: "#FCE7EB",
+  // The one accent
+  seal,
+  sealDeep,
+  wine: seal,
+  wineStrong: sealDeep,
+  wineDeep: "#0E3A43",
+  wineTint: "#EDF1EE",
+  wineTintStrong: "#D6E0DF",
 
-  // Semantic state
-  success: "#059669",
-  successTint: "#ECFDF5",
-  warning: "#D97706",
-  warningTint: "#FFFBEB",
-  danger: "#DC2626",
-  dangerTint: "#FEF2F2",
+  // Semantic state: signals, never decoration
+  success: "#2F6B4F",
+  successTint: "#E4EDE4",
+  warning: "#8A5716",
+  warningTint: "#F3EADC",
+  danger: "#A33A2B",
+  dangerTint: "#F6EAE3",
 
   // On-color
-  onWine: "#FFFFFF",
+  onWine: "#FFFDF8",
 } as const;
 
 export const space = {
@@ -67,7 +73,7 @@ export const font = {
   sansMedium: "Inter_500Medium",
   sansSemiBold: "Inter_600SemiBold",
   sansBold: "Inter_700Bold",
-  // Sommelier voice — wine names, vintages, signature-moment text ONLY
+  // House voice — screen headings, wine names, signature moments. Never figures.
   serif: "CormorantGaramond_600SemiBold",
   serifItalic: "CormorantGaramond_500Medium_Italic",
 } as const;
@@ -83,20 +89,28 @@ export const type = {
   // Wine names get the serif at a size where its shapes read
   wineName: { fontSize: 19, lineHeight: 24, fontFamily: font.serif },
   wineNameLarge: { fontSize: 26, lineHeight: 31, fontFamily: font.serif },
+  // Screen headings, one per screen. The web sets these in Fraunces; the serif
+  // already bundled here stands in for it.
+  heading: { fontSize: 30, lineHeight: 35, fontFamily: font.serif },
+  // The one sentence a screen leads with
+  lead: { fontSize: 18, lineHeight: 26, fontFamily: font.sansMedium },
   signature: { fontSize: 24, lineHeight: 30, fontFamily: font.serifItalic },
 } as const;
+
+/** Smallest side of anything a finger has to hit. */
+export const touchTarget = 44;
 
 /** Tinted, never pure-black. Used sparingly — hierarchy comes from spacing. */
 export const shadow = {
   card: {
-    shadowColor: "#1F2937",
+    shadowColor: "#211C16",
     shadowOpacity: 0.06,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
   },
   raised: {
-    shadowColor: "#1F2937",
+    shadowColor: "#211C16",
     shadowOpacity: 0.1,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },

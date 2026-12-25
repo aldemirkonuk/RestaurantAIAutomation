@@ -31,6 +31,7 @@ export function AppText({
 }: AppTextProps) {
   return (
     <Text
+      accessibilityRole={variant === "heading" ? "header" : undefined}
       {...rest}
       style={[type[variant], { color: toneColor[tone], textAlign: align }, style]}
     />

@@ -1,8 +1,9 @@
 import React from "react";
 import { View } from "react-native";
 import { AppText } from "./AppText";
-import { PressableScale } from "./PressableScale";
-import { color, radius, space } from "@/design/tokens";
+import { Button } from "./Button";
+import { freshnessWords } from "./freshness";
+import { space } from "@/design/tokens";
 
 interface StateViewProps {
   title: string;
@@ -23,18 +24,7 @@ export function EmptyState({ title, message, actionLabel, onAction }: StateViewP
         </AppText>
       ) : null}
       {actionLabel && onAction ? (
-        <PressableScale
-          onPress={onAction}
-          style={{
-            marginTop: space.md,
-            paddingHorizontal: space.xl,
-            paddingVertical: space.md,
-            borderRadius: radius.control,
-            backgroundColor: color.fill,
-          }}
-        >
-          <AppText variant="bodyMedium">{actionLabel}</AppText>
-        </PressableScale>
+        <Button label={actionLabel} onPress={onAction} kind="quiet" style={{ marginTop: space.md }} />
       ) : null}
     </View>
   );
@@ -52,36 +42,49 @@ export function ErrorState({ title, message, actionLabel = "Try again", onAction
         </AppText>
       ) : null}
       {onAction ? (
-        <PressableScale
-          onPress={onAction}
-          style={{
-            marginTop: space.md,
-            paddingHorizontal: space.xl,
-            paddingVertical: space.md,
-            borderRadius: radius.control,
-            backgroundColor: color.wine,
-          }}
-        >
-          <AppText variant="bodyMedium" tone="onWine">
-            {actionLabel}
-          </AppText>
-        </PressableScale>
+        <Button label={actionLabel} onPress={onAction} kind="primary" style={{ marginTop: space.md }} />
       ) : null}
     </View>
   );
 }
 
-/** Freshness label for offline-persisted data: "as of 18 min ago". */
-export function FreshnessLabel({ updatedAt }: { updatedAt: number | null }) {
-  if (!updatedAt) return null;
-  const ageMin = Math.round((Date.now() - updatedAt) / 60_000);
-  if (ageMin < 2) return null;
-  const label =
-    ageMin < 60
-      ? `as of ${ageMin} min ago`
-      : `as of ${Math.round(ageMin / 60)}h ago`;
+/**
+ * One part of a screen that could not be read, said in its place. The rest of
+ * the screen stays; an unread part must never look like an empty one.
+ */
+export function UnreadLine({ what, onRetry }: { what: string; onRetry?: () => void }) {
   return (
-    <AppText variant="caption" tone="tertiary" align="center" style={{ paddingVertical: space.xs }}>
+    <View style={{ gap: space.xs, alignItems: "flex-start" }}>
+      <AppText variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+        {what} could not be read.
+      </AppText>
+      {onRetry ? <Button label="Try again" kind="plain" onPress={onRetry} /> : null}
+    </View>
+  );
+}
+
+/**
+ * Freshness label for offline-persisted data: "as of 18 min ago". With
+ * `failed`, says the last refresh did not work, however young the data is.
+ */
+export function FreshnessLabel({
+  updatedAt,
+  failed = false,
+  align = "center",
+}: {
+  updatedAt: number | null;
+  failed?: boolean;
+  align?: "left" | "center";
+}) {
+  const label = freshnessWords(updatedAt, Date.now(), failed);
+  if (!label) return null;
+  return (
+    <AppText
+      variant="caption"
+      tone={failed ? "warning" : "tertiary"}
+      align={align}
+      style={{ paddingVertical: space.xs }}
+    >
       {label}
     </AppText>
   );
