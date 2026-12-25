@@ -614,7 +614,7 @@ export function CameraCapture({
               role="dialog"
               aria-modal="true"
               aria-label="Camera"
-              className="mudavym scan-modal"
+              className="scan-modal mudavym"
             >
               <div className="scan-modal__head">
                 <p>{isCameraActive ? 'Camera on' : 'Camera'}</p>

@@ -29,7 +29,7 @@ import {
 } from './useReceivingNextData';
 
 const LANES: Array<{ lane: OutcomeLane; label: string }> = [
-  { lane: 'accepted', label: 'Kept, paper wrong' },
+  { lane: 'accepted', label: 'Paper wrong' },
   { lane: 'short', label: 'Short' },
   { lane: 'refused', label: 'Refused' },
 ];
@@ -119,11 +119,14 @@ function groupByVendor(items: QueueItemVM[], namesUnavailable: boolean): VendorG
 }
 
 /** "Nothing uncounted" and "not known" are opposite instructions, so they never look alike. */
-function UnverifiedUnknownStrip() {
+function UnverifiedUnknownStrip({ queueFailed }: { queueFailed: boolean }) {
   return (
     <div role="status" className="rcv-note">
       <strong>Not known: the uncounted list did not load</strong>
-      <p>This is not a report of zero. Reload before you trust the list below.</p>
+      <p>
+        {queueFailed ? 'The queue could not be loaded. ' : ''}
+        This is not a report of zero. Reload before you trust this page.
+      </p>
     </div>
   );
 }
@@ -149,6 +152,17 @@ function UnverifiedStrip({ items, atFloor }: { items: UnverifiedDelivery[]; atFl
       )}
     </div>
   );
+}
+
+/**
+ * Deliveries nobody counted by bottle. They age into a claim the house can no
+ * longer make, so Arriving shows this too, not only the decision list.
+ */
+export function RcUncounted({ data, alone = false }: { data: ManagerQueueData; alone?: boolean }) {
+  if (data.isLoading) return null;
+  if (data.unverified === null) return <UnverifiedUnknownStrip queueFailed={alone && data.isError} />;
+  if (data.unverified.length === 0) return null;
+  return <UnverifiedStrip items={data.unverified} atFloor={data.unverifiedAtFloor} />;
 }
 
 function QueueRow({
@@ -280,7 +294,6 @@ export function RcManagerQueue({
   highlightOrderId?: string | null;
 }) {
   const [lane, setLane] = useState<OutcomeLane | null>(null);
-
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [expandedVendors, setExpandedVendors] = useState<Set<string>>(new Set());
   const handledHighlightRef = useRef<string | null>(null);
@@ -375,10 +388,7 @@ export function RcManagerQueue({
       </div>
 
       <div className="rcv__stack" style={{ gap: 16 }}>
-        {data.unverified === null && !data.isLoading && <UnverifiedUnknownStrip />}
-        {data.unverified !== null && data.unverified.length > 0 && (
-          <UnverifiedStrip items={data.unverified} atFloor={data.unverifiedAtFloor} />
-        )}
+        <RcUncounted data={data} />
 
         {data.itemNamesUnavailable && data.items.length > 0 && (
           <p role="status" data-testid="receiving-item-names-unavailable">
@@ -399,12 +409,12 @@ export function RcManagerQueue({
             <strong>
               {data.failure?.forbidden
                 ? 'This account is not permitted to see what needs a decision.'
-                : 'What needs a decision could not be loaded.'}
+                : 'The queue could not be loaded.'}
             </strong>
             <p>
               {data.failure?.forbidden
-                ? `It is unknown, ${EM}, not zero. Ask an owner to open manager access.`
-                : `It is unknown, ${EM}, not zero.`}
+                ? `What needs a decision is unknown, ${EM}, not zero. Ask an owner to open manager access.`
+                : `What needs a decision is unknown, ${EM}, not zero.`}
             </p>
             <p className="rcv__cap">
               {data.failure?.status === null ? 'no status' : `HTTP ${data.failure?.status}`} · {data.errorMessage}
@@ -430,6 +440,7 @@ export function RcManagerQueue({
           <SlidingPill
             role="tablist"
             ariaLabel="Delivery outcomes"
+            className="rcv-lanes"
             value={lane ?? 'all'}
             onChange={(v) => setLane(v === 'all' ? null : v)}
             options={[

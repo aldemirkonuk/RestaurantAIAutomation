@@ -19,7 +19,7 @@ import { Why } from '@/components/mudavym/Why';
 import { useAuth } from '@/contexts/AuthContext';
 import { RcArrivalAsks } from './RcArrivalAsks';
 import { RcCreditDrafts } from './RcCreditDrafts';
-import { RcManagerQueue } from './RcManagerQueue';
+import { RcManagerQueue, RcUncounted } from './RcManagerQueue';
 import { RcOutboxRail, outboxNeedsAPerson } from './RcOutboxRail';
 import { RcOwnerLedger } from './RcOwnerLedger';
 import { RcStaffLane } from './RcStaffLane';
@@ -87,6 +87,10 @@ function Desk({ owner }: { owner: boolean }) {
   const count = (n: number, known: boolean, failed: boolean, atFloor: boolean) =>
     failed ? EM : known ? fmtIntFloor(n, atFloor) : undefined;
 
+  // An uncounted delivery needs a person too, and one can also be a queue row.
+  const toDecide = new Set([...queue.items, ...(queue.unverified ?? [])].map((i) => i.orderId)).size;
+  const toDecideAtFloor = queue.itemsAtFloor || queue.unverifiedAtFloor || queue.unverified === null;
+
   return (
     <>
       <PageHead title="Receiving" status={arrivingSentence(deliveries, asks.data?.asks.length ?? 0)}>
@@ -109,7 +113,7 @@ function Desk({ owner }: { owner: boolean }) {
             {
               value: 'decide',
               label: 'To decide',
-              count: count(queue.items.length, queue.hasData, queue.isError, queue.itemsAtFloor),
+              count: count(toDecide, queue.hasData, queue.isError, toDecideAtFloor),
             },
             {
               value: 'credits',
@@ -127,6 +131,7 @@ function Desk({ owner }: { owner: boolean }) {
       <Around>
         {view === 'arriving' && (
           <>
+            <RcUncounted data={queue} alone />
             <RcStaffLane data={deliveries} canOrder />
             <RcArrivalAsks enabled />
           </>
@@ -188,7 +193,7 @@ export default function ReceivingNext() {
   const rendering = preview ?? renderingForRole((user?.role ?? '').toLowerCase());
 
   return (
-    <div className="mudavym rcv">
+    <div className="rcv mudavym">
       <div className="rcv__page">
         {rendering === 'staff' ? <Door /> : <Desk owner={rendering === 'owner'} />}
         <RolePreview value={rendering} onChange={setPreview} />

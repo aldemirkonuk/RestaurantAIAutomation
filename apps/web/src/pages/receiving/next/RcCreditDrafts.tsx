@@ -109,7 +109,7 @@ export function RcCreditDrafts({ data }: { data: CreditDraftsData }) {
 
       {hasData && drafts.length === 0 && (
         <div className="rcv-empty">
-          <h3>No credit request to send</h3>
+          <h3>No credit request is waiting on a person</h3>
           <p>When a count comes up short, the claim is drafted here for you.</p>
         </div>
       )}

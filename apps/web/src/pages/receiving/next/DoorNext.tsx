@@ -124,7 +124,7 @@ function datedSentence(factTime: DoorFactTime | undefined): string | null {
 const DOOR_CSS = `
 @media (prefers-reduced-motion: reduce) { .door-press { transition: none; } .door-press:active { transform: none; } }
 .door-press { transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms cubic-bezier(0.16, 1, 0.3, 1), color 140ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1); }
-.door-press:hover { background-color: rgba(255, 255, 255, 0.1); }
+@media (hover: hover) { .door-press:not(.bg-seal-tint):hover { background-color: rgba(255, 255, 255, 0.1); } }
 .door-press:active { transform: scale(0.97); }
 .door-press:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 .mudavym[data-ground="charcoal"] input.door-input {
@@ -752,6 +752,7 @@ export default function DoorNext() {
                     <button
                       key={r.id}
                       type="button"
+                      aria-pressed={reason === r.id}
                       onClick={() => setReason(r.id)}
                       data-ux-key={`door:reason-${r.id}`}
                       className={`min-h-[56px] door-press rounded-2xl border px-4 text-sm font-semibold ${

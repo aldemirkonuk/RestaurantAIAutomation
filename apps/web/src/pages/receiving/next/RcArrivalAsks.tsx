@@ -54,7 +54,7 @@ function Ask({ a }: { a: ArrivalAsk }) {
       <div className="rcv-acts" style={{ marginTop: 12 }}>
         {receive && 'route' in receive && (
           <Link to={receive.route} className="rcv-btn">
-            It came: receive it
+            Receive it
           </Link>
         )}
         {canSayNotYet && (
@@ -134,7 +134,7 @@ export function RcArrivalAsks({ enabled }: { enabled: boolean }) {
             <span>
               <span className="rcv-strong">Did {asks.length === 1 ? 'it' : 'they'} arrive?</span>
               <span>
-                {asks.length} {asks.length === 1 ? 'order' : 'orders'} past {asks.length === 1 ? 'its' : 'their'} date
+                {asks.length} {asks.length === 1 ? 'order' : 'orders'} late
               </span>
             </span>
             <span className="rcv__num" style={{ color: 'var(--warn, var(--ink-2))', fontWeight: 600 }}>

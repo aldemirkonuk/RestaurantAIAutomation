@@ -62,7 +62,7 @@ export function MenuReaderDialog({ isOpen, onClose, onReadDone, onReadStart, foo
         role="dialog"
         aria-modal="true"
         aria-labelledby="menu-reader-h"
-        className="mudavym scan-dialog"
+        className="scan-dialog mudavym"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="scan-dialog__head">
@@ -73,7 +73,7 @@ export function MenuReaderDialog({ isOpen, onClose, onReadDone, onReadStart, foo
             Close
           </button>
         </div>
-        <p>A photo, a PDF or a CSV. It is kept as a draft.</p>
+        <p>One or more photos of a menu, a PDF or a CSV. It is kept as a draft.</p>
         <Why label="What does this change?">
           Nothing yet. The draft waits on the{' '}
           <Link to="/menu" onClick={onClose}>

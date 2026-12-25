@@ -37,7 +37,7 @@ export function DoorMatch({ match, orderUnreachable }: DoorMatchProps) {
   const lastText = useRef<string | null>(null);
 
   const text = orderUnreachable
-    ? 'The order could not be read. Your count still stands.'
+    ? 'The order could not be reached. Your count still stands.'
     : match?.text ?? null;
 
   useEffect(() => {

@@ -86,7 +86,8 @@ function PinnedDrop({
     <div ref={ref} role="alert" className="rcv-note rcv-note--warn">
       <strong>{label}</strong>
       <p>
-        This count never reached the server. It was given up on {fmtDate(droppedAt)}. Enter it again from the paper.
+        This count never reached the server, so no stock was booked. It exists only on the phone that took it, which
+        gave up on {fmtDate(droppedAt)}. Enter it again from the paper.
         {tenantUnknown && (
           <em>
             {' '}
@@ -148,7 +149,7 @@ export function RcOutboxRail({ data, brief = false, rest = false }: RcOutboxRail
         ))}
 
         {rows === null ? (
-          brief ? null : <p>What this phone holds could not be read: unknown, not zero.</p>
+          brief ? null : <p>The phone-side queue could not be read: unknown, not zero.</p>
         ) : rows.length === 0 ? (
           brief ? null : <p>{rest && queued?.length ? 'Nothing else waiting to send' : 'Nothing queued on this device'}</p>
         ) : (
@@ -164,7 +165,9 @@ export function RcOutboxRail({ data, brief = false, rest = false }: RcOutboxRail
                   <strong>{r.label}</strong>
                   {r.parked ? (
                     // An attempt count would say it is still trying.
-                    <strong style={{ flex: 'none', color: 'var(--alarm)' }}>Not sent</strong>
+                    <span style={{ flex: 'none', fontWeight: 600, color: 'var(--alarm)' }}>
+                      Not sent
+                    </span>
                   ) : (
                     <span
                       className="rcv__cap"

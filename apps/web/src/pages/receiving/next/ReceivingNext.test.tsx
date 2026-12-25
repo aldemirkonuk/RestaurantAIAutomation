@@ -197,6 +197,14 @@ describe('F1 — the door counts bottles, and the order is not denominated in th
     expect(screen.queryByText(/5 bottles expected/)).not.toBeInTheDocument()
   })
 
+  it('says the date on the card is the day it was ordered, not the day it arrives', async () => {
+    get.mockImplementation(
+      onlyForStatus('IN_TRANSIT', [{ id: 'o1', wineName: 'X', requestedAt: '2026-08-24T10:00:00Z' }]),
+    )
+    harness(StaffBody)
+    expect(await screen.findByText(/^ordered 24 Aug/)).toBeInTheDocument()
+  })
+
   it('says the ordered quantity in its own unit when the bottle total is absent', async () => {
     get.mockImplementation(
       onlyForStatus('CONFIRMED', [

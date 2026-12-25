@@ -43,7 +43,7 @@ function Truck({ d, next }: { d: DeliveryVM; next: boolean }) {
         <div className="rcv__cap rcv-truck__facts">
           <span>{countSentence(d)}</span>
           <span>{d.po ?? EM}</span>
-          <span>{fmtDate(d.requestedAt)}</span>
+          <span>ordered {fmtDate(d.requestedAt)}</span>
         </div>
       </div>
       {/* Its ::after covers the card, so a wet thumb can land anywhere on it. */}
@@ -121,7 +121,7 @@ export function RcStaffLane({ data, canOrder = false }: { data: StaffLaneData; c
 
       {hasData && !isError && deliveries.length === 0 && (
         <div className="rcv-empty">
-          <h2>Nothing is on the way</h2>
+          <h2>Nothing is out for delivery right now</h2>
           <p>A confirmed order shows up here, ready to count in.</p>
           {canOrder && (
             <Link to="/orders" className="rcv-btn rcv-btn--seal">

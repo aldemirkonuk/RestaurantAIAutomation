@@ -99,6 +99,9 @@
   .rcv__page { padding: 16px 16px 32px; }
   .rcv .mdv-head__tools > .mdv-pill { width: 100%; }
   .rcv .mdv-pill__opt { flex: 1; min-height: 44px; padding: 8px; }
+  .rcv .rcv-lanes { width: 100%; }
+  .rcv .rcv-lanes .mdv-pill__opt { flex: 1 1 auto; }
+  .rcv .rcv-lanes .mdv-pill__count { margin-left: 4px; }
   .rcv-acts > .rcv-btn { flex: 1 1 auto; }
   .rcv-row { padding: 12px 12px 12px 16px; }
 }

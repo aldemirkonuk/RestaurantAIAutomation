@@ -60,7 +60,7 @@ describe('Did it arrive?', () => {
     expect(asks).toHaveLength(2);
     expect(asks[0]).toHaveTextContent('PO-2291 · Kestrel Wine Co.');
     expect(asks[0]).toHaveTextContent('Not counted against the vendor yet');
-    expect(within(asks[0]).getByRole('link', { name: 'It came: receive it' })).toHaveAttribute('href', '/receiving/o1/door');
+    expect(within(asks[0]).getByRole('link', { name: 'Receive it' })).toHaveAttribute('href', '/receiving/o1/door');
     expect(within(asks[0]).getByRole('button', { name: 'Not yet' })).toBeInTheDocument();
     // ADR 0207 round 4 — the "Cancel on Orders ›" link is gone; the cancel
     // act is in place, reasonCode locked to never_arrived.

@@ -168,7 +168,6 @@ export function RcLineHistory({
         {h.hasData && !h.hasMore && h.matchVerifiedAt && !deskEntryShown && (
           <p
             data-testid="line-history-unrecorded-check"
-           
           >
             The desk checked this line on {fmtWhen(h.matchVerifiedAt)}, before a check was kept as an entry, so that
             check has no entry here.

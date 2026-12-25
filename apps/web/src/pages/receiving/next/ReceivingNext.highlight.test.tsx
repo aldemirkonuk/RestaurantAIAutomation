@@ -245,6 +245,57 @@ describe('the page opens on what is arriving', () => {
   });
 });
 
+describe('a delivery nobody counted by bottle', () => {
+  const uncounted = (n: number, severity: 'fresh' | 'overdue', ageHours: number) => ({
+    orderId: `u${n}`, orderNumber: `PO-${n}`, providerId: null, providerName: null,
+    countedQtyBottles: 12, countedAt: '2026-08-30T09:00:00.000Z', ageHours, severity, papers: 0,
+  });
+  const withQueue = (over: Partial<ManagerQueueData>, check: () => void) => {
+    role.current = 'owner';
+    const original = { ...managerData };
+    Object.assign(managerData, { hasData: true, isLoading: false, ...over });
+    try {
+      harness('/receiving');
+      check();
+    } finally {
+      Object.assign(managerData, original);
+    }
+  };
+
+  it('is on the page it opens on, and in the count, when nothing else needs a decision', () => {
+    withQueue({ unverified: [uncounted(1, 'overdue', 73), uncounted(2, 'fresh', 14)], unverifiedAtFloor: true }, () => {
+      expect(screen.getByRole('region', { name: 'Deliveries on the way' })).toBeInTheDocument();
+      expect(screen.getByText(/not counted by bottle yet/)).toBeInTheDocument();
+      expect(screen.getByText(/a short case can no longer be claimed/)).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /To decide/ })).toHaveTextContent('≥2');
+    });
+  });
+
+  it('counts an order once when it is also a queue row', () => {
+    const item = { orderId: 'u1' } as ManagerQueueData['items'][number];
+    withQueue({ items: [item], unverified: [uncounted(1, 'fresh', 3)], unverifiedAtFloor: true }, () =>
+      expect(screen.getByRole('tab', { name: /To decide/ })).toHaveTextContent('≥1'),
+    );
+  });
+
+  it('says so when it is not known, and never a bare zero', () => {
+    withQueue({ unverified: null }, () => {
+      expect(screen.getByText(/the uncounted list did not load/)).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /To decide/ })).toHaveTextContent('≥0');
+    });
+    withQueue({ unverified: null, hasData: false, isError: true }, () =>
+      expect(screen.getByText(/The queue could not be loaded/)).toBeInTheDocument(),
+    );
+  });
+
+  it('is silent for a measured zero', () => {
+    withQueue({ unverified: [] }, () => {
+      expect(screen.queryByText(/not counted by bottle yet|uncounted list/)).not.toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /To decide/ })).toHaveTextContent(/decide0$/);
+    });
+  });
+});
+
 describe('a count that never left this phone', () => {
   const drop = { id: 'd1', label: 'PO-7', droppedAt: '2026-08-30T09:00:00.000Z', tenantUnknown: false };
   const parked = {
