@@ -8,7 +8,7 @@ prices (D-18), and accumulates items in Redis digest keys.
 
 Architecture (D-01):
 - Subscribes to email.events / email.inbound.received (the key producers actually emit)
-- OPERATIONAL → re-publishes to email.inbound.received with __intel_bypass: True
+- OPERATIONAL → in-app notice, plus invoice matching when the letter reads as one
 - PROMO       → Haiku extract + urgency + calendar + price + vendor_promotions INSERT + Redis digest
 - NOISE       → silent discard
 """
@@ -131,9 +131,8 @@ class EmailIntelAgent(BaseAgent):
         sat on a dead queue and no inbound email was ever classified, independently
         of whether it was registered.
 
-        EmailParsingAgent listens on the same key, and this agent re-publishes
-        OPERATIONAL mail back to it — see the __intel_bypass guard in
-        process_message(), which stops that re-publish from returning here.
+        Nothing here publishes to it: the gateway bridge files every message on
+        this key, so a copy sent back would be filed as a second letter.
         """
         return [("email.events", "email.inbound.received")]
 
@@ -152,25 +151,22 @@ class EmailIntelAgent(BaseAgent):
         """Main entry point. Receives full message dict from BaseAgent queue."""
         payload = message
 
-        # Our own re-publish coming back. _triage_inbound() forwards OPERATIONAL
-        # mail to email.inbound.received for EmailParsingAgent, and we now listen
-        # on that key too — so without this guard the message would be classified,
-        # re-published, received, classified again, forever. The flag was already
-        # being SET at the re-publish site and read nowhere, which meant the loop
-        # was armed the moment this agent subscribed to the same key.
-        if payload.get("__intel_bypass"):
-            self.logger.debug(
-                "skipping own re-publish",
-                extra={"gmail_message_id": payload.get("gmail_message_id")},
+        # The dedicated-domain door sends no Gmail id. Its Message-ID is the
+        # sender's own and one letter can go to two houses, so the house is in
+        # that key. With neither id there is nothing to compare: never fall back
+        # to one shared key, which would drop every later letter.
+        if payload.get("gmail_message_id"):
+            idempotency_key = f"email_intel:{payload['gmail_message_id']}"
+        elif payload.get("message_id_header"):
+            idempotency_key = (
+                f"email_intel:{payload.get('restaurant_id') or ''}:"
+                f"{payload['message_id_header']}"
             )
-            return
+        else:
+            idempotency_key = ""
 
-        message_id = payload.get("gmail_message_id") or payload.get("id", "")
-        idempotency_key = f"email_intel:{message_id}"
-
-        # Custom idempotency check keyed on gmail_message_id (not generic message_id)
-        if await self._check_idempotency(idempotency_key):
-            self.logger.debug(f"Skipping duplicate email: {message_id}")
+        if idempotency_key and await self._check_idempotency(idempotency_key):
+            self.logger.debug(f"Skipping duplicate email: {idempotency_key}")
             return
 
         # Outbound SENT emails: link only, no classification (D-01)
@@ -237,12 +233,6 @@ class EmailIntelAgent(BaseAgent):
             await self._notify_unknown_sender(restaurant_id, sender_email, payload)
 
         if classification.category == "OPERATIONAL":
-            # Re-publish to EmailParsingAgent's routing key (per D-01 architecture)
-            await self.publish(
-                "email.events",
-                "email.inbound.received",
-                {**payload, "__intel_bypass": True},
-            )
             await self._notify(
                 restaurant_id=restaurant_id,
                 notification_type="email_classified_operational",
@@ -494,8 +484,18 @@ class EmailIntelAgent(BaseAgent):
     ) -> None:
         email_body = (payload.get("body") or payload.get("snippet") or "")[:8192]
         email_subject = payload.get("subject", "")
+        # Publishers send `from` and no provider_id.
+        vendor_email = sender_address(payload.get("from")) or ""
         provider_id = payload.get("provider_id")
-        vendor_email = payload.get("from_email", "")
+        if not provider_id and not sender_unconfirmed(
+            payload.get("ingress_authentication_results"), vendor_email
+        ):
+            provider_id = self._provider_of_sender(restaurant_id, vendor_email)
+        if not provider_id:
+            # vendor_promotions.provider_id is NOT NULL: an offer from nobody in
+            # this house's book cannot be stored, however often it is retried.
+            self.logger.info("Promo from no known vendor of this house; not stored")
+            return
 
         # Haiku extraction gated by semaphore (AI-SPEC §3, T-24-04-03)
         async with self.haiku_semaphore:
@@ -503,9 +503,12 @@ class EmailIntelAgent(BaseAgent):
                 email_subject, email_body, restaurant_id=restaurant_id or None
             )
 
-        # Dedup check: SHA256(vendor_email + product_name + today)
+        # Dedup check, per house: dedup_hash is unique across the whole table, so
+        # without the house one house's offer would suppress another's.
         today_str = date.today().isoformat()
-        raw_hash = f"{vendor_email}{details.product_name}{today_str}"
+        raw_hash = "|".join(
+            (restaurant_id, str(provider_id), details.product_name or "", today_str)
+        )
         dedup_hash = hashlib.sha256(raw_hash.encode()).hexdigest()
 
         try:
@@ -513,6 +516,7 @@ class EmailIntelAgent(BaseAgent):
                 self.database.supabase.table("vendor_promotions")
                 .select("id")
                 .eq("dedup_hash", dedup_hash)
+                .eq("restaurant_id", restaurant_id)
                 .execute()
             )
             if existing.data:
@@ -925,6 +929,25 @@ class EmailIntelAgent(BaseAgent):
     # =========================================================================
     # UNKNOWN SENDER DETECTION (PROVINT-04)
     # =========================================================================
+
+    def _provider_of_sender(
+        self, restaurant_id: str, sender_email: str
+    ) -> Optional[str]:
+        """The vendor of this house the address belongs to, or None. A failed
+        read raises: it is not "no such vendor"."""
+        restaurant_id = (restaurant_id or "").strip()
+        sender_email = (sender_email or "").strip().lower()
+        if not restaurant_id or not sender_email:
+            return None
+        result = (
+            self.database.supabase.table("providers")
+            .select("id")
+            .eq("restaurant_id", restaurant_id)
+            .ilike("contact_email", like_exactly(sender_email))
+            .limit(1)
+            .execute()
+        )
+        return result.data[0]["id"] if result.data else None
 
     async def _detect_unknown_sender(
         self,

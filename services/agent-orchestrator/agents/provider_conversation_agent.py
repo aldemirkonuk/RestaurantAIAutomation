@@ -880,6 +880,7 @@ class ProviderConversationAgent(BaseAgent):
                 provider_id=provider_id,
                 query=f"{intent_type} {payload.get('wine_name', '')}",
                 top_k=self.memory_top_k,
+                restaurant_id=restaurant_id,
             )
             active_promos = await self._get_active_promos(provider_id, restaurant_id)
 
@@ -954,6 +955,7 @@ class ProviderConversationAgent(BaseAgent):
                 provider_id=provider_id,
                 query=topic,
                 top_k=5,
+                restaurant_id=restaurant_id,
             )
             active_promos = await self._get_active_promos(provider_id, restaurant_id)
 
@@ -1475,8 +1477,15 @@ class ProviderConversationAgent(BaseAgent):
         provider_id: str,
         query: str,
         top_k: int = 10,
+        restaurant_id: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        """Semantic search across conversation history for a provider."""
+        """Semantic search across one house's conversation history with a provider.
+
+        What this returns goes into a letter to the vendor, so without a house it
+        returns nothing."""
+        if not restaurant_id:
+            self.logger.warning("Conversation memory asked for without a house")
+            return []
         try:
             query_embedding = await self._generate_embedding(query)
 
@@ -1486,6 +1495,7 @@ class ProviderConversationAgent(BaseAgent):
                 {
                     "query_embedding": query_embedding,
                     "match_provider_id": provider_id,
+                    "match_restaurant_id": restaurant_id,
                     "match_threshold": 0.5,
                     "match_count": top_k,
                 },
@@ -1496,17 +1506,24 @@ class ProviderConversationAgent(BaseAgent):
         except Exception as e:
             self.logger.warning(f"Conversation memory search failed: {e}")
             # Fallback: return recent messages
-            return await self._get_recent_messages(provider_id, limit=top_k)
+            return await self._get_recent_messages(
+                provider_id, restaurant_id, limit=top_k
+            )
 
     async def _get_recent_messages(
-        self, provider_id: str, limit: int = 10
+        self, provider_id: str, restaurant_id: str, limit: int = 10
     ) -> List[Dict[str, Any]]:
-        """Fallback: get recent messages when vector search is unavailable."""
+        """Fallback: get recent messages when vector search is unavailable.
+
+        Holds to the search's own limits: this house, and nothing marked
+        sensitive (match_conversation_embeddings, D-12)."""
         try:
             result = (
                 self.database.supabase.table("conversation_embeddings")
                 .select("message_text, role, channel, importance_score, created_at")
                 .eq("provider_id", provider_id)
+                .eq("restaurant_id", restaurant_id)
+                .eq("sensitive", False)
                 .order("created_at", desc=True)
                 .limit(limit)
                 .execute()
@@ -3538,11 +3555,17 @@ class ProviderConversationAgent(BaseAgent):
         provider_name = provider_data.get("name", "Provider")
 
         if channel in ("sms", "whatsapp"):
-            phone = contact.get("phone", "")
-            self.logger.info(
-                f"[{channel.upper()}] To {provider_name} ({phone}): {message[:80]}..."
+            # No SMS or WhatsApp transport exists here. Saying "sent" would mark an
+            # approved letter as delivered to a vendor who never got it.
+            self.logger.error(
+                f"No {channel} transport: nothing was sent to {provider_name}"
             )
-            return {"success": True, "channel": channel}
+            return {
+                "success": False,
+                "channel": channel,
+                "error": f"{channel} sending is not available",
+                "refused_before_send": True,
+            }
 
         # --- Email channel: compose HTML and send via gateway ---
         vendor_email = contact.get("email", "")

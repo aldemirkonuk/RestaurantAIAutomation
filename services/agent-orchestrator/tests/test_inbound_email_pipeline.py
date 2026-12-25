@@ -18,10 +18,8 @@ hid the other two:
    `await self.process_message(message)` — one argument. It would have raised
    TypeError on its first message, and only never did because of defect 1.
 
-Fixing 2 also armed a loop: EmailIntelAgent re-publishes OPERATIONAL mail to
-`email.inbound.received` with `__intel_bypass: True`, and that flag was being SET
-and read NOWHERE. Once this agent listened on the same key it would have received
-its own re-publish and classified forever.
+Fixing 2 also armed a loop, because EmailIntelAgent published OPERATIONAL mail
+back to the key it now consumes. It no longer does.
 """
 
 import inspect
@@ -95,44 +93,18 @@ class TestSignatureContract:
             )
 
 
-class TestRepublishLoopIsClosed:
+class TestTheLetterIsNotPublishedBack:
     """
-    The re-publish guard must be READ, not merely written.
-
-    EmailIntelAgent forwards OPERATIONAL mail to the same key it now consumes. The
-    __intel_bypass flag was already being set at the re-publish site and consumed
-    nowhere, so subscribing to that key armed an unbounded loop.
+    The gateway bridge files every email.inbound.received message, and dedupes
+    only on gmail_message_id, which the dedicated-domain door sends as null. A
+    copy published back by EmailIntelAgent was therefore filed as a second letter,
+    and classified a second time: MessageBus.publish nests the inner `payload`,
+    which dropped the flag that was meant to stop that.
     """
 
-    def test_intel_agent_sets_the_bypass_flag_when_republishing(self):
-        from agents import email_intel_agent
+    def test_no_agent_that_consumes_the_key_publishes_to_it(self):
+        from agents import email_intel_agent, email_parsing_agent
 
-        source = inspect.getsource(email_intel_agent)
-
-        assert '"__intel_bypass": True' in source
-
-    def test_intel_agent_returns_early_on_its_own_republish(self):
-        from agents.email_intel_agent import EmailIntelAgent
-
-        source = inspect.getsource(EmailIntelAgent.process_message)
-
-        assert "__intel_bypass" in source, (
-            "process_message must consume __intel_bypass or the agent reprocesses "
-            "its own re-publish forever"
-        )
-        # The guard has to precede the classification work, or the loop still runs
-        # once per hop before bailing.
-        assert source.index("__intel_bypass") < source.index(
-            "idempotency_key"
-        ), "the bypass check must come before any processing"
-
-    def test_parsing_agent_does_not_skip_bypassed_messages(self):
-        # The flag exists to stop the CLASSIFIER reprocessing, not the parser —
-        # the re-publish is precisely how OPERATIONAL mail reaches the parser.
-        from agents.email_parsing_agent import EmailParsingAgent
-
-        source = inspect.getsource(EmailParsingAgent.process_message)
-
-        assert "return" not in source.split("__intel_bypass")[-1] or (
-            "__intel_bypass" not in source
-        ), "EmailParsingAgent must still parse re-published OPERATIONAL mail"
+        for module in (email_intel_agent, email_parsing_agent):
+            source = inspect.getsource(module)
+            assert "__intel_bypass" not in source

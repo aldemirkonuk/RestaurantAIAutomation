@@ -87,7 +87,7 @@ def _promo_payload(**overrides):
         "body": "We are pleased to offer 20% off on all 2024 Pinot Noir from Burgundy.",
         "restaurant_id": "rest-abc",
         "provider_id": "prov-xyz",
-        "from_email": "vendor@winery.com",
+        "from": "Vendor <vendor@winery.com>",
         "received_at": datetime.now(tz=timezone.utc).isoformat(),
     }
     base.update(overrides)
@@ -101,7 +101,7 @@ def _operational_payload(**overrides):
         "body": "Your order has been confirmed and will ship tomorrow.",
         "restaurant_id": "rest-abc",
         "provider_id": "prov-xyz",
-        "from_email": "vendor@winery.com",
+        "from": "Vendor <vendor@winery.com>",
         "received_at": datetime.now(tz=timezone.utc).isoformat(),
     }
     base.update(overrides)
@@ -165,12 +165,12 @@ async def test_noise_email_silent_discard():
 
 
 # ---------------------------------------------------------------------------
-# Test 2: OPERATIONAL routing → re-publish to email.inbound.received
+# Test 2: OPERATIONAL routing → a notice, and the letter is not published back
 # ---------------------------------------------------------------------------
 
 
-async def test_operational_email_republishes_to_received():
-    """OPERATIONAL emails must be re-published to email.inbound.received with __intel_bypass."""
+async def test_operational_email_is_not_published_back():
+    """The gateway bridge files whatever is on this key; a second copy is a second letter."""
     agent = _make_agent()
     payload = _operational_payload()
 
@@ -178,18 +178,13 @@ async def test_operational_email_republishes_to_received():
         agent, "_classify_email", return_value=_mock_classification("OPERATIONAL")
     ), patch.object(agent, "_mark_processed", new_callable=AsyncMock), patch.object(
         agent, "_notify", new_callable=AsyncMock
-    ), patch.object(
+    ) as mock_notify, patch.object(
         agent, "publish", new_callable=AsyncMock
     ) as mock_publish:
         await agent.process_message(payload)
 
-    mock_publish.assert_called_once()
-    call_args = mock_publish.call_args
-    assert call_args[0][0] == "email.events"
-    assert call_args[0][1] == "email.inbound.received"
-    # __intel_bypass must be in the re-published payload
-    published_payload = call_args[0][2]
-    assert published_payload.get("__intel_bypass") is True
+    mock_notify.assert_called_once()
+    mock_publish.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -711,3 +706,91 @@ def test_promo_notification_title_is_plain():
         and EMOJI_RANGE.search(line)
     ]
     assert offences == []
+
+
+# ---------------------------------------------------------------------------
+# What makes two letters, or two offers, the same one
+# ---------------------------------------------------------------------------
+
+
+async def _keys_checked(*payloads):
+    agent = _make_agent()
+    keys = []
+
+    async def check(key):
+        keys.append(key)
+        return False
+
+    with patch.object(agent, "_check_idempotency", side_effect=check), patch.object(
+        agent, "_triage_inbound", new_callable=AsyncMock
+    ) as triage, patch.object(agent, "_mark_processed", new_callable=AsyncMock):
+        for payload in payloads:
+            await agent.process_message(payload)
+    assert triage.await_count == len(payloads)
+    return keys
+
+
+async def test_letters_without_a_gmail_id_do_not_share_one_key():
+    """The dedicated-domain door sends gmail_message_id: null."""
+    keys = await _keys_checked(
+        {"gmail_message_id": None, "message_id_header": "<1@v>", "restaurant_id": "a"},
+        {"gmail_message_id": None, "message_id_header": "<2@v>", "restaurant_id": "a"},
+        {"gmail_message_id": None, "message_id_header": "<1@v>", "restaurant_id": "b"},
+    )
+    assert len(set(keys)) == 3
+
+
+async def test_a_letter_with_no_id_at_all_is_never_called_a_duplicate():
+    assert await _keys_checked({"restaurant_id": "a"}, {"restaurant_id": "a"}) == []
+
+
+async def _store_promo(restaurant_id, provider_rows, payload):
+    db = MagicMock()
+    promotions, providers, filters = MagicMock(), MagicMock(), []
+
+    def eq(*args):
+        filters.append(args)
+        return promotions
+
+    promotions.select.return_value = promotions
+    promotions.eq.side_effect = eq
+    promotions.execute.return_value.data = []
+    promotions.insert.return_value.execute.return_value.data = [{"id": "x"}]
+    for step in ("select", "eq", "ilike", "limit"):
+        getattr(providers, step).return_value = providers
+    providers.execute.return_value.data = provider_rows
+    db.supabase.table.side_effect = lambda name: (
+        providers if name == "providers" else promotions
+    )
+    agent = _make_agent(db=MagicMock())
+    agent.database = db
+    with patch.object(
+        agent, "_extract_promo", return_value=_mock_promo_details()
+    ), patch.object(agent, "_compute_urgency_score", return_value=1.0), patch.object(
+        agent, "_find_linked_events", return_value=[]
+    ), patch.object(
+        agent, "_get_last_purchase_price", return_value=None
+    ), patch.object(
+        agent, "_notify", new_callable=AsyncMock
+    ):
+        await agent._handle_promo(
+            payload, _mock_classification("PROMO"), restaurant_id, False
+        )
+    rows = [c.args[0] for c in promotions.insert.call_args_list]
+    return rows, filters
+
+
+async def test_one_house_s_offer_does_not_suppress_another_s():
+    letter = {"from": "V <sales@v.example>", "subject": "s", "body": "b"}
+    (row_a,), filters = await _store_promo("rest-a", [{"id": "prov"}], letter)
+    (row_b,), _ = await _store_promo("rest-b", [{"id": "prov"}], letter)
+
+    assert row_a["provider_id"] == "prov"
+    assert row_a["dedup_hash"] != row_b["dedup_hash"]
+    assert ("restaurant_id", "rest-a") in filters
+
+
+async def test_an_offer_from_nobody_in_the_book_is_not_inserted():
+    """provider_id is NOT NULL; the insert could only fail, and be retried."""
+    rows, _ = await _store_promo("rest-a", [], {"from": "x@stranger.example"})
+    assert rows == []

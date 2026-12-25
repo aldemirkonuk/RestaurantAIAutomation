@@ -15,6 +15,7 @@ from typing import Dict, List, Any, Optional
 from datetime import datetime
 import asyncio
 import uuid
+from contextvars import ContextVar
 
 import redis.asyncio as aioredis
 
@@ -36,6 +37,12 @@ from config.settings import get_settings
 #: ``PushSubscription`` into ``notification_preferences.push_subscription``.
 #: See ``.planning/04-specs/HANDOFF-push-subscriptions.md``.
 PUSH_SUBSCRIPTION_TABLE = "push_subscriptions"
+
+# What the notification being handled by this task actually achieved. A context
+# variable because the agent handles several at once.
+_delivery_outcome: ContextVar[Optional[Dict[str, Any]]] = ContextVar(
+    "notification_delivery_outcome", default=None
+)
 
 
 class PushSubscriptionSourceError(RuntimeError):
@@ -378,6 +385,8 @@ Please try again or add items to inventory manually.""",
 
     async def process_message(self, message: Dict[str, Any]) -> None:
         """Process incoming notification requests"""
+        outcome: Dict[str, Any] = {"manager_missing": False, "results": None}
+        _delivery_outcome.set(outcome)
         try:
             routing_key = message.get("routing_key") or ""
             payload = message.get("payload", {})
@@ -477,12 +486,26 @@ Please try again or add items to inventory manually.""",
                 else:
                     self.logger.warning(f"No handler for routing key: {routing_key}")
 
-                # HARD-03: Mark delivery as sent and record idempotency
+                # HARD-03: Record what happened, and idempotency either way: a
+                # channel that did deliver must not deliver again on a replay.
+                not_sent = self._why_nobody_was_reached(outcome)
+                if not_sent:
+                    self.logger.error(
+                        f"Notification reached nobody: {routing_key} for "
+                        f"restaurant {restaurant_id}: {not_sent}"
+                    )
                 if notification_id:
-                    await self._mark_delivery_sent(notification_id)
+                    if not_sent:
+                        await self._mark_delivery_failed(notification_id, not_sent)
+                    else:
+                        await self._mark_delivery_sent(notification_id)
                 if event_id:
                     await self._mark_processed(
-                        event_id, result={"status": "sent", "channel": _primary_channel}
+                        event_id,
+                        result={
+                            "status": "failed" if not_sent else "sent",
+                            "channel": _primary_channel,
+                        },
                     )
 
             except Exception as dispatch_exc:
@@ -511,6 +534,23 @@ Please try again or add items to inventory manually.""",
                 f"Error processing notification message: {e}", exc_info=True
             )
             raise
+
+    @staticmethod
+    def _why_nobody_was_reached(outcome: Dict[str, Any]) -> Optional[str]:
+        """None when at least one channel took it, or the handler kept no record."""
+        if outcome["manager_missing"]:
+            return "no manager could be found for this restaurant"
+        results = outcome["results"]
+        if results is None:
+            return None
+        if any(isinstance(r, dict) and r.get("success") for _, r in results):
+            return None
+        if not results:
+            return "the manager has no channel to reach them on"
+        return "; ".join(
+            f"{channel}: {(r.get('error') if isinstance(r, dict) else r) or 'failed'}"
+            for channel, r in results
+        )[:500]
 
     # =========================================================================
     # NOTIFICATION HANDLERS
@@ -1617,12 +1657,14 @@ Please try again or add items to inventory manually.""",
                 .execute()
             )
 
-            if response.data:
-                return response.data.get("users")
-            return None
+            manager = response.data.get("users") if response.data else None
         except Exception as e:
             self.logger.error(f"Failed to get manager: {e}")
-            return None
+            manager = None
+        outcome = _delivery_outcome.get()
+        if not manager and outcome is not None:
+            outcome["manager_missing"] = True
+        return manager
 
     async def _get_notification_preferences(
         self, manager_id: str, restaurant_id: str
@@ -1738,8 +1780,11 @@ Please try again or add items to inventory manually.""",
         results: List[tuple],
     ) -> None:
         """Log notification to database"""
+        outcome = _delivery_outcome.get()
+        if outcome is not None:
+            outcome["results"] = results
         try:
-            await self.database.supabase.table("notification_logs").insert(
+            self.database.supabase.table("notification_logs").insert(
                 {
                     "restaurant_id": restaurant_id,
                     "user_id": manager_id,

@@ -136,7 +136,7 @@ class TestMarkProcessed:
         supabase.table.assert_called_with("idempotency_keys")
         supabase.table.return_value.insert.assert_called_once()
         insert_args = supabase.table.return_value.insert.call_args[0][0]
-        assert insert_args["message_id"] == "msg-1"
+        assert insert_args["message_id"] == "test_agent:msg-1"
         assert insert_args["agent_name"] == "test_agent"
 
     def test_skips_insert_for_empty_message_id(self):

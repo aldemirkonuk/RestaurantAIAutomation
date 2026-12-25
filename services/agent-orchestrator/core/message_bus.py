@@ -847,6 +847,11 @@ class MessageBus:
                         raise ConsumerUnavailable("Subscription is stopping")
                     # Check idempotency (async Redis-backed)
                     idempotency_key = message.headers.get("x-idempotency-key", "")
+                    if idempotency_key:
+                        # Scoped to the queue: a topic event reaches one queue per
+                        # subscriber, and one subscriber's copy is not another's
+                        # duplicate.
+                        idempotency_key = f"{queue_name}:{idempotency_key}"
                     if idempotency_key and await self._is_duplicate_async(
                         idempotency_key
                     ):
