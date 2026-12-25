@@ -73,7 +73,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 async function openFirstDoc() {
   fireEvent.click(
-    await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Till report · Z-7/.test(el.textContent ?? '')),
+    await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /Till report · Z-7/.test(el?.textContent ?? '')),
   );
 }
 

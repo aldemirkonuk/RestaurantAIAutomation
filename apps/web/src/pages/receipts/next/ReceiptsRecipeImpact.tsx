@@ -28,7 +28,7 @@ export const RECIPE_IMPACT_RESERVE = 84;
 
 export const recipeImpactKey = (rid: string | null, docId: string) => ['receipts-next', 'recipe-impact', rid, docId] as const;
 
-const P = { fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: 0 } as const;
+const P = { fontSize: 12, color: 'var(--ink-1, #211C16)', margin: 0 } as const;
 const MUTED = { ...P, color: 'var(--ink-4, #665D50)', marginTop: 4 } as const;
 
 function refused(e: unknown): boolean {
@@ -77,7 +77,7 @@ function Said({ d }: { d: RecipeImpact }) {
           {h.why}
         </p>
       ))}
-      <p style={{ ...MUTED, fontSize: 10.5 }}>{d.scope}</p>
+      <p style={{ ...MUTED, fontSize: 12 }}>{d.scope}</p>
     </>
   );
 }

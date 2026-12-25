@@ -1,6 +1,6 @@
 /** r109 g2: how much of the till's drinks cost is exact, one strip above the lanes. */
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { SaleCostCoverage } from '../../../services/api/documents';
 
@@ -9,7 +9,7 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../../../services/api/documents')>();
   return { ...mod, documentsApi: { ...mod.documentsApi, saleCostCoverage: api.coverage } };
 });
-import { COVERAGE_ROW, ReceiptsCoverage, coverageSentence } from './ReceiptsCoverage';
+import { ReceiptsCoverage, coverageSentence } from './ReceiptsCoverage';
 import { canSeeCreditLedger } from './ReceiptsNext';
 
 const cov = (over: Partial<SaleCostCoverage> = {}): SaleCostCoverage => ({
@@ -31,13 +31,16 @@ const show = (onOpen = vi.fn()) => {
   );
   return onOpen;
 };
+const openRow = async () => fireEvent.click(await screen.findByRole('button', { name: /^Drinks cost/ }));
 
 describe('ReceiptsCoverage (r109 g2)', () => {
   it('says the week in one sentence: checked papers, then the estimate and its deliveries', async () => {
     api.coverage.mockResolvedValueOnce(cov());
     show();
+    expect(await screen.findByText('$1,240.50')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Drinks cost/ }));
     expect(
-      await screen.findByText(
+      screen.getByLabelText(
         "Last 7 days the till's drinks cost $1,240.50: $1,010.20 from checked papers, $230.30 on an estimate from 3 deliveries.",
       ),
     ).toBeTruthy();
@@ -61,27 +64,27 @@ describe('ReceiptsCoverage (r109 g2)', () => {
   it('opens a delivery that has a paper, and says when there is none yet', async () => {
     api.coverage.mockResolvedValueOnce(cov());
     const onOpen = show();
+    await openRow();
     const toggle = await screen.findByRole('button', { name: 'See the 3 deliveries on an estimate' });
-    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Deliveries on an estimate' })).toBeNull();
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: /^Vinoteca · .* · \$150\.30 · paper in review, open it$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Paper in review, open it' }));
     expect(onOpen).toHaveBeenCalledWith('d1');
-    expect(screen.getByText('Anfora · $60.00 · no paper yet')).toBeTruthy();
-    expect(screen.getByText('No delivery named · $20.00 · no paper yet')).toBeTruthy();
-    for (const li of screen.getByRole('list').querySelectorAll('li > *'))
-      expect((li as HTMLElement).style.minHeight).toBe(`${COVERAGE_ROW}px`);
+    const rows = within(screen.getByRole('list', { name: 'Deliveries on an estimate' })).getAllByRole('listitem').map((r) => r.textContent);
+    expect(rows[0]).toMatch(/^Vinoteca · .*\$150\.30$/);
+    expect(rows).toContain('AnforaNo paper yet$60.00');
+    expect(rows).toContain('No delivery namedNo paper yet$20.00');
   });
 
-  it('holds its rows while it reads, and its figures never tween', () => {
+  it('holds its row while it reads, and its figures never tween', () => {
     api.coverage.mockReturnValueOnce(new Promise(() => {}));
     show();
     const box = screen.getByTestId('sale-cost-coverage');
     expect(box.getAttribute('aria-busy')).toBe('true');
-    const [sentence, controls] = Array.from(box.children) as HTMLElement[];
-    expect(sentence.style.minHeight).toBe(`${COVERAGE_ROW}px`);
-    expect(controls.style.minHeight).toBe(`${COVERAGE_ROW}px`);
-    expect(screen.getByText('Food costs are not drawn yet.')).toBeTruthy();
+    // One row before and after the answer: only its figure changes.
+    expect(within(box).getAllByRole('button')).toHaveLength(1);
+    expect(box.querySelector('.bk-row')?.textContent).toContain('\u2026');
     for (const el of box.querySelectorAll('*')) {
       expect((el as HTMLElement).style.transition).toBe('');
       expect((el as HTMLElement).style.animation).toBe('');
@@ -95,12 +98,15 @@ describe('ReceiptsCoverage (r109 g2)', () => {
       }),
     );
     show();
+    expect(await screen.findByText('Could not be read')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Drinks cost/ }));
     expect(await screen.findByText(/USD and TRY, and nothing here converts one into the other/)).toBeTruthy();
   });
 
   it('asks for 30 days when asked', async () => {
     api.coverage.mockResolvedValue(cov());
     show();
+    await openRow();
     fireEvent.click(await screen.findByRole('button', { name: 'Last 30 days' }));
     expect(api.coverage).toHaveBeenLastCalledWith(30);
     api.coverage.mockReset();

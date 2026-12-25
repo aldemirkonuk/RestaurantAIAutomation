@@ -19,7 +19,7 @@ const LINE = {
   minHeight: 44,
   display: 'flex',
   alignItems: 'center',
-  fontSize: 12,
+  fontSize: 14,
   color: 'var(--ink-2, #4F473C)',
 } as const;
 

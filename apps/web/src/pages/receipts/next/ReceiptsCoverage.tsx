@@ -2,26 +2,14 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { documentsApi, type SaleCostCoverage } from '../../../services/api/documents';
 import { fmtDate, fmtMoney, serverMessage } from './rc2-format';
+import { BookRow } from '../../../components/documents/BookRow';
 
 /**
- * HOW MUCH OF THE TILL'S COST IS EXACT (r109 g2), one row above the lanes:
- * "Last 7 days the till's drinks cost 1,240.50: 1,010.20 from checked papers,
- * 230.30 on an estimate from 3 deliveries." The estimate's deliveries open
- * behind a button, as 44px rows that open their paper or say there is none
- * yet, so nothing appears below the strip unasked once it has read (CLS 0).
- *
- * Owners and managers only: the page mounts it behind the same gate as the
- * credit ledger, so staff send no request. Motion (MOTIONS.md: arithmetic
- * never animates): the figures snap, there is no tween, and the row holds its
- * 44px while it reads so nothing below it moves (CLS 0).
+ * How much of the till's drinks cost is exact (r109 g2): one line with the total,
+ * and under it where each part of that total comes from. Owners and managers
+ * only: the page mounts it behind the credit ledger's gate, so staff send no
+ * request. Figures snap, never tween (ADR 0112).
  */
-export const COVERAGE_ROW = 44;
-
-const ROW = { minHeight: COVERAGE_ROW, display: 'flex', alignItems: 'center', fontSize: 12.5, color: 'var(--ink-1, #211C16)' } as const;
-const MUTED = { fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: 0 } as const;
-const TEXT_BUTTON = { ...ROW, background: 'none', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline' } as const;
-const LINK = { ...ROW, background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left', textDecoration: 'underline', width: '100%' } as const;
-
 const n = (s: string) => Number(s);
 const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
 
@@ -46,6 +34,7 @@ export function coverageSentence(c: SaleCostCoverage): string {
 
 export function ReceiptsCoverage({ onOpen }: { onOpen: (docId: string) => void }) {
   const [days, setDays] = useState<7 | 30>(7);
+  const [shown, setShown] = useState(false);
   const [open, setOpen] = useState(false);
   const q = useQuery<SaleCostCoverage>({
     queryKey: ['receipts-next', 'sale-cost-coverage', days],
@@ -54,42 +43,71 @@ export function ReceiptsCoverage({ onOpen }: { onOpen: (docId: string) => void }
     retry: false,
   });
   const c = q.data;
+  const m = (v: string) => fmtMoney(n(v), c?.currency ?? null);
+  const parts: Array<[string, string]> = c
+    ? ([
+        ['From checked papers', c.checked],
+        ['On papers partly checked', c.partial],
+        ['On an estimate', c.estimate],
+        ['On a basis this page does not name', c.other],
+      ] as Array<[string, string]>).filter(([, v], i) => i === 0 || n(v) !== 0)
+    : [];
   return (
-    <section aria-label="How exact the till's cost is" data-testid="sale-cost-coverage" aria-busy={q.isPending || undefined} style={{ marginBottom: 16 }}>
-      <p style={{ ...ROW, margin: 0 }}>
-        {q.isError ? serverMessage(q.error, "How exact the till's cost is could not be read") : c ? coverageSentence(c) : ''}
-      </p>
-      {/* The controls row is always there, so the deliveries button arriving moves nothing. */}
-      <div style={{ ...ROW, gap: 16 }}>
+    <section aria-label="How exact the till's cost is" data-testid="sale-cost-coverage" aria-busy={q.isPending || undefined}>
+      <BookRow
+        name="Drinks cost"
+        sub={`Last ${days} days`}
+        figure={q.isError ? 'Could not be read' : c ? (c.sales === 0 ? (c.notKept === 0 ? 'None sold' : 'Not kept') : m(c.total)) : '\u2026'}
+        tone={q.isError ? 'wrong' : undefined}
+        open={shown}
+        onToggle={() => setShown((v) => !v)}
+      >
+        {q.isError ? (
+          <p role="status">{serverMessage(q.error, "How exact the till's cost is could not be read")}</p>
+        ) : c && c.sales === 0 ? (
+          <p>{coverageSentence(c)}</p>
+        ) : c ? (
+          <ul className="rc-figures" aria-label={coverageSentence(c)}>
+            {parts.map(([k, v]) => (
+              <li key={k}><span>{k}</span><span>{m(v)}</span></li>
+            ))}
+            {c.notKept > 0 && <li><span>Not in it: drinks that kept no cost</span><span>{c.notKept}</span></li>}
+          </ul>
+        ) : null}
         {c && c.estimateDeliveries.length > 0 && (
-          <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={TEXT_BUTTON}>
+          <button className="bk-link" type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? 'Hide the deliveries on an estimate' : `See the ${plural(c.estimateDeliveries.length, 'delivery', 'deliveries')} on an estimate`}
           </button>
         )}
-        <button type="button" onClick={() => setDays(days === 7 ? 30 : 7)} style={TEXT_BUTTON}>
+        {c && open && (
+          <ul className="rc-figures" aria-label="Deliveries on an estimate">
+            {c.estimateDeliveries.map((d) => {
+              const id = d.paper.documentId;
+              return (
+                <li key={d.orderId ?? 'none'}>
+                  <span>
+                    {d.vendor ?? (d.orderId ? 'A vendor not named' : 'No delivery named')}
+                    {d.deliveredAt ? ` · ${fmtDate(d.deliveredAt)}` : ''}
+                    <br />
+                    {id ? (
+                      <button className="bk-link" type="button" onClick={() => onOpen(id)}>
+                        {d.paper.state === 'checked' ? 'Paper checked, open it' : 'Paper in review, open it'}
+                      </button>
+                    ) : (
+                      'No paper yet'
+                    )}
+                  </span>
+                  <span>{m(d.cost)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <button className="bk-link" type="button" onClick={() => setDays(days === 7 ? 30 : 7)}>
           {days === 7 ? 'Last 30 days' : 'Last 7 days'}
         </button>
-      </div>
-      {c && open && (
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0 }} aria-label="Deliveries on an estimate">
-          {c.estimateDeliveries.map((d) => {
-            const what = `${d.vendor ?? (d.orderId ? 'A vendor not named' : 'No delivery named')}${d.deliveredAt ? ` · ${fmtDate(d.deliveredAt)}` : ''} · ${fmtMoney(n(d.cost), c.currency)}`;
-            const id = d.paper.documentId;
-            return (
-              <li key={d.orderId ?? 'none'}>
-                {id ? (
-                  <button type="button" style={LINK} onClick={() => onOpen(id)}>
-                    {what} · {d.paper.state === 'checked' ? 'paper checked, open it' : 'paper in review, open it'}
-                  </button>
-                ) : (
-                  <span style={ROW}>{what} · no paper yet</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <p style={MUTED}>Food costs are not drawn yet.</p>
+        <p className="bk-sub">Food costs are not drawn yet.</p>
+      </BookRow>
     </section>
   );
 }

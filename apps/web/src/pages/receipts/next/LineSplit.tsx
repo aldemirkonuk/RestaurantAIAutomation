@@ -24,7 +24,7 @@ import {
   type ProcurementDocumentLine,
   type SplitChoice,
 } from '../../../services/api/documents';
-import { EM, MONO, fmtMoney, sentence, serverMessage } from './rc2-format';
+import { EM, fmtMoney, sentence, serverMessage } from './rc2-format';
 
 /** The fixed height of one part row, editor or saved. */
 export const PART_ROW_PX = 44;
@@ -80,20 +80,8 @@ const rowStyle = {
   alignItems: 'center',
   gap: 8,
   borderTop: '1px dashed var(--paper-2, #EAE4D8)',
-  fontSize: 11.5,
+  fontSize: 12,
 };
-
-const linkButton = {
-  border: 'none',
-  background: 'transparent',
-  padding: 0,
-  fontFamily: MONO,
-  fontSize: 9.5,
-  fontWeight: 600,
-  textDecoration: 'underline',
-  color: 'var(--seal-deep, #14515C)',
-  cursor: 'pointer',
-} as const;
 
 /**
  * The slot under one paper line: its saved parts, or the editor that makes
@@ -166,13 +154,13 @@ export function LineSplitRow({
           <div role="list" aria-label={`Line ${line.line_no}, split into goods`}>
             {parts.map((p) => (
               <div key={p.partNo} role="listitem" data-part-row style={rowStyle}>
-                <span style={{ fontFamily: MONO, color: 'var(--ink-4, #665D50)', minWidth: 72 }}>
+                <span style={{ color: 'var(--ink-4, #665D50)', minWidth: 72 }}>
                   {p.qtyBottles} bottle{p.qtyBottles === 1 ? '' : 's'}
                 </span>
                 <span style={{ flex: 1, color: 'var(--ink-1, #211C16)' }}>
                   {p.orderLineId ? choiceName(byId.get(p.orderLineId)) : 'no order line named'}
                 </span>
-                <span style={{ fontFamily: MONO, color: 'var(--ink-1, #211C16)' }}>
+                <span style={{ color: 'var(--ink-1, #211C16)' }}>
                   {p.amount == null ? EM : fmtMoney(Number(p.amount), currency)}
                   <span style={{ color: 'var(--ink-4, #665D50)' }}>
                     {p.amountSource === 'printed'
@@ -185,12 +173,12 @@ export function LineSplitRow({
               </div>
             ))}
             {canEdit && (
-              <button
+              <button className="bk-link"
                 type="button"
                 onClick={() => save.mutate([])}
                 disabled={save.isPending}
                 aria-label={`Undo the split of line ${line.line_no}`}
-                style={{ ...linkButton, marginTop: 4 }}
+                style={{ marginTop: 4 }}
               >
                 Undo split
               </button>
@@ -200,14 +188,14 @@ export function LineSplitRow({
         {editing && (
           <div role="group" aria-label={`Split line ${line.line_no} into goods`}>
             {choicesError ? (
-              <p role="alert" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0' }}>
+              <p role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0' }}>
                 {sentence(serverMessage(choicesError, "This paper's order lines could not be read"))} Nothing can be
                 split until they are.
               </p>
             ) : choices === undefined ? (
-              <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '6px 0' }}>Reading the order lines…</p>
+              <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '6px 0' }}>Reading the order lines…</p>
             ) : choices.length < 2 ? (
-              <p style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '6px 0' }}>
+              <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '6px 0' }}>
                 {choices.length === 0 ? 'No order is linked to this paper' : 'Only one order line is linked to this paper'}, so
                 there are not two order lines to split into. Link the orders this case filled first.
               </p>
@@ -215,11 +203,11 @@ export function LineSplitRow({
               <>
                 {rows.map((r, i) => (
                   <div key={r.key} data-part-row style={rowStyle}>
-                    <select
+                    <select className="bk-field"
                       aria-label={`Good of part ${i + 1}`}
                       value={r.orderLineId}
                       onChange={(e) => set(r.key, { orderLineId: e.target.value })}
-                      style={{ flex: 1, minWidth: 0, fontSize: 11.5 }}
+                      style={{ flex: 1, minWidth: 0 }}
                     >
                       <option value="">Choose the order line</option>
                       {choices.map((c) => (
@@ -229,27 +217,26 @@ export function LineSplitRow({
                         </option>
                       ))}
                     </select>
-                    <input
+                    <input className="bk-field"
                       aria-label={`Bottles of part ${i + 1}`}
                       inputMode="numeric"
                       value={r.qty}
                       onChange={(e) => set(r.key, { qty: e.target.value })}
-                      style={{ width: 52, fontFamily: MONO, fontSize: 11.5, textAlign: 'right' }}
+                      style={{ width: 52, textAlign: 'right' }}
                     />
-                    <input
+                    <input className="bk-field"
                       aria-label={`Price on the paper for part ${i + 1}, if it prints one`}
                       placeholder="price on paper"
                       inputMode="decimal"
                       value={r.printed}
                       onChange={(e) => set(r.key, { printed: e.target.value })}
-                      style={{ width: 92, fontFamily: MONO, fontSize: 11.5, textAlign: 'right' }}
+                      style={{ width: 92, textAlign: 'right' }}
                     />
                     {rows.length > 2 && (
-                      <button
+                      <button className="bk-link"
                         type="button"
                         onClick={() => setRows((cur) => cur.filter((x) => x.key !== r.key))}
                         aria-label={`Remove part ${i + 1}`}
-                        style={linkButton}
                       >
                         Remove
                       </button>
@@ -257,38 +244,27 @@ export function LineSplitRow({
                   </div>
                 ))}
                 <div style={{ ...rowStyle, borderTop: 'none' }}>
-                  <span role="status" style={{ fontFamily: MONO, color: 'var(--ink-2, #4F473C)', flex: 1 }}>
+                  <span role="status" style={{ color: 'var(--ink-2, #4F473C)', flex: 1 }}>
                     {placed} of {lineBottles} bottles placed
                   </span>
                   {rows.length < Math.min(MAX_PARTS, lineBottles) && (
-                    <button
+                    <button className="bk-link"
                       type="button"
                       onClick={() => {
                         setRows((cur) => [...cur, { key: nextKey, orderLineId: '', qty: '', printed: '' }]);
                         setNextKey((k) => k + 1);
                       }}
-                      style={linkButton}
                     >
                       Add a good
                     </button>
                   )}
-                  <button type="button" onClick={onClose} style={linkButton}>
+                  <button className="bk-link" type="button" onClick={onClose} >
                     Cancel
                   </button>
-                  <button
+                  <button className="bk-btn"
                     type="button"
                     onClick={submit}
                     disabled={!ready || save.isPending}
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      padding: '4px 11px',
-                      borderRadius: 7,
-                      border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                      background: 'transparent',
-                      color: 'var(--seal-deep, #14515C)',
-                      cursor: ready ? 'pointer' : 'not-allowed',
-                    }}
                   >
                     Save the split
                   </button>
@@ -298,7 +274,7 @@ export function LineSplitRow({
           </div>
         )}
         {error && (
-          <p role="alert" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '4px 0 0' }}>
+          <p role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '4px 0 0' }}>
             {error}
           </p>
         )}

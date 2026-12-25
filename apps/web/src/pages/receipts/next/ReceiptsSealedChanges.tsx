@@ -41,7 +41,7 @@ export function changeSentence(e: Pick<SealedChanges, 'stockValueDelta' | 'bottl
   return parts.length ? `${parts.join('; ')}.` : 'No lot was revalued and no sale was restated.';
 }
 
-const P = { fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: 0 } as const;
+const P = { fontSize: 12, color: 'var(--ink-1, #211C16)', margin: 0 } as const;
 const MUTED = { ...P, color: 'var(--ink-4, #665D50)', marginTop: 4 } as const;
 
 export function SealedChangesPart({ docId }: { docId: string }) {
@@ -122,11 +122,10 @@ function SalesSettled({ sales, unnamed }: { sales: SettledSale[]; unnamed: numbe
   const shown = all ? sales : sales.slice(0, SALES_SHOWN);
   return (
     <div style={{ marginTop: 6 }}>
-      <button
+      <button className="bk-link"
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        style={{ ...P, minHeight: 44, background: 'none', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
       >
         Sales it settled ({sales.length})
       </button>
@@ -140,7 +139,7 @@ function SalesSettled({ sales, unnamed }: { sales: SettledSale[]; unnamed: numbe
             ))}
           </ul>
           {!all && sales.length > SALES_SHOWN && (
-            <button type="button" onClick={() => setAll(true)} style={{ ...P, minHeight: 44, background: 'none', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline' }}>
+            <button className="bk-link" type="button" onClick={() => setAll(true)} >
               Show all {sales.length}
             </button>
           )}

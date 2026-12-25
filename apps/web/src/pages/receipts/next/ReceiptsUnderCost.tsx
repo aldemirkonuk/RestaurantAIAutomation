@@ -1,15 +1,14 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getUnderCost, type UnderCostResponse } from '../../../services/api/posHub';
-import { prefersReducedMotion } from '../../../lib/mudavym/motion';
 import { useActiveRestaurantId } from './useReceiptsNextData';
 import { fmtMoney, serverMessage } from './rc2-format';
+import { BookRow } from '../../../components/documents/BookRow';
 
 /**
  * RUNG UNDER COST (r115 invoices-r115-6, DD-r114-42), one row under the
- * coverage strip: "Last 7 days 2 till buttons rang under their cost: 18.40
- * under, on 5 lines." The buttons open behind a button as 44px rows, each with
- * the check where it lost the most, so nothing appears below unasked (CLS 0).
+ * coverage row. Its figure is the total; the sentence and the buttons, each with
+ * the check where it lost the most, open under it.
  *
  * THE CLIENT DOES NO ARITHMETIC. Every figure is the gateway's own
  * (`under-cost.ts`, which reads each check with the check margin's maths), in
@@ -28,14 +27,6 @@ import { fmtMoney, serverMessage } from './rc2-format';
  * 30 ms apart over the first 3; they close with no exit, and the figures snap.
  * Reduced motion animates nothing, no opacity either.
  */
-export const UNDER_COST_ROW = 44;
-export const UNDER_COST_ENTER = { duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'backwards' } as const;
-export const UNDER_COST_STAGGER = 30;
-
-const ROW = { minHeight: UNDER_COST_ROW, display: 'flex', alignItems: 'center', fontSize: 12.5, color: 'var(--ink-1, #211C16)' } as const;
-const MUTED = { fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: 0 } as const;
-const TEXT_BUTTON = { ...ROW, background: 'none', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline' } as const;
-
 const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
 /** A cents integer from the gateway, printed as the house's money. */
 const money = (cents: number, currency: string | null) => fmtMoney(cents / 100, currency);
@@ -82,7 +73,6 @@ export function ReceiptsUnderCost() {
   const rid = useActiveRestaurantId();
   const [days, setDays] = useState<7 | 30>(7);
   const [open, setOpen] = useState(false);
-  const list = useRef<HTMLUListElement>(null);
   const q = useQuery<UnderCostResponse>({
     queryKey: ['receipts-next', 'under-cost', rid, days],
     queryFn: () => getUnderCost(days, rid ?? undefined),
@@ -91,53 +81,46 @@ export function ReceiptsUnderCost() {
     retry: false,
   });
   const u = q.data;
-  const shown = open && u && u.buttons.length > 0;
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (!shown || !el || prefersReducedMotion()) return;
-    Array.from(el.children).forEach((row, i) => {
-      if (typeof (row as HTMLElement).animate !== 'function') return;
-      (row as HTMLElement).animate(
-        [
-          { opacity: 0, transform: 'translateY(-4px)' },
-          { opacity: 1, transform: 'translateY(0)' },
-        ],
-        { ...UNDER_COST_ENTER, delay: Math.min(i, 2) * UNDER_COST_STAGGER },
-      );
-    });
-  }, [shown]);
   // Not the house's money to this reader: nothing at all, not even the controls.
   if (rid === null || (q.isError && statusOf(q.error) === 403)) return null;
   const apart = u ? underCostApart(u) : null;
   return (
-    <section aria-label="Till buttons that rang under their cost" data-testid="under-cost" aria-busy={q.isPending || undefined} style={{ marginBottom: 16 }}>
-      <p style={{ ...ROW, margin: 0 }}>
-        {q.isError ? serverMessage(q.error, 'What rang under its cost could not be read') : u ? underCostSentence(u) : ''}
-      </p>
-      {/* The controls row is always there, so the buttons toggle arriving moves nothing. */}
-      <div style={{ ...ROW, gap: 16 }}>
+    <section aria-label="Till buttons that rang under their cost" data-testid="under-cost" aria-busy={q.isPending || undefined}>
+      <BookRow
+        name="Sold under cost"
+        sub={`Last ${days} days`}
+        figure={q.isError ? 'Could not be read' : u ? (u.buttons.length ? money(u.underCents, u.currency) : u.checks === 0 ? 'No checks read' : 'None') : '\u2026'}
+        tone={q.isError || (u && u.buttons.length > 0) ? 'wrong' : undefined}
+        open={open}
+        onToggle={() => setOpen((o) => !o)}
+      >
+        {q.isError ? (
+          <p role="status">{serverMessage(q.error, 'What rang under its cost could not be read')}</p>
+        ) : u ? (
+          <p>{underCostSentence(u)}</p>
+        ) : null}
         {u && u.buttons.length > 0 && (
-          <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={TEXT_BUTTON}>
-            {open ? 'Hide the buttons' : `See the ${plural(u.buttons.length, 'button', 'buttons')}`}
-          </button>
+          <ul className="rc-figures" aria-label="Till buttons under their cost">
+            {u.buttons.map((b) => (
+              <li key={b.button} title={underCostButtonLine(b, u.currency)}>
+                <span>
+                  {b.button}
+                  <span className="bk-sub" style={{ display: 'block' }}>
+                    {plural(b.lines, 'line', 'lines')} · worst on check {b.worst.checkId}, {money(b.worst.underCents, u.currency)}
+                  </span>
+                </span>
+                <span>{money(b.underCents, u.currency)}</span>
+              </li>
+            ))}
+          </ul>
         )}
+        {apart && <p className="bk-sub">{apart}</p>}
         {!(q.isError && statusOf(q.error) === 422) && (
-          <button type="button" onClick={() => setDays(days === 7 ? 30 : 7)} style={TEXT_BUTTON}>
+          <button className="bk-link" type="button" onClick={() => setDays(days === 7 ? 30 : 7)}>
             {days === 7 ? 'Last 30 days' : 'Last 7 days'}
           </button>
         )}
-      </div>
-      {shown && (
-        <ul ref={list} style={{ listStyle: 'none', margin: 0, padding: 0 }} aria-label="Till buttons under their cost">
-          {u.buttons.map((b) => (
-            <li key={b.button} style={ROW}>
-              {underCostButtonLine(b, u.currency)}
-            </li>
-          ))}
-        </ul>
-      )}
-      {/* Always one line tall, so the words arriving move nothing below (CLS 0). */}
-      <p style={{ ...MUTED, minHeight: 16 }}>{apart ?? ''}</p>
+      </BookRow>
     </section>
   );
 }

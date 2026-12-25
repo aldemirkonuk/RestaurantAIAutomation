@@ -76,7 +76,7 @@ function wrapperAt(entry: string) {
 const wrapper = wrapperAt('/receipts');
 
 async function open(label: RegExp) {
-  fireEvent.click(await screen.findByText((_, el) => el?.tagName === 'SPAN' && label.test(el.textContent ?? '')));
+  fireEvent.click(await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && label.test(el?.textContent ?? '')));
 }
 
 beforeEach(() => {
@@ -100,7 +100,7 @@ describe('ReceiptsNext mounts the right part for the paper opened (r115 invoices
     api.queue = [r];
     api.detailDoc = { ...r, ...PDF, extracted: { salesReport: REPORT } };
     render(<ReceiptsNext />, { wrapper });
-    await open(/Invoice · INV-88/);
+    await open(/INV-88/);
     await screen.findByRole('button', { name: 'Split into papers' });
     expect(screen.queryByTestId('till-report')).toBeNull();
   });
@@ -110,13 +110,13 @@ describe('ReceiptsNext mounts the right part for the paper opened (r115 invoices
     api.queue = [r];
     api.detailDoc = { ...r, ...PDF };
     const a = render(<ReceiptsNext />, { wrapper });
-    await open(/Invoice · INV-88/);
+    await open(/INV-88/);
     expect(await screen.findByRole('button', { name: 'Split into papers' })).toBeTruthy();
     a.unmount();
 
     api.detailDoc = { ...r, imageUrl: 'https://files.test/a.png', content_type: 'image/png', filename: 'a.png' };
     const b = render(<ReceiptsNext />, { wrapper });
-    await open(/Invoice · INV-88/);
+    await open(/INV-88/);
     await screen.findByLabelText('Quantity, line 1').catch(() => null);
     expect(screen.queryByRole('button', { name: 'Split into papers' })).toBeNull();
     b.unmount();
@@ -126,8 +126,8 @@ describe('ReceiptsNext mounts the right part for the paper opened (r115 invoices
     api.verified = [v];
     api.detailDoc = { ...v, ...PDF };
     render(<ReceiptsNext />, { wrapper });
-    fireEvent.click(await screen.findByRole('button', { name: /Verified ·/ }));
-    await open(/Invoice · INV-88/);
+    fireEvent.click(await screen.findByRole('button', { name: /^Verified/ }));
+    await open(/INV-88/);
     // the opened paper is the verified one: its lines are not editable, and no split is offered
     await screen.findAllByText(/INV-88/);
     await new Promise((res) => setTimeout(res, 100));

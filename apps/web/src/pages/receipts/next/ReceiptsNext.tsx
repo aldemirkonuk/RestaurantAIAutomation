@@ -35,7 +35,11 @@ import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, 
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMudavymDesign } from '../../../lib/mudavym/useMudavymDesign';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { HoldToApprove, Wordmark } from '@/components/mudavym';
+import { HoldToApprove } from '@/components/mudavym';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { SlidingPill } from '@/components/mudavym/SlidingPill';
+import { Why } from '@/components/mudavym/Why';
+import { claimCurrencyCode } from '../../../services/api/credits';
 import {
   documentsApi,
   type DocumentLineMatch,
@@ -55,14 +59,12 @@ import {
   CURRENCY_NOT_RECORDED,
   currencyLabel,
 } from '@/lib/currency';
-import { ink, settle } from '../../../lib/mudavym/motion';
+import { settle } from '../../../lib/mudavym/motion';
 import { vendorClause } from '../../../lib/mudavym/vendor';
 import {
   EM,
   GE,
-  MONO,
   SANS,
-  SERIF,
   certaintyState,
   fmtDate,
   fmtMoney,
@@ -92,9 +94,13 @@ import {
   RECEIPTS_SERVER_WINDOWS,
   useActiveRestaurantId,
   useReceiptsNextData,
+  useVendorsOwe,
   useWarmReceiptsCredits,
 } from './useReceiptsNextData';
 import { ReceiptsIntake } from './ReceiptsIntake';
+import { BookRow } from '../../../components/documents/BookRow';
+import '../../../components/documents/books.css';
+import './receipts.css';
 
 // The credit ledger is this page's second lane (ADR 0149 row 22). `/credits`
 // lands here as `?tab=credits`. Until 2026-09-25 that tab lazy-loaded the
@@ -153,13 +159,13 @@ function TieOutLine({ doc, seesAmounts = true }: { doc: ProcurementDocument; see
   // In words, not as a meter reading (walk-through W23, 2026-10-01).
   if (doc.ties_out === null)
     return (
-      <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
+      <span style={{ fontSize: 14, color: 'var(--ink-4, #665D50)' }}>
         No stated total to test the lines against.
       </span>
     );
   if (doc.ties_out)
     return (
-      <span style={{ fontSize: 12, color: 'var(--seal-deep, #14515C)' }}>
+      <span style={{ fontSize: 14, color: 'var(--seal-deep, #14515C)' }}>
         The lines add up to the stated total.
       </span>
     );
@@ -167,12 +173,12 @@ function TieOutLine({ doc, seesAmounts = true }: { doc: ProcurementDocument; see
   // does not add up (the gateway withholds the figure from them).
   if (!seesAmounts)
     return (
-      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+      <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
         The total does not match the lines.
       </span>
     );
   return (
-    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+    <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
       The total is off by{' '}
       {doc.tie_out_delta == null ? EM : fmtMoney(Math.abs(doc.tie_out_delta), doc.currency)} from the lines.
     </span>
@@ -201,7 +207,7 @@ function HeldCostNote({ docId }: { docId: string }) {
   if (!mayRead) return null;
   if (q.isError)
     return (
-      <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
+      <p role="status" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
         Whether this paper&rsquo;s cost is held could not be read.
       </p>
     );
@@ -232,7 +238,7 @@ function HeldCostNote({ docId }: { docId: string }) {
   }
   if (sentences.length === 0) return null;
   return (
-    <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
+    <p role="status" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
       {sentences.join(' ')}
     </p>
   );
@@ -289,8 +295,8 @@ function VerifiedCsvLink() {
         disabled={busy}
         aria-label="Export verified papers (CSV)"
         data-testid="verified-csv"
-        className="rc-ink"
-        style={{ minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', fontSize: 12, fontWeight: 600, border: 'none', background: 'transparent', color: 'var(--seal-deep, #14515C)', textDecoration: 'underline', cursor: 'pointer' }}
+        className="bk-link"
+        style={{ minWidth: 44 }}
       >
         {busy ? 'Making the file' : 'Export CSV'}
       </button>
@@ -298,7 +304,7 @@ function VerifiedCsvLink() {
       <DepositsHeldRow allowed />
       <BillsForBooksRow rid={rid} />
       {error && (
-        <span role="alert" data-testid="verified-csv-error" style={{ flexBasis: '100%', fontSize: 11.5, color: 'var(--ink-1, #211C16)' }}>
+        <span role="alert" data-testid="verified-csv-error" style={{ flexBasis: '100%', fontSize: 12, color: 'var(--ink-1, #211C16)' }}>
           {error}
         </span>
       )}
@@ -441,7 +447,7 @@ function CurrencyBlock({
     return (
       <p
         aria-label="What money this invoice is in"
-        style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: 0 }}
+        style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)', margin: 0 }}
       >
         This invoice&rsquo;s money is filed in {moneyName(filed)}.
         {doc.filedAt?.sentence ? ` ${costedAt(doc.filedAt.sentence)}.` : ''}{' '}
@@ -453,17 +459,7 @@ function CurrencyBlock({
             setOpen(true);
           }}
           aria-expanded={false}
-          className="rc-ink"
-          style={{
-            fontSize: 11.5,
-            fontWeight: 600,
-            border: 'none',
-            background: 'transparent',
-            padding: 0,
-            color: 'var(--seal-deep, #14515C)',
-            textDecoration: 'underline',
-            cursor: 'pointer',
-          }}
+          className="bk-link"
         >
           Change the currency
         </button>
@@ -482,19 +478,19 @@ function CurrencyBlock({
     >
       {/* W10: the card names this part "The money", so the box no longer
           repeats it as a label of its own. */}
-      <p style={{ fontSize: 12.5, color: 'var(--ink-1, #211C16)', margin: 0 }}>
+      <p style={{ fontSize: 14, color: 'var(--ink-1, #211C16)', margin: 0 }}>
         {filed
           ? `Filed in ${moneyName(filed)}.`
           : `${CURRENCY_NOT_RECORDED} — nothing on this document is priced.`}
       </p>
 
       {doc.filedAt?.sentence && (
-        <p data-testid="filed-at" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
+        <p data-testid="filed-at" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
           {`${costedAt(doc.filedAt.sentence)}.`}
         </p>
       )}
       {doc.filedAtReason && (
-        <p role="alert" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
+        <p role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
           {doc.filedAtReason}
         </p>
       )}
@@ -503,39 +499,32 @@ function CurrencyBlock({
         <p
           key={i}
           role="alert"
-          style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}
+          style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}
         >
           {sentence}
         </p>
       ))}
 
       {moved && (
-        <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
+        <p role="status" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
           {moved}
         </p>
       )}
       {error && (
-        <p role="alert" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
+        <p role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
           {error}
         </p>
       )}
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <label style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+        <label style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
           Change it to{' '}
-          <select
+          <select className="bk-field"
             ref={pickRef}
             value={choice}
             onChange={(e) => setChoice(e.target.value)}
             disabled={!canManage || restate.isPending}
             aria-label="Currency this invoice is denominated in"
-            style={{
-              fontSize: 11.5,
-              padding: '3px 6px',
-              borderRadius: 6,
-              border: '1px solid var(--line-control, #8F8674)', // W39: a control's edge at 3:1
-              background: 'var(--paper-0, #FBF8F1)',
-            }}
           >
             <option value="">select a currency</option>
             {/* The code already filed stays on offer when it is not the house's: a paper
@@ -548,29 +537,22 @@ function CurrencyBlock({
             ))}
           </select>
         </label>
-        <input
+        <input className="bk-field"
           type="text"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           disabled={!canManage || restate.isPending}
           placeholder="why (optional)"
           aria-label="Why this invoice's currency is being changed"
-          style={{
-            fontSize: 11.5,
-            padding: '3px 6px',
-            borderRadius: 6,
-            border: '1px solid var(--line-control, #8F8674)', // W39: a control's edge at 3:1
-            background: 'var(--paper-0, #FBF8F1)',
-            minWidth: 180,
-          }}
+          style={{ minWidth: 180 }}
         />
       </div>
 
       {houseCode && choice && choice !== houseCode && (
-        <div className="mt-2 flex flex-wrap items-center gap-2" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+        <div className="mt-2 flex flex-wrap items-center gap-2" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
           <label>
             Cost it in {houseCode}: 1 {choice} ={' '}
-            <input
+            <input className="bk-field"
               type="number"
               inputMode="decimal"
               step="any"
@@ -579,19 +561,18 @@ function CurrencyBlock({
               onChange={(e) => setRate(e.target.value)}
               disabled={!canManage || restate.isPending}
               aria-label={`How many ${houseCode} one ${choice} is worth`}
-              style={{ width: 90, fontSize: 11.5, padding: '3px 6px', borderRadius: 6, border: '1px solid var(--line-control, #8F8674)', background: 'var(--paper-0, #FBF8F1)' }}
+              style={{ width: 90 }}
             />{' '}
             {houseCode}
           </label>
           <label>
             on{' '}
-            <input
+            <input className="bk-field"
               type="date"
               value={rateDate}
               onChange={(e) => setRateDate(e.target.value)}
               disabled={!canManage || restate.isPending}
               aria-label="The day that rate is from"
-              style={{ fontSize: 11.5, padding: '3px 6px', borderRadius: 6, border: '1px solid var(--line-control, #8F8674)', background: 'var(--paper-0, #FBF8F1)' }}
             />
           </label>
           <span>{rate.trim() === '' ? 'Leave the rate empty to only relabel it.' : null}</span>
@@ -632,7 +613,7 @@ function CurrencyBlock({
         a dead end into an errand.
       */}
       {!canManage && (
-        <p style={{ fontSize: 11, color: 'var(--ink-2, #4F473C)', margin: '5px 0 0' }}>
+        <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '5px 0 0' }}>
           Restating an invoice&rsquo;s currency re-files its money, so it is a manager&rsquo;s or an
           owner&rsquo;s decision.{' '}
           {role
@@ -641,12 +622,12 @@ function CurrencyBlock({
           Ask a manager or an owner.
         </p>
       )}
-      <p style={{ fontSize: 10.5, color: 'var(--ink-4, #665D50)', margin: '5px 0 0' }}>
+      <Why label="What happens to the figures">
         Without a rate nothing is converted: the vendor&rsquo;s own figures stay as they are and
         only the money they are stated in changes. With a rate you give, each line and charge is
         converted to the cent and the rate and its day are kept. Who changed it, when, and what it
         was before are recorded.
-      </p>
+      </Why>
       {settled && (
         <button
           ref={keepRef}
@@ -658,17 +639,8 @@ function CurrencyBlock({
             setReason('');
           }}
           aria-expanded
-          className="rc-ink"
-          style={{
-            fontSize: 11.5,
-            fontWeight: 600,
-            border: 'none',
-            background: 'transparent',
-            padding: 0,
-            marginTop: 6,
-            color: 'var(--seal-deep, #14515C)',
-            cursor: 'pointer',
-          }}
+          className="bk-link"
+          style={{ marginTop: 6 }}
         >
           Keep {filed}
         </button>
@@ -724,7 +696,7 @@ function EditCell({
     else setDraft(null);
   };
   return (
-    <input
+    <input className="bk-field"
       aria-label={ariaLabel}
       aria-invalid={bad || undefined}
       value={shown}
@@ -743,34 +715,13 @@ function EditCell({
           setBad(false);
         }
       }}
-      style={{
-        width: 72,
-        fontFamily: MONO,
-        fontSize: 11.5,
-        textAlign: 'right',
-        padding: '3px 6px',
-        borderRadius: 6,
-        /*
-         * AN EDGE YOU CAN SEE (walk-through RECEIPTS-W39, 2026-10-01). The box
-         * was edged in paper-2: 1.3:1 against its own white and 1.1:1 against
-         * the card, where a control's edge needs 3:1. `--line-control` is the
-         * house-wide colour COLOR-CONTRAST-REPORT B2 proposes; it does not
-         * exist yet (shared queue), so its stand-in #8F8674 applies until it
-         * lands: 3.6:1 / 3.1:1 on paper, 5.2:1 on charcoal. The same holds for
-         * every other box and picker on this page and its correction form.
-         */
-        border: bad
-          ? '1px solid var(--ink-1, #211C16)'
-          : '1px solid var(--line-control, #8F8674)',
-        background: locked ? 'transparent' : 'var(--paper-0, #FAF7F1)',
-        color: 'var(--ink-1, #211C16)',
-      }}
+      style={{ width: 72, textAlign: 'right' }}
     />
   );
 }
 
 const PAPER_NOTE: CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 12,
   color: 'var(--ink-2, #4F473C)',
   textAlign: 'center',
   padding: '0 10px',
@@ -847,17 +798,7 @@ export function PaperPane({
       type="button"
       onClick={onRefresh}
       disabled={refreshing}
-      className="rc-ink"
-      style={{
-        fontSize: 11.5,
-        fontWeight: 600,
-        padding: '4px 11px',
-        borderRadius: 7,
-        border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-        background: 'transparent',
-        color: 'var(--seal-deep, #14515C)',
-        cursor: refreshing ? 'progress' : 'pointer',
-      }}
+      className="bk-btn"
     >
       {refreshing ? 'Fetching a fresh link…' : label}
     </button>
@@ -928,11 +869,8 @@ export function PaperPane({
       <div className="mb-1 flex items-baseline justify-between gap-2">
         <span
           style={{
-            fontFamily: MONO,
-            fontSize: 9,
+            fontSize: 12,
             fontWeight: 600,
-            letterSpacing: '0.14em',
-            textTransform: 'uppercase',
             color: 'var(--ink-4, #665D50)',
           }}
         >
@@ -943,7 +881,7 @@ export function PaperPane({
             href={doc.imageUrl}
             target="_blank"
             rel="noreferrer"
-            style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+            style={{ fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
           >
             Open the paper ↗
           </a>
@@ -983,7 +921,7 @@ function LaneOutline({ rows, heading = false, slot }: { rows: number; heading?: 
         <div
           key={i}
           style={{
-            height: 52,
+            height: 56,
             boxSizing: 'border-box',
             padding: '9px 8px',
             borderBottom: '1px solid var(--paper-2, #EAE4D8)',
@@ -1113,7 +1051,7 @@ function PriceMovesNote({ docId }: { docId: string }) {
   if (!mayRead) return null;
   if (q.isError)
     return (
-      <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
+      <p role="status" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
         The goods&rsquo; earlier papers could not be read, so no price was compared with them.
       </p>
     );
@@ -1131,7 +1069,7 @@ function PriceMovesNote({ docId }: { docId: string }) {
   const moved = all.flatMap((l) => (l.compared && l.moved && l.sentence ? [l] : []));
   if (!moved.length) return null;
   return (
-    <ul aria-label="Costs that moved" style={{ margin: '8px 0 0', paddingLeft: 16, fontSize: 11.5, color: 'var(--ink-1, #211C16)' }}>
+    <ul aria-label="Costs that moved" style={{ margin: '8px 0 0', paddingLeft: 16, fontSize: 12, color: 'var(--ink-1, #211C16)' }}>
       {moved.map((l) => (
         <li key={l.lineId}>
           Line {l.lineNo}
@@ -1165,7 +1103,7 @@ function VendorPricesNote({ docId }: { docId: string }) {
   if (!allowed) return null;
   const cheaper = (q.data?.lines ?? []).flatMap((l) => (l.compared && l.cheaper && l.sentence ? [l] : []));
   return (
-    <div data-testid="vendor-prices" style={{ minHeight: 16, margin: '8px 0 0', fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+    <div data-testid="vendor-prices" style={{ minHeight: 16, margin: '8px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
       {q.isError ? (
         <p role="status" style={{ margin: 0 }}>
           Other vendors&rsquo; prices could not be read, so none were compared.
@@ -1217,28 +1155,32 @@ function SalesReportPart({ doc, ready, failed }: { doc: ProcurementDocument; rea
   );
 }
 
-function CardPart({ label, first = false, children }: { label: string; first?: boolean; children: ReactNode }) {
+function CardPart({
+  label,
+  sub,
+  fold = false,
+  children,
+}: {
+  label: string;
+  sub?: string;
+  /** Closed until asked for; what is inside is still read, so opening it moves nothing late. */
+  fold?: boolean;
+  children: ReactNode;
+}) {
+  if (fold)
+    return (
+      <details className="rc-part rc-part--fold">
+        <summary>
+          <h3>{label}</h3>
+          {sub && <span className="bk-sub">{sub}</span>}
+          <span className="bk-chevron" aria-hidden="true" />
+        </summary>
+        <div className="rc-part-body">{children}</div>
+      </details>
+    );
   return (
-    <div
-      style={{
-        borderTop: first ? 'none' : '1px solid var(--paper-2, #EAE4D8)',
-        marginTop: first ? 0 : 14,
-        paddingTop: first ? 0 : 12,
-      }}
-    >
-      <h3
-        style={{
-          fontFamily: MONO,
-          fontSize: 8.5,
-          fontWeight: 600,
-          letterSpacing: '0.13em',
-          textTransform: 'uppercase',
-          color: 'var(--ink-4, #665D50)',
-          margin: '0 0 6px',
-        }}
-      >
-        {label}
-      </h3>
+    <div className="rc-part">
+      <h3>{label}</h3>
       {children}
     </div>
   );
@@ -1258,17 +1200,17 @@ function CardPart({ label, first = false, children }: { label: string; first?: b
  * at 375 (where a row is the phone grid block), read in a real browser by
  * e2e/receipts-lines-reserve.spec.ts, which also fails if they drift.
  */
-// Measured: 1440 wide -> 21.5 px header + 36.25 px a row; 375 -> 118.25 px a row, no header.
-export const LINES_WAIT_ROW_PX = { wide: 36.25, phone: 118.25 } as const;
+// Measured: 1440 wide -> 32 px header + 53 px a row; 375 -> 191 px a row, no header.
+export const LINES_WAIT_ROW_PX = { wide: 53, phone: 191 } as const;
 /**
  * A row the reader may split from (r111 g5: an owner or manager on a paper still
  * open to edits) carries one more line under the order line, held whether or not
- * its button has shown yet. Measured the same way as the plain row: 1440 wide ->
- * 42 px a row (same 21.5 px header); 375 -> 134.25 px a row.
+ * its button has shown yet. On a phone it sits beside the order line, so the row
+ * is as tall as a plain one.
  */
-export const LINE_ACTION_SLOT_PX = 14;
-export const LINES_WAIT_ROW_ACT_PX = { wide: 42, phone: 134.25 } as const;
-export const LINES_WAIT_HEAD_PX = 21.5;
+export const LINE_ACTION_SLOT_PX = 16;
+export const LINES_WAIT_ROW_ACT_PX = { wide: 53, phone: 191 } as const;
+export const LINES_WAIT_HEAD_PX = 32;
 export const LINES_WAIT_MAX_ROWS = 8;
 
 export function LinesWait({ count, actions = false }: { count: number | null | undefined; actions?: boolean }) {
@@ -1348,7 +1290,7 @@ function HeldSheet({ docId, still = false, children }: { docId: string; still?: 
     <div
       ref={box}
       aria-label="Formatted document"
-      className="mb-6 rc-fmt-hold"
+      className="rc-sheet rc-fmt-hold"
       style={
         still && stillH !== null
           ? { height: stillH, overflow: 'hidden' }
@@ -1364,10 +1306,12 @@ function HeldSheet({ docId, still = false, children }: { docId: string; still?: 
 
 function DocView({
   doc,
+  vendor,
   onVerified,
   onSealing,
 }: {
   doc: ProcurementDocument;
+  vendor: string | null;
   onVerified: (viaKeyboard: boolean) => void;
   /** A seal gesture began (true), or it ended without a seal (false). See HeldSheet. */
   onSealing?: (on: boolean) => void;
@@ -1671,61 +1615,38 @@ function DocView({
     return m;
   }, [matchResult]);
 
+  const orderWord = orderId
+    ? orderQ.data
+      ? (orderQ.data.orderNumber ?? 'No number')
+      : orderQ.isError
+        ? 'Could not be read'
+        : undefined
+    : linkedOrderIds === undefined
+      ? detailQ.isError
+        ? 'Could not be read'
+        : undefined
+      : 'None linked';
+
   return (
-    <div
-      style={{
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        borderRadius: 12,
-        background: 'var(--paper-1, #F3EFE6)',
-        padding: '18px 20px',
-        animation: `rc-settle ${settle.ms}ms ${settle.easing} both`,
-        fontFamily: SANS,
-      }}
-    >
-      {/*
-        THE ACTS, NOT A SECOND HEADER (founder walk-through, 2026-10-01, W2:
-        "Sheet first, card trimmed"). The formatted sheet above already states
-        the type, number, date, total and the paper itself; this card used to
-        restate all of it. It now opens on what only it does — check, correct,
-        pair, confirm — and keeps the tie-out because a correction here moves it.
-      */}
-      <header className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-        <h2
-          id="rc-check"
-          tabIndex={-1}
-          style={{
-            fontFamily: MONO,
-            fontSize: 9,
-            fontWeight: 600,
-            letterSpacing: '0.14em',
-            textTransform: 'uppercase',
-            color: 'var(--seal-deep, #14515C)',
-            margin: 0,
-          }}
-        >
-          Check and correct
-        </h2>
-        {/*
-          ADR 0104 D12 slice 2. The canonical view is the SECOND FACE of this
-          page, not a replacement for it — so the way in is one link, and it
-          exists only where the `document` gate is on. A tenant with the gate
-          off sees this page byte-for-byte as it was: no link, and the route
-          itself redirects back here.
-        */}
+    <div className="rc-check" style={{ animation: `rc-settle ${settle.ms}ms ${settle.easing} both` }}>
+      {/* This card says only what the sheet beside it does not: check, correct, pair, confirm. */}
+      <header className="rc-check-head">
+        <div>
+          <h2 id="rc-check" tabIndex={-1}>
+            Check and correct
+          </h2>
+          {vendor && <p className="rc-who">{vendor}</p>}
+        </div>
+        {/* The document's own page exists only where its gate is on (ADR 0104 D12). */}
         {canonicalOn && (
-          <p style={{ margin: 0 }}>
-            <Link
-              to={`/documents/${doc.id}`}
-              style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
-            >
-              Open this document on its own page →
-            </Link>
-          </p>
+          <Link to={`/documents/${doc.id}`} className="bk-link">
+            Open on its own page
+          </Link>
         )}
       </header>
 
-      <CardPart label="The reading" first>
-        <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: 0 }}>
+      <div className="rc-verdict">
+        <p style={{ margin: 0 }}>
           <TieOutLine doc={shownTieOut} seesAmounts={canSeeCreditLedger(activeRole, user?.role)} />
         </p>
         {/*
@@ -1735,18 +1656,291 @@ function DocView({
           nothing.
         */}
         {readCertainty !== 'ordinary' && (
-          <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '3px 0 0' }}>
+          <p className="bk-sub" style={{ margin: 0 }}>
             {readCertainty === 'unrecorded'
               ? 'The reader recorded no confidence for this document.'
               : 'The reader read this with difficulty. Check the figures against the paper.'}
           </p>
         )}
-      </CardPart>
+        <HeldCostNote docId={doc.id} />
+      </div>
 
-      <CardPart label="The order">
+      <CardPart label="Lines">
+        <div>
+          {/* the lines — editable in place while the document awaits review */}
+          {detailQ.isError ? (
+            /*
+              A failed detail fetch used to fall into the same branch as an
+              answered-but-empty one and render "No lines were extracted" — a
+              dead endpoint reported as a blank invoice. It is now said in words.
+            */
+            <div role="alert">
+              <p style={{ fontSize: 14, color: 'var(--ink-1, #211C16)', margin: 0 }}>
+                {sentence(serverMessage(detailQ.error, 'This document could not be read.'))} Its lines
+                are unknown, not empty. Nothing here is claimed.
+              </p>
+              <button
+                type="button"
+                onClick={() => void detailQ.refetch()}
+                className="bk-btn"
+                style={{ marginTop: 6 }}
+              >
+                Try again
+              </button>
+            </div>
+          ) : lines === undefined ? (
+            <LinesWait count={doc.line_count} actions={editable && splitOffered} />
+          ) : lines.length === 0 ? (
+            <p style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
+              No lines were extracted from this document.
+            </p>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              {/* Roles spelled out: on a phone the rows become blocks (W35, the
+                  `.rc-lines` rules above), and a table whose display changes
+                  loses its implicit roles in some screen readers. */}
+              <table className="rc-lines" role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" >Line</th>
+                    <th role="columnheader" >Qty</th>
+                    <th role="columnheader" >Per</th>
+                    <th role="columnheader" >Unit</th>
+                    <th role="columnheader" >Total</th>
+                    <th role="columnheader" >Order line</th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  {lines.map((l) => {
+                    const parts = partsByLine.get(l.line_no) ?? [];
+                    return (
+                    <Fragment key={l.id}>
+                    <tr role="row">
+                      <td role="cell" data-cell="line" >
+                        {l.description || EM}
+                        {l.vintage && !nameCarriesYear(l.description, l.vintage) ? ` · ${l.vintage}` : ''}
+                      </td>
+                      {EDITABLE_FIELDS.map((f) => {
+                        // A bottle line has no pack to say: an empty cell, not an input.
+                        if (f.key === 'pack_size' && !takesPackSize(l.uom)) {
+                          return <td key={f.key} role="cell" data-cell={f.key} />;
+                        }
+                        const k = `${l.id}:${f.key}`;
+                        const was = k in originals ? originals[k] : undefined;
+                        const changed = was !== undefined && was !== l[f.key];
+                        return (
+                          <td key={f.key} role="cell" data-cell={f.key} data-label={f.head}>
+                            <EditCell
+                              value={l[f.key]}
+                              ariaLabel={`${f.label}, line ${l.line_no}`}
+                              locked={!editable}
+                              nullable={f.nullable}
+                              /* A pack is a whole count of at least one bottle. */
+                              validate={f.key === 'pack_size' ? (n) => Number.isInteger(n) && n >= 1 : undefined}
+                              onCommit={(v) => {
+                                if (v === null && !f.nullable) return;
+                                commitEdit(l, f.key, f.patch, v);
+                              }}
+                            />
+                            {f.key === 'qty' && l.uom && (
+                              <span
+                                data-testid="line-unit"
+                                style={{ marginLeft: 4, fontSize: 12, color: 'var(--ink-4, #665D50)' }}
+                              >
+                                {qtyUnitWord(l.uom, l.qty)}
+                              </span>
+                            )}
+                            {f.key === 'unit_price' && l.price_base_qty != null && l.price_base_qty !== 1 && (
+                              <div
+                                data-testid="line-price-base"
+                                style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', marginTop: 2 }}
+                              >
+                                per {l.price_base_qty} {unitWord(l.price_base_uom ?? l.uom, l.price_base_qty)}
+                              </div>
+                            )}
+                            {changed && (
+                              <div style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', marginTop: 2 }}>
+                                <span>
+                                  extracted {was == null ? EM : f.key === 'qty' || f.key === 'pack_size' ? was : fmtMoney(was, shownDoc.currency)}
+                                </span>{' '}
+                                <button className="bk-link"
+                                  type="button"
+                                  onClick={() => commitEdit(l, f.key, f.patch, was)}
+                                  disabled={edit.isPending}
+                                  aria-label={`Undo ${f.label.toLowerCase()} on line ${l.line_no}`}
+                                >
+                                  undo
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td role="cell" data-cell="order" data-label="Order line">
+                        {parts.length > 0 ? (
+                          <span style={{ color: 'var(--seal-deep, #14515C)' }}>
+                            split into {parts.length} goods, each on its own order line below
+                          </span>
+                        ) : (
+                          <PairedCell
+                            line={l}
+                            order={orderQ.data as { wineName?: string; quantity?: number } | undefined}
+                            orderUnread={orderUnread}
+                          />
+                        )}
+                        {appliedByLine.has(l.id) && (
+                          <div style={{ color: 'var(--ink-2, #4F473C)', marginTop: 2 }}>
+                            written by the matcher just now: {appliedByLine.get(l.id)!.reason}
+                          </div>
+                        )}
+                        {l.order_line_id && editable && (
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => link.mutate({ lineId: l.id, orderLineId: null })}
+                              disabled={link.isPending}
+                              /* Its own line and its own name (W37): it ran on as
+                                 "…of the matchUnlink", and every row's said only
+                                 "Unlink" to a screen reader. */
+                              aria-label={`Unlink line ${l.line_no} from the order`}
+                              className="bk-link"
+                            >
+                              Unlink
+                            </button>
+                          </div>
+                        )}
+                        {/* The split's line is held on every row the reader may split from,
+                            whether or not the button shows yet: it waits on the parts read,
+                            which can land after the lines, and on the line's own shape. A
+                            button arriving late would push the seal and the money down under
+                            the reader; LinesWait holds the same room (LINES_WAIT_ROW_ACT_PX). */}
+                        {editable && splitOffered && (
+                          <div data-testid="line-split-slot" className="rc-split-slot" style={{ '--rc-slot': `${LINE_ACTION_SLOT_PX}px` } as CSSProperties}>
+                            {partsQ.isSuccess && parts.length === 0 && splitting !== l.id && splittable(l) && (
+                              <button
+                                type="button"
+                                onClick={() => setSplitting(l.id)}
+                                aria-label={`Split line ${l.line_no} into goods`}
+                                className="bk-link"
+                              >
+                                Split into goods
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                    {(splitting === l.id || parts.length > 0) && (
+                      <LineSplitRow
+                        docId={doc.id}
+                        line={l}
+                        currency={shownDoc.currency}
+                        parts={parts}
+                        editing={splitting === l.id}
+                        canEdit={editable && splitOffered}
+                        choices={choicesQ.data?.orderLines}
+                        choicesError={choicesQ.error}
+                        onClose={() => setSplitting(null)}
+                        onSaved={splitSaved}
+                      />
+                    )}
+                    </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {partsQ.isError && (
+            <p role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
+              {sentence(serverMessage(partsQ.error, "This paper's splits could not be read"))} A mixed line may show as
+              one good until they are, and no line can be split.
+            </p>
+          )}
+          {!editable && (
+            <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '6px 0 0' }}>
+              This document is verified — the record a dispute leans on. Lines are read-only.
+            </p>
+          )}
+          {/*
+            THE PENDING CORRECTION, AND THE HOLD THAT SENDS IT.
+            Founder, 2026-09-06 (batch 64): "Decide as a module: seal all three."
+            A line correction is now one deliberate act with a one-time seal over
+            the line AS IT STANDS and this exact patch, so a correction written
+            on top of somebody else's is refused rather than reported afterwards.
+            The strip says what will change, in figures, before anything is sent.
+          */}
+          {pending && (
+            <div
+              aria-label="Correction waiting to be sealed"
+              style={{
+                marginTop: 10,
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
+                background: 'var(--paper-0, #FBF8F1)',
+              }}
+            >
+              <p style={{ fontSize: 14, color: 'var(--ink-1, #211C16)', margin: 0 }}>
+                Line {pending.lineNo} · {pending.label}:{' '}
+                <span>
+                  {pending.from == null ? EM : pending.from}
+                </span>{' '}
+                &rarr;{' '}
+                <span style={{ fontWeight: 600 }}>
+                  {pending.to == null ? EM : pending.to}
+                </span>
+              </p>
+              <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '2px 0 8px' }}>
+                Nothing has been written yet. The hold takes a one-time seal over this
+                line as it stands and this exact change.
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <div style={{ minWidth: 220, flex: '1 1 220px' }}>
+                  <HoldToApprove
+                    key={`edit-${pending.lineId}-${pending.field}-${edit.failureCount}`}
+                    label="Hold to seal this correction"
+                    approvedLabel="Correction sealed"
+                    disabled={edit.isPending}
+                    onChallenge={() =>
+                      documentsApi.mintLineEditSeal(doc.id, pending.lineId, pending.patch)
+                    }
+                    onApprove={(challenge) =>
+                      edit.mutate({
+                        lineId: pending.lineId,
+                        field: pending.field,
+                        patch: pending.patch,
+                        challenge,
+                      })
+                    }
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPending(null)}
+                  className="bk-link"
+                >
+                  Discard this correction
+                </button>
+              </div>
+            </div>
+          )}
+          {collision && (
+            <p role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
+              {collision}
+            </p>
+          )}
+          {editError && (
+            <p role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
+              {editError}
+            </p>
+          )}
+        </div>
+      </CardPart>
+      <CardPart label="Order" sub={orderWord} fold>
         {orderId ? (
           orderQ.data ? (
-            <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '4px 0 0' }}>
+            <p style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)', margin: '4px 0 0' }}>
               {/*
                 `totalCost` is OrderResponseDto's own key. The cast that stood
                 here read `totalPrice`, which the route has never sent, so the
@@ -1784,22 +1978,22 @@ function DocView({
                 : ''}
             </p>
           ) : orderQ.isError ? (
-            <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '4px 0 0' }}>
+            <p style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)', margin: '4px 0 0' }}>
               The linked order could not be read — the pairing is unverified, not wrong.
             </p>
           ) : (
-            <p className="rc-order-wait" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
+            <p className="rc-order-wait" style={{ fontSize: 14, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
               Reading the linked order…
             </p>
           )
         ) : linkedOrderIds === undefined ? (
-          <p className="rc-order-wait" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
+          <p className="rc-order-wait" style={{ fontSize: 14, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
             {detailQ.isError
               ? 'Whether an order is linked could not be read.'
               : 'Reading which order this pairs with…'}
           </p>
         ) : (
-          <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '4px 0 0' }}>
+          <p style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)', margin: '4px 0 0' }}>
             No order is linked to this document, so its lines have nothing to be checked against.
           </p>
         )}
@@ -1809,37 +2003,28 @@ function DocView({
             type="button"
             onClick={() => runMatch.mutate()}
             disabled={runMatch.isPending || !orderId}
-            className="rc-ink"
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              padding: '5px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-              color: orderId ? 'var(--seal-deep, #14515C)' : 'var(--ink-4, #665D50)',
-              cursor: orderId ? 'pointer' : 'not-allowed',
-            }}
+            className="bk-btn"
           >
             {runMatch.isPending ? 'Checking the pairing…' : 'Check line pairing'}
           </button>
           {linkedOrderIds?.length === 0 && (
-            <span style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', alignSelf: 'center' }}>
+            <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', alignSelf: 'center' }}>
               needs a linked order first
             </span>
           )}
           {/* W18-B: disabled while the link is unread, so it says why too */}
           {linkedOrderIds === undefined && (
-            <span style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', alignSelf: 'center' }}>
+            <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', alignSelf: 'center' }}>
               {detailQ.isError ? 'needs the order link, which could not be read' : 'waits for the order link'}
             </span>
           )}
           {runMatch.isError && (
-            <span role="alert" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', flexBasis: '100%' }}>
+            <span role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', flexBasis: '100%' }}>
               {serverMessage(runMatch.error, 'The pairing check did not run.')}
             </span>
           )}
           {matchResult && (
-            <div style={{ flexBasis: '100%', fontSize: 12 }}>
+            <div style={{ flexBasis: '100%', fontSize: 14 }}>
               <p style={{ color: 'var(--ink-2, #4F473C)', margin: '2px 0 6px' }}>
                 {matchResult.applied.length} written to the record by this check ·{' '}
                 {matchResult.suggested.length} awaiting your confirmation ·{' '}
@@ -1858,20 +2043,10 @@ function DocView({
                     {s.reason}
                     {s.substitution ? ' — a substitution; accept it knowingly' : ''}
                   </span>
-                  <button
+                  <button className="bk-btn"
                     type="button"
                     onClick={() => link.mutate({ lineId: s.documentLineId, orderLineId: s.orderLineId })}
                     disabled={link.isPending}
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 600,
-                      padding: '3px 9px',
-                      borderRadius: 6,
-                      border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                      background: 'transparent',
-                      color: 'var(--seal-deep, #14515C)',
-                      cursor: 'pointer',
-                    }}
                   >
                     Confirm pairing
                   </button>
@@ -1882,8 +2057,7 @@ function DocView({
         </div>
       </CardPart>
 
-      {/* RULE 3 — the house's deliberate restatement of this invoice's money */}
-      <CardPart label="The money">
+      <CardPart label="Money">
         <CurrencyBlock
           doc={shownDoc}
           onChanged={() => {
@@ -1895,7 +2069,6 @@ function DocView({
         {/* r114 invoices-r114-4: which drinks' cost sealing it moves. Before the
             seal only, and only for the role PriceMovesNote shows money to. */}
         {doc.status !== 'verified' && canSeeCreditLedger(activeRole, user?.role) && <RecipeImpactNote docId={doc.id} />}
-        <HeldCostNote docId={doc.id} />
         <VendorPricesNote docId={doc.id} />
       </CardPart>
 
@@ -1907,339 +2080,6 @@ function DocView({
       )}
       {doc.doc_type === 'statement' && <StatementTieoutPart docId={doc.id} />}
       {doc.doc_type === 'sales_report' && <SalesReportPart doc={shownDoc} ready={!!detailDoc} failed={detailQ.isError} />}
-
-      {/*
-        The paper is no longer beside these lines: the sheet above brings it on
-        demand ("Bring the original"), and a second copy here pushed the lines
-        into half the width (W2). `PaperPane` lives on as that on-demand pane.
-      */}
-      <CardPart label="The lines">
-        <div>
-          {/* the lines — editable in place while the document awaits review */}
-          {detailQ.isError ? (
-            /*
-              A failed detail fetch used to fall into the same branch as an
-              answered-but-empty one and render "No lines were extracted" — a
-              dead endpoint reported as a blank invoice. It is now said in words.
-            */
-            <div role="alert">
-              <p style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: 0 }}>
-                {sentence(serverMessage(detailQ.error, 'This document could not be read.'))} Its lines
-                are unknown, not empty. Nothing here is claimed.
-              </p>
-              <button
-                type="button"
-                onClick={() => void detailQ.refetch()}
-                className="rc-ink"
-                style={{
-                  marginTop: 6,
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  padding: '4px 11px',
-                  borderRadius: 7,
-                  border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                  background: 'transparent',
-                  color: 'var(--seal-deep, #14515C)',
-                  cursor: 'pointer',
-                }}
-              >
-                Try again
-              </button>
-            </div>
-          ) : lines === undefined ? (
-            <LinesWait count={doc.line_count} actions={editable && splitOffered} />
-          ) : lines.length === 0 ? (
-            <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-              No lines were extracted from this document.
-            </p>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              {/* Roles spelled out: on a phone the rows become blocks (W35, the
-                  `.rc-lines` rules above), and a table whose display changes
-                  loses its implicit roles in some screen readers. */}
-              <table className="rc-lines" role="table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                <thead role="rowgroup">
-                  <tr role="row" style={{ fontFamily: MONO, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)' }}>
-                    <th role="columnheader" style={{ textAlign: 'left', padding: '4px 6px' }}>Line</th>
-                    <th role="columnheader" style={{ textAlign: 'right', padding: '4px 6px' }}>Qty</th>
-                    <th role="columnheader" style={{ textAlign: 'right', padding: '4px 6px' }}>Per</th>
-                    <th role="columnheader" style={{ textAlign: 'right', padding: '4px 6px' }}>Unit</th>
-                    <th role="columnheader" style={{ textAlign: 'right', padding: '4px 6px' }}>Total</th>
-                    <th role="columnheader" style={{ textAlign: 'left', padding: '4px 6px' }}>Order line</th>
-                  </tr>
-                </thead>
-                <tbody role="rowgroup">
-                  {lines.map((l) => {
-                    const parts = partsByLine.get(l.line_no) ?? [];
-                    return (
-                    <Fragment key={l.id}>
-                    <tr role="row" style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
-                      <td role="cell" data-cell="line" style={{ padding: '5px 6px', color: 'var(--ink-1, #211C16)', maxWidth: 260 }}>
-                        {l.description || EM}
-                        {l.vintage && !nameCarriesYear(l.description, l.vintage) ? ` · ${l.vintage}` : ''}
-                      </td>
-                      {EDITABLE_FIELDS.map((f) => {
-                        // A bottle line has no pack to say: an empty cell, not an input.
-                        if (f.key === 'pack_size' && !takesPackSize(l.uom)) {
-                          return <td key={f.key} role="cell" data-cell={f.key} style={{ padding: '5px 6px' }} />;
-                        }
-                        const k = `${l.id}:${f.key}`;
-                        const was = k in originals ? originals[k] : undefined;
-                        const changed = was !== undefined && was !== l[f.key];
-                        return (
-                          <td key={f.key} role="cell" data-cell={f.key} data-label={f.head} style={{ textAlign: 'right', padding: '5px 6px' }}>
-                            <EditCell
-                              value={l[f.key]}
-                              ariaLabel={`${f.label}, line ${l.line_no}`}
-                              locked={!editable}
-                              nullable={f.nullable}
-                              /* A pack is a whole count of at least one bottle. */
-                              validate={f.key === 'pack_size' ? (n) => Number.isInteger(n) && n >= 1 : undefined}
-                              onCommit={(v) => {
-                                if (v === null && !f.nullable) return;
-                                commitEdit(l, f.key, f.patch, v);
-                              }}
-                            />
-                            {f.key === 'qty' && l.uom && (
-                              <span
-                                data-testid="line-unit"
-                                style={{ marginLeft: 4, fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}
-                              >
-                                {qtyUnitWord(l.uom, l.qty)}
-                              </span>
-                            )}
-                            {f.key === 'unit_price' && l.price_base_qty != null && l.price_base_qty !== 1 && (
-                              <div
-                                data-testid="line-price-base"
-                                style={{ fontSize: 9.5, color: 'var(--ink-4, #665D50)', marginTop: 2 }}
-                              >
-                                per {l.price_base_qty} {unitWord(l.price_base_uom ?? l.uom, l.price_base_qty)}
-                              </div>
-                            )}
-                            {changed && (
-                              <div style={{ fontFamily: MONO, fontSize: 9.5, color: 'var(--ink-4, #665D50)', marginTop: 2 }}>
-                                <span>
-                                  extracted {was == null ? EM : f.key === 'qty' || f.key === 'pack_size' ? was : fmtMoney(was, shownDoc.currency)}
-                                </span>{' '}
-                                <button
-                                  type="button"
-                                  onClick={() => commitEdit(l, f.key, f.patch, was)}
-                                  disabled={edit.isPending}
-                                  aria-label={`Undo ${f.label.toLowerCase()} on line ${l.line_no}`}
-                                  style={{
-                                    border: 'none',
-                                    background: 'transparent',
-                                    padding: 0,
-                                    fontFamily: MONO,
-                                    fontSize: 9.5,
-                                    fontWeight: 600,
-                                    textDecoration: 'underline',
-                                    color: 'var(--seal-deep, #14515C)',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  undo
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        );
-                      })}
-                      <td role="cell" data-cell="order" data-label="Order line" style={{ padding: '5px 6px', fontFamily: MONO, fontSize: 10 }}>
-                        {parts.length > 0 ? (
-                          <span style={{ color: 'var(--seal-deep, #14515C)' }}>
-                            split into {parts.length} goods, each on its own order line below
-                          </span>
-                        ) : (
-                          <PairedCell
-                            line={l}
-                            order={orderQ.data as { wineName?: string; quantity?: number } | undefined}
-                            orderUnread={orderUnread}
-                          />
-                        )}
-                        {appliedByLine.has(l.id) && (
-                          <div style={{ color: 'var(--ink-2, #4F473C)', marginTop: 2 }}>
-                            written by the matcher just now: {appliedByLine.get(l.id)!.reason}
-                          </div>
-                        )}
-                        {l.order_line_id && editable && (
-                          <button
-                            type="button"
-                            onClick={() => link.mutate({ lineId: l.id, orderLineId: null })}
-                            disabled={link.isPending}
-                            /* Its own line and its own name (W37): it ran on as
-                               "…of the matchUnlink", and every row's said only
-                               "Unlink" to a screen reader. */
-                            aria-label={`Unlink line ${l.line_no} from the order`}
-                            style={{
-                              display: 'block',
-                              marginTop: 2,
-                              border: 'none',
-                              background: 'transparent',
-                              padding: 0,
-                              fontFamily: MONO,
-                              fontSize: 9.5,
-                              fontWeight: 600,
-                              textDecoration: 'underline',
-                              color: 'var(--seal-deep, #14515C)',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Unlink
-                          </button>
-                        )}
-                        {/* The split's line is held on every row the reader may split from,
-                            whether or not the button shows yet: it waits on the parts read,
-                            which can land after the lines, and on the line's own shape. A
-                            button arriving late would push the seal and the money down under
-                            the reader; LinesWait holds the same room (LINES_WAIT_ROW_ACT_PX). */}
-                        {editable && splitOffered && (
-                          <div data-testid="line-split-slot" style={{ marginTop: 2, height: LINE_ACTION_SLOT_PX, lineHeight: `${LINE_ACTION_SLOT_PX}px` }}>
-                            {partsQ.isSuccess && parts.length === 0 && splitting !== l.id && splittable(l) && (
-                              <button
-                                type="button"
-                                onClick={() => setSplitting(l.id)}
-                                aria-label={`Split line ${l.line_no} into goods`}
-                                style={{
-                                  display: 'block',
-                                  border: 'none',
-                                  background: 'transparent',
-                                  padding: 0,
-                                  fontFamily: MONO,
-                                  fontSize: 9.5,
-                                  lineHeight: 'inherit',
-                                  fontWeight: 600,
-                                  textDecoration: 'underline',
-                                  color: 'var(--seal-deep, #14515C)',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                Split into goods
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                    {(splitting === l.id || parts.length > 0) && (
-                      <LineSplitRow
-                        docId={doc.id}
-                        line={l}
-                        currency={shownDoc.currency}
-                        parts={parts}
-                        editing={splitting === l.id}
-                        canEdit={editable && splitOffered}
-                        choices={choicesQ.data?.orderLines}
-                        choicesError={choicesQ.error}
-                        onClose={() => setSplitting(null)}
-                        onSaved={splitSaved}
-                      />
-                    )}
-                    </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {partsQ.isError && (
-            <p role="alert" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
-              {sentence(serverMessage(partsQ.error, "This paper's splits could not be read"))} A mixed line may show as
-              one good until they are, and no line can be split.
-            </p>
-          )}
-          {!editable && (
-            <p style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', margin: '6px 0 0' }}>
-              This document is verified — the record a dispute leans on. Lines are read-only.
-            </p>
-          )}
-          {/*
-            THE PENDING CORRECTION, AND THE HOLD THAT SENDS IT.
-
-            Founder, 2026-09-06 (batch 64): "Decide as a module: seal all three."
-            A line correction is now one deliberate act with a one-time seal over
-            the line AS IT STANDS and this exact patch, so a correction written
-            on top of somebody else's is refused rather than reported afterwards.
-            The strip says what will change, in figures, before anything is sent.
-          */}
-          {pending && (
-            <div
-              aria-label="Correction waiting to be sealed"
-              style={{
-                marginTop: 10,
-                padding: '10px 12px',
-                borderRadius: 10,
-                border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                background: 'var(--paper-0, #FBF8F1)',
-              }}
-            >
-              <p style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: 0 }}>
-                Line {pending.lineNo} · {pending.label}:{' '}
-                <span style={{ fontFamily: MONO }}>
-                  {pending.from == null ? EM : pending.from}
-                </span>{' '}
-                &rarr;{' '}
-                <span style={{ fontFamily: MONO, fontWeight: 600 }}>
-                  {pending.to == null ? EM : pending.to}
-                </span>
-              </p>
-              <p style={{ fontSize: 10.5, color: 'var(--ink-4, #665D50)', margin: '2px 0 8px' }}>
-                Nothing has been written yet. The hold takes a one-time seal over this
-                line as it stands and this exact change.
-              </p>
-              <div className="flex flex-wrap items-center gap-3">
-                <div style={{ minWidth: 220, flex: '1 1 220px' }}>
-                  <HoldToApprove
-                    key={`edit-${pending.lineId}-${pending.field}-${edit.failureCount}`}
-                    label="Hold to seal this correction"
-                    approvedLabel="Correction sealed"
-                    disabled={edit.isPending}
-                    onChallenge={() =>
-                      documentsApi.mintLineEditSeal(doc.id, pending.lineId, pending.patch)
-                    }
-                    onApprove={(challenge) =>
-                      edit.mutate({
-                        lineId: pending.lineId,
-                        field: pending.field,
-                        patch: pending.patch,
-                        challenge,
-                      })
-                    }
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPending(null)}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    padding: 0,
-                    fontFamily: MONO,
-                    fontSize: 10.5,
-                    fontWeight: 600,
-                    textDecoration: 'underline',
-                    color: 'var(--seal-deep, #14515C)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  discard this correction
-                </button>
-              </div>
-            </div>
-          )}
-          {collision && (
-            <p role="alert" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
-              {collision}
-            </p>
-          )}
-          {editError && (
-            <p role="alert" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
-              {editError}
-            </p>
-          )}
-
-        </div>
-      </CardPart>
 
       {/* the ceremony — verify asserts the transcription, nothing more. A till
           report is not a bill and is never verified (r114 N-4): the server
@@ -2275,18 +2115,21 @@ function DocView({
               at 375, wrapped to two lines): the reader aiming at the swipe saw it
               move. Below, the handle stays and the sentence leaves under it.
             */}
+            {/* Its line stays held once it leaves, or the formatted copy under the card would jump up. */}
+            <div style={{ minHeight: 28 }}>
             {lines === undefined && (
               <p
                 data-testid="confirm-waits"
-                style={{ textAlign: 'center', fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}
+                style={{ textAlign: 'center', fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}
               >
                 {detailQ.isError
                   ? 'Confirm waits for the lines. They could not be read, so there is nothing yet to check against the paper.'
                   : 'Confirm opens once the lines are read.'}
               </p>
             )}
+            </div>
             {verify.isError && (
-              <p role="alert" style={{ textAlign: 'center', fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
+              <p role="alert" style={{ textAlign: 'center', fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
                 {sentence(serverMessage(verify.error, 'The confirmation did not go through.'))}{' '}
                 The document is still unverified.
               </p>
@@ -2305,7 +2148,6 @@ function DocView({
     </div>
   );
 }
-
 export default function ReceiptsNext() {
   const data = useReceiptsNextData();
   const laneRid = useActiveRestaurantId();
@@ -2338,6 +2180,8 @@ export default function ReceiptsNext() {
     warmCreditsChunk();
     warmCreditsReads();
   };
+  const owedQ = useVendorsOwe(creditsOffered && searchParams.get('tab') !== 'credits');
+  const chooseRef = useRef<(() => void) | null>(null);
   const askedForCredits = searchParams.get('tab') === 'credits';
   // A staff member who follows `/credits` lands on Receipts, as ADR 0167 has
   // it, and is told why rather than shown a ledger that can only refuse.
@@ -2504,253 +2348,146 @@ export default function ReceiptsNext() {
     select(to.id);
   };
 
-  /*
-   * ONE ROW, TWO GROUPS (walk-through RECEIPTS-W44, 2026-10-01). The papers
-   * that need a look and the papers that read cleanly are drawn by the same
-   * row, so the two groups differ only by the heading between them.
-   */
-  const queueRow = (d: ProcurementDocument) => (
-    <button
-      key={d.id}
-      type="button"
-      data-rc-id={d.id}
-      tabIndex={rovingRowId === d.id ? 0 : -1}
-      onFocus={() => setRovingId(d.id)}
-      onClick={() => select(d.id)}
-      aria-pressed={selectedId === d.id}
-      className="rc-row block w-full text-left"
-      style={{
-        padding: '9px 8px',
-        // shorthand first: 'border: none' would clobber a
-        // longhand declared before it (receipts-audit.md)
-        border: 'none',
-        borderBottom: '1px solid var(--paper-2, #EAE4D8)',
-        borderLeft: selectedId === d.id ? '3px solid var(--seal, #1A5E6B)' : '3px solid transparent',
-        background: selectedId === d.id ? 'var(--paper-1, #F3EFE6)' : undefined,
-        cursor: 'pointer',
-        fontFamily: SANS,
-      }}
-    >
-      {/* W8 (2026-10-01): who sent it comes first. Six invoices
-          from one day read alike until the vendor is named;
-          a row without one keeps the number as its title. */}
-      {vendorOf(d) && (
-        <span
-          title={vendorOf(d) ?? undefined}
-          style={{
-            display: 'block',
-            fontSize: 12.5,
-            fontWeight: 600,
-            color: 'var(--ink-1, #211C16)',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {vendorOf(d)}
-        </span>
-      )}
-      <span
-        style={
-          vendorOf(d)
-            ? { display: 'block', fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }
-            : { display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }
-        }
+  const seesMoney = creditsOffered;
+  const paperRow = (d: ProcurementDocument, lane: 'review' | 'verified') => {
+    const vendor = vendorOf(d);
+    const number = d.doc_type === 'invoice' && d.doc_number ? d.doc_number : `${typeLabel(d.doc_type)} · ${d.doc_number || EM}`;
+    return (
+      <button
+        key={d.id}
+        type="button"
+        {...(lane === 'review' ? { 'data-rc-id': d.id, tabIndex: rovingRowId === d.id ? 0 : -1, onFocus: () => setRovingId(d.id) } : {})}
+        onClick={() => select(d.id)}
+        aria-pressed={selectedId === d.id}
+        className="bk-row"
       >
-        {typeLabel(d.doc_type)} · {d.doc_number || EM}
-      </span>
-      <span style={{ display: 'block', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
-        {/* B4 verify: a paper's total is the house's money; staff see the
-            row without it (the gateway sends them none, amountsWithheld). */}
-        {fmtDate(d.doc_date)} · {creditsOffered ? <>{fmtMoney(d.total, d.currency)} ·{' '}</> : null}
-        {/* The reading's own words (W23), short (walk-through W26). */}
-        {d.ties_out === null ? 'no stated total' : d.ties_out ? 'adds up' : 'does not add up'}
-      </span>
-    </button>
+        <span className="bk-main">
+          {/* Who sent it comes first (W8): six invoices from one day read alike until the vendor is named. */}
+          <span className="bk-name" title={vendor ?? undefined}>{vendor ?? (d.doc_number ? number : 'Sender not read')}</span>
+          <span className="bk-sub">{vendor ? `${number} · ` : ''}{d.doc_date ? fmtDate(d.doc_date) : 'No date read'}</span>
+        </span>
+        <span className="bk-end">
+          {/* A paper's total is the house's money; staff see the row without it. */}
+          {seesMoney && d.total != null && <span className="bk-sum">{fmtMoney(d.total, d.currency)}</span>}
+          {lane === 'review' && (
+            <span className="bk-chip" data-tone={d.ties_out === null ? undefined : d.ties_out ? 'ok' : 'wrong'}>
+              {d.ties_out === null ? 'No stated total' : d.ties_out ? 'Adds up' : 'Does not add up'}
+            </span>
+          )}
+        </span>
+      </button>
+    );
+  };
+
+  const status = (
+    <span
+      title={
+        data.queueCapped || data.verifiedCapped
+          ? `Mudavym lists at most ${RECEIPTS_SERVER_WINDOWS.QUEUE_ITEMS} documents at a time, so a count marked ${GE} is a floor.`
+          : undefined
+      }
+    >
+      {/* A window is not a total: at the cap a count is a floor and carries the ≥ (ADR 0051
+          clause 2). A failed read is not a read in progress (W26, W52). */}
+      {data.queueKnown
+        ? `${data.queueCapped ? GE : ''}${data.queue.length} to check`
+        : data.noRestaurant || data.failures.some((f) => f.startsWith('the review queue'))
+          ? 'Queue not read'
+          : 'Reading the queue…'}
+      {data.cleanKnown && data.clean.length > 0 ? ` · ${data.cleanCapped ? GE : ''}${data.clean.length} read cleanly` : ''}
+      {' · '}
+      {data.verifiedCount !== null
+        ? `${data.verifiedCapped ? GE : ''}${data.verifiedCount} verified`
+        : data.noRestaurant || data.failures.some((f) => f.startsWith('the verified book'))
+          ? 'verified not read'
+          : EM}
+    </span>
   );
+  const tabs = creditsOffered && (
+    <div
+      onPointerOver={(e) => (e.target as HTMLElement).closest('[data-value="credits"]') && warmCredits()}
+      onFocus={(e) => (e.target as HTMLElement).closest('[data-value="credits"]') && warmCredits()}
+      onTouchStart={(e) => (e.target as HTMLElement).closest('[data-value="credits"]') && warmCredits()}
+      className="rc-tabs"
+    >
+      <SlidingPill
+        role="tablist"
+        ariaLabel="Receipts or credits"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'receipts', label: 'Receipts' },
+          { value: 'credits', label: 'Credits' },
+        ]}
+      />
+    </div>
+  );
+  /** Nothing has ever been filed here: one thing to do, said once. */
+  const firstPaper =
+    !data.isError && !data.noRestaurant && !data.lanesSettling && allLanesKnown && data.deliveriesKnown &&
+    data.queue.length + data.clean.length + data.verified.length === 0 && data.verifiedTerm === '';
+  const caughtUp = data.queueKnown && data.queue.length === 0 && !data.isError && !data.noRestaurant;
+  const listHidden = opening || !!heldPaneH;
+  const owed = owedQ.data ? Object.entries(owedQ.data.byCurrency ?? {}).filter(([, f]) => f.outstanding > 0) : [];
 
   return (
-    <div
-      className="mudavym min-h-screen"
-      style={{ background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)' }}
-    >
+    <div className="mudavym min-h-screen" style={{ background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)', fontFamily: SANS }}>
       <style>{`
         @keyframes rc-settle { from { transform: translateY(-4px); opacity: 0 } to { transform: none; opacity: 1 } }
-        .rc-row, .rc-ink { transition: background ${ink.ms}ms ${ink.easing}, border-color ${ink.ms}ms ${ink.easing} }
-        .rc-ink:hover:not(:disabled) { background: var(--seal-tint, rgba(26,94,107,.10)) }
-        .rc-ink:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: 2px }
-        .rc-row:hover { background: var(--paper-1, #F3EFE6) }
-        /* W40: the skip link is out of sight until a keyboard reaches it. */
-        .rc-skip { display: inline-block; margin-bottom: 8px; font-family: ${SANS}; font-size: 12px; font-weight: 600; color: var(--seal-deep, #14515C); text-decoration: underline }
-        .rc-skip:not(:focus) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
-        .rc-row:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: -2px }
-        @media (prefers-reduced-motion: reduce) { .rc-row, .rc-ink, [style*="rc-settle"] { animation: none !important; transition: none !important } }
-        /* r109 g6: the lines' room, static in every mode (see LinesWait). */
+        @media (prefers-reduced-motion: reduce) { [style*="rc-settle"] { animation: none !important } }
+        /* The lines' room, static in every mode (see LinesWait). */
         .rc-lines-wait { position: relative }
         .rc-lines-wait-head { height: ${LINES_WAIT_HEAD_PX}px }
         .rc-lines-wait-row { height: ${LINES_WAIT_ROW_PX.wide}px; background: var(--paper-2, #EAE4D8); box-shadow: inset 0 1px 0 var(--paper-0, #FAF7F1) }
         .rc-lines-wait-row.rc-lines-wait-act { height: ${LINES_WAIT_ROW_ACT_PX.wide}px }
-        /* perf-p13-2 (CLS): the formatted document lands after its chunk and its
-           reads, and it sits ABOVE the review card, so it shoved the card down
-           by its own height (CLS 0.5 to 0.9 measured, a 14-line paper: 566 px at
-           375, 674 px at 1440). The frame holds that room from the first paint
-           and the content is drawn inside it, in place; no motion. The same hold
-           carries the "Opening the linked document" line, so the pane does not
-           grow from one line to a page when the queue answers. */
+        /* Room for the formatted copy before its chunk and reads land (CLS). */
         .rc-fmt-hold { min-height: 566px }
         @media screen and (min-width: 640px) { .rc-fmt-hold { min-height: 674px } }
-        /* W35: on a phone each line of THE LINES is a short block: the name, then
-           Qty, Unit and Total side by side under their own words, then the order
-           line, so the total is never past the edge. Screen only. */
-        @media screen and (max-width: 639px) {
-          /* the answer wraps to two lines on a phone; the wait holds both */
-          .rc-order-wait { min-height: 38px }
+        @media screen and (max-width: 767px) {
+          .rc-order-wait { min-height: 40px }
           .rc-lines-wait-head { display: none }
           .rc-lines-wait-row { height: ${LINES_WAIT_ROW_PX.phone}px }
           .rc-lines-wait-row.rc-lines-wait-act { height: ${LINES_WAIT_ROW_ACT_PX.phone}px }
-          .rc-lines, .rc-lines tbody { display: block; width: 100% }
-          .rc-lines thead { display: none }
-          .rc-lines tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; row-gap: 6px; padding: 8px 0 }
-          .rc-lines td { display: block; min-width: 0; max-width: none !important; padding: 0 !important; text-align: left !important }
-          .rc-lines td[data-cell="line"], .rc-lines td[data-cell="order"] { grid-column: 1 / -1 }
-          .rc-lines td[data-cell="pack_size"]:not([data-label]) { display: none }
-          .rc-lines td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-family: ${MONO}; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-4, #665D50) }
-          .rc-lines input { max-width: 100% }
         }
       `}</style>
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <Wordmark size={13} />
-            <h1 style={{ fontFamily: SERIF, fontSize: 30, fontWeight: 600, letterSpacing: '-0.015em', lineHeight: 1.1, margin: '4px 0 0' }}>
-              {tab === 'credits' ? 'Credits' : 'Receipts'}
-            </h1>
-            {creditsOffered && (
-              <div role="tablist" aria-label="Receipts or credits" style={{ display: 'flex', gap: 14, marginTop: 8 }}>
-                {(
-                  [
-                    ['receipts', 'Receipts'],
-                    ['credits', 'Credits'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === key}
-                    onClick={() => setTab(key)}
-                    {...(key === 'credits'
-                      ? { onPointerEnter: warmCredits, onFocus: warmCredits, onTouchStart: warmCredits }
-                      : {})}
-                    className="rc-ink"
-                    style={{
-                      fontFamily: MONO,
-                      fontSize: 10,
-                      fontWeight: 600,
-                      letterSpacing: '0.14em',
-                      textTransform: 'uppercase',
-                      padding: '4px 0',
-                      border: 'none',
-                      borderBottom: tab === key ? '2px solid var(--seal, #1A5E6B)' : '2px solid transparent',
-                      background: 'transparent',
-                      color: tab === key ? 'var(--ink-1, #211C16)' : 'var(--ink-4, #665D50)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          {tab === 'receipts' && (
-          <span
-            style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}
-            title={
-              data.queueCapped || data.verifiedCapped
-                ? `Mudavym lists at most ${RECEIPTS_SERVER_WINDOWS.QUEUE_ITEMS} documents at a time, so a count marked ${GE} is a floor.`
-                : undefined
-            }
-          >
-            {/*
-              A WINDOW IS NOT A TOTAL. `queue.length` is what fits inside the
-              gateway's `.limit()` (RECEIPTS_SERVER_WINDOWS.QUEUE_ITEMS,
-              documents.controller.ts:117); at the cap it is a floor and must
-              carry the `≥`, exactly as the verified count already did. ADR
-              0051 clause 2.
-            */}
-            {/* A failed read is not a read in progress (walk-through W26): the
-                alert below names the failure, so the header stops saying
-                "Reading the queue…" beside it. With no house selected no
-                read is asked at all, so it says "not read" too, under the
-                "No restaurant is selected" alert (RECEIPTS-W52). */}
-            {data.queueKnown
-              ? `${data.queueCapped ? GE : ''}${data.queue.length} awaiting review`
-              : data.noRestaurant || data.failures.some((f) => f.startsWith('the review queue'))
-                ? 'queue not read'
-                : 'Reading the queue…'}
-            {/* W44: the clean papers are counted apart, never folded into
-                "awaiting review" — they passed every check. */}
-            {data.cleanKnown && data.clean.length > 0
-              ? ` · ${data.cleanCapped ? GE : ''}${data.clean.length} read cleanly`
-              : ''}
-            {' · '}
-            {data.verifiedCount !== null
-              ? `${data.verifiedCapped ? GE : ''}${data.verifiedCount} verified`
-              : data.noRestaurant || data.failures.some((f) => f.startsWith('the verified book'))
-                ? 'verified not read'
-                : EM}
-          </span>
-          )}
-        </header>
+      <div className={opening ? 'rc-page rc-page--open' : 'rc-page'}>
+        {tab === 'credits' ? (
+          <PageHead title="Credits">{tabs}</PageHead>
+        ) : (
+          <ReceiptsIntake
+            rid={rid}
+            onOpen={(id) => select(id)}
+            head={({ action, more, choose }) => {
+              chooseRef.current = choose;
+              return <PageHead title="Receipts" status={listHidden ? undefined : status} action={action} more={more}>{tabs}</PageHead>;
+            }}
+          />
+        )}
+        {tab === 'receipts' && !rid && <PageHead title="Receipts" status={status}>{tabs}</PageHead>}
 
         {askedForCredits && !creditsOffered && (
-          <p
-            role="status"
-            className="mb-4"
-            style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}
-          >
-            The credit ledger is kept for the owner and managers of this house, so it is not shown
-            here. The receipts are below.
+          <p role="status" className="rc-note">
+            The credit ledger is kept for the owner and managers of this house. The receipts are below.
           </p>
         )}
 
         {tab === 'credits' ? (
-          <Suspense
-            fallback={
-              <p style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
-                Opening the credit ledger…
-              </p>
-            }
-          >
+          <Suspense fallback={<p className="rc-quiet">Opening the credit ledger…</p>}>
             <ReceiptsCredits />
           </Suspense>
         ) : (
         <>
-
         {data.noRestaurant && (
-          <div
-            role="alert"
-            className="mb-4 rounded-xl px-4 py-3"
-            style={{ fontFamily: SANS, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)', fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}
-          >
-            No restaurant is selected, so no paper trail was asked for. Nothing below is claimed —
-            this is not an empty queue.
+          <div role="alert" className="rc-note">
+            No restaurant is selected, so no papers were asked for. This is not an empty queue.
           </div>
         )}
 
-        <ReceiptsIntake rid={rid} onOpen={(id) => select(id)} />
-
         {data.isError && (
-          <div
-            role="alert"
-            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
-            style={{ fontFamily: SANS, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
-          >
-            <span style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-              {/* Said per read once the queue is in (walk-through RECEIPTS-W49): a
-                  read that answered before is "the last answer"; one that never
-                  answered has no last answer, so nothing about it is claimed. */}
+          <div role="alert" className="rc-note">
+            <span style={{ flex: '1 1 320px' }}>
+              {/* Per read once the queue is in (W49): one that answered before is "the last
+                  answer"; one that never answered has none, so nothing about it is claimed. */}
               {data.queueKnown
                 ? [
                     data.failuresStale.length > 0 &&
@@ -2762,196 +2499,96 @@ export default function ReceiptsNext() {
                     .join(' ')
                 : `Could not read ${data.errorMessage}. The paper trail is unknown — nothing below is claimed.`}
             </span>
-            <button
-              type="button"
-              onClick={data.refetch}
-              style={{ fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 8, border: '1px solid var(--seal-ring, rgba(26,94,107,.32))', background: 'transparent', color: 'var(--seal-deep, #14515C)', cursor: 'pointer' }}
-            >
+            <button type="button" className="bk-btn" onClick={data.refetch}>
               Try again
             </button>
           </div>
         )}
 
-        {/* deliveries the door counted that still have no paperwork — the
-            orders side of the surface, so nothing waits invisibly elsewhere */}
-        {/*
-            An unanswered uncounted-deliveries query used to render exactly like
-            a caught-up door: `[]`. It is now `null` until it answers, and the
-            unknown says so instead of hiding behind the absent strip.
-
-            r106 (walk r105 finding 1): a PENDING read must not shove the page
-            down (CLS 0.16-0.31 at 1440). Since r112 the strip is one fixed 44 px
-            line in every state, so the list landing never moves the queue; its
-            rows open on Show.
-
-            r110 (#2668): the door's paperless deliveries are a worklist that
-            names the vendor and the lateness (DoorWorklist).
-        */}
-        <DoorWorklist
-          items={data.deliveriesWithoutPaper}
-          failed={data.deliveriesError}
-          noRestaurant={data.noRestaurant}
-          canWrite={creditsOffered}
-          onChanged={data.refetch}
-          sans={SANS}
-          mono={MONO}
-        />
-
-        {/* r109 g2: how much of the till's drinks cost is exact; owners and managers only. */}
-        {creditsOffered && <ReceiptsCoverage onOpen={select} />}
-        {creditsOffered && <ReceiptsUnderCost />}
-
-        {/*
-          AN OPEN DOCUMENT TAKES THE WIDTH (walk-through W3, 2026-10-01). Beside
-          a 320px queue and the counter, the document got 336px at 1280 — the
-          sheet's table needs ~450 and the lines table ~380, so both scrolled
-          sideways. Below 1536px the queue folds behind a back link while a
-          document is open; at 1536px and up they sit side by side as before.
-
-          ONE COLUMN IS STILL A TEMPLATE (walk-through RECEIPTS-W34). With no
-          columns named below the breakpoint, the grid's one implicit column is
-          `auto`, which grows to the widest thing inside — the sheet's line
-          table — so on a 375px phone the open document was 44px wider than the
-          screen and its right edge was cut off. `grid-cols-1` is
-          `minmax(0, 1fr)`: the column is the screen's width, and the table
-          scrolls inside its own box as the sheet intends.
-        */}
-        {/*
-          THE DETAIL COLUMN HAS ITS SETTLED WIDTH FROM FIRST PAINT (perf-p14-2).
-          A link with `?doc=` is a document about to open: until the queue
-          answers `selected` is null, so the two-column grid drew the pane
-          narrow and centred, then jumped to the full width (CLS 0.105 at
-          1440). The layout follows the link, not the lookup, until every list
-          has answered and none holds the document, or a list could not be
-          read, when the queue must be reachable again.
-        */}
-        <div
-          className={
-            opening
-              ? 'grid grid-cols-1 gap-6 2xl:grid-cols-[320px_minmax(0,1fr)]'
-              : 'grid grid-cols-1 gap-6 lg:grid-cols-[320px_minmax(0,1fr)]'
-          }
-        >
-          {/* the queue */}
-          <section aria-label="Awaiting review" className={opening || heldPaneH ? 'hidden 2xl:block' : undefined}>
-            {data.queueKnown && data.queue.length === 0 && !data.isError && !data.noRestaurant ? (
+        <div className="rc-grid" data-open={listHidden || undefined}>
+          <section aria-label="Papers to check" className="rc-lanes">
+            {firstPaper ? (
+              <div className="rc-first" data-testid="first-paper">
+                <h2>Add your first paper</h2>
+                <p>
+                  Take a photo of a delivery note or an invoice, or drop a PDF or e-invoice file here. Mudavym reads
+                  the lines and tells you if they do not add up.
+                </p>
+                <button type="button" className="bk-btn" onClick={() => chooseRef.current?.()}>
+                  Choose a paper
+                </button>
+              </div>
+            ) : caughtUp ? (
               <div
                 data-testid={data.lanesSettling ? 'lane-slot-queue' : undefined}
-                // While any read is on its way the empty queue keeps the height its
-                // outline held and says it is still reading; it settles once, when
-                // the last read lands (r104 g5).
-                style={{ minHeight: data.lanesSettling ? Math.max(156, (remembered?.queue ?? 0) * 52) : undefined }}
+                // The empty queue keeps its outline's height until the last read lands (r104 g5).
+                style={{ minHeight: data.lanesSettling ? Math.max(192, (remembered?.queue ?? 0) * 56) : undefined }}
               >
-              <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-                {/* Not "caught up" while clean papers still wait for a swipe (W44),
-                    nor before their read has landed: an unread lane is not an
-                    empty one (audit of #586, walk-through RECEIPTS-W48). Nor
-                    while the door's count is still being read, which its own
-                    line calls unknown (RECEIPTS-W50b). */}
-                {data.lanesSettling || !data.cleanKnown
-                  ? 'Reading…'
-                  : data.clean.length > 0
-                    ? 'Nothing needs a look.'
-                    : !data.deliveriesKnown
-                      ? 'Reading…'
-                      : 'Nothing awaits review — the paper trail is caught up.'}
-              </p>
+                {/* Not "caught up" while clean papers wait, nor before every read has landed: an
+                    unread lane is not an empty one (W44, W48, W50b). */}
+                <p className="rc-quiet">
+                  {data.lanesSettling || !data.cleanKnown
+                    ? 'Reading…'
+                    : data.clean.length > 0
+                      ? 'Nothing needs a look.'
+                      : !data.deliveriesKnown
+                        ? 'Reading…'
+                        : 'Nothing to check. Every paper is confirmed.'}
+                </p>
               </div>
             ) : (
-              <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }} onKeyDown={onReviewKey}>
-                {data.queue.map(queueRow)}
-                {data.queueReading && <LaneOutline rows={remembered?.queue || 3} slot="queue" />}
+              <div>
+                <h2 className="bk-head">
+                  To check {data.queueKnown && <span className="bk-count">{data.queueCapped ? GE : ''}{data.queue.length}</span>}
+                </h2>
+                <div className="bk-list" onKeyDown={onReviewKey}>
+                  {data.queue.map((d) => paperRow(d, 'review'))}
+                  {data.queueReading && <LaneOutline rows={remembered?.queue || 3} slot="queue" />}
+                </div>
               </div>
             )}
 
-            {/* The lanes below the queue hold their place while their own reads
-                are on the way, so a lane landing late does not push the lane
-                under it (r41 invoices gap P8). A failed read draws none. */}
+            {/* A lane whose read is on the way holds its place, so the one under it does not move. */}
             {(data.cleanReading || (data.lanesSettling && data.cleanKnown && data.clean.length === 0)) && (
-              <div style={{ marginTop: 16 }}>
-                <LaneOutline rows={remembered?.clean || 1} heading slot="clean" />
-              </div>
+              <LaneOutline rows={remembered?.clean || 1} heading slot="clean" />
             )}
 
-            {/* READ CLEANLY, NOT YET CONFIRMED (walk-through RECEIPTS-W44,
-                2026-10-01). A paper that adds up with no warning was filed
-                as `received` and never listed here, so nobody stood behind
-                it. Listed after the papers that need a look, under their own
-                heading, so every vendor paper reaches a person's swipe. */}
+            {/* Read cleanly and not yet confirmed (W44): listed so every paper reaches a person. */}
             {data.cleanKnown && data.clean.length > 0 && (
-              <div style={{ marginTop: 16 }}>
-                <h3
-                  style={{
-                    margin: 0,
-                    padding: '4px 0',
-                    fontFamily: MONO,
-                    fontSize: 9.5,
-                    fontWeight: 600,
-                    letterSpacing: '0.14em',
-                    textTransform: 'uppercase',
-                    color: 'var(--ink-4, #665D50)',
-                  }}
-                >
-                  Read cleanly · not yet confirmed · {data.cleanCapped ? GE : ''}
-                  {data.clean.length}
-                </h3>
-                <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }} onKeyDown={onReviewKey}>
-                  {data.clean.map(queueRow)}
+              <div>
+                <h2 className="bk-head">
+                  Read cleanly, confirm when ready <span className="bk-count">{data.cleanCapped ? GE : ''}{data.clean.length}</span>
+                </h2>
+                <div className="bk-list" onKeyDown={onReviewKey}>
+                  {data.clean.map((d) => paperRow(d, 'review'))}
                 </div>
               </div>
             )}
 
             {(data.verifiedReading || (data.lanesSettling && data.verifiedKnown && data.verified.length === 0)) && (
-              <div style={{ marginTop: 16 }}>
-                <LaneOutline rows={0} heading slot="verified" />
-              </div>
+              <LaneOutline rows={0} heading slot="verified" />
             )}
 
-            {/* the verified lane — the record, one click away, read-only
-                (opus-fidelity R-1: "everything from all of the orders" must
-                not shrink the verified book to a header integer) */}
             {(data.verifiedTerm !== '' || (data.verifiedKnown && data.verified.length > 0)) && (
-              <div style={{ marginTop: 16 }} data-testid="verified-lane">
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 16 }}>
-                <button
-                  type="button"
-                  onClick={() => setShowVerified((v) => !v)}
-                  aria-expanded={showVerified}
-                  className="rc-ink"
-                  style={{
-                    fontFamily: MONO,
-                    fontSize: 9.5,
-                    fontWeight: 600,
-                    letterSpacing: '0.14em',
-                    textTransform: 'uppercase',
-                    color: 'var(--ink-4, #665D50)',
-                    border: 'none',
-                    padding: '4px 0',
-                    minHeight: 44,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Verified · {data.verifiedCapped ? GE : ''}{data.verified.length} {showVerified ? '▾' : '▸'}
-                </button>
-                <VerifiedCsvLink />
-                {showVerified && data.verifiedHasOlder && (
-                  <button
-                    type="button"
-                    onClick={data.loadOlderVerified}
-                    disabled={data.olderBusy}
-                    data-testid="older-papers"
-                    className="rc-ink"
-                    style={{ minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', fontSize: 12, fontWeight: 600, border: 'none', background: 'transparent', color: 'var(--seal-deep, #14515C)', textDecoration: 'underline', cursor: 'pointer' }}
+              <div data-testid="verified-lane" className="rc-side">
+                <section aria-label="Verified papers">
+                  <BookRow
+                    name="Verified"
+                    sub="Every confirmed paper, the month close and the files for your accountant"
+                    figure={`${data.verifiedCapped ? GE : ''}${data.verified.length}`}
+                    open={showVerified}
+                    onToggle={() => setShowVerified((v) => !v)}
                   >
-                    {data.olderBusy ? 'Reading older papers' : 'Older papers'}
-                  </button>
-                )}
-                </div>
-                {showVerified && (
-                  <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
-                    {/* month close: owner closes, managers read, staff render nothing */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 24px' }}>
+                      <VerifiedCsvLink />
+                      {data.verifiedHasOlder && (
+                        <button type="button" className="bk-link" onClick={data.loadOlderVerified} disabled={data.olderBusy} data-testid="older-papers">
+                          {data.olderBusy ? 'Reading older papers' : 'Older papers'}
+                        </button>
+                      )}
+                    </div>
+                    {/* The owner closes the month and managers read it; staff render nothing. */}
                     <ReceiptsCloseMonth />
-                    {/* price movers: owner and managers read, staff render nothing */}
                     <ReceiptsPriceMovers />
                     <form
                       role="search"
@@ -2959,146 +2596,113 @@ export default function ReceiptsNext() {
                         e.preventDefault();
                         data.setVerifiedTerm(String(new FormData(e.currentTarget).get('q') ?? '').trim());
                       }}
-                      style={{ display: 'flex', gap: 6, padding: '8px 0' }}
+                      style={{ display: 'flex', gap: 8, padding: '16px 0 8px' }}
                     >
                       <input
                         name="q"
                         type="search"
+                        className="bk-field"
                         defaultValue={data.verifiedTerm}
                         aria-label="Search verified papers by vendor or number"
                         placeholder="Vendor or number"
-                        style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid var(--line-control, #8F8674)', background: 'var(--paper-0, #FBF8F1)' }}
+                        style={{ flex: 1, minWidth: 0 }}
                       />
-                      <button type="submit" className="rc-ink" style={{ minHeight: 44, minWidth: 44, fontSize: 12, fontWeight: 600, border: 'none', background: 'transparent', color: 'var(--seal-deep, #14515C)', cursor: 'pointer' }}>
+                      <button type="submit" className="bk-btn">
                         Find
                       </button>
                     </form>
                     {data.verifiedError && (
-                      <p role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '4px 0 8px' }}>
+                      <p role="alert">
                         The verified papers could not be read: {data.verifiedError}. Search again, or clear the search to see the newest.
                       </p>
                     )}
                     {!data.verifiedError && data.verified.length === 0 && (
-                      <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '4px 0 8px' }}>
-                        No verified paper matches &ldquo;{data.verifiedTerm}&rdquo;.
-                      </p>
+                      <p>No verified paper matches &ldquo;{data.verifiedTerm}&rdquo;.</p>
                     )}
-                    {data.verified.map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => select(d.id)}
-                        aria-pressed={selectedId === d.id}
-                        className="rc-row block w-full text-left"
-                        style={{
-                          padding: '7px 8px',
-                          border: 'none',
-                          borderBottom: '1px solid var(--paper-2, #EAE4D8)',
-                          borderLeft: selectedId === d.id ? '3px solid var(--seal, #1A5E6B)' : '3px solid transparent',
-                          background: selectedId === d.id ? 'var(--paper-1, #F3EFE6)' : undefined,
-                          cursor: 'pointer',
-                          fontFamily: SANS,
-                        }}
-                      >
-                        <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-                          {typeLabel(d.doc_type)} · {d.doc_number || EM} · {fmtDate(d.doc_date)}
-                          {creditsOffered ? <> · {fmtMoney(d.total, d.currency)}</> : null}
-                        </span>
-                      </button>
-                    ))}
+                    <div className="bk-list">{data.verified.map((d) => paperRow(d, 'verified'))}</div>
                     {data.verifiedHasOlder && (
-                      <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '8px 0 4px' }}>
-                        Showing the newest {data.verified.length} verified papers; older ones are not listed yet. Search by vendor or number, or use Older papers at the top of this lane.
+                      <p>
+                        Showing the newest {data.verified.length} verified papers; older ones are not listed yet. Search by vendor or number, or use Older papers.
                       </p>
                     )}
-                    {data.olderError && (
-                      <p role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '4px 0' }}>
-                        Older papers could not be read: {data.olderError}
-                      </p>
-                    )}
-                  </div>
-                )}
+                    {data.olderError && <p role="alert">Older papers could not be read: {data.olderError}</p>}
+                  </BookRow>
+                </section>
               </div>
             )}
           </section>
 
-          {/* the selected document */}
+          {!listHidden && !data.noRestaurant && (
+            <aside aria-label="Around the papers" className="rc-side">
+              {seesMoney && (owedQ.isError || owed.length > 0) && (
+                <section aria-label="Vendors owe you" data-testid="vendors-owe">
+                  {owedQ.isError ? (
+                    <BookRow name="Vendors owe you" figure="Could not be read" tone="wrong" />
+                  ) : (
+                    <button type="button" className="bk-row" onClick={() => setTab('credits')} onPointerEnter={warmCredits} onFocus={warmCredits}>
+                      <span className="bk-main">
+                        <span className="bk-name">Vendors owe you</span>
+                        <span className="bk-sub">{owedQ.data?.openClaims} open {owedQ.data?.openClaims === 1 ? 'claim' : 'claims'}</span>
+                      </span>
+                      <span className="bk-end">
+                        {/* Each money on its own: nothing converts them, so nothing adds them. */}
+                        {owed.map(([code, f]) => (
+                          <span key={code} className="bk-sum">{owedQ.data?.capped !== false ? GE : ''}{fmtMoney(f.outstanding, claimCurrencyCode(code))}</span>
+                        ))}
+                      </span>
+                    </button>
+                  )}
+                </section>
+              )}
+              <DoorWorklist
+                items={data.deliveriesWithoutPaper}
+                failed={data.deliveriesError}
+                noRestaurant={data.noRestaurant}
+                canWrite={creditsOffered}
+                onChanged={data.refetch}
+              />
+              {seesMoney && <ReceiptsCoverage onOpen={select} />}
+              {seesMoney && <ReceiptsUnderCost />}
+            </aside>
+          )}
+
           <section
             aria-label="Document detail"
             data-testid="detail-placeholder"
             ref={detailPane}
             tabIndex={-1}
+            hidden={!selectedId && !heldPaneH}
             onKeyDown={onDetailKey}
             onPointerDownCapture={() => { sealHeld.current = true; }}
             onPointerUpCapture={() => { sealHeld.current = false; }}
             onPointerCancelCapture={() => { sealHeld.current = false; }}
-            // With nothing open the section keeps its line, so the grid does not
-            // lose it when the lanes beside it land (r105).
             style={selected ? undefined : { minHeight: heldPaneH ?? 41 }}
           >
             {selected ? (
               <>
-                <button
-                  type="button"
-                  onClick={() => select(null)}
-                  className="rc-ink mb-3 2xl:hidden"
-                  style={{
-                    fontFamily: SANS,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: 'var(--seal-deep, #14515C)',
-                    border: 'none',
-                    background: 'transparent',
-                    padding: '2px 0',
-                    cursor: 'pointer',
-                  }}
-                >
-                  ← All receipts · {data.queueCapped ? GE : ''}{data.queue.length} awaiting review
+                <button type="button" data-rc-back="" onClick={() => select(null)} className="bk-link rc-back" style={{ marginBottom: 12 }}>
+                  ← All receipts · {data.queueCapped ? GE : ''}{data.queue.length} to check
                 </button>
-                {/*
-                  SKIP PAST THE SHEET (walk-through RECEIPTS-W40, 2026-10-01).
-                  Every figure on the sheet is three Tab stops — the figure,
-                  "Correct this", "I have checked this" (W30) — so reaching the
-                  card's swipe on SYN-TR-0001 took about 94 presses. This link
-                  is the first stop of the document, shows itself only when
-                  focused, and moves focus to the card's heading. W30 is
-                  unchanged. No `#` is written to the address: `?doc=` is the
-                  page's state and a fragment would add a history step.
-                */}
-                <a
-                  href="#rc-check"
-                  className="rc-skip"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById('rc-check')?.focus();
-                  }}
-                >
-                  Skip to the review card
-                </a>
-                <HeldSheet docId={selected.id} still={stillFor === selected.id}>
-                  <Suspense
-                    fallback={
-                      <p style={{ margin: 0, fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>
-                        Opening the formatted document…
-                      </p>
-                    }
-                  >
-                    <CanonicalDocumentPage documentId={selected.id} embedded />
-                  </Suspense>
-                </HeldSheet>
-                <DocView key={selected.id} doc={selected} onSealing={(on) => setStillFor(on ? selected.id : null)} onVerified={(viaKeyboard) => {
-                    const next = nextAfter(selected.id);
-                    // Lands in the same render as the swap below, so the sheet lets go as the paper leaves.
-                    setStillFor(null);
-                    if (viaKeyboard && next) focusAfterSeal.current = next;
-                    if (!next) {
-                      focusAfterLast.current = viaKeyboard;
-                      setHeldPaneH(detailPane.current?.offsetHeight || 41);
-                      setHeldSealedId(selected.id);
-                    }
-                    select(next);
-                  }}
-                />
+                <div className="rc-doc">
+                  <DocView key={selected.id} doc={selected} vendor={vendorOf(selected)} onSealing={(on) => setStillFor(on ? selected.id : null)} onVerified={(viaKeyboard) => {
+                      const next = nextAfter(selected.id);
+                      // Lands in the same render as the swap below, so the sheet lets go as the paper leaves.
+                      setStillFor(null);
+                      if (viaKeyboard && next) focusAfterSeal.current = next;
+                      if (!next) {
+                        focusAfterLast.current = viaKeyboard;
+                        setHeldPaneH(detailPane.current?.offsetHeight || 41);
+                        setHeldSealedId(selected.id);
+                      }
+                      select(next);
+                    }}
+                  />
+                  <HeldSheet docId={selected.id} still={stillFor === selected.id}>
+                    <Suspense fallback={<p className="rc-quiet">Opening the formatted document…</p>}>
+                      <CanonicalDocumentPage documentId={selected.id} embedded />
+                    </Suspense>
+                  </HeldSheet>
+                </div>
               </>
             ) : heldPaneH && !selectedId ? (
               <>
@@ -3109,21 +2713,12 @@ export default function ReceiptsNext() {
                     setHeldPaneH(null);
                     select(null);
                   }}
-                  className="rc-ink mb-3 2xl:hidden"
-                  style={{
-                    fontFamily: SANS,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: 'var(--seal-deep, #14515C)',
-                    border: 'none',
-                    background: 'transparent',
-                    padding: '2px 0',
-                    cursor: 'pointer',
-                  }}
+                  className="bk-link rc-back"
+                  style={{ marginBottom: 12 }}
                 >
                   ← All receipts
                 </button>
-                <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+                <p className="rc-quiet">
                   {(() => {
                     const left = data.queue.filter((d) => d.id !== heldSealedId).length;
                     if (left === 0) return 'That was the last paper waiting for you.';
@@ -3133,55 +2728,25 @@ export default function ReceiptsNext() {
                 </p>
               </>
             ) : selectedId && data.queueKnown && data.cleanKnown && data.verifiedKnown ? (
-              /*
-               * A LINK THAT OPENS NOTHING SAYS SO (walk-through W19, 2026-10-01).
-               * `?doc=` only opens a document this page already holds: the
-               * review queue or the verified book. Anything else (another
-               * house's document, one still being read, one set aside, one
-               * older than the verified window) fell through to "Choose a
-               * document", as if no link had been followed. Found in P4 as the
-               * Sim manager opening a Sim Meyhouse link from Sim Bistro.
-               */
-              <div data-testid="doc-not-here" style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-                <p style={{ margin: '0 0 6px' }}>
+              /* A link that opens nothing says so (W19), never "choose a document". */
+              <div data-testid="doc-not-here" className="rc-note">
+                <p style={{ margin: 0, flex: '1 1 320px' }}>
                   The link asked for a document that is not in this house&apos;s review queue
                   {data.verifiedCapped ? ' or its latest verified documents' : ' or its verified book'}.
                   It may belong to another house, still be reading, or have been set aside.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => select(null)}
-                  className="rc-ink"
-                  style={{
-                    fontFamily: SANS,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: 'var(--seal-deep, #14515C)',
-                    border: 'none',
-                    background: 'transparent',
-                    padding: '2px 0',
-                    cursor: 'pointer',
-                  }}
-                >
+                <button type="button" onClick={() => select(null)} className="bk-btn">
                   Show the queue
                 </button>
               </div>
-            ) : (
-              <p
-                className={selectedId && !data.documentsUnread && !data.noRestaurant ? 'rc-fmt-hold' : undefined}
-                style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}
-              >
-                {/* A list it searches never answered, or with no house none was
-                    asked: the link can be neither opened nor ruled out, so
-                    "Opening…" would never finish (audit of #586, walk-through
-                    RECEIPTS-W50c; the no-house case RECEIPTS-W51). */}
-                {selectedId
-                  ? data.documentsUnread || data.noRestaurant
-                    ? 'Could not open the linked document: see the note above.'
-                    : 'Opening the linked document…'
-                  : 'Choose a document from the queue to see its lines and its order, and to confirm it.'}
+            ) : selectedId ? (
+              <p className={!data.documentsUnread && !data.noRestaurant ? 'rc-quiet rc-fmt-hold' : 'rc-quiet'}>
+                {/* A list it searches never answered: the link can be neither opened nor ruled out (W50c, W51). */}
+                {data.documentsUnread || data.noRestaurant
+                  ? 'Could not open the linked document: see the note above.'
+                  : 'Opening the linked document…'}
               </p>
-            )}
+            ) : null}
           </section>
         </div>
         </>

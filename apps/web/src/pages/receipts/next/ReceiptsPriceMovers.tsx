@@ -23,7 +23,7 @@ import {
   type PriceMover,
   type PriceMoverCause,
 } from '../../../services/api/documents';
-import { MONO, SANS } from './rc2-format';
+import { SANS } from './rc2-format';
 
 export const TOP = 5;
 export const WINDOW_DAYS = 90;
@@ -50,12 +50,9 @@ export function signed(s: string): string {
 }
 
 const said = (e: unknown) => (e instanceof Error && e.message ? e.message : String(e));
-const quiet = { fontSize: 12, color: 'var(--ink-4, #665D50)', fontFamily: SANS, margin: 0 } as const;
+const quiet = { fontSize: 14, color: 'var(--ink-4, #665D50)', fontFamily: SANS, margin: 0 } as const;
 const heading = {
-  fontFamily: MONO,
-  fontSize: 9,
-  letterSpacing: '0.12em',
-  textTransform: 'uppercase',
+  fontSize: 12,
   color: 'var(--ink-4, #665D50)',
   margin: '8px 0 2px',
 } as const;
@@ -66,11 +63,11 @@ function MoverRow({ m }: { m: PriceMover }) {
       data-testid="mover-row"
       style={{ minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}
     >
-      <span style={{ flex: 1, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>{m.name}</span>
-      <span style={{ fontFamily: MONO, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+      <span style={{ flex: 1, fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>{m.name}</span>
+      <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
         {m.first} → {m.last}
       </span>
-      <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-1, #211C16)' }}>
+      <span style={{ fontSize: 14, color: 'var(--ink-1, #211C16)' }}>
         {m.currency} {signed(m.impact)}
       </span>
     </li>
@@ -127,20 +124,10 @@ export function ReceiptsPriceMovers({ today }: { today?: Date } = {}) {
           {down.map((m) => <MoverRow key={`${m.inventoryId}|${m.formatMl}|${m.currency}|${m.taxBasis}`} m={m} />)}
         </ul>
       )}
-      <button
+      <button className="bk-link"
         type="button"
         onClick={() => setSeeAll(true)}
-        style={{
-          minHeight: 44,
-          minWidth: 44,
-          border: 'none',
-          background: 'transparent',
-          padding: '0 6px',
-          fontSize: 12,
-          fontWeight: 600,
-          color: 'var(--seal-deep, #14515C)',
-          cursor: 'pointer',
-        }}
+        style={{ minWidth: 44 }}
       >
         See all
       </button>
@@ -156,9 +143,9 @@ export function ReceiptsPriceMovers({ today }: { today?: Date } = {}) {
           <p style={heading}>Totals</p>
           <ul aria-label="Totals" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
             {d.totals.map((t) => (
-              <li key={`${t.currency}|${t.taxBasis}`} style={{ fontSize: 12, padding: '4px 0' }}>
+              <li key={`${t.currency}|${t.taxBasis}`} style={{ fontSize: 14, padding: '4px 0' }}>
                 {t.currency}, prices {t.taxBasis === 'inclusive' ? 'with' : 'before'} tax:{' '}
-                <span style={{ fontFamily: MONO }}>{signed(t.impact)}</span>
+                <span>{signed(t.impact)}</span>
               </li>
             ))}
           </ul>
@@ -183,7 +170,7 @@ export function ReceiptsPriceMovers({ today }: { today?: Date } = {}) {
               <p style={heading}>Not compared · {d.notCompared.length}</p>
               <ul aria-label="Not compared" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                 {d.notCompared.map((n) => (
-                  <li key={n.lineId} style={{ fontSize: 12, padding: '4px 0' }}>
+                  <li key={n.lineId} style={{ fontSize: 14, padding: '4px 0' }}>
                     {n.goodName}: {CAUSE_WORDS[n.cause] ?? n.cause}
                   </li>
                 ))}

@@ -64,7 +64,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 async function openFirstDoc() {
   fireEvent.click(
-    await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Statement · ST-9/.test(el.textContent ?? '')),
+    await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /Statement · ST-9/.test(el?.textContent ?? '')),
   );
   await screen.findByLabelText('Quantity, line 1');
 }
@@ -168,7 +168,7 @@ describe('the check card, a statement against your papers', () => {
   it('an invoice never asks', async () => {
     DOC_REF.current = { ...DOC, doc_type: 'invoice', doc_number: 'ST-9' };
     render(<ReceiptsNext />, { wrapper });
-    fireEvent.click(await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · ST-9/.test(el.textContent ?? '')));
+    fireEvent.click(await screen.findByText((_, el) => /^bk-(name|sub)$/.test(el?.className ?? '') && /ST-9/.test(el?.textContent ?? '')));
     await screen.findByLabelText('Quantity, line 1');
     expect(api.tie).not.toHaveBeenCalled();
   });

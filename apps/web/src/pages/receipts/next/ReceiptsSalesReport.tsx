@@ -56,8 +56,8 @@ interface DayAnswer {
   zeroRows?: number;
 }
 
-const ROW = { minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--paper-2, #EAE4D8)', fontSize: 12.5 } as const;
-const TEXT = { fontSize: 12.5, lineHeight: 1.55, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' } as const;
+const ROW = { minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--paper-2, #EAE4D8)', fontSize: 14 } as const;
+const TEXT = { fontSize: 14, lineHeight: 1.55, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' } as const;
 /** Room for the day, a few lines, the total and the button, held while the reading arrives. */
 const PENDING_HEIGHT = 220;
 const cell = (n: number | null, digits: number) => (n === null ? '' : n.toFixed(digits));
@@ -107,7 +107,7 @@ export function ReceiptsSalesReport({
   return (
     <div data-testid="till-report">
       <p style={{ ...ROW, borderTop: 'none', margin: 0 }}>Day {r.reportDate ? fmtDate(r.reportDate) : EM}</p>
-      <table aria-label="Lines on the till report" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+      <table aria-label="Lines on the till report" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
         <thead>
           <tr style={{ textAlign: 'left', color: 'var(--ink-4, #665D50)' }}>
             <th style={{ fontWeight: 500 }}>Item</th>
@@ -134,11 +134,11 @@ export function ReceiptsSalesReport({
           ? 'The lines tie to the printed total. Bringing the day in draws stock like a till check.'
           : 'The lines do not tie to the printed total as read, so this day cannot be brought in. Photograph the report again.'}
       </p>
-      <button
+      <button className="bk-link"
         type="button"
         disabled={!ties || busy || !restaurantId}
         onClick={() => void bring()}
-        style={{ minHeight: 44, marginTop: 8, padding: '0 16px', fontSize: 13, fontWeight: 600 }}
+        style={{ marginTop: 8 }}
       >
         Bring this day in
       </button>

@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { documentsApi, type StatementTieoutRow } from '../../../services/api/documents';
 import { EM, fmtDate, fmtMoney, serverMessage } from './rc2-format';
 
-const ROW = { minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--paper-2, #EAE4D8)', fontSize: 12.5 } as const;
+const ROW = { minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--paper-2, #EAE4D8)', fontSize: 14 } as const;
 
 const KIND = { invoice: 'Invoice', credit: 'Credit' } as const;
 
@@ -84,13 +84,13 @@ export function ReceiptsStatementTieout({ docId }: { docId: string }) {
         </ul>
       )}
       {(t.notOnStatementOtherMoney ?? 0) > 0 && (
-        <p style={{ margin: '6px 0 0', fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
           {t.notOnStatementOtherMoney === 1 ? 'One paper' : `${t.notOnStatementOtherMoney} papers`} from this vendor in another money, or with
           no money read, {t.notOnStatementOtherMoney === 1 ? 'is' : 'are'} left out of this list.
         </p>
       )}
       {t.paymentsIgnored > 0 && (
-        <p style={{ margin: '6px 0 0', fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
           {t.paymentsIgnored === 1 ? 'One payment' : `${t.paymentsIgnored} payments`} on the statement {t.paymentsIgnored === 1 ? 'is' : 'are'} not
           read here, and nothing is marked paid.
         </p>

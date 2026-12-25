@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 /**
  * The desk's door for paper: every file gets its own outcome, in the
  * gateway's words, and the emailed files are listed with theirs.
@@ -116,19 +118,18 @@ describe('ReceiptsIntake', () => {
       });
     mount();
     const add = screen.getByRole('button', { name: 'Add papers' });
-    expect(add.style.minHeight).toBe('44px');
+    expect(add).toHaveClass('bk-btn');
     const email = screen.getByRole('button', { name: 'Arrived by email' });
-    expect(email.style.minHeight).toBe('44px');
-    expect(email.style.fontSize).toBe('11px');
+    expect(email.className).toMatch(/\bbk-(btn|link)\b/);
+    const css = readFileSync(resolve(process.cwd(), 'src/components/documents/books.css'), 'utf8');
+    expect(css).toMatch(/@media \(max-width: 767px\) \{\s*\.mudavym :is\(\.bk-btn, \.bk-link, \.bk-field\) \{ min-height: 44px; \}/);
     fireEvent.drop(add.parentElement as HTMLElement, {
       dataTransfer: { files: [file('a.pdf', 'application/pdf'), file('b.pdf', 'application/pdf')] },
     });
     const openIt = await screen.findByRole('button', { name: 'Open it' });
     const openFile = await screen.findByRole('button', { name: 'Open the paper on file' });
     for (const b of [openIt, openFile]) {
-      // 13 + 13 of padding around a 12 px line is 44; the margin pays it back.
-      expect(b.style.padding).toBe('13px 8px');
-      expect(b.style.margin).toBe('-13px 0px');
+      expect(b.className).toMatch(/\bbk-(btn|link)\b/);
     }
   });
 

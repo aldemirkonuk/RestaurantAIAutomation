@@ -16,20 +16,6 @@ import { useState } from 'react';
 import { documentsApi, type CurrencyPurchases, type PurchasesByCategory } from '../../../services/api/documents';
 import { serverMessage } from './rc2-format';
 
-const LINK = {
-  minHeight: 44,
-  minWidth: 44,
-  display: 'inline-flex',
-  alignItems: 'center',
-  fontSize: 12,
-  fontWeight: 600,
-  border: 'none',
-  background: 'transparent',
-  color: 'var(--seal-deep, #14515C)',
-  textDecoration: 'underline',
-  cursor: 'pointer',
-} as const;
-
 /** Integer cents as "1234.56", never through a float sum. */
 export function cents(c: number): string {
   const sign = c < 0 ? '-' : '';
@@ -59,10 +45,10 @@ function MoneyBlock({ c }: { c: CurrencyPurchases }) {
   const vat = c.vat.filter((v) => v.net !== 0);
   return (
     <div data-testid={`purchases-${c.currency}`} style={{ padding: '8px 0', borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
-      <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
+      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
         In {c.currency}, from {c.papers} checked {c.papers === 1 ? 'paper' : 'papers'}
       </div>
-      <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+      <table style={{ width: '100%', fontSize: 14, borderCollapse: 'collapse' }}>
         <tbody>
           {rows.length === 0 && c.deposits === 0 && (
             <tr>
@@ -90,12 +76,12 @@ function MoneyBlock({ c }: { c: CurrencyPurchases }) {
         </tbody>
       </table>
       {!ties && (
-        <p role="alert" style={{ fontSize: 11.5, margin: '4px 0 0' }}>
+        <p role="alert" style={{ fontSize: 12, margin: '4px 0 0' }}>
           The rows come to {cents(sum)} but the papers total {cents(c.total)}, so no total is claimed.
         </p>
       )}
       {vat.length > 0 && (
-        <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
+        <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
           Line nets by VAT rate: {vat.map((v) => `${v.rate === 'rate not printed' ? 'rate not printed' : `${v.rate}%`} ${cents(v.net)}`).join(' · ')}.
           {c.taxPrinted !== 0 && ` Tax printed on the papers: ${cents(c.taxPrinted)}.`}
         </p>
@@ -149,11 +135,10 @@ export function PurchasesByCategoryRow({ allowed }: { allowed: boolean }) {
 
   return (
     <>
-      <button
+      <button className="bk-link"
         type="button"
         aria-expanded={open}
         data-testid="purchases-by-category"
-        style={LINK}
         onClick={() => {
           const next = !open;
           setOpen(next);
@@ -169,48 +154,48 @@ export function PurchasesByCategoryRow({ allowed }: { allowed: boolean }) {
               e.preventDefault();
               void read();
             }}
-            style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 12 }}
+            style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 14 }}
           >
             <label>
               From{' '}
-              <input type="date" aria-label="From" value={period.from} onChange={(e) => setPeriod((p) => ({ ...p, from: e.target.value }))} style={{ minHeight: 44 }} />
+              <input className="bk-field" type="date" aria-label="From" value={period.from} onChange={(e) => setPeriod((p) => ({ ...p, from: e.target.value }))}  />
             </label>
             <label>
               To{' '}
-              <input type="date" aria-label="To" value={period.to} onChange={(e) => setPeriod((p) => ({ ...p, to: e.target.value }))} style={{ minHeight: 44 }} />
+              <input className="bk-field" type="date" aria-label="To" value={period.to} onChange={(e) => setPeriod((p) => ({ ...p, to: e.target.value }))}  />
             </label>
-            <button type="submit" disabled={busy} style={LINK}>
+            <button className="bk-link" type="submit" disabled={busy} >
               {busy ? 'Reading' : 'Show'}
             </button>
           </form>
           {error && (
-            <p role="alert" data-testid="purchases-error" style={{ fontSize: 11.5, margin: '4px 0' }}>
+            <p role="alert" data-testid="purchases-error" style={{ fontSize: 12, margin: '4px 0' }}>
               {error}
             </p>
           )}
           {data && data.currencies.length === 0 && (
-            <p style={{ fontSize: 12 }}>No checked paper in this period.</p>
+            <p style={{ fontSize: 14 }}>No checked paper in this period.</p>
           )}
           {data?.currencies.map((c) => <MoneyBlock key={c.currency} c={c} />)}
           {data && data.papersWithoutCurrency > 0 && (
-            <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+            <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               {data.papersWithoutCurrency} checked {data.papersWithoutCurrency === 1 ? 'paper states' : 'papers state'} no money, so{' '}
               {data.papersWithoutCurrency === 1 ? 'it is' : 'they are'} added to none of these.
             </p>
           )}
           {data && !!data.papersWithoutDate && data.papersWithoutDate > 0 && (
-            <p data-testid="purchases-undated" style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+            <p data-testid="purchases-undated" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               {data.papersWithoutDate} checked {data.papersWithoutDate === 1 ? 'paper has' : 'papers have'} no date, so{' '}
               {data.papersWithoutDate === 1 ? 'it is' : 'they are'} in no period.
             </p>
           )}
           {data && (
-            <button type="button" style={LINK} disabled={csvBusy} aria-label="Export all verified lines, every period (CSV)" onClick={() => void linesCsv()}>
+            <button className="bk-link" type="button"  disabled={csvBusy} aria-label="Export all verified lines, every period (CSV)" onClick={() => void linesCsv()}>
               {csvBusy ? 'Making the file' : 'All verified lines (CSV)'}
             </button>
           )}
           {data && data.currencies.length > 1 && (
-            <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>Each money is its own total; they are never added together.</p>
+            <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>Each money is its own total; they are never added together.</p>
           )}
         </div>
       )}

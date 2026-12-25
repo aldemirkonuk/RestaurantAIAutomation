@@ -21,7 +21,7 @@
  * again" line — the person would have to find the same files a second time.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   documentsApi,
@@ -42,7 +42,7 @@ import {
   validateSelection,
 } from '../../../lib/uploadAccept';
 import { useReducedMotion } from '../../../lib/mudavym/motion';
-import { MONO, SANS, failureReason, fmtDate } from './rc2-format';
+import { SANS, failureReason, fmtDate } from './rc2-format';
 
 /** The gateway composes 2 to 10 photos into one paper (compose-pages.ts MIN_PAGES, MAX_PAGES). */
 const PAGES_MIN = 2;
@@ -58,6 +58,9 @@ const itemName = (i: QItem) =>
 
 /** The desk takes the e-invoice file too: its XML, or the zip it came in. */
 export const DESK_ACCEPT = `${SCAN_ACCEPT},.xml,application/xml,text/xml,.zip,application/zip`;
+
+/** What may be dropped or chosen, said on the button and in the empty page. */
+export const DESK_HINT = 'Drop or choose a photo, a PDF, or the e-invoice file (.xml, or the .zip it came in).';
 
 const EINVOICE_EXT_RE = /\.(xml|zip)$/i;
 
@@ -111,14 +114,16 @@ const ARRIVAL_WORDS: Record<EmailArrival['state'], string> = {
   backlog: 'older than the sweep reads',
 };
 
-const line = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)' } as const;
-const quiet = { fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' } as const;
+const line = { fontFamily: SANS, fontSize: 14, color: 'var(--ink-2, #4F473C)' } as const;
+const quiet = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' } as const;
 
 export function ReceiptsIntake(props: {
   rid: string | null;
   onOpen: (documentId: string) => void;
+  /** Draws the page's head around the two buttons, so adding a paper is the page's one main act. */
+  head?: (acts: { action: ReactNode; more: ReactNode; choose: () => void }) => ReactNode;
 }) {
-  const { rid, onOpen } = props;
+  const { rid, onOpen, head } = props;
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   // Each listed file carries a key, so an outcome lands on ITS row however
@@ -310,94 +315,66 @@ export function ReceiptsIntake(props: {
 
   if (!rid) return null;
 
+  const choose = () => input.current?.click();
+  const action = (
+    <button type="button" className="bk-btn bk-btn--main" title={DESK_HINT} onClick={choose} data-over={over || undefined}>
+      Add papers
+    </button>
+  );
+  const more = (
+    <button type="button" className="bk-link bk-link--quiet" aria-expanded={showArrivals} onClick={() => setShowArrivals((v) => !v)}>
+      {showArrivals ? 'Hide arrived by email' : 'Arrived by email'}
+    </button>
+  );
+
   return (
-    <section aria-label="Add papers" className="mb-5">
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          take(e.dataTransfer.files);
-        }}
-        className="flex flex-wrap items-center gap-3 rounded-xl px-4 py-3"
-        style={{
-          border: `1px dashed ${over ? 'var(--seal, #1A5E6B)' : 'var(--paper-3, #D9D1C2)'}`,
-          background: over ? 'var(--seal-tint, rgba(26,94,107,.10))' : 'var(--paper-1, #F3EFE6)',
-        }}
-      >
-        <button
-          type="button"
-          className="rc-ink"
-          onClick={() => input.current?.click()}
-          style={{
-            fontFamily: SANS,
-            fontSize: 12.5,
-            fontWeight: 600,
-            padding: '6px 12px',
-            minHeight: 44,
-            borderRadius: 8,
-            border: '1px solid var(--seal, #1A5E6B)',
-            background: 'transparent',
-            color: 'var(--seal-deep, #14515C)',
-            cursor: 'pointer',
-          }}
-        >
-          Add papers
-        </button>
-        {busy && <span style={quiet}>Filing… papers added now wait their turn.</span>}
-        <span style={quiet}>
-          Drop or choose a photo, a PDF, or the e-invoice file (.xml, or the .zip it came in).
-        </span>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          accept={DESK_ACCEPT}
-          aria-label="Choose papers to file"
-          onChange={(e) => take(e.target.files)}
-          style={{ display: 'none' }}
-        />
-        <button
-          type="button"
-          className="rc-ink ml-auto"
-          aria-expanded={showArrivals}
-          onClick={() => setShowArrivals((v) => !v)}
-          style={{
-            fontFamily: MONO,
-            fontSize: 11,
-            minHeight: 44,
-            fontWeight: 600,
-            letterSpacing: '0.14em',
-            textTransform: 'uppercase',
-            border: 'none',
-            background: 'transparent',
-            color: 'var(--ink-4, #665D50)',
-            cursor: 'pointer',
-          }}
-        >
-          {showArrivals ? 'Hide arrived by email' : 'Arrived by email'}
-        </button>
-      </div>
+    <section
+      aria-label="Add papers"
+      className="rc-intake"
+      data-over={over || undefined}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        take(e.dataTransfer.files);
+      }}
+    >
+      {head ? head({ action, more, choose }) : (
+        <div style={{ display: 'flex', gap: 16 }}>
+          {action}
+          {more}
+        </div>
+      )}
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept={DESK_ACCEPT}
+        aria-label="Choose papers to file"
+        onChange={(e) => take(e.target.files)}
+        style={{ display: 'none' }}
+      />
+      {over && <p style={line}>{DESK_HINT}</p>}
+      {busy && <p role="status" style={quiet}>Filing… papers added now wait their turn.</p>}
 
       {staged && (
-        <div role="group" aria-label="These photos" className="mt-2" style={line}>
+        <div role="group" aria-label="These photos" className="rc-panel" style={line}>
           <button
             type="button"
-            className="rc-ink"
+            className="bk-btn"
             aria-pressed={asOne}
             onClick={() => setAsOne((v) => !v)}
-            style={{ ...actionStyle, minWidth: 44, minHeight: 44, fontWeight: asOne ? 700 : 600 }}
-          >
+            style={{ minWidth: 44 }}>
             These are pages of one paper
           </button>
           <style>{`@keyframes rc-page-in { from { opacity: 0 } to { opacity: 1 } }`}</style>
-          <ol style={{ listStyle: 'none', padding: 0, margin: '6px 0' }}>
+          <ol style={{ listStyle: 'none', padding: 0, margin: '8px 0' }}>
             {staged.map((f, i) => (
-              <li key={`${f.name}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 0' }}>
+              <li key={`${f.name}-${i}`} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0' }}>
                 {asOne && thumbs[i] && (
                   <img
                     src={thumbs[i]}
@@ -419,22 +396,20 @@ export function ReceiptsIntake(props: {
                   <>
                     <button
                       type="button"
-                      className="rc-ink"
+                      className="bk-btn"
                       aria-label={`Move ${f.name} up`}
                       disabled={i === 0}
                       onClick={() => move(i, -1)}
-                      style={{ ...actionStyle, width: 44, height: 44, padding: 0 }}
-                    >
+                      style={{ width: 44 }}>
                       Up
                     </button>
                     <button
                       type="button"
-                      className="rc-ink"
+                      className="bk-btn"
                       aria-label={`Move ${f.name} down`}
                       disabled={i === staged.length - 1}
                       onClick={() => move(i, 1)}
-                      style={{ ...actionStyle, width: 44, height: 44, padding: 0 }}
-                    >
+                      style={{ width: 44 }}>
                       Down
                     </button>
                   </>
@@ -442,24 +417,24 @@ export function ReceiptsIntake(props: {
               </li>
             ))}
           </ol>
-          <button type="button" className="rc-ink" onClick={fileStaged} style={{ ...actionStyle, minHeight: 44 }}>
+          <button type="button" className="bk-btn" onClick={fileStaged}>
             {asOne ? `File these ${staged.length} pages as one paper` : `File these ${staged.length} photos, each on its own`}
           </button>{' '}
-          <button type="button" className="rc-ink" onClick={() => setStaged(null)} style={{ ...actionStyle, minHeight: 44 }}>
+          <button type="button" className="bk-btn" onClick={() => setStaged(null)}>
             Cancel
           </button>
         </div>
       )}
 
       {(outcomes.length > 0 || skipped.length > 0) && (
-        <ul aria-live="polite" className="mt-2" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        <ul aria-live="polite" className="rc-panel">
           {skipped.map((s) => (
             <li key={s} style={line}>
               {s}
             </li>
           ))}
           {outcomes.map((o) => (
-            <li key={o.key} style={{ ...line, padding: '3px 0' }}>
+            <li key={o.key} style={{ ...line, padding: '8px 0' }}>
               <strong style={{ fontWeight: 600 }}>{o.name}</strong>
               {' — '}
               {o.kind === 'waiting' && 'waiting to be filed'}
@@ -495,10 +470,9 @@ export function ReceiptsIntake(props: {
                   No answer came back. It may already be filed; Send again is safe.{' '}
                   <button
                     type="button"
-                    className="rc-ink"
+                    className="bk-link"
                     onClick={() => sendAgain(o.key)}
-                    style={{ ...linkStyle, minWidth: 44, minHeight: 44, padding: '0 8px' }}
-                  >
+                    style={{ minWidth: 44 }}>
                     Send again
                   </button>
                 </>
@@ -507,7 +481,7 @@ export function ReceiptsIntake(props: {
               {o.kind === 'filed' && (
                 <>
                   filed.{' '}
-                  <button type="button" className="rc-ink" onClick={() => onOpen(o.documentId)} style={openStyle}>
+                  <button type="button" className="bk-link" onClick={() => onOpen(o.documentId)} >
                     Open it
                   </button>
                   {o.note && <span style={quiet}> {o.note}</span>}
@@ -517,7 +491,7 @@ export function ReceiptsIntake(props: {
                 <>
                   {o.reason}{' '}
                   {o.documentId && (
-                    <button type="button" className="rc-ink" onClick={() => onOpen(o.documentId as string)} style={openStyle}>
+                    <button type="button" className="bk-link" onClick={() => onOpen(o.documentId as string)} >
                       Open the paper on file
                     </button>
                   )}
@@ -536,7 +510,7 @@ export function ReceiptsIntake(props: {
       )}
 
       {showArrivals && (
-        <div className="mt-2" aria-label="Files that arrived by email">
+        <div className="rc-panel" role="group" aria-label="Files that arrived by email">
           {arrivalsQ.isError ? (
             <p role="alert" style={line}>
               The emailed files could not be read: {failureReason(arrivalsQ.error)}. This is not an empty list.
@@ -548,7 +522,7 @@ export function ReceiptsIntake(props: {
           ) : (
             <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
               {arrivalsQ.data.items.map((a) => (
-                <li key={a.id} style={{ ...line, padding: '3px 0' }}>
+                <li key={a.id} style={{ ...line, padding: '8px 0' }}>
                   <strong style={{ fontWeight: 600 }}>{a.filename ?? 'a file with no name'}</strong>
                   {' · '}
                   {fmtDate(a.arrivedAt)}
@@ -557,7 +531,7 @@ export function ReceiptsIntake(props: {
                   {a.documentId && (
                     <>
                       {' '}
-                      <button type="button" className="rc-ink" onClick={() => onOpen(a.documentId as string)} style={linkStyle}>
+                      <button type="button" className="bk-link" onClick={() => onOpen(a.documentId as string)} >
                         Open
                       </button>
                     </>
@@ -576,30 +550,3 @@ export function ReceiptsIntake(props: {
   );
 }
 
-const linkStyle = {
-  fontFamily: SANS,
-  fontSize: 12,
-  fontWeight: 600,
-  padding: 0,
-  border: 'none',
-  background: 'transparent',
-  color: 'var(--seal-deep, #14515C)',
-  textDecoration: 'underline',
-  cursor: 'pointer',
-} as const;
-
-// 44 px hit area with the row's line height unchanged: the padding is paid back
-// by a negative margin.
-const openStyle = { ...linkStyle, padding: '13px 8px', margin: '-13px 0' } as const;
-
-const actionStyle = {
-  fontFamily: SANS,
-  fontSize: 12.5,
-  fontWeight: 600,
-  padding: '0 12px',
-  borderRadius: 8,
-  border: '1px solid var(--seal, #1A5E6B)',
-  background: 'transparent',
-  color: 'var(--seal-deep, #14515C)',
-  cursor: 'pointer',
-} as const;

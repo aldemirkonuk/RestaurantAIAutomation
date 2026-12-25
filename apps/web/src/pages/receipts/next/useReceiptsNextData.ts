@@ -482,6 +482,12 @@ export function useReceiptsCreditsData(enabled: boolean): ReceiptsCreditsData {
   };
 }
 
+/** What vendors still owe, for the papers page's one line. The Credits tab reads the same answer. */
+export function useVendorsOwe(enabled: boolean) {
+  const rid = useActiveRestaurantId();
+  return useQuery<CreditStats>({ ...creditStatsQuery(rid), enabled: enabled && rid !== null, retry: false });
+}
+
 export interface CreditMove {
   id: string;
   to: CreditState;

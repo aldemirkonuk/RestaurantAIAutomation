@@ -34,6 +34,7 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Sheet } from '@/components/mudavym/Sheet';
+import { Why } from '@/components/mudavym/Why';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProviders } from '@/hooks/queries/useProviderQueries';
 import { VENDOR_UNNAMED } from '@/lib/mudavym/vendor';
@@ -47,7 +48,7 @@ import type {
 } from '../../../services/api/credits';
 import type { ProcurementDocument } from '../../../services/api/documents';
 import { REASON_WORDS, reasonWords, STATE_WORDS } from '@/services/api/credit-words';
-import { EM, GE, MONO, SANS, SERIF, fmtDate, fmtMoney, sentence, serverMessage } from './rc2-format';
+import { EM, GE, SANS, fmtDate, fmtMoney, sentence, serverMessage } from './rc2-format';
 import {
   CHASED_STATES,
   CREDIT_MOVES,
@@ -94,49 +95,16 @@ export const MOVE_WORDS: Record<CreditState, { verb: string; writes: string }> =
 /* ─────────────────────────────────────────────────────────────── style ── */
 
 const CAP: CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9.5,
+  fontSize: 12,
   fontWeight: 600,
-  letterSpacing: '0.14em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
 };
 
 const NOTE: CSSProperties = {
   fontFamily: SANS,
-  fontSize: 12,
+  fontSize: 14,
   color: 'var(--ink-4, #665D50)',
   margin: 0,
-};
-
-const LINK_BUTTON: CSSProperties = {
-  background: 'none',
-  border: 'none',
-  padding: 0,
-  color: 'var(--seal-deep, #14515C)',
-  textDecoration: 'underline',
-  cursor: 'pointer',
-  fontSize: 12,
-  fontFamily: SANS,
-};
-
-const MOVE_BUTTON: CSSProperties = {
-  fontFamily: SANS,
-  fontSize: 12,
-  fontWeight: 600,
-  padding: '6px 12px',
-  borderRadius: 8,
-  border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-  background: 'transparent',
-  color: 'var(--seal-deep, #14515C)',
-  cursor: 'pointer',
-};
-
-const PRIMARY_BUTTON: CSSProperties = {
-  ...MOVE_BUTTON,
-  background: 'var(--seal, #1A5E6B)',
-  borderColor: 'var(--seal, #1A5E6B)',
-  color: 'var(--paper-0, #FFFDF8)',
 };
 
 /* ────────────────────────────────────────────────────────────── helpers ── */
@@ -185,34 +153,6 @@ function vendorOf(c: ProcurementCredit, names: Map<string, string>): string {
 
 /* ──────────────────────────────────────────────────────────── figures ── */
 
-function FigureTile({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return (
-    <div
-      style={{
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        borderRadius: 12,
-        padding: '10px 12px',
-        background: 'var(--paper-0, #FFFDF8)',
-      }}
-    >
-      <span style={CAP}>{label}</span>
-      <p
-        style={{
-          fontFamily: MONO,
-          fontSize: 17,
-          fontWeight: 700,
-          fontVariantNumeric: 'tabular-nums',
-          color: 'var(--ink-1, #211C16)',
-          margin: '4px 0 0',
-        }}
-      >
-        {value}
-      </p>
-      <p style={{ ...NOTE, fontSize: 11, marginTop: 2 }}>{hint}</p>
-    </div>
-  );
-}
-
 function CurrencyFigures({
   code,
   figures,
@@ -223,29 +163,33 @@ function CurrencyFigures({
   floor: string;
 }) {
   const money = (n: number) => `${floor}${fmtMoney(n, code)}`;
+  const rest: Array<[string, number, string]> = [
+    ['Promised', figures.promised, 'The vendor said yes — not money yet'],
+    ['Recovered', figures.recovered, 'Settled by a credit memo, at the amount allowed'],
+    ['Refused', figures.rejected, 'Asked for and turned down'],
+  ];
   return (
-    <div>
-      <div
-        className="grid gap-2"
-        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}
-      >
-        <FigureTile label="Recovered" value={money(figures.recovered)} hint="Settled by a credit memo, at the amount allowed" />
-        <FigureTile label="Outstanding" value={money(figures.outstanding)} hint="Opened or asked, not yet answered" />
-        <FigureTile label="Promised" value={money(figures.promised)} hint="The vendor said yes — not money yet" />
-        <FigureTile label="Refused" value={money(figures.rejected)} hint="Asked for and turned down" />
+    <div className="rc-owed">
+      <div title="Opened or asked, not yet answered">
+        <p className="rc-owed-label">Outstanding</p>
+        <p className="rc-owed-sum">{money(figures.outstanding)}</p>
+        <p className="bk-sub" style={{ margin: 0 }}>
+          {floor}
+          {figures.openClaims} open {figures.openClaims === 1 ? 'claim' : 'claims'}
+          {figures.oldestOpenDays == null
+            ? ''
+            : ` · oldest ${floor}${figures.oldestOpenDays} ${figures.oldestOpenDays === 1 ? 'day' : 'days'}`}
+          {figures.settlementRate == null ? '' : ` · ${fmtRate(figures.settlementRate)} of answered claims credited`}
+        </p>
       </div>
-      <p style={{ ...NOTE, marginTop: 6 }}>
-        {floor}
-        {figures.openClaims} open {figures.openClaims === 1 ? 'claim' : 'claims'}
-        {' · '}
-        {figures.oldestOpenDays == null
-          ? 'no claim is waiting'
-          : `the oldest has waited ${floor}${figures.oldestOpenDays} ${figures.oldestOpenDays === 1 ? 'day' : 'days'}`}
-        {' · '}
-        {figures.settlementRate == null
-          ? 'no claim has been answered yet, so there is no settlement rate'
-          : `${fmtRate(figures.settlementRate)} of answered claims were credited`}
-      </p>
+      <dl className="rc-owed-rest">
+        {rest.map(([label, value, hint]) => (
+          <div key={label} title={hint}>
+            <dt className="bk-sub">{label}</dt>
+            <dd className="bk-sum">{money(value)}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -270,28 +214,21 @@ function Figures({ data }: { data: ReceiptsCreditsData }) {
         // all there is, and their currency is not stated.
         <CurrencyFigures code={null} figures={stats} floor={floor} />
       ) : groups.length === 0 ? (
-        <p style={{ ...NOTE, color: 'var(--ink-2, #4F473C)' }}>
+        <p className="rc-quiet">
           No credit claim has been opened at this house. When an invoice bills more than was
-          agreed or arrived, the house opens the claim here.
+          agreed or arrived, the claim opens here.
         </p>
       ) : (
         groups.map(([code, figures]) => (
           <div key={code}>
             {groups.length > 1 && (
               <p style={{ ...CAP, marginBottom: 6 }}>
-                Claims in {code} — kept apart, nothing is converted
+                Claims in {code}, kept apart
               </p>
             )}
             <CurrencyFigures code={code} figures={figures} floor={floor} />
           </div>
         ))
-      )}
-      {stats.selfEvidencedOpen > 0 && (
-        <p style={NOTE}>
-          {floor}
-          {stats.selfEvidencedOpen} open {stats.selfEvidencedOpen === 1 ? 'claim is' : 'claims are'}{' '}
-          provable from the vendor’s own paperwork — worth a phone call first.
-        </p>
       )}
     </section>
   );
@@ -313,62 +250,22 @@ function ClaimRow({
   onOpen: () => void;
 }) {
   const age = ageDays(claim.opened_at, now);
+  const [short] = (STATE_WORDS[claim.state] ?? claim.state).split(' — ');
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-pressed={selected}
-      className="rc-row block w-full text-left"
-      style={{
-        padding: '9px 8px',
-        border: 'none',
-        borderBottom: '1px solid var(--paper-2, #EAE4D8)',
-        borderLeft: selected ? '3px solid var(--seal, #1A5E6B)' : '3px solid transparent',
-        background: selected ? 'var(--paper-1, #F3EFE6)' : undefined,
-        cursor: 'pointer',
-        fontFamily: SANS,
-      }}
-    >
-      <span style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
-        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+    <button type="button" onClick={onOpen} aria-pressed={selected} className="bk-row">
+      <span className="bk-main">
+        <span className="bk-name" title={vendor}>{vendor}</span>
+        <span className="bk-sub">
           {reasonWords(claim.reason)}
-          {claim.self_evidenced && (
-            <span
-              title="Provable from the vendor's own paperwork"
-              style={{
-                fontFamily: MONO,
-                fontSize: 8.5,
-                fontWeight: 600,
-                letterSpacing: '0.12em',
-                textTransform: 'uppercase',
-                color: 'var(--seal-deep, #14515C)',
-                border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                borderRadius: 3,
-                padding: '1px 5px',
-                marginLeft: 8,
-                verticalAlign: 'middle',
-              }}
-            >
-              Provable
-            </span>
-          )}
-        </span>
-        <span
-          style={{
-            fontFamily: MONO,
-            fontSize: 12.5,
-            fontWeight: 600,
-            fontVariantNumeric: 'tabular-nums',
-            color: 'var(--ink-1, #211C16)',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {fmtMoney(claim.claimed_amount, claim.currency)}
+          {age == null ? '' : ` · ${age === 0 ? 'today' : `${age} ${age === 1 ? 'day' : 'days'} ago`}`}
         </span>
       </span>
-      <span style={{ display: 'block', fontSize: 11, color: 'var(--ink-4, #665D50)', marginTop: 2 }}>
-        {vendor} · {STATE_WORDS[claim.state] ?? claim.state} · opened {fmtDate(claim.opened_at)}
-        {age == null ? '' : ` · ${age} ${age === 1 ? 'day' : 'days'} ago`}
+      <span className="bk-end">
+        <span className="bk-sum">{fmtMoney(claim.claimed_amount, claim.currency)}</span>
+        <span className="bk-chip" data-tone={claim.self_evidenced ? 'ok' : undefined} title={STATE_WORDS[claim.state]}>
+          {short}
+          {claim.self_evidenced && <span title="Provable from the vendor's own paperwork"> · Provable</span>}
+        </span>
       </span>
     </button>
   );
@@ -428,9 +325,9 @@ function SettleForm({
       style={{
         border: '1px solid var(--paper-2, #EAE4D8)',
         borderRadius: 12,
-        padding: '12px 14px',
+        padding: 16,
         display: 'grid',
-        gap: 10,
+        gap: 12,
       }}
     >
       <p style={{ ...NOTE, color: 'var(--ink-2, #4F473C)' }}>{MOVE_WORDS.credited.writes}</p>
@@ -465,10 +362,11 @@ function SettleForm({
                   key={m.id}
                   style={{
                     display: 'flex',
-                    gap: 8,
-                    alignItems: 'baseline',
+                    gap: 12,
+                    alignItems: 'center',
+                    minHeight: 44,
                     fontFamily: SANS,
-                    fontSize: 12,
+                    fontSize: 14,
                     color: 'var(--ink-1, #211C16)',
                     cursor: 'pointer',
                   }}
@@ -497,26 +395,17 @@ function SettleForm({
         )}
       </fieldset>
 
-      <label style={{ display: 'grid', gap: 4, fontFamily: SANS, fontSize: 12 }}>
+      <label style={{ display: 'grid', gap: 4, fontFamily: SANS, fontSize: 14 }}>
         <span style={CAP}>What the vendor allowed</span>
-        <input
+        <input className="bk-field"
           inputMode="decimal"
           value={amountRaw}
           onChange={(e) => setAmountRaw(e.target.value)}
           placeholder={`claimed ${fmtMoney(claim.claimed_amount, claim.currency)}`}
           aria-describedby={`allowed-hint-${claim.id}`}
-          style={{
-            fontFamily: MONO,
-            fontSize: 13,
-            padding: '6px 8px',
-            borderRadius: 8,
-            border: '1px solid var(--line-control, #8F8674)', // W39: a control's edge at 3:1
-            background: 'var(--paper-0, #FFFDF8)',
-            color: 'var(--ink-1, #211C16)',
-            maxWidth: 200,
-          }}
+          style={{ maxWidth: 200 }}
         />
-        <span id={`allowed-hint-${claim.id}`} style={{ ...NOTE, fontSize: 11 }}>
+        <span id={`allowed-hint-${claim.id}`} style={{ ...NOTE, fontSize: 12 }}>
           The memo’s figure, not the claim’s: vendors often allow part of what was asked.
         </span>
       </label>
@@ -528,15 +417,13 @@ function SettleForm({
       )}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button
+        <button className="bk-btn bk-btn--main"
           type="button"
           onClick={submit}
-          disabled={pending || !ordered || ordered.length === 0}
-          style={{ ...PRIMARY_BUTTON, opacity: pending ? 0.6 : 1 }}
-        >
+          disabled={pending || !ordered || ordered.length === 0}>
           {pending ? 'Recording…' : 'Record the settlement'}
         </button>
-        <button type="button" onClick={onCancel} style={MOVE_BUTTON} disabled={pending}>
+        <button className="bk-btn" type="button" onClick={onCancel}  disabled={pending}>
           Not now
         </button>
       </div>
@@ -546,9 +433,9 @@ function SettleForm({
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '120px minmax(0,1fr)', gap: 8, padding: '5px 0' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: '104px minmax(0,1fr)', gap: 16, padding: '8px 0' }}>
       <dt style={CAP}>{label}</dt>
-      <dd style={{ margin: 0, fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-1, #211C16)' }}>{children}</dd>
+      <dd style={{ margin: 0, fontFamily: SANS, fontSize: 14, color: 'var(--ink-1, #211C16)' }}>{children}</dd>
     </div>
   );
 }
@@ -578,8 +465,6 @@ export function letterWords(l: CreditLetterRef): string {
   }
 }
 
-const LETTER_LINK: CSSProperties = { color: 'var(--seal-deep, #14515C)' };
-
 function ClaimLetter({ claim, outcome }: { claim: ProcurementCredit; outcome: CreditLetterOutcome | null }) {
   const latest = claim.letters?.[0] ?? null;
   // The move's own answer first: it is newer than the list the sheet opened on.
@@ -590,7 +475,7 @@ function ClaimLetter({ claim, outcome }: { claim: ProcurementCredit; outcome: Cr
         {outcome.id && (
           <>
             {' '}
-            <Link to={`/communications?draft=${outcome.id}`} style={LETTER_LINK}>
+            <Link to={`/communications?draft=${outcome.id}`} className="bk-link">
               Open the draft
             </Link>
           </>
@@ -620,7 +505,7 @@ function ClaimLetter({ claim, outcome }: { claim: ProcurementCredit; outcome: Cr
       {latest.status === 'HOUSE_DRAFT' && (
         <>
           {' '}
-          <Link to={`/communications?draft=${latest.id}`} style={LETTER_LINK}>
+          <Link to={`/communications?draft=${latest.id}`} className="bk-link">
             Open the draft
           </Link>
         </>
@@ -726,7 +611,7 @@ function ClaimSheet({
         )}
         <Fact label="Invoice">
           {claim.document_id ? (
-            <Link to={`/documents/${claim.document_id}`} style={{ color: 'var(--seal-deep, #14515C)' }}>
+            <Link className="bk-link" to={`/documents/${claim.document_id}`}>
               Open the invoice this claim was raised on
             </Link>
           ) : (
@@ -735,7 +620,7 @@ function ClaimSheet({
         </Fact>
         {claim.credit_document_id && (
           <Fact label="Credit memo">
-            <Link to={`/documents/${claim.credit_document_id}`} style={{ color: 'var(--seal-deep, #14515C)' }}>
+            <Link className="bk-link" to={`/documents/${claim.credit_document_id}`}>
               {memo?.doc_number ? `Open credit memo ${memo.doc_number}` : 'Open the credit memo'}
             </Link>
           </Fact>
@@ -748,7 +633,7 @@ function ClaimSheet({
         )}
       </dl>
 
-      <div style={{ marginTop: 16, display: 'grid', gap: 10 }}>
+      <div style={{ marginTop: 16, display: 'grid', gap: 12 }}>
         {moves.length === 0 ? (
           <p style={NOTE}>
             {claim.state === 'credited'
@@ -771,22 +656,20 @@ function ClaimSheet({
             style={{
               border: '1px solid var(--paper-2, #EAE4D8)',
               borderRadius: 12,
-              padding: '12px 14px',
+              padding: 16,
               display: 'grid',
-              gap: 10,
+              gap: 12,
             }}
           >
             <p style={{ ...NOTE, color: 'var(--ink-2, #4F473C)' }}>{MOVE_WORDS[armed].writes}</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button
+              <button className="bk-btn bk-btn--main"
                 type="button"
                 onClick={() => run(armed)}
-                disabled={move.isPending}
-                style={{ ...PRIMARY_BUTTON, opacity: move.isPending ? 0.6 : 1 }}
-              >
+                disabled={move.isPending}>
                 {move.isPending ? 'Recording…' : `Record: ${MOVE_WORDS[armed].verb.toLowerCase()}`}
               </button>
-              <button type="button" onClick={() => setArmed(null)} style={MOVE_BUTTON} disabled={move.isPending}>
+              <button className="bk-btn" type="button" onClick={() => setArmed(null)}  disabled={move.isPending}>
                 Not now
               </button>
             </div>
@@ -796,7 +679,7 @@ function ClaimSheet({
             <span style={CAP}>What happened next</span>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {moves.map((to) => (
-                <button key={to} type="button" onClick={() => setArmed(to)} style={MOVE_BUTTON}>
+                <button className="bk-btn" key={to} type="button" onClick={() => setArmed(to)} >
                   {claim.state === 'rejected' && to === 'requested' ? 'Ask the vendor again' : MOVE_WORDS[to].verb}
                 </button>
               ))}
@@ -891,23 +774,16 @@ export function ReceiptsCredits() {
   }
 
   return (
-    <div style={{ display: 'grid', gap: 18 }}>
-      <p style={{ ...NOTE, color: 'var(--ink-2, #4F473C)', maxWidth: 720 }}>
-        What vendors owe this house back. A claim counts as recovered only when the vendor’s credit
-        memo is filed against it. Mudavym does not send these claims; when someone asks the vendor,
-        they record it here.
-      </p>
-
+    <div className="rc-credits">
       {data.failures.length > 0 && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
-          style={{ fontFamily: SANS, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
+          className="rc-note"
         >
-          <span style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+          <span style={{ flex: '1 1 320px' }}>
             Could not read {data.failures.join('; ')}. What is not shown is unknown, not empty.
           </span>
-          <button type="button" onClick={data.refetch} style={LINK_BUTTON}>
+          <button className="bk-btn" type="button" onClick={data.refetch}>
             Try again
           </button>
         </div>
@@ -921,10 +797,9 @@ export function ReceiptsCredits() {
       {selectedId && data.claims !== null && !selected && (
         <div
           data-testid="credit-not-here"
-          className="rounded-xl px-4 py-3"
-          style={{ fontFamily: SANS, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
+          className="rc-note"
         >
-          <p style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)', margin: '0 0 6px' }}>
+          <p style={{ margin: 0, flex: '1 1 320px' }}>
             The link asked for a credit claim that is not in this house&apos;s ledger. It may belong to
             another house
             {data.claimsCapped
@@ -932,7 +807,7 @@ export function ReceiptsCredits() {
               : ''}
             .
           </p>
-          <button type="button" onClick={() => setSelectedId(null)} style={LINK_BUTTON}>
+          <button className="bk-btn" type="button" onClick={() => setSelectedId(null)}>
             Clear the link
           </button>
         </div>
@@ -943,17 +818,15 @@ export function ReceiptsCredits() {
           section only says it again. */}
       {!saidNoClaim && (
         <section aria-label="Claims being chased">
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
-            <h2 style={{ fontFamily: SERIF, fontSize: 17, fontWeight: 600, margin: 0, color: 'var(--ink-1, #211C16)' }}>
-              Being chased
-            </h2>
+          <h2 className="bk-head">
+            Being chased{' '}
             {data.claims !== null && (
-              <span style={CAP}>
+              <span className="bk-count">
                 {listFloor}
                 {chased.length} · oldest first
               </span>
             )}
-          </div>
+          </h2>
           {data.claimsCapped && (
             <p style={{ ...NOTE, marginBottom: 6 }}>
               Mudavym shows the oldest {RECEIPTS_SERVER_WINDOWS.CREDITS_LIST} claims, and this
@@ -977,7 +850,7 @@ export function ReceiptsCredits() {
                 : 'No claim is being chased right now.'}
             </p>
           ) : (
-            <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
+            <div className="bk-list">
               {chased.map((c) => (
                 <ClaimRow
                   key={c.id}
@@ -999,14 +872,17 @@ export function ReceiptsCredits() {
             type="button"
             onClick={() => setShowClosed((v) => !v)}
             aria-expanded={showClosed}
-            className="rc-ink"
-            style={{ ...CAP, border: 'none', padding: '4px 0', cursor: 'pointer', background: 'transparent' }}
+            className="bk-row"
           >
-            Closed · {listFloor}
-            {closed.length} {showClosed ? '▾' : '▸'}
+            <span className="bk-main bk-name">Closed</span>
+            <span className="bk-end bk-count">
+              {listFloor}
+              {closed.length}
+            </span>
+            <span className="bk-chevron" aria-hidden="true" />
           </button>
           {showClosed && (
-            <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
+            <div className="bk-list">
               {closed.map((c) => (
                 <ClaimRow
                   key={c.id}
@@ -1020,6 +896,14 @@ export function ReceiptsCredits() {
             </div>
           )}
         </section>
+      )}
+
+      {!saidNoClaim && (
+        <Why label="How a claim counts">
+          A claim counts as recovered only when the vendor’s credit memo is filed against it. Mudavym does not send these
+          claims; when someone asks the vendor, they record it here. Provable means the vendor’s own paperwork shows
+          it{(data.stats?.selfEvidencedOpen ?? 0) > 0 ? `: ${data.statsFloor ? GE : ''}${data.stats?.selfEvidencedOpen} open now, worth a phone call first` : ''}.
+        </Why>
       )}
 
       {selected && (

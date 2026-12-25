@@ -1,36 +1,20 @@
 /**
- * COUNTED AT THE DOOR, NO PAPERWORK YET — a worklist, not a ticker (r110
- * invoices-g2). Each row names who sent it, which order, how much came in and
- * how late its paper is, in words: "Acme Wines · PO-9 · 24 counted · 2 days late".
+ * Counted at the door, no paperwork yet (r110 g2): who sent it, which order, how
+ * much came in and how late its paper is. One line of one height in every state,
+ * closed on every load, so the answer landing never moves the page (r112). Only a
+ * failed read says "unknown".
  *
- * ONE 44 PX LINE, ALWAYS (r112 invoices-r112-5, walk F9). The strip is a
- * single line of fixed height in every state: reading, unknown, every count
- * has its paper, or "N with no paper · oldest ... · Show". The rows open
- * under it only when the reader presses Show, so the list landing never moves
- * the queue below it (a first visit measured one 354 px shift, CLS 0.12 at
- * 1440), and the shift Show makes is the reader's own input. The strip is
- * closed on every load: a remembered "open" mounted three 44 px rows and the
- * "and N more" line above the queue when the list answered, which is that
- * same shift for a returning reader, so nothing is remembered. Nothing animates:
- * the line's words swap and the rows appear, so reduced motion is the same page.
- * Only a failed read says "unknown".
- *
- * ACTIONS (r111 g2). A row with no paper offers "Attach a paper" to everyone
- * (the door is open to every role, ADR 0126) and "Ask for the invoice" to the
- * roles that write to vendors (owner, manager). Asking DRAFTS a letter that
- * waits in Communications; nothing here sends one. A row whose papers could
- * not be read offers no ask, since the house may already hold the paper.
+ * A row with no paper offers "Attach a paper" to everyone (ADR 0126) and "Ask for
+ * the invoice" to those who write to vendors. Asking DRAFTS a letter that waits in
+ * Communications; nothing here sends one. A row whose papers could not be read
+ * offers no ask, since the house may already hold the paper.
  */
-import { useId, useRef, useState } from 'react';
-import { useReducedMotion } from '../../../lib/mudavym/motion';
+import { useRef, useState } from 'react';
 import { receivingApi, type UnverifiedDelivery } from '../../../services/api/receiving';
 import { SCAN_ACCEPT, fitPaperPhoto, resolveMimeType } from '@/lib/uploadAccept';
+import { BookRow } from '../../../components/documents/BookRow';
 
-export const DOOR_ROW_PX = 44;
 export const DOOR_ROWS_SHOWN = 3;
-export const DOOR_ENTER_MS = 180;
-export const DOOR_STAGGER_MS = 30;
-const DOOR_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 export function ageWords(d: Pick<UnverifiedDelivery, 'severity' | 'ageHours'>): string {
   if (d.severity === 'overdue') return 'overdue';
@@ -45,7 +29,7 @@ export function vendorWords(d: Pick<UnverifiedDelivery, 'providerId' | 'provider
 }
 
 export function doorRowText(d: UnverifiedDelivery): string {
-  const base = `${vendorWords(d)} · ${d.orderNumber ?? 'an order with no number'} · ${d.countedQtyBottles} counted · ${ageWords(d)}`;
+  const base = `${d.orderNumber ?? 'an order with no number'} · ${d.countedQtyBottles} counted · ${ageWords(d)}`;
   if (!d.papers) return base;
   return `${base} · ${d.papers === 1 ? 'a paper is' : `${d.papers} papers are`} in, not checked yet`;
 }
@@ -54,18 +38,6 @@ function errorWords(e: unknown): string {
   const m = any?.response?.data?.message;
   return typeof m === 'string' ? m : (any?.message ?? 'no reason given');
 }
-
-const ACTION_STYLE = {
-  minHeight: 44,
-  fontSize: 12,
-  fontWeight: 600,
-  padding: '0 12px',
-  borderRadius: 8,
-  border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-  background: 'transparent',
-  color: 'var(--seal-deep, #14515C)',
-  cursor: 'pointer',
-} as const;
 
 function DoorRowActions({ d, canWrite, onChanged }: { d: UnverifiedDelivery; canWrite: boolean; onChanged?: () => void }) {
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -108,7 +80,7 @@ function DoorRowActions({ d, canWrite, onChanged }: { d: UnverifiedDelivery; can
   }
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', paddingBottom: 8 }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 16px', alignItems: 'center' }}>
       <input
         ref={fileRef}
         type="file"
@@ -121,16 +93,16 @@ function DoorRowActions({ d, canWrite, onChanged }: { d: UnverifiedDelivery; can
           if (f) void attach(f);
         }}
       />
-      <button type="button" style={ACTION_STYLE} disabled={busy !== null} onClick={() => fileRef.current?.click()}>
+      <button className="bk-link" type="button" disabled={busy !== null} onClick={() => fileRef.current?.click()}>
         {busy === 'attach' ? 'Attaching…' : 'Attach a paper'}
       </button>
       {canWrite && d.papers === 0 && (
-        <button type="button" style={ACTION_STYLE} disabled={busy !== null} onClick={() => void ask()}>
+        <button className="bk-link" type="button" disabled={busy !== null} onClick={() => void ask()}>
           {busy === 'ask' ? 'Drafting…' : 'Ask for the invoice'}
         </button>
       )}
       {said && (
-        <span role="status" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', flexBasis: '100%' }}>
+        <span role="status" style={{ flexBasis: '100%' }}>
           {said}
         </span>
       )}
@@ -140,10 +112,10 @@ function DoorRowActions({ d, canWrite, onChanged }: { d: UnverifiedDelivery; can
 
 /** The one line's words, from the list or its absence. */
 export function doorLineWords(items: UnverifiedDelivery[] | null, failed: boolean): string {
-  if (items === null) return failed ? 'At the door: unknown, the list did not answer' : 'At the door: reading…';
-  if (items.length === 0) return 'At the door: every count has its paper';
+  if (items === null) return failed ? 'Unknown, the list did not answer' : 'Reading…';
+  if (items.length === 0) return 'Every count has its paper';
   const oldest = items.reduce((a, b) => (b.ageHours > a.ageHours ? b : a));
-  return `At the door: ${items.length} with no paper · oldest ${ageWords(oldest)}`;
+  return `${items.length} with no paper · oldest ${ageWords(oldest)}`;
 }
 
 export function DoorWorklist({
@@ -152,8 +124,6 @@ export function DoorWorklist({
   noRestaurant,
   canWrite = false,
   onChanged,
-  sans,
-  mono,
 }: {
   items: UnverifiedDelivery[] | null;
   failed: boolean;
@@ -162,85 +132,31 @@ export function DoorWorklist({
   canWrite?: boolean;
   /** Re-reads the door's list and the queue after a paper is attached. */
   onChanged?: () => void;
-  sans: string;
-  mono: string;
 }) {
-  // Closed on every load, and never restored: rows that mounted when the list
-  // answered would push the queue down with no input from the reader (r112 fix).
   const [open, setOpen] = useState(false);
-  const reduced = useReducedMotion();
-  const listId = useId();
   if (noRestaurant) return null;
-  const words = doorLineWords(items, failed);
   const rows = items && items.length > 0 ? items : null;
   const shown = rows ? rows.slice(0, DOOR_ROWS_SHOWN) : [];
   const more = rows ? rows.length - shown.length : 0;
   return (
-    <div
-      data-testid="door-strip"
-      className="mb-4 rounded-xl px-4"
-      style={{ fontFamily: sans, border: '1px dashed var(--ink-3, #7C7365)', background: 'var(--paper-1, #F3EFE6)' }}
-    >
-      <div data-testid="door-line" style={{ height: DOOR_ROW_PX, display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span
-          title={words}
-          style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--ink-2, #4F473C)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-        >
-          {words}
-        </span>
-        {rows && (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={listId}
-            onClick={() => setOpen(!open)}
-            style={{ minHeight: DOOR_ROW_PX, minWidth: DOOR_ROW_PX, border: 'none', background: 'transparent', padding: '0 4px', fontFamily: mono, fontSize: 11, fontWeight: 600, color: 'var(--seal-deep, #14515C)', cursor: 'pointer' }}
-          >
-            {open ? 'Hide' : 'Show'}
-            <svg
-              aria-hidden="true"
-              width="10"
-              height="10"
-              viewBox="0 0 10 10"
-              data-testid="door-chevron"
-              style={{
-                marginLeft: 6,
-                transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: reduced ? 'none' : `transform ${DOOR_ENTER_MS}ms ${DOOR_EASE}`,
-              }}
-            >
-              <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-            </svg>
-          </button>
-        )}
-      </div>
-      {rows && open && (
-        <div id={listId} style={{ paddingBottom: 8 }}>
-          <style>{`@keyframes door-row-in { from { transform: translateY(-4px); opacity: 0 } to { transform: none; opacity: 1 } }`}</style>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {shown.map((d, i) => (
-              <li
-                key={d.orderId}
-                data-testid="door-row"
-                style={
-                  reduced
-                    ? undefined
-                    : { animation: `door-row-in ${DOOR_ENTER_MS}ms ${DOOR_EASE} ${i * DOOR_STAGGER_MS}ms both` }
-                }
-              >
-                <div
-                  style={{ minHeight: DOOR_ROW_PX, display: 'flex', alignItems: 'center', fontSize: 12, color: 'var(--ink-2, #4F473C)', overflowWrap: 'anywhere' }}
-                >
-                  {/* "btl" was a wine word; the count is of whatever came in (W38). */}
-                  {doorRowText(d)}
-                </div>
-                <DoorRowActions d={d} canWrite={canWrite} onChanged={onChanged} />
-              </li>
-            ))}
-          </ul>
-          {more > 0 && <div style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>and {more} more</div>}
-        </div>
-      )}
-    </div>
+    <section aria-label="Counted at the door" data-testid="door-strip">
+      <BookRow
+        name="At the door"
+        sub={doorLineWords(items, failed)}
+        open={open}
+        onToggle={rows ? () => setOpen((o) => !o) : undefined}
+      >
+        <ul className="rc-figures">
+          {shown.map((d) => (
+            <li key={d.orderId} data-testid="door-row" style={{ display: 'block' }}>
+              <strong style={{ display: 'block', fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>{vendorWords(d)}</strong>
+              <span>{doorRowText(d)}</span>
+              <DoorRowActions d={d} canWrite={canWrite} onChanged={onChanged} />
+            </li>
+          ))}
+        </ul>
+        {more > 0 && <p>and {more} more</p>}
+      </BookRow>
+    </section>
   );
 }
