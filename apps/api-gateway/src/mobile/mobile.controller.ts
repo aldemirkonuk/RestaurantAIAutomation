@@ -39,6 +39,7 @@ export class MobileController {
     try {
       return await this.mobileService.getFeed(user.userId, user.restaurantId);
     } catch (error: any) {
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to build feed",
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -61,6 +62,7 @@ export class MobileController {
         end,
       );
     } catch (error: any) {
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to build today pulse",
         HttpStatus.INTERNAL_SERVER_ERROR,

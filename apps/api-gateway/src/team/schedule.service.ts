@@ -63,6 +63,20 @@ export class ScheduleService {
     return this.db.supabase;
   }
 
+  /**
+   * A read that failed is not a row that is missing. Throws the sentence the
+   * caller will read; the driver's own message goes to the log only.
+   */
+  private refuseFailedRead(
+    error: { message: string } | null | undefined,
+    what: string,
+    sentence: string,
+  ): void {
+    if (!error) return;
+    this.logger.error(`${what}: ${error.message}`);
+    throw new InternalServerErrorException(sentence);
+  }
+
   // ── Schedules ────────────────────────────────────────────────────────────
   async getOrCreateWeek(
     userId: string,
@@ -70,12 +84,17 @@ export class ScheduleService {
     weekStart: string,
   ): Promise<any> {
     await this.team.assertAccess(userId, restaurantId, "manager");
-    const { data: existing } = await this.sb
+    const { data: existing, error: existingErr } = await this.sb
       .from("schedules")
       .select("*")
       .eq("restaurant_id", restaurantId)
       .eq("week_start", weekStart)
       .maybeSingle();
+    this.refuseFailedRead(
+      existingErr,
+      `getOrCreateWeek: could not read the week of ${weekStart} for ${restaurantId}`,
+      "Could not read this week's schedule, so nothing was changed.",
+    );
     if (existing) return existing;
     const { data, error } = await this.sb
       .from("schedules")
@@ -119,23 +138,32 @@ export class ScheduleService {
     );
     const weekEnd = addDays(weekStart, 6);
 
-    const [{ data: schedule }, { data: shifts, error: shiftsErr }, settings] =
-      await Promise.all([
-        this.sb
-          .from("schedules")
-          .select("*")
-          .eq("restaurant_id", restaurantId)
-          .eq("week_start", weekStart)
-          .maybeSingle(),
-        this.sb
-          .from("shifts")
-          .select("*, shift_breaks(*)")
-          .eq("restaurant_id", restaurantId)
-          .gte("shift_date", weekStart)
-          .lte("shift_date", weekEnd)
-          .order("shift_date", { ascending: true }),
-        this.team.getSettings(userId, restaurantId),
-      ]);
+    const [
+      { data: schedule, error: scheduleErr },
+      { data: shifts, error: shiftsErr },
+      settings,
+    ] = await Promise.all([
+      this.sb
+        .from("schedules")
+        .select("*")
+        .eq("restaurant_id", restaurantId)
+        .eq("week_start", weekStart)
+        .maybeSingle(),
+      this.sb
+        .from("shifts")
+        .select("*, shift_breaks(*)")
+        .eq("restaurant_id", restaurantId)
+        .gte("shift_date", weekStart)
+        .lte("shift_date", weekEnd)
+        .order("shift_date", { ascending: true }),
+      this.team.getSettings(userId, restaurantId),
+    ]);
+    // `schedule: null` means "never made", which the page offers to make.
+    this.refuseFailedRead(
+      scheduleErr,
+      `getWeek: could not read the schedule of ${weekStart} for ${restaurantId}`,
+      "Could not read this week's schedule, so the week is not shown.",
+    );
     // A week whose shifts could not be read is not an empty week: it used to
     // come back as zero hours and, for the owner, a complete zero cost.
     if (shiftsErr) {
@@ -153,14 +181,19 @@ export class ScheduleService {
     // deleting them, so a removed person's next week is not "covered" by them.
     const roster = await this.team.rosterMemberIds(restaurantId);
     const shiftRows = onTheRoster(shifts ?? [], roster);
-    const receipts = schedule
-      ? ((
-          await this.sb
-            .from("schedule_receipts")
-            .select("member_id, seen_at")
-            .eq("schedule_id", schedule.id)
-        ).data ?? [])
-      : [];
+    let receipts: any[] = [];
+    if (schedule) {
+      const { data, error } = await this.sb
+        .from("schedule_receipts")
+        .select("member_id, seen_at")
+        .eq("schedule_id", schedule.id);
+      this.refuseFailedRead(
+        error,
+        `getWeek: could not read who has seen schedule ${schedule.id}`,
+        "Could not read who has seen this week, so the week is not shown.",
+      );
+      receipts = data ?? [];
+    }
 
     const coverage = await this.computeCoverage(
       restaurantId,
@@ -223,27 +256,38 @@ export class ScheduleService {
   async getMyWeek(userId: string, restaurantId: string, weekStart: string) {
     await this.team.assertAccess(userId, restaurantId);
     const weekEnd = addDays(weekStart, 6);
-    const { data: member } = await this.sb
-      .from("team_members")
-      .select("id, display_name")
-      .eq("restaurant_id", restaurantId)
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    const { data: schedule } = await this.sb
-      .from("schedules")
-      .select("*")
-      .eq("restaurant_id", restaurantId)
-      .eq("week_start", weekStart)
-      .maybeSingle();
-
-    const { data: shifts } = await this.sb
-      .from("shifts")
-      .select("*, shift_breaks(*)")
-      .eq("restaurant_id", restaurantId)
-      .gte("shift_date", weekStart)
-      .lte("shift_date", weekEnd)
-      .order("shift_date", { ascending: true });
+    const [
+      { data: member, error: memberErr },
+      { data: schedule, error: scheduleErr },
+      { data: shifts, error: shiftsErr },
+    ] = await Promise.all([
+      this.sb
+        .from("team_members")
+        .select("id, display_name")
+        .eq("restaurant_id", restaurantId)
+        .eq("user_id", userId)
+        .maybeSingle(),
+      this.sb
+        .from("schedules")
+        .select("*")
+        .eq("restaurant_id", restaurantId)
+        .eq("week_start", weekStart)
+        .maybeSingle(),
+      this.sb
+        .from("shifts")
+        .select("*, shift_breaks(*)")
+        .eq("restaurant_id", restaurantId)
+        .gte("shift_date", weekStart)
+        .lte("shift_date", weekEnd)
+        .order("shift_date", { ascending: true }),
+    ]);
+    // Any of the three failing used to answer "you have no shift this week",
+    // which is how someone misses one.
+    this.refuseFailedRead(
+      memberErr ?? scheduleErr ?? shiftsErr,
+      `getMyWeek: could not read the week of ${weekStart} for user ${userId} in ${restaurantId}`,
+      "Could not read your shifts for this week. Try again before you count on having none.",
+    );
 
     // Staff must never see labor cost. Strip it from every row.
     const strip = (s: any) => {
@@ -258,12 +302,17 @@ export class ScheduleService {
 
     let acknowledged = false;
     if (member && schedule) {
-      const { data: receipt } = await this.sb
+      const { data: receipt, error: receiptErr } = await this.sb
         .from("schedule_receipts")
         .select("id")
         .eq("schedule_id", schedule.id)
         .eq("member_id", member.id)
         .maybeSingle();
+      this.refuseFailedRead(
+        receiptErr,
+        `getMyWeek: could not read the receipt of member ${member.id}`,
+        "Could not read whether you have confirmed this week. Try again.",
+      );
       acknowledged = !!receipt;
     }
     return { member, schedule, mine, open, acknowledged };
@@ -574,20 +623,32 @@ export class ScheduleService {
       .maybeSingle();
     if (!schedule) throw new NotFoundException("Schedule not found");
 
-    const { data: member } = await this.sb
+    const { data: member, error: memberErr } = await this.sb
       .from("team_members")
       .select("id")
       .eq("restaurant_id", restaurantId)
       .eq("user_id", userId)
       .maybeSingle();
+    const notRecorded =
+      "Could not record that you have seen this week. Try again.";
+    this.refuseFailedRead(
+      memberErr,
+      `acknowledge: could not read the roster row of ${userId} in ${restaurantId}`,
+      notRecorded,
+    );
     if (!member) return { acknowledged: false };
-    await this.sb.from("schedule_receipts").upsert(
+    const { error } = await this.sb.from("schedule_receipts").upsert(
       {
         schedule_id: scheduleId,
         member_id: member.id,
         seen_at: new Date().toISOString(),
       },
       { onConflict: "schedule_id,member_id" },
+    );
+    this.refuseFailedRead(
+      error,
+      `acknowledge: could not write the receipt of ${member.id} for ${scheduleId}`,
+      notRecorded,
     );
     return { acknowledged: true };
   }
@@ -909,6 +970,12 @@ export class ScheduleService {
       "Shift not found",
     );
 
+    const alreadyOut = () =>
+      new ConflictException(
+        "This shift is already marked as a call-out, and its cover is open.",
+      );
+    if (original.state === "callout") throw alreadyOut();
+
     // Keep the original on the caller's row as "callout" (strike-through),
     // and open a fresh unassigned cover slot for the same window.
     const { data: calloutShift, error: calloutErr } = await this.sb
@@ -922,10 +989,13 @@ export class ScheduleService {
       })
       .eq("id", shiftId)
       .eq("restaurant_id", restaurantId)
+      // The database decides between two presses, so only one opens a cover.
+      .neq("state", "callout")
       .select()
-      .single();
-    if (calloutErr || !calloutShift)
+      .maybeSingle();
+    if (calloutErr)
       throw new InternalServerErrorException("Failed to mark call-out");
+    if (!calloutShift) throw alreadyOut();
 
     const { data: openShift, error: openErr } = await this.sb
       .from("shifts")
@@ -983,11 +1053,16 @@ export class ScheduleService {
     if (!shift) throw new NotFoundException("Shift not found");
     await this.team.assertOnTheRoster(restaurantId, shift, "Shift not found");
 
-    const { data: members } = await this.sb
+    const { data: members, error: membersErr } = await this.sb
       .from("team_members")
       .select("user_id")
       .eq("restaurant_id", restaurantId)
       .in("id", dto.memberIds);
+    this.refuseFailedRead(
+      membersErr,
+      `offerCover: could not read the people offered shift ${shiftId}`,
+      "Could not look up the people you chose, so nobody was asked.",
+    );
     const targetUserIds = (members ?? [])
       .map((m: any) => m.user_id)
       .filter(Boolean);
@@ -1034,12 +1109,17 @@ export class ScheduleService {
     await this.team.assertOnTheRoster(restaurantId, shift, "Shift not found");
 
     if (role === "staff") {
-      const { data: me } = await this.sb
+      const { data: me, error: meErr } = await this.sb
         .from("team_members")
         .select("id")
         .eq("restaurant_id", restaurantId)
         .eq("user_id", userId)
         .maybeSingle();
+      this.refuseFailedRead(
+        meErr,
+        `assignCover: could not read the roster row of ${userId} in ${restaurantId}`,
+        "Could not look up your team profile, so the shift was not claimed.",
+      );
       const isOpen = shift.state === "open" || !shift.member_id;
       if (!isOpen || !me || me.id !== dto.memberId) {
         throw new ForbiddenException(
@@ -1053,7 +1133,7 @@ export class ScheduleService {
       shiftId,
       dto.memberId,
     );
-    const { data, error } = await this.sb
+    let write = this.sb
       .from("shifts")
       .update({
         member_id: dto.memberId,
@@ -1062,11 +1142,19 @@ export class ScheduleService {
         updated_at: new Date().toISOString(),
       })
       .eq("id", shiftId)
-      .eq("restaurant_id", restaurantId)
+      .eq("restaurant_id", restaurantId);
+    // Two people can claim one open shift at once. The check above read it
+    // earlier, so the write asks again: the second must not take it silently.
+    if (role === "staff") write = write.or("state.eq.open,member_id.is.null");
+    const { data, error } = await write
       .select("*, shift_breaks(*)")
       .maybeSingle();
-    if (error || !data)
-      throw new InternalServerErrorException("Failed to assign cover");
+    if (error) throw new InternalServerErrorException("Failed to assign cover");
+    if (!data) {
+      throw new ConflictException(
+        "This shift was taken or changed a moment ago, so it was not assigned. Reload to see who has it.",
+      );
+    }
     // Only the owner sees labor_cost — it is the wage times the hours, so it
     // is the wage (ADR 0215). Staff never did; a manager no longer does.
     return shiftForViewer(data, viewer);
@@ -1113,10 +1201,16 @@ export class ScheduleService {
     weekStart: string,
     shifts: any[],
   ): Promise<any> {
-    const { data: templates } = await this.sb
+    const { data: templates, error: templatesErr } = await this.sb
       .from("coverage_templates")
       .select("*")
       .eq("restaurant_id", restaurantId);
+    // With no rules every day reads as covered, so this may not default.
+    this.refuseFailedRead(
+      templatesErr,
+      `computeCoverage: could not read the coverage rules of ${restaurantId}`,
+      "Could not read the staffing rules, so the week's gaps are not known.",
+    );
     const rules = templates ?? [];
 
     const days: any[] = [];

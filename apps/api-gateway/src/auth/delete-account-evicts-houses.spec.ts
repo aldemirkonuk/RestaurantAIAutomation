@@ -172,3 +172,53 @@ describe("deleteAccount — evicts sockets and cancels pending invites for every
     expect(gateway.evictFromHouse).not.toHaveBeenCalled();
   });
 });
+
+describe("deleteAccount — an owner is not let go on a check that failed", () => {
+  it("refuses, deletes nothing and stops no link when the houses they own cannot be read", async () => {
+    const { svc, db } = makeService({
+      access: [
+        { user_id: USER, restaurant_id: HOUSE_A, role: "owner", is_active: true },
+      ],
+    });
+    // Only the owner check's read fails; every later read answers.
+    const from = db.supabase.from;
+    let first = true;
+    db.supabase.from = (table: string) => {
+      if (table !== "user_restaurant_access" || !first) return from(table);
+      first = false;
+      const failed = { data: null, error: { message: "statement timeout" } };
+      const chain: any = {
+        select: () => chain,
+        eq: () => chain,
+        then: (ok: any, no: any) => Promise.resolve(failed).then(ok, no),
+      };
+      return chain;
+    };
+    await expect(svc.deleteAccount(USER)).rejects.toThrow(
+      /so your account was not deleted/,
+    );
+    expect(db.ops.filter((o) => o.op !== "select")).toEqual([]);
+    expect(db.tables.users).toHaveLength(1);
+  });
+});
+
+describe("linkOAuthProvider — the address match cannot be skipped", () => {
+  const google = { sub: "g-1", email: "someone-else@example.com" };
+  const link = (errors: Record<string, { message: string }>) => {
+    const { svc, db } = makeService({ errors });
+    (svc as any).verifyGoogleToken = async () => google;
+    return { attempt: svc.linkOAuthProvider(USER, "google", "t"), db };
+  };
+
+  it("links nothing when the account's own address could not be read", async () => {
+    const { attempt, db } = link({ "users:select": { message: "timeout" } });
+    await expect(attempt).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(db.tables.user_oauth_accounts).toEqual([]);
+  });
+
+  it("the control: a different address is refused when it could be read", async () => {
+    const { attempt, db } = link({});
+    await expect(attempt).rejects.toBeInstanceOf(BadRequestException);
+    expect(db.tables.user_oauth_accounts).toEqual([]);
+  });
+});

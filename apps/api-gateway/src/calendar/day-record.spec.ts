@@ -281,18 +281,31 @@ function makeService(opts: {
   /** `restaurants.currency` as stored; `undefined` means the row says USD. */
   currency?: string | null;
   currencyReadError?: { message: string };
+  /** `restaurants.timezone` as stored; `undefined` means the row says UTC. */
+  timezone?: string | null;
 }) {
   const inserted: any[][] = [];
 
   // `restaurants` answers the one-row currency read; every other table is the
   // outcome ledger, as before.
   const restaurantsChain = (): any => {
+    let columns = "";
     const c: any = {
-      select: () => c,
+      select: (cols: string) => {
+        columns = cols;
+        return c;
+      },
       eq: () => c,
       maybeSingle: () =>
         Promise.resolve(
-          opts.currencyReadError
+          columns.includes("timezone")
+            ? {
+                data: {
+                  timezone: opts.timezone === undefined ? "UTC" : opts.timezone,
+                },
+                error: null,
+              }
+            : opts.currencyReadError
             ? { data: null, error: opts.currencyReadError }
             : {
                 data: {
@@ -504,6 +517,56 @@ describe("DayRecordService", () => {
 
     const out = await service.windowFor("r1", today, today, OWNER);
     expect(out.days).toHaveLength(0);
+  });
+});
+
+describe("a day is passed when the house's clock says so", () => {
+  const CHECKS = (businessDate: string) => ({
+    businessDate,
+    checkCount: 3,
+    netSales: 100,
+    netSalesCheckCount: 3,
+    covers: 6,
+    excluded: false,
+    exclusionReason: null,
+  });
+  const read = async (now: string, timezone: string | null, date: string) => {
+    jest.useFakeTimers().setSystemTime(new Date(now));
+    try {
+      const { service, inserted } = makeService({
+        recorded: LEDGER({ days: [CHECKS(date)] }),
+        weather: WEATHER({ forecastInAdvance: [], observations: [] }),
+        timezone,
+      });
+      const out = await service.windowFor("r1", date, date, OWNER);
+      return { days: out.days.map((d) => d.businessDate), inserted };
+    } finally {
+      jest.useRealTimers();
+    }
+  };
+
+  it("leaves a Los Angeles dinner out though UTC is already tomorrow, and freezes no pair for it", async () => {
+    // 19:30 on 2 September in Los Angeles. A pair is written once and never
+    // again, so one written now would keep half the evening's takings.
+    const out = await read("2026-09-03T02:30:00Z", "America/Los_Angeles", "2026-09-02");
+    expect(out.days).toEqual([]);
+    expect(out.inserted).toEqual([]);
+  });
+
+  it("shows it once the house's midnight has gone", async () => {
+    const out = await read("2026-09-03T07:30:00Z", "America/Los_Angeles", "2026-09-02");
+    expect(out.days).toEqual(["2026-09-02"]);
+  });
+
+  it("waits for UTC too, east of it: the checks are still filed on UTC dates", async () => {
+    // 01:30 on 3 September in Istanbul; the UTC 2nd still takes checks.
+    const out = await read("2026-09-02T22:30:00Z", "Europe/Istanbul", "2026-09-02");
+    expect(out.days).toEqual([]);
+  });
+
+  it("with no zone, waits until the day has ended everywhere", async () => {
+    expect((await read("2026-09-03T11:00:00Z", null, "2026-09-02")).days).toEqual([]);
+    expect((await read("2026-09-03T12:30:00Z", null, "2026-09-02")).days).toEqual(["2026-09-02"]);
   });
 });
 

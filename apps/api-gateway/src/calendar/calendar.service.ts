@@ -4,8 +4,10 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { houseToday, readHouseZone } from "../common/house-day";
 import { EventsService } from "../events/events.service";
 import { EventType, SourcePage } from "../events/dto/event.dto";
 import {
@@ -327,6 +329,34 @@ export class CalendarService {
   // ==========================================================================
   // READ
   // ==========================================================================
+
+  /**
+   * The date on the house's own clock. The UTC date is tomorrow through a Los
+   * Angeles dinner and yesterday in Istanbul until 03:00. A failed read
+   * throws; a house with no zone on record gets the UTC date and
+   * `timeZone: null`, which the reader is shown.
+   */
+  async houseToday(
+    restaurantId: string,
+  ): Promise<{ today: string; timeZone: string | null }> {
+    let zone: string | null;
+    try {
+      ({ zone } = await readHouseZone(
+        this.databaseService.supabase,
+        restaurantId,
+      ));
+    } catch (error: any) {
+      this.logger.error({
+        message: "House time zone unreadable",
+        restaurantId,
+        error: error?.message,
+      });
+      throw new ServiceUnavailableException(
+        "This house's time zone could not be read, so today's date is not known. Try again.",
+      );
+    }
+    return { today: houseToday(zone ?? "UTC"), timeZone: zone };
+  }
 
   async getEvent(
     restaurantId: string,

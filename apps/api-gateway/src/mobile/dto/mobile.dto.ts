@@ -29,7 +29,8 @@ export type FeedPriority = "low" | "medium" | "high" | "critical";
 
 /**
  * One card in the mobile decision feed. `id` is stable across refreshes
- * (`${kind}:${entityId}`) so the client can animate removals (Sediment
+ * (`${kind}:${entityId}`, except a delivery card, which is keyed on its notice
+ * because one order can have several) so the client can animate removals (Sediment
  * Settle) and dedupe optimistic updates.
  */
 export interface FeedItem {
@@ -52,8 +53,16 @@ export interface FeedItem {
   meta: Record<string, any>;
 }
 
+/** The books the feed is composed from. */
+export type FeedSource = "orders" | "conversations" | "notifications";
+
 export interface FeedResponse {
   items: FeedItem[];
+  /**
+   * The books that could not be read. Empty means the list is whole; anything
+   * named here means the counts below are a floor, never the full number.
+   */
+  unreadable: FeedSource[];
   counts: {
     total: number;
     orderApprovals: number;
@@ -69,8 +78,15 @@ export interface TodayPulseResponse {
   checksToday: number | null;
   revenueLastWeek: number | null;
   deltaPct: number | null;
-  pendingDecisions: number;
-  criticalCount: number;
+  /**
+   * Why `revenueToday` is what it is: `read` a figure; `no_till` this house
+   * has never had a check land; `unreadable` it has, or whether it has is not
+   * known, and today's figure could not be read.
+   */
+  sales: "read" | "no_till" | "unreadable";
+  /** Null when any part of the feed could not be read: not known, never 0. */
+  pendingDecisions: number | null;
+  criticalCount: number | null;
   windowStart: string;
   windowEnd: string;
   generatedAt: string;

@@ -5272,11 +5272,21 @@ export class AuthService {
       email = msUser.email;
     }
 
-    const { data: me } = await this.databaseService.supabase
+    const { data: me, error: meError } = await this.databaseService.supabase
       .from("users")
       .select("email")
       .eq("user_id", userId)
       .single();
+    // Without the address there is nothing to match the provider's against, and
+    // the check below would pass for any account at all.
+    if (meError || !me) {
+      this.logger.error(
+        `linkOAuthProvider could not read ${userId}: ${meError?.message ?? "no row"}`,
+      );
+      throw new ServiceUnavailableException(
+        "Your account could not be read, so nothing was linked. Try again.",
+      );
+    }
 
     if (
       me?.email &&
@@ -5491,21 +5501,32 @@ export class AuthService {
       );
     }
     // Soft-guard: block if sole owner of any restaurant
-    const { data: ownerRows } = await this.databaseService.supabase
+    const notChecked = (what: string, message: string | undefined) => {
+      this.logger.error(`deleteAccount: could not ${what}: ${message}`);
+      return new ServiceUnavailableException(
+        "Could not check whether you are the only owner of a restaurant, so your account was not deleted. Nothing was changed; try again.",
+      );
+    };
+    const { data: ownerRows, error: ownerRowsError } = await this.databaseService.supabase
       .from("user_restaurant_access")
       .select("restaurant_id, role")
       .eq("user_id", userId)
       .eq("role", "owner")
       .eq("is_active", true);
 
+    if (ownerRowsError)
+      throw notChecked("read the houses they own", ownerRowsError.message);
+
     for (const row of ownerRows ?? []) {
-      const { count } = await this.databaseService.supabase
+      const { count, error: countError } = await this.databaseService.supabase
         .from("user_restaurant_access")
         .select("*", { count: "exact", head: true })
         .eq("restaurant_id", row.restaurant_id)
         .eq("role", "owner")
         .eq("is_active", true);
-      if ((count ?? 0) <= 1) {
+      if (countError || count === null)
+        throw notChecked("count a house's owners", countError?.message);
+      if (count <= 1) {
         throw new BadRequestException(
           "Transfer ownership of all restaurants before deleting your account.",
         );
