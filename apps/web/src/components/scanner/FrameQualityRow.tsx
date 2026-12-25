@@ -1,4 +1,5 @@
 import { FRAME_CAUSE_WORDS, type FrameFlag } from '../../lib/frame-quality'
+import './scanner.css'
 
 /**
  * The reserved 44 px row under a photo: it names the likely cause and offers
@@ -18,7 +19,7 @@ export function FrameQualityRow({
     <div
       data-testid="frame-quality-row"
       role="status"
-      className="flex h-11 items-center justify-between gap-2 px-4 text-sm"
+      className="flex h-11 items-center justify-between gap-2 px-4 text-left text-sm"
     >
       {cause ? (
         <>
@@ -27,14 +28,14 @@ export function FrameQualityRow({
             <button
               type="button"
               onClick={onRetake}
-              className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50"
+              className="scan-btn"
             >
               Retake
             </button>
             <button
               type="button"
               onClick={onSendAnyway}
-              className="rounded-lg px-3 py-1.5 font-medium text-indigo-700 hover:bg-indigo-50"
+              className="scan-btn scan-btn--quiet"
             >
               Send anyway
             </button>

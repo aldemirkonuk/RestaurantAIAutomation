@@ -18,6 +18,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { ReadMenuForm } from '../../pages/menu/next/MenuVersions';
 import type { MenuImportResult } from '../../services/api/menus';
 import '../../pages/cellar/next/cellar-next.css';
+import { Why } from '../mudavym/Why';
+import './scanner.css';
 
 export interface MenuReaderDialogProps {
   isOpen: boolean
@@ -60,33 +62,25 @@ export function MenuReaderDialog({ isOpen, onClose, onReadDone, onReadStart, foo
         role="dialog"
         aria-modal="true"
         aria-labelledby="menu-reader-h"
-        className="mudavym"
+        className="mudavym scan-dialog"
         onClick={(e) => e.stopPropagation()}
-        style={{
-          background: 'var(--paper-0)',
-          color: 'var(--ink-1)',
-          borderRadius: 14,
-          width: '100%',
-          maxWidth: 760,
-          marginTop: 40,
-          padding: '18px 18px 20px',
-        }}
       >
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
-          <h2 id="menu-reader-h" className="cl-serif" style={{ margin: 0, fontSize: 19, fontWeight: 600, flex: 1 }}>
+        <div className="scan-dialog__head">
+          <h2 id="menu-reader-h" className="cl-serif">
             Read a menu
           </h2>
-          <button type="button" className="cl-btn cl-focus" onClick={onClose}>
+          <button type="button" className="scan-btn scan-btn--quiet" onClick={onClose}>
             Close
           </button>
         </div>
-        <p className="cl-note">
-          A photo (or several photos of one menu), a PDF or a CSV. The read is kept as a draft on the{' '}
+        <p>A photo, a PDF or a CSV. It is kept as a draft.</p>
+        <Why label="What does this change?">
+          Nothing yet. The draft waits on the{' '}
           <Link to="/menu" onClick={onClose}>
             Menu page
           </Link>
-          ; it changes no price until it is made the current menu, and it never adds bottles to stock.
-        </p>
+          . No price changes until you make it the current menu, and it never adds bottles to stock.
+        </Why>
         <ReadMenuForm
           canManage={canManage}
           onRead={() => void queryClient.invalidateQueries({ queryKey: ['menu'] })}
