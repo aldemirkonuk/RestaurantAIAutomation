@@ -186,11 +186,11 @@ export function RestaurantBranchSwitcher({ compact = true, className }: Restaura
                 {branchGroups.chains.map(({ chainName, branches }) => (
                   <div key={chainName} className="px-3 pt-2 pb-1">
                     <div className="flex items-center gap-2 mb-2">
-                      <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.12em]">
+                      <span className="text-[11px] font-bold text-gray-400 uppercase tracking-[0.12em]">
                         {chainName}
                       </span>
                       <span className="flex-1 h-px bg-gray-100" />
-                      <span className="text-[10px] text-gray-300">
+                      <span className="text-[11px] text-gray-300">
                         {branches.length} location{branches.length !== 1 ? 's' : ''}
                       </span>
                     </div>
@@ -210,7 +210,7 @@ export function RestaurantBranchSwitcher({ compact = true, className }: Restaura
                     {branchGroups.chains.length > 0 && (
                       <div className="flex items-center gap-2 mb-2 mt-1">
                         <div className="flex-1 h-px bg-gray-100" />
-                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.12em]">
+                        <span className="text-[11px] font-bold text-gray-400 uppercase tracking-[0.12em]">
                           Other Locations
                         </span>
                         <div className="flex-1 h-px bg-gray-100" />
@@ -310,7 +310,7 @@ function BranchRow({
         )}
       </div>
       {isActive && (
-        <span className="text-[10px] font-semibold text-wine-600 bg-wine-100 px-2 py-0.5 rounded-full flex-shrink-0">
+        <span className="text-[11px] font-semibold text-wine-600 bg-wine-100 px-2 py-0.5 rounded-full flex-shrink-0">
           Active
         </span>
       )}

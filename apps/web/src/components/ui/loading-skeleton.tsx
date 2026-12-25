@@ -6,23 +6,19 @@ interface SkeletonProps {
 }
 
 /**
- * Base Skeleton component with optional shimmer effect
+ * Base Skeleton. `shimmer` is kept for its callers and draws nothing: one calm
+ * pulse is enough to say a read is out.
  */
-export function Skeleton({ className, shimmer = true }: SkeletonProps) {
+export function Skeleton({ className }: SkeletonProps) {
   return (
     <div
       className={cn(
-        'animate-pulse rounded-md bg-gray-200 dark:bg-gray-700',
-        shimmer && 'relative overflow-hidden',
+        'animate-pulse motion-reduce:animate-none rounded-md bg-gray-200 dark:bg-gray-700',
         className
       )}
       role="status"
       aria-label="Loading..."
-    >
-      {shimmer && (
-        <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/20 to-transparent" />
-      )}
-    </div>
+    />
   );
 }
 

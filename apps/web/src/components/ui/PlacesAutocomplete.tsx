@@ -435,7 +435,7 @@ export function PlacesAutocomplete({
           {country && (
             <div className="flex items-center gap-2.5 px-4 pt-3 pb-2">
               <MapPin className="h-3 w-3 text-wine-400 flex-shrink-0" />
-              <span className="text-[10px] font-semibold tracking-[0.08em] uppercase text-gray-400">
+              <span className="text-[11px] font-semibold tracking-[0.08em] uppercase text-gray-400">
                 {country}
               </span>
               <span className="flex-1 h-px bg-gray-100" />
@@ -514,7 +514,7 @@ export function PlacesAutocomplete({
           </ul>
 
           <div className="flex items-center justify-end gap-1.5 px-4 py-2 border-t border-gray-50">
-            <span className="text-[9px] text-gray-300 tracking-wide">powered by</span>
+            <span className="text-[11px] text-gray-300 tracking-wide">powered by</span>
             <svg viewBox="0 0 54 18" className="h-2.5 opacity-30" aria-label="Google">
               <text y="14" fontSize="14" fontFamily="Arial, sans-serif" fontWeight="700" fill="#4285F4">G</text>
               <text x="10" y="14" fontSize="14" fontFamily="Arial, sans-serif" fontWeight="700" fill="#EA4335">o</text>
