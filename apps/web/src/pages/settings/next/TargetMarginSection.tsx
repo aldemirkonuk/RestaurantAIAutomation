@@ -240,8 +240,6 @@ function TargetMarginBody({
 
   return (
     <>
-      
-
       <Row
         label="Target margin"
         say={isSet ? undefined : <><strong>No price advice is given anywhere</strong> until this is set.</>}

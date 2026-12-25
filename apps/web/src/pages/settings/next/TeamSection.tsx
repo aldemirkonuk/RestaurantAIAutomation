@@ -173,7 +173,7 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
               <Row
                 key={inv.id}
                 label={inv.code}
-                say={`Joins as ${inv.role}. ${fmtExpiry(inv.expires_at)}.`}
+                say={`Joins as ${inv.role} · ${fmtExpiry(inv.expires_at)}`}
                 provenance={{
                   kept: 'restaurant',
                   verb: 'issued',

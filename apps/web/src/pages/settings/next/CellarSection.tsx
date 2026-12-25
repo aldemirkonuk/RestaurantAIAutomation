@@ -146,7 +146,7 @@ function CellarSettingsControls() {
         what="The ceremony on the cellar page did not change."
       />
 
-      <Micro>"In the building tonight"</Micro>
+      <Micro>In the building tonight</Micro>
       <Note>
         What the cellar overview shows. Off means not drawn, never drawn as zero.
       </Note>
@@ -155,13 +155,13 @@ function CellarSettingsControls() {
           <label
             key={id}
           >
+            {MEASURE_LABEL[id]}
             <Toggle
               checked={s.gazetteerMeasures.includes(id)}
               disabled={settings.loading || readFailed || settings.save.isPending}
               label={MEASURE_LABEL[id]}
               onChange={(next) => toggleMeasure(id, next)}
             />
-            {MEASURE_LABEL[id]}
           </label>
         ))}
       </div>
@@ -179,14 +179,14 @@ export function CellarSection() {
 
   return (
     <>
-      <CellarRegistersControl
+      <div className="st-registers"><CellarRegistersControl
         readout={registers.data}
         loading={registers.loading}
         error={registers.error}
         saving={registers.save.isPending}
         saveError={registers.save.error instanceof Error ? registers.save.error.message : null}
         onChange={(rows, source) => registers.save.mutateAsync({ registers: rows, source })}
-      />
+      /></div>
 
       <About label="How these are used">
         <p>

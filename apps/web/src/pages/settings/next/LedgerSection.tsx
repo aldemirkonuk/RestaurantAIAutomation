@@ -34,8 +34,9 @@
  * changed there".
  */
 
+import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { About, Micro, Note, Register } from './SectionKit';
+import { About, Action, Micro, Note, Register } from './SectionKit';
 import { EM, fmtExact, fmtWhen } from './st-format';
 import type { LedgerEntry, LedgerRegister, SettingsNextData } from './useSettingsNextData';
 
@@ -131,7 +132,11 @@ function Entry({ entry }: { entry: LedgerEntry }) {
 }
 
 
+/** The newest changes, before anyone asks for the rest. */
+const FIRST = 6;
+
 export function LedgerSection({ data }: { data: SettingsNextData }) {
+  const [all, setAll] = useState(false);
   return (
     <Register<LedgerRegister> remote={data.ledger} name="the settings record">
       {(reg) => (
@@ -159,10 +164,13 @@ export function LedgerSection({ data }: { data: SettingsNextData }) {
             </Note>
           ) : (
             <ul className="st-ledger">
-              {reg.entries.map((e) => (
+              {(all ? reg.entries : reg.entries.slice(0, FIRST)).map((e) => (
                 <Entry key={e.id} entry={e} />
               ))}
             </ul>
+          )}
+          {!all && reg.entries.length > FIRST && (
+            <div className="st-acts"><Action onClick={() => setAll(true)}>Show all {reg.entries.length}</Action></div>
           )}
 
           <About label="What this record covers">

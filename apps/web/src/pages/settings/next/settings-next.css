@@ -116,3 +116,24 @@ input.st-ink:hover:not(:disabled), select.st-ink:hover:not(:disabled) { border-c
   .st-ledger > li { grid-template-columns: minmax(0, 1fr); }
 }
 [id^='st-section-'], [id^='a-'] { scroll-margin-top: 72px; }
+
+.st-hours .st-failed { margin: 0 0 16px; }
+.st-hours .st-failed p { margin: 0 0 4px; font-weight: 600; }
+.st-hours .st-failed ul { margin: 0; padding: 0 0 0 16px; }
+.st-day { padding: 8px 0; border-top: 1px solid var(--paper-2); }
+.st-day__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; font-weight: 600; color: var(--ink-1); }
+.st-day__head label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; margin: 0 -8px 0 0; font-size: 14px; font-weight: 400; color: var(--ink-2); cursor: pointer; }
+.st-day__head input { width: 18px; height: 18px; accent-color: var(--seal); }
+.st-day__range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 44px; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--ink-4); font-size: 14px; }
+.st-day__drop, .st-day__add { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--seal-deep); font-size: 14px; cursor: pointer; transition: background-color 140ms var(--ease-house); }
+.st-day__drop { min-width: 44px; padding: 0; color: var(--ink-4); }
+.st-day__add { padding: 0 12px; margin: 0 0 0 -12px; }
+.st-day__drop:hover, .st-day__add:hover:not(:disabled) { background: var(--seal-tint); color: var(--seal-deep); }
+.st-day__drop:active, .st-day__add:active:not(:disabled) { scale: 0.98; }
+.st-day__drop:focus-visible, .st-day__add:focus-visible { outline: 2px solid var(--seal); outline-offset: -2px; }
+.st-day__add:disabled { color: var(--ink-4); opacity: 0.55; cursor: default; }
+.st-hours__acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 16px 0 0; border-top: 1px solid var(--paper-2); }
+@media (prefers-reduced-motion: reduce) { .st-day__drop, .st-day__add { transition: none; scale: none !important; } }
+
+.st-registers { margin: 0 0 24px; }
+@media (max-width: 640px) { .st-registers button { min-height: 44px; } }

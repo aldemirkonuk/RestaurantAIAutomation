@@ -94,7 +94,7 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
             )}
 
             {/* ── 1. Autonomy ─────────────────────────────────────────── */}
-                        <Row
+            <Row
               label="Send AI replies without my approval"
               say={autonomyOn ? <strong>On now. Every reply the AI writes may leave without you.</strong> : 'Off. You approve every reply.'}
               tone={autonomyOn ? 'grave' : undefined}
