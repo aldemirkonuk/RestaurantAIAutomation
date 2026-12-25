@@ -265,4 +265,10 @@ describe("a figure is never given for another time than the one asked about", ()
     expect(on("calendar for january").params).toEqual({ date: "2027-01-01" });
     expect(on("price changes in november").params).toEqual({ month: "2026-11" });
   });
+
+  it("profit is not the profile page, and everyone is not a vendor", () => {
+    expect(on("profit last month").capability).not.toBe("view.profile");
+    for (const text of ["email everyone that we are closed", "text the staff to come early"]) expect(on(text).kind).not.toBe("propose");
+    expect(on("email Metro to cancel the order")).toMatchObject({ kind: "propose", params: { vendor: "Metro" } });
+  });
 });

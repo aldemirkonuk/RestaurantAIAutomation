@@ -17,6 +17,8 @@ interface ExtractResponse {
   wines?: Record<string, unknown>[]
   scan_session_id?: string | null
   total_wines?: number
+  /** Wines that were read but not filed: they carry no `submission_id`. */
+  unsaved_wines?: string[]
 }
 
 function detectIngestionType(value: string, hasPdfFile: boolean): IngestionType {
@@ -83,12 +85,9 @@ export function CommandBar() {
         // Flatten: plain string values on the record, confidence data in field_confidence.
         // submission_id is the real Supabase UUID stamped by the backend on each wine.
         const wines = (extractData.wines ?? []).map((w: Record<string, unknown>, i: number) => {
-          // Use the real Supabase UUID returned by the backend; fall back to a stable
-          // client-generated UUID only if the backend omitted it (e.g. Supabase unavailable).
-          const realSubmissionId = (typeof w.submission_id === 'string' && w.submission_id.length > 10)
-            ? w.submission_id
-            : crypto.randomUUID()
-          const flat: Record<string, unknown> = { id: String(i), submission_id: realSubmissionId }
+          // Empty when the wine was read but not saved: an invented id would let a
+          // person edit or promote a row the server does not have.
+          const flat: Record<string, unknown> = { id: String(i), submission_id: typeof w.submission_id === 'string' ? w.submission_id : '' }
           const fc: Record<string, unknown> = {}
           for (const [k, v] of Object.entries(w)) {
             if (k === 'submission_id') continue  // already handled above
@@ -114,7 +113,12 @@ export function CommandBar() {
             extracted_at: new Date().toISOString(), wines,
           }))
         } catch { /* quota exceeded — non-fatal */ }
-        toast.success('Extraction complete', { description: `${extractData.total_wines ?? 0} wines extracted` })
+        const unsaved = extractData.unsaved_wines ?? []
+        if (unsaved.length)
+          toast.warning(`${unsaved.length} of ${wines.length} wines were read but not saved`, {
+            description: `${unsaved.slice(0, 4).join(', ')}${unsaved.length > 4 ? '…' : ''}. They can't be edited or promoted. Read the file again to save them.`,
+          })
+        else toast.success('Extraction complete', { description: `${extractData.total_wines ?? 0} wines extracted` })
 
       } else if (type === 'url') {
         const sessData = await studioPost<StudioSessionResponse>('/api/v1/studio/sessions', {

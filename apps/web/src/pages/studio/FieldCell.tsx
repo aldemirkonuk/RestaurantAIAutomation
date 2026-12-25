@@ -112,11 +112,11 @@ export function FieldCell({ submissionId, sessionId, field, entry, onOverrideSuc
   if (!isEditing) {
     return (
       <td
-        className="px-3 py-2 cursor-pointer hover:bg-slate-50 rounded-sm group min-w-[120px]"
-        title="Click to edit"
-        tabIndex={0}
-        onClick={() => { setIsEditing(true); setNewValue(toStr(entry?.value)) }}
-        onKeyDown={(e) => e.key === 'Enter' && setIsEditing(true)}
+        className={`px-3 py-2 rounded-sm group min-w-[120px] ${submissionId ? 'cursor-pointer hover:bg-slate-50' : ''}`}
+        title={submissionId ? 'Click to edit' : 'Not saved, so it can’t be edited'}
+        tabIndex={submissionId ? 0 : undefined}
+        onClick={submissionId ? () => { setIsEditing(true); setNewValue(toStr(entry?.value)) } : undefined}
+        onKeyDown={submissionId ? (e) => e.key === 'Enter' && setIsEditing(true) : undefined}
       >
         <div className="flex items-center gap-1.5">
           <span className={`text-sm ${entry?.value != null ? 'text-slate-900' : 'text-slate-400 italic'}`}>

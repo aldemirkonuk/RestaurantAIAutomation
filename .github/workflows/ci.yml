@@ -1523,6 +1523,10 @@ jobs:
         # (Passing --run here would be consumed by turbo, not the test runners.)
         run: pnpm run test ${{ matrix.args }}
 
+      - name: The assistant's loop cannot touch what grades it
+        if: matrix.name == 'rest'
+        run: node --test scripts/assistant_loop/loop.test.mjs
+
   # E2E tests (Playwright)
   test-e2e:
     name: Test E2E

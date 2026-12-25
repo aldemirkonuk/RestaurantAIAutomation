@@ -177,6 +177,7 @@ class Index {
       let near = 3, ties = 0, best = "";
       for (const v of this.vocabulary) {
         if (wordMatch(word, v) === 0) continue;
+        if (word.startsWith("profit") && v.startsWith("profil")) continue;
         const d = edits(word, v, 4);
         if (d < near) { near = d; best = v; ties = 0; } else if (d === near && stem(v) !== stem(best)) ties++;
       }
@@ -232,6 +233,8 @@ function asksAbout(plain: string, all: Token[]): boolean {
 const DRAFT_VERB = words("write draft prepare compose");
 const SAY_VERB = words("email mail message text ask tell reply");
 const NOTE = words("a an the message email mail e-mail letter note reply text short quick mesaj e-posta mektup");
+/** Nobody a vendor draft can be addressed to. */
+const NOT_A_VENDOR = words("me us everyone everybody all them him her someone anybody staff team crew guests customers herkes herkese ekibe personele");
 const ABOUT = words("about asking regarding saying that for to when if whether why how where what we i our not");
 /**
  * Who a message is to, when an act word is only something the message says
@@ -253,7 +256,7 @@ function messageTo(all: Token[], act: Token): Token[] | null {
   while (n[i] === "to" || n[i] === "the" || n[i] === "our") i++;
   const from = i;
   while (i < n.length && i !== at && !ABOUT.has(n[i]) && !AND.has(n[i]) && !GREET.has(n[i])) i++;
-  if (i === from || i > at || AND.has(n[i]) || ["me", "us"].includes(n[from])) return null;
+  if (i === from || i > at || AND.has(n[i]) || NOT_A_VENDOR.has(n[from])) return null;
   return all.slice(from, i);
 }
 

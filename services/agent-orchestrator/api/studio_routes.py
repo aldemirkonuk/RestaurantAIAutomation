@@ -68,7 +68,7 @@ studio_router = APIRouter(prefix="/api/v1/studio", tags=["studio"])
 
 
 class SessionCreateRequest(BaseModel):
-    source_type: str  # 'pdf_upload' | 'url_crawl' | 'manual_seed'
+    source_type: str  # 'pdf_upload' | 'image_upload' | 'url_crawl' | 'manual_seed'
     source_ref: Optional[str] = None
     scan_session_id: Optional[str] = None
 
@@ -106,10 +106,10 @@ def create_session(
     ),
 ):
     """Start a new onboarding session — records actor, source type, and optional scan_session_id."""
-    if body.source_type not in ("pdf_upload", "url_crawl", "manual_seed"):
+    if body.source_type not in ("pdf_upload", "image_upload", "url_crawl", "manual_seed"):
         raise HTTPException(
             status_code=422,
-            detail="source_type must be pdf_upload, url_crawl, or manual_seed",
+            detail="source_type must be pdf_upload, image_upload, url_crawl, or manual_seed",
         )
     supabase = _get_supabase()
     if not supabase:

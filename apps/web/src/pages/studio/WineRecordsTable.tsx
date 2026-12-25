@@ -131,7 +131,8 @@ export function WineRecordsTable({ records, isLoading }: WineRecordsTableProps) 
               (e) => e && typeof e === 'object' && e.confidence !== null && e.confidence >= 0.5 && e.confidence < 0.8
             )
             const promoteState = promoteStates[record.id] ?? 'idle'
-            const promotable = canPromote(record)
+            const saved = Boolean(record.submission_id)
+            const promotable = saved && canPromote(record)
             return (
               <tr
                 key={record.id}
@@ -186,7 +187,7 @@ export function WineRecordsTable({ records, isLoading }: WineRecordsTableProps) 
                           ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 cursor-pointer'
                           : 'bg-gray-100 text-gray-400 cursor-not-allowed'
                       }`}
-                      title={promotable ? 'Promote to Wine Library' : 'Wine name required to promote'}
+                      title={promotable ? 'Promote to Wine Library' : saved ? 'Wine name required to promote' : 'Not saved, so it can’t be promoted'}
                     >
                       {promoteState === 'loading' ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
