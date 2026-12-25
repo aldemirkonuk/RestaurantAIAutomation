@@ -93,6 +93,16 @@ describe('/dishes offers the menu’s dishes', () => {
     expect(screen.queryByRole('button', { name: /from the menu|menu’s/ })).toBeNull();
   });
 
+  it('folds the offer into one line once the list has dishes, and opens it in place', async () => {
+    h.list = [{ id: A, name: 'Adana kebap', section: 'Mains', price: 420, hasRecipe: false, yieldServes: null, lineCount: 0, cost: null }];
+    mount();
+    const line = await screen.findByRole('button', { name: /^Your menu: 4 to add/ });
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Add the menu’s 4 dishes' })).toBeNull();
+    await userEvent.click(line);
+    expect(screen.getByRole('button', { name: 'Add the menu’s 4 dishes' })).toBeEnabled();
+  });
+
   it('sends at most 500 names in one run, the gateway’s limit', async () => {
     h.offer = Array.from({ length: 501 }, (_, i) => dish(`Plate ${i}`, null, 1));
     h.post.mockResolvedValue({ data: { added: [], already: [], notAdded: [], notOffered: [] } });

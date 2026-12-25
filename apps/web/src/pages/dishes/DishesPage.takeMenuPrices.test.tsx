@@ -84,6 +84,7 @@ describe('/dishes: take the menu\'s prices together', () => {
     h.noRecipe = true;
     mount();
     await screen.findByTestId('take-menu-prices');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
     const sheet = within(await screen.findByTestId('take-menu-prices-sheet'));
     const a = within(sheet.getByTestId(`take-menu-prices-row-${A}`)).getAllByRole('cell').map((c) => c.textContent);
@@ -93,6 +94,7 @@ describe('/dishes: take the menu\'s prices together', () => {
   it('counts the dishes that differ, shows only them, and lists old price, new price and food cost share', async () => {
     mount();
     expect((await screen.findByTestId('take-menu-prices')).textContent).toContain('2 dishes are priced differently on the current menu.');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
     // Only the two that differ remain on the list: the agreeing and the "several" dish are hidden.
     await waitFor(() => expect(screen.queryByTestId(`dish-row-${B}`)).toBeNull());
@@ -115,6 +117,7 @@ describe('/dishes: take the menu\'s prices together', () => {
     });
     mount();
     await screen.findByTestId('take-menu-prices');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
     const btn = await screen.findByRole('button', { name: 'Use the menu’s prices' });
     fireEvent.click(btn);
@@ -129,6 +132,7 @@ describe('/dishes: take the menu\'s prices together', () => {
     h.post.mockRejectedValue({ response: { data: { message: 'The menu or the dishes could not be read just now. No price was changed.' } } });
     mount();
     await screen.findByTestId('take-menu-prices');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Use the menu’s prices' }));
     const said = await screen.findByTestId('take-menu-prices-said');

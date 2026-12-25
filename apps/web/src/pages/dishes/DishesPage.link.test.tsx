@@ -82,6 +82,7 @@ describe('DishesPage link', () => {
   it('a link to a dish the no-recipe check hides says that too', async () => {
     mount(`/dishes?open=${A}`);
     await screen.findByTestId(`dish-leaf-${A}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
     fireEvent.click(screen.getByRole('checkbox'));
     expect(screen.getByTestId('dishes-link-hidden')).toBeInTheDocument();
     expect(screen.queryByTestId(`dish-leaf-${A}`)).toBeNull();

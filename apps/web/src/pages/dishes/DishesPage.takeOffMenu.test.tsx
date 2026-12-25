@@ -76,6 +76,7 @@ describe("/dishes: take the dishes the menu does not print off the list", () => 
   it('counts only the dishes with no line on the menu, shows only them, and writes nothing yet', async () => {
     mount();
     expect((await screen.findByTestId('take-off-menu')).textContent).toContain('2 dishes are not on the current menu.');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(within(screen.getByTestId('take-off-menu')).getByRole('button', { name: 'Show them' }));
     await waitFor(() => expect(screen.queryByTestId(`dish-row-${B}`)).toBeNull());
     expect(screen.queryByTestId(`dish-row-${C}`)).toBeNull();
@@ -92,6 +93,7 @@ describe("/dishes: take the dishes the menu does not print off the list", () => 
     });
     mount();
     await screen.findByTestId('take-off-menu');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(within(screen.getByTestId('take-off-menu')).getByRole('button', { name: 'Show them' }));
     const btn = await screen.findByRole('button', { name: 'Take them off the list' });
     fireEvent.click(btn);
@@ -108,6 +110,7 @@ describe("/dishes: take the dishes the menu does not print off the list", () => 
     h.post.mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }));
     mount();
     await screen.findByTestId('take-off-menu');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(within(screen.getByTestId('take-off-menu')).getByRole('button', { name: 'Show them' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Take them off the list' }));
     const said = await screen.findByTestId('take-off-menu-said');
@@ -119,6 +122,7 @@ describe("/dishes: take the dishes the menu does not print off the list", () => 
     h.post.mockRejectedValue({ response: { data: { message: 'The menu or the dishes could not be read just now. No dish was taken off.' } } });
     mount();
     await screen.findByTestId('take-off-menu');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(within(screen.getByTestId('take-off-menu')).getByRole('button', { name: 'Show them' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Take them off the list' }));
     const said = await screen.findByTestId('take-off-menu-said');

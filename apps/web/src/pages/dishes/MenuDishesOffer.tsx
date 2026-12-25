@@ -71,16 +71,21 @@ export function addedWords(out: MenuDishesAdded): string {
   return parts.length > 0 ? parts.join(' ') : 'Nothing was added.';
 }
 
-export default function MenuDishesOffer() {
+/** The offer's read. The page holds it, for its one-line count, and hands it to the offer. */
+export function useMenuDishesOffer(enabled = true) {
+  const { activeRestaurantId: rid } = useAuth();
+  return useQuery({
+    queryKey: menuDishesKey(rid),
+    enabled: Boolean(enabled && rid),
+    queryFn: () => dishesApi.menuDishes(rid as string),
+  });
+}
+
+export default function MenuDishesOffer({ offer }: { offer: ReturnType<typeof useMenuDishesOffer> }) {
   const { activeRestaurantId } = useAuth();
   const rid = activeRestaurantId;
   const qc = useQueryClient();
   const [said, setSaid] = useState<{ text: string; alert: boolean } | null>(null);
-  const offer = useQuery({
-    queryKey: menuDishesKey(rid),
-    enabled: Boolean(rid),
-    queryFn: () => dishesApi.menuDishes(rid as string),
-  });
   const add = useMutation({
     mutationFn: (names: string[]) => dishesApi.addMenuDishes(rid as string, names),
     // Read the list (and with it this offer and the Menu column) again
@@ -93,7 +98,7 @@ export default function MenuDishesOffer() {
   // of the class it takes, until then, so what is below does not drop when it
   // arrives. A house with nothing to offer gives the room back.
   if (offer.isPending && !said) {
-    return <p className="cl-said cl-offer-room" aria-hidden="true" data-testid="menu-dishes-offer-room" style={{ marginTop: 12 }} />;
+    return <p className="cl-said cl-offer-room" aria-hidden="true" data-testid="menu-dishes-offer-room" />;
   }
 
   const items = offer.isError ? [] : (offer.data?.dishes ?? []);
@@ -117,11 +122,11 @@ export default function MenuDishesOffer() {
   return (
     <div data-testid="menu-dishes-offer">
       {offer.isError ? (
-        <p className="cl-said" role="status" style={{ marginTop: 12 }} data-testid="menu-dishes-unread">
+        <p className="cl-said" role="status" data-testid="menu-dishes-unread">
           {MENU_DISHES_UNREAD}
         </p>
       ) : offer.data?.currentMenus === 0 ? (
-        <p className="cl-said" style={{ marginTop: 12 }} data-testid="menu-dishes-no-menu">
+        <p className="cl-said" data-testid="menu-dishes-no-menu">
           {NO_CURRENT_MENU}{' '}
           <Link to="/menu" className="cl-focus" style={{ textDecoration: 'underline' }}>
             Menu
@@ -129,7 +134,7 @@ export default function MenuDishesOffer() {
           .
         </p>
       ) : items.length > 0 ? (
-        <div className="cl-panel" style={{ marginTop: 12, display: 'grid', gap: 8 }} aria-label="Dishes from your menu" role="group">
+        <div className="ds-ask" aria-label="Dishes from your menu" role="group">
           <p className="cl-said">
             Your menu has {dishes(items.length)} not on this list yet: {someNames(names)}.
           </p>
@@ -139,11 +144,9 @@ export default function MenuDishesOffer() {
               ? ` ${someNames(unpriced)} ${unpriced.length === 1 ? 'comes' : 'come'} with no price, because the menu gives ${unpriced.length === 1 ? 'it' : 'them'} two.`
               : ''}
           </p>
-          <div>
-            <button type="button" className="cl-btn cl-focus" disabled={add.isPending} onClick={() => void run()}>
-              {add.isPending ? 'Adding…' : items.length === 1 ? 'Add this dish from the menu' : `Add the menu’s ${dishes(items.length)}`}
-            </button>
-          </div>
+          <button type="button" className="cl-btn cl-focus" disabled={add.isPending} onClick={() => void run()}>
+            {add.isPending ? 'Adding…' : items.length === 1 ? 'Add this dish from the menu' : `Add the menu’s ${dishes(items.length)}`}
+          </button>
         </div>
       ) : null}
       {said ? (

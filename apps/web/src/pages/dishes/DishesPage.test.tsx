@@ -203,6 +203,7 @@ describe('DishesPage', () => {
     h.post.mockRejectedValue(Object.assign(new Error('Conflict'), { response: { status: 409, data: { message: 'A dish named Lamb shank is already on your list.' } } }));
     mount();
     await screen.findByTestId(`dish-row-${A}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a dish' }));
     fireEvent.change(screen.getByLabelText('Dish name'), { target: { value: 'Lamb shank' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add dish' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('A dish named Lamb shank is already on your list.');
