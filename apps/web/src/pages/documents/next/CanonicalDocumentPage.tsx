@@ -57,6 +57,8 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { ActButton, SkeletonCards, SkeletonRows, useAct } from '@/components/mudavym'
+import { useArrive } from '@/lib/mudavym/pageMotion'
 import { PageHead } from '@/components/mudavym/PageHead'
 import { SlidingPill } from '@/components/mudavym/SlidingPill'
 import { Why } from '@/components/mudavym/Why'
@@ -263,6 +265,12 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
     }
   }
 
+  const again = useAct(async () => {
+    const read = await q.refetch()
+    if (read.isError) throw read.error
+  })
+  const bodyRef = useArrive<HTMLDivElement>(!!q.data)
+
   const fetchedAt = q.dataUpdatedAt || Date.now()
   const res = q.data
   const doc = res?.canonical
@@ -435,7 +443,7 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
         // equals screen".
       }}
     >
-      <div className="cd-body">
+      <div className="cd-body" ref={bodyRef}>
         {!embedded && (
           <div className="cd-no-print">
             <PageHead
@@ -455,7 +463,14 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
     </div>
   )
 
-  if (q.isLoading) return shell(<p role="status">Reading the document…</p>)
+  if (q.isLoading)
+    return shell(
+      <div className="cd-wait" data-testid="document-wait">
+        <p role="status">Reading the document…</p>
+        <SkeletonCards cards={1} height={160} />
+        <SkeletonRows rows={6} rowHeight={56} />
+      </div>,
+    )
 
   if (q.isError || !res || !doc)
     return shell(
@@ -466,9 +481,17 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
       >
         <h2>This document could not be read.</h2>
         <p>{(q.error as { message?: string } | null)?.message ?? 'the request did not complete'}</p>
-        <button className="bk-btn" type="button" disabled={q.isFetching} aria-busy={q.isFetching || undefined} onClick={() => q.refetch()}>
-          {q.isFetching ? 'Asking again…' : 'Try again'}
-        </button>
+        <ActButton
+          tone="none"
+          className="bk-btn"
+          state={again.state}
+          busyLabel="Asking again…"
+          doneLabel="Read"
+          failedLabel="Not read"
+          onClick={() => void again.go()}
+        >
+          Try again
+        </ActButton>
         <Why label="Why nothing is shown">
           Nothing is shown below on purpose. An empty sheet here would read as a document with no lines on it, and that
           is a different fact from a read that failed.
@@ -669,7 +692,7 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
           style={{
             display: 'grid',
             gridTemplateColumns: GATES_COLUMNS,
-            gap: 24,
+            gap: 48,
           }}
         >
           {eventQ.data ? (
@@ -685,7 +708,7 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
               }
             />
           ) : (
-            <p data-testid="gates-unavailable" className="cd-quiet">
+            <p data-testid="gates-unavailable" className="cd-quiet cd-gates-wait">
               {eventQ.isError
                 ? 'The delivery could not be read, so its gates are not shown. That is not “this delivery has no gates”.'
                 : 'Reading the delivery…'}
