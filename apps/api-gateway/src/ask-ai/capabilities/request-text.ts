@@ -102,7 +102,8 @@ export function wordMatch(typed: string, known: string, allowTypo = true): numbe
 export type When =
   /** `week` when the words said a week and this is only its first day. */
   | { type: "day"; date: string; week?: true }
-  | { type: "month"; month: string }
+  /** `guessed` when no year was said, so a capability that looks ahead may take the next one. */
+  | { type: "month"; month: string; guessed?: true }
   | { type: "days"; days: number };
 
 const MONTHS: string[][] = [
@@ -111,9 +112,14 @@ const MONTHS: string[][] = [
   ["september", "sep", "sept", "eylul"], ["october", "oct", "ekim"], ["november", "nov", "kasim"], ["december", "dec", "aralik"],
 ];
 const WEEKDAYS: string[][] = [
-  ["sunday", "pazar"], ["monday", "pazartesi"], ["tuesday", "sali"], ["wednesday", "carsamba"],
-  ["thursday", "persembe"], ["friday", "cuma"], ["saturday", "cumartesi"],
+  ["sunday", "pazar"], ["monday", "pazartesi", "mon", "pzt"], ["tuesday", "sali", "tue", "tues"], ["wednesday", "carsamba", "wed", "weds"],
+  ["thursday", "persembe", "thu", "thur", "thurs"], ["friday", "cuma", "fri"], ["saturday", "cumartesi", "cmt"],
 ];
+/** Short names that are also other words ("sat" is Turkish for sell): a weekday only after a word that says when. */
+const SHORT_WEEKDAY: Record<string, number> = { sun: 0, sat: 6 };
+/** Feasts on the same date every year, as month and day. */
+const FEAST: Record<string, [number, number]> = { christmas: [12, 25], xmas: [12, 25], noel: [12, 25], valentine: [2, 14], valentines: [2, 14], halloween: [10, 31] };
+const feastOf = (w: string) => FEAST[w] ?? (w.startsWith("noel") ? FEAST.noel : undefined);
 const at = (names: string[][], word: string | undefined, loose: boolean) =>
   word === undefined ? -1 : names.findIndex((n) => n.some((x) => x === word || (loose && x.length > 3 && new RegExp(`^${x}(da|de|ta|te|dan|den|tan|ten|a|e|i|u|ya|ye|yi|in|un|nin|ki|s)$`).test(word))));
 
@@ -150,7 +156,7 @@ const EVENING = one("evening morning night aksam aksamki sabah gece");
 const AGO = one("ago once");
 const SINCE = one("since beri");
 const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, iki: 2, uc: 3, dort: 4, bes: 5, alti: 6 };
-const PERIOD = one("ago once since beri until before after between quarter ceyrek weekend weekends haftasonu day days week weeks month months year years gun hafta ay yil sene onceki evvelki");
+const PERIOD = one("daily gunluk lunch lunchtime dinner brunch breakfast evening morning night evenings mornings nights aksam sabah gece oglen ogle ogleden easter thanksgiving holiday holidays bayram ramazan ramadan tatil tatilde paskalya hour hours saat ago once since beri until before after between quarter ceyrek weekend weekends haftasonu day days week weeks month months year years gun hafta ay yil sene onceki evvelki");
 const LINK = one("on for from of in at the icin gunu gunku gunki");
 
 export interface Dated { when: When | null; rest: Token[] }
@@ -172,7 +178,7 @@ export function takeWhen(tokens: Token[], today: string, past = false): Dated {
 
 /** Words of time still standing after the date was taken out: a second date, or a period not understood here. */
 export function timeLeft(rest: Token[], today: string, years = true): boolean {
-  return takeOne(rest, today, true).when !== null || rest.some((t) => PERIOD.has(t.norm) || (years && /^(20\d\d|q[1-4])$/.test(t.norm)));
+  return takeOne(rest, today, true).when !== null || rest.some((t) => PERIOD.has(t.norm) || /^(bayram|ramazan)/.test(t.norm) || /^\d{1,2}(st|nd|rd|th|am|pm)$/.test(t.norm) || (years && /^(20\d\d|q[1-4])$/.test(t.norm)));
 }
 
 function takeOne(tokens: Token[], today: string, past: boolean): Dated {
@@ -204,7 +210,15 @@ function takeOne(tokens: Token[], today: string, past: boolean): Dated {
       const day = eve ? iso(y, 12, 31) : iso(y + 1, 1, 1);
       return cut(i, eve ? 3 : 2, { type: "day", date: day });
     }
-    if (w === "yilbasi") return cut(i, 1, { type: "day", date: iso(y, 12, 31) });
+    const feast = feastOf(w);
+    if (feast) {
+      const eve = next === "eve" ? 1 : 0;
+      const last = LAST.has(n[i - 1] ?? "") ? 1 : 0;
+      const day = dayMonth(feast[1] - eve, feast[0])!;
+      const date = last && day >= today ? iso(y - 1, feast[0], feast[1] - eve) : day;
+      return cut(i - last, 1 + eve + last + (n[i + 1 + eve] === "day" ? 1 : 0), { type: "day", date });
+    }
+    if (w.startsWith("yilbasi")) return cut(i, 1, { type: "day", date: dayMonth(31, 12)! });
     if (TODAY.has(w)) return cut(i, 1, { type: "day", date: today });
     if (TOMORROW.has(w)) return cut(i, 1, { type: "day", date: shiftDay(today, 1) });
     if (YESTERDAY.has(w)) return cut(i, 1, { type: "day", date: shiftDay(today, -1) });
@@ -231,7 +245,10 @@ function takeOne(tokens: Token[], today: string, past: boolean): Dated {
         return cut(i, 2, { type: "days", days: LAST.has(w) ? 365 : days });
       }
       if (EVENING.has(next ?? "") && THIS.has(w)) return cut(i, 2, { type: "day", date: today });
+      if (EVENING.has(next ?? "") && LAST.has(w)) return cut(i, 2, { type: "day", date: shiftDay(today, -1) });
     }
+    if (w === "weekly" || w === "haftalik") return cut(i, 1, { type: "days", days: 7 });
+    if (w === "monthly" || w === "aylik") return cut(i, 1, { type: "days", days: 30 });
     if (YEARLY.has(w)) return cut(i, 1, { type: "days", days: 365 });
     const month = at(MONTHS, w, true);
     if (month >= 0 && !(w === "may" && !/^\d/.test(n[i - 1] ?? "") && !/^\d/.test(next ?? "")) && w !== "mar") {
@@ -248,9 +265,20 @@ function takeOne(tokens: Token[], today: string, past: boolean): Dated {
       const last = LAST.has(n[i - 1] ?? "");
       const year = /^20\d\d$/.test(next ?? "") ? +next : month + 1 > m || (last && month + 1 === m) ? y - 1 : y;
       if (last) return cut(i - 1, 2, { type: "month", month: iso(year, month + 1, 1).slice(0, 7) });
-      return cut(i, /^20\d\d$/.test(next ?? "") ? 2 : 1, { type: "month", month: iso(year, month + 1, 1).slice(0, 7) });
+      const said = /^20\d\d$/.test(next ?? "");
+      return cut(i, said ? 2 : 1, { type: "month", month: iso(year, month + 1, 1).slice(0, 7), ...(said ? {} : { guessed: true as const }) });
     }
-    const wd = at(WEEKDAYS, w, true);
+    // "On the 28th", "ayın 28'i": the day of this month, or of the next one that still has it to come.
+    const ordinal = /^(\d{1,2})(st|nd|rd|th)$/.exec(w) ?? (w === "ayin" ? /^(\d{1,2})()$/.exec(next ?? "") : null);
+    if (ordinal && !(at(MONTHS, next === undefined ? undefined : next, true) >= 0 && w !== "ayin")) {
+      for (let k = 0; k < 3; k++) {
+        const at0 = new Date(Date.UTC(y, m - 1 + (past ? -k : k), 1));
+        const date = iso(at0.getUTCFullYear(), at0.getUTCMonth() + 1, +ordinal[1]);
+        if (real(date) && (past ? date <= today : date >= today)) return cut(i, w === "ayin" ? 2 : 1, { type: "day", date });
+      }
+    }
+    const short = LINK.has(n[i - 1] ?? "") || LAST.has(n[i - 1] ?? "") || NEXT.has(n[i - 1] ?? "") || THIS.has(n[i - 1] ?? "") ? SHORT_WEEKDAY[w] : undefined;
+    const wd = short ?? at(WEEKDAYS, w, true);
     if (wd >= 0) {
       const back = past || LAST.has(n[i - 1] ?? "");
       const ahead = (wd - weekdayOf(today) + 7) % 7 || 7;

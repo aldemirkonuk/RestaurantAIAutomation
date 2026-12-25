@@ -306,7 +306,8 @@ type Fit = { cap: Capability; params: Params } | { ask: string; options: AskOpti
  * What a capability is given out of the time the person said. A figure that
  * cannot be read for that time is asked back about, never answered for another.
  */
-function withWhen(cap: Capability, when: When | null, rest: Token[], today: string): Fit {
+function withWhen(cap: Capability, said: When | null, rest: Token[], today: string): Fit {
+  const when = ahead(cap, said, today);
   if (cap.kind === "reading") {
     const ask = timeProblem(cap, when, rest, today);
     if (ask) return ask;
@@ -343,7 +344,11 @@ function timeProblem(cap: ReadingCapability, when: When | null, rest: Token[], t
     const read = id === "figures.sales" || takes.month || windowDays(when, today) !== null || (when.type === "month" && when.month === month);
     return read ? null : { ask: `${cap.title} can only be read up to today. How far back?`, options: spans };
   }
-  if (cap.readingId && READING_CATALOGUE.find((r) => r.id === cap.readingId)!.window) return null;
+  if (cap.readingId && READING_CATALOGUE.find((r) => r.id === cap.readingId)!.window) {
+    // What was counted can only be read once it has happened; the calendar is the one that looks ahead.
+    const ahead = id !== "read.calendar.upcoming" && (when.type === "day" ? when.date > today : when.type === "month" && when.month > month);
+    return ahead ? { ask: "That time has not come yet. For which days?", options: [] } : null;
+  }
   // What is so now, asked for another time.
   const holds = when.type === "day" ? when.date === today : when.type === "month" ? when.month === month : cap.engine === "books";
   return holds ? null : { ask: `${cap.title} can only be read as it is now.`, options: [option("As it is now", rest.map((t) => t.raw).join(" "))] };
@@ -354,7 +359,14 @@ function settle(cap: Capability, set: Params, when: When | null, rest: Token[], 
   if (refusalFor(cap, input.role)) return decide(cap, set, when, input);
   const fit = withWhen(cap, when, rest, input.today);
   if ("ask" in fit) return { kind: "ask_back", question: fit.ask, options: fit.options.length ? fit.options : suggestionsFor(input.page, input.role) };
-  return decide(fit.cap, { ...set, ...fit.params }, when, input);
+  return decide(fit.cap, { ...set, ...fit.params }, ahead(fit.cap, when, input.today), input);
+}
+
+/** A month said without its year is the last one gone by, except where the question looks ahead. */
+function ahead(cap: Capability, when: When | null, today: string): When | null {
+  if (when?.type !== "month" || !when.guessed || when.month >= today.slice(0, 7)) return when;
+  if (cap.id !== "read.calendar.upcoming" && cap.id !== "view.calendar") return when;
+  return { type: "month", month: `${Number(when.month.slice(0, 4)) + 1}${when.month.slice(4)}` };
 }
 
 /** The window a Reading of the books is given, from the date the person wrote or the period it reads by default. */
@@ -566,6 +578,11 @@ export function matchRequest(input: MatchInput, learned: LearnedPhrasings = LEAR
   if (typed.length === 1 && top.score < 0.85) return askBack(input, "Which of these?", close(ranked, top.score, 0.15));
   const rivals = close(ranked, top.score);
   if (rivals.length > 1 && top.score < 0.94) return askBack(input, "Which of these?", rivals);
+  // The rota for today is a wrong answer to any word about another time, so a word nobody explained is asked about.
+  if (top.way.cap.id === "figures.on_shift" && !when) {
+    const strange = typed.some((t) => { const { word } = index.resolve(t.norm); return !QUESTION.has(t.norm) && !top.way.words.some((w) => wordMatch(word, w) > 0); });
+    if (strange) return settle(top.way.cap, top.way.set, { type: "days", days: 7 }, [], input);
+  }
   return settle(top.way.cap, top.way.set, when, rest, input);
 }
 

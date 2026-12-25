@@ -68,7 +68,24 @@ const NOT_SENT: Record<string, string> = {
   SEND_UNCONFIRMED: "Not confirmed as sent",
   DISCARDED: "Discarded, not sent",
   CANCELLED: "Cancelled, not sent",
+  DRAFT: "Draft, not sent",
+  APPROVED: "Approved, not sent yet",
+  REJECTED: "Refused, not sent",
+  FAILED: "Failed, not sent",
+  RELAY_REFUSED: "Refused, not sent",
+  HOUSE_DRAFT: "Draft, not sent",
+  HOUSE_QUEUED: "Waiting to be sent",
+  HOUSE_SENDING: "Being sent",
+  HOUSE_FAILED: "Failed, not sent",
+  HOUSE_CANCELLED: "Cancelled, not sent",
 };
+const SENT = new Set(["SENT", "AUTO_SENT", "HOUSE_SENT", "DELIVERED", "COMPLETED", "CLOSED"]);
+
+/** Null only for a letter known to have gone; a status nobody listed here is said to be unknown. */
+function notSentWords(status: unknown): string | null {
+  const s = String(status ?? "").toUpperCase();
+  return SENT.has(s) ? null : (NOT_SENT[s] ?? "Not known if sent");
+}
 
 /** `GET /procurement/orders/:id/conversations`, newest first. */
 export function threadLines(rows: unknown[]): ThreadLine[] {
@@ -85,9 +102,7 @@ export function threadLines(rows: unknown[]): ThreadLine[] {
           : (str(r.providerName) ?? "Vendor"),
         at: str(r.sentAt) ?? str(r.createdAt),
         text: str(r.draftContent),
-        notSent: ours
-          ? (NOT_SENT[String(r.status ?? "").toUpperCase()] ?? null)
-          : null,
+        notSent: ours ? notSentWords(r.status) : null,
       };
     })
     .reverse();

@@ -628,9 +628,9 @@ export function applyTieOut(doc: ParsedDocument): ParsedDocument {
       : Math.abs(doc.discountTotal ?? 0);
 
   const charges =
+    statedTax(doc) +
     headerFees +
-    (doc.depositTotal ?? depositLinesTotal) +
-    statedTax(doc) -
+    (doc.depositTotal ?? depositLinesTotal) -
     discount;
 
   const computedLinesTotal = Math.round(lineSum * 100) / 100;

@@ -234,3 +234,35 @@ describe("dates in words", () => {
   it("counts a span back from today", () => expect(windowDays(when("last 7 days")!, TODAY)).toBe(7));
   it("folds Turkish letters both ways", () => expect(fold("İSTANBUL ığüşöç")).toBe("istanbul igusoc"));
 });
+
+describe("a figure is never given for another time than the one asked about", () => {
+  const on = (text: string, today = "2026-12-20") => matchRequest({ text, role: "owner", today }, NONE) as any;
+
+  it.each([
+    ["who is working on christmas", "2026-12-25"], ["noelde kim çalışıyor", "2026-12-25"], ["yılbaşında kim çalışıyor", "2026-12-31"],
+    ["who is working fri", "2026-12-25"], ["who is working mon", "2026-12-21"], ["who is working on wed", "2026-12-23"], ["who is working on sat", "2026-12-26"],
+    ["who is working on the 28th", "2026-12-28"], ["who is working on the 3rd", "2027-01-03"], ["ayın 28'inde kim çalışıyor", "2026-12-28"],
+  ])("%s reads that day", (text, date) => expect(on(text)).toMatchObject({ kind: "figures", capability: "figures.on_shift", params: { date } }));
+
+  it.each([
+    "bayramda kim çalışıyor", "who is working at easter", "who is working thanksgiving", "who is working in the morning", "best sellers on christmas", "best sellers on sat",
+    "best sellers at lunch", "bayramda kaç müşteri", "how many covers on christmas", "who is working sat",
+  ])("%s is asked back about, or passed on", (text) => expect(["ask_back", "unknown"]).toContain(on(text).kind));
+
+  it("last night is yesterday, never the last thirty days", () => {
+    for (const text of ["how much did we make last night", "sales last night", "takings last night"]) {
+      const offer = offerFor("figures.sales", undefined, { text, role: "owner", today: "2026-12-20" }) as any;
+      expect(offer).toMatchObject({ kind: "open", capability: "view.dashboard", params: { day: "2026-12-19" } });
+    }
+    for (const text of ["sales at lunch", "daily sales", "günlük ciro", "bayramda ciro"]) expect(offerFor("figures.sales", undefined, { text, role: "owner", today: "2026-12-20" })).toBeNull();
+    expect(offerFor("figures.sales", undefined, { text: "weekly sales", role: "owner", today: "2026-12-20" })).toMatchObject({ params: { days: 7 } });
+    expect(offerFor("figures.sales", undefined, { text: "aylık ciro", role: "owner", today: "2026-12-20" })).toMatchObject({ params: { days: 30 } });
+  });
+
+  it("a month being planned for is the next one, a month being counted is the last one", () => {
+    for (const text of ["upcoming events in january", "what is planned in january", "ocakta ne var"]) expect(on(text).args).toMatchObject({ from: "2027-01-01", to: "2027-01-31" });
+    expect(on("upcoming events in january 2026").args).toMatchObject({ from: "2026-01-01" });
+    expect(on("calendar for january").params).toEqual({ date: "2027-01-01" });
+    expect(on("price changes in november").params).toEqual({ month: "2026-11" });
+  });
+});

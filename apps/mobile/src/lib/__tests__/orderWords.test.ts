@@ -47,3 +47,19 @@ it("reads the vendor thread as the gateway sends it, newest first", () => {
   ]);
   expect(lines[2].at).toBe("2026-12-01T10:00:00Z");
 });
+it.each([
+  ["SENT", null],
+  ["AUTO_SENT", null],
+  ["HOUSE_SENT", null],
+  ["RELAY_REFUSED", "Refused, not sent"],
+  ["HOUSE_FAILED", "Failed, not sent"],
+  ["HOUSE_CANCELLED", "Cancelled, not sent"],
+  ["HOUSE_QUEUED", "Waiting to be sent"],
+  ["HOUSE_DRAFT", "Draft, not sent"],
+  ["DRAFT", "Draft, not sent"],
+  ["APPROVED", "Approved, not sent yet"],
+  ["SOMETHING_NEW", "Not known if sent"],
+  [null, "Not known if sent"],
+])("a letter with status %s says %s", (status, words) => {
+  expect(threadLines([{ id: "a", direction: "OUTBOUND", status }])[0].notSent).toBe(words);
+});
