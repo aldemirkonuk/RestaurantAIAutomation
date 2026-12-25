@@ -32,6 +32,7 @@ export function settingsReads({ path, method, house, user }) {
   if (path === '/organizations/branches') {
     return [['Meyhane Kaya', 'İzmir'], ['Meyhane Kaya Alaçatı Sahil', 'Çeşme'], ['Kaya Ocakbaşı Bornova', 'İzmir'], ['Kaya Balık Urla İskele', 'Urla']].map(([name, city], i) => ({ id: i ? `b${i}` : house, name, city, country: 'TR', currency: 'TRY', role: user.role, is_active: true, isActive: true, chain_id: i < 3 ? 'c1' : null, chain_name: i < 3 ? 'Kaya Restoran Grubu' : null, updated_at: '2026-11-20T09:00:00Z' }))
   }
+  if (path === `/users/${user.userId}/preferences`) return { preferences: { ground: 'paper', mapDefaultScope: 'city' }, updatedAt: '2026-11-04T09:00:00Z' }
   if (path === '/organizations/chains') return [{ id: 'c1', name: 'Kaya Restoran Grubu', updated_at: '2026-10-02T09:00:00Z' }]
   if (path === `/restaurants/${house}/members`) {
     return PEOPLE.map((name, i) => ({ id: `m${i}`, user_id: i ? `p${i}` : user.userId, role: i === 0 ? 'owner' : i < 4 ? 'manager' : 'staff', created_at: i === 9 ? null : `2026-0${1 + (i % 9)}-14T09:00:00Z`, is_active: true, users: { name, email: i === 6 ? undefined : `${name.split(' ').at(-1).toLocaleLowerCase('tr').normalize('NFD').replace(/[^a-z]/g, '')}${i}@meyhanekaya.test` } }))

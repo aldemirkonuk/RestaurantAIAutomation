@@ -17,8 +17,9 @@ const houseGrant = (i, integrationId, label, ownerName, account, revoked) => ({ 
 const card = (id, brand, last4, isDefault) => ({ id, brand, last4, expMonth: 8, expYear: 2027, isDefault })
 const provider = { id: 'stripe', connected: true, reason: null, mode: 'live', secretKeyPresent: true, webhookSecretPresent: true, apiVersion: '2024-06-20', webhookLastReceivedAt: '2026-12-24T11:00:00Z', webhookLastEventType: 'payment_method.updated', webhookReason: null }
 
-export function connectionsReads({ path, method, house }) {
+export function connectionsReads({ path, method, house, user }) {
   if (method !== 'GET') return undefined
+  if (path === `/users/${user.userId}/preferences`) return { preferences: { ground: 'paper' }, updatedAt: '2026-11-04T09:00:00Z' }
   if (path === '/mcp-connections') return SERVERS
   if (path === '/billing/provider') return provider
   if (path === '/payment-methods') return { provider, methods: [card('pm1', 'Visa', '4242', true), card('pm2', 'Mastercard', '0119', false), card('pm3', 'Troy', '7781', false)] }
