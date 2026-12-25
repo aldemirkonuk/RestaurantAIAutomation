@@ -177,13 +177,6 @@ export interface VendorComparison {
 }
 
 /**
- * Vendor price comparison for one product.
- *
- * All the judgement — normalisation, outlier rejection, weighting, consensus —
- * is in the pure engine. This service only fetches rows and hands them over,
- * which is why the interesting behaviour is unit-tested without a database.
- */
-/**
  * The consensus and trends of one group of sightings. A group quoted in more
  * than one currency has neither: the median of a lira and a dollar price is
  * not a price (ADR 0117 rule 3). The sightings themselves are still returned.
@@ -207,6 +200,13 @@ function figuresInOneCurrency(obs: PriceObservation[]): {
   };
 }
 
+/**
+ * Vendor price comparison for one product.
+ *
+ * All the judgement — normalisation, outlier rejection, weighting, consensus —
+ * is in the pure engine. This service only fetches rows and hands them over,
+ * which is why the interesting behaviour is unit-tested without a database.
+ */
 @Injectable()
 export class VendorComparisonService {
   private readonly logger = new Logger(VendorComparisonService.name);

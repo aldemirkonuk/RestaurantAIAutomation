@@ -126,7 +126,10 @@ function houseClient(opts: { mappings?: Row[]; proposals?: Row[] } = {}) {
         update: (row: Row) => {
           if (table === "pos_catalog_match_proposals")
             calls.proposalUpdates.push(row);
-          const done: any = Object.assign(Promise.resolve({ error: null }), { eq: () => done });
+          const done: any = Object.assign(
+            Promise.resolve({ data: [{ id: "proposal-1" }], error: null }),
+            { eq: () => done, select: () => done },
+          );
           return done;
         },
       };

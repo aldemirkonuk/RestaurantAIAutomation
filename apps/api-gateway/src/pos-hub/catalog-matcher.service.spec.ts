@@ -43,10 +43,14 @@ function makeFakeSupabase(initial: Record<string, Row[]> = {}) {
         return [pendingInsert];
       }
       if (pendingUpdate) {
-        tables[table] = (tables[table] || []).map((r) =>
-          matches(r) ? { ...r, ...pendingUpdate } : r,
-        );
-        return (tables[table] || []).filter(matches);
+        const changed: Row[] = [];
+        tables[table] = (tables[table] || []).map((r) => {
+          if (!matches(r)) return r;
+          const next = { ...r, ...pendingUpdate };
+          changed.push(next);
+          return next;
+        });
+        return changed;
       }
       const found = (tables[table] || []).filter(matches);
       return page ? found.slice(page[0], page[1] + 1) : found;
@@ -125,7 +129,7 @@ function makeService(
   const posHub = { upsertItemMapping } as unknown as PosHubService;
 
   const service = new CatalogMatcherService(dbService, posHub);
-  return { service, upsertItemMapping, tables };
+  return { service, upsertItemMapping, tables, client };
 }
 
 const inv = (overrides: Row = {}): Row => ({
@@ -447,6 +451,45 @@ describe("CatalogMatcherService review queue", () => {
     expect(
       tables.pos_catalog_match_proposals.find((p) => p.id === "prop-3")?.status,
     ).toBe("rejected");
+  });
+
+  const waiting = (): Row => ({
+    id: "prop-4",
+    restaurant_id: RESTAURANT_ID,
+    source: "simpos",
+    external_item_id: "ext-4",
+    item_name: "Opus One",
+    candidate_inventory_id: "inv-1",
+    status: "pending",
+  });
+
+  it("approveProposal does not report success when someone else answered meanwhile", async () => {
+    const { service, upsertItemMapping, tables } = makeService([], [], {
+      pos_catalog_match_proposals: [waiting()],
+    });
+    upsertItemMapping.mockImplementation(async () => {
+      tables.pos_catalog_match_proposals[0].status = "rejected";
+    });
+
+    await expect(service.approveProposal(RESTAURANT_ID, "prop-4")).rejects.toThrow(
+      /Someone else answered Opus One at the same moment/,
+    );
+    expect(tables.pos_catalog_match_proposals[0].status).toBe("rejected");
+  });
+
+  it("rejectProposal does not report success when someone else answered meanwhile", async () => {
+    const { service, tables, client } = makeService([], [], {
+      pos_catalog_match_proposals: [waiting()],
+    });
+    const from = client.from;
+    let reads = 0;
+    client.from = (table: string) => {
+      if (++reads === 2) tables.pos_catalog_match_proposals[0].status = "approved";
+      return from(table);
+    };
+
+    await expect(service.rejectProposal(RESTAURANT_ID, "prop-4")).rejects.toThrow(/was not rejected/);
+    expect(tables.pos_catalog_match_proposals[0].status).toBe("approved");
   });
 });
 
