@@ -114,7 +114,7 @@ describe('the misread block on the plan', () => {
     mount(plan([raki, burrata]));
     const block = await screen.findByTestId('menu-plan-misread');
     expect(block.getAttribute('role')).toBe('note');
-    expect(block.textContent).toContain('Check these prices before you make it current');
+    expect(block.textContent).toContain('Check these prices first');
     const section = screen.getByTestId('menu-plan');
     const heading = section.querySelector('h3')!;
     expect(heading.nextElementSibling).toBe(block);

@@ -132,7 +132,7 @@ describe('Locked prices', () => {
   it('groups the locks by the current menu and says each one\'s facts in words -- a removed wine included (L17, L23)', async () => {
     mockList.mockResolvedValue(readout());
     mount(true);
-    expect(await screen.findByTestId('locked-prices-standing')).toHaveTextContent('2 prices locked at this house, 2 worth a look.');
+    expect(await screen.findByTestId('locked-prices-standing')).toHaveTextContent('2 prices locked, 2 worth a look.');
     await openLines();
     const onMenu = screen.getByTestId('locked-on-menu');
     expect(onMenu).toHaveTextContent('Barolo 2019');
@@ -212,7 +212,7 @@ describe('Locked prices', () => {
     mount(true);
     const row = (await screen.findAllByTestId('locked-price-row'))[0];
     await openLines(row);
-    fireEvent.click(within(row).getByRole('button', { name: 'Change and keep locked' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Change price' }));
     fireEvent.click(within(row).getByRole('button', { name: 'Save, keep locked' }));
     expect(await within(row).findByRole('alert')).toHaveTextContent('Say the new price: a number of 0 or more.');
     expect(mockChange).not.toHaveBeenCalled();
@@ -228,7 +228,7 @@ describe('Locked prices', () => {
     mount(true);
     const row = (await screen.findAllByTestId('locked-price-row'))[0];
     await openLines(row);
-    const opener = within(row).getByRole('button', { name: 'Change and keep locked' });
+    const opener = within(row).getByRole('button', { name: 'Change price' });
     fireEvent.click(opener);
     const box = within(row).getByLabelText('New bottle price for Barolo');
     expect(box).toHaveFocus();
@@ -301,7 +301,7 @@ describe('Locked prices', () => {
     mount(false);
     expect(await screen.findAllByTestId('locked-price-row')).toHaveLength(2);
     await openLines();
-    expect(screen.queryByRole('button', { name: /Release|Change and keep locked|Move/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Release|Change price|Move/ })).not.toBeInTheDocument();
     expect(document.body).toHaveTextContent(/Only an owner or a manager changes or releases a lock/);
   });
 

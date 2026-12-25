@@ -600,7 +600,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
           data-testid="menu-plan-misread"
         >
           <p id={`plan-misread-h-${menuId}`} className="menu-line__title">
-            Check these prices before you make it current
+            Check these prices first
           </p>
           <ul className="menu-words">
             {(plan.misread ?? []).map((m, i) => {
@@ -647,21 +647,6 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
           {planSentence(plan)}
         </p>
       )}
-      {(() => {
-        const words = kitchenChangeWords(plan.kitchenChanges, currency);
-        return words.length > 0 ? (
-          <details className="menu-fold">
-            <summary className="cl-focus">What changes for the dishes ({words.length})</summary>
-            <div id={`plan-dishes-${menuId}`} tabIndex={-1} data-testid="menu-plan-dish-changes">
-              <ul className="menu-words">
-                {words.map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            </div>
-          </details>
-        ) : null;
-      })()}
       {moved ? (
         <p role="status" className="menu-plan__warn cl-said" data-testid="menu-plan-moved">
           A price or a lock changed since this was shown, so nothing was changed. Here it is again.
@@ -696,6 +681,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
                     ? 'Keep one to hold it at the house price until a person changes it.'
                     : 'An owner or a manager can keep one as it is.'}
                 </p>
+                <p>A lock holds a price at this house only.</p>
                 {showMargin ? <p data-testid="menu-plan-margin-tax">{MARGIN_TAX_GAP}</p> : null}
               </Why>
               {showMargin ? <p className="cl-note menu-plan__col">Margin now / at this menu</p> : null}
@@ -779,10 +765,25 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
         </ul>
       ) : null}
 
-      {plan.lines.length + (plan.notOnThisFile ?? []).length + plan.dormantLocks.length > 0 ? (
+      {kitchenChangeWords(plan.kitchenChanges, currency).length + plan.lines.length + (plan.notOnThisFile ?? []).length + plan.dormantLocks.length > 0 ? (
       <details className="menu-fold" data-testid="menu-plan-more">
-        <summary className="cl-focus">Everything else it does</summary>
+        <summary className="cl-focus">{kitchenChangeWords(plan.kitchenChanges, currency).length > 0 ? 'Dishes and the rest' : 'Everything else it does'}</summary>
         <div className="menu-plan__prices">
+          {(() => {
+            const words = kitchenChangeWords(plan.kitchenChanges, currency);
+            return words.length > 0 ? (
+              <details className="menu-fold">
+                <summary className="cl-focus">What changes for the dishes ({words.length})</summary>
+                <div id={`plan-dishes-${menuId}`} tabIndex={-1} data-testid="menu-plan-dish-changes">
+                  <ul className="menu-words">
+                    {words.map((w, i) => (
+                      <li key={i}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              </details>
+            ) : null;
+          })()}
           {canManage && !plan.current && move ? (
             <p className="cl-said" data-testid="menu-plan-sentence">
               {planSentence(plan)}
@@ -857,9 +858,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
 
       {!canManage ? (
         <p className="cl-note">An owner or a manager chooses the current menu. Every price here is read at this house only.</p>
-      ) : (
-        <p className="cl-note">A lock holds a price at this house only.</p>
-      )}
+      ) : null}
       <div className="menu-plan__bar">
         {said ? (
           <p role="status" className="cl-said">

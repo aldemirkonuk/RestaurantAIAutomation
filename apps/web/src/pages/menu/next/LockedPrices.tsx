@@ -223,7 +223,7 @@ function LockRow({ l, canManage, onSaid }: { l: PriceLock; canManage: boolean; o
       {canManage ? (
         <div className="menu-acts">
           <button ref={changeButton} type="button" className="cl-btn cl-focus" disabled={busy} onClick={() => setMode(mode === 'change' ? 'none' : 'change')}>
-            Change and keep locked
+            Change price
           </button>
           {l.dormant === true ? (
             <button ref={moveButton} type="button" className="cl-btn cl-focus" disabled={busy} onClick={() => setMode(mode === 'move' ? 'none' : 'move')}>
@@ -346,7 +346,7 @@ export function LockedPrices({ canManage }: { canManage: boolean }) {
     body = (
       <>
         <p className="cl-said" data-testid="locked-prices-standing">
-          {q.data.counts.open} price{q.data.counts.open === 1 ? '' : 's'} locked at this house
+          {q.data.counts.open} price{q.data.counts.open === 1 ? '' : 's'} locked
           {q.data.counts.toReview > 0 ? `, ${q.data.counts.toReview} worth a look` : ''}.
         </p>
         {!q.data.namesReadable ? <p className="cl-note">{q.data.namesReason}</p> : null}
