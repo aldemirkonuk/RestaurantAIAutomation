@@ -111,20 +111,38 @@ export function normalizeDescription(raw?: string | null): {
   vintage: number | null;
   formatMl: number | null;
 } {
-  const text = (raw || "").toLowerCase();
+  // Accents folded, not dropped: "Öküzgözü" must meet "OKUZGOZU" and "Château"
+  // must stay one word.
+  const text = (raw || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ı/g, "i")
+    .replace(/ß/g, "ss")
+    .replace(/ø/g, "o")
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae");
 
   // Vintage: a plausible wine year, not any four digits (SKUs are full of them).
   const yearMatch = text.match(/\b(19[5-9]\d|20[0-4]\d)\b/);
   const vintage = yearMatch ? Number(yearMatch[1]) : null;
 
   let formatMl: number | null = null;
-  const ml = text.match(/(\d{3,4})\s*ml\b/);
-  const litres = text.match(/(\d(?:[.,]\d)?)\s*(?:l|ltr|liter|litre)\b/);
-  if (ml) formatMl = Number(ml[1]);
-  else if (litres)
-    formatMl = Math.round(Number(litres[1].replace(",", ".")) * 1000);
+  // The whole number, never its tail: "0,75 L" read from "5 L" on is 5000 ml.
+  // A size outside a vial and a tank is something else ("2022 L'Ermite").
+  let sizeText: string | null = null;
+  for (const m of text.matchAll(
+    /(?<![\d.,])(\d{1,5}(?:[.,]\d{1,3})?)\s*(ml|cl|lt|ltr|liters?|litres?|l)\b/g,
+  )) {
+    const n = Number(m[1].replace(",", "."));
+    const ml = Math.round(n * (m[2] === "ml" ? 1 : m[2] === "cl" ? 10 : 1000));
+    if (ml < 20 || ml > 60_000) continue;
+    formatMl = ml;
+    sizeText = m[0];
+    break;
+  }
 
-  const tokens = text
+  const tokens = (sizeText ? text.replace(sizeText, " ") : text)
     // Keep letters and digits; everything else is punctuation noise that varies
     // between a distributor's system and ours for the same wine.
     .replace(/[^a-z0-9\s]/g, " ")

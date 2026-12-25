@@ -17,8 +17,9 @@ import {
   type RefileSource,
 } from "./invoice-currency";
 import { filedAtSentence } from "./fx-convert";
-import { applyTieOut, ParsedDocument, ParsedLine } from "./parsed-document";
-import { readSnapshot } from "../canonical/from-document-rows";
+import { applyTieOut, moneyEquals, ParsedDocument, ParsedLine } from "./parsed-document";
+import { UnreadableFileError } from "./photo-file";
+import { parsedFromDocumentRows } from "../canonical/from-document-rows";
 import { LineMatch, matchLines, MatchLinesResult } from "./line-matcher";
 import { looksLikeX12, parseX12 } from "./x12";
 import { readEinvoiceFile } from "./efatura";
@@ -553,12 +554,18 @@ export class DocumentIntakeService {
       const existing = await this.db
         .getClient()
         .from("procurement_documents")
-        .select("id")
+        .select("id, doc_type, status, extraction_confidence, storage_path")
         .eq("restaurant_id", input.restaurantId)
         .eq("sha256", sha256)
         .maybeSingle();
       if (existing.data?.id)
-        return { documentId: existing.data.id, parsed: null, duplicate: true };
+        return (
+          (await this.readUnreadPaper(existing.data as UnreadPaperRow, input, bytes)) ?? {
+            documentId: existing.data.id,
+            parsed: null,
+            duplicate: true,
+          }
+        );
 
       // Decision E47 — the photo and upload channels arrive as a `buffer`
       // with no `storagePath` of their own (the email channel already has
@@ -574,8 +581,10 @@ export class DocumentIntakeService {
       // `notes` on the row and the canonical page's read-notes strip. It is
       // NOT folded into `error`: the document itself was read and stored, and
       // failing the ingest would discard a readable document over a photo.
-      const parsedWithStorage = stored.failure
-        ? { ...parsed, warnings: [...parsed.warnings, stored.failure] }
+      const twin = await this.unsettledTwin(input, parsed);
+      const said = [stored.failure, twin].filter((w): w is string => !!w);
+      const parsedWithStorage = said.length
+        ? { ...parsed, warnings: [...parsed.warnings, ...said] }
         : parsed;
       // THE SAME E-INVOICE AGAIN IS THE SAME PAPER (ADR 0261 W43). Its ETTN is
       // unique per house; a second file carrying it (re-sent mail, the zip
@@ -645,7 +654,9 @@ export class DocumentIntakeService {
 
       return {
         documentId,
-        parsed: parsedWithStorage,
+        parsed: persisted.linesFailure
+          ? { ...parsedWithStorage, warnings: [...parsedWithStorage.warnings, persisted.linesFailure] }
+          : parsedWithStorage,
         duplicate: Boolean(stamped.duplicateOf),
         ...(stored.failure ? { storageError: stored.failure } : {}),
         ...(resolved ? { vendor: resolved.vendor } : {}),
@@ -660,6 +671,95 @@ export class DocumentIntakeService {
         error: err?.message ?? "unknown error",
       };
     }
+  }
+
+  /**
+   * The same file again, after a first try that could not be read.
+   *
+   * The model being down, or out of credit, stores the paper unread. Sending
+   * the file again used to answer "already on file", so that paper could never
+   * be read. A paper that was read is still only a duplicate.
+   */
+  private async readUnreadPaper(
+    row: UnreadPaperRow,
+    input: IntakeInput,
+    bytes: Buffer,
+  ): Promise<IntakeResult | null> {
+    if (
+      row.doc_type !== "unknown" ||
+      (row.status !== "needs_review" && row.status !== "received") ||
+      row.extraction_confidence == null ||
+      Number(row.extraction_confidence) !== 0
+    )
+      return null;
+    const read = await this.route(input, bytes);
+    if (read.docType === "unknown" || !read.lines.length || !read.extractionModel) return null;
+    const parsed = row.storage_path
+      ? read
+      : { ...read, warnings: [...read.warnings, "This paper has no stored file to show beside its lines."] };
+    try {
+      const filled = await this.fillUnreadPaper(
+        input.restaurantId,
+        row.id,
+        parsed,
+        read.extractionModel,
+        null,
+        input.orderId ?? null,
+      );
+      return {
+        documentId: row.id,
+        parsed,
+        duplicate: Boolean(filled.duplicateOf),
+        ...(filled.vendor ? { vendor: filled.vendor } : {}),
+        ...(filled.duplicateOf ? { duplicateOf: filled.duplicateOf } : {}),
+        ...(filled.vendorStampError ? { vendorStampError: filled.vendorStampError } : {}),
+      };
+    } catch (err: any) {
+      // Two people sending it at once: the second meets the first one's lines.
+      this.logger.warn(`document ${row.id} was read again and could not be filled: ${err?.message}`);
+      return null;
+    }
+  }
+
+  /**
+   * A paper of the same kind, number and total already on file. The database
+   * refuses the copy only when both papers have the same vendor settled; a
+   * photo with no tax number on it has none, so a second photo of one receipt
+   * was filed, and could be booked, twice. Said, never refused: two vendors may
+   * both have a no. 12.
+   */
+  private async unsettledTwin(
+    input: IntakeInput,
+    parsed: ParsedDocument,
+  ): Promise<string | null> {
+    const total = parsed.total ?? parsed.moneyWithheld?.total ?? null;
+    if (input.providerId || parsed.ettn || !parsed.docNumber || total === null) return null;
+    const unchecked = (why: string) =>
+      `It could not be checked whether paper no. ${parsed.docNumber} is already on file (${why}). Look for it before booking this one.`;
+    // This only adds a sentence, so its failure must never cost the paper.
+    const { data, error } = await this.sameNumberRows(input.restaurantId, parsed).catch(
+      (err: Error) => ({ data: null, error: { message: err.message } }),
+    );
+    if (error) return unchecked(error.message);
+    const same = ((data ?? []) as Array<{ id: string; total: number | string | null }>).some(
+      (d) => d.total != null && moneyEquals(Number(d.total), total),
+    );
+    return same
+      ? `A paper with the same number (${parsed.docNumber}) and the same total is already on file. If this is another photo of it, do not book it a second time.`
+      : null;
+  }
+
+  private async sameNumberRows(restaurantId: string, parsed: ParsedDocument) {
+    return this.db
+      .getClient()
+      .from("procurement_documents")
+      .select("id, total")
+      .eq("restaurant_id", restaurantId)
+      .eq("doc_type", parsed.docType)
+      .eq("doc_number", fit(parsed.docNumber, 120) as string)
+      .neq("status", "superseded")
+      .order("created_at", { ascending: false })
+      .limit(20);
   }
 
   /**
@@ -901,6 +1001,7 @@ export class DocumentIntakeService {
        * lands in `needs_review` with the reason in `notes`) and returned to the
        * uploader in the same response. It is never silently an empty invoice.
        */
+      if (err instanceof UnreadableFileError) return this.unreadable(err.message);
       const reason = err?.message ?? "unknown error";
       this.logger.warn(
         `extraction failed, storing the document unread: ${reason}`,
@@ -1303,6 +1404,8 @@ export class DocumentIntakeService {
     duplicateOf?: DuplicateOf;
     /** Another path filed these exact bytes first; `documentId` is that row. */
     sameBytes?: true;
+    /** The paper landed and its lines did not, in words. */
+    linesFailure?: string;
   }> {
     const needsReview = this.needsReview(parsed);
 
@@ -1348,9 +1451,9 @@ export class DocumentIntakeService {
         provider_id: input.providerId ?? null,
         doc_type: parsed.docType,
         source_channel: input.source,
-        doc_number: parsed.docNumber,
+        doc_number: fit(parsed.docNumber, 120),
         doc_date: parsed.docDate,
-        references_doc_number: parsed.referencesDocNumber,
+        references_doc_number: fit(parsed.referencesDocNumber, 120),
         storage_path: input.storagePath ?? null,
         content_type: input.mimeType ?? null,
         file_bytes: bytes.length,
@@ -1422,9 +1525,9 @@ export class DocumentIntakeService {
           provider_id: input.providerId ?? null,
           doc_type: parsed.docType,
           source_channel: input.source,
-          doc_number: parsed.docNumber,
+          doc_number: fit(parsed.docNumber, 120),
           doc_date: parsed.docDate,
-          references_doc_number: parsed.referencesDocNumber,
+          references_doc_number: fit(parsed.referencesDocNumber, 120),
           storage_path: input.storagePath ?? null,
           content_type: input.mimeType ?? null,
           file_bytes: bytes.length,
@@ -1527,10 +1630,25 @@ export class DocumentIntakeService {
       parsed.lines,
       schemaLagNote,
     );
-    if (lineErr)
+    let linesFailure: string | undefined;
+    if (lineErr) {
       this.logger.warn(
         `document ${documentId} stored but its lines failed: ${lineErr.message}`,
       );
+      // A paper with no lines reads as one that billed nothing.
+      linesFailure = `The ${parsed.lines.length} line(s) read from this paper could not be saved, so it shows none. That is a failed write, not a paper without lines. Do not book it from here.`;
+      const { error: markErr } = await this.db
+        .getClient()
+        .from("procurement_documents")
+        .update({
+          status: "needs_review",
+          notes: [...parsed.warnings, linesFailure].join("\n"),
+        })
+        .eq("id", documentId)
+        .eq("restaurant_id", input.restaurantId);
+      if (markErr)
+        this.logger.error(`document ${documentId} could not be marked as missing its lines: ${markErr.message}`);
+    }
 
     await this.linkAndMatch(
       documentId,
@@ -1539,7 +1657,7 @@ export class DocumentIntakeService {
       parsed,
     );
 
-    return { documentId };
+    return { documentId, ...(linesFailure ? { linesFailure } : {}) };
   }
 
   /**
@@ -1738,8 +1856,8 @@ export class DocumentIntakeService {
                 document_id: documentId,
                 restaurant_id: restaurantId,
                 line_no: l.lineNo,
-                vendor_sku: l.vendorSku,
-                description: l.description,
+                vendor_sku: fit(l.vendorSku, 120),
+                description: fit(l.description, 500),
                 vintage: l.vintage,
                 format_ml: l.formatMl,
                 qty: l.qty,
@@ -1757,8 +1875,8 @@ export class DocumentIntakeService {
                 document_id: documentId,
                 restaurant_id: restaurantId,
                 line_no: l.lineNo,
-                vendor_sku: l.vendorSku,
-                description: l.description,
+                vendor_sku: fit(l.vendorSku, 120),
+                description: fit(l.description, 500),
                 vintage: l.vintage,
                 format_ml: l.formatMl,
                 qty: l.qty,
@@ -1953,6 +2071,20 @@ export class DocumentIntakeService {
         "UNPARSABLE:the extraction carries no lines. Applying it would close this door on a document that is still unread, so it is refused rather than written",
       );
 
+    return this.fillUnreadPaper(restaurantId, documentId, parsed, model, userId, null);
+  }
+
+  /** Put a reading on a paper stored unread: the door's steps 4 to 8, shared with a second try at the same file. */
+  private async fillUnreadPaper(
+    restaurantId: string,
+    documentId: string,
+    parsed: ParsedDocument,
+    model: string,
+    userId: string | null,
+    orderId: string | null,
+  ): Promise<ExternalExtractionResult> {
+    const client = this.db.getClient();
+
     // ---- 4. lines FIRST ---------------------------------------------------
     // `schemaLagNote: null` — migration 20260904120000 is on main, and this
     // route did not exist before it. A database missing those columns fails
@@ -1986,9 +2118,9 @@ export class DocumentIntakeService {
       .update({
         printed: parsed.printed ?? null,
         doc_type: parsed.docType,
-        doc_number: parsed.docNumber,
+        doc_number: fit(parsed.docNumber, 120),
         doc_date: parsed.docDate,
-        references_doc_number: parsed.referencesDocNumber,
+        references_doc_number: fit(parsed.referencesDocNumber, 120),
         extracted: extractedSnapshot,
         extraction_confidence: parsed.confidence,
         // VERBATIM, and deliberately not the configured model's name: an
@@ -2038,7 +2170,7 @@ export class DocumentIntakeService {
     );
 
     // ---- 7. the same tail intake runs -------------------------------------
-    await this.linkAndMatch(documentId, restaurantId, null, parsed);
+    await this.linkAndMatch(documentId, restaurantId, orderId, parsed);
 
     // ---- 8. one appended revision (ADR 0104 D1/D5) ------------------------
     // Built from the COLUMNS rather than from `parsed`, so the revision records
@@ -3321,27 +3453,26 @@ export class DocumentIntakeService {
     }
     if (patch.allowance !== undefined)
       update.allowance = nullable(patch.allowance, "allowance");
-    if (patch.uom !== undefined) update.uom = patch.uom;
+    if (patch.uom !== undefined) {
+      const uom = normalizeUom(patch.uom);
+      if (!uom) throw new Error("BAD_FIELD:uom");
+      update.uom = uom;
+    }
     if (patch.vendorSku !== undefined) update.vendor_sku = patch.vendorSku;
     if (Object.keys(update).length === 0) throw new Error("EMPTY_PATCH");
 
     if (beforeErr) throw new Error(beforeErr.message);
     if (!before) throw new Error("NOT_FOUND");
 
-    // qty_bottles is derived (qty × pack size) and the matcher quotes it — a
-    // qty or pack-size correction must carry it along unless the caller set
-    // it explicitly (Opus correctness review, DEFECT 4).
+    // qty_bottles is derived and the matcher quotes it, so a correction of the
+    // quantity, the pack size or the unit carries it along unless the caller
+    // set it (Opus correctness review, DEFECT 4).
     if (
       patch.qtyBottles === undefined &&
-      (update.qty !== undefined || update.pack_size !== undefined)
+      (update.qty !== undefined || update.pack_size !== undefined || update.uom !== undefined)
     ) {
-      const beforeRow = before as Record<string, unknown>;
-      const effQty = (update.qty ?? beforeRow.qty) as number | null;
-      const effPack = (update.pack_size ?? beforeRow.pack_size) as
-        | number
-        | null;
-      if (finite(effQty) && finite(effPack))
-        update.qty_bottles = effQty * effPack;
+      const bottles = bottlesAfterEdit(before as Record<string, unknown>, update);
+      if (bottles !== null) update.qty_bottles = bottles;
     }
 
     const { data: line, error: lineErr } = await client
@@ -3375,7 +3506,9 @@ export class DocumentIntakeService {
           .maybeSingle(),
         client
           .from("procurement_document_lines")
-          .select("qty, unit_price, line_total, allowance")
+          .select(
+            "qty, unit_price, line_total, allowance, line_no, uom, pack_size, qty_bottles, deposit, price_base_qty, price_base_uom",
+          )
           .eq("document_id", documentId)
           .eq("restaurant_id", restaurantId),
       ]);
@@ -3432,31 +3565,13 @@ export class DocumentIntakeService {
     // Recompute the tie-out over ALL lines with the one rule extraction uses.
     if (allErr) throw new Error(allErr.message);
 
-    const recomputed = applyTieOut({
-      total: doc.total,
-      freight: doc.freight,
-      fuelSurcharge: doc.fuel_surcharge,
-      splitCaseFee: doc.split_case_fee,
-      deliveryFee: doc.delivery_fee,
-      depositTotal: doc.deposit_total,
-      tax: doc.tax,
-      // The printed VAT breakdown rides along, so a document whose tax was read
-      // only there is not "off by" its tax after an edit (RECEIPTS-W5).
-      taxBreakdown: readSnapshot(doc.extracted).taxBreakdown,
-      otherCharges: doc.other_charges,
-      discountTotal: doc.discount_total,
-      lines: (allLines ?? []).map((l) => ({
-        qty: l.qty,
-        unitPrice: l.unit_price,
-        lineTotal: l.line_total,
-        allowance: l.allowance,
-      })),
-      // applyTieOut spreads doc.warnings on the does-not-tie-out branch —
-      // omitting it threw the moment an edit BROKE the tie-out, after the
-      // line had already committed (receipts-audit.md, BLOCKER 1). The cast
-      // keeps the tie-out rule single-sourced; warnings must ride along.
-      warnings: [],
-    } as unknown as ParsedDocument);
+    // Through the same mapping the sheet and the list read with: a price per
+    // case of twelve, a deposit line and a tax stated only in the VAT rows all
+    // count here as they do there.
+    const recomputed = parsedFromDocumentRows(
+      doc as Record<string, unknown>,
+      (allLines ?? []) as Record<string, unknown>[],
+    );
 
     const { error: tieErr } = await client
       .from("procurement_documents")
@@ -3478,6 +3593,46 @@ export class DocumentIntakeService {
       },
     };
   }
+}
+
+interface UnreadPaperRow {
+  id: string;
+  doc_type?: string | null;
+  status?: string | null;
+  extraction_confidence?: number | string | null;
+  storage_path?: string | null;
+}
+
+/** Text cut to its column. The whole of it stays in `extracted`; an overlong one refused the whole paper. */
+function fit(text: string | null | undefined, max: number): string | null | undefined {
+  return text == null ? text : text.slice(0, max);
+}
+
+/**
+ * The bottle count of a line after an edit, or null when it cannot be told.
+ *
+ * Only a packed unit multiplies: 12 bottles priced per case of 12 are 12, not
+ * 144. An `each` line may be a unit the reader did not know ("kutu"), so a pack
+ * size a person sets on one counts, and a new quantity keeps the line's own
+ * bottles-per-unit.
+ */
+export function bottlesAfterEdit(
+  before: Record<string, unknown>,
+  update: Record<string, unknown>,
+): number | null {
+  const pick = (k: string) => {
+    const v = update[k] ?? before[k];
+    return v == null || v === "" ? NaN : Number(v);
+  };
+  const qty = pick("qty");
+  const pack = pick("pack_size");
+  const uom = normalizeUom((update.uom ?? before.uom) as string | null);
+  if (!Number.isFinite(qty)) return null;
+  if (uom && uom !== "each") return Number.isFinite(pack) ? toBottles(qty, uom, pack) : null;
+  if (update.pack_size !== undefined) return Number.isFinite(pack) ? qty * pack : null;
+  if (update.uom !== undefined) return qty;
+  const [was, bottles] = [Number(before.qty), Number(before.qty_bottles)];
+  return was > 0 && bottles > 0 ? qty * (bottles / was) : Number.isFinite(pack) ? qty * pack : null;
 }
 
 /**

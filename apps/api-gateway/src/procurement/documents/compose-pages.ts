@@ -1,4 +1,5 @@
-import { PDFDocument } from "pdf-lib";
+import { degrees, PDFDocument } from "pdf-lib";
+import { quarterTurn } from "./photo-file";
 
 /**
  * ONE PAPER, MANY PAGES (r108 g13).
@@ -112,6 +113,8 @@ export async function composePages(
     const h = Math.max(1, Math.round(img.height * scale));
     const page = pdf.addPage([w, h]);
     page.drawImage(img, { x: 0, y: 0, width: w, height: h });
+    const turn = kinds[i] === "jpeg" ? quarterTurn(pages[i]) : 0;
+    if (turn) page.setRotation(degrees(turn));
   }
   const out = Buffer.from(await pdf.save({ useObjectStreams: false }));
   if (out.length > limitBytes)
