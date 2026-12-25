@@ -79,6 +79,11 @@ interface Act {
 
 function Fold({ title, count, start = false, children }: { title: string; count?: number; start?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(start);
+  const [started, setStarted] = useState(start);
+  if (start !== started) {
+    setStarted(start);
+    if (start) setOpen(true);
+  }
   const id = useId();
   return (
     <div className="ak-fold">
@@ -221,6 +226,7 @@ function FolioDocument({
               {traceLine(t)}
             </p>
           ))}
+          {finding?.asOf && <p className="ak-read">Asked {fmtClock(folio.created_at)}</p>}
           <p className="ak-read">
             {folio.reading_id && folio.reading_version ? `Reading version ${folio.reading_version}` : ''}
             {folio.reading_id && folio.reading_version && madeBy ? ' · ' : ''}
@@ -560,7 +566,7 @@ function AskPage({ ground }: AskNextProps) {
                                     {composerNote}
                                   </p>
                                 )}
-                                {failedAt === key && failed}
+                                {failedAt === key && isOpen && failed}
                                 <div>
                                   <ActButton className="ak-act" state={stateOf(key)} disabled={busy && stateOf(key) !== 'busy'} onClick={() => onRead(r)}>
                                     Read it
@@ -568,6 +574,7 @@ function AskPage({ ground }: AskNextProps) {
                                 </div>
                               </div>
                             </Collapse>
+                            {failedAt === key && !isOpen && failed}
                           </div>
                         );
                       })}

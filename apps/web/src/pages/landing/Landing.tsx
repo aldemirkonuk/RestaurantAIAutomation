@@ -184,7 +184,10 @@ function Feed({ reduced }: { reduced: boolean }) {
     }, FEED_STEP);
     return () => {
       window.clearInterval(tick);
+      if (yes === undefined) return;
+      // Off screen the person has said yes: an ask cut short here would wait for good.
       window.clearTimeout(yes);
+      setItems((cur) => cur.map((it) => (it.done ? it : { ...it, done: true })));
     };
   }, [reduced, live]);
 

@@ -136,7 +136,7 @@ export function ContributorTable({ contributors, onRevoke, onToggleEnable }: Con
                     ))}
                   </div>
                 </td>
-                <td className="px-4 py-3 min-w-[80px]">
+                <td data-label="Status" className="px-4 py-3 min-w-[80px]">
                   <button
                     onClick={() => handleToggle(c)}
                     disabled={loadingId === c.user_id}
@@ -151,7 +151,7 @@ export function ContributorTable({ contributors, onRevoke, onToggleEnable }: Con
                     </span>
                   </button>
                 </td>
-                <td className="px-4 py-3 min-w-[100px]">
+                <td data-label="Joined" className="px-4 py-3 min-w-[100px]">
                   <span className="text-xs text-slate-600">
                     {format(new Date(c.granted_at), 'MMM d, yyyy')}
                   </span>

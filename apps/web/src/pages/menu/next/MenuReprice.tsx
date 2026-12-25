@@ -210,7 +210,6 @@ export function MenuReprice({
             <div>
               <MenuAct busy={busy} failed={refused !== null} done="Made"
                 type="submit"
-               
                 style={{ minHeight: 44 }}
                 disabled={percentText.trim() === '' || problem !== null}
                 data-testid="menu-reprice-go"

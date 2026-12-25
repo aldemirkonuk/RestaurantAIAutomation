@@ -218,7 +218,6 @@ export function MenuReplaceSections({
                   <div>
                     <MenuAct busy={busy} failed={refused !== null} done="Made"
                       type="submit"
-                     
                       style={{ minHeight: 44 }}
                       disabled={ticked.length === 0}
                       data-testid="menu-replace-go"

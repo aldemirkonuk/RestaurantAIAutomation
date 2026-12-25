@@ -318,6 +318,33 @@ describe('an act answers where it was pressed', () => {
     expect(button.getAttribute('data-state')).toBe('failed');
   });
 
+  it('a refused reading keeps its reason and Check again on the page when another reading is opened', async () => {
+    api.submit.mockRejectedValue(httpError(null));
+    renderAt();
+    fireEvent.click(await screen.findByRole('button', { name: /Orders & receipts/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'The open orders?' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Read: The open orders' })).getByRole('button', { name: 'Read it' }));
+    await screen.findByTestId('ak-failure');
+    const sent = api.submit.mock.calls[0][0];
+    fireEvent.click(screen.getByRole('button', { name: "Today's deliveries?" }));
+    expect(screen.getAllByTestId('ak-failure')).toHaveLength(1);
+    expect(screen.getByTestId('ak-failure').closest('[aria-hidden="true"], [inert], [hidden], .ak-composer')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(api.submit).toHaveBeenCalledTimes(2);
+    expect(api.submit.mock.calls[1][0]).toEqual(sent);
+  });
+
+  it('a pending folio checked again opens its sources when one of them did not answer', async () => {
+    const id = '77777777-7777-4777-8777-777777777777';
+    api.folio.mockResolvedValueOnce(folio({ id, status: 'pending', reading_chosen_by: 'page' }));
+    renderAt(`/ask/f/${id}`);
+    expect((await screen.findByRole('button', { name: 'Where this comes from' })).getAttribute('aria-expanded')).toBe('false');
+    api.folio.mockResolvedValue({ ...read({ trace: [{ relation: 'orders', outcome: 'failed', rowsScanned: 0, matchedRows: 0, asOf: '' }] }), id });
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await screen.findByText('orders · did not answer');
+    expect(screen.getByRole('button', { name: 'Where this comes from' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('where a figure comes from is folded, and starts open when a source did not answer', async () => {
     const id = '55555555-5555-4555-8555-555555555555';
     api.folio.mockResolvedValue({ ...read(), id });

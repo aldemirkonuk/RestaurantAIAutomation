@@ -10,5 +10,7 @@
   .studio-rows > thead { display: none; }
   .studio-rows > tbody > tr { display: grid; gap: 8px; padding: 16px; }
   .studio-rows > tbody > tr > td { display: block; width: auto; min-width: 0; padding: 0; }
+  .studio-rows > tbody > tr > td[data-label] { display: flex; align-items: center; gap: 8px; }
+  .studio-rows > tbody > tr > td[data-label]::before { content: attr(data-label); font-size: 12px; font-weight: 600; color: rgb(71 85 105); }
   .studio-rows > tbody > tr > td:empty { display: none; }
 }

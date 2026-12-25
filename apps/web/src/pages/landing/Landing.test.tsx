@@ -260,6 +260,34 @@ describe('Landing', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('an ask scrolled off screen before its answer is not left waiting', () => {
+    const feeds: Array<(seen: boolean) => void> = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private cb: (es: Array<{ isIntersecting: boolean; target?: Element }>) => void) {}
+        observe(el: Element) {
+          if (el.classList.contains('ld-feed')) feeds.push((seen) => this.cb([{ isIntersecting: seen, target: el }]));
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    vi.useFakeTimers();
+    const { container } = mount();
+    const waiting = () => container.querySelector('.ld-feed-foot b')?.textContent;
+    act(() => feeds.forEach((see) => see(true)));
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    expect(waiting()).toBe('1');
+    act(() => feeds.forEach((see) => see(false)));
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(waiting()).toBe('0');
+  });
+
   it('holds still for a reader who asked for less motion, with the asks left open', () => {
     matchMediaWith(true);
     vi.useFakeTimers();
