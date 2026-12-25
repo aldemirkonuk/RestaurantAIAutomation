@@ -16,6 +16,8 @@ describe("OneTapActionsService", () => {
   let databaseService: DatabaseService;
   let websocketGateway: WebsocketGateway;
 
+  // One row, however it is asked for.
+  const single = jest.fn();
   const mockSupabaseClient = {
     from: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
@@ -25,7 +27,8 @@ describe("OneTapActionsService", () => {
     is: jest.fn().mockReturnThis(),
     or: jest.fn().mockReturnThis(),
     order: jest.fn().mockReturnThis(),
-    single: jest.fn(),
+    single,
+    maybeSingle: single,
   };
 
   const mockDatabaseService = {
@@ -249,7 +252,7 @@ describe("OneTapActionsService", () => {
 
       mockSupabaseClient.single.mockResolvedValue({
         data: null,
-        error: { message: "Not found" },
+        error: null,
       });
 
       await expect(

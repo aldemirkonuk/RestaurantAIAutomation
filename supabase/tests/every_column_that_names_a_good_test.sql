@@ -71,6 +71,8 @@ create function pg_temp.unreviewed() returns setof text language sql as $$
        'notifications.related_entity_id', 'security_events.subject_id', 'mcp_seal_challenges.subject_id',
        'neural_footprint_event.subject_id', 'tmp_dropped_column_defaults_20260903.entity_id',
        'tmp_dropped_report_clocks_20260904.entity_id',
+       -- a signed-in session's one-time token ids
+       'auth_refresh_families.current_jti', 'auth_refresh_families.previous_jti',
        -- what a take-back itself records
        'goods_imports.removed_goods'])
    order by 1

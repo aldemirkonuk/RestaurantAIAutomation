@@ -373,7 +373,7 @@ export class PromotionsService {
   }
 
   /**
-   * The newest rows up to a stated cap, in pages: one `.limit(2000)` was cut
+   * The newest rows up to a stated cap, in pages: one read of 2,000 was cut
    * at 1,000 by PostgREST, so `caps.reached` could never be true.
    */
   private async readNewest<T>(
