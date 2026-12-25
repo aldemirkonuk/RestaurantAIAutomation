@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, renderHook , configure } from '@testing-library/react';
+import { configure, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
@@ -327,11 +327,44 @@ describe('TeamNext rendering', () => {
     ).toBeInTheDocument();
   });
 
-  it('opens Log sales from the header', async () => {
+  it('opens Log sales from More in the header', async () => {
     api.members = [member('m1', 'Ayşe', 'Sommelier')];
     render(<TeamNext />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Log sales' }));
     expect(await screen.findByRole('button', { name: 'Save the service' })).toBeInTheDocument();
     expect(await screen.findByRole('option', { name: /Ayşe/ })).toBeInTheDocument();
+  });
+});
+
+describe('who is on now, and what is uncovered', () => {
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  it('answers both in the status line, and names the people', async () => {
+    api.members = [member('m1', 'Ayşe Yılmaz', 'line'), member('m2', 'Bora Tan', 'line')];
+    api.week = weekPayload({
+      // Midnight to midnight, so the answer does not depend on the hour the test runs.
+      shifts: [shift('m1', today, '00:00', '00:00'), { ...shift('m2', today, '00:00', '00:00'), state: 'callout' }],
+      coverage: {
+        totalGaps: 1,
+        days: [
+          { date: today, staffed: 1, openShifts: 1, status: 'gap', gaps: [{ role: 'line', period: 'pm', staffed: 1, required: 2 }] },
+        ],
+      },
+    });
+    render(<TeamNext />, { wrapper });
+    expect(await screen.findByText('1 on now, 1 called out, 1 uncovered today')).toBeInTheDocument();
+    const card = screen.getByRole('region', { name: 'On now' });
+    expect(card).toHaveTextContent('Called out: Bora Tan');
+    fireEvent.click(within(card).getByRole('button', { name: 'Full names and end times' }));
+    expect(within(card).getByText('Ayşe Yılmaz')).toBeInTheDocument();
+  });
+
+  it('tells a house with nobody but its owner the one next thing: add a person', async () => {
+    api.members = [member('m1', 'Deniz Kaya', 'Owner', { role: 'owner' })];
+    render(<TeamNext />, { wrapper });
+    expect(await screen.findByRole('button', { name: 'Add a person' })).toHaveClass('tm-ctl--seal');
+    expect(screen.queryByRole('region', { name: 'On now' })).not.toBeInTheDocument();
   });
 });

@@ -237,8 +237,7 @@ export function SendGrantsSection({
   const past = all.filter((g) => g.state === 'expired' || g.state === 'revoked');
 
   return (
-    <section aria-label="Who may send to vendors" className="tm-panel" data-testid="send-grants">
-      <h2 className="tm-panel__title">Who may send to vendors</h2>
+    <section aria-label="Vendor letters" data-testid="send-grants">
       <p className="tm-quiet" style={{ marginTop: 0 }}>
         Owners and managers send letters to vendors with one hold. Anyone else&rsquo;s hold asks a
         manager, who sends their exact words. An owner can name someone to send on their own.
@@ -260,7 +259,7 @@ export function SendGrantsSection({
           {live.length > 0 && (
             <ul style={{ listStyle: 'none', margin: 0, padding: 0 }} data-testid="send-grants-live">
               {live.map((g) => (
-                <li key={g.id} style={{ padding: '6px 0', fontSize: 12.5 }}>
+                <li key={g.id} style={{ padding: '6px 0', fontSize: 13 }}>
                   <div className="flex flex-wrap items-baseline gap-2">
                     <span style={{ flex: 1, minWidth: 0 }}>{grantSentence(g)}</span>
                     {g.ownerOnly && (
@@ -296,12 +295,12 @@ export function SendGrantsSection({
           )}
           {waiting.length > 0 && (
             <div style={{ marginTop: 8 }} data-testid="send-grants-waiting">
-              <h3 className="tm-quiet" style={{ margin: '0 0 4px', fontSize: 12 }}>
+              <h3 className="tm-quiet" style={{ margin: '0 0 4px', fontSize: 13 }}>
                 Waiting for an owner
               </h3>
               <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                 {waiting.map((g) => (
-                  <li key={g.id} style={{ padding: '6px 0', fontSize: 12.5 }}>
+                  <li key={g.id} style={{ padding: '6px 0', fontSize: 13 }}>
                     <span>{grantSentence(g)}</span>
                     {owner && (
                       <div className="flex flex-wrap items-center gap-2" style={{ marginTop: 4 }}>
@@ -340,12 +339,12 @@ export function SendGrantsSection({
 
       {past.length > 0 && (
         <details style={{ marginTop: 6 }}>
-          <summary className="tm-quiet" style={{ cursor: 'pointer' }}>
+          <summary className="tm-quiet tm-choice">
             Ended and revoked ({past.length})
           </summary>
           <ul style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
             {past.map((g) => (
-              <li key={g.id} className="tm-quiet" style={{ padding: '3px 0', fontSize: 11.5 }}>
+              <li key={g.id} className="tm-quiet" style={{ padding: '3px 0', fontSize: 12 }}>
                 {grantSentence(g)}
               </li>
             ))}
@@ -379,11 +378,11 @@ export function SendGrantsSection({
 
           <fieldset style={{ border: 'none', padding: 0, margin: '10px 0 0' }}>
             <legend className="tm-quiet">Until</legend>
-            <label style={{ marginRight: 12, fontSize: 12.5 }}>
+            <label className="tm-choice">
               <input type="radio" name="grant-ends" checked={ends === 'revoked'} onChange={() => setEnds('revoked')} />{' '}
               an owner revokes it
             </label>
-            <label style={{ fontSize: 12.5 }}>
+            <label className="tm-choice">
               <input type="radio" name="grant-ends" checked={ends === 'date'} onChange={() => setEnds('date')} /> a date
             </label>
             {ends === 'date' && (
@@ -400,11 +399,11 @@ export function SendGrantsSection({
 
           <fieldset style={{ border: 'none', padding: 0, margin: '8px 0 0' }}>
             <legend className="tm-quiet">It covers</legend>
-            <label style={{ marginRight: 12, fontSize: 12.5 }}>
+            <label className="tm-choice">
               <input type="radio" name="grant-covers" checked={covers === 'letters'} onChange={() => setCovers('letters')} />{' '}
               letters only
             </label>
-            <label style={{ fontSize: 12.5 }}>
+            <label className="tm-choice">
               <input type="radio" name="grant-covers" checked={covers === 'deals'} onChange={() => setCovers('deals')} />{' '}
               letters, and deals up to
             </label>
@@ -430,7 +429,7 @@ export function SendGrantsSection({
             )}
           </fieldset>
 
-          <label style={{ display: 'block', marginTop: 8, fontSize: 12.5 }}>
+          <label className="tm-choice">
             <input type="checkbox" checked={ownerOnly} onChange={(e) => setOwnerOnly(e.target.checked)} />{' '}
             owner-only (managers will not see it)
           </label>

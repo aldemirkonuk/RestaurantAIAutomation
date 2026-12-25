@@ -386,13 +386,16 @@ describe('the former-staff history', () => {
       onOpenTrail: () => {},
     };
     const open = vi.fn();
+    const unfold = () => fireEvent.click(screen.getByRole('button', { name: /^Settings and records/ }));
     const { unmount } = render(
       wrap(<TeamRecordSection {...props} viewerIsOwner onOpenFormerStaff={open} />),
     );
+    unfold();
     fireEvent.click(screen.getByRole('button', { name: 'Open the former-staff history' }));
     expect(open).toHaveBeenCalled();
     unmount();
     render(wrap(<TeamRecordSection {...props} viewerIsOwner={false} onOpenFormerStaff={open} />));
+    unfold();
     expect(screen.queryByRole('button', { name: 'Open the former-staff history' })).toBeNull();
   });
 });

@@ -21,7 +21,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Wordmark } from '@/components/mudavym';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { Fold } from './Fold';
+import { shiftSpan } from './on-now';
 import {
   acknowledgeSchedule,
   assignCover,
@@ -44,7 +46,9 @@ import {
   fmtDayShort,
   fmtTime,
   fmtWeekRange,
+  fmtWeekday,
   mondayOf,
+  todayIso,
   weekDays,
 } from './tm-format';
 import { MutationError } from './tm-bits';
@@ -113,20 +117,28 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
   });
 
   const memberId = payload?.member?.id ?? null;
+  const today = todayIso();
+  const next =
+    weekStart === mondayOf(new Date())
+      ? (payload?.mine ?? [])
+          .filter((s) => s.state !== 'callout' && shiftSpan(s)[1] > Date.now())
+          .sort((x, y) => shiftSpan(x)[0] - shiftSpan(y)[0])[0]
+      : undefined;
+  const status = q.isError && !payload
+    ? 'Your week could not be read.'
+    : !payload
+      ? 'Reading your week…'
+      : next
+        ? `${shiftSpan(next)[0] <= Date.now() ? 'On now until' : `Next: ${next.shift_date === today ? 'today' : fmtWeekday(next.shift_date)} at`} ${fmtTime(shiftSpan(next)[0] <= Date.now() ? next.end_time : next.start_time)}`
+        : weekStart === mondayOf(new Date())
+          ? 'No more shifts for you this week.'
+          : `${payload.mine.length} ${payload.mine.length === 1 ? 'shift' : 'shifts'} for you this week`;
 
   return (
     <div className="tm-page mudavym" data-ground={ground === 'charcoal' ? 'charcoal' : undefined}>
       <div className="tm-wrap" style={{ maxWidth: 860 }}>
-        <header className="tm-head">
-          <div>
-            <Wordmark size={13} />
-            <h1 className="tm-title">My shifts</h1>
-            <p className="tm-sub">
-              {payload?.member?.display_name ? `${payload.member.display_name} · ` : ''}
-              {fmtWeekRange(weekStart)}
-            </p>
-          </div>
-          <div className="tm-headline">
+        <PageHead title="My shifts" status={status}>
+          <div className="tm-week__move">
             <button
               type="button"
               className="tm-ctl tm-ctl--quiet"
@@ -138,6 +150,7 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
             <button
               type="button"
               className="tm-ctl tm-ctl--quiet"
+              disabled={weekStart === mondayOf(new Date())}
               onClick={() => setWeekStart(mondayOf(new Date()))}
             >
               This week
@@ -151,7 +164,8 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
               <ChevronRight className="tm-icon" aria-hidden="true" />
             </button>
           </div>
-        </header>
+          <span className="tm-quiet">{fmtWeekRange(weekStart)}</span>
+        </PageHead>
 
         {q.isError && (
           <div className="tm-banner" role="alert">
@@ -179,8 +193,8 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
         {payload?.schedule?.status === 'published' && !payload.acknowledged && (
           <div className="tm-banner">
             <span>
-              The week of {fmtDayShort(payload.schedule.week_start)} is published. Telling your manager
-              you have seen it is how they know the floor is covered.
+              The week of {fmtDayShort(payload.schedule.week_start)} is published. Let your manager know you
+              have seen it.
             </span>
             <button
               type="button"
@@ -207,9 +221,8 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
 
         {askOff.isSuccess && (
           <p className="tm-quiet" style={{ marginBottom: 14 }}>
-            Your request went to your manager just now. You will see it decided on their
-            desk, not here — nothing on this page reads the request file back. Whoever
-            approves it decides whether the days are paid.
+            Your request went to your manager just now. Whoever approves it decides whether the days are paid. The
+            answer does not show on this page, so ask them for it.
           </p>
         )}
 
@@ -219,7 +232,7 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
             anything is unknown — not no.
           </p>
         ) : (notesQ.data?.notes.length ?? 0) > 0 ? (
-          <section className="tm-panel" style={{ marginBottom: 14 }}>
+          <section className="tm-panel" style={{ marginBottom: 24 }}>
             <h2 className="tm-panel__title">From your manager</h2>
             <MutationError when={markRead.isError}>
               Your manager was not told you have read this. Try again.
@@ -230,7 +243,7 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
                 <div key={n.id} style={{ paddingTop: 8 }}>
                   <p className="tm-note">{n.body}</p>
                   {mine ? (
-                    <p className="tm-quiet" style={{ fontSize: 11.5 }}>
+                    <p className="tm-quiet" style={{ fontSize: 12 }}>
                       You have read this.
                     </p>
                   ) : (
@@ -251,15 +264,13 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
           </section>
         ) : null}
 
-        <hr className="tm-rule" />
-
         {q.isLoading ? (
           <p className="tm-quiet">Reading your week…</p>
         ) : (
-          days.map((d, i) => {
+          <div className="tm-days">{days.map((d, i) => {
             const mine = (payload?.mine ?? []).filter((s) => s.shift_date === d);
             return (
-              <div className="tm-day" key={d}>
+              <div className="tm-day" key={d} data-today={d === today}>
                 <div className="tm-day__d">
                   <span className="tm-day__dow">{DOW[i]}</span>
                   <span className="tm-day__n">{dayNum(d)}</span>
@@ -281,11 +292,11 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
                 </div>
               </div>
             );
-          })
+          })}</div>
         )}
 
         {(payload?.open ?? []).length > 0 && memberId && (
-          <section className="tm-panel" style={{ marginTop: 18 }}>
+          <section className="tm-panel" style={{ marginTop: 32 }}>
             <h2 className="tm-panel__title">Open shifts you can pick up</h2>
             {payload!.open.map((s) => (
               <div
@@ -294,7 +305,7 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
                 style={{ background: 'transparent', border: 0, padding: '6px 0' }}
               >
                 <div className="tm-day__body">
-                  <span style={{ fontSize: 12.5 }}>
+                  <span style={{ fontSize: 13 }}>
                     {DOW[days.indexOf(s.shift_date)] ?? ''} {dayNum(s.shift_date)} ·{' '}
                     {fmtTime(s.start_time)}–{fmtTime(s.end_time)}
                     {s.role ? ` · ${s.role}` : ''}
@@ -314,7 +325,14 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
           </section>
         )}
 
-        <section className="tm-cards" style={{ marginTop: 18 }}>
+        <div className="tm-lines tm-lines--one">
+        <Fold
+          label="Away"
+          value={house.awayFailed ? EM : `${(house.away?.windows ?? []).filter((w) => w.activeNow).length} away now`}
+          note={house.areasFailed ? 'your areas could not be read' : undefined}
+          warn
+        >
+        <div className="tm-cards">
           <AwayCard
             userId={user?.userId ?? null}
             personLabel={user?.name || 'You'}
@@ -350,10 +368,11 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
               </p>
             </section>
           )}
-        </section>
-
+        </div>
+        </Fold>
+        <Fold label="Ask for time off">
         {memberId ? (
-          <div className="tm-actions" style={{ marginTop: 18 }}>
+          <div className="tm-actions">
             <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span className="tm-label" style={{ margin: 0 }}>
                 Paid or unpaid?
@@ -380,13 +399,15 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
           </div>
         ) : (
           weekKnown && (
-            <p className="tm-quiet" style={{ marginTop: 18 }}>
+            <p className="tm-quiet">
               Your account is not linked to a roster row here, so there is nothing to
               schedule you against and no request this page can file. Ask your manager to
               add you.
             </p>
           )
         )}
+        </Fold>
+        </div>
       </div>
     </div>
   );

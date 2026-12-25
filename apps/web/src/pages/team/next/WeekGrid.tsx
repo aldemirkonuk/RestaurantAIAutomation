@@ -24,6 +24,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   CalendarX2,
+  ChevronDown,
   Copy,
   Pencil,
   Trash2,
@@ -31,6 +32,8 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { Popover } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { useIsPhone } from '../../../hooks/useIsPhone';
 import {
   createShift,
   deleteShift,
@@ -45,6 +48,7 @@ import {
 import {
   DOW,
   EM,
+  dayNum,
   breakCounted,
   breakUnderMinimum,
   fmtBreak,
@@ -66,10 +70,10 @@ import type { ShiftSheetTarget } from './ShiftSheet';
 export type Lens = 'coverage' | 'labour' | 'fairness' | 'compliance';
 
 export const LENSES: ReadonlyArray<[Lens, string]> = [
-  ['coverage', 'coverage'],
-  ['labour', 'labour'],
-  ['fairness', 'fairness'],
-  ['compliance', 'compliance'],
+  ['coverage', 'Coverage'],
+  ['labour', 'Labour'],
+  ['fairness', 'Fairness'],
+  ['compliance', 'Compliance'],
 ];
 
 interface GridProps {
@@ -117,6 +121,10 @@ export function WeekGrid({
 }: GridProps) {
   const days = useMemo(() => weekDays(weekStart), [weekStart]);
   const today = todayIso();
+  const phone = useIsPhone();
+  const [picked, setPicked] = useState<string | null>(null);
+  const [allRows, setAllRows] = useState(false);
+  const day = picked && days.includes(picked) ? picked : days.includes(today) ? today : days[0];
   const [selected, setSelected] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<Shift | null>(null);
   const menuAnchor = useRef<HTMLElement | null>(null);
@@ -292,6 +300,203 @@ export function WeekGrid({
     return { text: 'covered', short: false };
   }
 
+  const detail = (s: Shift, m: TeamMember) => (
+    <ShiftDetail
+      shift={s}
+      member={m}
+      candidates={candidatesFor(s)}
+      onEdit={() => onEditShift({ shift: s })}
+      onCallout={() => callout.mutate(s.id)}
+      onCover={() => cover.mutate(s)}
+      onMore={(el) => {
+        menuAnchor.current = el;
+        setMenuFor(s);
+      }}
+      calloutPending={callout.isPending}
+      calloutFailed={callout.isError}
+      coverPending={cover.isPending}
+      coverFailed={cover.isError}
+      coverSent={cover.isSuccess}
+      moneyVisible={moneyVisible}
+      money={money}
+    />
+  );
+
+  const menus = (
+    <>
+      {menuFor && (
+        <Popover
+          open
+          onClose={() => setMenuFor(null)}
+          anchorRef={menuAnchor}
+          label="Shift actions"
+          width={220}
+          showClose={false}
+        >
+          <button
+            type="button"
+            className="mdv-item"
+            onClick={() => {
+              onEditShift({ shift: menuFor });
+              setMenuFor(null);
+            }}
+          >
+            <Pencil size={14} aria-hidden className="mdv-item__icon" />
+            <span className="mdv-item__text">Edit shift</span>
+          </button>
+          <button
+            type="button"
+            className="mdv-item"
+            onClick={() => {
+              duplicate.mutate(menuFor);
+              setMenuFor(null);
+            }}
+          >
+            <Copy size={14} aria-hidden className="mdv-item__icon" />
+            <span className="mdv-item__text">Duplicate onto the same day</span>
+          </button>
+          <button
+            type="button"
+            className="mdv-item"
+            onClick={() => {
+              callout.mutate(menuFor.id);
+              setMenuFor(null);
+            }}
+          >
+            <CalendarX2 size={14} aria-hidden className="mdv-item__icon" />
+            <span className="mdv-item__text">Report a call-out</span>
+          </button>
+          <button
+            type="button"
+            className="mdv-item"
+            onClick={() => {
+              cover.mutate(menuFor);
+              setMenuFor(null);
+            }}
+          >
+            <UsersRound size={14} aria-hidden className="mdv-item__icon" />
+            <span className="mdv-item__text">Offer cover</span>
+          </button>
+          <button
+            type="button"
+            className="mdv-item"
+            onClick={() => {
+              drop.mutate(menuFor.id);
+              setMenuFor(null);
+            }}
+          >
+            <Trash2 size={14} aria-hidden className="mdv-item__icon" />
+            <span className="mdv-item__text">Delete shift</span>
+          </button>
+          <p className="mdv-note">
+            Deleting removes the shift from the week at once. Nobody who has already seen
+            the published schedule is told it changed.
+          </p>
+        </Popover>
+      )}
+
+      {(duplicate.isError || drop.isError) && (
+        <p className="tm-alert" role="alert" style={{ margin: 12 }}>
+          {duplicate.isError
+            ? 'The shift was not duplicated — the week is unchanged.'
+            : 'The shift was not deleted — it is still on the schedule.'}
+        </p>
+      )}
+    </>
+  );
+
+  if (phone) {
+    const line = dayStatusLine(day);
+    const todays = rows
+      .filter((s) => s.shift_date === day)
+      .sort((a, b) => Number(!!a.member_id) - Number(!!b.member_id) || a.start_time.localeCompare(b.start_time));
+    const byId = new Map((members ?? []).map((m) => [m.id, m]));
+    const SHOWN = 6;
+    const list = allRows ? todays : todays.slice(0, SHOWN);
+    return (
+      <div className="tm-dayview">
+        <div className="tm-daystrip" role="group" aria-label="Day">
+          {days.map((d, i) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={d === day}
+              aria-label={`${DOW[i]} ${fmtDayShort(d)}, ${dayStatusLine(d).text}`}
+              data-today={d === today}
+              data-short={dayStatusLine(d).short}
+              onClick={() => {
+                setPicked(d);
+                setAllRows(false);
+              }}
+            >
+              <span>{DOW[i]}</span>
+              <b data-num>{dayNum(d)}</b>
+            </button>
+          ))}
+        </div>
+        <p className="tm-dayline">
+          {(coverage ?? []).find((c) => c.date === day)?.staffed ?? EM} staffed
+          <span data-short={line.short ? 'true' : undefined}>{line.text}</span>
+        </p>
+        {membersFailed && (
+          <p className="tm-alert" role="alert">
+            The roster could not be read, so the names below are missing, not empty.
+          </p>
+        )}
+        {shifts === null ? (
+          <p className="tm-quiet">{weekFailed ? 'The week could not be read.' : 'Reading the schedule…'}</p>
+        ) : todays.length === 0 ? (
+          <p className="tm-quiet">Nobody is on the schedule this day.</p>
+        ) : (
+          <ul className="tm-daylist">
+            {list.map((s) => {
+              const m = byId.get(s.member_id ?? '');
+              const f = flagsFor(s);
+              const flagged = (lens === 'fairness' && f.fair) || (lens === 'compliance' && f.compliance);
+              return (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    data-state={s.state}
+                    data-flag={flagged ? 'true' : undefined}
+                    aria-expanded={m ? selected === s.id : undefined}
+                    onClick={() => (m ? setSelected(selected === s.id ? null : s.id) : onEditShift({ shift: s }))}
+                  >
+                    <span className="tm-daylist__who">
+                      <b>{s.member_id ? (m ? resolveName(m).text : `${EM} name unknown`) : 'Nobody yet'}</b>
+                      <span>{s.state === 'callout' ? 'Called out' : chipMeta(s)}</span>
+                    </span>
+                    <time>
+                      {fmtTime(s.start_time)}–{fmtTime(s.end_time)}
+                    </time>
+                    {m && <ChevronDown className="tm-icon tm-fold__turn" aria-hidden="true" data-open={selected === s.id} />}
+                  </button>
+                  {m && (
+                    <Collapse open={selected === s.id} unmountWhenClosed>
+                      {detail(s, m)}
+                    </Collapse>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="tm-actions">
+          {todays.length > SHOWN && (
+            <button type="button" className="tm-ctl tm-ctl--quiet" onClick={() => setAllRows((v) => !v)}>
+              {allRows ? 'Show fewer' : `Show all ${todays.length}`}
+            </button>
+          )}
+          <button type="button" className="tm-ctl" onClick={() => onEditShift({ date: day })}>
+            <UserRoundPlus className="tm-icon" aria-hidden="true" />
+            Add a shift
+          </button>
+        </div>
+        {menus}
+      </div>
+    );
+  }
+
   return (
     <div className="tm-gridwrap">
       <div className="tm-grid">
@@ -410,23 +615,7 @@ export function WeekGrid({
                     );
                   })}
                 </div>
-                {showExpander && selectedShift && (
-                  <ShiftDetail
-                    shift={selectedShift}
-                    member={m}
-                    candidates={candidatesFor(selectedShift)}
-                    onEdit={() => onEditShift({ shift: selectedShift })}
-                    onCallout={() => callout.mutate(selectedShift.id)}
-                    onCover={() => cover.mutate(selectedShift)}
-                    calloutPending={callout.isPending}
-                    calloutFailed={callout.isError}
-                    coverPending={cover.isPending}
-                    coverFailed={cover.isError}
-                    coverSent={cover.isSuccess}
-                    moneyVisible={moneyVisible}
-                    money={money}
-                  />
-                )}
+                {showExpander && selectedShift && detail(selectedShift, m)}
               </div>
             );
           })
@@ -434,7 +623,7 @@ export function WeekGrid({
       </div>
 
       {unassigned.length > 0 && (
-        <div style={{ padding: '10px 12px', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ padding: 16, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <span className="tm-panel__title" style={{ margin: 0, alignSelf: 'center' }}>
             Open shifts
           </span>
@@ -456,84 +645,7 @@ export function WeekGrid({
         </div>
       )}
 
-      {menuFor && (
-        <Popover
-          open
-          onClose={() => setMenuFor(null)}
-          anchorRef={menuAnchor}
-          label="Shift actions"
-          width={220}
-          showClose={false}
-        >
-          <button
-            type="button"
-            className="mdv-item"
-            onClick={() => {
-              onEditShift({ shift: menuFor });
-              setMenuFor(null);
-            }}
-          >
-            <Pencil size={14} aria-hidden className="mdv-item__icon" />
-            <span className="mdv-item__text">Edit shift</span>
-          </button>
-          <button
-            type="button"
-            className="mdv-item"
-            onClick={() => {
-              duplicate.mutate(menuFor);
-              setMenuFor(null);
-            }}
-          >
-            <Copy size={14} aria-hidden className="mdv-item__icon" />
-            <span className="mdv-item__text">Duplicate onto the same day</span>
-          </button>
-          <button
-            type="button"
-            className="mdv-item"
-            onClick={() => {
-              callout.mutate(menuFor.id);
-              setMenuFor(null);
-            }}
-          >
-            <CalendarX2 size={14} aria-hidden className="mdv-item__icon" />
-            <span className="mdv-item__text">Report a call-out</span>
-          </button>
-          <button
-            type="button"
-            className="mdv-item"
-            onClick={() => {
-              cover.mutate(menuFor);
-              setMenuFor(null);
-            }}
-          >
-            <UsersRound size={14} aria-hidden className="mdv-item__icon" />
-            <span className="mdv-item__text">Offer cover</span>
-          </button>
-          <button
-            type="button"
-            className="mdv-item"
-            onClick={() => {
-              drop.mutate(menuFor.id);
-              setMenuFor(null);
-            }}
-          >
-            <Trash2 size={14} aria-hidden className="mdv-item__icon" />
-            <span className="mdv-item__text">Delete shift</span>
-          </button>
-          <p className="mdv-note">
-            Deleting removes the shift from the week at once. Nobody who has already seen
-            the published schedule is told it changed.
-          </p>
-        </Popover>
-      )}
-
-      {(duplicate.isError || drop.isError) && (
-        <p className="tm-alert" role="alert" style={{ margin: 12 }}>
-          {duplicate.isError
-            ? 'The shift was not duplicated — the week is unchanged.'
-            : 'The shift was not deleted — it is still on the schedule.'}
-        </p>
-      )}
+      {menus}
     </div>
   );
 }
@@ -547,6 +659,7 @@ function ShiftDetail({
   onEdit,
   onCallout,
   onCover,
+  onMore,
   calloutPending,
   calloutFailed,
   coverPending,
@@ -561,6 +674,7 @@ function ShiftDetail({
   onEdit: () => void;
   onCallout: () => void;
   onCover: () => void;
+  onMore: (anchor: HTMLElement) => void;
   calloutPending: boolean;
   calloutFailed: boolean;
   coverPending: boolean;
@@ -648,6 +762,9 @@ function ShiftDetail({
           onClick={onCover}
         >
           {coverPending ? 'Offering…' : `Offer cover to ${candidates.length}`}
+        </button>
+        <button type="button" className="tm-ctl tm-ctl--quiet" onClick={(e) => onMore(e.currentTarget)}>
+          Copy or delete
         </button>
       </div>
       {calloutFailed && (

@@ -242,6 +242,7 @@ describe('the desk can schedule', () => {
   it('names what copy-week deletes before it runs', async () => {
     api.week = weekPayload({ shifts: [] });
     render(<TeamNext />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: 'Week actions' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Copy last week' }));
     const panel = await screen.findByRole('dialog', { name: 'Copy last week' });
     expect(within(panel).getByText(/all 0 shifts already on it/)).toBeInTheDocument();
@@ -254,6 +255,7 @@ describe('the desk can schedule', () => {
 describe('a control whose backend does not exist is disabled and says why', () => {
   it('offers no working import', async () => {
     render(<TeamNext />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: 'Week actions' }));
     const importBtn = await screen.findByRole('button', { name: /Import a sheet/ });
     expect(importBtn).toBeDisabled();
     expect(screen.getByText(/no import route exists/i)).toBeInTheDocument();
@@ -275,9 +277,11 @@ describe('the crew note is a record, not a memory of this page', () => {
   it('writes a record against the week rather than firing a broadcast', async () => {
     api.members = [member({ display_name: 'Ada Lovelace' })];
     render(<TeamNext />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
     const openers = await screen.findAllByRole('button', { name: /Write a note/ });
-    expect(openers).toHaveLength(2);
-    fireEvent.click(openers[1]);
+    // The week-note fold holds the other one, and it is closed.
+    expect(openers).toHaveLength(1);
+    fireEvent.click(openers[0]);
     const sheet = await screen.findByRole('dialog', { name: 'A note to the crew' });
     fireEvent.change(within(sheet).getByRole('textbox'), {
       target: { value: 'Saturday moved to seven.' },
@@ -455,6 +459,7 @@ describe('the labour target is read against its column default', () => {
 
   it('does not render an empty trail as "nothing ever happened"', async () => {
     render(<TeamNext />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: /^Settings and records/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'What changed here' }));
     const sheet = await screen.findByRole('dialog', { name: 'What changed here' });
     expect(within(sheet).getByText(/Recording began on/)).toBeInTheDocument();
@@ -469,6 +474,7 @@ describe('the labour target is read against its column default', () => {
       recordingSince: '2026-09-03',
     };
     render(<TeamNext />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: /^Settings and records/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'What changed here' }));
     const sheet = await screen.findByRole('dialog', { name: 'What changed here' });
     expect(within(sheet).getByText(/could not be read/)).toBeInTheDocument();

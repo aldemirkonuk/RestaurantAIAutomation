@@ -292,10 +292,10 @@ export function CrewNoteStrip({
   const unreadable = notesFailed || (notes !== null && !notes.readable);
 
   return (
-    <section className="tm-panel" aria-label="Crew note" style={{ marginBottom: 12 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' }}>
-        <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-          <h2 className="tm-panel__title">The week&apos;s note</h2>
+    <section aria-label="Crew note">
+      <div className="tm-two2">
+        <div>
+          <h3 className="tm-h3">The week&apos;s note</h3>
           {unreadable ? (
             <p className="tm-alert" role="alert">
               The note register could not be read
@@ -331,8 +331,8 @@ export function CrewNoteStrip({
             </>
           )}
         </div>
-        <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-          <h2 className="tm-panel__title">Who has opened the week</h2>
+        <div>
+          <h3 className="tm-h3">Who has opened the week</h3>
           {!published ? (
             <p className="tm-quiet">
               The week is not published, so there is nothing for anyone to have opened.
@@ -358,10 +358,10 @@ export function CrewNoteStrip({
             </>
           )}
         </div>
-        <button type="button" className="tm-ctl" onClick={onCompose}>
-          Write a note
-        </button>
       </div>
+      <button type="button" className="tm-ctl" style={{ marginTop: 16 }} onClick={onCompose}>
+        Write a note
+      </button>
     </section>
   );
 }
@@ -739,7 +739,7 @@ export function TimeOffSheet({
         {pending.length > 0 && <span className="mdv-sect">Waiting on you</span>}
         {pending.map((r) => (
           <div key={r.id} className="tm-rrow" style={{ padding: '8px 16px' }}>
-            <div style={{ fontSize: 12.5, color: 'var(--ink-1)' }}>
+            <div style={{ fontSize: 13, color: 'var(--ink-1)' }}>
               {nameOf.get(r.member_id) ?? 'Someone no longer on the roster'}
             </div>
             <div className="tm-rrow__line">
@@ -779,7 +779,7 @@ export function TimeOffSheet({
         {settled.length > 0 && <span className="mdv-sect">Decided</span>}
         {settled.map((r) => (
           <div key={r.id} className="tm-rrow" style={{ padding: '8px 16px' }}>
-            <div style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>
+            <div style={{ fontSize: 13, color: 'var(--ink-2)' }}>
               {nameOf.get(r.member_id) ?? 'Someone no longer on the roster'} · {r.status}
             </div>
             <div className="tm-rrow__line">

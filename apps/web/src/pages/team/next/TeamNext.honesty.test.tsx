@@ -215,6 +215,7 @@ describe('the coverage engine says whether it has ever been asked', () => {
 
   it('offers a control that creates the first coverage rule from this page', async () => {
     render(<TeamNext />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: 'Set the first rule' }));
     expect(await screen.findByRole('button', { name: /add coverage rule/i })).toBeInTheDocument();
   });
 
@@ -228,14 +229,15 @@ describe('the coverage engine says whether it has ever been asked', () => {
 /** N-12 — the lens is one pill that slides, not four buttons that fill. */
 describe('the lens control slides one pill', () => {
   it('is a sliding pill whose active option follows the click', async () => {
+    api.members = [member('m1', 'Ayşe', 'Sommelier')];
     render(<TeamNext />, { wrapper });
     const lens = await screen.findByRole('group', { name: 'Lens' });
     expect(lens).toHaveClass('mdv-pill');
     expect(lens.querySelectorAll('.mdv-pill__thumb')).toHaveLength(1);
-    expect(within(lens).getByRole('button', { name: 'coverage' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(within(lens).getByRole('button', { name: 'labour' }));
-    expect(within(lens).getByRole('button', { name: 'labour' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(lens).getByRole('button', { name: 'coverage' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(lens).getByRole('button', { name: 'Coverage' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(lens).getByRole('button', { name: 'Labour' }));
+    expect(within(lens).getByRole('button', { name: 'Labour' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(lens).getByRole('button', { name: 'Coverage' })).toHaveAttribute('aria-pressed', 'false');
   });
 });
 
@@ -295,7 +297,7 @@ describe('the credential file says whether it holds anything', () => {
 describe('every query key carries the restaurant', () => {
   it('keys the week, roster, credentials and coverage rules by tenant', async () => {
     render(<TeamNext />, { wrapper });
-    await screen.findByText(/members/i);
+    await screen.findByRole('region', { name: 'The week' });
     const keys = client.getQueryCache().getAll().map((q) => JSON.stringify(q.queryKey));
     expect(keys.length).toBeGreaterThanOrEqual(4);
     for (const k of keys) expect(k).toContain('r-alpha');

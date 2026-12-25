@@ -71,10 +71,10 @@ function Person({ p, money }: { p: FormerStaffPerson; money: HouseMoneyLike }) {
 
       {p.shifts.length > 0 ? (
         <details>
-          <summary className="tm-quiet" style={{ cursor: 'pointer', fontSize: 12 }}>
+          <summary className="tm-quiet" style={{ cursor: 'pointer', fontSize: 13 }}>
             {`The ${p.shifts.length} shift${p.shifts.length === 1 ? '' : 's'}`}
           </summary>
-          <ul style={{ margin: '4px 0 0', paddingLeft: 16, fontSize: 12 }}>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 16, fontSize: 13 }}>
             {p.shifts.map((s) => (
               <li key={s.id}>
                 {`${day(s.shift_date)} ${year(s.shift_date)} · ${s.start_time}–${s.end_time} · ${fmtHours(s.workedHours)}`}
