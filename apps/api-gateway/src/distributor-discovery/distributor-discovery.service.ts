@@ -244,8 +244,8 @@ export class DistributorDiscoveryService {
         .eq("vendor_id", id),
     ]);
 
-    const failed = [locations, territories, facets].find((r) => r.error);
-    if (failed) throw this.unreadable("details", id, failed.error);
+    const failed = locations.error ?? territories.error ?? facets.error;
+    if (failed) throw this.unreadable("details", id, failed);
 
     return {
       vendor,
