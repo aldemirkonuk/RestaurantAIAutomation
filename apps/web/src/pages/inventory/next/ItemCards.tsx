@@ -174,7 +174,7 @@ export function Sparkline({ points }: { points: number[] }) {
     .join(' ');
   return (
     <svg className="ivd-spark" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false">
-      <polyline points={d} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <polyline className="mdv-drawn" pathLength={1} points={d} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
     </svg>
   );
 }

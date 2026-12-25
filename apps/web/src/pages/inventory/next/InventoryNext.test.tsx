@@ -373,7 +373,7 @@ describe('unknown is never zero', () => {
     const tr = screen.getByTestId('inv-row-u');
     const cells = within(tr);
     expect(cells.getByText('Stock not read')).toBeTruthy();
-    const live = tr.querySelector('td[data-label="Live / shadow · par"]')!;
+    const live = tr.querySelector('td[data-label="On hand"]')!;
     expect(live.textContent).toContain('—');
     expect(live.textContent).not.toMatch(/^0/);
     expect(tr.querySelector('td[data-label="Value at cost"]')!.textContent).toBe('—');
@@ -1079,7 +1079,7 @@ describe('the head line never calls unread stock good news', () => {
 
   it('says how many are unread or uncounted beside what is known', () => {
     expect(headWords([row(), unread('a'), never('b')])).toEqual(['None low of the 1 known', '1 uncounted', '1 unread']);
-    expect(headWords([row({ standing: 'below', stock: 2 }), unread('a')])).toEqual(['1 below par', '1 unread']);
+    expect(headWords([row({ standing: 'below', stock: 2 }), unread('a')])).toEqual(['1 unread']);
     expect(headWords([unread('a'), never('b')])).toEqual(['1 uncounted', '1 unread']);
   });
 
@@ -1112,6 +1112,26 @@ describe('a side read that did not answer is named, never read as health (INV-W2
     const footer = screen.getByTestId('inventory-footer').textContent ?? '';
     expect(footer).not.toContain('Every figure on this page was read.');
     expect(footer).toContain('Not every read answered; each one that did not is named above the table.');
+  });
+
+  it('the line for what waits stands before and after its answers, so nothing under it moves', () => {
+    const calm = { invoices: { n: 0, failed: false }, deliveries: { n: 0, failed: false }, outbox: { n: 0, failed: false } };
+    mock.data = data({ rows: [row()], waiting: calm });
+    renderPage();
+    const line = screen.getByTestId('inventory-waits').querySelector('.iv-waits__line');
+    expect(line).toBeTruthy();
+    expect(line!.textContent).toMatch(/^(Nothing waits to be settled\.)?$/);
+    cleanup();
+    mock.data = data({ rows: [row()], waiting: calm, unread: ['the price advice'] });
+    renderPage();
+    expect(screen.getByTestId('inventory-waits').querySelector('.iv-waits__line')).toContainElement(screen.getByTestId('inv-unread'));
+  });
+
+  it('names the first of several and counts the others; the note under the list names them all', () => {
+    mock.data = data({ rows: [row()], unread: ['the open bottles', 'the lot costs, so value says —', 'the price advice'] });
+    renderPage();
+    expect(screen.getByTestId('inv-unread').textContent).toBe('Unread: the open bottles and 2 more. Read again');
+    expect(screen.getByTestId('inv-unread-why').textContent).toContain('the open bottles; the lot costs, so value says —; the price advice.');
   });
 
   it('says one read when only one did not answer', () => {
@@ -1277,8 +1297,8 @@ describe('counts read with grouped digits, as money does (INV-W33)', () => {
     renderPage();
     openColumns();
     const cell = (label: string) => screen.getByTestId('inv-row-big').querySelector(`td[data-label="${label}"]`)!.textContent;
-    expect(cell('Live / shadow · par')).toBe('1,240 / 1,250 · 1,200');
-    expect(cell('Runway')).toBe('1,500d');
+    expect(cell('On hand')).toBe('1,240 / 1,250 · 1,200');
+    expect(cell('Days left')).toBe('1,500');
     openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
@@ -2564,6 +2584,17 @@ describe('/inventory on a phone', () => {
     expect(within(sheet).getByRole('group', { name: 'View' })).toBeTruthy();
     expect(within(sheet).queryByRole('button', { name: 'Tools' })).toBeNull();
     expect(screen.getAllByText('Tools').length).toBeGreaterThan(0);
+  });
+
+  it('what could not be read is one short line, and the whole of it is the tap that reads again', () => {
+    phone(true);
+    const rereadUnread = vi.fn();
+    mock.data = data({ rows: rowsOf(), unread: ['The selling pace', 'The vendors, so none is named'], rereadUnread });
+    renderPage();
+    const line = screen.getByTestId('inv-unread');
+    expect(line.textContent).toBe('2 unread. Read again');
+    fireEvent.click(within(line).getByRole('button', { name: '2 unread. Read again' }));
+    expect(rereadUnread).toHaveBeenCalledTimes(1);
   });
 
   it('the Filter button says how many controls are set, and Clear puts them back', () => {

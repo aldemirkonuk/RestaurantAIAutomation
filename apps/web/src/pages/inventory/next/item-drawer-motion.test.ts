@@ -14,12 +14,12 @@ const rule = (sel: string): string => {
 const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
 
 describe('the detail card opens by rows, closes at once', () => {
-  it('opens on 200 ms cubic-bezier(0.16, 1, 0.3, 1) over rows only (the wrapper has no margin to tween), fades in 160 ms after 40 ms', () => {
+  it('opens on the house tokens over rows only (the wrapper has no margin to tween), fades in after 40 ms', () => {
     const open = rule(".ivd-evwrap[data-open='true']");
-    expect(open).toContain('grid-template-rows 200ms cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(open).toContain('grid-template-rows var(--dur-pill) var(--ease-house)');
     expect(open).not.toContain('margin-top');
     expect(rule('.ivd-evwrap')).not.toContain('margin');
-    expect(rule(".ivd-evwrap[data-open='true'] .ivd-evidence")).toContain('160ms ease-out 40ms');
+    expect(rule(".ivd-evwrap[data-open='true'] .ivd-evidence")).toContain('var(--dur-hover) var(--ease-house) 40ms');
   });
   it('a switch to another card replays the fade at once (no 40 ms wait) and tweens no height (r108 g15)', () => {
     expect(rule(".ivd-evwrap[data-open='true'] .ivd-evidence[data-switched='true']")).toContain('animation-delay: 0ms');
@@ -43,11 +43,11 @@ describe('the detail card opens by rows, closes at once', () => {
 });
 
 describe('a KPI card answers the press', () => {
-  it('eases border and background in 120 ms ease-out and scales to 0.985 on press over 120 ms', () => {
+  it('eases border and background and scales to 0.985 on press, on the house tokens', () => {
     const base = rule('button.ivd-card');
-    expect(base).toContain('border-color 120ms ease-out');
-    expect(base).toContain('background-color 120ms ease-out');
-    expect(base).toContain('transform 120ms cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(base).toContain('border-color var(--dur-fade) var(--ease-house)');
+    expect(base).toContain('background-color var(--dur-fade) var(--ease-house)');
+    expect(base).toContain('transform var(--dur-fade) var(--ease-house)');
     expect(rule('button.ivd-card:active')).toContain('scale(0.985)');
   });
   it('reduced motion makes both instant', () => {

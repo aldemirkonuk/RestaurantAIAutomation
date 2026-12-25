@@ -27,6 +27,7 @@
  *     entrance; a release past the threshold swaps the body at once.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { enter } from '../../../lib/mudavym/motion';
 
 /** The Sheet's own phone form (Sheet.tsx PHONE_QUERY); ItemDrawer.swipe.test.tsx pins the two together. */
 export const SHEET_PHONE_QUERY = '(max-width: 639px)';
@@ -39,8 +40,8 @@ export const SWIPE = {
   commitShare: 0.3,
   commitVelocity: 0.5,
   resist: 0.3,
-  springMs: 200,
-  ease: 'cubic-bezier(0.16, 1, 0.3, 1)',
+  springMs: enter.ms,
+  ease: enter.easing,
 } as const;
 
 /** A media query, live. jsdom and old browsers without matchMedia answer false. */

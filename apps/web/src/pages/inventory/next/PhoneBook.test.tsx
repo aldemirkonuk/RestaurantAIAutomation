@@ -130,10 +130,10 @@ describe('the stylesheet: sizes, motion and the dark ground', () => {
     expect(block('html .iv-page .iv-field')).toMatch(/background-color: var\(--paper-1\) !important/);
   });
 
-  it('a check box takes the accent, is 24 px on a phone, and draws its tick by clip-path in 120 ms', () => {
+  it('a check box takes the accent, is 24 px on a phone, and draws its tick by clip-path on the house tokens', () => {
     expect(css).toMatch(/input\[type='checkbox'\],[\s\S]*?\{[^}]*accent-color: var\(--seal\)/);
     expect(css).toMatch(/@media \(max-width: 767px\), \(pointer: coarse\) \{\s*\.iv-page input\[type='checkbox'\],[\s\S]*?width: 24px;\s*height: 24px;/);
-    expect(css).toMatch(/input\[type='checkbox'\]::after,[\s\S]*?transition: clip-path 120ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+    expect(css).toMatch(/input\[type='checkbox'\]::after,[\s\S]*?transition: clip-path var\(--dur-fade\) var\(--ease-house\)/);
   });
 
   it('moves only transform, opacity or clip-path, and never says transition: all', () => {
@@ -155,7 +155,7 @@ describe('the stylesheet: sizes, motion and the dark ground', () => {
     expect(tsx).toContain('ci-card');
     const ci = read('src/components/insights/contextual-insights.css');
     expect(ci).toContain('background: var(--paper-0');
-    expect(ci).toContain('color-mix(in oklch');
+    expect(ci).toMatch(/\.ci-chip \{[^}]*background-color: var\(--paper-2,/);
     expect(ci).not.toMatch(/#fff\b(?!\s*\))/);
   });
 });

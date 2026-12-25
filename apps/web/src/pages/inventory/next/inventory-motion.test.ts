@@ -16,12 +16,13 @@ const rule = (css: string, sel: string): string => {
 
 describe('phone cards land inside 400 ms', () => {
   const card = rule(list, '.ivc-card');
-  const dur = Number(/animation: ivc-in (\d+)ms cubic-bezier\(0\.2, 0\.7, 0\.2, 1\) backwards/.exec(card)?.[1]);
+  const token = /animation: ivc-in var\((--dur-[a-z]+)\) var\(--ease-house\) backwards/.exec(card)?.[1];
+  const dur = Number(new RegExp(`${token}: (\\d+)ms`).exec(readFileSync('src/styles/motion.css', 'utf8'))?.[1]);
   const step = Number(/animation-delay: calc\(var\(--i, 0\) \* (\d+)ms\)/.exec(card)?.[1]);
   const cap = Number(/const STAGGER_CARDS = (\d+);/.exec(read('PhoneRows.tsx'))?.[1]);
 
-  it('is 200 ms with an 18 ms step, capped at 6 cards', () => {
-    expect(dur).toBeLessThanOrEqual(200);
+  it('is a shared token with an 18 ms step, capped at 6 cards', () => {
+    expect(token).toBe('--dur-pill');
     expect(step).toBe(18);
     expect(cap).toBe(6);
   });
@@ -42,10 +43,9 @@ describe('a read that has not answered holds its height and moves nothing', () =
     expect(rule(drawer, ".ivd-hold[data-hold='used'],\n.ivd-hold[data-hold='dishes']")).toMatch(/min-height: 52px/);
     expect(rule(drawer, ".ivd-hold[data-hold='nutrition']")).toMatch(/min-height: 156px/);
   });
-  it('pulses on iv-skel-pulse and stops under reduced motion (no fade either)', () => {
-    expect(rule(drawer, '.ivd-hold .iv-skel-bar')).toContain('animation: iv-skel-pulse 1.4s ease-in-out infinite');
-    const reduced = drawer.slice(drawer.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
-    expect(reduced).toMatch(/\.ivd-hold \.iv-skel-bar \{\s*animation: none;/);
+  it('stands still while it waits: nothing on the page loops (ADR 0443)', () => {
+    expect(drawer).not.toContain('infinite');
+    expect(list).not.toContain('infinite');
     expect(drawer.slice(drawer.indexOf('.ivd-hold {'))).not.toMatch(/transition/);
   });
   it('the three plain-text reading lines are gone from the drawer', () => {
@@ -80,7 +80,7 @@ describe('hover rules do not stick on touch', () => {
   });
   it('keeps the card press and its reduced-motion rule', () => {
     expect(rule(drawer, 'button.ivd-card:active')).toContain('transform: scale(0.985)');
-    expect(rule(drawer, 'button.ivd-card')).toContain('transform 120ms cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(rule(drawer, 'button.ivd-card')).toContain('transform var(--dur-fade) var(--ease-house)');
     expect(drawer.slice(drawer.indexOf('@media (prefers-reduced-motion: reduce)'))).toMatch(/button\.ivd-card:active \{\s*transform: none;/);
   });
 });
@@ -99,15 +99,40 @@ describe('a finished entrance is released, not held (r112 g7)', () => {
     expect(held).toEqual([]);
   });
   it('the three drawer entrances use backwards, so a delay stays invisible and the end is released', () => {
-    expect(rule(drawer, ".ivd-evwrap[data-open='true'] .ivd-evidence")).toMatch(/animation: ivd-ev-in 160ms ease-out 40ms backwards/);
-    expect(rule(drawer, '.ivd-arrive')).toMatch(/animation: ivd-ev-in 160ms ease-out backwards/);
-    expect(read('nutrition-card.css')).toMatch(/animation: ivn-lane-in 160ms cubic-bezier\(0\.2, 0, 0, 1\) backwards/);
-    expect(list).toMatch(/animation: iv-ldays-in 200ms cubic-bezier\(0\.16, 1, 0\.3, 1\) backwards/);
+    expect(rule(drawer, ".ivd-evwrap[data-open='true'] .ivd-evidence")).toMatch(/animation: ivd-ev-in var\(--dur-hover\) var\(--ease-house\) 40ms backwards/);
+    expect(rule(drawer, '.ivd-arrive')).toMatch(/animation: ivd-ev-in var\(--dur-hover\) var\(--ease-house\) backwards/);
+    expect(read('nutrition-card.css')).toMatch(/animation: ivn-lane-in var\(--dur-hover\) var\(--ease-house\) backwards/);
+    expect(list).toMatch(/animation: iv-ldays-in var\(--dur-pill\) var\(--ease-house\) backwards/);
   });
   it('iv-ldays-in moves scale only: the evidence card already fades it', () => {
     const i = list.indexOf('@keyframes iv-ldays-in');
     const frames = list.slice(i, list.indexOf('.iv-barscale', i));
     expect(frames).toMatch(/scaleY\(0\.96\)/);
     expect(frames).not.toMatch(/opacity/);
+  });
+});
+
+describe('the full table scrolled right', () => {
+  it('the name cell stands over the par bars, and its head over the other heads', () => {
+    expect(rule(list, '.iv-row > .iv-title')).toBeTruthy();
+    const pinned = list.slice(list.indexOf('.iv-table th.iv-namehead,'), list.indexOf('.iv-group__head'));
+    expect(pinned).toMatch(/\.iv-row > \.iv-title \{\s*position: sticky;\s*left: 0;/);
+    expect(pinned).toMatch(/\.iv-row > \.iv-title \{\s*z-index: 1;\s*background: var\(--paper-0\);/);
+    expect(pinned).toMatch(/th\.iv-namehead \{\s*z-index: 3;/);
+    expect(rule(list, '.iv-table th')).toMatch(/z-index: 2;/);
+  });
+  it('the group heads stay in sight', () => {
+    expect(rule(list, '.iv-group__head')).toMatch(/position: sticky;\s*left: 16px;/);
+  });
+});
+
+describe('what lands late moves nothing', () => {
+  it('the short list sets its columns, so a zone that lands widens none', () => {
+    expect(list).toMatch(/\.iv-table\[data-full='false'\] \{\s*table-layout: fixed;/);
+  });
+  it("a card's line keeps its height when its read fails, and a held group stands where the answer will", () => {
+    expect(rule(drawer, ".ivd-card-v[data-unread='true']")).toMatch(/line-height: 23\.4px;/);
+    const top = (sel: string) => /margin-top: (\d+px)/.exec(rule(drawer, sel))?.[1];
+    expect(top('.ivd-hold')).toBe(top('.ivd-used-g'));
   });
 });

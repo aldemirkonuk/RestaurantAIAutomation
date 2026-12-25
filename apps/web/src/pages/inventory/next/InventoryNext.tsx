@@ -201,22 +201,73 @@ function QuietLine({
 /**
  * What waits on a person, folded to one line that says how many things. A
  * check that could not be read is said on that line, never folded away.
+ *
+ * The line is there from the first frame at its full height, with the unread
+ * reads beside it: both land seconds after the list, and a line that arrived
+ * then pushed the search box and every row down (0.05 to 0.08 on a phone).
  */
-function Waits({ what, unread, open, onToggle, children }: { what: string[]; unread: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
-  if (what.length === 0 && !unread) return null;
+function Waits({
+  what,
+  unread,
+  pending,
+  open,
+  onToggle,
+  beside,
+  children,
+}: {
+  what: string[];
+  unread: boolean;
+  /** A check is still out, so "nothing waits" is not known yet. */
+  pending: boolean;
+  open: boolean;
+  onToggle: () => void;
+  beside: ReactNode;
+  children: ReactNode;
+}) {
+  const some = what.length > 0 || unread;
   return (
     <section className="iv-waits" data-testid="inventory-waits">
-      <button type="button" className="iv-waits__head iv-focus" aria-expanded={open} onClick={onToggle}>
-        <span>
-          {what.length > 0 ? `To settle: ${what.join(', ')}` : null}
-          {unread ? (what.length > 0 ? '. Another check could not be read' : 'What waits to be settled could not be read') : null}
-        </span>
-        <span className="iv-turn" data-open={open} aria-hidden="true" />
-      </button>
-      <Collapse open={open}>
+      <div className="iv-waits__line">
+        {some ? (
+          <button type="button" className="iv-waits__head iv-focus" aria-expanded={open} onClick={onToggle}>
+            <span>
+              {what.length > 0 ? `To settle: ${what.join(', ')}` : null}
+              {unread ? (what.length > 0 ? '. Another check could not be read' : 'What waits to be settled could not be read') : null}
+            </span>
+            <span className="iv-turn" data-open={open} aria-hidden="true" />
+          </button>
+        ) : (
+          <p className="iv-waits__none">{pending ? null : 'Nothing waits to be settled.'}</p>
+        )}
+        {beside}
+      </div>
+      <Collapse open={open && some}>
         <div className="iv-waits__body">{children}</div>
       </Collapse>
     </section>
+  );
+}
+
+/** What did not answer, in one line; a phone gives the count and the footer names them. */
+function UnreadLine({ unread, short, onRead }: { unread: string[]; short: boolean; onRead: () => void }) {
+  if (unread.length === 0) return null;
+  return (
+    <div className="iv-unread" role="status" data-testid="inv-unread">
+      {short ? (
+        <button type="button" className="iv-unread__btn iv-focus" onClick={onRead}>
+          <span>{unread.length} unread.</span> <span className="iv-unread__do">Read again</span>
+        </button>
+      ) : (
+        <>
+          <span>
+            {`Unread: ${unread.slice(0, unread.length > 2 ? 1 : 2).map((u) => u.split(', so ')[0]).join(', ')}${unread.length > 2 ? ` and ${unread.length - 1} more` : ''}.`}
+          </span>{' '}
+          <button type="button" className="iv-linkish iv-focus" onClick={onRead}>
+            Read again
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -796,7 +847,7 @@ export default function InventoryNext() {
   if (verifyOrder) return <Navigate to={`/receiving?order=${encodeURIComponent(verifyOrder)}`} replace />;
 
   const countMode = phone && !data.canManage;
-  const headStatus = [...headWords(rows ?? []), ...(crumb ? [`last count ${fmtWhen(crumb)}`] : [])].join(' · ');
+  const headStatus = [...headWords(rows ?? []), ...(crumb ? [`last count ${fmtWhen(crumb)}`] : [])].join(', ');
   const many = (n: number | null, one: string, more: string, floor = false) =>
     n === null || n === 0 ? null : `${fmtCount(n)}${floor ? '+' : ''} ${n === 1 ? one : more}`;
   const waitsFor = [
@@ -806,6 +857,8 @@ export default function InventoryNext() {
     many(data.waiting.outbox.n, 'count on this device', 'counts on this device'),
   ].filter((w): w is string => w !== null);
   const waitsUnread = data.waiting.invoices.failed || data.waiting.deliveries.failed || data.waiting.outbox.failed || posQueue.isError;
+  const waitsPending =
+    posQueue.isLoading || [data.waiting.invoices, data.waiting.deliveries, data.waiting.outbox].some((w) => w.n === null && !w.failed);
   const clearAll = () => setV({ chip: IV_DEFAULT.chip, kind: IV_DEFAULT.kind, zone: '', type: '', sort: IV_DEFAULT.sort, view: IV_DEFAULT.view });
   const isMain = (id: ChipId) => id === 'all' || id === 'out' || id === 'below' || id === 'count';
   // What the closed Filters fold is holding, said on its button.
@@ -996,7 +1049,7 @@ export default function InventoryNext() {
       <div className="iv-wrap">
         <PageHead
           title={<span data-testid="inventory-headline">Inventory</span>}
-          status={data.state === 'ready' && rows !== null && rows.length > 0 ? headStatus : undefined}
+          status={data.state === 'ready' && rows !== null && rows.length > 0 ? headStatus || undefined : undefined}
           action={
             data.state === 'ready' && rows !== null && rows.length > 0 ? (
               <button type="button" className="iv-btn iv-btn--main iv-press iv-focus" data-seal="true" onClick={() => setAskCount(true)}>
@@ -1020,7 +1073,9 @@ export default function InventoryNext() {
                 <p className="iv-said" style={{ marginTop: 8 }}>
                   {ladder === 'slow' ? 'Still reading — this is taking longer than usual.' : 'Reading the stock…'}
                 </p>
-                {/* The list's place is held with empty bars, so the page does not jump when it arrives. */}
+                {/* The settle line, the search row and the list, held at their own heights, so the page does not jump when they arrive. */}
+                {countMode ? null : <div className="iv-skel-line" aria-hidden="true" />}
+                <div className="iv-skel-line" aria-hidden="true" />
                 <div className="iv-skel" aria-hidden="true" data-testid="inventory-reading-shape">
                   {Array.from({ length: 8 }, (_, i) => (
                     <div key={i} className="iv-skel-row">
@@ -1113,7 +1168,14 @@ export default function InventoryNext() {
             ) : null}
 
             {countMode ? null : (
-              <Waits what={waitsFor} unread={waitsUnread} open={waitsOpen} onToggle={() => setWaitsOpen((v) => !v)}>
+              <Waits
+                what={waitsFor}
+                unread={waitsUnread}
+                pending={waitsPending}
+                open={waitsOpen}
+                onToggle={() => setWaitsOpen((v) => !v)}
+                beside={<UnreadLine unread={data.unread} short={phone} onRead={data.rereadUnread} />}
+              >
                 <QuietLine {...data.waiting} naming={naming} onName={() => setNaming((v) => !v)} />
                 {naming ? <DeliveriesToName items={nameable} /> : null}
                 {posQueue.isError ? (
@@ -1203,17 +1265,6 @@ export default function InventoryNext() {
               </>
             )}
             {laneEl}
-            {data.unread.length > 0 ? (
-              <div className="iv-unread" role="status" data-testid="inv-unread">
-                <p className="iv-said">
-                  Unread: {data.unread.slice(0, 2).map((u) => u.split(', so ')[0]).join(', ')}
-                  {data.unread.length > 2 ? ` and ${data.unread.length - 2} more` : ''}.
-                </p>{' '}
-                <button type="button" className="iv-btn iv-press iv-focus" onClick={data.rereadUnread}>
-                  Read again
-                </button>
-              </div>
-            ) : null}
 
             {kind === 'made' ? (
               made.isError ? (
@@ -1373,7 +1424,6 @@ export default function InventoryNext() {
               />
             ) : null}
             {!countMode ? <ContextualInsights host="inventory" defaultOpen={false} className="iv-insights" /> : null}
-            <NamingUnread />
             {zoneUnread > 0 ? (
               <p className="iv-note">
                 {zoneUnread} {zoneUnread === 1 ? `${words.one} whose zones` : `${words.many} whose zones`} could not be read{' '}
@@ -1426,6 +1476,7 @@ export default function InventoryNext() {
             </Why>
               </>
             )}
+            <NamingUnread />
           </>
         ) : null}
       </div>

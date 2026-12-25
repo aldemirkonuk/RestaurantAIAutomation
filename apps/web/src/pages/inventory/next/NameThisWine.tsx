@@ -17,6 +17,7 @@
  * DeliveriesToName is a different list (delivered lines that booked nothing,
  * `['procurement','items-to-name']`), so it does not cover this one.
  */
+import { ActButton } from '@/components/mudavym';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { updateInventoryItem, type HouseItemResearch } from '../../../services/api/inventory';
@@ -142,9 +143,9 @@ export function NameThisWine({
             placeholder="Producer and wine, e.g. Kavaklıdere Yakut 2019"
             maxLength={200}
           />
-          <button type="submit" className="iv-btn iv-focus" data-seal="true" disabled={saving}>
-            {saving ? 'Saving' : 'Save the name'}
-          </button>
+          <ActButton type="submit" tone="none" className="iv-btn iv-focus" data-seal="true" state={saving ? 'busy' : 'idle'} busyLabel="Saving…">
+            Save the name
+          </ActButton>
           <button type="button" className="iv-linkish iv-focus" onClick={() => setEditing(false)}>
             Cancel
           </button>

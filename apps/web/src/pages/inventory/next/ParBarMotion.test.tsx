@@ -135,7 +135,7 @@ describe('par bars do not replay on scroll', () => {
 
   it('a saved count moves the bar on transform alone', () => {
     const block = css().match(/\.iv-parbar > i \{[^}]*\}/)?.[0] ?? '';
-    expect(block).toMatch(/transition:\s*transform 240ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+    expect(block).toMatch(/transition:\s*transform var\(--dur-pill\) var\(--ease-house\)/);
   });
 
   it('the reduced block still kills animation and transition under the page, (the bar is a descendant of the page)', () => {

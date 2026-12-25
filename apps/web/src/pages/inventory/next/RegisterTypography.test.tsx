@@ -71,10 +71,10 @@ describe('which columns say nothing', () => {
 describe('the register', () => {
   it('hides the empty columns and offers them back from one Columns control', () => {
     draw([row(), row({ id: 'i2', name: 'Olive oil' })]);
-    expect(heads()).toEqual(['Title', 'Live / shadow · par', 'Status']);
+    expect(heads()).toEqual(['Title', 'On hand / to count in · par', 'Status']);
     fireEvent.click(screen.getByTestId('inv-columns'));
     expect(heads()).toContain('Zone');
-    expect(heads()).toContain('Runway');
+    expect(heads()).toContain('Days left');
     expect(screen.getByTestId('inv-columns').textContent).toBe('Hide empty columns');
   });
   it('draws no control and no hiding when every column has something', () => {
@@ -98,7 +98,7 @@ describe('the register', () => {
   });
   it('the live count is its own element and the cell text is unchanged', () => {
     draw([row({ stock: 1240, shadow: 1250, par: 1200 })]);
-    const cell = screen.getByTestId('inv-row-i1').querySelector('td[data-label="Live / shadow · par"]')!;
+    const cell = screen.getByTestId('inv-row-i1').querySelector('td[data-label="On hand"]')!;
     expect(cell.querySelector('.iv-live')!.textContent).toBe('1,240');
     expect(cell.textContent).toBe('1,240 / 1,250 · 1,200');
   });
@@ -118,10 +118,10 @@ describe('the register', () => {
 
 describe('the stylesheet', () => {
   const css = readFileSync(resolve(process.cwd(), 'src/pages/inventory/next/inventory-next.css'), 'utf8');
-  it('rows are 56 px, the bar is 6 px and fills over 400 ms from scaleX(0)', () => {
+  it('rows are 56 px, the bar is 6 px and is drawn once from scaleX(0)', () => {
     expect(css).toMatch(/\.iv-row\s*\{\s*height:\s*56px/);
     expect(css).toMatch(/\.iv-parbar\s*\{[^}]*height:\s*6px/);
-    expect(css).toMatch(/animation:\s*iv-parfill 400ms/);
+    expect(css).toMatch(/animation:\s*iv-parfill var\(--dur-draw\)/);
     expect(css).toMatch(/@keyframes iv-parfill\s*\{\s*from\s*\{\s*transform:\s*scaleX\(0\)/);
   });
   it('animates no layout property and no transition-all', () => {

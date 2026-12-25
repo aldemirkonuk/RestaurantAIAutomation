@@ -6,6 +6,8 @@
  * as a received lot, so the new row starts at none on hand. Stock is kept in
  * whole small units (ADR 0070): grams, millilitres or a count.
  */
+import { ActButton } from '@/components/mudavym';
+import { useActed } from './useActed';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Select, Sheet } from '@/components/mudavym';
@@ -67,6 +69,7 @@ export default function CarryThis({
       else setSaid(writeFailure(e, { refused: 'Nothing was added', act: `${trimmed} was added`, check: 'Look for it on the list before trying again.' }).text);
     },
   });
+  const carried = useActed(carry.isPending, carry.isSuccess);
 
   const blocked =
     restaurantId === null
@@ -138,9 +141,9 @@ export default function CarryThis({
           <input className="iv-field iv-focus" inputMode="numeric" value={par} onChange={(e) => setPar(e.target.value)} />
         </label>
         {blocked && trimmed !== '' ? <p className="iv-note">{blocked}</p> : null}
-        <button type="submit" className="iv-btn iv-focus" data-seal="true" disabled={blocked !== null || carry.isPending}>
-          {carry.isPending ? 'Adding…' : 'Carry this'}
-        </button>
+        <ActButton type="submit" tone="none" className="iv-btn iv-focus" data-seal="true" state={carried} busyLabel="Adding…" doneLabel="Added" disabled={blocked !== null}>
+          Carry this
+        </ActButton>
         {said ? (
           <p role="alert" className="iv-said iv-said-alarm">
             {said}

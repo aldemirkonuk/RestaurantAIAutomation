@@ -96,12 +96,12 @@ describe('a hold ends when the reading settles (r107 g3)', () => {
     expect(document.querySelector('.ivd-hold')).toBeNull();
   });
 
-  it('a card drawn from a landed read carries no floor: it is marked settled and the stylesheet gives it min-height 0 after the 94 px rule', () => {
+  it('a card drawn from a landed read carries no floor: it is marked settled and the stylesheet gives it min-height 0 after the 97 px rule', () => {
     mount({ status: 'ready', data: { dishes: [dish] } } as never);
     const card = screen.getByTestId('ivd-dish-d1-price');
     expect(card.getAttribute('data-settled')).toBe('true');
     expect(css).toMatch(/\.ivd-card\[data-settled='true'\] \{\s*min-height: 0;/);
-    expect(css.indexOf("[data-settled='true']")).toBeGreaterThan(css.indexOf('min-height: 94px'));
+    expect(css.indexOf("[data-settled='true']")).toBeGreaterThan(css.indexOf('min-height: 97px'));
   });
 });
 

@@ -993,7 +993,7 @@ export function StorageLocationManager({
                                     title={maxQty !== Infinity ? `Max ${maxQty} (live + shadow stock)` : 'Click to edit quantity'}
                                   />
                                   {maxQty !== Infinity && (
-                                    <span className="text-[9px] text-gray-400 leading-none">/{maxQty}</span>
+                                    <span className="text-[11px] text-gray-400 leading-none">/{maxQty}</span>
                                   )}
                                 </div>
                                 <button
@@ -1007,7 +1007,7 @@ export function StorageLocationManager({
                                   <Plus className="w-3 h-3" />
                                 </button>
                                 {atMax && maxQty !== Infinity && (
-                                  <span className="text-[9px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded px-1 py-0.5 ml-0.5" title="Cannot exceed total stock (live + shadow)">
+                                  <span className="text-[11px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded px-1 py-0.5 ml-0.5" title="Cannot exceed total stock (live + shadow)">
                                     max
                                   </span>
                                 )}

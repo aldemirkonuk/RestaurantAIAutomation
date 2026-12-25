@@ -667,7 +667,7 @@ describe('the item drawer', () => {
     });
     open(row(), { house: { kind: 'food', uom: 'g', displayName: 'Flour' } });
     fireEvent.click(screen.getByTestId('ivd-card-inside'));
-    const recipes = screen.getByTestId('ivd-used-recipes');
+    const recipes = await screen.findByTestId('ivd-used-recipes');
     await waitFor(() => expect(within(recipes).getByText('Pide')).toBeTruthy());
     expect(screen.getByTestId('ivd-nutrition-slot')).toBeTruthy();
   });

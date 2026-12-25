@@ -70,14 +70,14 @@ describe('the taste line holds its slot (M6)', () => {
     expect(foot).toMatch(/@media \(max-width: 767px\), \(pointer: coarse\) \{\s*\.tc-line--foot,\s*\.tc-line--foot\.tc-line--hold \{\s*min-height: 44px;\s*max-height: 44px;/);
   });
 
-  it('the stylesheets hold 23 px on the foot and never give the slot back, and a card keeps 94 px', () => {
+  it('the stylesheets hold 23 px on the foot and never give the slot back, and a card keeps 97 px', () => {
     const t = css('taste-card.css');
     expect(t).toMatch(/\.tc-line--foot\.tc-line--hold \{\s*min-height: 23px;/);
     expect(t).not.toMatch(/data-collapsing/);
     expect(t).not.toMatch(/\.tc-line--hold[^{]*\{[^}]*transition/);
     // At every width, the one-column phone sheet included (r98 walk finding 2): no media guard on the hold.
     const drawer = css('item-drawer.css');
-    expect(drawer).toMatch(/\n:where\(\.ivd-cards\[data-testid='ivd-cards'\]\) > \.ivd-card \{[^}]*min-height: 94px;/); // the figure cards only (r103)
+    expect(drawer).toMatch(/\n:where\(\.ivd-cards\[data-testid='ivd-cards'\]\) > \.ivd-card \{[^}]*min-height: 97px;/); // the figure cards only (r103)
     expect(drawer).not.toMatch(/@media \(min-width: 768px\) \{\s*\.ivd-card \{\s*min-height/);
   });
 });
@@ -106,11 +106,11 @@ describe('"More" opens a row\'s detail by height and opacity (M8)', () => {
     expect(more()).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('the stylesheet opens over 200 ms on the house curve with the text fading in at 40 ms, closes over 140 ms, and stops under reduced motion', () => {
+  it('the stylesheet opens on the house tokens with the text fading in at 40 ms, closes faster, and stops under reduced motion', () => {
     const t = css('taste-card.css');
-    expect(t).toMatch(/\.tc-detail-wrap\[data-open='true'\] \{[^}]*transition: grid-template-rows 200ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
-    expect(t).toMatch(/\.tc-detail-wrap \{[^}]*grid-template-rows: 0fr;[^}]*transition: grid-template-rows 140ms ease-in/);
-    expect(t).toMatch(/\.tc-detail-wrap\[data-open='true'\] \.tc-detail \{[^}]*transition: opacity 160ms ease-out 40ms/);
+    expect(t).toMatch(/\.tc-detail-wrap\[data-open='true'\] \{[^}]*transition: grid-template-rows var\(--dur-pill\) var\(--ease-house\)/);
+    expect(t).toMatch(/\.tc-detail-wrap \{[^}]*grid-template-rows: 0fr;[^}]*transition: grid-template-rows var\(--dur-hover\) var\(--ease-exit\)/);
+    expect(t).toMatch(/\.tc-detail-wrap\[data-open='true'\] \.tc-detail \{[^}]*transition: opacity var\(--dur-hover\) var\(--ease-house\) 40ms/);
     expect(t).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.tc-detail-wrap,\s*\.tc-detail-wrap \.tc-detail \{\s*transition: none;/);
   });
 });

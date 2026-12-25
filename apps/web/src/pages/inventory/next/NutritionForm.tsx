@@ -6,6 +6,8 @@
  * reads it against the pack and presses Save. A lookup can add "contains" or
  * "may contain"; it never states an allergen free.
  */
+import { useActed } from './useActed';
+import { ActButton } from '@/components/mudavym';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Select } from '@/components/mudavym';
@@ -172,6 +174,7 @@ export default function NutritionForm({ restaurantId, itemId, data, startWithLoo
       );
     },
   });
+  const saved = useActed(save.isPending, save.isSuccess);
 
   const read = Object.fromEntries(FIELDS.map(([k]) => [k, readFigure(vals[k])])) as Record<Key, number | null | 'bad'>;
   if (basis !== '100ml') read.abvPct = null;
@@ -235,9 +238,9 @@ export default function NutritionForm({ restaurantId, itemId, data, startWithLoo
             Barcode or name
             <input className="iv-field iv-focus" value={by} maxLength={100} onChange={(e) => setBy(e.target.value)} />
           </label>
-          <button type="submit" className="iv-btn iv-focus" disabled={lookup.isPending}>
-            {lookup.isPending ? 'Looking it up…' : 'Look it up'}
-          </button>
+          <ActButton type="submit" tone="none" className="iv-btn iv-focus" state={lookup.isPending ? 'busy' : 'idle'} busyLabel="Looking it up…">
+            Look it up
+          </ActButton>
           {lookupSaid ? (
             <p role="alert" className="iv-said iv-said-alarm" data-testid="ivn-lookup-said">
               {lookupSaid}
@@ -357,9 +360,9 @@ export default function NutritionForm({ restaurantId, itemId, data, startWithLoo
           </p>
         ) : null}
         <p className="ivn-acts">
-          <button type="submit" className="iv-btn iv-focus" data-seal="true" disabled={blocked !== null || save.isPending}>
-            {save.isPending ? 'Saving…' : 'Save'}
-          </button>
+          <ActButton type="submit" tone="none" className="iv-btn iv-focus" data-seal="true" state={saved} busyLabel="Saving…" doneLabel="Saved" disabled={blocked !== null}>
+            Save
+          </ActButton>
           {cancelLabel === null ? null : (
             <button type="button" className="iv-btn iv-focus" onClick={onDone}>
               {cancelLabel}

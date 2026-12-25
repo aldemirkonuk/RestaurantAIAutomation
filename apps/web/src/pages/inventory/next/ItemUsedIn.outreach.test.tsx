@@ -145,14 +145,14 @@ describe('Out, still on the menu', () => {
     expect(summaryOf(new Map(m), 3)).toBe('Marked 1 of 3; 1 is no longer on the current menu; 1 could not be marked.');
   });
 
-  it('motion: inks and the undo rise only under no-preference; 160/180 ms on the house ease; no exit animation', () => {
+  it('motion: inks and the undo rise only under no-preference; on the house tokens; no exit animation', () => {
     const css = readFileSync(join(__dirname, 'item-drawer.css'), 'utf8');
     const from = css.indexOf('/* Out, still on the menu');
     const last = css.indexOf('@keyframes ivd-outreach-undo', from);
     const block = css.slice(from, css.indexOf('\n}\n', css.indexOf('\n  }\n}', last)) + 3);
     const gated = block.slice(block.indexOf('@media (prefers-reduced-motion: no-preference)'), block.indexOf('@keyframes ivd-outreach-ink'));
-    expect(gated).toMatch(/\.ivd-outreach-ink \{\s*animation: ivd-outreach-ink 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\) backwards;/);
-    expect(gated).toMatch(/\.ivd-outreach-undo \{\s*animation: ivd-outreach-undo 180ms cubic-bezier\(0\.16, 1, 0\.3, 1\) backwards;/);
+    expect(gated).toMatch(/\.ivd-outreach-ink \{\s*animation: ivd-outreach-ink var\(--dur-hover\) var\(--ease-house\) backwards;/);
+    expect(gated).toMatch(/\.ivd-outreach-undo \{\s*animation: ivd-outreach-undo var\(--dur-hover\) var\(--ease-house\) backwards;/);
     // Outside the no-preference block nothing animates (reduced motion = none).
     const outside = block.replace(gated, '');
     expect(outside).not.toMatch(/animation:|transition:/);
@@ -172,7 +172,8 @@ describe('Out, still on the menu', () => {
     const btn = await screen.findByRole('button', { name: 'Mark these 8 sold out today' });
     Object.defineProperty(btn, 'offsetWidth', { value: 212, configurable: true });
     fireEvent.click(btn);
-    const marking = await screen.findByRole('button', { name: 'Marking…' });
+    const marking = (await screen.findByText('Marking…')).closest('button')!;
+    expect(marking).toHaveAttribute('data-state', 'busy');
     expect(marking.style.minWidth).toBe('212px');
     release();
     await screen.findByText('Marked 8 of 8.');
