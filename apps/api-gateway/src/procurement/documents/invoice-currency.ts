@@ -532,8 +532,9 @@ export interface LineMoney {
  * ---------------------------------------------------------------------------
  * `refiledMoney` read `procurement_documents.extracted` — the parse as it was
  * at INTAKE. `extracted` is written by exactly three statements, all of them in
- * `DocumentIntakeService`'s intake path, and `editLine` never touches it. So
- * the sequence
+ * `DocumentIntakeService`'s intake path, and `editLine` never puts a
+ * corrected figure into it (it only takes off the `unreadQty` mark a typed
+ * quantity answers). So the sequence
  *
  *     intake reads 14.90 -> a manager corrects the line to 19.40 -> a manager
  *     restates the currency

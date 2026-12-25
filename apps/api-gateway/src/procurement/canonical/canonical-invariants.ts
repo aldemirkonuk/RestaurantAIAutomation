@@ -805,9 +805,20 @@ export function freeGoodsCarryZeroNet(
     ];
   }
   return freeLines.map(({ l, i }) => {
-    const qty = num(l.quantity) ?? 0;
+    const qty = num(l.quantity);
     const free = num(l.freeGoodsQty) ?? 0;
     const net = num(l.netAmount);
+    // An unread quantity is not a 0 that any free count covers.
+    if (qty === null)
+      return result(
+        "free_goods_zero_net",
+        null,
+        `lines[${i}]`,
+        null,
+        "a stated quantity",
+        { quantity: null, freeGoodsQty: free },
+        `Not testable: line ${i + 1}'s quantity was not read, so whether it is wholly free is not known.`,
+      );
     // Only a WHOLLY free line must net to zero; a line of 12 with 1 free is
     // billed for 11 and its net is rightly non-zero.
     if (free < qty) {

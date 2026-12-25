@@ -25,7 +25,7 @@ import {
   ModelSpendCeilingError,
   ModelSpendLedgerUnreadableError,
 } from "../../common/model-client/model-client.service";
-import { parsedFromDocumentRows } from "../canonical/from-document-rows";
+import { parsedFromDocumentRows, withQtyAnswered } from "../canonical/from-document-rows";
 import { LineMatch, matchLines, MatchLinesResult } from "./line-matcher";
 import { looksLikeX12, parseX12 } from "./x12";
 import { readEinvoiceFile } from "./efatura";
@@ -3668,7 +3668,7 @@ export class DocumentIntakeService {
     ] = await Promise.all([
         client
           .from("procurement_documents")
-          .select("status")
+          .select("status, extracted")
           .eq("id", documentId)
           .eq("restaurant_id", restaurantId)
           .maybeSingle(),
@@ -3741,9 +3741,18 @@ export class DocumentIntakeService {
       (allLines ?? []) as Record<string, unknown>[],
     );
 
+    // A typed quantity answers an unread one, 0 included. The row alone cannot
+    // say so (an unread quantity is stored as 0), so the mark comes off the
+    // reading, taken fresh above so another line's answer is kept.
+    const answered =
+      update.qty === undefined
+        ? null
+        : withQtyAnswered(statusNow?.extracted ?? doc.extracted, Number(before.line_no));
+
     const { error: tieErr } = await client
       .from("procurement_documents")
       .update({
+        ...(answered ? { extracted: answered } : {}),
         computed_lines_total: recomputed.computedLinesTotal,
         tie_out_delta: recomputed.tieOutDelta,
         ties_out: recomputed.tiesOut,

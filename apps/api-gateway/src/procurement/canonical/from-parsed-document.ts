@@ -513,7 +513,7 @@ function mapLine(
       l.vendorSku ?? null,
     ),
     quantity: env(
-      l.qty,
+      l.unreadQty ? null : l.qty,
       source,
       revision,
       confidence,
@@ -608,6 +608,11 @@ export function doorAgainstPaper(
   if (!Number.isFinite(r) || !Number.isFinite(b)) return "not_adjudicated";
   if (Math.abs(r - b) < 1e-9) return "ok";
   return r < b ? "short_ship" : "over_ship";
+}
+
+/** A line's bottles, or null when nobody read its quantity: never a count of none. */
+export function bottlesOf(l: Pick<ParsedLine, "qtyBottles" | "unreadQty">): number | null {
+  return l.unreadQty ? null : (l.qtyBottles ?? null);
 }
 
 export function canonicalFromParsedDocument(
@@ -820,7 +825,7 @@ export function canonicalFromParsedDocument(
           masterWineId: null,
           canonicalUom,
           packSize: l.packSize ?? null,
-          qtyBottles: l.qtyBottles ?? null,
+          qtyBottles: bottlesOf(l),
           matchMethod: null,
           matchConfidence: null,
           vintage: l.vintage ?? null,
@@ -852,11 +857,11 @@ export function canonicalFromParsedDocument(
     (l, i): AdjudicatedLine => {
       const s = opts.spine?.[i];
       const counted: ReceivedQuantity | null = weCountedThis
-        ? (l.qtyBottles ?? null)
+        ? bottlesOf(l)
         : null;
       const received: ReceivedQuantity = s?.received ?? counted ?? "not_counted";
       // NULL, not the counted number: nothing has billed us for this line.
-      const billed = weCountedThis ? null : (l.qtyBottles ?? null);
+      const billed = weCountedThis ? null : bottlesOf(l);
       return {
         lineIndex: i,
         ordered: s?.ordered ?? null,

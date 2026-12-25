@@ -4,6 +4,7 @@ import { NotificationsService } from "../../notifications/notifications.service"
 import { DeliveryClockService } from "./delivery-clock.service";
 import { ReadResult } from "./canonical-document.service";
 import { matchLines, MatchableLine } from "../documents/line-matcher";
+import { snapshotUnreadQty } from "./from-document-rows";
 import { DeliveryStockService, CostReceipt } from "./delivery-stock.service";
 
 /**
@@ -123,6 +124,9 @@ const DELIVERY_COLUMNS =
   "id, restaurant_id, provider_id, order_id, state, provenance, jurisdiction, " +
   "delivered_at, agreed_at, agreed_rule, verified_at, verified_by, " +
   "lapsed_at, lapse_deemed, amended_at, owner_user_id, deputy_user_id";
+
+/** A line as the comparison reads it: `unreadQty` when its 0 is a quantity nobody read. */
+type ScannedLine = MatchableLine & { unreadQty?: true };
 
 @Injectable()
 export class DeliveryService {
@@ -1849,8 +1853,8 @@ export class DeliveryService {
    */
   private gradePairing(
     basis: "order" | "vendor_document",
-    left: MatchableLine[],
-    right: MatchableLine[],
+    left: ScannedLine[],
+    right: ScannedLine[],
     identify: (id: string) => DifferenceLine | null,
   ): DifferenceScan {
     const matched = matchLines(left, right);
@@ -1862,14 +1866,19 @@ export class DeliveryService {
       const r = rightById.get(m.orderLineId);
       const l = leftById.get(m.documentLineId);
       if (!r || !l) continue;
-      if (m.substitution || Math.abs(r.qtyBottles - l.qtyBottles) > 0.001) {
+      // A quantity nobody read agrees with nothing, a count of 0 included: a
+      // person answers the line before the delivery is agreed.
+      const unread = l.unreadQty || r.unreadQty;
+      if (m.substitution || unread || Math.abs(r.qtyBottles - l.qtyBottles) > 0.001) {
         const line = identify(m.documentLineId);
         if (line)
           differing.push({
             ...line,
             why: m.substitution
               ? "a different item arrived"
-              : `${l.qtyBottles} against ${r.qtyBottles}`,
+              : unread
+                ? "its quantity on the paper was not read, so it was not compared"
+                : `${l.qtyBottles} against ${r.qtyBottles}`,
           });
       }
     }
@@ -1893,7 +1902,7 @@ export class DeliveryService {
    */
   private async linesFor(documentIds: string[]): Promise<
     ReadResult<{
-      lines: MatchableLine[];
+      lines: ScannedLine[];
       identify: (id: string) => DifferenceLine | null;
     }>
   > {
@@ -1920,6 +1929,24 @@ export class DeliveryService {
       qty_bottles: number | null;
       unit_price: number | null;
     }[];
+    // A quantity nobody read is stored as 0, and only the paper's own reading
+    // tells it from a count of none. Read only when a 0 is there to explain.
+    const unread = new Map<string, Set<number>>();
+    const zeroes = [...new Set(rows.filter((r) => !Number(r.qty_bottles ?? 0)).map((r) => r.document_id))];
+    if (zeroes.length) {
+      const papers = await this.db
+        .getClient()
+        .from("procurement_documents")
+        .select("id, extracted")
+        .in("id", zeroes);
+      if (papers.error)
+        return {
+          ok: false,
+          error: `procurement_documents read failed: ${papers.error.message}`,
+        };
+      for (const p of (papers.data ?? []) as { id: string; extracted: unknown }[])
+        unread.set(p.id, snapshotUnreadQty(p.extracted));
+    }
     const byId = new Map(rows.map((r) => [r.id, r]));
     return {
       ok: true,
@@ -1932,6 +1959,9 @@ export class DeliveryService {
           formatMl: l.format_ml,
           qtyBottles: Number(l.qty_bottles ?? 0),
           unitPrice: l.unit_price == null ? null : Number(l.unit_price),
+          ...(!Number(l.qty_bottles ?? 0) && l.line_no != null && unread.get(l.document_id)?.has(l.line_no)
+            ? { unreadQty: true as const }
+            : {}),
         })),
         identify: (id: string) => {
           const r = byId.get(id);

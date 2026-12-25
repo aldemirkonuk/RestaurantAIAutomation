@@ -1054,6 +1054,16 @@ describe("DeliveryService", () => {
       if (res.ok) expect(res.value.rule).toBe("both_sides_recorded");
     });
 
+    it("a quantity nobody read holds the delivery, even against an order of 0, and is never called 0", async () => {
+      shortShip(0, "0");
+      const papers = db.answers.procurement_documents.data as { id: string; extracted: unknown }[];
+      papers.find((p) => p.id === "doc-inv")!.extracted = { lines: [{ lineNo: 1, unreadQty: true }] };
+      const res = await service.agree(REST, DEL, "u1");
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error).toMatch(/quantity on the paper was not read, so it was not compared/);
+      expect(db.writes.filter((w) => w.table === "deliveries" && w.verb === "update")).toEqual([]);
+    });
+
     it("refuses rather than agreeing when the difference check could not RUN (ADR 0067)", async () => {
       shortShip();
       db.answers.procurement_order_items = {
