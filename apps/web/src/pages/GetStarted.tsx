@@ -999,7 +999,7 @@ export default function GetStarted() {
         <ActButton
           tone="seal"
           state={saving ? 'busy' : error ? 'failed' : 'idle'}
-          busyLabel="Opening the house…"
+          busyLabel={saving ? 'Opening the house…' : ''}
           failedLabel=""
           onClick={() => void createHouse()}
         >

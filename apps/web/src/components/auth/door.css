@@ -144,7 +144,8 @@ html .mudavym .door-plate input[aria-invalid='true'] { border-color: var(--alarm
 .door-or::after { content: ''; height: 1px; flex: 1; background: var(--paper-2); }
 
 /* "or" with nothing after it: Google is off on this server. */
-.door-or:has(+ .door-google-off, + div > .door-google-off) { visibility: hidden; height: 0; margin: 8px 0; }
+.door-or:has(+ .door-google-off, + div > .door-google-off),
+.door-or-room:has(+ div > .door-google-off) > .door-or { visibility: hidden; height: 0; margin: 8px 0; }
 html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code { min-height: 48px; }
 
 /* The way out sits in the same place on every leaf. */
@@ -173,7 +174,8 @@ html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code { min-height: 48px; }
    jumps by half of everything that is added to it. */
 .mudavym.mdv-pub[data-measure='door'] .mdv-pub__col { margin-block: clamp(0px, 10dvh, 104px) auto; }
 
-.mudavym.mdv-auth > .door-top { align-self: flex-start; margin-top: clamp(0px, 6dvh, 64px); }
+.mudavym.mdv-auth > .door-top { align-self: flex-start; }
+@media (min-width: 768px) { .mudavym.mdv-auth > .door-top { margin-top: clamp(0px, 6dvh, 64px); } }
 .choose-row { transition: transform var(--dur-press) var(--ease-press), background-color var(--dur-hover) var(--ease-house), border-color var(--dur-hover) var(--ease-house); }
 @media (prefers-reduced-motion: reduce) { .choose-row { transition: none; } .choose-row:active { transform: none; } }
 

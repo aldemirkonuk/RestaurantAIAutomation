@@ -248,7 +248,8 @@ export function ChooseHouse() {
   return (
     <AuthShell
       title="Which house today?"
-      subtitle={user?.email ? `Signed in as ${user.email}` : undefined}
+      // Its line is held while the account is read.
+      subtitle={user?.email ? `Signed in as ${user.email}` : "\u00a0"}
       house={on}
       className="door-top"
     >

@@ -29,8 +29,8 @@ import {
   type VerificationMail,
   type VerificationResendAnswer,
 } from '../lib/verificationMail'
+import { goToField, sayProps } from '../components/auth/FieldSay'
 import { WrongAddress } from '../components/auth/WrongAddress'
-import { FieldSay, goToField, sayProps } from '../components/auth/FieldSay'
 import { ActButton } from '../components/mudavym/ActButton'
 import { Arriving, SkeletonCards, SkeletonRows } from '../components/mudavym/Skeletons'
 import { useAct } from '../components/mudavym/useAct'
@@ -610,7 +610,7 @@ export function VerifyEmail() {
         <ActButton
           type="submit"
           state={codeBusy ? 'busy' : codeRefused ? 'failed' : 'idle'}
-          busyLabel="Checking…"
+          busyLabel={codeBusy ? 'Checking…' : ''}
           failedLabel=""
           disabled={code.length !== 6}
         >
@@ -653,7 +653,7 @@ export function VerifyEmail() {
             : token
               ? undefined
               : user?.email
-                ? <>{topMail === 'sent' && (mailState === 'sent' || firstMail.current === 'sent') ? 'We wrote to' : 'Account:'} <strong>{user.email}</strong></>
+                ? <>{mailState === 'sent' ? 'We wrote to' : 'Account:'} <strong>{user.email}</strong></>
                 : settling
                   ? <span aria-hidden>&nbsp;</span>
                   : undefined
