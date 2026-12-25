@@ -162,6 +162,8 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
     setFocusedIdx(-1);
     setSheetFor(null);
     setDay(null);
+    // The filter is drawn on To do alone: carried over, it would hide rows unseen.
+    setStake('all');
   }, [leaf]);
 
   // A day selected in September is not a day in August. Changing month clears
@@ -668,6 +670,17 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
         {standingReady && unreadSources.length > 0 && (
           <p className="rc-notice" role="status" data-testid="rc-sources-unread">
             Not read: {unreadSources.join(', ')}. Some advice may be missing.
+          </p>
+        )}
+        {standingReady && n > 0 && !Array.isArray(data.sourcesUnread) && (
+          <p className="rc-notice" role="status" data-testid="rc-sources-unsaid">
+            The feed does not say which sources it could read. Some advice may be missing.
+          </p>
+        )}
+        {data.phase === 'ready' && data.exclusions && !data.exclusions.readable && (
+          <p className="rc-notice" role="status" data-testid="rc-exclusions-unread">
+            Your excluded days could not be read ({data.exclusions.problem ?? 'no reason given'}).
+            Averages here may still count days you ruled out.
           </p>
         )}
         {standingReady && !data.suppressionsReadable && suppressedSay}

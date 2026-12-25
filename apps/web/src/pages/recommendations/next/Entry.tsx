@@ -653,6 +653,18 @@ export default function Entry(props: EntryProps) {
   const goalOffer = useMemo(() => goalOfferFor(forward), [e.ruleKey, e.urgency, e.subject]); // eslint-disable-line react-hooks/exhaustive-deps
   const cutting = useMemo(() => cuttingFor(forward), [e.ruleKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Why a follow control cannot run, in short; the full reason is under "What these buttons do". */
+  const followRefused = [
+    goalOffer.kind === 'refused'
+      ? e.ruleKey.startsWith('goal_behind')
+        ? 'This is already about a goal.'
+        : 'No goal can be held on this.'
+      : null,
+    cutting.kind === 'refused' ? 'No report draws this.' : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   /** Where the docket files this entry, and the sentence it was read from. */
   const filing = useMemo(() => actOf(e.ruleKey), [e.ruleKey]);
   /** Where the register files it, and why — the rule's words or its category (ADR 0288). */
@@ -851,6 +863,11 @@ export default function Entry(props: EntryProps) {
         <div className="rc-lead">
           {observation}
           {mainAction && <div className="rc-controls">{mainAction}</div>}
+          {live && !mainAction && !open && (
+            <p className="rc-said" data-testid="rc-lead-held">
+              {held.words}
+            </p>
+          )}
         </div>
       )}
 
@@ -978,6 +995,11 @@ export default function Entry(props: EntryProps) {
                 <Quiet onClick={() => setMenu(menu === 'account' ? null : 'account')}>
                   Its account
                 </Quiet>
+              )}
+              {followRefused && (
+                <span className="rc-basis" data-testid="rc-follow-refused">
+                  {followRefused}
+                </span>
               )}
             </div>
           </>

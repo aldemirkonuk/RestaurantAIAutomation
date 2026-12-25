@@ -39,7 +39,7 @@
  * reason read-only and offers neither control (`canRuleOut`).
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { DayStrip, type DayStripDay } from '@/components/mudavym';
 import { Why } from '@/components/mudavym/Why';
 import { EM } from './rec-format';
@@ -90,6 +90,9 @@ export interface RibbonProps {
   /** How many entries the current selection leaves standing. */
   matching: number;
 }
+
+/** The column of a month's 1st in a week that starts on Monday, 1 to 7. */
+const firstColumn = (month: string) => ((new Date(`${month}-01T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
 
 export default function Ribbon(props: RibbonProps) {
   const { days, selected, onSelect } = props;
@@ -152,7 +155,11 @@ export default function Ribbon(props: RibbonProps) {
             : 'A hatched day carries no record at all. It is never drawn as a bar of zero — a closure read as a measurement is the fault this page exists to refuse.';
 
   return (
-    <section className="rc-ribbon" aria-label="Days">
+    <section
+      className="rc-ribbon"
+      aria-label="Days"
+      style={{ '--rc-first-day': firstColumn(props.month) } as CSSProperties}
+    >
       <DayStrip
         month={props.month}
         onMonth={props.onMonth}

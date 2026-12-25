@@ -2730,3 +2730,111 @@ describe('founder item 87 — a Promotions hand is a manager’s for staff (OD-1
     );
   });
 });
+
+describe('what a list hides is never hidden in silence', () => {
+  it('a register chosen on To do does not follow the reader to another list', () => {
+    const rows = [
+      entry(),
+      entry({ ruleKey: 'vendor_concentration', category: 'risk', urgency: 'this_month' }),
+      entry({ ruleKey: 'spend_acceleration', category: 'purchasing', urgency: 'this_week' }),
+    ];
+    const page = () => (
+      <MemoryRouter>
+        <RecommendationsNext />
+      </MemoryRouter>
+    );
+    for (const leaf of ['snoozed', 'dismissed', 'done', 'history']) {
+      mockData.current = { ...base, entries: rows };
+      const view = render(page());
+      openFilter();
+      fireEvent.click(screen.getByRole('button', { name: /^Vendors/ }));
+      expect(screen.getAllByTestId('rc-entry').length).toBeLessThan(rows.length);
+
+      mockData.current = { ...base, leaf, entries: rows };
+      view.rerender(page());
+      expect(screen.getAllByTestId('rc-entry')).toHaveLength(rows.length);
+
+      mockData.current = { ...base, entries: rows };
+      view.rerender(page());
+      expect(screen.getAllByTestId('rc-entry')).toHaveLength(rows.length);
+      expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
+  it('says on the page, on every list, that the excluded days could not be read', () => {
+    for (const leaf of ['standing', 'snoozed', 'dismissed', 'done', 'history']) {
+      mockData.current = {
+        ...base,
+        leaf,
+        entries: [entry()],
+        exclusions: { items: [], readable: false, problem: 'relation missing' },
+      };
+      const { unmount } = drawClosed();
+      const notice = screen.getByTestId('rc-exclusions-unread');
+      expect(notice).toHaveAttribute('role', 'status');
+      expect(notice).toHaveTextContent(
+        'Your excluded days could not be read (relation missing). Averages here may still count days you ruled out.',
+      );
+      unmount();
+    }
+  });
+
+  it('says nothing about excluded days while they are being read, or when they were', () => {
+    for (const exclusions of [undefined, { items: [], readable: true, problem: null }]) {
+      mockData.current = { ...base, entries: [entry()], exclusions };
+      const { unmount } = drawClosed();
+      expect(screen.queryByTestId('rc-exclusions-unread')).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('says beside the list when the feed does not say which sources answered', () => {
+    mockData.current = { ...base, entries: [entry()], sourcesUnread: null };
+    const { unmount } = drawClosed();
+    expect(screen.getByTestId('rc-sources-unsaid')).toHaveTextContent(/does not say which sources/);
+    unmount();
+    mockData.current = { ...base, entries: [entry()], sourcesUnread: [] };
+    drawClosed();
+    expect(screen.queryByTestId('rc-sources-unsaid')).not.toBeInTheDocument();
+  });
+
+  it('a lead whose work is a manager’s says whose it is while it is closed', () => {
+    mockData.current = {
+      ...base,
+      role: 'staff',
+      canActRuleWide: false,
+      canSnoozeForEveryone: false,
+      entries: [entry({ ruleKey: 'dead_stock_capital' })],
+    };
+    drawClosed();
+    expect(screen.getByTestId('rc-lead-held')).toHaveTextContent('A manager’s, in Promotions');
+    openRows();
+    expect(screen.queryByTestId('rc-lead-held')).not.toBeInTheDocument();
+    expect(screen.getByTestId('rc-handoff')).toBeInTheDocument();
+  });
+
+  it('says why a follow control cannot run beside it, not only on hover', () => {
+    mockData.current = {
+      ...base,
+      entries: [entry({ ruleKey: 'vendor_concentration', category: 'risk' })],
+    };
+    const { unmount } = draw();
+    const follow = screen.getByRole('group', { name: 'Follow it' });
+    expect(within(follow).getByTestId('rc-follow-refused')).toHaveTextContent(
+      'No goal can be held on this. No report draws this.',
+    );
+    unmount();
+    mockData.current = { ...base, entries: [weekdayEntry()] };
+    draw();
+    expect(screen.queryByText(/No goal can be held on this/)).not.toBeInTheDocument();
+  });
+
+  it('starts a month under the weekday its 1st falls on', () => {
+    mockData.current = { ...base, entries: [entry()] };
+    draw();
+    openMore('Days');
+    // 1 September 2026 is a Tuesday.
+    expect(screen.getByRole('region', { name: 'Days' }).style.getPropertyValue('--rc-first-day')).toBe('2');
+  });
+});

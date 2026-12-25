@@ -64,10 +64,15 @@ export function glanceFor(e: Read): Glance {
       return { title: 'Run a staff tasting this week', worth: m ? { value: `${m[1]} down`, label: 'on the week before' } : null };
     case 'dead_stock_capital':
       m = get(/^(.+?) is locked in inventory/);
-      return { title: 'Feature three idle wines', worth: m ? { value: m[1], label: 'tied up in idle stock' } : null };
+      return {
+        title: 'Feature three idle wines',
+        worth: m
+          ? { value: m[1], label: `tied up in idle stock${said.includes('currency is not recorded') ? ', currency not recorded' : ''}` }
+          : null,
+      };
     case 'plowhorse_repricing':
       m = get(/^(\d+) wines sell fast/);
-      return { title: m ? `Raise prices on ${m[1]} fast sellers` : 'Raise prices on the fast sellers', worth: null };
+      return { title: m ? `Raise prices or renegotiate cost on ${m[1]} fast sellers` : 'Raise prices or renegotiate cost on the fast sellers', worth: null };
     case 'puzzle_activation':
       return { title: 'Pour one high-margin wine by the glass', worth: null };
     case 'margin_target_unset':
@@ -78,6 +83,8 @@ export function glanceFor(e: Read): Glance {
     case 'pour_size_unconfirmed':
       return { title: 'Confirm your pour size', worth: null };
     case 'price_locks_to_review':
+      m = get(/^(\d+) locked prices? at this house could not be fully checked/);
+      if (m) return { title: `Look at ${m[1]} locked ${m[1] === '1' ? 'price' : 'prices'} not fully checked`, worth: null };
       m = get(/^(\d+) locked prices?/);
       return { title: m ? `Review ${m[1]} locked ${m[1] === '1' ? 'price' : 'prices'}` : 'Review the locked prices', worth: null };
     case 'margin_advice_blind':
@@ -92,8 +99,8 @@ export function glanceFor(e: Read): Glance {
       m = (e.recommendation ?? '').match(/inventory counts to (\w+);/);
       return { title: `Move training and deliveries to ${m ? m[1] : 'the quiet day'}`, worth: null };
     case 'spend_acceleration':
-      m = get(/prior 30 days \((.+?)\)/);
-      return { title: 'Check open orders before the next one', worth: m ? { value: m[1], label: 'spent in 30 days' } : null };
+      m = get(/spend is up (\d+%) vs the prior 30 days/);
+      return { title: 'Check open orders before the next one', worth: m ? { value: `${m[1]} up`, label: 'on the 30 days before' } : null };
     case 'staff_spread':
       m = get(/(\d+%) above the group average/);
       return { title: 'Run a 15-minute pre-shift', worth: m ? { value: m[1], label: 'top server over average' } : null };

@@ -196,7 +196,7 @@ export default {
       const some = { snoozed: standing.slice(3, 6), dismissed: standing.slice(6, 12), done: standing.slice(2, 9) }[status] ?? []
       return { items: some.map((r) => ({ ...r, ruleKey: r.suppression.key, status, reason: status === 'dismissed' ? 'not_relevant' : null, snoozeUntil: status === 'snoozed' ? `${date(4)}T09:00:00Z` : null, updatedAt: at(3), firstSeenAt: null, suppression: undefined, ruleWide: false, undoableByYou: true })) }
     }
-    if (path === `${base}/history`) return { items: [] }
+    if (path === `${base}/history`) return { items: standing.slice(6, 14).map((r, i) => ({ ...r, ruleKey: r.suppression.key, status: i % 3 ? 'done' : 'dismissed', reason: i % 3 ? null : 'not_relevant', updatedAt: at(3 + i), firstSeenAt: null, suppression: undefined, ruleWide: false })) }
     if (path === `${base}/snoozed-for-me`) return { items: [] }
     if (path === `${base}/digest`) return { set: true, digestEnabled: true, digestHour: 7, digestMinUrgency: 'this_week', recipientEmail: null, lastSentAt: at(2, 4) }
     if (path === `/analytics/exclusions/${house}`) return { items: [{ businessDate: '2026-12-09', reason: 'private_event', createdAt: at(13) }, { businessDate: '2026-12-15', reason: 'pos_outage', createdAt: at(7) }], readable: true, problem: null }

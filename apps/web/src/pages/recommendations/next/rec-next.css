@@ -114,6 +114,7 @@
 /* a control that cannot run here: dashed, never pressable, its reason beside it */
 .rc-dark { text-align: left; border: 1px dashed var(--ink-4, #665d50); background: transparent; color: var(--ink-4, #665d50); cursor: not-allowed; }
 .rc-follow .rc-quiet, .rc-follow .rc-dark { border-color: transparent; padding-left: 0; padding-right: 0; margin-right: 12px; }
+.rc-follow .rc-basis { flex-basis: 100%; }
 .rc-follow .rc-quiet { color: var(--seal-deep, #14515c); background: none; text-decoration: underline; text-underline-offset: 3px; }
 
 .rc-menu { margin-top: 12px; padding: 16px; border-radius: 12px; border: 1px solid var(--paper-2, #eae4d8); background: var(--paper-0, #faf7f1); }
@@ -208,6 +209,7 @@
 .rc-ribbon .mdv-ds-mo-label { font-size: 16px; }
 .rc-ribbon .mdv-ds-quiet { min-height: 40px; padding: 0 14px; font-family: inherit; font-size: 14px; letter-spacing: 0; text-transform: none; }
 .rc-ribbon .mdv-ds-strip { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.rc-ribbon .mdv-ds-day:first-child { grid-column-start: var(--rc-first-day, 1); }
 .rc-ribbon .mdv-ds-day { min-width: 0; min-height: 60px; }
 .rc-ribbon .mdv-ds-wd { font-family: inherit; font-size: 11px; letter-spacing: 0; }
 .rc-ribbon .mdv-ds-n { font-family: inherit; font-size: 14px; }
@@ -263,6 +265,11 @@
   .rc-page .mdv-head__acts > .rc-quiet { font-size: 13px; padding: 7px 11px; }
   .rc-page .mdv-head__row { column-gap: 12px; }
   .mdv-pill.rc-pill .mdv-pill__opt { font-size: 13px; padding: 0 8px; }
+  /* every register in view: the row wraps, so the chosen one is filled in place */
+  .rc-filter .mdv-pill.rc-pill { flex-wrap: wrap; overflow: visible; padding: 0; background: none; }
+  .rc-filter .mdv-pill__thumb { display: none; }
+  .rc-filter .mdv-pill.rc-pill .mdv-pill__opt { padding: 0 12px; background: var(--paper-1, #f3efe6); }
+  .rc-filter .mdv-pill.rc-pill .mdv-pill__opt[aria-pressed='true'] { background: var(--seal, #1a5e6b); }
   .rc-more > .rc-keys-open { display: none; }
   .rc-panel { padding: 16px 16px 32px; }
   .rc-cat-search { flex-basis: 100%; }
