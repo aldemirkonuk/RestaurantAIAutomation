@@ -313,6 +313,34 @@ describe('the sheet', () => {
     expect(screen.getByTestId('auction-hammer')).toHaveValue('1200');
   });
 
+  it('says only the server’s sentence when the wine was saved without its stock, and will not carry again', async () => {
+    const said =
+      'The wine is on your list, but its opening stock of 6 was not recorded. Do not add it again: open it and enter a count.';
+    const err = Object.assign(new Error(said), {
+      isAxiosError: true,
+      response: { status: 422, data: { message: said, existingId: 'inv-9' } },
+    });
+    const onCarry = vi.fn().mockRejectedValue(err);
+    draw({ onCarry });
+    await fillALot('6');
+    fireEvent.click(screen.getByTestId('auction-carry'));
+    await waitFor(() => expect(screen.getByTestId('auction-failure').textContent).toBe(said));
+    expect(screen.getByTestId('auction-carry')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('auction-carry'));
+    expect(onCarry).toHaveBeenCalledTimes(1);
+  });
+
+  it('a 422 that names no row wrote nothing, and says so', async () => {
+    const err = Object.assign(new Error('Not a bottle count'), { response: { status: 422, data: {} } });
+    draw({ onCarry: vi.fn().mockRejectedValue(err) });
+    await fillALot('6');
+    fireEvent.click(screen.getByTestId('auction-carry'));
+    await waitFor(() =>
+      expect(screen.getByTestId('auction-failure')).toHaveTextContent(/were not carried in \(Not a bottle count\)\. Nothing was written/),
+    );
+    expect(screen.getByTestId('auction-carry')).toBeEnabled();
+  });
+
   it('says the outcome is unknown when the stock write gets no answer', async () => {
     const err = Object.assign(new Error('Network Error'), { isAxiosError: true, request: {} });
     const onCarry = vi.fn().mockRejectedValue(err);

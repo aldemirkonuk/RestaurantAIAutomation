@@ -39,6 +39,7 @@ import { IV_DEFAULT, KIND_CHIPS, readView, writeView, type GoodKind, type IvView
 import { computeAutoLocatePlan, type AutoLocateResult, type WineInput, type WineLocationScore } from '../../../lib/autoLocateEngine';
 import { createInventoryItem, getNutritionCoverage, houseFieldsOf, inventoryItemKeys } from '../../../services/api/inventory';
 import { isUnconfirmedWrite } from '../../../services/api/client';
+import { wineRowSaved } from '../command/wineRowSaved';
 import { summarizeMenuScanPersist } from '../../../lib/menuScannerPersistence';
 import { fmtWhen } from '../../../lib/mudavym/format';
 import { queryKeys } from '../../../lib/query-keys';
@@ -684,8 +685,9 @@ export default function InventoryNext() {
         data.rid ?? undefined,
       );
     } catch (e) {
-      // A lost answer may have written the row: re-read so the book shows it.
-      if (isUnconfirmedWrite(e)) refreshStock();
+      // A lost answer may have written the row, and a refusal that names the
+      // row did: re-read so the book shows it.
+      if (isUnconfirmedWrite(e) || wineRowSaved(e)) refreshStock();
       throw e;
     }
     refreshStock();

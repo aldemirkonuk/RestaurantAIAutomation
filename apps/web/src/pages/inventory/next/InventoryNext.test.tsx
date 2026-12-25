@@ -1778,6 +1778,24 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
     expect(out).toEqual({ inventoryId: 'inv-new' });
   });
 
+  it.each([
+    ['saved without its stock', { status: 422, data: { existingId: 'inv-9' } }, true],
+    ['refused before anything was written', { status: 422, data: {} }, false],
+  ])('an auction lot %s: the book is read again only if the row may be there', async (_what, response, reads) => {
+    const err = Object.assign(new Error('no'), { response });
+    ported.create.mockReset().mockRejectedValue(err);
+    mock.data = data({ rows: [row()] });
+    renderPage();
+    openTools();
+    fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'Start an auction lot' }));
+    await screen.findByTestId('auction-start');
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    const onCarry = ported.auction!.onCarry as (i: unknown) => Promise<unknown>;
+    await expect(onCarry({ wine: { id: 'w9' }, quantity: 6, costPerBottle: 42 })).rejects.toBe(err);
+    expect(spy.mock.calls.length > 0).toBe(reads);
+    spy.mockRestore();
+  });
+
   it('the auction start is reachable from the empty house too', async () => {
     mock.data = data({ rows: [] });
     renderPage();
