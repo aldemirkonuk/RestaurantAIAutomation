@@ -9,7 +9,7 @@ import { Screen, ScreenHeader } from "@/components/ui/Screen";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState, FreshnessLabel } from "@/components/ui/StateViews";
 import { WineRow } from "@/components/cellar/WineRow";
-import { color, font, radius, space } from "@/design/tokens";
+import { color, font, radius, space, touchTarget } from "@/design/tokens";
 import { useInventory } from "@/api/queries";
 import type { InventoryItem } from "@/api/types";
 import {
@@ -92,12 +92,12 @@ export default function CellarScreen() {
               <PressableScale
                 key={f.key}
                 onPress={() => setFilter(f.key)}
-                hitSlop={8}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 style={{
                   paddingHorizontal: space.lg,
-                  paddingVertical: 10,
+                  minHeight: touchTarget,
+                  justifyContent: "center",
                   borderRadius: 999,
                   backgroundColor: active ? color.wine : color.surface,
                   borderWidth: 1,

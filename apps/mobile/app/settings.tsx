@@ -86,7 +86,7 @@ function PushCard({ userId }: { userId: string }) {
             haptic.tick();
             void change(wanted);
           }}
-          trackColor={{ true: color.wineStrong }}
+          trackColor={{ true: color.wineStrong, false: color.inkQuaternary }}
         />
       </View>
       {problem ? (

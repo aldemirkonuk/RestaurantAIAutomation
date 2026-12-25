@@ -75,9 +75,13 @@ function DraftHead({
             <AppText variant="wineName">
               {order.wineName ?? order.orderNumber ?? "Order"}
             </AppText>
+            {quantity ? (
+              <AppText variant="footnote" tone="secondary">
+                {quantity}
+              </AppText>
+            ) : null}
             <AppText variant="footnote" tone="secondary">
               {[
-                quantity,
                 order.wineName ? order.orderNumber : null,
                 STATUS_LABEL[order.status] ?? order.status,
               ]

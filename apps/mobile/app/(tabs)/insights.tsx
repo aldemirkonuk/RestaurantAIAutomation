@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Linking, RefreshControl, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
-import Animated, { LinearTransition } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useQuery } from "@tanstack/react-query";
 import { AppText } from "@/components/ui/AppText";
 import { Button } from "@/components/ui/Button";
@@ -111,7 +111,7 @@ export default function InsightsScreen() {
         </ScreenHeader>
 
         <View style={{ paddingHorizontal: space.lg, gap: space.md }}>
-          <Animated.View entering={rise(0)} layout={LinearTransition.duration(200)}>
+          <Animated.View entering={rise(0)}>
             <Card style={{ gap: space.md }}>
               <CardTitle>What stands out</CardTitle>
               {!insights.data ? (

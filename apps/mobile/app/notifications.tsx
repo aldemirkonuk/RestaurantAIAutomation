@@ -231,14 +231,16 @@ export default function NotificationsScreen() {
           ),
           headerRight: () =>
             filter === "unread" && items.length > 0 ? (
-              <Button
-                kind="plain"
-                label="Mark all read"
-                disabled={busy.has(ALL)}
-                onPress={() =>
-                  void act(ALL, "mark them read", () => actions.markAllRead.mutateAsync())
-                }
-              />
+              <View style={{ paddingRight: space.sm }}>
+                <Button
+                  kind="plain"
+                  label="Mark all read"
+                  disabled={busy.has(ALL)}
+                  onPress={() =>
+                    void act(ALL, "mark them read", () => actions.markAllRead.mutateAsync())
+                  }
+                />
+              </View>
             ) : null,
         }}
       />

@@ -153,8 +153,13 @@ export default function OrderDetailScreen() {
                     {order.orderNumber ?? "Order"}
                   </AppText>
                 )}
+                {order.providerName ? (
+                  <AppText variant="footnote" tone="secondary">
+                    {order.providerName}
+                  </AppText>
+                ) : null}
                 <AppText variant="footnote" tone="secondary">
-                  {[order.providerName, orderQuantityWords(order), amount]
+                  {[orderQuantityWords(order), amount]
                     .filter(Boolean)
                     .join("  ·  ")}
                 </AppText>
