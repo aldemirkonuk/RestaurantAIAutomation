@@ -112,8 +112,9 @@ describe("weekly manager email — no fabricated figures", () => {
 
     const data = await weekly(service);
 
-    // [] makes weekly-report.template.ts drop the whole block.
+    // [] makes the mail drop the whole block; a quiet week is not "unread".
     expect(data.topSellers).toEqual([]);
+    expect(data.unread).toEqual([]);
   });
 
   it("reports real top sellers from the consumption log, ranked by revenue", async () => {
@@ -205,8 +206,9 @@ describe("weekly manager email — no fabricated figures", () => {
 
     expect(data.totalBottles).toBe(3);
     expect(data.lowStockCount).toBe(1);
-    // The part we could not read is absent, not guessed.
+    // The part we could not read is absent, not guessed, and named as unread.
     expect(data.topSellers).toEqual([]);
+    expect(data.unread).toEqual(["top sellers"]);
   });
 });
 

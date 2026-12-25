@@ -85,11 +85,17 @@ describe("the Gmail push cursor never skips a letter", () => {
     expect(store.get(KEY)).toBe("1");
   });
 
-  it.each([
-    [true, ["7"]],
-    [false, []],
-  ])("a letter not handed on puts the cursor back (failed: %s)", async (fails, put) => {
-    const updateHistoryId = jest.fn(async () => undefined);
+  function pushed(letters: any[], publishEvent: () => Promise<void>) {
+    const updateHistoryId = jest.fn(async (_id: string) => undefined);
+    const query: any = new Proxy(
+      {},
+      {
+        get: (_t, k) =>
+          k === "then"
+            ? (ok: any) => Promise.resolve({ data: null, error: null }).then(ok)
+            : () => query,
+      },
+    );
     const controller = new CommunicationsController(
       {} as any,
       { getSenderEmail: () => "us@house.example" } as any,
@@ -97,18 +103,50 @@ describe("the Gmail push cursor never skips a letter", () => {
       {
         isReady: () => true,
         getLastHistoryId: async () => "7",
-        fetchNewMessages: async () => [{ id: "g1" }],
+        fetchNewMessages: async () => letters,
         updateHistoryId,
       } as any,
-      {} as any,
+      { publishEvent } as any,
       { get: () => undefined } as any,
-      {} as any,
+      { supabase: { from: () => query } } as any,
       { verifyPushRequest: async () => true } as any,
     );
-    (controller as any).relayInboundGmail = async () =>
-      fails ? "failed" : "published";
     const data = Buffer.from(JSON.stringify({ historyId: 9 })).toString("base64");
-    await controller.handleGmailWebhook({ message: { data } }, "Bearer t");
-    expect(updateHistoryId.mock.calls.map((c: any[]) => c[0])).toEqual(put);
+    return {
+      updateHistoryId,
+      run: () => controller.handleGmailWebhook({ message: { data } }, "Bearer t"),
+    };
+  }
+  const letter = (id: string) => ({
+    id,
+    payload: { headers: [{ name: "From", value: "v@vendor.example" }] },
+  });
+
+  it("a letter that could not be published puts the cursor back", async () => {
+    const p = pushed([letter("g1")], async () => {
+      throw new Error("broker down");
+    });
+    await p.run();
+    expect(p.updateHistoryId.mock.calls).toEqual([["7"]]);
+  });
+
+  it("a letter handed on leaves the cursor where the fetch put it", async () => {
+    const p = pushed([letter("g1")], async () => undefined);
+    await p.run();
+    expect(p.updateHistoryId).not.toHaveBeenCalled();
+  });
+
+  it("a letter that cannot be read puts the cursor back and does not stop the next one", async () => {
+    const unreadable = {
+      id: "g1",
+      get payload(): never {
+        throw new Error("bad letter");
+      },
+    };
+    const publishEvent = jest.fn(async () => undefined);
+    const p = pushed([unreadable, letter("g2")], publishEvent);
+    expect(await p.run()).toMatchObject({ status: "processed" });
+    expect(publishEvent).toHaveBeenCalledTimes(1);
+    expect(p.updateHistoryId.mock.calls).toEqual([["7"]]);
   });
 });

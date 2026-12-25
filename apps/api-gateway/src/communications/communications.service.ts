@@ -16,6 +16,15 @@ import {
   CommunicationResultDto,
 } from "./dto/communication.dto";
 
+/** Vendor subjects and names are other people's text; the mail prints them as text. */
+function escapeHtml(s: string): string {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 export interface LowStockAlertPayload {
   wineName: string;
   wineId?: string;
@@ -249,6 +258,8 @@ export class CommunicationsService {
         status: string;
         messageCount: number;
       }>;
+      /** What could not be read, so the mail can say so instead of dropping it. */
+      unread?: string[];
     };
   }): Promise<CommunicationResultDto> {
     this.logger.log(
@@ -287,12 +298,13 @@ export class CommunicationsService {
       status: string;
       messageCount: number;
     }>;
+    unread?: string[];
   }): string {
     const topSellersRows = data.topSellers
       .map(
         (item) => `
       <tr>
-        <td style="padding: 10px; border-bottom: 1px solid #e5e7eb;">${item.name}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #e5e7eb;">${escapeHtml(item.name)}</td>
         <td style="padding: 10px; border-bottom: 1px solid #e5e7eb; text-align: center;">${item.sold}</td>
         <td style="padding: 10px; border-bottom: 1px solid #e5e7eb; text-align: right;">${moneyIn(item.revenue, data.currency)}</td>
       </tr>
@@ -304,7 +316,7 @@ export class CommunicationsService {
       .map(
         (item) => `
       <tr>
-        <td style="padding: 10px; border-bottom: 1px solid #e5e7eb;">${item.name}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #e5e7eb;">${escapeHtml(item.name)}</td>
         <td style="padding: 10px; border-bottom: 1px solid #e5e7eb; text-align: center; color: #dc2626; font-weight: bold;">${item.current}</td>
         <td style="padding: 10px; border-bottom: 1px solid #e5e7eb; text-align: center;">${item.threshold}</td>
       </tr>
@@ -354,6 +366,9 @@ export class CommunicationsService {
     </tr>
     
     <!-- Top Sellers -->
+    ${
+      data.topSellers.length > 0
+        ? `
     <tr>
       <td style="padding: 0 30px 30px;">
         <h2 style="margin: 0 0 15px; color: #111827; font-size: 18px;">🏆 Top Sellers This Week</h2>
@@ -367,7 +382,10 @@ export class CommunicationsService {
         </table>
       </td>
     </tr>
-    
+    `
+        : ""
+    }
+
     <!-- Low Stock Items -->
     ${
       data.lowStockItems.length > 0
@@ -407,12 +425,12 @@ export class CommunicationsService {
             .map(
               (c) => `
           <tr>
-            <td style="padding: 10px; border-bottom: 1px solid #e5e7eb; font-weight: 500;">${c.provider}</td>
-            <td style="padding: 10px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 13px;">${c.summary}</td>
+            <td style="padding: 10px; border-bottom: 1px solid #e5e7eb; font-weight: 500;">${escapeHtml(c.provider)}</td>
+            <td style="padding: 10px; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 13px;">${escapeHtml(c.summary)}</td>
             <td style="padding: 10px; border-bottom: 1px solid #e5e7eb; text-align: center;">${c.messageCount}</td>
             <td style="padding: 10px; border-bottom: 1px solid #e5e7eb; text-align: center;">
               <span style="display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; background: ${c.status === "sent" || c.status === "active" ? "#d1fae5" : "#dbeafe"}; color: ${c.status === "sent" || c.status === "active" ? "#059669" : "#2563eb"};">
-                ${c.status}
+                ${escapeHtml(c.status)}
               </span>
             </td>
           </tr>
@@ -426,6 +444,18 @@ export class CommunicationsService {
         : ""
     }
     
+    ${
+      data.unread?.length
+        ? `
+    <tr>
+      <td style="padding: 0 30px 30px;">
+        <p style="margin: 0; color: #991b1b; font-size: 14px;">Could not be read this week, so not in this report: ${data.unread.join(", ")}.</p>
+      </td>
+    </tr>
+    `
+        : ""
+    }
+
     <!-- Footer -->
     <tr>
       <td style="padding: 20px 30px; background-color: #f9fafb; text-align: center; border-top: 1px solid #e5e7eb;">

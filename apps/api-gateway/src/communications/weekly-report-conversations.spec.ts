@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { CommunicationsService } from "./communications.service";
 import { ScheduledTasksService } from "./scheduled-tasks.service";
 
 /**
@@ -157,6 +158,49 @@ function makeService(opts: Opts) {
 const summaries = (s: ScheduledTasksService) =>
   (s as any).getRecentConversationSummaries("rest-1") as Promise<any[]>;
 
+const mailFor = (over: Record<string, unknown>) =>
+  (CommunicationsService.prototype as any).generateWeeklyReportHtml.call(
+    {},
+    {
+      totalBottles: 1,
+      lowStockCount: 0,
+      totalValue: 10,
+      topSellers: [],
+      lowStockItems: [],
+      conversationSummaries: [],
+      ...over,
+    },
+  ) as string;
+
+describe("weekly report — what the mail prints", () => {
+  it("names the sections that could not be read, and only then", () => {
+    expect(mailFor({ unread: ["top sellers", "vendor messages"] })).toContain(
+      "Could not be read this week, so not in this report: top sellers, vendor messages.",
+    );
+    expect(mailFor({ unread: [] })).not.toContain("Could not be read");
+  });
+
+  it("drops the Top Sellers heading when nothing sold", () => {
+    expect(mailFor({})).not.toContain("Top Sellers This Week");
+  });
+
+  it("prints a vendor's subject as text, never as markup", () => {
+    const html = mailFor({
+      conversationSummaries: [
+        {
+          provider: "A & B",
+          summary: 'Latest: "<a href=x>Pay here</a>"',
+          status: "sent",
+          messageCount: 1,
+        },
+      ],
+    });
+    expect(html).not.toContain("<a href=x>");
+    expect(html).toContain("&lt;a href=x&gt;Pay here");
+    expect(html).toContain("A &amp; B");
+  });
+});
+
 describe("weekly report — the Vendor Communication Summary can read its table", () => {
   it("names no column procurement_conversations does not have", async () => {
     const { service, selects } = makeService({ conversations: [] });
@@ -293,7 +337,7 @@ describe("weekly report — the Vendor Communication Summary can read its table"
 
     const out = await summaries(service);
 
-    expect(out).toEqual([]);
+    expect(out).toBeNull();
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("procurement_conversations");
     expect(errors[0]).toContain("FAILED");
@@ -314,8 +358,6 @@ describe("weekly report — the Vendor Communication Summary can read its table"
 
     expect(await summaries(service)).toEqual([]);
     expect(errors).toEqual([]);
-    // Both branches return `[]`; only the log says which one happened, so the
-    // quiet branch has to speak too or the two are indistinguishable again.
     expect(logs.join("\n")).toMatch(/read SUCCEEDED and found nothing/);
   });
 
@@ -337,5 +379,6 @@ describe("weekly report — the Vendor Communication Summary can read its table"
     const report = await (service as any).getWeeklyReportData("rest-1");
     expect(report.totalBottles).toBe(4);
     expect(report.conversationSummaries).toEqual([]);
+    expect(report.unread).toEqual(["vendor messages"]);
   });
 });

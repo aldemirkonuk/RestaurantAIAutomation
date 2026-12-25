@@ -91,19 +91,6 @@ export function computeNextFireAt(
   return next;
 }
 
-/**
- * OD-87 / ADR 0022 — every job in this file runs once per tenant.
- *
- * Each cron used to gate on a single `DEFAULT_RESTAURANT_ID` env var, so every
- * restaurant except that one silently received no email, SMS or notification.
- * The jobs now iterate `ScheduledTenantsService.runPerTenant`, which enumerates
- * the opted-in restaurants, isolates one tenant's failure from the rest, and
- * logs a {succeeded, failed} summary per run.
- *
- * MANAGER_EMAIL / MANAGER_PHONE remain, because they still describe exactly one
- * restaurant: the legacy default. They are never applied to any other tenant —
- * see `recipientsFor`.
- */
 /** Letters that never left the house, so they are not "messages this week". */
 const UNSENT_LETTER_STATUSES = new Set<string>([
   LETTER_STATUS.DRAFT,
@@ -123,6 +110,19 @@ function addressCount(
   );
 }
 
+/**
+ * OD-87 / ADR 0022 — every job in this file runs once per tenant.
+ *
+ * Each cron used to gate on a single `DEFAULT_RESTAURANT_ID` env var, so every
+ * restaurant except that one silently received no email, SMS or notification.
+ * The jobs now iterate `ScheduledTenantsService.runPerTenant`, which enumerates
+ * the opted-in restaurants, isolates one tenant's failure from the rest, and
+ * logs a {succeeded, failed} summary per run.
+ *
+ * MANAGER_EMAIL / MANAGER_PHONE remain, because they still describe exactly one
+ * restaurant: the legacy default. They are never applied to any other tenant —
+ * see `recipientsFor`.
+ */
 @Injectable()
 export class ScheduledTasksService implements OnModuleInit {
   private readonly logger = new Logger(ScheduledTasksService.name);
@@ -1135,14 +1135,11 @@ export class ScheduledTasksService implements OnModuleInit {
    * under OD-85; the SMS path was missed.
    *
    * WHERE THE THROW COMES FROM (ADR 0084 — the comment used to say "it now
-   * throws" without saying that, and a reader checking the body found no
-   * `throw` and reasonably concluded the fix had never landed). There is no
-   * `throw` here and there should not be: both reads throw for us.
-   * `DatabaseService.getLowStockItems` and `.getProcurementOrders` each end
-   * `if (error) throw error`, so a failed query propagates out of this method
-   * and `runPerTenant` counts the tenant `failed`. The `|| 0`s below are
-   * reached only on a SUCCESSFUL read that returned no rows, where zero is the
-   * measured answer.
+   * throws" without saying that). `DatabaseService.getLowStockItems` ends
+   * `if (error) throw error` and the pending-order count throws below, so a
+   * failed query propagates out of this method and `runPerTenant` counts the
+   * tenant `failed`. The `|| 0` below is reached only on a SUCCESSFUL read that
+   * returned no rows, where zero is the measured answer.
    *
    * `deliveriesToday` is gone (ADR 0084). It was the literal `0` that the
    * removed fixture's `1` had been replaced with, carrying the comment "Would
@@ -1211,11 +1208,11 @@ export class ScheduledTasksService implements OnModuleInit {
    * drops it on an empty array).
    *
    * Never throws: a failure here must not cost the manager the rest of the
-   * report, and an empty list is the honest answer to "we could not read it".
+   * report. `null` means the read failed, and the email says so.
    */
   private async getWeeklyTopSellers(
     restaurantId: string,
-  ): Promise<Array<{ name: string; sold: number; revenue: number }>> {
+  ): Promise<Array<{ name: string; sold: number; revenue: number }> | null> {
     try {
       const sevenDaysAgo = new Date();
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
@@ -1247,9 +1244,9 @@ export class ScheduledTasksService implements OnModuleInit {
         .slice(0, 5);
     } catch (error: any) {
       this.logger.warn(
-        `Weekly top sellers unavailable (section omitted): ${error?.message}`,
+        `Weekly top sellers could not be read: ${error?.message}`,
       );
-      return [];
+      return null;
     }
   }
 
@@ -1279,6 +1276,8 @@ export class ScheduledTasksService implements OnModuleInit {
       status: string;
       messageCount: number;
     }>;
+    /** What could not be read, in the words the email prints. */
+    unread: string[];
   }> {
     const inventory =
       await this.databaseService.getRestaurantInventory(restaurantId);
@@ -1297,14 +1296,18 @@ export class ScheduledTasksService implements OnModuleInit {
       totalBottles,
       lowStockCount: lowStockItems?.length || 0,
       totalValue: this.valueInventory(inventory),
-      topSellers,
+      topSellers: topSellers ?? [],
       lowStockItems:
         lowStockItems?.slice(0, 5).map((item) => ({
           name: item.wine_name || "Unknown Wine",
           current: item.stock_live || 0,
           threshold: item.threshold_min || 10,
         })) || [],
-      conversationSummaries,
+      conversationSummaries: conversationSummaries ?? [],
+      unread: [
+        ...(topSellers ? [] : ["top sellers"]),
+        ...(conversationSummaries ? [] : ["vendor messages"]),
+      ],
     };
   }
 
@@ -1327,10 +1330,9 @@ export class ScheduledTasksService implements OnModuleInit {
    * conversation rows. Class **O** in [[absence-reported-as-health]]: nothing
    * was corrupted, a section was simply never there, and nothing said so.
    *
-   * The error branch is now separate from the empty branch. Conflating them is
-   * what made this invisible for as long as it was: one `return []` served
-   * "the query failed" and "there is nothing to report", and only one of those
-   * two is a fact about the restaurant.
+   * The error branch (`null`) is separate from the empty branch (`[]`):
+   * conflating them is what made this invisible for as long as it was. The
+   * email prints which of the two it was.
    */
   private async getRecentConversationSummaries(restaurantId: string): Promise<
     Array<{
@@ -1338,7 +1340,7 @@ export class ScheduledTasksService implements OnModuleInit {
       summary: string;
       status: string;
       messageCount: number;
-    }>
+    }> | null
   > {
     try {
       const client = this.databaseService.getClient();
@@ -1377,7 +1379,7 @@ export class ScheduledTasksService implements OnModuleInit {
         this.logger.error(
           `weekly-email-report: read of \`procurement_conversations\` FAILED — ${err?.message} — this is a FAILED read, not an empty one`,
         );
-        return [];
+        return null;
       }
       conversations = conversations
         .filter((c) => !UNSENT_LETTER_STATUSES.has(c.status))
@@ -1487,7 +1489,7 @@ export class ScheduledTasksService implements OnModuleInit {
       this.logger.warn(
         `Failed to fetch conversation summaries: ${err?.message}`,
       );
-      return [];
+      return null;
     }
   }
 
