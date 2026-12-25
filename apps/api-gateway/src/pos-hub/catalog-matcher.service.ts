@@ -547,13 +547,19 @@ export class CatalogMatcherService {
       sale_volume_ml: opts.sale_volume_ml ?? null,
     });
 
-    const { error: updateError } = await db
+    const { data: closed, error: updateError } = await db
       .from("pos_catalog_match_proposals")
       .update({ status: "approved", resolved_at: new Date().toISOString() })
       .eq("id", proposalId)
       .eq("restaurant_id", restaurantId)
-      .eq("status", "pending");
+      .eq("status", "pending")
+      .select("id");
     if (updateError) throw new Error(updateError.message);
+    // The link is already written here, so say that and not "nothing changed".
+    if (!closed?.length)
+      throw new Error(
+        `Someone else answered ${proposal.item_name || "this till item"} at the same moment. Check what it is linked to now.`,
+      );
     return { approved: true, proposalId };
   }
 
@@ -624,13 +630,18 @@ export class CatalogMatcherService {
     if (!proposal) throw new Error("Proposal not found");
     if (proposal.status !== "pending") throw new Error(alreadyAnswered(proposal));
 
-    const { error } = await db
+    const { data: closed, error } = await db
       .from("pos_catalog_match_proposals")
       .update({ status: "rejected", resolved_at: new Date().toISOString() })
       .eq("id", proposalId)
       .eq("restaurant_id", restaurantId)
-      .eq("status", "pending");
+      .eq("status", "pending")
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!closed?.length)
+      throw new Error(
+        `Someone else answered ${proposal.item_name || "this till item"} at the same moment, so it was not rejected. Check what it is linked to now.`,
+      );
     return { rejected: true, proposalId };
   }
 }

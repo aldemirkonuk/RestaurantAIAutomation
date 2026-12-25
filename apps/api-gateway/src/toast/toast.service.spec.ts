@@ -23,6 +23,10 @@ interface Opts {
   inventory?: Row | null;
   duplicateEvent?: boolean;
   restaurantError?: { code?: string; message: string };
+  /** Payloads of the pos_order_voided events already stored for the order. */
+  voidPayloads?: Row[];
+  voidsError?: { message: string };
+  rpcError?: { code?: string; message: string };
 }
 
 function makeSupabase(opts: Opts) {
@@ -66,7 +70,11 @@ function makeSupabase(opts: Opts) {
         },
         then: (resolve: any) =>
           resolve(
-            opts.mappingError
+            table === "events"
+              ? opts.voidsError
+                ? { data: null, error: opts.voidsError }
+                : { data: (opts.voidPayloads ?? []).map((payload) => ({ payload })), error: null }
+              : opts.mappingError
               ? { data: null, error: opts.mappingError }
               : { data: opts.mappings ?? (opts.mapping ? [opts.mapping] : []), error: null },
           ),
@@ -82,6 +90,7 @@ function makeSupabase(opts: Opts) {
     },
     rpc: async (name: string, args: Row) => {
       calls.rpc.push({ name, args });
+      if (opts.rpcError) return { data: null, error: opts.rpcError };
       return { data: "tx-1", error: null };
     },
   };
@@ -179,7 +188,8 @@ describe("ToastService.applyOrderSaleEffects (via processWebhook)", () => {
   it("draws both lines when one order sells the same item twice", async () => {
     const { service, calls } = makeService(owned);
     const dto = closed();
-    dto.order.items.push({ ...dto.order.items[0], quantity: 1 });
+    const items = dto.order!.items!;
+    items.push({ ...items[0], quantity: 1 });
     await service.processWebhook(dto, "{}", null, null);
     expect(calls.rpc).toHaveLength(1);
     expect(calls.rpc[0].args.p_delta).toBe(-3);
@@ -201,6 +211,43 @@ describe("ToastService.applyOrderSaleEffects (via processWebhook)", () => {
     expect(calls.unresolvedInserts).toHaveLength(0);
     expect(calls.rpc).toHaveLength(0);
   });
+
+  const voidOf = (quantity: number) => ({ items: [{ toast_item_guid: "item-1", quantity }] });
+
+  it("draws nothing for a sale resent after its order was voided", async () => {
+    const { service, calls } = makeService({ ...owned, duplicateEvent: true, voidPayloads: [voidOf(2)] });
+    await service.processWebhook(closed(), "{}", null, null);
+    expect(calls.rpc).toHaveLength(0);
+    expect(calls.unresolvedInserts).toHaveLength(0);
+  });
+
+  it("draws what is left of a sale resent after part of it was voided", async () => {
+    const { service, calls } = makeService({ ...owned, voidPayloads: [voidOf(1), voidOf(1)] });
+    await service.processWebhook(closed(), "{}", null, null);
+    expect(calls.rpc[0].args.p_delta).toBe(-1);
+  });
+
+  it("asks Toast to resend, and moves nothing, when the order's voids could not be read", async () => {
+    const { service, calls } = makeService({ ...owned, voidsError: { message: "timeout" } });
+    await expect(service.processWebhook(closed(), "{}", null, null)).rejects.toMatchObject({ status: 503 });
+    expect(calls.rpc).toHaveLength(0);
+  });
+
+  it.each([[undefined], ["57014"], ["40P01"], ["PGRST003"]])(
+    "asks Toast to resend when the stock call failed in a way that can pass (code %p)",
+    async (code) => {
+      const { service } = makeService({ ...owned, rpcError: { code, message: "failed" } });
+      await expect(service.processWebhook(closed(), "{}", null, null)).rejects.toMatchObject({ status: 503 });
+    },
+  );
+
+  it.each([["P0001"], ["P0002"], ["42501"]])(
+    "does not ask for a resend when the stock call was refused (code %p)",
+    async (code) => {
+      const { service } = makeService({ ...owned, rpcError: { code, message: "stock would go negative" } });
+      await expect(service.processWebhook(closed(), "{}", null, null)).resolves.toMatchObject({ status: "processed" });
+    },
+  );
 
   it("asks Toast to resend when the restaurant could not be read", async () => {
     const { service } = makeService({ ...owned, restaurantError: { code: "57014", message: "timeout" } });

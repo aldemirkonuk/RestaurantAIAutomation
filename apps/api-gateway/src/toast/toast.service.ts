@@ -30,6 +30,15 @@ import {
 import { ToastUpstream, TOAST_UPSTREAM_ROUTES } from "./toast-upstream";
 
 /**
+ * Whether a failed stock call may succeed if tried again: no answer at all
+ * (no code), a lost connection, a deadlock, a timeout, an overloaded server.
+ * A refusal ("no stock to pour", "no sale booked") will refuse again.
+ */
+function mayPassNextTime(error: { code?: string }): boolean {
+  return !error.code || /^(08|40|53|57|55P03|PGRST00)/.test(error.code);
+}
+
+/**
  * Toast API Service
  *
  * Provides proxy endpoints for Toast POS API:
@@ -538,6 +547,13 @@ export class ToastService {
 
     const unread: string[] = [];
 
+    // A sale resent after its void: the void found nothing booked to give
+    // back, so what it took off this order must not be drawn now. A sale that
+    // was booked before its void is a replay of its own key either way.
+    const voided = isSale
+      ? await this.readVoidedQuantities(restaurantId, order.guid)
+      : new Map<string, number>();
+
     // One movement per menu item: the key below is per (order, item), so a
     // second line of the same item would be taken for a replay and never draw.
     const lines = new Map<string, (typeof items)[number]>();
@@ -554,7 +570,10 @@ export class ToastService {
 
     for (const line of lines.values()) {
       const menuGuid = line.guid;
-      const qty = Math.max(0, Math.round(line.quantity ?? 0));
+      const qty = Math.max(
+        0,
+        Math.round(line.quantity ?? 0) - (voided.get(menuGuid) ?? 0),
+      );
       if (qty <= 0) continue;
 
       // Mapping-table-first resolution (decision B21/B22): pos_item_mappings
@@ -686,7 +705,7 @@ export class ToastService {
       // throwing — checked explicitly so a failed depletion never reports
       // success silently (the same class of bug the receiving-door fix
       // addressed).
-      let rpcError: { message?: string } | null = null;
+      let rpcError: { code?: string; message?: string } | null = null;
       try {
         if (isVoid) {
           // A void gives back what its sale BOOKED, in the unit it was booked
@@ -734,6 +753,8 @@ export class ToastService {
           this.logger.warn(
             `POS sale effect failed for ${line.name} (${unit}): ${rpcError.message}`,
           );
+          if (mayPassNextTime(rpcError))
+            unread.push(`${line.name}: ${rpcError.message}`);
         } else {
           affectedInventoryIds.add(inventoryId);
         }
@@ -741,6 +762,7 @@ export class ToastService {
         this.logger.warn(
           `POS sale effect threw for ${line.name} (${unit}): ${err?.message}`,
         );
+        unread.push(`${line.name}: ${err?.message}`);
       }
     }
 
@@ -757,13 +779,50 @@ export class ToastService {
     // carry their keys and will not move twice.
     if (unread.length > 0) {
       this.logger.error(
-        `Toast order ${order.guid}: ${unread.length} item(s) could not be read, asking for a resend: ${unread.join("; ")}`,
+        `Toast order ${order.guid}: ${unread.length} item(s) could not be read or moved, asking for a resend: ${unread.join("; ")}`,
       );
       throw new HttpException(
-        `${unread.length} item(s) of this order could not be read, so their stock did not move. Send it again.`,
+        `${unread.length} item(s) of this order could not be read or moved, so their stock did not move. Send it again.`,
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
+  }
+
+  /** How many of each item the voids received for this order took off it. */
+  private async readVoidedQuantities(
+    restaurantId: string,
+    orderGuid: string,
+  ): Promise<Map<string, number>> {
+    const { data, error } = await this.databaseService.supabase
+      .from("events")
+      .select("payload")
+      .eq("restaurant_id", restaurantId)
+      .eq("event_type", "pos_order_voided")
+      .eq("payload->>toast_order_guid", orderGuid);
+    if (error) {
+      this.logger.error(
+        `Toast order ${orderGuid}: its voids could not be read, asking for a resend: ${error.message}`,
+      );
+      throw new HttpException(
+        "Whether this order was voided could not be read, so no stock moved. Send it again.",
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+
+    const voided = new Map<string, number>();
+    for (const row of data ?? []) {
+      const inEvent = new Map<string, number>();
+      for (const item of (row.payload as any)?.items ?? []) {
+        const guid = item?.toast_item_guid;
+        if (!guid) continue;
+        const qty = Math.max(0, Math.round(Number(item.quantity) || 0));
+        inEvent.set(guid, (inEvent.get(guid) ?? 0) + qty);
+      }
+      // The largest, not the sum: a sale is given back at most once.
+      for (const [guid, qty] of inEvent)
+        voided.set(guid, Math.max(voided.get(guid) ?? 0, qty));
+    }
+    return voided;
   }
 
   /**
