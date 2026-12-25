@@ -15,7 +15,7 @@ Deliberate non-motions:
 - **No exit that is waited for.** An overlay closes instantly: `onClose` fires
   on the gesture, focus goes home and the page takes the next tap. **Revised
   2026-12-25:** a clean Sheet leaves a picture of itself for 160 ms (`depart`,
-  `leavePicture` in `sheetHand.ts`), inert, hidden from a reader and without a
+  `leavePicture` in `sheetHand.ts`), inert, hidden from a reader, without ids and without a
   scrim, moving 28 px the way it came. The old rule was about time taken from
   the reader, and this takes none; without it a 440 px surface vanished in one
   frame, and nothing said where the record had gone. Panels and popovers still
@@ -54,6 +54,8 @@ Deliberate non-motions, added:
   under a moving thumb read as stuck. A tap on the grabber and the arrow keys
   still step the heights with no motion, and so does everything under reduced
   motion. A dirty sheet that is thrown down tears, as it does on Esc.
+  An owner with work out may refuse the close: 120 ms later the sheet travels back
+  to its height, so what the work answers never lands below the screen.
 - **The spine does not animate.** A level appearing on the breadcrumb is a fact
   about where you are, and a fact that slides in asks to be watched.
 - **The refusal does not animate.** "Three sheets are open" is an answer, not an
@@ -179,7 +181,7 @@ both true progress: the skeleton's pulse and the arc of a request that is out.
 |---|---|---|
 | room crossfade | `--dur-pill` house | A room opened before in this sitting: View Transitions on the page alone, the new page laid over the old with a 12 px shift from the side it lies on in the rail. The header, rail, setup strip, counter and doors are never captured. `::view-transition` takes no pointer, so a tap reaches the page. |
 | room arrival | `enter` | A first visit, a room that took over 24 ms to draw in its last crossfade, or a browser without that API: the page's top-level blocks fade in with the same shift. A page holding a fixed bar, or one of over 300 elements, only fades. |
-| room skeleton | `--dur-hover` after 180 ms | The page's code is not here yet. The old page steps back to 60 % first. |
+| room skeleton | (none), after 180 ms | The page's code is not here yet; drawn at once, a fade would start on an empty page. The old page steps back to 60 % first. |
 | rail mark | `tuck` | The seal's bar slides to the chosen room. |
 | `Arriving`, `Skeleton*` | `--dur-hover` after 120 ms | Skeletons in the shape and size of what comes; content fades in over the same place. |
 | `Figure` | `--dur-pill` | A number that changed: the old one leaves as the new one comes, up for more, down for less. The true value is in the page from the first frame; no value between is ever shown. First show is still. |

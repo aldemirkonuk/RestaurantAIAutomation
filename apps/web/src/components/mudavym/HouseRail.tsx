@@ -197,7 +197,7 @@ function TuckedRail({ onToggle, mod }: HouseRailProps) {
   return (
     <nav className="mdv-rail mudavym mdv-rail--strip" aria-label="The rooms, tucked">
       <button type="button" className="mdv-rail__stripbtn" onClick={onToggle} aria-label="Open the rooms">
-        <span>Rooms · {mod}\\</span>
+        <span>Rooms · {mod}\</span>
       </button>
     </nav>
   );

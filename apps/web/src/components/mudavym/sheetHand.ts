@@ -6,7 +6,7 @@
  * or closed. A tap on the grabber still cycles the heights and the arrows
  * still step them, so the drag is never the only way (WCAG 2.2 SC 2.5.7).
  */
-import { useRef, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useRef, type PointerEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { animate, depart, prefersReducedMotion, tuck } from '../../lib/mudavym/motion';
 
@@ -18,6 +18,8 @@ type Rest = keyof typeof PART;
 const TAP_PX = 8;
 /** How far ahead a release looks, in ms of its own speed. */
 const LOOK_AHEAD_MS = 140;
+/** How long a close may take before it counts as refused. */
+const REFUSED_MS = 120;
 const CONTROL = 'a,button,input,select,textarea,label,[role="button"],[contenteditable]';
 
 export interface SheetHand {
@@ -25,6 +27,13 @@ export interface SheetHand {
   onPointerMove: (e: PointerEvent<HTMLElement>) => void;
   onPointerUp: (e: PointerEvent<HTMLElement>) => void;
   onPointerCancel: () => void;
+}
+
+/** Where the panel is drawn now, in px below its resting place. */
+function offsetNow(panel: HTMLElement): number {
+  if (!panel.style.transform && !panel.getAnimations?.().length) return 0;
+  const m = getComputedStyle(panel).transform;
+  return m && m !== 'none' && typeof DOMMatrix === 'function' ? new DOMMatrix(m).m42 : 0;
 }
 
 export function useSheetHand({
@@ -43,21 +52,21 @@ export function useSheetHand({
   onTap: () => void;
   /** Let go below the lowest height. */
   onClose: () => void;
-}): SheetHand {
+}): { hand: SheetHand; comeBackIfRefused: (back?: () => void) => void } {
   const grip = useRef<{ y: number; dy: number; lastY: number; lastT: number; speed: number; head: boolean } | null>(null);
   const moving = useRef<Animation | null>(null);
 
-  const place = (y: number) => {
+  const place = useCallback((y: number) => {
     const panel = panelRef.current;
     if (!panel) return;
     panel.style.transform = y === 0 ? '' : `translateY(${y}px)`;
     const scrim = panel.parentElement?.querySelector<HTMLElement>('.mdv-ovl__scrim');
     const h = panel.offsetHeight || 1;
     if (scrim) scrim.style.opacity = y > 0 ? String(Math.max(0, 1 - y / h)) : '';
-  };
+  }, [panelRef]);
 
   /** Travel to `to`, then `done`. At once where nothing may move. */
-  const travel = (from: number, to: number, done: () => void) => {
+  const travel = useCallback((from: number, to: number, done: () => void) => {
     const panel = panelRef.current;
     const run =
       panel && !prefersReducedMotion()
@@ -71,7 +80,27 @@ export function useSheetHand({
       done();
       run.cancel();
     };
-  };
+  }, [panelRef]);
+
+  /**
+   * Called after a leave gesture has asked the owner to close. An owner with
+   * work out refuses, and then the sheet goes back to its height: what the work
+   * answers must not land below the edge of the screen.
+   */
+  const comeBackIfRefused = useCallback((back?: () => void) => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    setTimeout(() => {
+      if (panelRef.current !== panel) return;
+      back?.();
+      if (grip.current) return;
+      const at = offsetNow(panel);
+      moving.current = null;
+      panel.getAnimations?.().forEach((a) => a.cancel());
+      place(0);
+      if (at > 0) travel(at, 0, () => {});
+    }, REFUSED_MS);
+  }, [panelRef, place, travel]);
 
   const rest = (dy: number, to: Rest) => {
     const tall = (d: Rest) => PART[d] * window.innerHeight;
@@ -89,19 +118,17 @@ export function useSheetHand({
     travel(dy + grow, 0, () => {});
   };
 
-  return {
+  const hand: SheetHand = {
     onPointerDown: (e) => {
       const head = !e.currentTarget.matches('button');
       if (e.button > 0 || (head && (e.target as Element).closest(CONTROL))) return;
       // Caught mid-travel (settling, or still opening): carry on from where it is.
       let at = 0;
       const panel = panelRef.current;
-      const running = panel?.getAnimations?.() ?? [];
-      if (panel && running.length > 0) {
-        const m = getComputedStyle(panel).transform;
-        at = m && m !== 'none' ? new DOMMatrix(m).m42 : 0;
+      if (panel) {
+        at = offsetNow(panel);
         moving.current = null;
-        running.forEach((a) => a.cancel());
+        panel.getAnimations?.().forEach((a) => a.cancel());
         place(at);
       }
       grip.current = { y: e.clientY - at, dy: at, lastY: e.clientY, lastT: e.timeStamp, speed: 0, head };
@@ -150,6 +177,7 @@ export function useSheetHand({
       if (g) rest(g.dy > 0 ? g.dy : 0, detent);
     },
   };
+  return { hand, comeBackIfRefused };
 }
 
 /**
@@ -168,6 +196,13 @@ export function leavePicture(overlay: HTMLElement, bottom: boolean, scrollTop: n
   overlay.style.pointerEvents = 'none';
   panel.setAttribute('role', 'presentation');
   panel.removeAttribute('aria-label');
+  // A reopened sheet is in the document at the same time: a lookup, a label or a
+  // radio group must only ever find the real one. (An SVG keeps the ids it paints with.)
+  overlay.querySelectorAll('[data-testid],[id],input[name]').forEach((el) => {
+    el.removeAttribute('data-testid');
+    if (el instanceof HTMLElement) el.removeAttribute('id');
+    if (el instanceof HTMLInputElement) el.removeAttribute('name');
+  });
   document.body.appendChild(overlay);
   panel.scrollTop = scrollTop;
   const dragged = panel.style.transform;

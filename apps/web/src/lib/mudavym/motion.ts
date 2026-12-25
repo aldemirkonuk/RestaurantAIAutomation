@@ -21,8 +21,8 @@
  *
  * Nothing runs longer than 320 ms except a drawing or a shared-element move
  * (520 ms at most) and `pour`, which is progress under a thumb. The same
- * numbers are the custom properties in styles/motion.css; motion.test.ts holds
- * the two files together.
+ * numbers are the custom properties in styles/motion.css;
+ * motionVocabulary.test.ts holds the two files together.
  */
 
 import { useEffect, useState } from 'react';

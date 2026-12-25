@@ -38,13 +38,12 @@ html[data-room-swap] .mdv-shell__main { view-transition-name: mdv-room; }
 .mdv-room { min-width: 0; transition: opacity var(--dur-hover) linear 80ms; }
 .mdv-room[data-leaving='true'] { opacity: 0.6; }
 
-.mdv-roomskel { background: var(--paper-0); min-height: calc(100vh - 52px); padding: 32px; animation: mdv-sk-in var(--dur-hover) linear; }
-/* The old page was held long enough already: no second wait, no blank page. */
+.mdv-roomskel { background: var(--paper-0); min-height: calc(100vh - 52px); padding: 32px; }
+/* The old page was held long enough already: drawn at once, or its first frame is a blank page. */
 .mdv-roomskel .mdv-sk { animation: none; max-width: 1120px; }
 @media (max-width: 767px) { .mdv-roomskel { padding: 24px 16px; } }
 
 @media (prefers-reduced-motion: reduce) {
   .mdv-room { transition: none; }
   .mdv-room[data-leaving='true'] { opacity: 1; }
-  .mdv-roomskel { animation: none; }
 }

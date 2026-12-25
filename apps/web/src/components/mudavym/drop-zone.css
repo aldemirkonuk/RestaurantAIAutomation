@@ -45,8 +45,6 @@
   background: var(--paper-0);
   color: var(--ink-2);
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-  /* min-height eases 180 -> 96 on a pick, so the page under it slides rather
-     than jumping 84px in one frame (r102 menu-motion-1). */
   transition:
     border-color var(--dur-hover) var(--ease-house),
     background-color var(--dur-hover) var(--ease-house);

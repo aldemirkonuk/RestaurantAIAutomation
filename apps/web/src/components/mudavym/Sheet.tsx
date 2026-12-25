@@ -690,6 +690,19 @@ function OverlayRoot({
     [],
   );
 
+  /* The phone form follows the finger (sheetHand.ts). */
+  const { hand, comeBackIfRefused } = useSheetHand({
+    panelRef,
+    rests,
+    detent,
+    setDetent,
+    onTap: cycleDetent,
+    onClose: () => {
+      leaveRef.current('outside');
+      if (!tearing.current) comeBackIfRefused();
+    },
+  });
+
   const tear = useCallback(
     (reason: LeaveReason) => {
       if (tearing.current) return;
@@ -717,9 +730,13 @@ function OverlayRoot({
         tearTimer.current = null;
         tearing.current = false;
         onClose();
+        // The tear holds its last frame, so a refused close would leave the paper invisible.
+        comeBackIfRefused(() => {
+          torn.current = false;
+        });
       }, tuck.ms);
     },
-    [onClose, onTear, reduced, bottom],
+    [onClose, onTear, reduced, bottom, comeBackIfRefused],
   );
 
   /* ── the clean leave ─────────────────────────────────────────────────────
@@ -740,10 +757,13 @@ function OverlayRoot({
       tearTimer.current = null;
       tearing.current = false;
       onClose();
+      comeBackIfRefused(() => {
+        torn.current = false;
+      });
       return;
     }
     exitClose();
-  }, [onClose, exitClose]);
+  }, [onClose, exitClose, comeBackIfRefused]);
 
   /* ── the lean (1d) ──────────────────────────────────────────────────────
      `settle`, 6px, one lean each way and back. The note lives in a polite live
@@ -812,16 +832,6 @@ function OverlayRoot({
     [dirty, shape, tear, lean, onTear, onClose, exitClose],
   );
   leaveRef.current = leave;
-
-  /* The phone form follows the finger (sheetHand.ts). */
-  const hand = useSheetHand({
-    panelRef,
-    rests,
-    detent,
-    setDetent,
-    onTap: cycleDetent,
-    onClose: () => leave('outside'),
-  });
 
   /* This overlay's place in the stack, kept live for as long as it is open.
      `titleId` (from `useId()`, declared above) is a stable per-instance
