@@ -16,6 +16,7 @@
 
 import { Toaster } from 'sonner'
 import { useMudavymDesign } from '../../lib/mudavym/useMudavymDesign'
+import { ActGlyph } from './ActGlyph'
 import './house-toast.css'
 
 export function AppToaster() {
@@ -39,6 +40,11 @@ export function AppToaster() {
             closeButton: 'mdv-toast__close',
             icon: 'mdv-toast__icon',
           },
+        }}
+        icons={{
+          success: <ActGlyph state="done" />,
+          error: <ActGlyph state="failed" />,
+          loading: <ActGlyph state="busy" />,
         }}
         closeButton
         expand={false}

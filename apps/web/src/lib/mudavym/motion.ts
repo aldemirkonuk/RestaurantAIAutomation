@@ -15,8 +15,14 @@
  * card says so explicitly ("time to within 1% of target … fully at rest at
  * 1408ms"). The sampler below integrates to that same 1% envelope, so its
  * measured settle time reproduces 083's numbers (the unit test asserts it);
- * the seven 083 tokens carry 083's documented figures verbatim. `leaf` is
- * not an 083 token: it is ADR 0349's, and stays out of {@link motionTokens}.
+ * the 083 tokens carry 083's documented figures except `tally`, which is run
+ * at 320 ms since 2026-12-25 so a figure is readable at once. `leaf` is not an
+ * 083 token: it is ADR 0349's, and stays out of {@link motionTokens}.
+ *
+ * Nothing runs longer than 320 ms except a drawing or a shared-element move
+ * (520 ms at most) and `pour`, which is progress under a thumb. The same
+ * numbers are the custom properties in styles/motion.css;
+ * motionVocabulary.test.ts holds the two files together.
  */
 
 import { useEffect, useState } from 'react';
@@ -94,7 +100,7 @@ export function springLinear(
 
 /* ── The house tokens — the first seven are 083's, verbatim; `leaf` is ADR 0349's ── */
 
-const HOUSE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+export const HOUSE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 const tuckSpring = springLinear(380, 32); // near-critically damped, ~1% overshoot
 const stampSpring = springLinear(500, 26); // the ceremonial one, ~11.1% overshoot
@@ -124,10 +130,10 @@ export const pour: MotionToken = { easing: 'linear', ms: 620 };
 export const press: MotionToken = pour;
 
 /** The seal landing. The only motion in the system allowed to overshoot. */
-export const stamp: MotionToken = { easing: stampSpring.easing, ms: 360 };
+export const stamp: MotionToken = { easing: stampSpring.easing, ms: 320 };
 
 /** Number tickers. Overdamped — figures arrive, they never bounce past. */
-export const tally: MotionToken = { easing: tallySpring.easing, ms: 840 };
+export const tally: MotionToken = { easing: tallySpring.easing, ms: 320 };
 
 /**
  * A whole leaf turning over — the endpaper's front matter (ADR 0349). Not
@@ -135,7 +141,18 @@ export const tally: MotionToken = { easing: tallySpring.easing, ms: 840 };
  * every hand-off keyed to its progress plays out over a still book. A
  * standard in-out lifts the leaf promptly and lands it at the end of the run.
  */
-export const leaf: MotionToken = { easing: 'cubic-bezier(0.4, 0, 0.2, 1)', ms: 600 };
+export const leaf: MotionToken = { easing: 'cubic-bezier(0.4, 0, 0.2, 1)', ms: 520 };
+
+/* ── the shared layer's own (2026-12-25) ─────────────────────────────────── */
+
+/** A room, a line or a marker taking its place. CSS `--dur-pill`. */
+export const enter: MotionToken = { easing: HOUSE, ms: 220 };
+
+/** A line, a tick or a chart drawing itself, once. CSS `--dur-draw`. */
+export const draw: MotionToken = { easing: HOUSE, ms: 480 };
+
+/** A sheet's picture leaving after the sheet has already closed. CSS `--dur-hover`. */
+export const depart: MotionToken = { easing: 'cubic-bezier(0.4, 0, 1, 1)', ms: 160 };
 
 /** All tokens by 083 name, for data-driven use. */
 export const motionTokens = { settle, ink, tuck, turn, pour, stamp, tally } as const;

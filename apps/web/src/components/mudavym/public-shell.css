@@ -18,11 +18,11 @@
    Every base rule is the 375px rule; the `min-width` blocks are the concession
    to a desk, not the other way round.
 
-   Motion is `settle` — cubic-bezier(0.16, 1, 0.3, 1) at 320ms, the house curve
+   Motion is `settle` — the house curve at 320ms
    from lib/mudavym/motion.ts:103 — and only a `door` arrives. A document and a
    board do not arrive; they are simply there. What does move in every shape
    is a change of state (loading, then the form, then the outcome), which
-   settles in over 200ms on the same curve (`.mdv-pub__state`).
+   settles in over 220ms on the same curve (`.mdv-pub__state`).
 */
 
 .mdv-pub {
@@ -40,7 +40,7 @@
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
-  padding: 28px 16px 36px;
+  padding: 24px 16px 36px;
   background: var(--paper-0);
   color: var(--ink-1);
   font-family: var(--mdv-sans);
@@ -94,7 +94,7 @@
   font-size: 12.5px;
   font-weight: 500;
   text-decoration: none;
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-hover) var(--ease-house);
 }
 
 .mdv-pub__skip:focus-visible,
@@ -115,7 +115,7 @@
 .mdv-pub__sign {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
 }
 
 /* The signature is a way home, so it is a 44px target even where the board's
@@ -129,7 +129,7 @@
   min-width: 44px;
   border-radius: 8px;
   text-decoration: none;
-  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity var(--dur-hover) var(--ease-house);
 }
 
 .mdv-pub__signlink:hover {
@@ -142,7 +142,7 @@
 
 .mdv-pub__eyebrow {
   display: block;
-  margin-top: 18px;
+  margin-top: 16px;
   font-family: var(--mdv-mono);
   font-size: 11px;
   font-weight: 600;
@@ -188,7 +188,7 @@
    the column's: at `board` width a single sentence run to 1080px is a ruler,
    not a sentence. */
 .mdv-pub__voice {
-  margin: 9px 0 0;
+  margin: 8px 0 0;
   max-width: 54ch;
   font-size: 14px;
   line-height: 1.6;
@@ -204,18 +204,18 @@
    belongs to the controls inside it, so its own outline is suppressed. */
 
 .mdv-pub__main {
-  margin-top: 22px;
+  margin-top: 24px;
   outline: none;
 }
 
 @media (min-width: 640px) {
   .mdv-pub__main {
-    margin-top: 28px;
+    margin-top: 24px;
   }
 }
 
 .mdv-pub__foot {
-  margin-top: 22px;
+  margin-top: 24px;
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--ink-4);
@@ -301,7 +301,7 @@
 /* `.mdv-panelbox` at page scale: the plate a door's form or a document's
    section sits on. */
 .mdv-pub__plate {
-  padding: 18px 16px;
+  padding: 16px 16px;
   background: var(--paper-1);
   border: 1px solid var(--paper-2);
   border-radius: 14px;
@@ -309,7 +309,7 @@
 
 @media (min-width: 640px) {
   .mdv-pub__plate {
-    padding: 22px 20px;
+    padding: 24px 24px;
   }
 }
 
@@ -346,7 +346,7 @@
 
 .mdv-pub__prose ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 16px;
   display: grid;
   gap: 6px;
 }
@@ -354,7 +354,7 @@
 /* A document's sections are plates; inside one, a second paragraph or a list
    needs the same breath the sections have between them. */
 .mdv-pub__prose .mdv-pub__plate > * + * {
-  margin-top: 9px;
+  margin-top: 8px;
 }
 
 /* ── a stack: a door's plate, top to bottom ──────────────────────────────
@@ -402,7 +402,7 @@
 .mdv-pub[data-measure='board'] .mdv-pub__stack > .mdv-btn {
   justify-self: start;
   width: auto;
-  padding-inline: 18px;
+  padding-inline: 16px;
 }
 
 /* A new state arrives, it does not snap in: loading, the form, the outcome.
@@ -420,7 +420,7 @@
 }
 
 .mdv-pub__state {
-  animation: mdv-pub-settle 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mdv-pub-settle var(--dur-pill) var(--ease-house) both;
 }
 
 /* ── facts: a label and its value, the invitation's restaurant and role ── */
@@ -428,7 +428,7 @@
 .mdv-pub__facts {
   margin: 0;
   display: grid;
-  gap: 9px;
+  gap: 8px;
 }
 
 .mdv-pub__facts > div {
@@ -489,7 +489,7 @@
 .mdv-pub__contacts {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 18px;
+  column-gap: 16px;
 }
 
 /* An address or a phone number is tapped, not read: 44px tall. */
@@ -679,7 +679,7 @@
 }
 
 .mdv-pub[data-measure='door'] .mdv-pub__col {
-  animation: mdv-pub-arrive 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mdv-pub-arrive var(--dur-settle) var(--ease-house) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

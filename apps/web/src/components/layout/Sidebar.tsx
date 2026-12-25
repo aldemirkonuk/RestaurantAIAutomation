@@ -291,7 +291,7 @@ function NavTooltip({ title, description, badgeLabel, x, y }: NavTooltipState) {
       <div className="flex items-center gap-1.5">
         <p className="text-[13px] font-semibold text-gray-900">{title}</p>
         {badgeLabel && (
-          <span className="rounded-full bg-wine-100 px-1.5 text-[10px] font-semibold text-wine-700">
+          <span className="rounded-full bg-wine-100 px-1.5 text-[11px] font-semibold text-wine-700">
             {badgeLabel}
           </span>
         )}
@@ -383,7 +383,7 @@ function SidebarNavItem({
       {!collapsed && badgeLabel && (
         <span
           className={cn(
-            'absolute right-2.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-semibold',
+            'absolute right-2.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold',
             isParentActive
               ? 'border border-wine-100 bg-white text-wine-600'
               : 'bg-wine-100 text-wine-600',
@@ -580,7 +580,7 @@ export function Sidebar() {
                 <h1 className="leading-none whitespace-nowrap">
                   <BrandMark size={24} alt="Mudavym" />
                 </h1>
-                <p className="text-[10px] text-gray-500 mt-0.5 tracking-wide">for restaurants</p>
+                <p className="text-[11px] text-gray-500 mt-0.5 tracking-wide">for restaurants</p>
               </m.div>
             )}
           </AnimatePresence>
@@ -717,7 +717,7 @@ export function Sidebar() {
               <div className="relative flex shrink-0 items-center justify-center">
                 <Rocket className={cn('flex-shrink-0', effectiveCollapsed ? 'h-[18px] w-[18px]' : 'h-4 w-4')} />
                 {completedCount < 4 && (
-                  <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-wine-600 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                  <span className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-wine-600 text-white text-[11px] font-bold rounded-full flex items-center justify-center">
                     {completedCount}
                   </span>
                 )}
@@ -884,7 +884,7 @@ export function Sidebar() {
                 <p className="truncate text-[13px] font-medium text-gray-900">
                   {user?.name || 'User'}
                 </p>
-                <p className="truncate text-[10px] capitalize text-gray-500">{user?.role || 'Manager'}</p>
+                <p className="truncate text-[11px] capitalize text-gray-500">{user?.role || 'Manager'}</p>
               </m.div>
             )}
           </AnimatePresence>

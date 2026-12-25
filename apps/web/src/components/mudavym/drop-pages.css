@@ -20,7 +20,7 @@
 }
 
 .mdv-pages__page[data-in='true'] {
-  animation: mdv-pages-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mdv-pages-in var(--dur-hover) var(--ease-house) both;
   animation-delay: var(--mdv-pg-delay, 0ms);
 }
 
@@ -46,7 +46,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 160ms ease-out;
+  transition: transform var(--dur-hover) var(--ease-house);
   -webkit-user-drag: none;
   user-select: none;
 }
@@ -157,7 +157,7 @@
 
 .mdv-qhint__line {
   margin: 0;
-  animation: mdv-qhint-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mdv-qhint-in var(--dur-hover) var(--ease-house) both;
 }
 
 .mdv-qhint__btn {

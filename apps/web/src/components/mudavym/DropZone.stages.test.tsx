@@ -38,8 +38,8 @@ describe('DropZone — the read has stages (r102 menu-motion-2)', () => {
   });
 
   it('a stage word crossfades in 160 ms, and the bar moves by transform only', () => {
-    expect(css).toMatch(/\.mdv-drop__stage\s*\{[^}]*animation: mdv-drop-fade 160ms/);
-    expect(css).toMatch(/\.mdv-drop__bar i\s*\{[^}]*transition: transform 160ms/);
+    expect(css).toMatch(/\.mdv-drop__stage\s*\{[^}]*animation: mdv-drop-fade var\(--dur-hover\)/);
+    expect(css).toMatch(/\.mdv-drop__bar i\s*\{[^}]*transition: transform var\(--dur-hover\)/);
   });
 
   it('under reduced motion the stage word and the bar do not animate', () => {
@@ -54,7 +54,8 @@ describe('DropZone — the height eases (r102 menu-motion-1)', () => {
     expect(reducedBlocks(css)).toMatch(/\.mdv-drop\s*\{\s*transition: none;?\s*\}/);
   });
 
-  it('min-height is in the transition list, 240 ms', () => {
-    expect(css).toMatch(/\.mdv-drop\s*\{[^}]*min-height 240ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+  it('the height changes at once: only the ground, the edge and transform ease', () => {
+    expect(css).toMatch(/\.mdv-drop\s*\{[^}]*transition:/);
+    expect(css).not.toMatch(/transition:[^;]*min-height/);
   });
 });

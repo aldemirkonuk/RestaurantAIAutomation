@@ -116,7 +116,7 @@ describe('Retake on a phone', () => {
 
 describe('motion (ADR 0112)', () => {
   it('rises 4 px over 160 ms with no stagger, has no exit, and none of it runs under reduced motion', () => {
-    expect(css).toMatch(/\.mdv-qhint__line\s*{[^}]*animation:\s*mdv-qhint-in 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\) both;/);
+    expect(css).toMatch(/\.mdv-qhint__line\s*{[^}]*animation:\s*mdv-qhint-in var\(--dur-hover\) var\(--ease-house\) both;/);
     expect(css).toMatch(/@keyframes mdv-qhint-in\s*{\s*from\s*{\s*opacity: 0;\s*transform: translateY\(4px\);/);
     expect(css).not.toMatch(/mdv-qhint[^{]*{[^}]*animation-delay/);
     const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));

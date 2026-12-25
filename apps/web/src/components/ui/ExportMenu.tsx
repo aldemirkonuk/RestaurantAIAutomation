@@ -90,7 +90,7 @@ const VARIANT_CLASS: Record<ExportMenuVariant, string> = {
 const SIZE_CLASS: Record<ExportMenuSize, string> = {
   default: 'h-10 px-4 py-2 text-sm rounded-lg',
   sm: 'h-9 px-3 text-xs rounded-lg',
-  xs: 'h-7 px-2 text-[10px] rounded-lg font-bold',
+  xs: 'h-7 px-2 text-[11px] rounded-lg font-bold',
 }
 
 const ICON_SIZE: Record<ExportMenuSize, string> = {
@@ -184,7 +184,7 @@ export function ExportMenu({
             <div className="max-h-[22rem] overflow-y-auto py-1">
               {GROUPS.map((group) => (
                 <div key={group.label} className="py-1">
-                  <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                  <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
                     {group.label}
                   </p>
                   {group.options.map((opt) => {

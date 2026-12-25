@@ -22,7 +22,7 @@
  * only once its register exists.
  */
 
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   COUNTER_VERBS,
@@ -30,6 +30,7 @@ import {
   REGISTER_WORD,
   VERB_SHORT,
   VERB_WORD,
+  actsWaiting,
   clockOf,
   countWord,
   counterHead,
@@ -42,6 +43,7 @@ import {
 import { actLine } from '../../lib/mudavym/counterRows';
 import { useHouseSaid, type SaidEntry } from '../../lib/mudavym/houseSaid';
 import { COUNTER_POLL_MS, type HouseCounterState } from '../../lib/mudavym/useHouseCounter';
+import { AllClear } from './AllClear';
 import type { CounterActTarget } from './CounterActSheet';
 
 const SAID_WORD: Record<SaidEntry['kind'], string> = {
@@ -182,6 +184,21 @@ export function CounterBody({ state, onOpen }: CounterBodyProps) {
     return m;
   }, [last]);
 
+  // The last act that waited on this person is done, seen happen in this
+  // sitting. `false` is a complete answered zero; an unread register is null.
+  const waits = last && !failure && !offline ? actsWaiting(last.registers) : null;
+  const waited = useRef(false);
+  const [cleared, setCleared] = useState(false);
+  useEffect(() => {
+    if (waits === true) {
+      waited.current = true;
+      setCleared(false);
+    } else if (waits === false && waited.current) {
+      waited.current = false;
+      setCleared(true);
+    }
+  }, [waits]);
+
   let head: string;
   if (!last) head = reading ? 'reading the registers…' : failure ? 'not read' : '—';
   else if (offline) head = `${last.registers.length} registers · from ${clockOf(last.readAt)}`;
@@ -241,6 +258,7 @@ export function CounterBody({ state, onOpen }: CounterBodyProps) {
             <RegLine mark="hair">Reading the registers</RegLine>
           </div>
         )}
+        {cleared && waits === false && <AllClear>That was the last one. Nothing waits on you.</AllClear>}
         {last &&
           COUNTER_VERBS.map((verb) => {
             const regs = byVerb.get(verb) ?? [];

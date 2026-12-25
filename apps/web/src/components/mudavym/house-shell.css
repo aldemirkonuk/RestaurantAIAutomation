@@ -9,9 +9,9 @@
 
    Widths are the sketch's: the rail 232 (a 28 px strip tucked), the counter
    320 (a ~52 px strip tucked — each verb and its mark, never a blank edge).
-   Motion is `ink` (160 ms) for chrome micro-states and nothing else; under
-   `prefers-reduced-motion` it is none. Nothing counts itself: no number here
-   animates. */
+   Motion is `ink` (160 ms) for chrome micro-states, and the rail's bar slides
+   to the chosen room (MOTIONS.md); under `prefers-reduced-motion` it is none.
+   Nothing counts itself: no number here animates. */
 
 .mdv-shell {
   min-height: 100vh;
@@ -127,6 +127,7 @@
 }
 
 .mdv-rail__room {
+  position: relative;
   display: flex;
   align-items: center;
   padding: 6px 10px;
@@ -134,21 +135,14 @@
   font-size: 13px;
   color: var(--ink-2);
   text-decoration: none;
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house);
 }
 
 .mdv-rail__count {
   margin-left: auto;
   min-width: 2ch;
-  text-align: right;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-4);
-}
-
-.mdv-rail__count {
-  margin-left: auto;
   padding-left: 8px;
+  text-align: right;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--ink-4);
@@ -159,10 +153,25 @@
   color: var(--ink-1);
 }
 
+.mdv-rail__room:active {
+  background: var(--paper-2);
+}
+
 .mdv-rail__room[aria-current='page'] {
   background: var(--paper-1);
   color: var(--ink-1);
-  box-shadow: inset 2px 0 0 var(--seal);
+}
+
+/* The bar that says which room this is; it slides there (HouseRail). */
+.mdv-rail__room[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--seal);
 }
 
 .mdv-rail__room:focus-visible,
@@ -338,11 +347,15 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--dur-hover) var(--ease-house);
 }
 
 .mdv-counter__act:hover {
   background: var(--paper-1);
+}
+
+.mdv-counter__act:active {
+  background: var(--paper-2);
 }
 
 .mdv-counter__act[data-yours='false'] {
@@ -556,7 +569,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   width: 44px;
   padding: 8px 2px;
   border: 0;
@@ -634,7 +647,7 @@
   color: var(--ink-2);
   font-size: 12.5px;
   cursor: pointer;
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--dur-hover) var(--ease-house);
 }
 
 .mdv-hdr .mdv-hdr__counter:hover,
@@ -689,6 +702,7 @@
   color: var(--ink-4);
   font-size: 11px;
   cursor: pointer;
+  transition: scale var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house);
 }
 
 .mdv-doors__door[aria-pressed='true'] {
@@ -767,7 +781,10 @@
 @media (prefers-reduced-motion: reduce) {
   .mdv-rail__room,
   .mdv-counter__act,
+  .mdv-doors__door,
+  .mdv-errscreen__icon > *,
   .mdv-hdr .mdv-hdr__counter {
+    animation: none;
     transition: none;
   }
 }
@@ -779,7 +796,7 @@
   margin: 64px auto 0;
   padding: 32px 24px;
   text-align: center;
-  font-family: var(--mdv-sans, 'DM Sans', system-ui, sans-serif);
+  font-family: var(--mdv-sans, system-ui, sans-serif);
   /* Paints the house ground. It sits in the shell's page column, whose ground
      is the LEGACY page's (light); transparent, its ink-1 headline read at
      about 1.1:1 there (measured on the 404 below, the same rule). */
@@ -789,9 +806,27 @@
 }
 
 .mdv-errscreen__icon {
-  width: 22px;
-  height: 22px;
+  width: 32px;
+  height: 32px;
+  margin: 0 auto;
   color: var(--ink-4);
+}
+
+/* Drawn once, calmly: nothing here flashes or shakes. No stroke of these
+   icons is longer than 90 units. */
+.mdv-errscreen__icon > * {
+  animation: mdv-errdraw var(--dur-draw) var(--ease-house) backwards;
+}
+
+@keyframes mdv-errdraw {
+  from {
+    stroke-dasharray: 90;
+    stroke-dashoffset: 90;
+  }
+  to {
+    stroke-dasharray: 90;
+    stroke-dashoffset: 0;
+  }
 }
 
 .mdv-errscreen__eyebrow {
@@ -836,8 +871,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  margin-top: 22px;
+  gap: 16px;
+  margin-top: 24px;
 }
 
 .mdv-errscreen__retry {
@@ -864,7 +899,7 @@
   max-width: 640px;
   margin: 32px auto;
   padding: 40px 24px 32px;
-  font-family: var(--mdv-sans, 'DM Sans', system-ui, sans-serif);
+  font-family: var(--mdv-sans, system-ui, sans-serif);
   /* Paints the house ground: measured 2026-09-21 in the Browser pane: this root's ink-1 (#EFE7D9) landed on
      the legacy page's own light ground, rgb(250,247,245), at about 1.1:1
      for the headline "There is no page at …". */
@@ -917,14 +952,14 @@
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  padding: 0 22px;
+  padding: 0 24px;
   border-radius: 10px;
   background: var(--seal);
   color: var(--paper-0);
   font-size: 15px;
   font-weight: 600;
   text-decoration: none;
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--dur-hover) var(--ease-house), transform var(--dur-hover) var(--ease-house);
 }
 
 .mdv-404__primary:hover {
@@ -942,7 +977,7 @@
   gap: 12px;
   width: 100%;
   min-height: 48px;
-  margin-top: 20px;
+  margin-top: 24px;
   padding: 0 14px;
   border: 1px solid var(--paper-2);
   border-radius: 10px;
@@ -952,7 +987,7 @@
   font-size: 14px;
   text-align: left;
   cursor: text;
-  transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color var(--dur-hover) var(--ease-house), background-color var(--dur-hover) var(--ease-house);
 }
 
 .mdv-404__find:hover {
@@ -976,7 +1011,7 @@
 }
 
 .mdv-404 {
-  animation: mdv-404-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mdv-404-in var(--dur-pill) var(--ease-house) both;
 }
 
 @keyframes mdv-404-in {

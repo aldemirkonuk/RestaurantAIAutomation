@@ -39,7 +39,7 @@ export function EmptyState({ art, sentence, action, why, compact, className }: E
   const [open, setOpen] = useState(false);
   const whyId = useId();
   return (
-    <div className={`mdv-empty mudavym${className ? ` ${className}` : ''}`} data-compact={compact ? 'true' : undefined}>
+    <div className={['mdv-empty', 'mudavym', className].filter(Boolean).join(' ')} data-compact={compact ? 'true' : undefined}>
       {art ? (
         <div className="mdv-empty__figure">
           {typeof art === 'string' ? <EmptyArt name={art as EmptyArtName} /> : art}

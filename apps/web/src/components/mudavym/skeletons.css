@@ -1,0 +1,21 @@
+/* Skeletons in the shape of what is coming (Skeletons.tsx). They wait 120 ms
+   before they show, so a quick answer never flashes one. */
+.mdv-sk { display: grid; gap: 16px; animation: mdv-sk-in var(--dur-hover) linear var(--dur-fade) backwards; }
+.mdv-sk :is(.mdv-skel__line, .mdv-skel__block) { margin: 0; }
+.mdv-sk__head { display: grid; gap: 12px; margin-bottom: 8px; }
+.mdv-sk__title { height: 28px; width: min(240px, 60%); }
+.mdv-sk__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.mdv-sk__card { height: 88px; border-radius: 12px; }
+.mdv-sk__rows { display: grid; }
+.mdv-sk__row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 16px; height: var(--sk-row, 56px); border-bottom: 1px solid var(--paper-2); }
+.mdv-sk__row > :last-child { width: 72px; }
+.mdv-sk__chart { display: flex; align-items: flex-end; gap: 8px; height: var(--sk-chart, 200px); }
+.mdv-sk__chart > i { flex: 1; border-radius: 4px 4px 0 0; background: var(--paper-1); animation: mdv-skel-pulse 1.6s ease-in-out infinite; }
+.mdv-handed { animation: mdv-sk-in var(--dur-hover) linear; }
+@keyframes mdv-sk-in { from { opacity: 0; } }
+
+.mdv-roomskel__mark { min-height: 16px; margin: 16px 0 0; font-size: 12px; color: var(--ink-4); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mdv-sk, .mdv-handed, .mdv-sk__chart > i { animation: none; }
+}

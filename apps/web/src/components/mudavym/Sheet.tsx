@@ -64,6 +64,7 @@ import {
 } from '../../lib/mudavym/shellGround';
 import { ink, settle, tuck, useReducedMotion, animate, type MotionToken } from '../../lib/mudavym/motion';
 import { useSheetStack } from './sheetStackContext';
+import { leavePicture, useSheetHand } from './sheetHand';
 import { Denied, type DeniedProps } from './Denied';
 import {
   lockBodyScroll,
@@ -557,24 +558,6 @@ function OverlayRoot({
       return rests[(i + 1) % rests.length];
     });
   }, [rests]);
-  /* A drag is the gesture people expect; the tap is the one WCAG 2.2 SC 2.5.7
-     requires. Both land on the same three heights — up is taller. */
-  const dragFrom = useRef<number | null>(null);
-  const onGrabDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    dragFrom.current = e.clientY;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const onGrabUp = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const from = dragFrom.current;
-    dragFrom.current = null;
-    if (from === null) return;
-    const dy = e.clientY - from;
-    if (Math.abs(dy) < 24) {
-      cycleDetent();
-      return;
-    }
-    stepDetent(dy < 0 ? 1 : -1);
-  };
   const pos = useAnchoredPosition(shape === 'popover' && open, anchorRef, width);
 
   /* The ground, resolved once per open, most-specific first. `ground` prop >
@@ -674,7 +657,22 @@ function OverlayRoot({
     if (!live || reduced || !holdsLevel()) return;
     const panel = panelRef.current;
     if (!panel) return;
-    animate(panel, bottom ? ENTER_BOTTOM : ENTER[shape], TOKEN[shape]);
+    // Not held after it ends: a held `transform` would beat the hand's.
+    animate(panel, bottom ? ENTER_BOTTOM : ENTER[shape], TOKEN[shape], { fill: 'backwards' });
+  }, [live, reduced, shape, bottom, holdsLevel]);
+
+  /* The picture of a sheet that has already closed (sheetHand.ts). A torn
+     sheet has made its own way out and leaves none. */
+  const torn = useRef(false);
+  const scrollTop = useRef(0);
+  useLayoutEffect(() => {
+    if (!live || reduced || shape !== 'sheet' || !holdsLevel()) return;
+    const overlay = panelRef.current?.parentElement;
+    torn.current = false;
+    scrollTop.current = 0;
+    return () => {
+      if (overlay && !torn.current) leavePicture(overlay, bottom, scrollTop.current);
+    };
   }, [live, reduced, shape, bottom, holdsLevel]);
 
   /* ── the tear (1b) ──────────────────────────────────────────────────────
@@ -692,10 +690,24 @@ function OverlayRoot({
     [],
   );
 
+  /* The phone form follows the finger (sheetHand.ts). */
+  const { hand, comeBackIfRefused } = useSheetHand({
+    panelRef,
+    rests,
+    detent,
+    setDetent,
+    onTap: cycleDetent,
+    onClose: () => {
+      leaveRef.current('outside');
+      if (!tearing.current) comeBackIfRefused();
+    },
+  });
+
   const tear = useCallback(
     (reason: LeaveReason) => {
       if (tearing.current) return;
       tearing.current = true;
+      torn.current = true;
       onTear?.(reason);
       const panel = panelRef.current;
       if (reduced || !panel) {
@@ -703,12 +715,14 @@ function OverlayRoot({
         onClose();
         return;
       }
+      // From where the hand left it, if it was dragged.
+      const from = panel.style.transform;
       animate(
         panel,
         [
-          { transform: 'none', opacity: 1 },
+          { transform: from || 'none', opacity: 1 },
           // The axis the form moves on: out to the right, or down off a phone.
-          { transform: bottom ? 'translateY(28px)' : 'translateX(28px)', opacity: 0 },
+          { transform: `${from} ${bottom ? 'translateY(28px)' : 'translateX(28px)'}`.trim(), opacity: 0 },
         ],
         tuck,
       );
@@ -716,17 +730,19 @@ function OverlayRoot({
         tearTimer.current = null;
         tearing.current = false;
         onClose();
+        // The tear holds its last frame, so a refused close would leave the paper invisible.
+        comeBackIfRefused(() => {
+          torn.current = false;
+        });
       }, tuck.ms);
     },
-    [onClose, onTear, reduced, bottom],
+    [onClose, onTear, reduced, bottom, comeBackIfRefused],
   );
 
   /* ── the clean leave ─────────────────────────────────────────────────────
      A clean Close, Esc or outside click closes at once, with motion on and
-     with it off: MOTIONS.md "No exit animation" and "No scrim fade" (ADR
-     0112). The tear above is the one exit motion. Design critic N-12
-     (875a267b3) had added a 140 ms leave and a scrim fade with no ADR; r114
-     reports-g5 took them out again. */
+     with it off: `onClose` is never held back (MOTIONS.md). What a person sees
+     leave afterwards is a picture of the sheet (`leavePicture`), not the sheet. */
   const exitClose = useCallback(() => {
     onClose();
   }, [onClose]);
@@ -741,10 +757,13 @@ function OverlayRoot({
       tearTimer.current = null;
       tearing.current = false;
       onClose();
+      comeBackIfRefused(() => {
+        torn.current = false;
+      });
       return;
     }
     exitClose();
-  }, [onClose, exitClose]);
+  }, [onClose, exitClose, comeBackIfRefused]);
 
   /* ── the lean (1d) ──────────────────────────────────────────────────────
      `settle`, 6px, one lean each way and back. The note lives in a polite live
@@ -934,7 +953,7 @@ function OverlayRoot({
 
   const head =
     eyebrow || title || action || withClose || contract || spineBar || refusal ? (
-      <div className="mdv-ovl__head">
+      <div className="mdv-ovl__head" {...(bottom ? hand : {})}>
         <div className="mdv-ovl__headrow">
           <div>
             {eyebrow ? <span className="mdv-ovl__eyebrow">{eyebrow}</span> : null}
@@ -1018,6 +1037,9 @@ function OverlayRoot({
         data-motion={reduced ? 'none' : TOKEN_NAME[shape]}
         tabIndex={-1}
         onKeyDown={onKeyDown}
+        onScroll={(e) => {
+          if (e.target === e.currentTarget) scrollTop.current = e.currentTarget.scrollTop;
+        }}
         style={
           shape === 'popover'
             ? {
@@ -1040,15 +1062,11 @@ function OverlayRoot({
             type="button"
             className="mdv-ovl__grab"
             aria-label={`Sheet height — ${detent}. Press to change; use the arrow keys to step.`}
-            onPointerDown={onGrabDown}
-            onPointerUp={onGrabUp}
+            {...hand}
             onClick={(e) => {
               // Native keyboard/assistive activation has no pointer sequence.
               // Pointer taps already cycle on release, so do not count twice.
               if (e.detail === 0) cycleDetent();
-            }}
-            onPointerCancel={() => {
-              dragFrom.current = null;
             }}
             onKeyDown={(e) => {
               if (e.key === 'ArrowUp') {

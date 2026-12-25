@@ -1,13 +1,16 @@
 import * as React from 'react'
 import { cn } from '../../lib/utils'
+import { ActGlyph, type ActState } from '../mudavym/ActGlyph'
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
   size?: 'default' | 'sm' | 'lg' | 'icon'
+  /** How the button's own act stands (`useAct`): busy, done or refused is shown on the button. */
+  state?: ActState
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'default', size = 'default', ...props }, ref) => {
+  ({ className, variant = 'default', size = 'default', state, children, onClick, ...props }, ref) => {
     const baseStyles =
       'inline-flex items-center justify-center whitespace-nowrap mdv-press rounded-xl text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wine-600/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50'
 
@@ -30,10 +33,23 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     return (
       <button
-        className={cn(baseStyles, variants[variant], sizes[size], className)}
+        className={cn(baseStyles, state && 'mdv-act', variants[variant], sizes[size], className)}
         ref={ref}
         {...props}
-      />
+        {...(state && { 'data-state': state, 'aria-busy': state === 'busy' || undefined })}
+        onClick={state === 'busy' ? (e) => e.preventDefault() : onClick}
+      >
+        {state ? (
+          <>
+            <span className="mdv-act__label">{children}</span>
+            <span className="mdv-act__said" style={{ opacity: state === 'busy' || state === 'done' ? 1 : 0 }}>
+              {state === 'busy' || state === 'done' ? <ActGlyph state={state} /> : null}
+            </span>
+          </>
+        ) : (
+          children
+        )}
+      </button>
     )
   }
 )

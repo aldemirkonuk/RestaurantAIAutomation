@@ -93,7 +93,7 @@ import './stripe-card-panel.css';
 
 const EM = '—';
 const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-const SANS = '"Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
+const SANS = '"Plus Jakarta Sans", system-ui, sans-serif';
 
 type Phase = 'sealing' | 'opening' | 'ready' | 'working' | 'failed' | 'done';
 

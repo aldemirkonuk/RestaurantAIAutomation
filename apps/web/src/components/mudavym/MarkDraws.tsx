@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
-import { animate, settle, stamp, type MotionToken } from '../../lib/mudavym/motion'
+import { HOUSE, animate, settle, stamp, type MotionToken } from '../../lib/mudavym/motion'
 
 /** The name arrives whole, in one 280 ms fade (a clip wipe showed half a glyph
  *  mid-way, and at 375 px read as a glitch). */
-const nameArrives: MotionToken = { easing: 'cubic-bezier(0.16, 1, 0.3, 1)', ms: 280 }
+const nameArrives: MotionToken = { easing: HOUSE, ms: 280 }
 
 /**
  * "The mark draws" — the logo's signature motion, from the founder's own

@@ -1,5 +1,7 @@
-/* The house's motion physics, as tokens and three shared controls (design
-   critic N-12, 2026-11-18).
+/* The house's motion: ONE set of tokens (every shared curve and duration comes
+   from here) and the answers shared controls give (design critic N-12,
+   2026-11-18; widened to the whole site 2026-12-25). `shell-motion.css` only
+   renames these.
 
    Everything here animates transform, opacity, clip-path or
    grid-template-rows only (no layout thrash, no `transition: all`), and every
@@ -19,12 +21,15 @@
   /* spring 520/28, 12-point fit: shared-element moves (520 ms) */
   --ease-glide: linear(0, 0.171, 0.487, 0.767, 0.958, 1.057, 1.084, 1.073, 1.047, 1.023, 1.005, 1);
 
-  --dur-hover: 160ms;
   --dur-press: 90ms;
+  --dur-fade: 120ms;
+  --dur-hover: 160ms;
   --dur-pill: 220ms;
   --dur-collapse: 280ms;
+  --dur-settle: 320ms;
+  /* drawings and shared-element moves only */
+  --dur-draw: 480ms;
   --dur-glide: 520ms;
-  --dur-fade: 120ms;
 
   --press-glow: 0 10px 24px -10px rgba(26, 94, 107, 0.55);
 }
@@ -154,6 +159,71 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .mdv-pill__opt[
   backdrop-filter: blur(6px) saturate(1.1);
 }
 
+/* ── Fields: the edge and the ring ease in with the focus. ─────────────── */
+:where(.mudavym) :where(input, select, textarea) {
+  transition: border-color var(--dur-hover) var(--ease-house), box-shadow var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house);
+}
+
+/* ── An act answers where it was pressed (ActButton, ActGlyph). The label
+   keeps its cell while the glyph shows, so the control never changes width. */
+.mdv-act { position: relative; display: inline-grid; place-items: center; }
+.mdv-act > * { grid-area: 1 / 1; }
+.mdv-act__label { transition: opacity var(--dur-press) linear; }
+.mdv-act__said { display: inline-flex; align-items: center; gap: 8px; opacity: 0; transition: opacity var(--dur-fade) linear; pointer-events: none; }
+.mdv-act:is([data-state='busy'], [data-state='done']) .mdv-act__label { opacity: 0; }
+.mdv-act[data-state='busy'] .mdv-act__said--busy,
+.mdv-act[data-state='done'] .mdv-act__said--done { opacity: 1; }
+.mdv-act[data-state='busy'] { cursor: progress; }
+.mdv-act[data-state='failed'],
+.mdv-shake { animation: mdv-shake var(--dur-collapse) var(--ease-house) 1; }
+@keyframes mdv-shake {
+  25% { transform: translateX(-3px); }
+  55% { transform: translateX(3px); }
+  80% { transform: translateX(-1px); }
+}
+.mdv-act__slot { display: inline-block; width: 16px; height: 16px; }
+.mdv-glyph { display: block; flex: none; }
+/* The arc turns only while a request is really out. */
+.mdv-glyph__arc { transform-origin: 50% 50%; animation: mdv-turning 900ms linear infinite; }
+@keyframes mdv-turning { to { transform: rotate(360deg); } }
+
+/* ── Drawn once. Put `pathLength="1"` on a stroke and give it `mdv-drawn`;
+   `mdv-bar` grows from its foot, `mdv-bar--x` from its left edge; `mdv-reveal`
+   uncovers a whole chart from the left. `--i` staggers up to eight. ──────── */
+.mdv-drawn { animation: mdv-drawn var(--dur-draw) var(--ease-house) backwards; animation-delay: calc(min(var(--i, 0), 8) * 36ms); }
+@keyframes mdv-drawn {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+.mdv-bar { transform-origin: 50% 100%; animation: mdv-bar var(--dur-draw) var(--ease-house) backwards; animation-delay: calc(min(var(--i, 0), 8) * 36ms); }
+.mdv-bar--x { transform-origin: 0 50%; animation-name: mdv-bar-x; }
+@keyframes mdv-bar { from { transform: scaleY(0); } }
+@keyframes mdv-bar-x { from { transform: scaleX(0); } }
+.mdv-reveal { animation: mdv-reveal var(--dur-draw) var(--ease-house); }
+@keyframes mdv-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* ── A figure that changed: the old value leaves the way the new one comes.
+   The new value is in the page, exact, from the first frame. ───────────── */
+.mdv-figure { position: relative; display: inline-block; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mdv-figure__now { display: inline-block; }
+.mdv-figure__was { position: absolute; inset: 0 0 auto auto; opacity: 0; pointer-events: none; }
+/* Drawn from an attribute, so the old value is never text a search or a reader finds. */
+.mdv-figure__was::before { content: attr(data-was); }
+.mdv-figure[data-turn] .mdv-figure__now { animation: mdv-figure-in var(--dur-pill) var(--ease-house); }
+.mdv-figure[data-turn] .mdv-figure__was { animation: mdv-figure-out var(--dur-hover) var(--ease-exit); }
+.mdv-figure[data-turn='up'] { --turn: 1; }
+.mdv-figure[data-turn='down'] { --turn: -1; }
+@keyframes mdv-figure-in { from { opacity: 0; transform: translateY(calc(var(--turn) * 0.6em)); } }
+@keyframes mdv-figure-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(calc(var(--turn) * -0.6em)); }
+}
+
+/* ── A line that has just arrived in a list (useArrive does the same from JS). */
+.mdv-arrive { animation: mdv-arrive var(--dur-pill) var(--ease-house) backwards; animation-delay: calc(min(var(--i, 0), 8) * 36ms); }
+@keyframes mdv-arrive { from { opacity: 0; transform: translateY(6px); } }
+
 /* ── Reduced motion (ADR 0112): no translate, scale, blur or opacity fade. ── */
 @media (prefers-reduced-motion: reduce) {
   .mdv-press,
@@ -168,4 +238,8 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .mdv-pill__opt[
   .mdv-collapse__inner,
   .mdv-collapse[data-open='true'] > .mdv-collapse__inner { transition: none; }
   .mdv-ovl[data-scrim='on'] .mdv-ovl__scrim { animation: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .mdv-act__label, .mdv-act__said { transition: none; }
+  .mdv-act[data-state='failed'], .mdv-shake, .mdv-glyph__arc,
+  .mdv-drawn, .mdv-bar, .mdv-reveal, .mdv-arrive,
+  .mdv-figure[data-turn] .mdv-figure__now, .mdv-figure[data-turn] .mdv-figure__was { animation: none; }
 }
