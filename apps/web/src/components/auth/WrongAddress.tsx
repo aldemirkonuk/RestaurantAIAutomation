@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { apiClient, getErrorMessage } from '../../services/api/client'
+import { ActButton } from '../mudavym/ActButton'
+import { useAct } from '../mudavym/useAct'
+import { FieldSay, goToField, sayProps } from './FieldSay'
 
 type SessionPair = { accessToken: string; refreshToken: string }
 
@@ -21,7 +24,7 @@ function refusalSentence(err: unknown): string {
  * the person with a Resend to the wrong address and nothing else. This moves
  * the unverified account to the right one; the gateway mails it a fresh link
  * and ends the old one, and hands back a session that carries the new address.
- * No motion: the field opens in place.
+ * The field opens in place, with nothing but the way out below it.
  */
 export function WrongAddress({
   signInWithSession,
@@ -32,8 +35,29 @@ export function WrongAddress({
 }) {
   const [open, setOpen] = useState(false)
   const [email, setEmail] = useState('')
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const change = useAct(async () => {
+    const next = email.trim()
+    if (!next) return false
+    setError(null)
+    try {
+      const { data } = await apiClient.post<SessionPair & { email: string }>(
+        '/auth/change-unverified-email',
+        { email: next },
+      )
+      await signInWithSession({ accessToken: data.accessToken, refreshToken: data.refreshToken })
+      toast.success(`A new verification email is on its way to ${data.email}.`)
+      setOpen(false)
+      setEmail('')
+      onChanged(data.email)
+    } catch (err) {
+      setError(refusalSentence(err))
+      goToField('wrong-address-email')
+      throw err
+    }
+  })
+  const busy = change.state === 'busy'
 
   if (!open) {
     return (
@@ -49,31 +73,15 @@ export function WrongAddress({
     )
   }
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const next = email.trim()
-    if (!next || busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      const { data } = await apiClient.post<SessionPair & { email: string }>(
-        '/auth/change-unverified-email',
-        { email: next },
-      )
-      await signInWithSession({ accessToken: data.accessToken, refreshToken: data.refreshToken })
-      toast.success(`A new verification email is on its way to ${data.email}.`)
-      setOpen(false)
-      setEmail('')
-      onChanged(data.email)
-    } catch (err) {
-      setError(refusalSentence(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
-    <form onSubmit={submit} className="mdv-pub__stack" aria-label="Change the address">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        void change.go()
+      }}
+      className="door-open mdv-arrive"
+      aria-label="Change the address"
+    >
       <label className="mdv-label" htmlFor="wrong-address-email">
         The address you meant
       </label>
@@ -82,19 +90,22 @@ export function WrongAddress({
         className="mdv-input"
         type="email"
         autoComplete="email"
+        inputMode="email"
+        autoCapitalize="none"
+        spellCheck={false}
+        enterKeyHint="send"
         autoFocus
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        disabled={busy}
+        onChange={(e) => {
+          setEmail(e.target.value)
+          setError(null)
+        }}
+        {...sayProps('wrong-address-say', error)}
       />
-      {error && (
-        <p className="mdv-alert" role="alert">
-          {error}
-        </p>
-      )}
-      <button type="submit" className="mdv-btn" disabled={busy || !email.trim()}>
-        {busy ? 'Changing…' : 'Send it to this address'}
-      </button>
+      <FieldSay id="wrong-address-say" error={error} />
+      <ActButton type="submit" state={change.state} busyLabel="Changing…" doneLabel="Sent" failedLabel="" disabled={!email.trim()}>
+        Send it to this address
+      </ActButton>
       <button type="button" className="mdv-link" onClick={() => setOpen(false)} disabled={busy}>
         Keep the old address
       </button>

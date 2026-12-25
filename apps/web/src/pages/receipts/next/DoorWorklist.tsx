@@ -9,6 +9,8 @@
  * Communications; nothing here sends one. A row whose papers could not be read
  * offers no ask, since the house may already hold the paper.
  */
+import { ActButton } from '../../../components/mudavym/ActButton';
+import { useAct } from '../../../components/mudavym/useAct';
 import { useRef, useState } from 'react';
 import { receivingApi, type UnverifiedDelivery } from '../../../services/api/receiving';
 import { SCAN_ACCEPT, fitPaperPhoto, resolveMimeType } from '@/lib/uploadAccept';
@@ -41,12 +43,9 @@ function errorWords(e: unknown): string {
 
 function DoorRowActions({ d, canWrite, onChanged }: { d: UnverifiedDelivery; canWrite: boolean; onChanged?: () => void }) {
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const [busy, setBusy] = useState<'attach' | 'ask' | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  if (d.papers !== 0 && d.papers !== null && d.papers !== undefined) return null;
-
-  async function attach(file: File) {
-    setBusy('attach');
+  const attach = useAct(async (file: File) => {
+    setSaid(null);
     try {
       const paper = await fitPaperPhoto(file);
       const res = await receivingApi.uploadDocument({
@@ -62,22 +61,25 @@ function DoorRowActions({ d, canWrite, onChanged }: { d: UnverifiedDelivery; can
           : 'Attached to this order. It waits in the queue below to be checked.',
       );
       onChanged?.();
+      return !res.duplicate;
     } catch (e) {
       setSaid(`Not attached: ${errorWords(e)}`);
-    } finally {
-      setBusy(null);
+      throw e;
     }
-  }
-  async function ask() {
-    setBusy('ask');
+  });
+  const ask = useAct(async () => {
+    setSaid(null);
     try {
       setSaid((await receivingApi.askForInvoice(d.orderId)).says);
+      // The server's own words say whether a letter was drafted, so no tick claims it.
+      return false;
     } catch (e) {
       setSaid(`Nothing was drafted: ${errorWords(e)}`);
-    } finally {
-      setBusy(null);
+      throw e;
     }
-  }
+  });
+  if (d.papers !== 0 && d.papers !== null && d.papers !== undefined) return null;
+  const busy = attach.state === 'busy' || ask.state === 'busy';
 
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 16px', alignItems: 'center' }}>
@@ -90,19 +92,37 @@ function DoorRowActions({ d, canWrite, onChanged }: { d: UnverifiedDelivery; can
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) void attach(f);
+          if (f) void attach.go(f);
         }}
       />
-      <button className="bk-link" type="button" disabled={busy !== null} onClick={() => fileRef.current?.click()}>
-        {busy === 'attach' ? 'Attaching…' : 'Attach a paper'}
-      </button>
+      <ActButton
+        tone="none"
+        className="bk-link"
+        state={attach.state}
+        busyLabel="Attaching…"
+        doneLabel="Attached"
+        failedLabel=""
+        disabled={ask.state === 'busy'}
+        onClick={() => !busy && fileRef.current?.click()}
+      >
+        Attach a paper
+      </ActButton>
       {canWrite && d.papers === 0 && (
-        <button className="bk-link" type="button" disabled={busy !== null} onClick={() => void ask()}>
-          {busy === 'ask' ? 'Drafting…' : 'Ask for the invoice'}
-        </button>
+        <ActButton
+          tone="none"
+          className="bk-link"
+          state={ask.state}
+          busyLabel="Drafting…"
+          doneLabel=""
+          failedLabel=""
+          disabled={attach.state === 'busy'}
+          onClick={() => void ask.go()}
+        >
+          Ask for the invoice
+        </ActButton>
       )}
       {said && (
-        <span role="status" style={{ flexBasis: '100%' }}>
+        <span role="status" className="mdv-arrive" style={{ flexBasis: '100%' }}>
           {said}
         </span>
       )}

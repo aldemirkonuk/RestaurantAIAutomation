@@ -14,6 +14,7 @@
  * import spec yet (session's call, BUILD-invoices-fix-r115.md). Text swaps
  * only, no motion (ADR 0112).
  */
+import { ActButton } from '../../../components/mudavym/ActButton';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { documentsApi, type BillAccountCodes, type BillsForBooks } from '../../../services/api/documents';
@@ -170,9 +171,17 @@ export function BillsForBooksRow({ rid }: { rid: string | null }) {
               <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '4px 0' }}>
                 A class left empty has no account, so a paper that needs it is held, never posted to a guess.
               </p>
-              <button className="bk-link" type="submit" disabled={saving} >
-                {saving ? 'Saving' : 'Save the codes'}
-              </button>
+              <ActButton
+                tone="none"
+                className="bk-link"
+                type="submit"
+                state={saving ? 'busy' : codesError ? 'failed' : 'idle'}
+                busyLabel="Saving"
+                doneLabel=""
+                failedLabel=""
+              >
+                Save the codes
+              </ActButton>
               {saved && <span role="status" style={{ fontSize: 12 }}>{saved}</span>}
               {codesError && (
                 <p role="alert" data-testid="bills-codes-error" style={{ fontSize: 12, margin: '4px 0' }}>
@@ -197,9 +206,17 @@ export function BillsForBooksRow({ rid }: { rid: string | null }) {
               To{' '}
               <input className="bk-field" type="date" aria-label="Bills to" value={period.to} onChange={(e) => setPeriod((p) => ({ ...p, to: e.target.value }))}  />
             </label>
-            <button className="bk-link" type="submit" disabled={making} >
-              {making ? 'Making the bills' : 'Bills for Xero (CSV)'}
-            </button>
+            <ActButton
+              tone="none"
+              className="bk-link"
+              type="submit"
+              state={making ? 'busy' : billsError ? 'failed' : 'idle'}
+              busyLabel="Making the bills"
+              doneLabel=""
+              failedLabel=""
+            >
+              Bills for Xero (CSV)
+            </ActButton>
           </form>
           {billsError && (
             <p role="alert" data-testid="bills-error" style={{ fontSize: 12, margin: '4px 0' }}>

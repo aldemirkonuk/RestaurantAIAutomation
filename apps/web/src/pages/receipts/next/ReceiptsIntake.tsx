@@ -52,7 +52,6 @@ const PAGES_MIN = 2;
 const PAGES_MAX = 10;
 /** Under main.ts's 15 mb body limit: the whole request's base64, all pages together. */
 const PAGES_MAX_CHARS = 14_000_000;
-const HOUSE_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 /** One queue entry: a file, or the photos of one paper. */
 type QItem = { key: number; file?: File; pages?: File[] };
@@ -401,7 +400,7 @@ export function ReceiptsIntake(props: {
                     style={{
                       objectFit: 'cover',
                       borderRadius: 4,
-                      animation: reduced ? undefined : `rc-page-in 160ms ${HOUSE_EASE} both`,
+                      animation: reduced ? undefined : 'rc-page-in var(--dur-hover) var(--ease-house) both',
                     }}
                   />
                 )}

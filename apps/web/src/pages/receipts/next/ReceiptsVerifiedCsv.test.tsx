@@ -118,7 +118,7 @@ describe('the verified CSV link', () => {
     const link = await screen.findByRole('button', { name: 'Export verified papers (CSV)' });
     const lane = screen.getByTestId('verified-lane');
     expect(lane.contains(link)).toBe(true);
-    expect(link.textContent).toBe('Export CSV');
+    expect(link.querySelector('.mdv-act__label')?.textContent).toBe('Export CSV');
     fireEvent.click(link);
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(api.csv).toHaveBeenCalledTimes(1);

@@ -8,6 +8,10 @@ import { Lock, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { m } from 'framer-motion'
 import { Button } from '../components/ui'
 import { AuthShell, AuthCard } from '../components/brand/AuthShell'
+import { FieldSay, goToField, nextOnEnter, sayProps } from '../components/auth/FieldSay'
+import { PasswordInput } from '../components/auth/PasswordInput'
+import { ActButton } from '../components/mudavym/ActButton'
+import { useAct } from '../components/mudavym/useAct'
 
 const API_URL = import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:4000'
 
@@ -22,8 +26,9 @@ export function ResetPassword() {
 
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** The field the error is about; null when it is the gateway's answer. */
+  const [errorAt, setErrorAt] = useState<'password' | 'confirmPassword' | null>(null)
   // Only a server-confirmed token failure (invalid/expired/already-used)
   // means the token itself is the problem. A client-side validation error
   // (too short, mismatched) says nothing about the token, so offering "Request
@@ -31,26 +36,25 @@ export function ResetPassword() {
   const [tokenError, setTokenError] = useState(false)
   const [success, setSuccess] = useState(false)
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const reset = useAct(async () => {
     setError(null)
+    setErrorAt(null)
     setTokenError(false)
+    const refuse = (at: 'password' | 'confirmPassword', say: string) => {
+      setError(say)
+      setErrorAt(at)
+      goToField(at)
+      return false
+    }
 
     if (!token) {
       setError('This reset link is missing its token. Request a new one below.')
       setTokenError(true)
-      return
+      return false
     }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.')
-      return
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.')
-      return
-    }
+    if (password.length < 8) return refuse('password', 'Password must be at least 8 characters.')
+    if (password !== confirmPassword) return refuse('confirmPassword', 'Passwords do not match.')
 
-    setLoading(true)
     try {
       await axios.post(`${API_URL}/api/v1/auth/reset-password`, {
         token,
@@ -78,9 +82,13 @@ export function ResetPassword() {
           'We could not confirm the change. Try again; if it says the link was already used, sign in with the new password.',
         )
       }
-    } finally {
-      setLoading(false)
+      throw err
     }
+  })
+  const loading = reset.state === 'busy'
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    void reset.go()
   }
 
   if (publicDesign) {
@@ -97,7 +105,7 @@ export function ResetPassword() {
           !token
             ? undefined
             : success
-              ? undefined
+              ? 'Redirecting you to sign in…'
               : 'Use at least eight characters.'
         }
         homeHref="/login"
@@ -113,21 +121,71 @@ export function ResetPassword() {
               Request a new link
             </Link>
           ) : success ? (
-            <p role="status">
+            <p role="status" className="mdv-arrive">
               Your password has changed, and every session on Mudavym has
-              been signed out. Redirecting you to sign in…
+              been signed out.
             </p>
           ) : (
             <form
               className="mdv-pub__stack"
               onSubmit={handleSubmit}
+              noValidate
+              onKeyDown={nextOnEnter}
               aria-busy={loading}
             >
-              {error && (
-                <div className="mdv-pub__stack">
-                  <p className="mdv-alert" role="alert">
-                    {error}
-                  </p>
+              <div>
+                <label className="mdv-label" htmlFor="password">
+                  New password
+                </label>
+                <PasswordInput
+                  className="mdv-input"
+                  id="password"
+                  autoComplete="new-password"
+                  enterKeyHint="next"
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    if (errorAt) setError(null)
+                  }}
+                  {...sayProps('password-say', errorAt === 'password' && error)}
+                />
+                <FieldSay id="password-say" error={errorAt === 'password' && error} />
+              </div>
+              <div>
+                <label className="mdv-label" htmlFor="confirmPassword">
+                  Confirm new password
+                </label>
+                <PasswordInput
+                  className="mdv-input"
+                  id="confirmPassword"
+                  autoComplete="new-password"
+                  enterKeyHint="done"
+                  required
+                  minLength={8}
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value)
+                    if (errorAt) setError(null)
+                  }}
+                  {...sayProps('confirm-say', errorAt === 'confirmPassword' && error)}
+                />
+                <FieldSay id="confirm-say" error={errorAt === 'confirmPassword' && error} />
+              </div>
+              <ActButton
+                tone="seal"
+                type="submit"
+                state={reset.state}
+                busyLabel="Updating…"
+                doneLabel="Updated"
+                failedLabel=""
+              >
+                Reset password
+              </ActButton>
+              {error && !errorAt && (
+                <div>
+                  <FieldSay id="reset-say" error={error} lines={0} />
                   {tokenError && (
                     <Link className="mdv-link" to="/forgot-password">
                       Request a new link
@@ -135,45 +193,6 @@ export function ResetPassword() {
                   )}
                 </div>
               )}
-              <div>
-                <label className="mdv-label" htmlFor="password">
-                  New password
-                </label>
-                <input
-                  className="mdv-input"
-                  id="password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={loading}
-                />
-              </div>
-              <div>
-                <label className="mdv-label" htmlFor="confirmPassword">
-                  Confirm new password
-                </label>
-                <input
-                  className="mdv-input"
-                  id="confirmPassword"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  disabled={loading}
-                />
-              </div>
-              <button
-                className="mdv-btn mdv-btn--seal"
-                type="submit"
-                disabled={loading}
-              >
-                {loading ? 'Updating…' : 'Reset password'}
-              </button>
             </form>
           )}
         </div>

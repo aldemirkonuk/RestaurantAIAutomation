@@ -153,12 +153,15 @@ describe('door worklist actions (r111 invoices-g2)', () => {
     expect(screen.queryByRole('button', { name: 'Ask for the invoice' })).toBeNull();
   });
 
+  /** What the live regions say now; an empty one says nothing. */
+  const said = () => screen.getAllByRole('status').map((el) => el.textContent).filter(Boolean);
+
   it('asking drafts through the invoice-request route only and says it was not sent', async () => {
     const ask = vi.spyOn(receivingApi, 'askForInvoice').mockResolvedValue({ state: 'drafted', id: 'c1', to: 'a@b.c', says: 'Drafted to a@b.c, not sent.' });
     const upload = vi.spyOn(receivingApi, 'uploadDocument');
     act([row({ papers: 0 })], true);
     fireEvent.click(screen.getByRole('button', { name: 'Ask for the invoice' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Drafted to a@b.c, not sent.'));
+    await waitFor(() => expect(said()).toEqual(['Drafted to a@b.c, not sent.']));
     expect(ask).toHaveBeenCalledWith('o1');
     expect(upload).not.toHaveBeenCalled();
     ask.mockRestore();
@@ -171,7 +174,7 @@ describe('door worklist actions (r111 invoices-g2)', () => {
     act([row({ papers: 0 })], false, onChanged);
     const input = screen.getByTestId('door-attach-input-o1') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['%PDF'], 'inv.pdf', { type: 'application/pdf' })] } });
-    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^Attached to this order/));
+    await waitFor(() => expect(said()).toEqual(['Attached', expect.stringMatching(/^Attached to this order/)]));
     expect(upload).toHaveBeenCalledWith(expect.objectContaining({ orderId: 'o1', filename: 'inv.pdf', source: 'upload' }));
     expect(onChanged).toHaveBeenCalledTimes(1);
     upload.mockRestore();
@@ -181,7 +184,17 @@ describe('door worklist actions (r111 invoices-g2)', () => {
     const ask = vi.spyOn(receivingApi, 'askForInvoice').mockRejectedValue({ response: { data: { message: 'Only an owner or a manager writes to a vendor. Nothing was drafted.' } } });
     act([row({ papers: 0 })], true);
     fireEvent.click(screen.getByRole('button', { name: 'Ask for the invoice' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Nothing was drafted: Only an owner or a manager writes to a vendor. Nothing was drafted.'));
+    await waitFor(() => expect(said()).toEqual(['Nothing was drafted: Only an owner or a manager writes to a vendor. Nothing was drafted.']));
     ask.mockRestore();
+  });
+
+  it('a paper already in the house is never ticked as attached', async () => {
+    const upload = vi.spyOn(receivingApi, 'uploadDocument').mockResolvedValue({ documentId: 'd1', duplicate: true } as never);
+    act([row({ papers: 0 })], false);
+    const input = screen.getByTestId('door-attach-input-o1') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['%PDF'], 'inv.pdf', { type: 'application/pdf' })] } });
+    await waitFor(() => expect(said()).toEqual([expect.stringMatching(/^This paper was already in the house/)]));
+    expect(screen.getByRole('button', { name: 'Attach a paper' })).toHaveAttribute('data-state', 'idle');
+    upload.mockRestore();
   });
 });

@@ -95,14 +95,11 @@ beforeEach(() => {
 });
 
 describe("ChooseHouse", () => {
-  it("says it is opening the houses at 13 px in full ink, not 14 px grey", () => {
+  it("holds the list's place with rows, and says what it is doing, while it reads", () => {
     vi.mocked(apiClient.get).mockReturnValue(new Promise(() => undefined) as never);
-    renderAt();
-    const line = screen.getByText("Opening your houses…");
-    expect(line.className).toContain("text-[13px]");
-    expect(line.className).toContain("!text-inkm-1");
-    expect(line.className).not.toContain("inkm-3");
-    expect(line.className).not.toContain("text-sm");
+    const { container } = renderAt();
+    expect(screen.getByRole("status")).toHaveTextContent("Opening your houses…");
+    expect(container.querySelectorAll(".mdv-skel__block")).toHaveLength(3);
   });
 
   it("warms get-started while the person picks a house", async () => {
@@ -155,6 +152,10 @@ describe("ChooseHouse", () => {
       "We couldn't open Moda. Try again, or choose another house.",
     );
     expect(screen.queryByTestId("where")).not.toBeInTheDocument();
+    // Said under the row that was pressed, with the list still standing while it is read again.
+    const row = screen.getByRole("button", { name: /Moda/ }).closest("li");
+    expect(row).toContainElement(screen.getByRole("alert"));
+    expect(screen.getByRole("list", { name: "Your houses" })).toBeInTheDocument();
   });
 
   // ADR 0164, bracket 2026-09-25 (the founder, round 4, item 16): "Verified
@@ -408,6 +409,23 @@ describe("ChooseHouse", () => {
         "You joined Evil <b>House</b>, but we couldn't open it. Try again.",
       );
       expect(screen.queryByTestId("where")).toBeNull();
+    });
+
+    it("never offers to join again a house already joined, even when the list cannot be read again", async () => {
+      housesAnswer([], { held: [HELD], accessEnded: false });
+      vi.mocked(apiClient.post).mockResolvedValue({ data: { success: true } } as any);
+      setActiveRestaurantId.mockResolvedValue(false);
+      renderAt();
+      const join = await screen.findByRole("button", { name: /^Join / });
+      vi.mocked(apiClient.get).mockRejectedValue(new Error("503"));
+      fireEvent.click(join);
+      const said = await screen.findByRole("alert");
+      expect(screen.queryByRole("button", { name: /^Join / })).toBeNull();
+      const mine = screen.getByRole("list", { name: "Your houses" });
+      expect(mine).toContainElement(said);
+      expect(
+        within(mine).getByRole("button", { name: HELD.name }),
+      ).toBeEnabled();
     });
 
     it("with nothing waiting and no house, it still leaves for /get-started", async () => {

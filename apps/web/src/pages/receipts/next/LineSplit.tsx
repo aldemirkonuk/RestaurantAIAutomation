@@ -16,6 +16,7 @@
  * fixed 44 px; adding one grows the card by exactly that, with no height
  * tween, no fade and no exit on removal. Reduced motion has nothing to stop.
  */
+import { ActButton } from '../../../components/mudavym/ActButton';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
@@ -173,15 +174,17 @@ export function LineSplitRow({
               </div>
             ))}
             {canEdit && (
-              <button className="bk-link"
-                type="button"
+              <ActButton className="bk-link"
+                tone="none"
+                state={save.isPending ? 'busy' : error ? 'failed' : 'idle'}
+                doneLabel=""
+                failedLabel=""
                 onClick={() => save.mutate([])}
-                disabled={save.isPending}
                 aria-label={`Undo the split of line ${line.line_no}`}
                 style={{ marginTop: 4 }}
               >
                 Undo split
-              </button>
+              </ActButton>
             )}
           </div>
         )}
@@ -261,13 +264,16 @@ export function LineSplitRow({
                   <button className="bk-link" type="button" onClick={onClose} >
                     Cancel
                   </button>
-                  <button className="bk-btn"
-                    type="button"
+                  <ActButton className="bk-btn"
+                    tone="none"
+                    state={save.isPending ? 'busy' : error ? 'failed' : 'idle'}
+                    doneLabel=""
+                    failedLabel=""
                     onClick={submit}
-                    disabled={!ready || save.isPending}
+                    disabled={!ready}
                   >
                     Save the split
-                  </button>
+                  </ActButton>
                 </div>
               </>
             )}

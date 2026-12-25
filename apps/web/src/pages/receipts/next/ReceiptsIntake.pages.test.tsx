@@ -87,7 +87,7 @@ describe('several photos as one paper', () => {
     choose([photo('p1.jpg', 'AAAA'), photo('p2.jpg', 'BBBB')]);
     fireEvent.click(await screen.findByRole('button', { name: 'These are pages of one paper' }));
     const img = document.querySelector('img') as HTMLImageElement;
-    expect(img.style.animation).toContain('rc-page-in 160ms cubic-bezier(0.16, 1, 0.3, 1)');
+    expect(img.style.animation).toContain('rc-page-in var(--dur-hover) var(--ease-house)');
     expect(document.body.innerHTML).not.toMatch(/translate/);
   });
 });

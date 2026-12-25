@@ -31,6 +31,11 @@
  * decides that from the role IN THIS HOUSE and never mounts this for staff.
  */
 
+import { ActButton } from '../../../components/mudavym/ActButton';
+import { Collapse } from '../../../components/mudavym/Collapse';
+import { Figure } from '../../../components/mudavym/Figure';
+import { Arriving, SkeletonHead, SkeletonRows } from '../../../components/mudavym/Skeletons';
+import { useReflow } from '../../../lib/mudavym/pageMotion';
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Sheet } from '@/components/mudavym/Sheet';
@@ -172,7 +177,9 @@ function CurrencyFigures({
     <div className="rc-owed">
       <div title="Opened or asked, not yet answered">
         <p className="rc-owed-label">Outstanding</p>
-        <p className="rc-owed-sum">{money(figures.outstanding)}</p>
+        <p className="rc-owed-sum">
+          <Figure value={figures.outstanding} format={money} />
+        </p>
         <p className="bk-sub" style={{ margin: 0 }}>
           {floor}
           {figures.openClaims} open {figures.openClaims === 1 ? 'claim' : 'claims'}
@@ -186,7 +193,9 @@ function CurrencyFigures({
         {rest.map(([label, value, hint]) => (
           <div key={label} title={hint}>
             <dt className="bk-sub">{label}</dt>
-            <dd className="bk-sum">{money(value)}</dd>
+            <dd className="bk-sum">
+              <Figure value={value} format={money} />
+            </dd>
           </div>
         ))}
       </dl>
@@ -280,6 +289,7 @@ function SettleForm({
   memosFailed,
   settledBy,
   pending,
+  refused,
   onSettle,
   onCancel,
 }: {
@@ -290,6 +300,7 @@ function SettleForm({
   memosCapped: boolean;
   memosFailed: boolean;
   pending: boolean;
+  refused: boolean;
   onSettle: (amount: number, memoId: string) => void;
   onCancel: () => void;
 }) {
@@ -417,12 +428,18 @@ function SettleForm({
       )}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="bk-btn bk-btn--main"
-          type="button"
+        <ActButton
+          tone="none"
+          className="bk-btn bk-btn--main"
+          state={pending ? 'busy' : refused ? 'failed' : 'idle'}
+          busyLabel="Recording…"
+          doneLabel=""
+          failedLabel=""
           onClick={submit}
-          disabled={pending || !ordered || ordered.length === 0}>
-          {pending ? 'Recording…' : 'Record the settlement'}
-        </button>
+          disabled={!ordered || ordered.length === 0}
+        >
+          Record the settlement
+        </ActButton>
         <button className="bk-btn" type="button" onClick={onCancel}  disabled={pending}>
           Not now
         </button>
@@ -648,6 +665,7 @@ function ClaimSheet({
             memosFailed={data.memos === null && data.failures.some((f) => f.startsWith('the credit memos'))}
             settledBy={settledByMemo(data.claims, claim.id)}
             pending={move.isPending}
+            refused={refusal !== null}
             onSettle={(amount, memoId) => run('credited', { creditedAmount: amount, creditDocumentId: memoId })}
             onCancel={() => setArmed(null)}
           />
@@ -663,12 +681,17 @@ function ClaimSheet({
           >
             <p style={{ ...NOTE, color: 'var(--ink-2, #4F473C)' }}>{MOVE_WORDS[armed].writes}</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="bk-btn bk-btn--main"
-                type="button"
+              <ActButton
+                tone="none"
+                className="bk-btn bk-btn--main"
+                state={move.isPending ? 'busy' : refusal ? 'failed' : 'idle'}
+                busyLabel="Recording…"
+                doneLabel=""
+                failedLabel=""
                 onClick={() => run(armed)}
-                disabled={move.isPending}>
-                {move.isPending ? 'Recording…' : `Record: ${MOVE_WORDS[armed].verb.toLowerCase()}`}
-              </button>
+              >
+                {`Record: ${MOVE_WORDS[armed].verb.toLowerCase()}`}
+              </ActButton>
               <button className="bk-btn" type="button" onClick={() => setArmed(null)}  disabled={move.isPending}>
                 Not now
               </button>
@@ -693,12 +716,12 @@ function ClaimSheet({
         )}
 
         {refusal && (
-          <p role="alert" style={{ ...NOTE, color: 'var(--ink-1, #211C16)' }}>
+          <p role="alert" className="mdv-arrive" style={{ ...NOTE, color: 'var(--ink-1, #211C16)' }}>
             {refusal}
           </p>
         )}
         {done && (
-          <p role="status" style={{ ...NOTE, color: 'var(--seal-deep, #14515C)' }}>
+          <p role="status" className="mdv-arrive" style={{ ...NOTE, color: 'var(--seal-deep, #14515C)' }}>
             {done}
           </p>
         )}
@@ -733,6 +756,8 @@ export function ReceiptsCredits() {
   const now = Date.now();
 
   const chased = (data.claims ?? []).filter((c) => CHASED_STATES.includes(c.state));
+  // A claim that leaves the list takes its place with it, where the eye can follow.
+  const chasedRows = useReflow<HTMLDivElement>(chased.map((c) => c.id).join());
   const closed = (data.claims ?? []).filter((c) => !CHASED_STATES.includes(c.state));
   const selected = data.claims?.find((c) => c.id === selectedId) ?? null;
   const listFloor = data.claimsCapped ? GE : '';
@@ -790,7 +815,9 @@ export function ReceiptsCredits() {
       )}
 
       {data.stats === null && !data.failures.some((f) => f.startsWith('the recovery')) && (
-        <p style={NOTE}>Reading the recovery figures…</p>
+        <Arriving ready={false} label="Reading the recovery figures…" shape={<div style={{ minHeight: 172 }}><SkeletonHead /></div>}>
+          {null}
+        </Arriving>
       )}
       <Figures data={data} />
 
@@ -836,11 +863,13 @@ export function ReceiptsCredits() {
           )}
           {data.claims === null ? (
             // Never an empty heading (walk-through W26): a failed read says so here too.
-            <p style={NOTE}>
-              {data.failures.some((f) => f.startsWith('the claims'))
-                ? 'Not read: see the note above.'
-                : 'Reading the claims…'}
-            </p>
+            data.failures.some((f) => f.startsWith('the claims')) ? (
+              <p style={NOTE}>Not read: see the note above.</p>
+            ) : (
+              <Arriving ready={false} label="Reading the claims…" shape={<SkeletonRows rows={5} rowHeight={72} />}>
+                {null}
+              </Arriving>
+            )
           ) : chased.length === 0 ? (
             // An empty last answer is not a present "none" while its refresh
             // is failing (audit of #586, walk-through RECEIPTS-W50b).
@@ -850,16 +879,17 @@ export function ReceiptsCredits() {
                 : 'No claim is being chased right now.'}
             </p>
           ) : (
-            <div className="bk-list">
+            <div className="bk-list mdv-handed" ref={chasedRows}>
               {chased.map((c) => (
+                <div key={c.id} data-key={c.id}>
                 <ClaimRow
-                  key={c.id}
                   claim={c}
                   vendor={vendorOf(c, names)}
                   now={now}
                   selected={c.id === selectedId}
                   onOpen={() => setSelectedId(c.id)}
                 />
+                </div>
               ))}
             </div>
           )}
@@ -881,7 +911,7 @@ export function ReceiptsCredits() {
             </span>
             <span className="bk-chevron" aria-hidden="true" />
           </button>
-          {showClosed && (
+          <Collapse open={showClosed} unmountWhenClosed>
             <div className="bk-list">
               {closed.map((c) => (
                 <ClaimRow
@@ -894,7 +924,7 @@ export function ReceiptsCredits() {
                 />
               ))}
             </div>
-          )}
+          </Collapse>
         </section>
       )}
 

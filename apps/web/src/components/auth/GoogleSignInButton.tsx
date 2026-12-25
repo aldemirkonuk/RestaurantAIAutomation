@@ -5,6 +5,7 @@ import {
   loadGoogleIdentityScript,
   type GooglePromptNotification,
 } from '../../lib/googleIdentity'
+import { ActGlyph } from '../mudavym/ActGlyph'
 
 interface GoogleSignInButtonProps {
   /** Called after the session is established, so the caller can redirect. */
@@ -219,17 +220,17 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
           onClick={openGoogleChooser}
           tabIndex={frameOnly && !(disabled || signingIn) ? -1 : undefined}
           aria-hidden={frameOnly && !(disabled || signingIn) ? true : undefined}
-          className="flex h-10 w-full items-center justify-center gap-3 rounded-lg border border-[#DADCE0] bg-white px-4 text-[15px] font-medium text-[#3C4043] shadow-none transition-colors group-hover:bg-[#F8F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 focus-visible:ring-offset-1 group-active:bg-[#F1F3F4] group-focus-within:ring-2 group-focus-within:ring-gray-300 group-focus-within:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex h-11 w-full items-center justify-center gap-3 rounded-lg border border-[#DADCE0] bg-white px-4 text-[15px] font-medium text-[#3C4043] shadow-none transition-colors group-hover:bg-[#F8F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300 focus-visible:ring-offset-1 group-active:bg-[#F1F3F4] group-focus-within:ring-2 group-focus-within:ring-gray-300 group-focus-within:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {signingIn ? (
             <>
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-400 border-t-transparent" />
+              <ActGlyph state="busy" />
               Signing in…
             </>
           ) : (
             <>
               <GoogleGlyph className="h-5 w-5 shrink-0" />
-              {mode === 'register' ? 'Continue with Google' : 'Sign in with Google'}
+              {!ready ? 'Loading Google sign-in…' : mode === 'register' ? 'Continue with Google' : 'Sign in with Google'}
             </>
           )}
         </button>
@@ -239,7 +240,7 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
           // Without this a disabled overlay could still be reached by Tab.
           {...(disabled || signingIn ? { inert: '' } : {})}
           data-testid="google-overlay"
-          className={`absolute left-0 top-0 overflow-hidden opacity-[0.001] ${
+          className={`absolute left-0 top-0.5 overflow-hidden opacity-[0.001] ${
             disabled || signingIn || !ready ? 'pointer-events-none' : ''
           }`}
           style={{
@@ -249,9 +250,6 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
         />
       </div>
 
-      {!ready && !signingIn && (
-        <p className="mt-2 text-center text-xs text-inkm-4">Loading Google sign-in…</p>
-      )}
     </div>
   )
 })

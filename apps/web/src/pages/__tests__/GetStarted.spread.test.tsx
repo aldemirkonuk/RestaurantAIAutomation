@@ -57,7 +57,23 @@ describe('GetStarted on the open book', () => {
     expect(src).not.toMatch(/#[0-9a-fA-F]{6}\b|font-serif|BrandMark|<h1/)
   })
 
-  it('brings a refusal into view, since under the plate it can be below the fold', async () => {
+  it('goes to the first empty field and marks every one, when something is missing', async () => {
+    render(<MemoryRouter><GetStarted /></MemoryRouter>)
+    const plate = await screen.findByRole('button', { name: 'This is us' })
+    fireEvent.click(plate)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Add the restaurant name, the address, the city and the country')
+    const name = screen.getByLabelText('Restaurant name')
+    expect(name).toHaveFocus()
+    expect(name).toBeInvalid()
+    expect(screen.getByLabelText('City')).toBeInvalid()
+    fireEvent.change(name, { target: { value: 'Kaya' } })
+    expect(name).toBeValid()
+    // The next press goes to the next one, even when the words are the same shape.
+    fireEvent.click(plate)
+    expect(screen.getByLabelText('Address')).toHaveFocus()
+  })
+
+  it('brings any other refusal into view, since under the plate it can be below the fold', async () => {
     const seen: string[] = []
     const original = Element.prototype.scrollIntoView
     Element.prototype.scrollIntoView = function (this: Element) {
@@ -65,7 +81,14 @@ describe('GetStarted on the open book', () => {
     }
     try {
       render(<MemoryRouter><GetStarted /></MemoryRouter>)
-      fireEvent.click(await screen.findByRole('button', { name: 'This is us' }))
+      const plate = await screen.findByRole('button', { name: 'This is us' })
+      const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+      type('Restaurant name', 'Kaya')
+      type('Address', 'Liman 1')
+      type('City', 'Fethiye')
+      fireEvent.click(screen.getByRole('button', { name: 'Choose Türkiye' }))
+      createFirstHouse.mockRejectedValueOnce(new Error('no answer'))
+      fireEvent.click(plate)
       await screen.findByRole('alert')
       expect(seen).toContain('alert')
     } finally {

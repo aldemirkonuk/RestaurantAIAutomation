@@ -121,7 +121,7 @@ describe('purchases by category on /receipts', () => {
     fireEvent.click(screen.getByTestId('purchases-by-category'));
     await screen.findByTestId('purchases-USD');
     expect(screen.queryByTestId('purchases-undated')).toBeNull();
-    expect(screen.getByRole('button', { name: /every period/i }).textContent).toBe('All verified lines (CSV)');
+    expect(screen.getByRole('button', { name: /every period/i }).querySelector('.mdv-act__label')?.textContent).toBe('All verified lines (CSV)');
     expect(screen.queryByText('Lines CSV')).toBeNull();
   });
 

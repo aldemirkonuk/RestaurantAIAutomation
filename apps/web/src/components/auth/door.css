@@ -74,8 +74,11 @@
   text-decoration: none;
 }
 .mudavym.mdv-endpaper .mdv-ep-leaf :is(button, a) {
-  transition: transform 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+  transition: transform var(--dur-press) var(--ease-press), background-color var(--dur-fade) var(--ease-house), border-color var(--dur-fade) var(--ease-house), color var(--dur-fade) var(--ease-house);
 }
+.door-quiet.mdv-act { display: grid; }
+.door-link.mdv-act { display: inline-grid; justify-items: start; }
+.door-quiet .mdv-act__label { display: inline-flex; align-items: center; gap: 8px; }
 @media (hover: hover) {
   .door-quiet:hover:not(:disabled) { background: var(--paper-1); border-color: var(--ink-4); }
   .door-link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
@@ -87,6 +90,42 @@
   outline: 2px solid var(--seal);
   outline-offset: 2px;
 }
+
+/* ── a field, its line, and the eye ── */
+.door-say { min-width: 0; padding-top: 4px; }
+.door-say :is(p, .door-say__bad) { margin: 0; font: 400 13px/20px 'Plus Jakarta Sans', 'Plus Jakarta Fallback', system-ui, sans-serif; overflow-wrap: anywhere; }
+.mudavym .door-say :is(.door-say__bad, .door-say__bad p) { color: var(--alarm-deep); }
+.mudavym .door-say .door-say__pause,
+.mudavym .door-say .door-say__more { color: var(--ink-2); }
+.mudavym .door-say .door-say__hint { color: var(--ink-4); }
+.mudavym .door-say a { color: var(--seal); font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
+.door-say:empty { padding: 0; }
+.door-say[style]:empty { padding-top: 4px; }
+
+.door-pass { position: relative; }
+html .mudavym .door-pass > input { padding-right: 48px !important; }
+.mudavym .door-pass > .door-pass__eye {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  width: 44px;
+  min-height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-4);
+}
+.mudavym .door-pass > .door-pass__eye[aria-pressed='true'] { color: var(--seal); }
+@media (hover: hover) { .mudavym .door-pass > .door-pass__eye:hover { color: var(--ink-1); } }
+
+html .mudavym.mdv-endpaper .mdv-ep-leaf input[aria-invalid='true'][aria-invalid][aria-describedby]:not(#_) { border-bottom-color: var(--alarm) !important; }
+html .mudavym .door-plate input[aria-invalid='true'] { border-color: var(--alarm) !important; }
+
+/* The "or" gives its room to a passkey that was not used. */
+.door-or-room { display: grid; }
+.door-or-room > * { grid-area: 1 / 1; }
+.door-or-room > .door-say { align-self: center; padding: 4px 0; }
 
 /* ── who you are signing in as ── */
 .door-who {
@@ -105,7 +144,8 @@
 .door-or::after { content: ''; height: 1px; flex: 1; background: var(--paper-2); }
 
 /* "or" with nothing after it: Google is off on this server. */
-.door-or:has(+ .door-google-off, + div > .door-google-off) { visibility: hidden; height: 0; margin: 8px 0; }
+.door-or:has(+ .door-google-off, + div > .door-google-off),
+.door-or-room:has(+ div > .door-google-off) > .door-or { visibility: hidden; height: 0; margin: 8px 0; }
 html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code { min-height: 48px; }
 
 /* The way out sits in the same place on every leaf. */
@@ -130,6 +170,15 @@ html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code { min-height: 48px; }
   .mudavym.mdv-endpaper .mdv-ep-leaf button:active:not(:disabled) { transform: none; }
 }
 
+/* One-plate doors hang from a fixed line, not the middle: a centred column
+   jumps by half of everything that is added to it. */
+.mudavym.mdv-pub[data-measure='door'] .mdv-pub__col { margin-block: clamp(0px, 10dvh, 104px) auto; }
+
+.mudavym.mdv-auth > .door-top { align-self: flex-start; }
+@media (min-width: 768px) { .mudavym.mdv-auth > .door-top { margin-top: clamp(0px, 6dvh, 64px); } }
+.choose-row { transition: transform var(--dur-press) var(--ease-press), background-color var(--dur-hover) var(--ease-house), border-color var(--dur-hover) var(--ease-house); }
+@media (prefers-reduced-motion: reduce) { .choose-row { transition: none; } .choose-row:active { transform: none; } }
+
 /* The one-plate doors (forgot, reset, verify, invite): field names read as
    words, and a link on its own line is a thumb target. */
 .mudavym .door-plate .mdv-label {
@@ -143,7 +192,22 @@ html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code { min-height: 48px; }
 .door-plate a.mdv-link:not(p > a) { display: inline-flex; align-items: center; min-height: 44px; }
 .mudavym .door-plate .mdv-note { padding: 0; border: 0; background: none; font-size: 15px; line-height: 24px; }
 .mudavym .door-plate .mdv-note.door-slot { font-size: 13px; line-height: 20px; }
+/* The room between two things on a plate is 16; a line that belongs to the
+   field or button above it sits 4 under it. */
+.mudavym .door-plate.mdv-pub__stack, .mudavym .door-plate .mdv-pub__stack { gap: 16px; }
+.mudavym .door-plate .mdv-pub__stack:has(> input) { gap: 8px; }
+.mudavym .door-plate .door-said { margin-top: -12px; }
+.mudavym .door-plate .door-say .mdv-note { font-size: 13px; line-height: 20px; }
+.mudavym .door-say .door-say__went { color: var(--seal-deep); }
+.door-open { display: grid; }
+.door-open > .mdv-btn { width: 100%; min-height: 44px; margin-top: 8px; }
+.door-open > .mdv-link { min-height: 44px; }
+.mudavym .door-plate .mdv-act[data-state='done']:disabled { opacity: 1; }
 .door-more { display: grid; gap: 8px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--paper-2); }
+
+/* A field "This is us" could not go without: its own label and line say which. */
+.mudavym.mdv-endpaper .mdv-spread [data-needed] .mdv-label { color: var(--alarm-deep); }
+html .mudavym.mdv-endpaper .mdv-ep-leaf [data-needed] input:not(#_) { border-bottom-color: var(--alarm) !important; }
 
 /* /get-started: one field per line, 24px apart; the drop zone is the action. */
 .mudavym.mdv-endpaper .mdv-spread :is(.mdv-btn, button[type='submit'], input, select) { font-size: 16px; }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, type Dispatch, type SetStateAction } from 'react'
 import { DraftKeptNote } from '../components/onboarding/DraftKeptNote'
 import { clearRegisterDraft, readRegisterDraft, writeRegisterDraft, type RegisterDraft } from '../lib/registerDraft'
 import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom'
@@ -6,20 +6,24 @@ import { readLandingHouseName } from '../lib/landingHouseName'
 import { readInviteMailSecret } from '../lib/inviteMailSecret'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../contexts/AuthContext'
-import { AlertCircle, ArrowLeft, ArrowRight, Check, Lock, Mail, User, Wine, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Wine, X } from 'lucide-react'
 import { EndpaperShell } from '../components/brand/EndpaperShell'
-import { Button } from '../components/ui'
+import { Button } from '../components/ui/button'
 import { apiClient } from '../services/api/client'
 import { prefersReducedMotion } from '../lib/mudavym/motion'
 import { GoogleSignInButton } from '../components/auth/GoogleSignInButton'
 import '../components/brand/auth-house.css'
 import '../components/auth/door.css'
+import { FieldSay, goToField, nextOnEnter, sayProps } from '../components/auth/FieldSay'
+import { PasswordInput } from '../components/auth/PasswordInput'
+import { useAct } from '../components/mudavym/useAct'
 import { Pending } from '@/components/onboarding/Pending'
 
 /** Height the valid-invite card takes (16 px gap included), measured in the r102 walk at 375 px. */
 const INVITE_CARD_ROOM_PX = 142
 
 /** ADR 0112 / DD-r102-3: reduced motion is no animation, opacity fades included. */
+const HOUSE_EASE = [0.16, 1, 0.3, 1] as const
 const dur = (seconds: number) => (prefersReducedMotion() ? 0 : seconds)
 
 /**
@@ -30,25 +34,22 @@ const dur = (seconds: number) => (prefersReducedMotion() ? 0 : seconds)
  * A taken email's longer line may wrap; the slot grows for it, which is a
  * correction the person is waiting for, not a surprise.
  */
-function EmailAvailabilityLine({ check }: { check: EmailAvailability }) {
+function EmailAvailabilityLine({ id, check, refused }: { id: string; check: EmailAvailability; refused?: string | null }) {
   const enter = prefersReducedMotion() ? false : { opacity: 0, y: -4 }
-  const to = { opacity: 1, y: 0, transition: { duration: dur(0.18), ease: 'easeOut' as const } }
+  const to = { opacity: 1, y: 0, transition: { duration: dur(0.18), ease: HOUSE_EASE } }
+  const taken = check.available === false && check.error
   return (
-    <div className="mt-1 min-h-5" data-testid="email-availability-slot">
-      {check.available === false && check.error && (
-        <motion.div initial={enter} animate={to} className="flex items-center gap-2 text-sm text-red-600">
-          <AlertCircle className="w-4 h-4 flex-shrink-0" />
-          <span>{check.error}</span>
-          <Link to="/login" className="text-seal hover:text-seal-deep font-medium underline">
-            Sign in
-          </Link>
-        </motion.div>
-      )}
-      {check.available === true && (
-        <motion.p initial={enter} animate={to} className="text-xs leading-5 !text-seal">
+    <div className="door-say mt-1 min-h-5" data-testid="email-availability-slot">
+      {taken || refused ? (
+        <motion.p id={id} role="alert" initial={enter} animate={to} className="door-say__bad">
+          {taken || refused}{' '}
+          {taken && <Link to="/login">Sign in</Link>}
+        </motion.p>
+      ) : check.available === true ? (
+        <motion.p id={id} initial={enter} animate={to} className="!text-seal">
           Email is available
         </motion.p>
-      )}
+      ) : null}
     </div>
   )
 }
@@ -64,19 +65,33 @@ function EmailAvailabilityLine({ check }: { check: EmailAvailability }) {
  */
 /** The shared Button merges `className` last (tailwind-merge), so this replaces
  *  its wine fill and its literal-rgba shadow rather than stacking on them. */
-const HOUSE_BUTTON = 'bg-seal text-paper-0 hover:bg-seal-deep shadow-none hover:shadow-none'
+const HOUSE_BUTTON = 'h-12 text-base bg-seal text-paper-0 hover:bg-seal-deep shadow-none hover:shadow-none'
 // The wordmark this file drew above the old single card is the endpaper's
 // now (`MarkDraws.tsx`, drawn once per page load; sketch 118).
 
 // Email availability check result
 type EmailAvailability = {
+  /** The address this answer is about. */
+  email: string
   checking: boolean
   available: boolean | null
   error: string | null
 }
 
+const NOT_ASKED: EmailAvailability = { email: '', checking: false, available: null, error: null }
+
 type Path = 'join' | 'create'
 type PathAStep = 1 | 2
+type Field = 'name' | 'email' | 'password' | 'confirm-password'
+
+/** The first thing wrong with an account form, top to bottom. */
+function firstMissing(name: string, email: string, password: string, confirm: string): { at: Field; say: string } | null {
+  if (!name.trim()) return { at: 'name', say: 'Type your name.' }
+  if (!/^\S+@\S+$/.test(email.trim())) return { at: 'email', say: 'Type your email address.' }
+  if (password.length < 8) return { at: 'password', say: 'Password must be at least 8 characters' }
+  if (password !== confirm) return { at: 'confirm-password', say: 'Passwords do not match' }
+  return null
+}
 
 interface InvitePreview {
   valid: boolean
@@ -95,7 +110,7 @@ export function Register() {
   // /invite/<code> as a fragment. Sent with the join; without it the new
   // account is unverified.
   const inviteMailSecret = readInviteMailSecret(useLocation().hash)
-  const { registerAccount, joinViaInvite, error: authError } = useAuth()
+  const { registerAccount, joinViaInvite } = useAuth()
 
   // Read the address before the first paint. The two-card chooser is retired
   // (ADR 0344): RegisterDoor sends a bare /register to the landing page, so
@@ -116,8 +131,10 @@ export function Register() {
   // The name typed on the landing page; only a new house's sign-up says it (r111 g3).
   const [landingName] = useState(() => (path === 'create' ? readLandingHouseName() : null))
   const [pathAStep, setPathAStep] = useState<PathAStep>(1)
-    const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // One refusal at a time, beside the field it is about. `form` is the
+  // gateway's own answer, `google` belongs to Google's button.
+  const [refused, setRefused] = useState<{ at: Field | 'form' | 'google'; say: string } | null>(null)
+  const saying = (at: Field | 'form' | 'google') => (refused?.at === at ? refused.say : null)
 
   // Path A state
   // An invite link carries its code; read it before the first paint so the
@@ -180,35 +197,41 @@ export function Register() {
   }
 
   // Email availability checking state
-  const [joinEmailCheck, setJoinEmailCheck] = useState<EmailAvailability>({ checking: false, available: null, error: null })
-  const [createEmailCheck, setCreateEmailCheck] = useState<EmailAvailability>({ checking: false, available: null, error: null })
+  const [joinEmailAnswer, setJoinEmailCheck] = useState<EmailAvailability>(NOT_ASKED)
+  const [createEmailAnswer, setCreateEmailCheck] = useState<EmailAvailability>(NOT_ASKED)
+  // An answer counts only for the address it was given for, never for the one typed over it.
+  const joinEmailCheck = joinEmailAnswer.email === joinEmail ? joinEmailAnswer : NOT_ASKED
+  const createEmailCheck = createEmailAnswer.email === createEmail ? createEmailAnswer : NOT_ASKED
   const emailDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Email availability check — returns true=available, false=taken, null=error/unknown
   const checkEmailAvailability = useCallback(async (
     email: string,
-    setEmailCheck: (check: EmailAvailability) => void,
+    setEmailCheck: Dispatch<SetStateAction<EmailAvailability>>,
   ): Promise<boolean | null> => {
+    if (emailDebounceRef.current) clearTimeout(emailDebounceRef.current)
     if (!email || !email.includes('@')) {
-      setEmailCheck({ checking: false, available: null, error: null })
+      setEmailCheck(NOT_ASKED)
       return null
     }
 
-    setEmailCheck({ checking: true, available: null, error: null })
+    setEmailCheck({ email, checking: true, available: null, error: null })
+    // A slow answer about an earlier address must not replace a newer one.
+    const settle = (answer: Omit<EmailAvailability, 'email' | 'checking'>) =>
+      setEmailCheck((now) => (now.email === email ? { email, checking: false, ...answer } : now))
 
     try {
       const { data } = await apiClient.get<{ available: boolean; email: string }>(
         `/auth/check-email?email=${encodeURIComponent(email)}`,
       )
-      setEmailCheck({
-        checking: false,
+      settle({
         available: data.available,
         error: data.available ? null : 'This email is already registered. Please sign in instead.',
       })
       return data.available
     } catch {
       // Network / server error — don't block registration, let the backend validate
-      setEmailCheck({ checking: false, available: null, error: null })
+      settle({ available: null, error: null })
       return null
     }
   }, [])
@@ -327,6 +350,8 @@ export function Register() {
             maxLength={8}
             autoFocus
             autoComplete="off"
+            autoCapitalize="characters"
+            enterKeyHint="next"
             spellCheck={false}
           />
           {/* Status icon */}
@@ -368,8 +393,8 @@ export function Register() {
           <motion.div
             key="trust-card"
             initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0, transition: { duration: dur(0.18), ease: 'easeOut' } }}
-            exit={{ opacity: 0, y: -6, transition: { duration: dur(0.13), ease: 'easeIn' } }}
+            animate={{ opacity: 1, y: 0, transition: { duration: dur(0.18), ease: HOUSE_EASE } }}
+            exit={{ opacity: 0, y: -6, transition: { duration: dur(0.13), ease: HOUSE_EASE } }}
             className="mb-4 border border-paper-2 rounded-lg overflow-hidden"
           >
             {/* Green top — on the house path, a paper plate: the seal marks it good */}
@@ -433,7 +458,7 @@ export function Register() {
 
       <Button
         className={`w-full h-12 motion-reduce:transition-none ${HOUSE_BUTTON}`}
-        disabled={!invitePreview?.valid || loading}
+        disabled={!invitePreview?.valid}
         type="button"
         onClick={() => setPathAStep(2)}
       >
@@ -443,17 +468,23 @@ export function Register() {
   )
 
   // PATH A — Step 2: Account fields + submit
-  const handleJoinSubmit = async () => {
-    if (joinPassword !== joinConfirm) {
-      setError('Passwords do not match')
-      return
+  /** Says the first refusal beside its field and goes there; false when nothing was wrong. */
+  const refuse = (what: { at: Field | 'form'; say: string } | null) => {
+    setRefused(what)
+    if (!what) return false
+    if (what.at !== 'form') goToField(`${path}-${what.at}`)
+    return true
+  }
+
+  const joining = useAct(async () => {
+    if (refuse(firstMissing(joinName, joinEmail, joinPassword, joinConfirm))) return false
+    // If the debounced check hasn't settled, ask now, before the join.
+    const available = joinEmailCheck.available ?? (await checkEmailAvailability(joinEmail, setJoinEmailCheck))
+    if (available === false) {
+      // The check itself says so under the field, for as long as that address is in it.
+      goToField(`${path}-email`)
+      return false
     }
-    if (joinPassword.length < 8) {
-      setError('Password must be at least 8 characters')
-      return
-    }
-    setError(null)
-    setLoading(true)
     try {
       await joinViaInvite({
         code: inviteCode,
@@ -465,14 +496,31 @@ export function Register() {
       finishDraft()
       navigate('/', { replace: true })
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to join restaurant')
-    } finally {
-      setLoading(false)
+      refuse({ at: 'form', say: err instanceof Error ? err.message : 'Failed to join restaurant' })
+      throw err
     }
-  }
+  })
+
+  const creating = useAct(async () => {
+    if (refuse(firstMissing(createName, createEmail, createPassword, createConfirm))) return false
+    const available = createEmailCheck.available ?? (await checkEmailAvailability(createEmail, setCreateEmailCheck))
+    if (available === false) {
+      // The check itself says so under the field, for as long as that address is in it.
+      goToField(`${path}-email`)
+      return false
+    }
+    try {
+      await registerAccount({ name: createName, email: createEmail, password: createPassword })
+      finishDraft()
+      navigate('/verify-email', { replace: true })
+    } catch (err: unknown) {
+      refuse({ at: 'form', say: err instanceof Error ? err.message : 'Registration failed' })
+      throw err
+    }
+  })
 
   const pathAStep2 = () => (
-    <div key="pathA-2">
+    <form key="pathA-2" noValidate onKeyDown={nextOnEnter} onChange={() => setRefused(null)} onSubmit={(e) => { e.preventDefault(); void joining.go() }}>
       <button
         type="button"
         onClick={() => setPathAStep(1)}
@@ -483,31 +531,32 @@ export function Register() {
       {/* On the house path the endpaper carries the house's name and who is
           expecting you, and the leaf's title says what this page is — so the
           banner and the "Your Account" heading are today's page only. */}
-      <div className="space-y-4">
+      <div className="space-y-2">
         {/* Full Name */}
         <div>
           <label htmlFor="join-name" className="block text-sm font-medium text-inkm-2 mb-1">Full Name *</label>
           <div className="relative">
-            <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="join-name"
+              {...sayProps('join-name-say', saying('name'))}
               autoComplete="name" enterKeyHint="next"
               type="text"
               value={joinName}
               onChange={(e) => setJoinName(e.target.value)}
               placeholder="Jane Smith"
-              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
+              className="block w-full pr-3 py-3 border border-paper-2 bg-paper-0 focus:outline-none"
             />
           </div>
+          <FieldSay id="join-name-say" error={saying('name')} />
         </div>
 
         {/* Email with availability check */}
         <div>
           <label htmlFor="join-email" className="block text-sm font-medium text-inkm-2 mb-1">Email *</label>
           <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="join-email"
+              {...sayProps('join-email-say', joinEmailCheck.available === false || saying('email'), joinEmailCheck.available === true)}
               autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} enterKeyHint="next"
               type="email"
               value={joinEmail}
@@ -517,7 +566,7 @@ export function Register() {
               }}
               placeholder="jane@restaurant.com"
               className={[
-                'block w-full pl-10 pr-10 py-3 border rounded-lg bg-paper-0 focus:outline-none transition-all motion-reduce:transition-none',
+                'block w-full pr-10 py-3 border bg-paper-0 focus:outline-none transition-all motion-reduce:transition-none',
                 joinEmailCheck.available === false
                   ? 'border-red-400'
                   : joinEmailCheck.available === true
@@ -542,83 +591,52 @@ export function Register() {
               </div>
             )}
           </div>
-          <EmailAvailabilityLine check={joinEmailCheck} />
+          <EmailAvailabilityLine id="join-email-say" check={joinEmailCheck} refused={saying('email')} />
         </div>
 
         {/* Password */}
         <div>
           <label htmlFor="join-password" className="block text-sm font-medium text-inkm-2 mb-1">Password *</label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
-            <input
-              id="join-password"
-              autoComplete="new-password" enterKeyHint="next"
-              type="password"
-              value={joinPassword}
-              onChange={(e) => setJoinPassword(e.target.value)}
-              placeholder="••••••••"
-              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
-            />
-          </div>
-          <p className="text-xs !text-inkm-4 mt-1">Min. 8 characters</p>
+          <PasswordInput
+            id="join-password"
+            {...sayProps('join-password-say', saying('password'), true)}
+            autoComplete="new-password" enterKeyHint="next"
+            value={joinPassword}
+            onChange={(e) => setJoinPassword(e.target.value)}
+            placeholder="••••••••"
+            className="block w-full pr-3 py-3 border border-paper-2 bg-paper-0 focus:outline-none"
+          />
+          <FieldSay id="join-password-say" error={saying('password')} hint="Min. 8 characters" />
         </div>
 
         {/* Confirm Password */}
         <div>
           <label htmlFor="join-confirm-password" className="block text-sm font-medium text-inkm-2 mb-1">Confirm Password *</label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
-            <input
-              id="join-confirm-password"
-              autoComplete="new-password" enterKeyHint="done"
-              type="password"
-              value={joinConfirm}
-              onChange={(e) => setJoinConfirm(e.target.value)}
-              placeholder="••••••••"
-              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
-            />
-          </div>
+          <PasswordInput
+            id="join-confirm-password"
+            {...sayProps('join-confirm-password-say', saying('confirm-password'))}
+            autoComplete="new-password" enterKeyHint="done"
+            value={joinConfirm}
+            onChange={(e) => setJoinConfirm(e.target.value)}
+            placeholder="••••••••"
+            className="block w-full pr-3 py-3 border border-paper-2 bg-paper-0 focus:outline-none"
+          />
+          <FieldSay id="join-confirm-password-say" error={saying('confirm-password') ?? saying('form')} />
         </div>
       </div>
-      {(error || authError) && (
-        <div role="alert" className="mdv-ep-note mt-4 border-red-700">
-          <p className="mdv-ep-note-title !text-red-800">{error || authError}</p>
-        </div>
-      )}
       <Button
-        className={`w-full h-12 mt-5 motion-reduce:transition-none ${HOUSE_BUTTON}`}
-        disabled={loading || joinEmailCheck.checking || !joinName || !joinEmail || !joinPassword || !joinConfirm || joinEmailCheck.available === false}
-        onClick={async () => {
-          // If debounced check hasn't settled, run immediately before submitting
-          let available = joinEmailCheck.available
-          if (available === null && joinEmail && joinEmail.includes('@')) {
-            available = await checkEmailAvailability(joinEmail, setJoinEmailCheck)
-          }
-          if (available === false) {
-            setError('This email is already registered. Please sign in instead.')
-            return
-          }
-          handleJoinSubmit()
-        }}
+        type="submit"
+        state={joining.state}
+        className={`w-full h-12 mt-2 motion-reduce:transition-none ${HOUSE_BUTTON}`}
       >
-        {loading ? (
-          <>
-            <Pending label="Joining..." />
-          </>
-        ) : joinEmailCheck.checking ? (
-          <>
-            <Pending label="Checking email…" />
-          </>
-        ) : (
-          'Join Restaurant'
-        )}
+        Join Restaurant
       </Button>
-    </div>
+    </form>
   )
 
   // PATH B — Step 1: Account fields — called as a function
   const pathBStep1 = () => (
-    <div key="pathB-1">
+    <form key="pathB-1" noValidate onKeyDown={nextOnEnter} onChange={() => setRefused(null)} onSubmit={(e) => { e.preventDefault(); void creating.go() }}>
       <button
         type="button"
         onClick={() => navigate('/register')}
@@ -628,31 +646,32 @@ export function Register() {
       </button>
       {/* Step indicator (simple bar for Path B step 1). On the house path the
           leaf's folio carries the step and its title names the page. */}
-      <div className="space-y-4">
+      <div className="space-y-2">
         {/* Full Name */}
         <div>
           <label htmlFor="create-name" className="block text-sm font-medium text-inkm-2 mb-1">Full Name *</label>
           <div className="relative">
-            <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="create-name"
+              {...sayProps('create-name-say', saying('name'))}
               autoComplete="name" enterKeyHint="next"
               type="text"
               value={createName}
               onChange={(e) => setCreateName(e.target.value)}
               placeholder="John Smith"
-              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
+              className="block w-full pr-3 py-3 border border-paper-2 bg-paper-0 focus:outline-none"
             />
           </div>
+          <FieldSay id="create-name-say" error={saying('name')} />
         </div>
 
         {/* Email with availability check */}
         <div>
           <label htmlFor="create-email" className="block text-sm font-medium text-inkm-2 mb-1">Email *</label>
           <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
             <input
               id="create-email"
+              {...sayProps('create-email-say', createEmailCheck.available === false || saying('email'), createEmailCheck.available === true)}
               autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} enterKeyHint="next"
               type="email"
               value={createEmail}
@@ -662,7 +681,7 @@ export function Register() {
               }}
               placeholder="john@myrestaurant.com"
               className={[
-                'block w-full pl-10 pr-10 py-3 border rounded-lg bg-paper-0 focus:outline-none transition-all motion-reduce:transition-none',
+                'block w-full pr-10 py-3 border bg-paper-0 focus:outline-none transition-all motion-reduce:transition-none',
                 createEmailCheck.available === false
                   ? 'border-red-400'
                   : createEmailCheck.available === true
@@ -687,96 +706,45 @@ export function Register() {
               </div>
             )}
           </div>
-          <EmailAvailabilityLine check={createEmailCheck} />
+          <EmailAvailabilityLine id="create-email-say" check={createEmailCheck} refused={saying('email')} />
         </div>
 
         {/* Password */}
         <div>
           <label htmlFor="create-password" className="block text-sm font-medium text-inkm-2 mb-1">Password *</label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
-            <input
-              id="create-password"
-              autoComplete="new-password" enterKeyHint="next"
-              type="password"
-              value={createPassword}
-              onChange={(e) => setCreatePassword(e.target.value)}
-              placeholder="••••••••"
-              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
-            />
-          </div>
-          <p className="text-xs !text-inkm-4 mt-1">Min. 8 characters</p>
+          <PasswordInput
+            id="create-password"
+            {...sayProps('create-password-say', saying('password'), true)}
+            autoComplete="new-password" enterKeyHint="next"
+            value={createPassword}
+            onChange={(e) => setCreatePassword(e.target.value)}
+            placeholder="••••••••"
+            className="block w-full pr-3 py-3 border border-paper-2 bg-paper-0 focus:outline-none"
+          />
+          <FieldSay id="create-password-say" error={saying('password')} hint="Min. 8 characters" />
         </div>
 
         {/* Confirm Password */}
         <div>
           <label htmlFor="create-confirm-password" className="block text-sm font-medium text-inkm-2 mb-1">Confirm Password *</label>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3" />
-            <input
-              id="create-confirm-password"
-              autoComplete="new-password" enterKeyHint="done"
-              type="password"
-              value={createConfirm}
-              onChange={(e) => setCreateConfirm(e.target.value)}
-              placeholder="••••••••"
-              className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
-            />
-          </div>
+          <PasswordInput
+            id="create-confirm-password"
+            {...sayProps('create-confirm-password-say', saying('confirm-password'))}
+            autoComplete="new-password" enterKeyHint="done"
+            value={createConfirm}
+            onChange={(e) => setCreateConfirm(e.target.value)}
+            placeholder="••••••••"
+            className="block w-full pr-3 py-3 border border-paper-2 bg-paper-0 focus:outline-none"
+          />
+          <FieldSay id="create-confirm-password-say" error={saying('confirm-password') ?? saying('form')} />
         </div>
       </div>
       <Button
-        type="button"
-        className={`w-full h-12 mt-5 motion-reduce:transition-none ${HOUSE_BUTTON}`}
-        disabled={
-          !createName ||
-          !createEmail ||
-          createPassword.length < 8 ||
-          createPassword !== createConfirm ||
-          createEmailCheck.available === false ||
-          createEmailCheck.checking
-        }
-        onClick={async () => {
-          if (createPassword !== createConfirm) {
-            setError('Passwords do not match')
-            return
-          }
-
-          // If the debounced check hasn't settled, run it immediately now
-          let available = createEmailCheck.available
-          if (available === null && createEmail && createEmail.includes('@')) {
-            available = await checkEmailAvailability(createEmail, setCreateEmailCheck)
-          }
-
-          if (available === false) {
-            setError('This email is already registered. Please sign in instead.')
-            return
-          }
-
-          setError(null)
-          setLoading(true)
-          try {
-            await registerAccount({
-              name: createName,
-              email: createEmail,
-              password: createPassword,
-            })
-            finishDraft()
-            navigate('/verify-email', { replace: true })
-          } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : 'Registration failed')
-          } finally {
-            setLoading(false)
-          }
-        }}
+        type="submit"
+        state={creating.state}
+        className={`w-full h-12 mt-2 motion-reduce:transition-none ${HOUSE_BUTTON}`}
       >
-        {createEmailCheck.checking ? (
-          <>
-            <Pending label="Checking email…" />
-          </>
-        ) : (
-          <>Create account <ArrowRight className="w-4 h-4 ml-1" /></>
-        )}
+        <span className="inline-flex items-center">Create account <ArrowRight className="w-4 h-4 ml-1" /></span>
       </Button>
       <div className="door-or">or</div>
       <GoogleSignInButton
@@ -787,9 +755,10 @@ export function Register() {
           finishDraft()
           navigate('/get-started', { replace: true })
         }}
-        onError={setError}
+        onError={(say) => setRefused({ at: 'google', say })}
       />
-    </div>
+      <FieldSay id="register-google-say" error={saying('google')} lines={0} />
+    </form>
   )
 
   // Single step key — AnimatePresence fires ONLY when the user actually navigates between steps

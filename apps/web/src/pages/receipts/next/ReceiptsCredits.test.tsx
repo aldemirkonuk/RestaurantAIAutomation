@@ -419,6 +419,25 @@ describe('moves', () => {
     ).toBeTruthy();
   });
 
+  it('says it is recording on the button that was pressed, and that a refusal did not go through', async () => {
+    api.claims = [claim()];
+    api.stats = stats({ byCurrency: { TRY: figures({ outstanding: 120, openClaims: 1 }) } });
+    let refuse!: (e: unknown) => void;
+    api.transition.mockReturnValue(new Promise((_, no) => (refuse = no)));
+    renderAt('/receipts?tab=credits');
+    fireEvent.click(await screen.findByRole('button', { name: /Bodega/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Write it off' }));
+    const record = screen.getByRole('button', { name: /Record: write it off/i });
+    fireEvent.click(record);
+    await waitFor(() => expect(record).toHaveAttribute('aria-busy', 'true'));
+    fireEvent.click(record);
+    expect(api.transition).toHaveBeenCalledTimes(1);
+    refuse(new Error('no'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The claim is unchanged.');
+    expect(record).toHaveAttribute('data-state', 'failed');
+    expect(screen.queryByText(/^Recorded:/)).toBeNull();
+  });
+
   it('settles only against a chosen credit memo and the amount the vendor allowed', async () => {
     api.claims = [claim({ state: 'promised' })];
     api.memos = [memo()];
