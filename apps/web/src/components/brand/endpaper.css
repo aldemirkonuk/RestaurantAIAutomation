@@ -122,7 +122,7 @@
   gap: 8px;
 }
 .mdv-ep-kicker {
-  font: 500 10px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  font: 500 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -185,7 +185,7 @@
   position: absolute;
   top: 18px;
   right: 24px;
-  font: 500 10px/1.4 'JetBrains Mono', ui-monospace, monospace;
+  font: 500 12px/1.4 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-4);
@@ -223,14 +223,14 @@
    and only a heavier `!important` answers it. */
 
 .mdv-endpaper .mdv-ep-leaf label:not(:has(input, select, textarea)) {
-  font: 500 10.5px/1.5 'JetBrains Mono', ui-monospace, monospace;
+  font: 500 12px/1.5 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ink-4);
 }
 
 .mdv-endpaper .mdv-ep-leaf .mdv-ep-caps {
-  font: 500 10.5px/1.5 'JetBrains Mono', ui-monospace, monospace;
+  font: 500 12px/1.5 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ink-4);
@@ -746,7 +746,7 @@ html .mudavym.mdv-endpaper .mdv-spread :is(input:not([type]), input[type='text']
 /* get-started's own parts, in the same grammar */
 .mdv-spread .mdv-label {
   display: block;
-  font: 500 10.5px/1.5 'JetBrains Mono', ui-monospace, monospace;
+  font: 500 12px/1.5 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ink-4);

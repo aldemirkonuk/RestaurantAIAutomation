@@ -44,16 +44,18 @@ export const ActButton = forwardRef<HTMLButtonElement, ActButtonProps>(function 
         <span className="mdv-act__label">{children}</span>
         <span className="mdv-act__said mdv-act__said--busy" aria-hidden="true">
           {busy ? <ActGlyph state="busy" /> : null}
-          {busyLabel}
+          {busy ? busyLabel : null}
         </span>
         <span className="mdv-act__said mdv-act__said--done" aria-hidden="true">
           <span className="mdv-act__slot">{state === 'done' ? <ActGlyph state="done" /> : null}</span>
           {doneLabel}
         </span>
       </button>
-      <span className="sr-only" role="status">
-        {state === 'done' ? doneLabel : state === 'failed' ? failedLabel : ''}
-      </span>
+      {doneLabel || failedLabel ? (
+        <span className="sr-only" role="status">
+          {state === 'done' ? doneLabel : state === 'failed' ? failedLabel : ''}
+        </span>
+      ) : null}
     </>
   );
 });

@@ -63,6 +63,7 @@
          Colours are the paper/charcoal ground values from styles/mudavym.css
          (kept by hand, like the ground script above). Opacity-only fade. -->
     <style>
+      body { margin: 0; }
       #root:not(:empty) + #boot-shell { display: none; }
       #boot-shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; background: #fffdf8; animation: boot-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both; }
       #boot-shell .s { background: #f3efe6; border-right: 1px solid #eae4d8; }

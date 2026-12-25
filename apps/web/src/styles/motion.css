@@ -107,7 +107,7 @@
   border-radius: 999px;
   background: var(--seal, #1a5e6b);
   transform: translateX(var(--pill-x, 0));
-  transition: transform var(--dur-pill) var(--ease-spring-tuck), width var(--dur-pill) var(--ease-spring-tuck);
+  transition: transform var(--dur-pill) var(--ease-spring-tuck);
   z-index: 0;
   pointer-events: none;
 }
@@ -115,7 +115,6 @@
 .mdv-pill__opt {
   position: relative;
   z-index: 1;
-  min-height: 28px;
   padding: 4px 12px;
   border: 0;
   border-radius: 999px;
@@ -134,7 +133,6 @@
 html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .mdv-pill__opt[aria-pressed='true'],
 html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .mdv-pill__opt[aria-selected='true'] { color: var(--paper-0, #15130f); }
 .mdv-pill__opt:focus-visible { outline: 2px solid var(--seal, #1a5e6b); outline-offset: -2px; }
-.mdv-pill__opt[data-empty='true'] { opacity: 0.4; }
 .mdv-pill__count { display: inline-block; margin-left: 6px; animation: mdv-tick var(--dur-hover) var(--ease-house); }
 @keyframes mdv-tick {
   from { opacity: 0; transform: translateY(4px); }
@@ -168,6 +166,9 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .mdv-pill__opt[
 /* ── An act answers where it was pressed (ActButton, ActGlyph). The label
    keeps its cell while the glyph shows, so the control never changes width. */
 .mdv-act { position: relative; display: inline-grid; place-items: center; }
+/* Page button classes set their own display; the hidden words must still stack. */
+.mudavym :is(.bk-btn, .bk-link).mdv-act { display: inline-grid; }
+.mudavym .bk-link.mdv-act { justify-items: start; }
 .mdv-act > * { grid-area: 1 / 1; }
 .mdv-act__label { transition: opacity var(--dur-press) linear; }
 .mdv-act__said { display: inline-flex; align-items: center; gap: 8px; opacity: 0; transition: opacity var(--dur-fade) linear; pointer-events: none; }

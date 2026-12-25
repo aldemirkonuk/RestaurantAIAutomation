@@ -28,6 +28,10 @@
  * again next load"); the rejected alternative — closing saves Paper, so it
  * never asks again — is recorded in ADR 0169's batch-4 amendment.
  *
+ * NEVER OVER THE PAGE UNASKED (2026-12-25). The question is put in the strip
+ * above the page (`guidance/themeAsk`); this panel opens when "Choose" is
+ * pressed there, not by itself.
+ *
  * SHAPE: `Panel` (ADR 0112) — centered, because this is an ask the reader
  * answers, not a record or a menu; content in `sheet.css`'s vocabulary
  * (`mdv-item` rows, `mdv-btn--seal`). It adds no motion: it arrives and leaves
@@ -45,12 +49,13 @@
  * `DataTermsSignInGate` — see that file.
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { opensInviteSheet } from '../../lib/opensInviteSheet';
 import { Panel } from './Sheet';
 import { opensItemDrawer } from '../../lib/opensItemDrawer';
 import { useOwnTurn } from './useOwnTurn';
+import { useThemeAsk } from '../../guidance/themeAsk';
 import { useDataTermsSignInBusy } from '../../hooks/queries/useDataTerms';
 import {
   GROUND_OPTIONS,
@@ -91,23 +96,35 @@ function FirstChoiceAsk({ ground }: { ground: GroundState }) {
   const [picked, setPicked] = useState<GroundSetting>('paper');
   const firstRef = useRef<HTMLInputElement>(null);
 
+  // Asked quietly in the strip above the page; "Choose" there opens this.
+  const { wanted, setDue, later } = useThemeAsk();
+  const due = !termsBusy && !itemDrawerOpen && !inviteOpen && phase === 'ask' && ground.source === 'default';
+  useEffect(() => {
+    setDue(due);
+    return () => setDue(false);
+  }, [due, setDue]);
+
   // r109 inventory-5: theme is last in the first-run queue (terms, the drawer
   // the person opened, theme): asked only once no drawer or other overlay is open.
   const open = useOwnTurn(
     !termsBusy &&
     !itemDrawerOpen &&
     !inviteOpen &&
-      (phase === 'saving' || phase === 'failed' || (phase === 'ask' && ground.source === 'default')),
+      (phase === 'saving' || phase === 'failed' || (phase === 'ask' && wanted && ground.source === 'default')),
   );
 
   const save = async () => {
     setPhase('saving');
     const saved = await saveGroundSetting(picked);
+    if (saved) later();
     setPhase((p) => (p === 'closed' || saved ? 'closed' : 'failed'));
   };
 
   // Closing is not an answer: nothing is written, and the next load asks again.
-  const close = () => setPhase('closed');
+  const close = () => {
+    later();
+    setPhase('closed');
+  };
 
   return (
     <Panel

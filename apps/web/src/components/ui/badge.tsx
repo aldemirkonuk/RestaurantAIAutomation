@@ -25,7 +25,7 @@ function Badge({ className, variant = 'default', size = 'default', ...props }: B
   return (
     <div
       className={cn(
-        'inline-flex items-center rounded-full font-medium transition-colors',
+        'inline-flex items-center rounded-full font-medium',
         variants[variant],
         sizes[size],
         className

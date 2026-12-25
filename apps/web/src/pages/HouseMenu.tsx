@@ -213,7 +213,7 @@ export default function HouseMenu() {
 
   if (proof.itemsExtracted === 0 && items.length === 0) {
     return (
-      <div className="mudavym menu-page hm min-h-screen">
+      <div className="menu-page mudavym hm min-h-screen">
         <header className="hm__top">
           <BrandMark size={24} alt="Mudavym" />
         </header>
@@ -307,7 +307,7 @@ export default function HouseMenu() {
   const allDishes = drinkItems.length === 0 && kitchen.length > 0
 
   return (
-    <div className="mudavym menu-page hm min-h-screen">
+    <div className="menu-page mudavym hm min-h-screen">
       <header className="hm__top">
         <BrandMark size={24} alt="Mudavym" />
         <button type="button" className="cl-btn" data-main="true" onClick={() => navigate('/house')}>

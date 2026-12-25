@@ -72,8 +72,8 @@ describe('PouredVsCounted', () => {
     // An unknown cost is said, never 0.
     expect(within(lime).getByTestId('poured-cost').textContent).toBe('no price yet');
     expect(screen.getAllByText(POURED_SIGN)).toHaveLength(1);
-    // The sheet body carries no inset of its own (sheet.css): the page insets it, and a figure never breaks at its sign.
-    expect(screen.getByTestId('poured-body').style.padding).toBe('12px 16px 16px');
+    // The sheet body carries the 16px side inset (sheet.css), and a figure never breaks at its sign.
+    expect(screen.getByTestId('poured-body').style.padding).toBe('12px 0px 16px');
     expect(within(gin).getByTestId('poured-gap').style.whiteSpace).toBe('nowrap');
     expect(within(gin).getByTestId('poured-cost').style.whiteSpace).toBe('nowrap');
   });

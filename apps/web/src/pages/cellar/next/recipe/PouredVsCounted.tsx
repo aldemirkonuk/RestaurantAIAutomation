@@ -222,7 +222,7 @@ function PouredSheet({ onClose }: { onClose: () => void }) {
           No drink draws a good from your shelf yet.
         </p>
       ) : (
-        <div style={{ padding: '12px 16px 16px' }} data-testid="poured-body">
+        <div style={{ padding: '12px 0 16px' }} data-testid="poured-body">
           <p className="cl-note" data-testid="poured-sign">
             {POURED_SIGN}
           </p>

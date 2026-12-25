@@ -16,6 +16,7 @@ import { GroundFirstChoice } from '@/components/mudavym/GroundFirstChoice';
 import { DataTermsSignInGate } from '@/components/settings/DataTermsSignInGate';
 import { applyAccountGround, resetGroundChoiceForTests, setGroundOwner } from '@/lib/mudavym/groundChoice';
 import { dataTermsQueryKey } from '@/hooks/queries/useDataTerms';
+import { useThemeAsk } from '@/guidance/themeAsk';
 import type { DataTermsReadout } from '@/services/api/dataTerms';
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -90,6 +91,8 @@ beforeEach(() => {
   terms.getDataTerms.mockReset();
   window.localStorage.clear();
   resetGroundChoiceForTests();
+  // "Choose" was already pressed in the strip above the page.
+  useThemeAsk.setState({ due: false, wanted: true });
   // The account has answered: this owner never chose a theme, so it would ask.
   setGroundOwner('owner-1');
   applyAccountGround(undefined);

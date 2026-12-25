@@ -34,11 +34,11 @@ describe('scrollBehavior()', () => {
   });
 });
 
-describe('the four scripted scrolls', () => {
+// The profile page no longer scrolls by script (2026-12-25), so it left this list.
+describe('the three scripted scrolls', () => {
   it.each([
     'pages/inventory/next/InventoryNext.tsx',
     'pages/orders/next/OrdersNext.tsx',
-    'pages/profile/next/ProfileNext.tsx',
     'pages/receiving/next/RcManagerQueue.tsx',
   ])('%s asks scrollBehavior(), never a literal smooth', (f) => {
     const s = src(f);

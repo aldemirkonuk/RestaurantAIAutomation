@@ -31,6 +31,7 @@ import {
   resetGroundChoiceForTests,
   setGroundOwner,
 } from '../../lib/mudavym/groundChoice';
+import { useThemeAsk } from '../../guidance/themeAsk';
 import type { DataTermsReadout } from '../../services/api/dataTerms';
 
 const roleMock = vi.hoisted(() => ({ current: 'manager' as string | null }));
@@ -124,12 +125,36 @@ beforeEach(() => {
   window.localStorage.clear();
   document.documentElement.removeAttribute(GROUND_CHOICE_ATTR);
   resetGroundChoiceForTests();
+  // The person pressed "Choose" in the strip above the page. What follows
+  // pins when the panel may answer that press; without it, it never opens.
+  useThemeAsk.setState({ due: false, wanted: true });
 });
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
   document.documentElement.removeAttribute(GROUND_CHOICE_ATTR);
   resetGroundChoiceForTests();
+});
+
+describe('it never opens over the page by itself', () => {
+  it('[REVERT-FAILS] says the question is due, and opens only once "Choose" is pressed', () => {
+    useThemeAsk.setState({ due: false, wanted: false });
+    neverChose();
+    mount();
+    expect(ask()).toBeNull();
+    expect(useThemeAsk.getState().due).toBe(true);
+    act(() => useThemeAsk.getState().choose());
+    expect(ask()).toBeInTheDocument();
+  });
+
+  it('is not due while the account has not answered, or under a good\'s drawer', () => {
+    useThemeAsk.setState({ due: false, wanted: false });
+    setGroundOwner(ALICE);
+    mount('/inventory?open=item-1');
+    expect(useThemeAsk.getState().due).toBe(false);
+    act(() => applyAccountGround(undefined));
+    expect(useThemeAsk.getState().due).toBe(false);
+  });
 });
 
 describe('when it asks', () => {
@@ -521,6 +546,10 @@ describe('closing without saving writes nothing (ruled 2026-10-01: ask again nex
     resetGroundChoiceForTests();
     neverChose();
     mount();
+    // Asked in the strip again; the panel waits for its "Choose".
+    expect(useThemeAsk.getState().due).toBe(true);
+    expect(ask()).toBeNull();
+    act(() => useThemeAsk.getState().choose());
     expect(ask()).toBeInTheDocument();
   });
 
@@ -533,6 +562,8 @@ describe('closing without saving writes nothing (ruled 2026-10-01: ask again nex
       setGroundOwner('user-bob');
       applyAccountGround(undefined);
     });
+    expect(useThemeAsk.getState().due).toBe(true);
+    act(() => useThemeAsk.getState().choose());
     expect(ask()).toBeInTheDocument();
   });
 });
