@@ -29,7 +29,6 @@ export function readShelfReceived(raw: unknown): ShelfReceived | null {
       words: null,
       rejectedAtDoorBottles: null,
       countedNotBookedBottles: null,
-      rejectedAtDeskBottles: null,
     };
   }
   const quantity = int(b.quantityInStockUom);
@@ -49,6 +48,9 @@ export function readShelfReceived(raw: unknown): ShelfReceived | null {
     words,
     rejectedAtDoorBottles: int(b.rejectedAtDoorBottles),
     countedNotBookedBottles: int(b.countedNotBookedBottles),
-    rejectedAtDeskBottles: int(b.rejectedAtDeskBottles),
+    // Left out when it was not sent: the refusal of a second delivery has none.
+    ...("rejectedAtDeskBottles" in b
+      ? { rejectedAtDeskBottles: int(b.rejectedAtDeskBottles) }
+      : {}),
   };
 }

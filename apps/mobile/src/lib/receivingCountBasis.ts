@@ -55,9 +55,14 @@ export function receivingCountBasis(order?: ProcurementOrder) {
         : shelf
           ? "unit"
           : "absent";
-  const desk = shelf?.rejectedAtDeskBottles ?? null;
+  const desk = shelf?.rejectedAtDeskBottles;
   const deskRejectedBottles =
-    shelfBottles !== null && desk !== null && desk >= 0 ? desk : null;
+    shelfBottles !== null &&
+    typeof desk === "number" &&
+    Number.isSafeInteger(desk) &&
+    desk >= 0
+      ? desk
+      : null;
   const note =
     shelf?.readable === false
       ? `What is already on the shelf for this order could not be read (${shelf.why}).`
