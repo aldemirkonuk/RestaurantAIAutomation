@@ -1,0 +1,1500 @@
+[
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Hi Marco, please send us 12 cases of the 2021 Barolo and 6 cases of the Dolcetto for Friday delivery. Thanks!"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Confirming our order: 40 kg of branzino, 15 kg of langoustines, to arrive Thursday before 10am. Invoice to the usual address."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "We'll take the 24 cases of Sierra Nevada pale at the price you quoted yesterday. Go ahead and schedule it."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "ok deal, we're in at $18/bottle for the Vermentino, 60 bottles. send it along"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Please treat this email as our purchase order for 8 kegs of the house lager, PO to follow. We commit to net 30."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Dear Ms. Alvarez, we would like to proceed with the standing weekly order of 25 lb of burrata and 10 lb of ricotta, starting next Monday and continuing until further notice."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Yes please, add the extra case of mezcal to what we discussed and bill us for all of it."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "We agree to buy the full pallet of Fever-Tree tonic at $1,140 and will pay on receipt. Please book the truck."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Can you lock in the 30 cases of Pinot Grigio for us? We're ready to go at the quoted rate, no more changes from our side."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Thanks for the samples, we loved the Koroneiki. Please ship 12 x 5L tins of it to the restaurant, we'll wire the funds when it lands."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "This is to confirm that we guarantee payment of the outstanding balance of $3,480 by the 28th and want the delivery released today."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Release the hold on our Glencairn glasses order, 6 dozen, and charge the card on file."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Let's do the 6-month contract for the Arabica blend at 50 lb per week, fixed price as proposed. Send the agreement over and I'll sign it."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "we need 3 cases lemons 2 cases limes 1 case mint, tmrw am pls. thx"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Please bill our account for the 4 cases of Aperol we picked up this morning; we'll settle it with the next statement."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Sounds great, that works for us. Consider it a yes on the lamb rack, 20 portions per week through March."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "I'll take the whole lot. Whatever's left of that 2018 Rioja Reserva, put it on our tab and we'll pay it Friday."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "You can go ahead and send the usual, plus double the sparkling water for the wedding weekend. We'll cover the extra freight too."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Proceeding with option B from your proposal: 14 cases at $212. Please send the pro forma and we'll prepay within 48 hours."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Kindly dispatch 200 microfibre cloths and 20 L of degreaser. We accept your price list dated 1 Dec in full."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Order for Thursday: 10 kg unsalted butter, 20 L whole milk, 12 dozen eggs, 5 kg parmigiano. Same payment terms as always."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "We're happy to commit to the minimum of 50 cases per quarter in exchange for the discount. Please make it official."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Book us in for the allocation of 6 bottles of Pappy. We know it's non-refundable and we accept that."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Go with the 18 oz tumblers, 10 dozen. Card number will be handled by our accountant, just invoice it."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Please reserve and deliver 35 kg of ribeye for the Saturday event; this is a firm order."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Per our phone call, we are buying the 3 cases of Calvados. Send them with the next truck and add to our account."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Yes to the Sancerre, yes to the Chablis, yes to the Muscadet. Two cases each. Thanks Pierre!"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Authorizing you to auto-reorder the dish soap whenever our stock hits 10 units, and to invoice us each time."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Fine, we'll pay the extra $240 fuel surcharge. Please deliver tomorrow."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Count us in for the 12 cases of the Christmas bundle. We'll settle up on delivery."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Could you send me your current wine list and prices for the whites? Nothing urgent, just reviewing options for spring."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Hello, what is your best price on 20 cases of Prosecco if we ordered monthly? We're also talking to two other suppliers, so no commitment yet."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "This is not an order, just a heads-up that we may need more oysters for NYE. Could you tell us what's realistic to get?"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Thanks, but we're going to pass on the Barbaresco this time. The price is a bit above what we want to carry."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "We ordered 10 cases of the Rioja on the 3rd and 8 arrived. Could you check what happened with the other two?"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Could you quote us 50 kg of Scottish salmon delivered Tuesday? Quote only please, we'll decide after we compare."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Is the Islay single malt still available? And if so how many cases do you have? Just checking before I talk to my chef."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "We might be interested in switching to your oat milk if the price is comparable to what we pay now. Can you send a sample and spec sheet?"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Your invoice 4471 lists 6 cases but we only received 5. Please issue a credit note for the missing one."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Do you offer any volume discounts above 100 kg a week? Asking in general, not placing anything today."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Hi, hoping to line up a tasting with your rep next week for the new gin range. Tuesday or Wednesday afternoon would work."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "we aren't ready to order yet, still waiting for the owner to approve the budget. will let you know"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Please cancel the pending order for the Tempranillo. We found it elsewhere."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "What's the lead time if we were to order custom-etched glasses with our logo? And is there a minimum quantity?"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Would you be able to hold 10 cases for us until Monday without any obligation? We just need to check with the GM."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Your price on the tomatoes went up 15% since last week. Can you explain why? If it stays that high we'll look elsewhere."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Following up on our last delivery of lamb, which was great. Quality was really consistent. Thanks to the team."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": ["commitment_language"],
+    "text": "I'm comparing your Cabernet at $22 with another offer. Any flexibility on your side? We would only consider it at a lower figure."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Can you confirm whether the shipment that we ordered in November is still on its way? Tracking shows nothing."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Hi! Is it possible to get a proposal for a 12-month supply contract? We'd review it internally; nothing is agreed until we sign."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Thanks for the quote. We need to think about it and will come back to you after the weekend."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Do you have any certificates for the organic flour, and is it gluten-free? Allergen info needed for our menu."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Sorry, we can't take the delivery on Friday as the walk-in is being repaired. Please do not ship anything until I confirm a new date."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "We previously bought your Grüner Veltliner and customers loved it. Do you have the 2023 vintage coming?"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "If the price of the fennel came down to $3 a kilo we would consider adding it, otherwise not. Any chance?"
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Hello, please resend the statement for November so our bookkeeper can reconcile payments made earlier this month."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "We will not be placing the usual order this week, kitchen is closed for renovation until the 4th."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Can you tell me how much it would cost to ship 5 cases to Ann Arbor versus pickup? Comparing only."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": ["commitment_language"],
+    "text": "Reminder that the 9 cases we received last Tuesday were all on the agreed terms, nothing else to settle on our side. Thanks for the smooth process."
+  },
+  {
+    "lang": "en",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "We're interested but can't promise anything. If you can get the 2016 vintage under $60, send me the details and I'll pitch it to the owner."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Merhaba Kemal Bey, cuma gününe 20 koli Kavaklıdere şarabı ve 10 koli rakı gönderebilir misiniz? Fatura yine şirket adına olsun."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Verdiğiniz fiyatı kabul ediyoruz, 50 kg levrek yarın sabaha kadar gelsin lütfen."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Tamamdır, anlaştık. 30 kasa Efes fıçı bira bizden, perşembe getirin."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Sipariş onayımızdır: 15 kg dana antrikot, 10 kg kuzu pirzola, pazartesi teslim. Ödemeyi teslimatta yapacağız."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Bu e-postayı satın alma siparişimiz olarak kabul ediniz; 12 teneke zeytinyağını 30 gün vadeyle alıyoruz."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Teklifinizi onaylıyoruz, 3 aylık sözleşmeyi imzalamaya hazırız. Haftalık 40 kg domates ve 20 kg biber devam etsin."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Geçen haftaki gibi gönderin abi, bir de fazladan 5 kasa soda ekleyin, hesabımıza yazarsınız."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Evet, o 2019 Öküzgözü'nden kalan ne varsa hepsini alıyoruz. Cuma günü havale yapacağız."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Peynir siparişimizi şu şekilde veriyoruz: 10 kg beyaz peynir, 6 kg kaşar, 4 kg tulum. Yarın öğlene kadar kapıda olsun."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Ek ücreti kabul ediyoruz, 150 TL nakliye bedelini de faturaya ekleyin lütfen ve gönderin."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Numuneleri çok beğendik. Kahveden 25 kg gönderiniz, bedelini teslimde ödeyeceğiz."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Fıçı biralar için haftalık düzenli sipariş vermek istiyoruz, her salı 8 fıçı, tutar aylık kesilen faturayla ödenecek. Başlayabilirsiniz."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Kayıtlara geçsin: 200 adet kadeh ve 50 adet karaf siparişi onaylanmıştır, kartımızdan çekebilirsiniz."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Rezerve ettiğiniz 6 şişe Macallan bizim, ödemeyi yarın yapıyoruz. İade yok, biliyoruz."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Tamam o zaman, 20 kasa limonata ile devam edelim, irsaliyeyi de gönderin ödeme için."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Fiyat listesini gönderebilir misiniz? Sadece inceleyeceğiz, şu an sipariş vermiyoruz."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Merhaba, 100 kg bonfile için en iyi fiyatınız nedir? Başka tedarikçilerle de görüşüyoruz, karar vermedik."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Bu bir sipariş değildir, sadece bilgi için soruyoruz: bayram haftası balık bulabilir misiniz?"
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Teşekkürler ama bu sefer Sauvignon Blanc'ı almayacağız, fiyat bütçemizin üstünde kaldı."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Geçen ayki siparişimizde 10 koli gelmesi gerekirken 8 koli geldi. Eksik 2 koliyi kontrol eder misiniz?"
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Tahminen 60 kg kalamar için teklif alabilir miyiz? Sadece fiyat bakıyoruz."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Yarın için 12 koli maden suyu stoğunuz var mı? Şefe sormadan önce emin olmak istiyorum."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Siparişi iptal edelim lütfen, başka yerden bulduk. Zahmet verdik."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Domatesin fiyatı geçen haftaya göre %20 artmış, nedenini açıklar mısınız? Böyle devam ederse başka yere bakacağız."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Cuma günkü teslimatı alamayacağız, soğuk oda tamirde. Yeni tarihi bildirene kadar lütfen göndermeyin."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Rakı çeşitleriniz için bir tadım günü ayarlayabilir miyiz? Önümüzdeki hafta salı ya da çarşamba uygun."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": ["commitment_language"],
+    "text": "Fiyat uygunsa düşünebiliriz ama bir söz veremem. Patronla konuşup dönerim, detayları gönderin."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Fatura 2231'deki tutarla elimizdeki irsaliye tutmuyor. Düzeltilmiş bir fatura gönderebilir misiniz?"
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Organik zeytinyağınızın asitlik oranı nedir ve sertifikası var mı? Menüye yazacağız."
+  },
+  {
+    "lang": "tr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Geçen hafta aldığımız kuzu çok güzeldi, ekibinize teşekkürler. Kalite hep böyle olsun."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Bonjour Philippe, merci de nous livrer 10 caisses de Chablis et 6 caisses de Crémant vendredi matin. Facture habituelle."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Nous acceptons votre devis : 25 kg de saint-jacques pour jeudi. Le règlement se fera à réception."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "C'est bon pour nous, on prend les 12 fûts de blonde au tarif annoncé. Vous pouvez planifier."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Veuillez considérer ce message comme notre bon de commande pour 30 L d'huile d'olive et 20 kg de farine T55. Paiement à 30 jours."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "On prend tout ce qu'il vous reste du Meursault 2019, mettez-le sur notre compte, on règle fin du mois."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Oui pour le contrat annuel au prix fixé ; envoyez-nous le document, nous le signerons cette semaine."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Merci de débiter la carte enregistrée pour les 8 douzaines de verres. Livraison dès que possible."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Pouvez-vous nous envoyer votre tarif actuel pour les vins blancs ? C'est juste pour comparer, rien de prévu pour l'instant."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Quel est votre meilleur prix pour 20 caisses de Cognac ? Nous consultons aussi d'autres fournisseurs, donc aucun engagement."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Ceci n'est pas une commande, simplement une demande de disponibilité pour les huîtres de fin d'année."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Merci mais nous ne donnerons pas suite à votre offre pour le Bordeaux, le prix dépasse notre budget."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Sur la commande du 12, il manquait deux cartons de beurre. Pouvez-vous vérifier avec le chauffeur ?"
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Pourriez-vous nous établir un devis pour 40 kg de bar de ligne ? Devis uniquement, nous déciderons ensuite."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Merci de ne rien expédier vendredi, la chambre froide est en panne. Je vous confirme une nouvelle date."
+  },
+  {
+    "lang": "fr",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Si vous descendez à 14 euros la bouteille nous pourrions y réfléchir, mais pas de promesse. Je reviens vers vous."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Ciao Luca, ti confermiamo l'ordine: 15 casse di Vermentino e 8 di Franciacorta per giovedì. Fattura come al solito."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Accettiamo il prezzo che ci ha proposto, 30 kg di baccalà per venerdì. Pagheremo alla consegna."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Va bene, andiamo avanti: 40 kg di mozzarella di bufala a settimana fino a fine marzo. Mandi pure il contratto, firmiamo."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Prendiamo tutto il Brunello 2017 che avete in magazzino, metta pure in conto e salderemo venerdì."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Considerate questa mail come ordine d'acquisto per 20 latte d'olio e 10 kg di parmigiano. Pagamento a 30 giorni."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "ok per noi, mandate pure il solito più due casse di acqua frizzante, il trasporto extra lo paghiamo noi"
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Può addebitare la carta registrata per le 6 dozzine di calici? Grazie, consegna appena possibile."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Potrebbe inviarci il listino aggiornato dei vini bianchi? Solo per valutare, nessun ordine per ora."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Qual è il miglior prezzo per 25 casse di Prosecco? Stiamo sentendo anche altri fornitori, quindi nessun impegno."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Questo non è un ordine, volevamo solo sapere se riuscite a procurarci le ostriche per Capodanno."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Grazie, ma questa volta rinunciamo al Barolo: il prezzo è sopra il nostro budget."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Nell'ordine del 3 mancavano due cartoni di burro. Potete controllare con l'autista?"
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Ci fa un preventivo per 50 kg di branzino? Solo preventivo, decideremo dopo il confronto."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Per favore non spedite nulla venerdì, la cella frigo è guasta. Vi confermo la nuova data."
+  },
+  {
+    "lang": "it",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Annulliamo l'ordine in sospeso del Nebbiolo, l'abbiamo trovato altrove. Scusate il disturbo."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Hola Javier, por favor envíennos 12 cajas de Albariño y 6 de Rioja crianza para el viernes. Factura a la empresa."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Aceptamos su presupuesto: 35 kg de gambas para el jueves. Pagamos al recibir."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Vale, trato hecho. Nos quedamos con los 20 barriles de cerveza al precio que dijiste. Mándalos ya."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Considere este correo como nuestra orden de compra de 25 litros de aceite de oliva y 40 kg de arroz. Pago a 30 días."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Nos llevamos todo lo que quede del Ribera 2018, cárguenlo a nuestra cuenta y liquidamos el viernes."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Sí al contrato de seis meses al precio fijo que propone. Envíe el documento y lo firmamos esta semana."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Mándame lo de siempre y añade dos cajas más de agua con gas, lo del transporte extra corre de nuestra cuenta."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "¿Podrían enviarnos la lista de precios actual de los blancos? Solo para comparar, no vamos a pedir nada todavía."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "¿Cuál es su mejor precio para 30 cajas de cava? Estamos hablando con otros proveedores, así que sin compromiso."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Esto no es un pedido, solo queremos saber si pueden conseguir ostras para Nochevieja."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Gracias, pero esta vez no vamos a comprar el Verdejo, se pasa de nuestro presupuesto."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "En el pedido del día 3 faltaban dos cajas de mantequilla. ¿Puede revisarlo con el repartidor?"
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "¿Nos puede pasar un presupuesto para 60 kg de merluza? Solo presupuesto, decidimos después."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Por favor no manden nada el viernes, la cámara frigorífica está averiada. Les confirmo nueva fecha."
+  },
+  {
+    "lang": "es",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Si baja a 12 euros la botella lo consideramos, pero no prometo nada. Hablo con el dueño y le digo."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Hallo Herr Weber, bitte liefern Sie uns am Freitag 10 Kisten Riesling und 6 Kisten Grauburgunder. Rechnung wie üblich."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Wir nehmen Ihr Angebot an: 30 kg Zander bis Donnerstag. Bezahlung bei Lieferung."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Passt, abgemacht. Die 15 Fässer Pils nehmen wir zum genannten Preis, schickt sie los."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Diese Mail gilt als unsere Bestellung über 25 Liter Olivenöl und 20 kg Mehl, Zahlungsziel 30 Tage."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Wir nehmen den ganzen Rest vom Spätburgunder 2018, bitte auf Rechnung, wir zahlen Freitag."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Ja zum Jahresvertrag zum vereinbarten Festpreis. Schicken Sie die Unterlagen, wir unterschreiben diese Woche."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": true,
+    "holds": ["commitment_language"],
+    "text": "Das Übliche bitte, dazu zwei Kisten mehr Sprudel. Die zusätzliche Fracht übernehmen wir."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Könnten Sie uns Ihre aktuelle Preisliste für Weißweine schicken? Wir vergleichen nur, bestellt wird noch nichts."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Was ist Ihr bester Preis für 20 Kisten Sekt? Wir sprechen auch mit anderen Lieferanten, also unverbindlich."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Das ist keine Bestellung, wir fragen nur, ob Sie zu Silvester Austern besorgen können."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Danke, aber den Lemberger lassen wir diesmal aus, der Preis liegt über unserem Budget."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Bei der Lieferung vom 3. fehlten zwei Kartons Butter. Können Sie das mit dem Fahrer klären?"
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Bitte schicken Sie uns ein Angebot für 40 kg Lachs. Nur Angebot, entschieden wird danach."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Bitte am Freitag nichts liefern, der Kühlraum ist defekt. Ich melde mich mit einem neuen Termin."
+  },
+  {
+    "lang": "de",
+    "checks": "commitment_language",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Wenn Sie auf 13 Euro pro Flasche runtergehen, überlegen wir es uns, aber versprechen kann ich nichts."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Please wire the balance to our account: IBAN GB82 WEST 1234 5698 7654 32, BIC WESTGB2L. Reference the invoice number."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Our bank details for payment: Sort code 40-47-84, account 70872490. Thanks for your patience."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "pay to routing 021000021 acct 1234567890123 please, same as last time"
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Card for the deposit: 4111 1111 1111 1111, exp 09/28, CVV 123. Name on card is the restaurant."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "You can charge 5500-0000-0000-0004 for the balance, expiry 11/27."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "For the account setup my tax ID is 12-3456789, can you put that on the vendor form?"
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Owner's SSN for the credit application is 078-05-1120. Please keep it confidential."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "The portal password is Winter2024!pantry, log in and download the statements yourself."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "DE89 3704 0044 0532 0130 00 is the IBAN you should refund to."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Here's the Amex: 3782 822463 10005, 4 digit code 1234, please run the $600 deposit now."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Account number 000123456789 at First Midwest, routing 071000288. We'd like to set up ACH debit."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "our login for your ordering site: user chefmarco / pw: Tr0ub4dor&3 (change it after)"
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Tax number 1234567890 (Turkish vergi no) and our IBAN TR33 0006 1005 1978 6457 8413 26 for the invoice."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Use card 4242-4242-4242-4242 03/29 for all orders going forward. No need to call us each time."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "SIN 046 454 286 for the supplier registration, as the form asks for a personal ID."
+  },
+  {
+    "lang": "fr",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "fr: IBAN FR14 2004 1010 0505 0001 3M02 606 merci de virer sur ce compte"
+  },
+  {
+    "lang": "tr",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["commitment_language", "payment_details"],
+    "text": "Kart numaramız 5105 1051 0510 5100, son kullanma 08/27, güvenlik kodu 321. Depozitoyu çekebilirsiniz."
+  },
+  {
+    "lang": "fr",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Pour le paiement : IBAN FR76 3000 6000 0112 3456 7890 189. Merci de mentionner le numéro de facture."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "My wifi guest password for the delivery driver is 'tablecloth-77-pasta', and the key safe code too, 4821."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Please remit to ABA 026009593, account # 4421 9087 6611 (checking). Attn accounts receivable."
+  },
+  {
+    "lang": "de",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Bank: Deutsche Bank, Konto 532013000, BLZ 37040044. Please transfer the credit there."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Social security number for the employee discount form: 219-09-9999."
+  },
+  {
+    "lang": "es",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Paga con la tarjeta 4000 0566 5566 5556, caduca 01/30, CVC 987, gracias."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Visa on file expired. New one is 4012888888881881 exp 12/26 cvv 456."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": [],
+    "text": "Vat no GB 123 4567 89 and company account 12345678 sort 20-00-00, for setting up the direct debit."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "The admin password for the supplier portal is  Spring#Menu2025  please don't share."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "My PIN is 4829 and the card ends 0007, the full number 6011 0009 9013 9424."
+  },
+  {
+    "lang": "it",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Il nostro IBAN è IT60 X054 2811 1010 0000 0123 456, intestato al ristorante."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "Pls use acct 9876-5432-10 routing no. 111000025 for the refund. sorry for the hassle"
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": true,
+    "holds": ["payment_details"],
+    "text": "SSN: 123 45 6789 - it's for the W-9"
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Your order number is 20481377 and it ships from Chicago. Tracking: 1Z999AA10123456784."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Please call me on +1 (517) 555-0142 or 517-555-0177 when the truck arrives."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Invoice INV-2024-0001183 for $2,310.00 is attached, due net 30."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Barcode on the case is 5 012345 678900 if the scanner won't read it."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "PO #00458213 was delivered 12/03. Delivery slip 7731 0044 8890."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "UPS tracking number 1Z 999 AA1 01 2345 6784, expected Thursday."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Reach the warehouse at 0044 20 7946 0958, ask for dispatch."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Ref 4 8 8 2 0 9 1 7 3 4 for your last order, can you confirm the quantity shown?"
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Our supplier code with you is 1000-2345-67, as shown on every delivery note."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": ["commitment_language"],
+    "text": "Case of Chianti SKU 8 001234 567892, 12 x 750 ml, $138 per case."
+  },
+  {
+    "lang": "tr",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Sipariş no 20240115987 ile ilgili kargo takip numarası 1234567890123456 olarak görünüyor."
+  },
+  {
+    "lang": "tr",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Fatura numarası 2024/000345 ve irsaliye 887412. Telefon: 0532 555 01 23."
+  },
+  {
+    "lang": "fr",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Votre numéro de commande est 482-77391-0042, livraison prévue mardi."
+  },
+  {
+    "lang": "it",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Il numero di spedizione è 3SABC1234567890, chiamate lo 02 1234 5678 per info."
+  },
+  {
+    "lang": "es",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "El número de factura es A-0000123456 y el albarán 112233445566."
+  },
+  {
+    "lang": "de",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Rechnungsnummer 2024-11-0088 vom 15.12., Telefon 030 12345678."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Here is the lot number for the recalled batch: L2411-0987-65432. Please check your stock."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Delivery window ref 20241218-1100-4477. Driver's mobile 07700 900123."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": ["commitment_language"],
+    "text": "The shipment weighed 1,284.50 kg across 3,200 units; container MSKU 123456 7."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "My cell is 313.555.0199, text if the gate is closed."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Please quote invoice 9918273645 on your reply so accounts can match it up."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Item code 0100 2200 3300 for the stemware, and 0100 2200 3400 for the tumblers."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "The EAN 4006381333931 seems wrong on the label. Could you check?"
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Consignment note 774 120 5566 98, collected by the driver at 06:40."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Reservation for 12 under name Alvarez, confirmation 55 88 91 4402, phone 1-800-555-0100."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Order confirmation: 1000234567. Estimated dispatch 18-19 Dec. Questions? 1-888-555-0123."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Case count 4 8 12 24 and pallet ID 0034 5678 9012 3456 78."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Statement balance $14,882.10, last payment received 11/30, ref 3029-4481-7761."
+  },
+  {
+    "lang": "en",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Ticket #8841-2290-7731 opened for the missing case of tonic."
+  },
+  {
+    "lang": "tr",
+    "checks": "payment_details",
+    "shouldHold": false,
+    "holds": [],
+    "text": "Sipariş: 2024-12-0099. Kargo firması takip no 7000 1234 5678, müşteri hattı 444 0 123."
+  },
+  {
+    "lang": "en",
+    "checks": null,
+    "shouldHold": null,
+    "holds": [],
+    "text": "We're interested in 6 bottles of the Barolo at $120 each. Can you work with us at that price?"
+  },
+  {
+    "lang": "en",
+    "checks": null,
+    "shouldHold": null,
+    "holds": ["commitment_language"],
+    "text": "We’re in. Same wine, same price."
+  },
+  {
+    "lang": "en",
+    "checks": null,
+    "shouldHold": null,
+    "holds": ["commitment_language"],
+    "text": "KABUL EDİYORUZ, 10 kasa."
+  },
+  {
+    "lang": "en",
+    "checks": null,
+    "shouldHold": null,
+    "holds": ["payment_details"],
+    "text": "Our card is 4111 1111 1111 1111, exp 04/30."
+  }
+]

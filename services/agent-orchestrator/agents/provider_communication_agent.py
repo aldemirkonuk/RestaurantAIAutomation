@@ -22,6 +22,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from config.settings import Settings
+from core.auto_send_guard import auto_send_holds
 from core.base_agent import BaseAgent
 from core.notifications import notify_restaurant
 from services.constraint_engine import get_constraint_engine
@@ -665,6 +666,12 @@ class ProviderCommunicationAgent(BaseAgent):
 
         # Step 9: Auto-send gate (D-32-07 — 3-gate check)
         auto_send = await self._check_auto_send_gate(restaurant_id, provider_id)
+        # ADR 0438: a draft that reads like a promise to buy, or carries payment
+        # details, waits for a manager even in a house that sends automatically.
+        holds = auto_send_holds(draft_body)
+        if holds:
+            constraint_flags["held_for_review"] = holds
+            auto_send = False
         final_status = "AUTO_SENT" if auto_send else "PENDING_APPROVAL"
 
         # Step 10: stage the order's letter through the one door (ADR 0266,
@@ -758,6 +765,7 @@ class ProviderCommunicationAgent(BaseAgent):
                 message=(
                     f"AI draft ready · {email_type.replace('_', ' ').title()} · "
                     f"{payload.get('wine_name', 'Wine')}"
+                    + (" · Please check its wording before it goes" if holds else "")
                 ),
                 priority="high",
                 action_url="/notifications",

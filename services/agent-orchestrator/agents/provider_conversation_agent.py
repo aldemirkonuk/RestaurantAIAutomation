@@ -38,6 +38,7 @@ from typing import Dict, List, Any, Optional, Tuple
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, field
 
+from core.auto_send_guard import auto_send_holds
 from core.commitment_patterns import contains_commitment_language
 from core.base_agent import BaseAgent
 from core.notifications import notify_restaurant
@@ -2298,7 +2299,7 @@ class ProviderConversationAgent(BaseAgent):
             draft_text = response.text.strip()
 
             # AI-SPEC §6: Check commitment language — log warning; caller must force pending_approval
-            if self._check_commitment_language(draft_text):
+            if "commitment_language" in auto_send_holds(draft_text):
                 self.logger.warning(
                     f"Commitment language detected in draft for provider {provider_id} "
                     "— caller must force pending_approval (AI-SPEC §6)"
