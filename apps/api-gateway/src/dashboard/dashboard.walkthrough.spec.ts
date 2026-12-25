@@ -426,7 +426,7 @@ describe("DashboardService — the founder walk-through, 2026-10-01", () => {
     ])("getAlerts fails when the %s read is refused", async (table) => {
       db.getClient.mockReturnValue(makeClient({}, { [table]: "refused" }));
       await expect(service.getAlerts("r1")).rejects.toThrow(
-        /read failed: refused/,
+        /could not be read whole.*refused/,
       );
     });
   });
