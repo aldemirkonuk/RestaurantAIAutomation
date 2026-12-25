@@ -20,6 +20,7 @@
  * account's name so one save repairs the row for good.
  */
 
+import { ActButton } from '@/components/mudavym/ActButton';
 import { PressAct } from '@/pages/receiving/next/PressAct';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -894,16 +895,18 @@ export function MemberSheet({
               >
                 Keep them
               </button>
-              <PressAct
+              <ActButton
                 className="tm-ctl tm-ctl--sm"
+                tone="none"
                 doneLabel="Removed"
+                state={remove.isPending ? 'busy' : remove.isSuccess ? 'done' : remove.isError ? 'failed' : 'idle'}
                 disabled={remove.isPending || needsAck || (!!handover.to && handoverPreview.isFetching)}
-                onAct={() => remove.mutateAsync(handingOver)}
+                onClick={() => remove.mutate(handingOver)}
               >
                 {handingOver
                     ? `Remove and hand over ${handingOver.shiftIds.length === 1 ? '1 shift' : `${handingOver.shiftIds.length} shifts`}`
                     : 'Remove and revoke access'}
-              </PressAct>
+              </ActButton>
             </div>
           </div>
         )}

@@ -103,7 +103,8 @@ function Desk({ owner, foot }: { owner: boolean; foot: React.ReactNode }) {
   const [paid, setPaid] = useState(false);
   const tail = view === 'arriving' ? late : view === 'decide' ? decided : claims && (paid || !owner);
   // The uncounted note sits above the trucks when it was read by the time they
-  // showed. One that comes later goes under them: a list never moves away from a thumb.
+  // showed (a failed read waits for them). One that comes later goes under them:
+  // a list never moves away from a thumb.
   const noteFirst = useRef(true);
   const placed = useRef(false);
   if (trucks && !placed.current) {
@@ -111,7 +112,8 @@ function Desk({ owner, foot }: { owner: boolean; foot: React.ReactNode }) {
     noteFirst.current = !queue.isLoading;
   }
 
-  // On its own tab the failure is a note with a retry, right under the title.
+  // On its own tab the failure is a note with a retry, right under the title;
+  // the title's own line stays blank, so the page does not jump as the read fails.
   const failedHere = deliveries.isError && view === 'arriving';
   const count = (n: number, known: boolean, failed: boolean, atFloor: boolean) =>
     failed ? EM : known ? fmtIntFloor(n, atFloor) : undefined;
@@ -122,7 +124,7 @@ function Desk({ owner, foot }: { owner: boolean; foot: React.ReactNode }) {
 
   return (
     <>
-      <PageHead title="Receiving" status={failedHere ? undefined : arrivingSentence(deliveries, asks.data?.asks.length ?? 0)}>
+      <PageHead title="Receiving" status={failedHere ? '\u00a0' : arrivingSentence(deliveries, asks.data?.asks.length ?? 0)}>
         <SlidingPill<View>
           role="tablist"
           ariaLabel="Receiving"
@@ -160,7 +162,7 @@ function Desk({ owner, foot }: { owner: boolean; foot: React.ReactNode }) {
       <Around tail={tail} foot={foot}>
         {view === 'arriving' && (
           <>
-            {waited && noteFirst.current && <RcUncounted data={queue} alone />}
+            {waited && (trucks || !queue.isError) && noteFirst.current && <RcUncounted data={queue} alone />}
             <RcStaffLane data={deliveries} canOrder wait={!trucks} />
             {!noteFirst.current && <RcUncounted data={queue} alone />}
             {late && <RcArrivalAsks enabled />}

@@ -14,6 +14,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { animate, settle, stamp, useReducedMotion } from '@/lib/mudavym/motion';
+import { ActGlyph } from '@/components/mudavym/ActGlyph';
+import { useAct } from '@/components/mudavym/useAct';
 import { PressAct } from './PressAct';
 import { EM, fmtDate } from './rc-format';
 import type { OutboxData, QueuedReceiptVM } from './useReceivingNextData';
@@ -111,6 +113,25 @@ function PinnedDrop({
   );
 }
 
+/** Its row leaves or says why not, so the button only has to show that the receipt is out. */
+function SendAgain({ label, onSend }: { label: string; onSend: () => unknown }) {
+  const act = useAct(onSend);
+  return (
+    <button
+      type="button"
+      className="rcv-btn rcv-again"
+      data-state={act.state}
+      aria-busy={act.state === 'busy' || undefined}
+      onClick={() => void act.go()}
+      data-ux-key="receiving-next:outbox-send-again"
+      aria-label={`Send ${label} again`}
+    >
+      <span className="rcv-again__mark">{act.state === 'idle' ? null : <ActGlyph state={act.state} />}</span>
+      Send again
+    </button>
+  );
+}
+
 export interface RcOutboxRailProps {
   data: OutboxData;
   /** Only what a person must act on, for the top of the page. */
@@ -139,7 +160,7 @@ export function RcOutboxRail({ data, brief = false, rest = false }: RcOutboxRail
   const sync = async () => {
     const did = await flushNow();
     if (did === null) return false;
-    if (!did.attempted || did.failed > 0) throw new Error('not synced');
+    if (!did.attempted || did.failed > 0 || did.parked) throw new Error('not synced');
   };
   return (
     <section aria-label={brief ? 'Counts that were not sent' : 'Door outbox'}>
@@ -210,15 +231,7 @@ export function RcOutboxRail({ data, brief = false, rest = false }: RcOutboxRail
                 {r.parked && (
                   <div className="rcv-acts" style={{ marginTop: 12 }}>
                     {r.parked.reason === 'refused' && (
-                      <PressAct
-                        className="rcv-btn"
-                        doneLabel="Sent"
-                        onAct={() => resend(r.id)}
-                        data-ux-key="receiving-next:outbox-send-again"
-                        aria-label={`Send ${r.label} again`}
-                      >
-                        Send again
-                      </PressAct>
+                      <SendAgain label={r.label} onSend={() => resend(r.id)} />
                     )}
                     <button
                       type="button"

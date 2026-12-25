@@ -1137,8 +1137,8 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               doneLabel="Queued"
               type="button"
               data-testid="letter-send"
-              state={send.kind === 'queueing' ? 'busy' : send.kind === 'queued' ? 'done' : send.kind === 'refused' ? 'failed' : 'idle'}
               onClick={() => void queue()}
+              state={send.kind === 'queueing' ? 'busy' : send.kind === 'queued' ? 'done' : send.kind === 'refused' ? 'failed' : 'idle'}
               disabled={!canSend && send.kind !== 'queueing'}
               className="cx-btn cx-btn--main"
             >

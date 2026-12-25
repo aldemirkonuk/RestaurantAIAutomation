@@ -811,7 +811,7 @@ function toDroppedVM(d: DroppedDoorReceipt): DroppedReceiptVM {
  * directly under a header reading "offline — holding".
  */
 export type FlushRecord =
-  | { attempted: true; sent: number; failed: number; at: string }
+  | { attempted: true; sent: number; failed: number; /** Refused for good: kept here as "Not sent". */ parked?: number; at: string }
   | { attempted: false; reason: 'offline' | 'unreachable'; at: string };
 
 export interface OutboxData {
@@ -966,7 +966,7 @@ export function useDoorOutbox(): OutboxData {
           ? { attempted: false, reason: 'offline', at }
           : res.unreachable
             ? { attempted: false, reason: 'unreachable', at }
-            : { attempted: true, sent: res.sent, failed: res.failed, at };
+            : { attempted: true, sent: res.sent, failed: res.failed, parked: res.parked, at };
       setLastFlush(done);
 
       // Drop records are READ, never reconstructed — and since the ADR 0241

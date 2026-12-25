@@ -308,7 +308,7 @@ export function MailSetup({
   const now = Date.now();
   const offered = useGmailOffered(q.data?.canChange === true);
   // The sender's line sits above the lists: they land with it, once.
-  const landed = useSettled(Boolean(q.data) && (sender !== null || senderFailed), q.data ? 800 : 5000);
+  const landed = useSettled(Boolean(q.data) && (sender !== null || senderFailed), q.data ? 500 : 5000);
   return (
     <section aria-label="Mail setup" className="grid gap-3" style={{ fontFamily: SANS }} data-testid="mail-setup">
       <MailMotionStyles />

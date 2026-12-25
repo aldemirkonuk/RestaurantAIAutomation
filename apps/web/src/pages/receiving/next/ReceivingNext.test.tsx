@@ -450,6 +450,31 @@ describe('F12 — the rail shows a parked door receipt as Not sent, with Send ag
     )
   })
 
+  it('Sync now draws no tick for a pass whose receipt the server refused for good', async () => {
+    signInPorter()
+    pendingByType.mockResolvedValue([doorEntry('s1', 'PO-S')])
+    flushDoorOutbox.mockResolvedValue({ sent: 0, failed: 0, parked: 1, unreachable: false })
+    harness(OutboxBody)
+    await screen.findByText(/last sync /)
+
+    const sync = screen.getByRole('button', { name: 'Sync now' })
+    fireEvent.click(sync)
+    await waitFor(() => expect(sync).toHaveAttribute('data-state', 'failed'))
+  })
+
+  it('Send again shows the receipt is out, and ticks for nothing while it stays here', async () => {
+    signInPorter()
+    pendingByType.mockResolvedValue([
+      doorEntry('r1', 'PO-404', { parked: { reason: 'refused', status: 404, at: 'x' } }),
+    ])
+    harness(OutboxBody)
+
+    const again = await screen.findByRole('button', { name: 'Send PO-404 again' })
+    fireEvent.click(again)
+    expect(again).toHaveAttribute('aria-busy', 'true')
+    await waitFor(() => expect(again).toHaveAttribute('data-state', 'failed'))
+  })
+
   it('does not call a pass "offline" when it parked the only sendable receipt', async () => {
     signInPorter()
     pendingByType.mockResolvedValue([doorEntry('s1', 'PO-S')])
