@@ -162,8 +162,8 @@ export default function StaffHome() {
 
   return (
     <div
-      className="mudavym min-h-screen bg-paper-0 text-inkm-1"
-      style={{ fontFamily: '"Plus Jakarta Sans", "DM Sans", system-ui, sans-serif' }}
+      className="mudavym min-h-screen text-inkm-1"
+      style={{ background: 'var(--paper-0)', fontFamily: '"Plus Jakarta Sans", "DM Sans", system-ui, sans-serif' }}
     >
       <div className="sh-wrap">
         <PageHead

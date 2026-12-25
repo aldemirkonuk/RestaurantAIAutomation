@@ -6,7 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { useAuth } from '../../contexts/AuthContext'
-import { RoomsDoor } from './RoomsDoor'
+import { RoomsDoor, RootDoor } from './RoomsDoor'
 
 const shell = vi.hoisted(() => ({ mounts: 0 }))
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: vi.fn() }))
@@ -32,8 +32,10 @@ function mount(at = '/') {
   return render(
     <MemoryRouter initialEntries={[at]}>
       <Routes>
-        <Route element={<RoomsDoor landing={<div data-testid="landing" />} />}>
-          <Route path="/" element={<Link to="/orders">home</Link>} />
+        <Route element={<RoomsDoor />}>
+          <Route path="/" element={<RootDoor landing={<div data-testid="landing" />} />}>
+            <Route index element={<Link to="/orders">home</Link>} />
+          </Route>
           <Route path="/orders" element={<Link to="/">orders</Link>} />
         </Route>
         <Route path="/login" element={<div data-testid="login" />} />
@@ -76,7 +78,7 @@ describe('RoomsDoor', () => {
   it('is what App.tsx puts the home page and the other rooms under', () => {
     const app = readFileSync(join(__dirname, '../../App.tsx'), 'utf8')
     const group = app.slice(app.indexOf('<RoomsDoor'), app.indexOf('<SignedOutNotFound>'))
-    expect(group).toMatch(/path="\/" element=\{<PageGate page="dashboard"/)
+    expect(group).toMatch(/path="\/" element=\{<RootDoor landing=\{<Landing \/>\} \/>\}>\s*<Route index element=\{<PageGate page="dashboard"/)
     expect(group).toMatch(/path="\/orders"/)
   })
 })

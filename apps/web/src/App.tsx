@@ -16,7 +16,7 @@ import { ThemeProvider } from './contexts/ThemeContext'
 import { HousePageLoader } from './components/mudavym/HousePageLoader'
 import { ScrollToTop } from './components/mudavym/ScrollToTop'
 import { RouteHead } from './lib/seo/RouteHead'
-import { RoomsDoor } from './components/house/RoomsDoor'
+import { RoomsDoor, RootDoor } from './components/house/RoomsDoor'
 import { RegisterDoor } from './pages/landing/RegisterDoor'
 import { RenamedRoute } from './lib/renamedRoute'
 import { keepFreshWindows } from './lib/freshWindows'
@@ -385,8 +385,10 @@ function App() {
                 {/* Protected Routes with Dashboard Layout */}
                 {/* Every room in one shell, the home page with them: a stranger at
                     `/` gets the landing page instead (ADR 0320, RoomsDoor.tsx). */}
-                <Route element={<RoomsDoor landing={<Landing />} />}>
-                  <Route path="/" element={<PageGate page="dashboard" next={<DashboardNext />} />} />
+                <Route element={<RoomsDoor />}>
+                  <Route path="/" element={<RootDoor landing={<Landing />} />}>
+                    <Route index element={<PageGate page="dashboard" next={<DashboardNext />} />} />
+                  </Route>
                   {/* `/inventory` is enrolled in the gate (founder, 2026-09-04) with the
                       SAME page on both branches. The command page is not being
                       redesigned — the gate is what mounts `HouseHeader`
