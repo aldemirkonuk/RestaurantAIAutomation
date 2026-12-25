@@ -4,6 +4,7 @@ import Animated, {
   Easing,
   interpolate,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -27,22 +28,23 @@ export function CapsuleSweep({
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const still = useReducedMotion();
   const sweep = useSharedValue(-1);
   const seal = useSharedValue(sealed ? 1 : 0);
 
   useEffect(() => {
-    if (sweepKey > 0) {
+    if (sweepKey > 0 && !still) {
       sweep.value = -1;
       sweep.value = withTiming(1, {
         duration: 550,
         easing: Easing.bezier(0.3, 0, 0.2, 1),
       });
     }
-  }, [sweepKey, sweep]);
+  }, [sweepKey, sweep, still]);
 
   useEffect(() => {
-    seal.value = withTiming(sealed ? 1 : 0, { duration: 450, easing: Easing.bezier(0.2, 0, 0, 1) });
-  }, [sealed, seal]);
+    seal.value = withTiming(sealed ? 1 : 0, { duration: still ? 0 : 450, easing: Easing.bezier(0.2, 0, 0, 1) });
+  }, [sealed, seal, still]);
 
   const sweepStyle = useAnimatedStyle(() => ({
     opacity: sweep.value > -1 && sweep.value < 1 ? 0.85 : 0,

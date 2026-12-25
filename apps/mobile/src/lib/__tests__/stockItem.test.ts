@@ -1,0 +1,58 @@
+import {
+  dailyOut,
+  findStock,
+  signalsUnread,
+  stockFacts,
+  stockLevel,
+  stockQty,
+} from "../stockItem";
+
+/** Keys as inventory.service.ts sends them. */
+const row = (over: Record<string, unknown> = {}) =>
+  ({
+    id: "i1",
+    wineName: "Öküzgözü",
+    stock_live: 14,
+    threshold_min: 20,
+    libraryProducer: "Kavaklıdere",
+    libraryVintage: 2021,
+    libraryGrape: "Öküzgözü",
+    ...over,
+  }) as any;
+
+it("reads the stock column the gateway sends", () => {
+  expect(stockQty(row())).toBe(14);
+  expect(stockQty(row({ stock_live: "14.5" }))).toBe(14.5);
+});
+it("an unread count is not a zero and not out of stock", () => {
+  const item = row({ stock_live: null });
+  expect(stockQty(item)).toBeNull();
+  expect(stockLevel(item)).toBe("unread");
+});
+it("finds low stock from the house's own minimum", () => {
+  expect(stockLevel(row())).toBe("low");
+  expect(stockLevel(row({ stock_live: 21 }))).toBe("ok");
+  expect(stockLevel(row({ stock_live: 0 }))).toBe("out");
+  const list = [row(), row({ id: "i2", stock_live: 50 }), row({ id: "i3", stock_live: null })];
+  expect(findStock(list, "low", "").map((i) => i.id)).toEqual(["i1"]);
+});
+it("shows and searches the producer, vintage and grape", () => {
+  expect(stockFacts(row())).toEqual({
+    producer: "Kavaklıdere",
+    vintage: "2021",
+    region: null,
+    grape: "Öküzgözü",
+  });
+  expect(findStock([row()], "all", "kavak")).toHaveLength(1);
+  expect(findStock([row()], "all", "2021")).toHaveLength(1);
+});
+it("knows when the reorder marks were not read", () => {
+  expect(signalsUnread([row({ analyticsReadable: false })])).toBe(true);
+  expect(signalsUnread([row({ analyticsReadable: true })])).toBe(false);
+});
+it("draws the bottles that went out, and tells no reading from none sold", () => {
+  expect(
+    dailyOut({ daily: [{ date: "2026-12-01", out: 3, in: 12 }, { date: "2026-12-02", out: 0, in: 0 }] }),
+  ).toEqual([3, 0]);
+  expect(dailyOut(undefined)).toBeNull();
+});

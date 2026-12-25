@@ -1,5 +1,6 @@
+import { useMemo } from "react";
 import { create } from "zustand";
-import { useSession } from "./session";
+import { useSession, type SessionUser } from "./session";
 import { api, ApiError } from "@/api/client";
 import {
   alreadyDeliveredRefusal,
@@ -45,6 +46,17 @@ export interface OutboxEntry {
   invalidate?: unknown[][];
   /** Feed item to restore if the entry is undone or permanently fails. */
   feedItemId?: string;
+  /** Epoch ms before which a retry must not dispatch. */
+  nextAttemptAt?: number;
+  /** Uploads need longer than the client's 15s. */
+  timeoutMs?: number;
+  /**
+   * Storage keys holding base64 JPEG pages, joined to the body at dispatch.
+   * Kept outside the entry because the whole queue is rewritten on each change.
+   */
+  pageKeys?: string[];
+  /** Storage keys to delete once the server has accepted this entry. */
+  clearOnSuccess?: string[];
 }
 
 interface OutboxState {
@@ -58,6 +70,9 @@ interface OutboxState {
     graceMs?: number;
     invalidate?: unknown[][];
     feedItemId?: string;
+    timeoutMs?: number;
+    pageKeys?: string[];
+    clearOnSuccess?: string[];
   }) => string;
   undo: (id: string) => boolean;
   dismissFailed: (id: string) => void;
@@ -97,6 +112,7 @@ export const useOutbox = create<OutboxState>((set, get) => ({
             : e.status === "inflight"
               ? ("pending" as const)
               : e.status,
+        nextAttemptAt: undefined,
         ...(!e.actorUserId || !e.restaurantId
           ? {
               lastError:
@@ -105,7 +121,7 @@ export const useOutbox = create<OutboxState>((set, get) => ({
           : {}),
       }));
       set({ entries });
-      scheduleDispatch(0);
+      scheduleDispatch();
     } catch {
       outboxStorage.delete(STORE_KEY);
     }
@@ -122,13 +138,26 @@ export const useOutbox = create<OutboxState>((set, get) => ({
         "Unlock your account and select a branch before saving an action.",
       );
     }
+    const method = input.method ?? "POST";
+    // A second tap on the same action is the same action.
+    const twin = get().entries.find(
+      (e) =>
+        e.status !== "failed" &&
+        e.actorUserId === session.user!.id &&
+        e.restaurantId === session.user!.restaurantId &&
+        e.method === method &&
+        e.path === input.path &&
+        JSON.stringify([e.body, e.pageKeys]) ===
+          JSON.stringify([input.body, input.pageKeys]),
+    );
+    if (twin) return twin.id;
     const graceMs = input.graceMs ?? 0;
     const entry: OutboxEntry = {
       id: makeId(),
       actorUserId: session.user.id,
       restaurantId: session.user.restaurantId,
       path: input.path,
-      method: input.method ?? "POST",
+      method,
       body: input.body,
       label: input.label,
       createdAt: Date.now(),
@@ -137,117 +166,185 @@ export const useOutbox = create<OutboxState>((set, get) => ({
       status: graceMs > 0 ? "holding" : "pending",
       invalidate: input.invalidate,
       feedItemId: input.feedItemId,
+      timeoutMs: input.timeoutMs,
+      pageKeys: input.pageKeys,
+      clearOnSuccess: input.clearOnSuccess,
     };
     const entries = [...get().entries, entry];
-    set({ entries });
+    // Disk first: a full phone must refuse the action, not appear to save it.
     persist(entries);
-    scheduleDispatch(graceMs > 0 ? graceMs + 50 : 0);
+    set({ entries });
+    scheduleDispatch();
     return entry.id;
   },
 
   undo: (id) => {
     const entry = get().entries.find((e) => e.id === id);
     if (!entry || entry.status !== "holding") return false;
-    const entries = get().entries.filter((e) => e.id !== id);
-    set({ entries });
-    persist(entries);
+    remove(id);
     return true;
   },
 
-  dismissFailed: (id) => {
-    const entries = get().entries.filter((e) => e.id !== id);
-    set({ entries });
-    persist(entries);
-  },
+  dismissFailed: (id) => remove(id),
 
   retryFailed: (id) => {
     const entries = get().entries.map((e) =>
       e.id === id && e.actorUserId && e.restaurantId
-        ? { ...e, status: "pending" as const, attempts: 0 }
+        ? {
+            ...e,
+            status: "pending" as const,
+            attempts: 0,
+            nextAttemptAt: undefined,
+          }
         : e,
     );
     set({ entries });
     persist(entries);
-    scheduleDispatch(0);
+    scheduleDispatch();
   },
 
-  flush: () => scheduleDispatch(0),
+  // Called when the phone is back online or in the foreground: waiting out an
+  // old back-off would make a restored connection look broken.
+  flush: () => {
+    if (get().entries.some((e) => e.nextAttemptAt)) {
+      const entries = get().entries.map((e) =>
+        e.nextAttemptAt ? { ...e, nextAttemptAt: undefined } : e,
+      );
+      set({ entries });
+      persist(entries);
+    }
+    scheduleDispatch();
+  },
 }));
 
-function scheduleDispatch(delayMs: number) {
-  if (dispatchTimer) clearTimeout(dispatchTimer);
-  dispatchTimer = setTimeout(runDispatch, delayMs);
+type Principal = { id: string; restaurantId: string };
+
+function principal(): Principal | null {
+  const { status, user } = useSession.getState();
+  return status === "signedIn" && user?.id && user.restaurantId
+    ? { id: user.id, restaurantId: user.restaurantId }
+    : null;
 }
 
-let dispatching = false;
+const ownedBy = (e: OutboxEntry, who: Principal) =>
+  e.actorUserId === who.id && e.restaurantId === who.restaurantId;
+
+const orderIdOf = (e: OutboxEntry) =>
+  (e.body as { orderId?: string } | undefined)?.orderId;
+
+/** "/procurement/orders/42/deliver" and ".../42/verify-receipt" share "…/42". */
+const subject = (e: OutboxEntry) =>
+  e.path.match(/^\/[^/?]+\/[^/?]+\/[^/?]+/)?.[0] ??
+  `${e.path}#${orderIdOf(e) ?? ""}`;
+
+/** Photos can take a minute; a count or an approval must not wait for them. */
+type Lane = "action" | "upload";
+const laneOf = (e: OutboxEntry): Lane =>
+  e.pageKeys?.length ? "upload" : "action";
+const busy = new Set<Lane>();
+
+const dueAt = (e: OutboxEntry) =>
+  e.status === "holding" ? e.holdUntil : (e.nextAttemptAt ?? 0);
+
+/**
+ * What may go out next, earliest due first. Actions on one order keep their
+ * order ("delivered" before "counted"); an entry the server keeps failing on
+ * holds back only its own order, not the whole queue.
+ */
+function sendable(entries: OutboxEntry[], who: Principal): OutboxEntry[] {
+  const seen = new Set<string>();
+  const first: OutboxEntry[] = [];
+  for (const e of entries) {
+    if (e.status === "failed" || !ownedBy(e, who)) continue;
+    const key = subject(e);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (e.status !== "inflight" && !busy.has(laneOf(e))) first.push(e);
+  }
+  return first;
+}
+
+function scheduleDispatch() {
+  if (dispatchTimer) clearTimeout(dispatchTimer);
+  dispatchTimer = null;
+  const who = principal();
+  if (!who) return;
+  const due = sendable(useOutbox.getState().entries, who).map(dueAt);
+  if (!due.length) return;
+  const wait = Math.max(0, Math.min(...due) - Date.now());
+  dispatchTimer = setTimeout(runDispatch, wait);
+}
+
+/**
+ * The client raises these before or after the request without a server body:
+ * the session lapsed, locked, or moved house. The server refused nothing.
+ */
+const sessionMoved = (err: ApiError) =>
+  err.body === undefined && (err.status === 401 || err.status === 409);
+
+const isPermanent = (err: unknown) =>
+  err instanceof ApiError &&
+  err.status >= 400 &&
+  err.status < 500 &&
+  ![408, 425, 429].includes(err.status) &&
+  !sessionMoved(err);
+
+const PAGES_GONE =
+  "The photos are no longer on this phone. Take them again and resend.";
+
+/** The request body, or null when its photo pages are gone from this phone. */
+function bodyOf(e: OutboxEntry): unknown | null {
+  if (!e.pageKeys?.length) return e.body;
+  const pages = e.pageKeys.map((k) => outboxStorage.getString(k));
+  if (pages.some((p) => !p)) return null;
+  // The gateway takes one photo as `contentBase64` and 2 to 10 as `pages`.
+  return pages.length === 1
+    ? { ...(e.body as object), contentBase64: pages[0] }
+    : { ...(e.body as object), pages };
+}
+
 async function runDispatch() {
-  if (dispatching) return;
-  const session = useSession.getState();
-  if (
-    session.status !== "signedIn" ||
-    !session.user?.id ||
-    !session.user.restaurantId
-  )
-    return;
-  const belongsHere = (e: OutboxEntry) =>
-    e.actorUserId === session.user!.id &&
-    e.restaurantId === session.user!.restaurantId;
-  const state = useOutbox.getState();
+  const who = principal();
+  if (!who) return;
   const now = Date.now();
+  const next = sendable(useOutbox.getState().entries, who)
+    .filter((e) => dueAt(e) <= now)
+    .sort(
+      (a, b) =>
+        Number(laneOf(a) === "upload") - Number(laneOf(b) === "upload") ||
+        a.createdAt - b.createdAt,
+    )[0];
+  if (!next) return scheduleDispatch();
 
-  // Promote entries whose grace window has expired.
-  const entries = state.entries.map((e) =>
-    e.status === "holding" && e.holdUntil <= now
-      ? { ...e, status: "pending" as const }
-      : e,
-  );
-  useOutbox.setState({ entries });
-  persist(entries);
-
-  const next = entries.find((e) => e.status === "pending" && belongsHere(e));
-  if (!next) {
-    // Nothing sendable; wake up when the earliest hold expires.
-    const holding = entries
-      .filter((e) => e.status === "holding" && belongsHere(e))
-      .sort((a, b) => a.holdUntil - b.holdUntil)[0];
-    if (holding) scheduleDispatch(Math.max(50, holding.holdUntil - now + 50));
-    return;
+  const body = bodyOf(next);
+  if (body === null) {
+    mark(next.id, { status: "failed", lastError: PAGES_GONE });
+    return scheduleDispatch();
   }
 
-  dispatching = true;
+  const lane = laneOf(next);
+  busy.add(lane);
   mark(next.id, { status: "inflight" });
+  scheduleDispatch();
   try {
     await api(next.path, {
       method: next.method,
-      body: next.body,
+      body,
       idempotencyKey: next.id,
-      scope: { userId: next.actorUserId!, restaurantId: next.restaurantId! },
+      scope: { userId: who.id, restaurantId: who.restaurantId },
+      ...(next.timeoutMs ? { timeoutMs: next.timeoutMs } : {}),
     });
     remove(next.id);
+    for (const key of next.clearOnSuccess ?? []) outboxStorage.delete(key);
     for (const key of next.invalidate ?? []) {
       queryClient.invalidateQueries({ queryKey: key });
     }
-    scheduleDispatch(0); // keep draining in order
   } catch (err) {
-    const isPermanent =
-      err instanceof ApiError &&
-      err.status >= 400 &&
-      err.status < 500 &&
-      err.status !== 429;
-    if (isPermanent) {
-      // ALREADY DELIVERED IS NOT "didn't go through".
-      //
-      // Founder, 2026-09-05 (batch 46): the refusal is a 409 so a screen can
-      // show the earlier delivery instead of an error. On this app that matters
-      // most, because a delivery is marked at the truck door and the entry may
-      // sit in this queue for minutes: by the time it dispatches a colleague may
-      // have booked the same truck in. The receiver then read "Marked delivered
-      // didn't go through" under an order that HAD gone through. Now the line
-      // says who took it in and when. The retry rule is unchanged — a 4xx is
-      // permanent — and that is exactly why 409 is the right status: the request
-      // was well-formed, so repeating it could never change the answer.
+    if (isPermanent(err)) {
+      // A 409 naming the earlier delivery is "already done", not a failure:
+      // a colleague booked the truck in while this entry waited (founder,
+      // 2026-09-05). The line then says who took it in and when.
       const refused = alreadyDeliveredRefusal(err);
-      // The server said no — surface it, don't retry into the same wall.
       mark(next.id, {
         status: "failed",
         lastError: refused
@@ -257,20 +354,27 @@ async function runDispatch() {
             : "Rejected",
         alreadyDone: refused != null,
       });
-      scheduleDispatch(0);
     } else {
       const attempts = next.attempts + 1;
-      mark(next.id, { status: "pending", attempts });
-      // Offline or server down: back off, cap at 30s between rounds.
-      scheduleDispatch(Math.min(30_000, 2 ** attempts * 1000));
+      mark(next.id, {
+        status: "pending",
+        attempts,
+        nextAttemptAt: Date.now() + Math.min(30_000, 2 ** attempts * 1000),
+        // A server answer is worth showing; no signal is said by the screen.
+        lastError:
+          err instanceof ApiError && !sessionMoved(err)
+            ? err.message
+            : undefined,
+      });
     }
   } finally {
-    dispatching = false;
+    busy.delete(lane);
+    scheduleDispatch();
   }
 }
 
 // Unlock/sign-in resumes only the queue belonging to the now-active principal.
-useSession.subscribe(() => scheduleDispatch(0));
+useSession.subscribe(() => scheduleDispatch());
 
 function mark(id: string, patch: Partial<OutboxEntry>) {
   const entries = useOutbox
@@ -280,10 +384,38 @@ function mark(id: string, patch: Partial<OutboxEntry>) {
   persist(entries);
 }
 
+/** Drop an entry and the photo pages only it needs. */
 function remove(id: string) {
+  const gone = useOutbox.getState().entries.find((e) => e.id === id);
+  for (const key of gone?.pageKeys ?? []) outboxStorage.delete(key);
   const entries = useOutbox.getState().entries.filter((e) => e.id !== id);
   useOutbox.setState({ entries });
   persist(entries);
+}
+
+/** This person's queued actions on one order, oldest first. */
+export function entriesForOrder(
+  entries: OutboxEntry[],
+  orderId: string,
+  user: SessionUser | null,
+): OutboxEntry[] {
+  if (!user?.restaurantId) return [];
+  const who = { id: user.id, restaurantId: user.restaurantId };
+  return entries.filter(
+    (e) =>
+      ownedBy(e, who) &&
+      (subject(e) === `/procurement/orders/${orderId}` ||
+        orderIdOf(e) === orderId),
+  );
+}
+
+export function useOrderQueue(orderId: string): OutboxEntry[] {
+  const entries = useOutbox((s) => s.entries);
+  const user = useSession((s) => s.user);
+  return useMemo(
+    () => entriesForOrder(entries, orderId, user),
+    [entries, orderId, user],
+  );
 }
 
 export { GRACE_MS };

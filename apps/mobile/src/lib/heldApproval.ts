@@ -1,14 +1,15 @@
+export const HOLD_MS = 620;
+export type HoldPhase = "idle" | "holding" | "sending" | "approved";
+export type HeldApproval = ReturnType<typeof heldApproval>;
+
 /** A seal is issued when review begins; cancelling never submits it. */
 export function heldApproval(
   deps: {
     issue: () => Promise<string>;
     approve: (challenge: string) => Promise<void>;
-    state: (
-      state: "idle" | "holding" | "sending" | "approved",
-      error?: string,
-    ) => void;
+    state: (state: HoldPhase, error?: string) => void;
   },
-  holdMs = 620,
+  holdMs = HOLD_MS,
 ) {
   let revision = 0;
   let sending = false;

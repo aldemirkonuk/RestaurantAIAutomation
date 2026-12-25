@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo } from "react";
 import { View } from "react-native";
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
-import { Easing, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
+import { Easing, useReducedMotion, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { AppText } from "@/components/ui/AppText";
 import { color, space } from "@/design/tokens";
 
@@ -20,7 +20,8 @@ interface ProvenanceStitchProps {
  * bottle to its story. First view only; afterwards the line just is.
  */
 export function ProvenanceStitch({ wineId, facts, width }: ProvenanceStitchProps) {
-  const firstView = !stitched.has(wineId);
+  const still = useReducedMotion();
+  const firstView = !still && !stitched.has(wineId);
   const progress = useSharedValue(firstView ? 0 : 1);
 
   useEffect(() => {

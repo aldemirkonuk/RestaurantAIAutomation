@@ -1,12 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, Alert, AppState, View } from "react-native";
-import { api, type RequestScope } from "@/api/client";
+import React, { useMemo, useState } from "react";
+import { api, ApiError, type RequestScope } from "@/api/client";
+import { feedKey, pulseKey } from "@/api/queries";
 import { useSession } from "@/state/session";
 import { queryClient } from "@/lib/queryClient";
-import { heldApproval } from "@/lib/heldApproval";
-import { AppText } from "@/components/ui/AppText";
-import { PressableScale } from "@/components/ui/PressableScale";
-import { color, radius, space } from "@/design/tokens";
+import { heldApproval, type HoldPhase } from "@/lib/heldApproval";
+import { HoldButton } from "@/components/supply/HoldButton";
 
 export function OrderApprovalSeal({
   orderId,
@@ -15,14 +13,7 @@ export function OrderApprovalSeal({
   orderId: string;
   onApproved: () => void;
 }) {
-  const [phase, setPhase] = useState("idle");
-  const [screenReader, setScreenReader] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isScreenReaderEnabled().then(value => { if (active) setScreenReader(value); });
-    const listener = AccessibilityInfo.addEventListener("screenReaderChanged", setScreenReader);
-    return () => { active = false; listener.remove(); };
-  }, []);
+  const [phase, setPhase] = useState<HoldPhase>("idle");
   const [error, setError] = useState<string>();
   const control = useMemo(() => {
     let scope: RequestScope;
@@ -46,11 +37,22 @@ export function OrderApprovalSeal({
         return result.challenge;
       },
       approve: async (challenge) => {
-        await api(`/procurement/orders/${orderId}/approve`, {
-          method: "POST",
-          scope,
-          sealChallenge: challenge,
-        });
+        try {
+          await api(`/procurement/orders/${orderId}/approve`, {
+            method: "POST",
+            scope,
+            sealChallenge: challenge,
+          });
+        } catch (error) {
+          if (error instanceof ApiError) throw error;
+          // No answer came back, so the order may or may not be approved.
+          void queryClient.invalidateQueries({ queryKey: ["orders"] });
+          throw new Error(
+            "The approval could not be confirmed. Check the order's status before holding again.",
+          );
+        }
+        void queryClient.invalidateQueries({ queryKey: [...feedKey] });
+        void queryClient.invalidateQueries({ queryKey: [...pulseKey] });
         await queryClient.invalidateQueries({ queryKey: ["orders"] });
         onApproved();
       },
@@ -60,65 +62,19 @@ export function OrderApprovalSeal({
       },
     });
   }, [orderId, onApproved]);
-  useEffect(() => {
-    const listener = AppState.addEventListener("change", (state) => {
-      if (state !== "active") control.cancel();
-    });
-    return () => {
-      control.cancel();
-      listener.remove();
-    };
-  }, [control]);
-  const accessibleApproval = () => {
-    control.begin(false);
-    let confirmed = false;
-    Alert.alert(
-      "Approve this order?",
-      "Confirm the vendor, quantity and amount shown on this order.",
-      [
-        { text: "Cancel", style: "cancel", onPress: control.cancel },
-        {
-          text: "Approve order",
-          onPress: () => {
-            confirmed = true;
-            void control.confirm();
-          },
-        },
-      ],
-      { cancelable: true, onDismiss: () => { if (!confirmed) control.cancel(); } },
-    );
-  };
   return (
-    <View style={{ gap: space.sm }}>
-      <PressableScale
-        onPressIn={() => { if (!screenReader) control.begin(); }}
-        onPressOut={() => { if (!screenReader) control.cancel(); }}
-        onPress={screenReader ? accessibleApproval : undefined}
-        accessibilityLabel="Hold to approve order"
-        accessibilityHint="Hold until approved. With a screen reader, activate to review and confirm."
-        disabled={phase === "sending" || phase === "approved"}
-        style={{
-          backgroundColor: color.wine,
-          borderRadius: radius.control,
-          paddingVertical: 13,
-          alignItems: "center",
-        }}
-      >
-        <AppText variant="bodyMedium" tone="onWine">
-          {phase === "holding"
-            ? "Keep holding…"
-            : phase === "sending"
-              ? "Approving…"
-              : phase === "approved"
-                ? "Approved"
-                : "Hold to approve order"}
-        </AppText>
-      </PressableScale>
-      {error ? (
-        <AppText variant="caption" tone="danger">
-          {error}
-        </AppText>
-      ) : null}
-    </View>
+    <HoldButton
+      control={control}
+      phase={phase}
+      error={error}
+      idle="Hold to approve order"
+      sending="Approving…"
+      done="Approved"
+      confirm={{
+        title: "Approve this order?",
+        message: "Confirm the vendor, quantity and amount shown on this order.",
+        action: "Approve order",
+      }}
+    />
   );
 }

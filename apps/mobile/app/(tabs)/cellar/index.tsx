@@ -12,11 +12,10 @@ import { WineRow } from "@/components/cellar/WineRow";
 import { color, font, radius, space } from "@/design/tokens";
 import { useInventory } from "@/api/queries";
 import type { InventoryItem } from "@/api/types";
+import { findStock, signalsUnread, type StockFilter } from "@/lib/stockItem";
 import { TipStrip } from "@/guidance/TipStrip";
 
-type Filter = "all" | "low" | "reorder" | "dead";
-
-const FILTERS: Array<{ key: Filter; label: string }> = [
+const FILTERS: Array<{ key: StockFilter; label: string }> = [
   { key: "all", label: "All" },
   { key: "low", label: "Low" },
   { key: "reorder", label: "Reorder" },
@@ -25,36 +24,17 @@ const FILTERS: Array<{ key: Filter; label: string }> = [
 
 export default function CellarScreen() {
   const router = useRouter();
-  const { data, isLoading, isError, refetch, dataUpdatedAt } = useInventory();
+  const { data, isLoading, isError, isRefetching, refetch, dataUpdatedAt } = useInventory();
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<StockFilter>("all");
 
-  const items = useMemo(() => {
-    let list = data ?? [];
-    if (filter === "low") {
-      list = list.filter((i) => {
-        const qty = i.quantity ?? i.lotLiveQty ?? 0;
-        return qty <= (i.minimum_stock ?? 0) || qty <= 0;
-      });
-    } else if (filter === "reorder") {
-      list = list.filter((i) => i.reorderSuggested);
-    } else if (filter === "dead") {
-      list = list.filter((i) => i.deadStock);
-    }
-    const q = query.trim().toLowerCase();
-    if (q) {
-      list = list.filter((i) =>
-        [i.wineName ?? i.wine_name, i.producer, i.region, i.varietal]
-          .filter(Boolean)
-          .some((f) => String(f).toLowerCase().includes(q)),
-      );
-    }
-    return [...list].sort((a, b) =>
-      String(a.wineName ?? a.wine_name ?? "").localeCompare(
-        String(b.wineName ?? b.wine_name ?? ""),
-      ),
-    );
-  }, [data, query, filter]);
+  const items = useMemo(
+    () => findStock(data ?? [], filter, query),
+    [data, query, filter],
+  );
+  // These two marks come from a separate read; without it the filter is blind.
+  const blind =
+    (filter === "reorder" || filter === "dead") && signalsUnread(data ?? []);
 
   return (
     <Screen>
@@ -78,7 +58,7 @@ export default function CellarScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search wine, producer, region"
+            placeholder="Search wine, producer, grape"
             placeholderTextColor={color.inkQuaternary}
             style={{
               flex: 1,
@@ -99,9 +79,12 @@ export default function CellarScreen() {
               <PressableScale
                 key={f.key}
                 onPress={() => setFilter(f.key)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
                 style={{
                   paddingHorizontal: space.lg,
-                  paddingVertical: 7,
+                  paddingVertical: 10,
                   borderRadius: 999,
                   backgroundColor: active ? color.wine : color.surface,
                   borderWidth: 1,
@@ -144,14 +127,37 @@ export default function CellarScreen() {
               }
             />
           )}
-          ListHeaderComponent={<FreshnessLabel updatedAt={dataUpdatedAt || null} />}
+          onRefresh={() => void refetch()}
+          refreshing={isRefetching}
+          ListHeaderComponent={
+            <>
+              {isError ? (
+                <AppText variant="caption" tone="warning" align="center">
+                  Could not be read just now. Showing the last copy.
+                </AppText>
+              ) : null}
+              <FreshnessLabel updatedAt={dataUpdatedAt || null} />
+            </>
+          }
           ListEmptyComponent={
             <EmptyState
-              title={query ? "No matches" : "The cellar is empty"}
+              title={
+                blind
+                  ? "Could not be read"
+                  : query
+                    ? "No matches"
+                    : filter !== "all"
+                      ? "Nothing here"
+                      : "The cellar is empty"
+              }
               message={
-                query
-                  ? "Try a producer or region instead."
-                  : "Add wines from the web dashboard to see them here."
+                blind
+                  ? "Sales history did not load, so this list cannot be worked out. Pull down to try again."
+                  : query
+                    ? "Try another name, producer or grape."
+                    : filter !== "all"
+                      ? "No wine matches this filter right now."
+                      : "Add wines from the web dashboard to see them here."
               }
             />
           }
