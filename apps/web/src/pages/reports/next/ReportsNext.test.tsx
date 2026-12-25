@@ -147,8 +147,8 @@ const deskStub = {
   canWrite: true,
   readOnlyReason: null as string | null,
   busy: null as string | null,
-  error: null as string | null,
-  clearError: vi.fn(),
+  refusals: {} as Record<string, string>,
+  dismissRefusal: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   archive: vi.fn(),
@@ -509,7 +509,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   deskStub.canWrite = true;
   deskStub.readOnlyReason = null;
-  deskStub.error = null;
+  deskStub.refusals = {};
   deskStub.busy = null;
   deskStub.asking = null;
   deskStub.proposal = null;

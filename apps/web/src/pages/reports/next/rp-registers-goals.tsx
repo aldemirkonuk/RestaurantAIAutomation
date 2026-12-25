@@ -789,8 +789,11 @@ function Desk({
   desk: GoalsDesk;
   currency?: MoneyIn;
 }) {
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
+  // An opened form is its own object: an answer that lands late closes, or is
+  // said in, the form that was sent, never one opened since (the same goal's too).
+  const [adding, setAdding] = useState<object | null>(null);
+  const [editing, setEditing] = useState<{ id: string } | null>(null);
+  const [refusedForm, setRefusedForm] = useState<object | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => {
     if (saved === null) return;
@@ -798,16 +801,26 @@ function Desk({
     return () => clearTimeout(t);
   }, [saved]);
 
-  return (
-    <div className="rp-goals">
-      {desk.error && !adding && editing === null && (
-        <p className="rp-cap rp-goals__error" role="status">
-          {desk.error}{' '}
-          <button type="button" className="rp-mini rp-ink rp-focus" onClick={desk.clearError}>
+  const saidInForm = [
+    editing && refusedForm === editing ? `edit:${editing.id}` : null,
+    adding && refusedForm === adding ? NEW_GOAL : null,
+  ];
+  /** Why an act was refused, where it was pressed: at its goal, or by "Set a goal". */
+  const refused = (goalId: string | null) =>
+    Object.entries(desk.refusals)
+      .filter(([key]) => !saidInForm.includes(key))
+      .filter(([key]) => (reg.goals.find((g) => key.endsWith(`:${g.id}`))?.id ?? null) === goalId)
+      .map(([key, said]) => (
+        <p key={key} className="rp-cap rp-goals__error" role="status">
+          {said}{' '}
+          <button type="button" className="rp-mini rp-ink rp-focus rp-no-drag" onClick={() => desk.dismissRefusal(key)}>
             Dismiss
           </button>
         </p>
-      )}
+      ));
+
+  return (
+    <div className="rp-goals">
       {desk.readOnlyReason && (
         <p className="rp-cap" role="status">
           {desk.readOnlyReason}
@@ -824,29 +837,35 @@ function Desk({
       <ul className="rp-goals__list">
         {reg.goals.map((g) => (
           <li key={g.id} className="rp-goal">
-            {editing === g.id ? (
-              <GoalForm
-                metrics={reg.metrics}
-                scenarios={desk.scenarios}
-                scenarioRequest={desk.scenarioRequest}
-                initial={g}
-                submitLabel="Save the change"
-                busy={desk.busy === g.id}
-                onCancel={() => setEditing(null)}
-                refusal={desk.error}
-                onSubmit={async (v) => {
-                  const went = await desk.update(g.id, {
-                    name: v.name,
-                    targetValue: v.targetValue,
-                    deadline: v.deadline,
-                    direction: v.direction,
-                    period: v.period,
-                  });
-                  if (went === false) return false;
-                  setEditing(null);
-                  setSaved(g.id);
-                }}
-              />
+            {editing?.id === g.id ? (
+              <>
+                {refused(g.id)}
+                <GoalForm
+                  metrics={reg.metrics}
+                  scenarios={desk.scenarios}
+                  scenarioRequest={desk.scenarioRequest}
+                  initial={g}
+                  submitLabel="Save the change"
+                  busy={desk.busy === g.id}
+                  onCancel={() => setEditing(null)}
+                  refusal={desk.refusals[`edit:${g.id}`]}
+                  onSubmit={async (v) => {
+                    const went = await desk.update(g.id, {
+                      name: v.name,
+                      targetValue: v.targetValue,
+                      deadline: v.deadline,
+                      direction: v.direction,
+                      period: v.period,
+                    });
+                    if (went === false) {
+                      setRefusedForm(editing);
+                      return false;
+                    }
+                    setEditing((cur) => (cur === editing ? null : cur));
+                    setSaved(g.id);
+                  }}
+                />
+              </>
             ) : (
               <>
                 <div className="rp-goal__head">
@@ -867,9 +886,9 @@ function Desk({
                         tone="none"
                         className="rp-mini rp-ink rp-focus rp-no-drag"
                         aria-label={`Edit ${g.name}`}
-                        state={saved === g.id ? 'done' : 'idle'}
+                        state={saved === g.id ? 'done' : desk.refusals[`edit:${g.id}`] ? 'failed' : 'idle'}
                         doneLabel="Saved"
-                        onClick={() => setEditing(g.id)}
+                        onClick={() => setEditing({ id: g.id })}
                       >
                         <Pencil size={12} strokeWidth={1.6} aria-hidden />
                         Edit
@@ -886,6 +905,7 @@ function Desk({
                     </div>
                   )}
                 </div>
+                {refused(g.id)}
 
                 {g.withheld ? (
                   <>
@@ -959,20 +979,24 @@ function Desk({
 
       <ProposalCard desk={desk} />
 
+      {refused(null)}
       {desk.canWrite &&
         (adding ? (
           <GoalForm
             metrics={reg.metrics}
             scenarios={desk.scenarios}
-                scenarioRequest={desk.scenarioRequest}
+            scenarioRequest={desk.scenarioRequest}
             initial={null}
             submitLabel="Set the goal"
             busy={desk.busy === NEW_GOAL}
-            onCancel={() => setAdding(false)}
-            refusal={desk.error}
+            onCancel={() => setAdding(null)}
+            refusal={desk.refusals[NEW_GOAL]}
             onSubmit={async (v) => {
-              if ((await desk.create(v)) === false) return false;
-              setAdding(false);
+              if ((await desk.create(v)) === false) {
+                setRefusedForm(adding);
+                return false;
+              }
+              setAdding((cur) => (cur === adding ? null : cur));
               setSaved(NEW_GOAL);
             }}
           />
@@ -982,7 +1006,7 @@ function Desk({
             className="rp-mini rp-ink rp-focus rp-no-drag"
             state={saved === NEW_GOAL ? 'done' : 'idle'}
             doneLabel="Goal set"
-            onClick={() => setAdding(true)}
+            onClick={() => setAdding({})}
           >
             <Plus size={12} strokeWidth={1.6} aria-hidden />
             Set a goal

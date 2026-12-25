@@ -1,6 +1,6 @@
 /**
  * r113-6: on the phone stack a sort or a trade of places moves cards. Each card
- * that moved glides from where it stood (a on the house settle transform); a
+ * that moved glides from where it stood (a transform on the house settle curve); a
  * reorder under reduced motion is the instant swap, with no animation at all.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
