@@ -158,6 +158,21 @@
     grid-template-columns: 1fr 1fr !important;
   }
 
+  /* A closed explanation cannot be opened on paper, so it prints open: channel, version, fingerprint, what each step means. */
+  .cd-page .mdv-collapse {
+    grid-template-rows: 1fr;
+  }
+  .cd-page .mdv-collapse > .mdv-collapse__inner {
+    opacity: 1;
+  }
+  .cd-page .mdv-why > button {
+    min-height: 0;
+    font-weight: 600;
+  }
+  .cd-page .mdv-why > button span {
+    display: none;
+  }
+
   /* Hovers cannot exist on paper, so their content is flattened into a
      numbered footnote column (Direction A's own form). The popovers
      themselves are suppressed; the markers survive. */

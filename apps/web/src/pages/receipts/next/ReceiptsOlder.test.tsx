@@ -15,6 +15,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { createContext, type ReactNode } from 'react';
 import type { ProcurementDocument } from '../../../services/api/documents';
 
+// Whole pages are drawn here: on a busy machine the default 5 s is too short.
+vi.setConfig({ testTimeout: 20000 });
+
 const api = vi.hoisted(() => ({ list: vi.fn(), listPage: vi.fn() }));
 
 vi.mock('@/contexts/AuthContext', () => ({

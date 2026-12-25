@@ -264,7 +264,7 @@ function ClaimRow({
         <span className="bk-sum">{fmtMoney(claim.claimed_amount, claim.currency)}</span>
         <span className="bk-chip" data-tone={claim.self_evidenced ? 'ok' : undefined} title={STATE_WORDS[claim.state]}>
           {short}
-          {claim.self_evidenced && <span title="Provable from the vendor's own paperwork"> · Provable</span>}
+          {claim.self_evidenced && <span title={`Provable from the vendor’s own paperwork${CHASED_STATES.includes(claim.state) ? ': worth a phone call first' : ''}`}> · Provable</span>}
         </span>
       </span>
     </button>
@@ -599,7 +599,7 @@ function ClaimSheet({
         <Fact label="State">{STATE_WORDS[claim.state] ?? claim.state}</Fact>
         <Fact label="Evidence">
           {claim.self_evidenced
-            ? 'Provable from the vendor’s own paperwork'
+            ? `Provable from the vendor’s own paperwork${CHASED_STATES.includes(claim.state) ? ': worth a phone call first' : ''}`
             : 'Our count or our price against their invoice'}
         </Fact>
         <Fact label="Opened">{fmtDate(claim.opened_at)}</Fact>

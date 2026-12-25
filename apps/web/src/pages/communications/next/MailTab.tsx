@@ -393,7 +393,7 @@ function PersonRow({
   tabStop?: boolean;
   /** Their conversation is the one open beside the list. */
   current?: boolean;
-  /** Beside an open conversation: who and when, no more. */
+  /** Beside an open conversation: who, when, and the marks that ask for something; the last line and the rest wait. */
   slim?: boolean;
 }) {
   const unsent = unsentWords(p.unsentStatus ?? null);
@@ -409,6 +409,8 @@ function PersonRow({
     noAnswerWords(p, Date.now()) === null &&
     !p.backFromNotNow &&
     !p.heldBy;
+  const marked = unsentChipText(p.unsentStatus) !== null || noAnswerWords(p, Date.now()) !== null || Boolean(p.heldBy);
+  const quietFacts = slim ? !marked : bare;
   // r114 mail-gap g4: in Choose the whole row is the checkbox; it fades out after "No reply needed".
   const choose = useChooseRow(p.key);
   const choosing = choose?.choosing === true;
@@ -446,7 +448,7 @@ function PersonRow({
           <span className="cx-row__name" data-strong={p.waiting || p.newToYou === true || undefined}>
             {p.name ?? NO_NAME[mailKindOf(p)]}
           </span>
-          {!slim && <NewChip on={p.newToYou} />}
+          <NewChip on={p.newToYou} />
           {draft && (
             // r109 mail-gap g2: a reply to them is held in this tab. Quiet, and drawn with no motion.
             <span data-testid="mail-person-draft" className="cx-tag" style={{ flex: 'none' }}>
@@ -492,18 +494,18 @@ function PersonRow({
         {/* What is out of the ordinary, only when something is. A vendor is the usual case, so its kind is said to a reader, not drawn. */}
         <span
           data-testid="person-facts"
-          data-bare={bare || slim || undefined}
-          className={bare || slim ? undefined : 'cx-row-of'}
-          style={bare || slim ? SR_ONLY : { gap: '4px 8px', position: 'relative' }}
+          data-bare={quietFacts || undefined}
+          className={quietFacts ? undefined : 'cx-row-of'}
+          style={quietFacts ? SR_ONLY : { gap: '4px 8px', position: 'relative' }}
         >
-          <span data-testid="person-kind" className={kindOf === 'vendor' ? undefined : 'cx-tag'} style={kindOf === 'vendor' ? SR_ONLY : undefined}>
+          <span data-testid="person-kind" className={kindOf === 'vendor' || slim ? undefined : 'cx-tag'} style={kindOf === 'vendor' || slim ? SR_ONLY : undefined}>
             {KIND_WORD[kindOf]}
           </span>
+          {!slim && <Glyphs channels={p.channels} />}
+          <UnsentChip status={p.unsentStatus} />
+          <NoAnswerChip p={p} />
           {!slim && (
             <>
-              <Glyphs channels={p.channels} />
-              <UnsentChip status={p.unsentStatus} />
-              <NoAnswerChip p={p} />
               {p.newestOpenOrderNumber && <span className="cx-meta">order {p.newestOpenOrderNumber}</span>}
               {typeof p.heldThreads === 'number' ? (
                 p.heldThreads > 1 && <span className="cx-meta">{p.heldThreads} threads you have</span>
@@ -515,14 +517,14 @@ function PersonRow({
                   {BACK_FROM_NOT_NOW}
                 </span>
               )}
-              <PersonHeldBy heldBy={p.heldBy} fade={!prefersReducedMotion()} />
-              {unsent && (
-                // The mark says it in two words; the whole sentence is for a reader and the open thread.
-                <span data-testid="person-unsent" style={SR_ONLY}>
-                  {unsent}
-                </span>
-              )}
             </>
+          )}
+          <PersonHeldBy heldBy={p.heldBy} fade={!prefersReducedMotion()} />
+          {unsent && (
+            // The mark says it in two words; the whole sentence is for a reader and the open thread.
+            <span data-testid="person-unsent" style={SR_ONLY}>
+              {unsent}
+            </span>
           )}
         </span>
       </button>
@@ -764,12 +766,15 @@ function People({
   onSettled,
   onStoredKinds,
   openKey = null,
+  onEveryone,
   onEmpty,
   oldestWaitAt = null,
   onLongest,
 }: {
   /** The person whose conversation is open beside the list. */
   openKey?: string | null;
+  /** Closes the open conversation, so the whole list is back. */
+  onEveryone?: () => void;
   /** Whether this house has nobody at all to list (null while that is not known). */
   onEmpty?: (empty: boolean | null) => void;
   /** The house's oldest wait, and who it is when they are in the rows read so far. */
@@ -952,9 +957,9 @@ function People({
         </ul>
       )}
       {openKey !== null && rows.length > 0 && (unshown > 0 || q.hasNextPage) && (
-        <p data-testid="beside-more" className="cx-meta" style={{ padding: '8px 12px 0' }}>
+        <button type="button" data-testid="beside-more" onClick={onEveryone} className="cx-link" style={{ justifySelf: 'start', margin: '4px 12px 0' }}>
           {q.hasNextPage ? 'More under Everyone.' : `${unshown} more under Everyone.`}
-        </p>
+        </button>
       )}
       {q.isError && q.data && !q.isFetchNextPageError && (
         <p role="status" style={{ ...QUIET, margin: 0 }}>
@@ -1591,6 +1596,7 @@ export function MailTab({
             onSettled={() => setPeopleSettled(true)}
             onStoredKinds={setStoredKinds}
             openKey={split ? withKey : null}
+            onEveryone={() => back({ with: null, thread: null, files: null })}
             onEmpty={setNobody}
             oldestWaitAt={summary?.oldestWaitAt ?? null}
             onLongest={setLongest}

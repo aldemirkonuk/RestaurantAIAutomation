@@ -1569,6 +1569,22 @@ describe('ReceiptsNext — the delivery is said before the confirm', () => {
     expect(document.activeElement).toBe(container.querySelector('[aria-label="Formatted document"]'));
   });
 
+  it('lines that match do not hide a disputed delivery', async () => {
+    api.sheetLayer3 = tied;
+    api.sheet = { lines: [sheetLine], verdicts: [verdict({})], deliveries: [{ state: 'disputed' }] };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(async () => expect(await tile()).toHaveTextContent('The delivery is disputed.No line differs from it.'));
+    expect(await tile()).toHaveAttribute('data-tone', 'differs');
+  });
+
+  it('a paper with neither vendor nor number still says what kind of paper it is', async () => {
+    api.queue = [doc({ provider_id: null, doc_number: null, doc_type: 'credit_memo' as never, doc_date: null })];
+    render(<ReceiptsNext />, { wrapper });
+    const row = (await screen.findByText('Sender not read')).closest('button')!;
+    expect(row).toHaveTextContent(/Credit memo · No date read/i);
+  });
+
   it('a failed read, an unread delivery and nothing to compare are each said, never as a match', async () => {
     api.sheetFails = true;
     const first = render(<ReceiptsNext />, { wrapper });

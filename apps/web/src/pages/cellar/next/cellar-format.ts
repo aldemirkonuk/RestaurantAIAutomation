@@ -496,18 +496,19 @@ export type Confidence = 'certain' | 'likely' | 'none' | 'unknown';
  * are genuinely different and flattening them is what produced a cellar that
  * lied to a non-alcoholic house.
  */
-export function decidedLine(decidedBy: DecidedBy | 'mixed'): string {
+export function decidedLine(decidedBy: DecidedBy | 'mixed', inSettings = false): string {
+  const change = inSettings ? '' : ' Change them in Settings.';
   switch (decidedBy) {
     case 'confirmed':
-      return 'These registers are the ones the house confirmed. Change them in Settings.';
+      return `These registers are the ones the house confirmed.${change}`;
     case 'manual':
-      return 'These registers were switched on by hand. Change them in Settings.';
+      return `These registers were switched on by hand.${change}`;
     case 'mixed':
-      return 'Some of these registers the house confirmed; the rest were read from its own books. Change them in Settings.';
+      return `Some of these registers the house confirmed; the rest were read from its own books.${change}`;
     case 'inferred':
-      return 'These registers were read from this house’s own cellar and menu, and nobody has confirmed them yet. Change them in Settings.';
+      return `These registers were read from this house’s own cellar and menu, and nobody has confirmed them yet.${change}`;
     default:
-      return 'Nothing has been counted or put on a menu yet, so which registers this house carries is unknown — not empty. Set them in Settings.';
+      return `Nothing has been counted or put on a menu yet, so which registers this house carries is unknown, not empty.${inSettings ? '' : ' Set them in Settings.'}`;
   }
 }
 

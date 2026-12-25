@@ -28,7 +28,7 @@ export function read<T>(remote: Remote<T> | undefined, say: (d: T) => SettingVal
 
 export interface OwnReads {
   margin: Remote<TargetMarginReadout>;
-  cellar: { data: { registers?: Array<{ carried: boolean | null }> } | null; loading: boolean; error: string | null };
+  cellar: { data: { registers?: Array<{ carried: boolean | null; needsEvidence?: boolean; strandedItems?: number | null }> } | null; loading: boolean; error: string | null };
   unit: 'ml' | 'oz';
 }
 
@@ -85,7 +85,11 @@ export function settingValue(id: SectionId, data: SettingsNextData, own: OwnRead
       const rows = own.cellar.data?.registers;
       if (own.cellar.loading || !rows) return { text: 'Loading…', tone: 'quiet' };
       const kept = rows.filter((r) => r.carried).length;
-      return kept ? plain(`${kept} of ${rows.length} kept`) : off('Nothing chosen yet');
+      // The page behind this row says how many need a look; the row says it too.
+      const look = rows.filter((r) => r.needsEvidence || (!r.carried && (r.strandedItems ?? 0) > 0)).length;
+      const said = kept ? `${kept} of ${rows.length} kept` : 'Nothing chosen yet';
+      if (look) return { text: `${said} · ${look} to look at`, tone: 'warn' };
+      return kept ? plain(said) : off(said);
     }
     case 'features':
       return read(data.flags, (f) => {

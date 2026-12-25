@@ -22,11 +22,12 @@
 
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Check, Loader2 } from 'lucide-react';
+import { Why } from '@/components/mudavym/Why';
 import RegisterNotice from './NeedsItemsNotice';
 import RegisterEvidenceLine from './RegisterEvidenceLine';
 import { REGISTER_ORDER, REGISTER_TITLE, decidedLine, type RegisterId } from './cellar-format';
 import { REGISTER_SOURCE } from './registerShapes';
-import type { CellarRegistersVM } from './useCellarNextData';
+import type { CellarRegistersVM, RegisterEvidenceVM } from './useCellarNextData';
 
 export interface CellarRegistersControlProps {
   readout: CellarRegistersVM | null;
@@ -42,7 +43,23 @@ export interface CellarRegistersControlProps {
   saveError?: string | null;
   /** Passed through to the ask, so the founder can switch its weight. */
   noticeVariant?: 'inline' | 'interrupt';
+  /** The settings list: name, counts and a switch a row; what the counts rest on waits once, below. */
+  compact?: boolean;
 }
+
+/** What a house's own books hold of one register. A count that was not read is said, never shown as none. */
+function ownCounts(e: RegisterEvidenceVM): string {
+  const said = [
+    [e.inventoryRows, 'in the cellar'],
+    ...(e.listRows === undefined ? [] : [[e.listRows, 'on the list'] as const]),
+    [e.menuRows, 'on the menu'],
+  ] as const;
+  const parts = said.flatMap(([n, where]) =>
+    n === null || n === undefined ? [`not read ${where}`] : n > 0 ? [`${n.toLocaleString('en-US')} ${where}`] : []);
+  return parts.length ? parts.join(' · ') : 'Nothing in the books';
+}
+
+const holdsNothing = (e: RegisterEvidenceVM) => e.inventoryRows === 0 && e.menuRows === 0 && (e.listRows ?? 0) === 0;
 
 export default function CellarRegistersControl({
   readout,
@@ -52,6 +69,7 @@ export default function CellarRegistersControl({
   saving = false,
   saveError = null,
   noticeVariant = 'inline',
+  compact = false,
 }: CellarRegistersControlProps) {
   const [pending, setPending] = useState<RegisterId | null>(null);
   const byId = useMemo(
@@ -92,9 +110,14 @@ export default function CellarRegistersControl({
     }
   };
 
+  const nothingCounted = readout.registers.length > 0 && readout.registers.every((r) => holdsNothing(r.evidence));
+
   return (
     <div data-testid="registers-control">
-      <p className="cl-said">{decidedLine(readout.decidedBy)}</p>
+      <p className="cl-said">{decidedLine(readout.decidedBy, compact)}</p>
+      {compact && nothingCounted && readout.decidedBy !== 'unknown' ? (
+        <p className="cl-said">Nothing has been counted or put on a menu yet.</p>
+      ) : null}
       {readout.sources.answers.readable ? null : (
         <p className="cl-note" role="status">
           The house’s own answers could not be read ({readout.sources.answers.reason}), so
@@ -114,9 +137,9 @@ export default function CellarRegistersControl({
               className="cl-panel"
               data-register={id}
               data-on={on ? 'true' : 'false'}
-              style={{ padding: '12px 14px' }}
+              style={compact ? { padding: '8px 16px', display: 'grid', gap: 8 } : { padding: '12px 14px' }}
             >
-              <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+              <div style={{ display: 'flex', gap: 12, alignItems: compact ? 'center' : 'flex-start' }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <p
                     className="cl-serif"
@@ -124,16 +147,38 @@ export default function CellarRegistersControl({
                   >
                     {REGISTER_TITLE[id]}
                   </p>
-                  <p className="cl-said" style={{ marginTop: 3 }}>
-                    {r ? r.basis : 'This register has not been read.'}
-                  </p>
-                  {r ? (
-                    <RegisterEvidenceLine evidence={r.evidence} confidence={r.confidence} />
-                  ) : null}
-                  {source.wired ? null : (
-                    <p className="cl-note">{source.missing}</p>
+                  {compact ? (
+                    r && nothingCounted ? null : (
+                      <p className="cl-said">{r ? ownCounts(r.evidence) : 'This register has not been read.'}</p>
+                    )
+                  ) : (
+                    <>
+                      <p className="cl-said" style={{ marginTop: 3 }}>
+                        {r ? r.basis : 'This register has not been read.'}
+                      </p>
+                      {r ? (
+                        <RegisterEvidenceLine evidence={r.evidence} confidence={r.confidence} />
+                      ) : null}
+                      {source.wired ? null : (
+                        <p className="cl-note">{source.missing}</p>
+                      )}
+                    </>
                   )}
                 </div>
+                {compact ? (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    aria-label={`${REGISTER_TITLE[id]} register`}
+                    aria-busy={pending === id || undefined}
+                    className="st-switch"
+                    disabled={saving || pending === id}
+                    onClick={() => void toggle(id, !on)}
+                  >
+                    <span aria-hidden="true" />
+                  </button>
+                ) : (
                 <button
                   type="button"
                   role="switch"
@@ -155,6 +200,7 @@ export default function CellarRegistersControl({
                     'not carried'
                   )}
                 </button>
+                )}
               </div>
               {/* Per-row here rather than aggregated: the switch that caused
                   it is on this row, and the settings list is where a house
@@ -175,6 +221,23 @@ export default function CellarRegistersControl({
           );
         })}
       </ul>
+
+      {compact ? (
+        <div style={{ marginTop: 12 }}>
+          <Why label="What the books show for each">
+            {REGISTER_ORDER.map((id) => {
+              const r = byId.get(id);
+              return (
+                <div key={id} data-register-why={id}>
+                  <p><strong>{REGISTER_TITLE[id]}.</strong> {r ? r.basis : 'This register has not been read.'}</p>
+                  {r ? <RegisterEvidenceLine evidence={r.evidence} confidence={r.confidence} /> : null}
+                  {REGISTER_SOURCE[id].wired ? null : <p>{REGISTER_SOURCE[id].missing}</p>}
+                </div>
+              );
+            })}
+          </Why>
+        </div>
+      ) : null}
 
       {saveError ? (
         <p role="alert" className="cl-note" style={{ color: 'var(--ink-1)' }}>
