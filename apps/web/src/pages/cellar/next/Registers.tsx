@@ -19,7 +19,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ChevronRight } from 'lucide-react';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { Why } from '@/components/mudavym/Why';
 import { springs, tally, useReducedMotion } from '../../../lib/mudavym/motion';
 import RegisterNotice from './NeedsItemsNotice';
 import {
@@ -130,9 +132,6 @@ function tallyProgress(t: number): number {
   return s[i] + (s[Math.min(i + 1, s.length - 1)] - s[i]) * (pos - i);
 }
 
-/** Pixels the two held frames were short of the settled registers section. */
-const HELD_SETTLED_EXTRA_PX = 9;
-
 export function Tally({ value }: { value: number | null }) {
   const reduced = useReducedMotion();
   const [shown, setShown] = useState<number | null>(value);
@@ -181,9 +180,9 @@ function figuresFor(
       // Measured live 2026-09-02: the catalogue read returns exactly its
       // 500-row cap, so "titles in the book" would be a claim about the library
       // when it is only a claim about this read. The label says which.
-      [data.bookTruncated ? 'Titles read (capped)' : 'Titles in the book', inBook],
-      ['Titles in the cellar', data.building.titles],
-      ['Bottles on hand', data.building.bottles],
+      ['in the cellar', data.building.wines.titles],
+      ['bottles on hand', data.building.wines.bottles],
+      [data.bookTruncated ? 'read, capped' : 'in the book', inBook],
     ];
   }
   // Every other register is a shared catalogue today — `restaurant_inventory`
@@ -191,9 +190,9 @@ function figuresFor(
   // label says "in the catalogue", never "on hand".
   const list = readout?.evidence.listRows;
   return [
-    ['Titles in the catalogue', readout?.evidence.catalogueRows ?? null],
-    ...(list !== undefined ? ([['On this house’s list', list]] as [string, number | null][]) : []),
-    ['Named on this menu', readout?.evidence.menuRows ?? null],
+    ...(list !== undefined ? ([['on your list', list]] as [string, number | null][]) : []),
+    ['on your menu', readout?.evidence.menuRows ?? null],
+    ['in the catalogue', readout?.evidence.catalogueRows ?? null],
   ];
 }
 
@@ -215,36 +214,23 @@ function RegisterCard({
   return (
     <Link
       to={registerHref(id)}
-      className="cl-register cl-ink cl-focus"
+      className="cl-reg cl-focus"
       data-wired={source.wired ? 'true' : 'false'}
       data-muted={muted ? 'true' : 'false'}
       data-testid={`register-${id}`}
-      style={muted ? { opacity: 0.72 } : undefined}
     >
-      <span style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-        <span className="cl-serif" style={{ fontSize: 21, fontWeight: 600, letterSpacing: '-0.015em' }}>
-          {REGISTER_TITLE[id]}
-        </span>
-        <span className="cl-chip" data-seal={source.stockable ? 'true' : 'false'}>
-          {source.stockable ? 'stocked' : source.wired ? 'catalogue' : 'no source'}
-        </span>
-      </span>
-
+      <span className="cl-name">{REGISTER_TITLE[id]}</span>
+      <ChevronRight size={16} aria-hidden style={{ gridRow: '1 / span 2', gridColumn: 2, color: 'var(--ink-4)' }} />
       {source.wired ? (
-        <span style={{ display: 'block', marginTop: 12 }}>
+        <span className="cl-reg__figs">
           {figures.map(([label, v]) => (
-            <span key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12 }}>
-              <span className="cl-dim">{label}</span>
-              <span style={{ fontSize: 13 }}>
-                <Tally value={v} />
-              </span>
+            <span key={label}>
+              <b><Tally value={v} /></b> <span>{label}</span>
             </span>
           ))}
         </span>
       ) : (
-        <span className="cl-said" style={{ display: 'block', marginTop: 12, fontSize: 12 }}>
-          {source.oneLine} Open it to see what is missing.
-        </span>
+        <span className="cl-small">{source.oneLine} Open it to see what is missing.</span>
       )}
     </Link>
   );
@@ -252,7 +238,7 @@ function RegisterCard({
 
 /* ── the parent surface ────────────────────────────────────────────────── */
 
-export default function Registers({ data }: { data: CellarData }) {
+export default function Registers({ data, name }: { data: CellarData; name: string }) {
   const { registers } = data;
   const settings = useCellarSettings();
 
@@ -270,231 +256,228 @@ export default function Registers({ data }: { data: CellarData }) {
       ? REGISTER_ORDER
       : REGISTER_ORDER.filter((id) => readoutById.get(id)?.carried === true);
 
-  return (
-    <>
-      <section style={{ marginTop: 18 }}>
-        <h2 className="cl-sec">The registers</h2>
+  const { bottles, titles, belowPar, wines } = data.building;
+  // Nobody has said what this house pours and its books hold nothing: one next step, not a page of zeros.
+  const fresh = unknown && data.cellarKnown && titles === 0;
+  const stranded = registers?.stranded ?? [];
 
-        {/* The founder's one line: how this was decided, and where to change it. */}
-        {data.registersLoading ? (
-          <p className="cl-said cl-said-hold" role="status">
-            Working out which registers this house carries…
-          </p>
-        ) : unread ? (
-          <p className="cl-said" role="alert" data-testid="registers-unread">
-            <AlertTriangle size={13} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />
-            Which registers this house carries could not be read
-            {data.registersError ? ` (${data.registersError})` : ''}. Only the wine
-            register is shown, because it is the one this page can serve without
-            that answer — the rest are unread, not absent.
-          </p>
-        ) : (
-          <p className="cl-said cl-said-hold" data-testid="registers-decided">
-            {decidedLine(registers?.decidedBy ?? 'unknown')}
-          </p>
-        )}
+  const cards = (
+    <div className="cl-regs" data-testid="registers-grid">
+      {/* Held frames keep the room while the readout is on its way, so the cards replace them in place. */}
+      {data.registersLoading && shown.length === 0
+        ? [0, 1, 2, 3].map((i) => (
+            <div key={i} className="cl-reg" aria-hidden="true" data-held="true" data-testid="register-held" />
+          ))
+        : null}
+      {shown.map((id) => (
+        <RegisterCard key={id} id={id} data={data} readout={readoutById.get(id)} muted={unknown} />
+      ))}
+    </div>
+  );
 
-        <div className="cl-grid" style={{ marginTop: 12 }} data-testid="registers-grid">
-          {/* While the readout is on its way the grid is empty, and the
-              cards arriving moved the page below them by two cards' height
-              (CLS 0.709 at 375, perf-p1-4). Two static frames hold that room:
-              the wine card (three figure rows) and one catalogue card (two).
-              The pair held 397 px at 375 and the settled section is 406
-              (cls3 /cellar, one shift of 0.1756 at ~3.15 s), so the last frame
-              carries the 9 px that were missing. A floor: a taller house still
-              grows. No shimmer, no fade (ADR 0112). */}
-          {data.registersLoading && shown.length === 0
-            ? [3, 2].map((rows) => (
-                <div
-                  key={rows}
-                  className="cl-register"
-                  aria-hidden="true"
-                  data-held="true"
-                  data-testid="register-held"
-                  style={rows === 2 ? { paddingBottom: HELD_SETTLED_EXTRA_PX } : undefined}
-                >
-                  <span style={{ display: 'block', fontSize: 21, lineHeight: '26px' }}>&nbsp;</span>
-                  <span style={{ display: 'block', marginTop: 12 }}>
-                    {Array.from({ length: rows }, (_, i) => (
-                      <span key={i} style={{ display: 'block', fontSize: 13, lineHeight: '18px' }}>
-                        &nbsp;
-                      </span>
-                    ))}
-                  </span>
-                </div>
-              ))
-            : null}
-          {shown.map((id) => (
-            <RegisterCard
-              key={id}
-              id={id}
-              data={data}
-              readout={readoutById.get(id)}
-              muted={unknown}
-            />
-          ))}
-        </div>
+  const registersWhy = data.registersLoading || unread ? null : (
+    <Why label="How these registers were chosen">
+      <p data-testid="registers-decided">{decidedLine(registers?.decidedBy ?? 'unknown')}</p>
+      {!unknown && registers && registers.carried.length < REGISTER_ORDER.length ? (
+        <p data-testid="registers-hidden-note">
+          {REGISTER_ORDER.length - registers.carried.length - registers.stranded.length} of
+          the seven registers are not drawn at all: this house does not carry them
+          and its books hold nothing in them. Turn one on in Settings and it
+          appears here.
+        </p>
+      ) : null}
+      {/* What the library itself knows, per `beverage_kind`: a catalogue figure, never stock. */}
+      {data.libraryByKind && data.libraryByKind.size > 0 ? (
+        <p data-testid="library-by-kind">
+          This read of the wine library classifies its titles as{' '}
+          {[...data.libraryByKind.entries()]
+            .sort((a, z) => z[1] - a[1])
+            .map(([kind, n]) => `${count(n)} ${kind.replace(/_/g, ' ')}`)
+            .join(', ')}
+          . That is the library, not this cellar.
+        </p>
+      ) : null}
+      {data.bookTruncated ? (
+        <p>
+          The catalogue read is capped at {BOOK_READ_LIMIT} titles and came back full, so “titles
+          read” is a floor, not the size of the library.
+        </p>
+      ) : null}
+    </Why>
+  );
 
-        {/* The menu lines the reader could not place in any of the registers
-            above — founder 2026-09-25 (OD-140, round 4 item 18): the count and
-            "Show me the N" live here, beside the registers. Only once the
-            readout is in: an unread readout already says so above. */}
-        {registers && !unread ? (
-          <UnplacedMenuLines menuLines={registers.menuLines} menuSource={registers.sources?.menu} />
-        ) : null}
-
-        {/* ONE ask, however many registers need rows — never a stack. Every
-            from-scratch onboarding switches several on at once, and N
-            near-identical panels is how a notice stops being read. */}
-        {(registers?.needsEvidence ?? []).length > 0 ? (
-          <RegisterNotice registers={registers!.needsEvidence} />
-        ) : null}
-
-        {/* The symmetric state: registers switched off with this house's items
-            still behind them. Ending a season is a correct act, so this states
-            what is there and never guards the toggle. */}
-        {(registers?.stranded ?? []).length > 0 ? (
-          <RegisterNotice
-            kind="stranded"
-            registers={registers!.stranded}
-            counts={Object.fromEntries(
-              (registers?.registers ?? []).map((r) => [r.id, r.strandedItems]),
-            )}
-          />
-        ) : null}
-
-        {/* Not on the list, but still in the building. The register is off and
-            these items are not lost: they are shown here, counted, reachable. */}
-        {(registers?.stranded ?? []).length > 0 ? (
-          <section style={{ marginTop: 20 }} data-testid="not-on-the-list">
-            <h2 className="cl-sec">Not on the list</h2>
-            <p className="cl-said">
-              These registers are off, and this house’s books still hold items in
-              them. Nothing was deleted, and nothing here is counted into the
-              figures above.
-            </p>
-            <div className="cl-grid" style={{ marginTop: 10 }}>
-              {registers!.stranded.map((id) => (
-                <RegisterCard
-                  key={id}
-                  id={id}
-                  data={data}
-                  readout={readoutById.get(id)}
-                  muted
-                />
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        {registers && !unknown && registers.carried.length < REGISTER_ORDER.length ? (
-          <p className="cl-note" data-testid="registers-hidden-note">
-            {REGISTER_ORDER.length - registers.carried.length - registers.stranded.length} of
-            the seven registers are not drawn at all: this house does not carry them
-            and its books hold nothing in them. Turn one on in Settings and it
-            appears here.
-          </p>
-        ) : null}
-
-        {/* What the library ITSELF knows, per `beverage_kind` — the field the
-            gateway used to drop before it reached the browser. It is a
-            catalogue figure and is labelled as one: none of it is stock, and
-            none of it moves which registers this house carries. */}
-        {!data.registersLoading && data.libraryByKind && data.libraryByKind.size > 0 ? (
-          <p className="cl-note" data-testid="library-by-kind">
-            This read of the wine library classifies its titles as{' '}
-            {[...data.libraryByKind.entries()]
-              .sort((a, z) => z[1] - a[1])
-              .map(([kind, n]) => `${count(n)} ${kind.replace(/_/g, ' ')}`)
-              .join(', ')}
-            . That is the library, not this cellar.
-          </p>
-        ) : null}
-
-        {data.bookTotalError ? (
-          <p className="cl-note" role="alert" data-testid="book-count-unread">
-            The count of titles in the book could not be read ({data.bookTotalError}), so that figure shows a dash, not a zero.
-          </p>
-        ) : null}
-
-        {data.bookTruncated ? (
-          <p className="cl-note">
-            The catalogue read is capped at {BOOK_READ_LIMIT} titles and came back full, so “titles
-            read” is a floor, not the size of the library.
-          </p>
-        ) : null}
-      </section>
-
-      {/* Everything below the registers waits for the registers' readout. While
-          it is read the section above is a held frame of a guessed height, and
-          whatever sat under it was pushed down when the real cards arrived
-          (CLS 0.254 at 375, perf-p4-4: the tiles moved 762 -> 0, the footer
-          268 -> 0). Mounted after, they are new, not moved. No fade (ADR 0112). */}
-      {data.registersLoading ? null : (
+  const building = (
+    <section className="cl-section">
+      <h2>In the building tonight</h2>
+      {settings.loading ? (
+        // Held rather than drawing the unconfigured default four and then swapping to the house's real choice.
+        <p className="cl-said" role="status" data-testid="gazetteer-measures-loading">
+          Reading which measures this house shows here…
+        </p>
+      ) : !settings.data.readable ? (
+        <p className="cl-said" role="alert" data-testid="gazetteer-measures-unread">
+          <AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 8 }} />
+          Which figures this house chose could not be read
+          {settings.data.readError ? ` (${settings.data.readError})` : ''}, so none are drawn.
+        </p>
+      ) : tiles.length === 0 ? (
+        <p className="cl-said" data-testid="gazetteer-measures-none">
+          This house chose to show no figures here. Change that in Settings, Cellar.
+        </p>
+      ) : (
         <>
-      <section style={{ marginTop: 26 }}>
-        <h2 className="cl-sec">In the building tonight</h2>
-        {settings.loading ? (
-          // Held rather than drawing the unconfigured default four and then
-          // swapping to the house's real choice a moment later — ADR 0160
-          // sec110 item 2's tiles are meant to be the house's OWN
-          // configuration, not a flash of somebody else's.
-          <p className="cl-said" role="status" data-testid="gazetteer-measures-loading">
-            Reading which measures this house shows here…
-          </p>
-        ) : !settings.data.readable ? (
-          <p className="cl-said" role="alert" data-testid="gazetteer-measures-unread">
-            <AlertTriangle size={13} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />
-            Which measures this house configured could not be read
-            {settings.data.readError ? ` (${settings.data.readError})` : ''}. Nothing is drawn here,
-            rather than guessing at the default four.
-          </p>
-        ) : tiles.length === 0 ? (
-          <p className="cl-said" data-testid="gazetteer-measures-none">
-            No measures chosen — this house configured this box to show none. Change that in
-            Settings › Cellar.
-          </p>
-        ) : (
-          <div className="cl-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
+          <div className="cl-tiles">
             {tiles.map(([k, label, v]) => (
               <div key={k} className="cl-tile">
+                <p className="cl-tile-fig"><Tally value={v} /></p>
                 <p className="cl-tile-label">{label}</p>
-                <p className="cl-tile-fig">
-                  <Tally value={v} />
-                </p>
-                <p className="cl-note" style={{ margin: '2px 0 0', fontSize: 10 }}>
-                  {MEASURE_SOURCE[k]}
-                </p>
               </div>
             ))}
           </div>
-        )}
-        {settings.loading || !settings.data.readable ? null : (
-          <p className="cl-note">
-            {data.cellarError
-              ? `The cellar could not be read (${data.cellarError}) — the ${tiles.length === 1 ? 'figure' : 'figures'} above ${tiles.length === 1 ? 'is' : 'are'} unknown, not zero.`
-              : !data.cellarKnown
-                ? 'Counting the cellar…'
-                : 'Par is only claimed for a row that records its own minimum. Everything the cellar holds is booked against the wine library today, so beer, spirits and cocktails can be browsed here but not yet counted as stock.'}
-            {settings.data.gazetteerMeasuresConfigured
-              ? ' This house configured which measures show here — change it in Settings › Cellar.'
-              : ''}
-          </p>
-        )}
-      </section>
+          <Why label="What each figure counts">
+            <dl style={{ margin: 0 }}>
+              {tiles.map(([k, label]) => (
+                <div key={k} data-testid={`measure-source-${k}`}>
+                  <dt style={{ fontWeight: 600 }}>{label}:</dt>
+                  <dd style={{ margin: '0 0 8px' }}>{MEASURE_SOURCE[k]}</dd>
+                </div>
+              ))}
+            </dl>
+            <p>
+              Par is only claimed for a row that records its own minimum. Everything the cellar holds
+              is booked against the wine library today, so beer, spirits and cocktails can be browsed
+              here but not yet counted as stock.
+              {settings.data.gazetteerMeasuresConfigured
+                ? ' This house configured which measures show here; change it in Settings, Cellar.'
+                : ''}
+            </p>
+          </Why>
+        </>
+      )}
+    </section>
+  );
 
-      {/* Direction A, built: the floor, over confirmed zones only. It sits
-          BELOW "In the building tonight" because the founder's "keep the top
-          info boxes" stands above it. */}
+  const rest = (
+    <>
+      {building}
       <FloorStrip />
-
-      {/* Direction B, merged in rather than replacing the registers: the whole
-          book in one list, with only the columns that mean the same thing in
-          every register. Opened deliberately — it is one read per register. */}
+      {/* The whole book in one list, with only the columns that mean the same in every
+          register. Opened deliberately: it is one read per register. */}
       <WholeCellar
         carried={unread || unknown ? null : shown.filter((r) => r !== 'wines')}
         defaultOpen={parentView(unread ? null : registers).whole}
       />
+    </>
+  );
+
+  return (
+    <>
+      <PageHead
+        title={<span data-testid="cellar-headline">{name}</span>}
+        status={
+          data.registersLoading ? 'Working out what this house keeps…'
+          : data.cellarError ? 'Stock could not be read, so nothing here claims a count.'
+          : !data.cellarKnown ? 'Counting the cellar…'
+          : fresh ? 'Nothing here yet.'
+          : <><b>{count(bottles)}</b> bottles on hand · <b className={belowPar ? 'cl-low' : undefined}>{count(belowPar)}</b> running low</>
+        }
+        action={fresh || data.registersLoading ? undefined : wines.belowPar && !data.cellarError && shown.includes('wines') ? (
+          <Link to="/wines?show=low" className="cl-btn cl-focus" data-main="true" style={{ textDecoration: 'none' }}>See {count(wines.belowPar)} {wines.belowPar === 1 ? 'wine' : 'wines'} running low</Link>
+        ) : (
+          <Link to="/inventory" className="cl-btn cl-focus" data-main="true" style={{ textDecoration: 'none' }}>Open inventory</Link>
+        )}
+      />
+
+      {data.cellarError ? (
+        <p className="cl-said" role="alert">
+          <AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 8 }} />
+          The cellar could not be read ({data.cellarError}). A dash is unknown, not zero.
+        </p>
+      ) : null}
+      {data.bookTotalError ? (
+        <p className="cl-said" role="alert" data-testid="book-count-unread">
+          The count of titles in the book could not be read ({data.bookTotalError}), so that figure
+          shows a dash, not a zero.
+        </p>
+      ) : null}
+      {unread ? (
+        <p className="cl-said" role="alert" data-testid="registers-unread">
+          <AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 8 }} />
+          Which registers this house carries could not be read
+          {data.registersError ? ` (${data.registersError})` : ''}. Only wine is shown; the rest are
+          unread, not absent.
+        </p>
+      ) : null}
+
+      {fresh ? (
+        <>
+          <div className="cl-start" data-testid="cellar-start">
+            <div>
+              <h2>Start with your menu</h2>
+              <p>We read your drinks off it and open the registers you need.</p>
+            </div>
+            <Link to="/menu" className="cl-btn cl-focus" data-main="true" style={{ textDecoration: 'none' }}>Add your menu</Link>
+          </div>
+          <div className="cl-folds">
+            <details className="cl-fold">
+              <summary className="cl-focus">Browse the drinks library</summary>
+              <section>
+                <h2 className="cl-sr">The registers</h2>
+                {cards}
+                {registersWhy}
+                <UnplacedMenuLines menuLines={registers!.menuLines} menuSource={registers!.sources?.menu} />
+              </section>
+            </details>
+            <details className="cl-fold">
+              <summary className="cl-focus">Figures and rooms <small>all empty so far</small></summary>
+              <div>{rest}</div>
+            </details>
+          </div>
+        </>
+      ) : (
+        <>
+          <section>
+            <h2 className="cl-sr">The registers</h2>
+            {cards}
+            <div className="cl-stack" style={{ marginTop: 12, gap: 8 }}>
+              {/* One ask, however many registers need rows, and only once the readout is in. */}
+              {registers && !unread ? (
+                <UnplacedMenuLines menuLines={registers.menuLines} menuSource={registers.sources?.menu} />
+              ) : null}
+              {(registers?.needsEvidence ?? []).length > 0 ? (
+                <RegisterNotice registers={registers!.needsEvidence} />
+              ) : null}
+              {/* Registers switched off with this house's items still behind them: said, never guarded. */}
+              {stranded.length > 0 ? (
+                <RegisterNotice
+                  kind="stranded"
+                  registers={stranded}
+                  counts={Object.fromEntries((registers?.registers ?? []).map((r) => [r.id, r.strandedItems]))}
+                />
+              ) : null}
+              {registersWhy}
+              <Link to="/menu" className="cl-ink cl-focus cl-way">Open the menu</Link>
+            </div>
+          </section>
+
+          {/* The register is off and its items are not lost: counted, reachable. */}
+          {stranded.length > 0 ? (
+            <section className="cl-section" data-testid="not-on-the-list">
+              <h2>Not on the list</h2>
+              <p className="cl-said" style={{ marginBottom: 12 }}>
+                Switched off, with items still in the books. Nothing was deleted, and none of it is in
+                the figures above.
+              </p>
+              <div className="cl-regs">
+                {stranded.map((id) => (
+                  <RegisterCard key={id} id={id} data={data} readout={readoutById.get(id)} muted />
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Mounted after the registers' readout, so what is under it is new, not moved. */}
+          {data.registersLoading ? null : rest}
         </>
       )}
     </>

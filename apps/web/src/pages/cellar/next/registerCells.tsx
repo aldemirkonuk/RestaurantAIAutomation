@@ -42,17 +42,16 @@ import type { RegisterRowVM } from './useCellarNextData';
 function booksCell(books: HouseBookId[]): ReactNode {
   if (books.length === 0) return <span className="cl-dim">{EM}</span>;
   return (
-    <span style={{ display: 'inline-flex', gap: 3 }}>
+    <span style={{ display: 'inline-flex', gap: 4 }}>
       {BOOK_ORDER.map((b) => (
         <span
           key={b}
           className="cl-mark"
           data-on={books.includes(b)}
           title={BOOK_LABEL[b]}
+          role={books.includes(b) ? 'img' : undefined}
           aria-label={books.includes(b) ? BOOK_LABEL[b] : undefined}
-        >
-          {BOOK_LABEL[b].slice(0, 1)}
-        </span>
+        />
       ))}
     </span>
   );
@@ -79,10 +78,10 @@ function dim(v: string): ReactNode {
 export function doorCheckedMark(withInvoices = false): ReactNode {
   return (
     <span
-      className="cl-dim"
+      className="cl-dim cl-door"
       data-testid="door-checked-mark"
       title={withInvoices ? DOOR_CHECKED_INVOICED_NOTE : DOOR_CHECKED_NOTE}
-      style={{ fontSize: 10, whiteSpace: 'nowrap' }}
+      style={{ fontSize: 12, whiteSpace: 'nowrap' }}
     >
       {' '}
       {withInvoices ? DOOR_CHECKED_INVOICED_LABEL : DOOR_CHECKED_LABEL}
@@ -97,10 +96,8 @@ export function cellFor(r: RegisterRowVM, id: string): ReactNode {
     case 'name':
       return (
         <>
-          <span className="cl-serif" style={{ display: 'block', fontWeight: 600, fontSize: 13.5 }}>
-            {r.name}
-          </span>
-          <span className="cl-dim" style={{ fontSize: 11 }}>
+          <span className="cl-name">{r.name}</span>
+          <span className="cl-sub">
             {r.producer ?? (h ? 'this house’s own line' : 'unattributed')}
             {c?.matchedBy === 'contains' ? ' · matched loosely' : ''}
           </span>
@@ -116,7 +113,7 @@ export function cellFor(r: RegisterRowVM, id: string): ReactNode {
       return (
         <>
           {money(price)}
-          {m.bottlePrice === null ? <span className="cl-dim" style={{ fontSize: 10 }}> /gl</span> : null}
+          {m.bottlePrice === null ? <span className="cl-dim" style={{ fontSize: 12 }}> /gl</span> : null}
         </>
       );
     }

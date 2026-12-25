@@ -65,11 +65,14 @@ export default function UnplacedMenuLines({
 
   if (menuLines.currentMenus === 0) {
     return (
-      <p className="cl-note" data-testid="menu-lines-no-current">
-        No menu is current at this house, so the reader had nothing to place in a register. A
-        menu that was read but not made current is kept with the house’s menus, not counted
-        here.
-      </p>
+      <div data-testid="menu-lines-no-current">
+        <p className="cl-note">
+          No menu is current at this house, so the reader had nothing to place in a register.{' '}
+        </p>
+        <p className="cl-note">
+          A menu that was read but not made current is kept with the house’s menus, not counted here.
+        </p>
+      </div>
     );
   }
 
@@ -93,14 +96,14 @@ export default function UnplacedMenuLines({
   const n = menuLines.notPlaced;
   return (
     <div className="cl-unplaced" data-testid="menu-lines-not-placed">
+      <div className="cl-tools">
       <p className="cl-said">
         {count(n)} of the {count(menuLines.read)} menu {lines(menuLines.read)} could not be placed
-        in any register. They stay on the menu as they are; nothing is placed for you.
+        in any register.
       </p>
       <button
         type="button"
         className="cl-btn cl-focus"
-        style={{ marginTop: 8 }}
         aria-expanded={open}
         aria-controls={regionId}
         data-on={open ? 'true' : 'false'}
@@ -108,6 +111,12 @@ export default function UnplacedMenuLines({
       >
         {open ? `Hide the ${lines(n)} it could not place` : `Show me the ${count(n)} it could not place`}
       </button>
+      </div>
+      {open ? (
+        <p className="cl-note" style={{ marginTop: 8 }}>
+          They stay on the menu as they are; nothing is placed for you.
+        </p>
+      ) : null}
       {open ? <UnplacedList id={regionId} count={n} /> : null}
     </div>
   );

@@ -233,7 +233,7 @@ export default function WhatIsInAServe({
       <h5 className="cl-sec" style={{ margin: '0 0 4px' }}>{title}</h5>
       {unsaved ? <p className="cl-note">This is the saved recipe. Save to count your changes.</p> : null}
       <Allergens w={w} mayEdit={mayEdit} />
-      <dl style={{ margin: '6px 0 0', fontSize: 12.5, lineHeight: 1.7 }}>
+      <dl style={{ margin: '6px 0 0', fontSize: 12, lineHeight: 1.7 }}>
         {ROWS.map(([k, label, unit]) => (
           <div key={k} data-testid={`recipe-whatisin-${k}`}>
             <dt style={{ display: 'inline' }}>{label}: </dt>

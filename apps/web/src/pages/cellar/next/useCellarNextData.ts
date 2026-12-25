@@ -312,6 +312,12 @@ export interface BuildingVM {
    * Null while the inventory is unread.
    */
   offBook: number | null;
+  /**
+   * The same counts over the wines alone: one per linked library wine, the rule
+   * the book's own rows use, so the Wines page's head, its filter and the link
+   * to it all count one thing.
+   */
+  wines: { titles: number | null; bottles: number | null; belowPar: number | null; parUnset: number | null };
 }
 
 /* ── which registers this house carries ────────────────────────────────── */
@@ -1470,7 +1476,7 @@ export function useCellarNextData(open: RegisterId | null = null) {
 
   const building: BuildingVM = useMemo(() => {
     const rows = inventoryQ.data;
-    if (!rows) return { titles: null, bottles: null, belowPar: null, parUnset: null, offBook: null };
+    if (!rows) return { titles: null, bottles: null, belowPar: null, parUnset: null, offBook: null, wines: { titles: null, bottles: null, belowPar: null, parUnset: null } };
     let bottleCount = 0;
     let below = 0;
     let unset = 0;
@@ -1484,6 +1490,7 @@ export function useCellarNextData(open: RegisterId | null = null) {
       // neither "below" nor "healthy" — it is unmeasured.
       if (min === null) unset += 1;
     }
+    const wines = [...(cellarByWine?.values() ?? [])];
     return {
       titles: rows.length,
       bottles: bottleCount,
@@ -1493,8 +1500,14 @@ export function useCellarNextData(open: RegisterId | null = null) {
       // (A-053): a linked row's wine is in the library by its foreign key, so
       // the only rows off the library are the ones with no link at all.
       offBook: rows.filter((r) => !r.wineId).length,
+      wines: {
+        titles: wines.length,
+        bottles: wines.reduce((n, w) => n + w.stockLive, 0),
+        belowPar: wines.filter((w) => w.thresholdMin !== null && w.stockLive <= w.thresholdMin).length,
+        parUnset: wines.filter((w) => w.thresholdMin === null).length,
+      },
     };
-  }, [inventoryQ.data]);
+  }, [inventoryQ.data, cellarByWine]);
 
   // True while a full page has been read and there may be more the reader
   // has not asked for yet; false once a page shorter than the limit came

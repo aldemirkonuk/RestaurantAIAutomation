@@ -21,7 +21,7 @@ vi.mock('../../../contexts/AuthContext', () => ({
 // Mutable so one test can give the house its own rows; every other test reads
 // an empty cellar, as before. The SAME array reference is returned on every
 // render, as TanStack Query does, so memos keyed on it stay stable.
-const inventory = vi.hoisted(() => ({ data: [] as Array<{ id: string; wineId?: string | null }> }));
+const inventory = vi.hoisted(() => ({ data: [] as Array<{ id: string; wineId?: string | null; stockLive?: number; thresholdMin?: number }> }));
 vi.mock('../../../hooks/queries/useInventoryQueries', () => ({
   useInventory: () => ({
     data: inventory.data,
@@ -193,5 +193,18 @@ describe('useCellarNextData — the off-the-library count does not depend on how
     const { result } = renderHook(() => useCellarNextData('wines'), { wrapper });
     expect(result.current.bottles).toBeNull();
     expect(result.current.building.offBook).toBe(1);
+  });
+
+  it('counts the wines apart from the rakı, beer and gin beside them', async () => {
+    mockLibraryOf(3);
+    inventory.data = [
+      { id: 'i1', wineId: 'w1', stockLive: 2, thresholdMin: 6 },
+      { id: 'i2', wineId: 'w2', stockLive: 9, thresholdMin: 6 },
+      { id: 'i3', wineId: null, stockLive: 1, thresholdMin: 4 },
+    ];
+    const { result } = renderHook(() => useCellarNextData('wines'), { wrapper });
+    await waitFor(() => expect(result.current.bottles).not.toBeNull());
+    expect(result.current.building).toMatchObject({ titles: 3, belowPar: 2 });
+    expect(result.current.building.wines).toEqual({ titles: 2, bottles: 11, belowPar: 1, parUnset: 0 });
   });
 });

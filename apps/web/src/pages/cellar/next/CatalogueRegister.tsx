@@ -41,9 +41,12 @@
  * This register reads `menu_items`; it never writes one.
  */
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AlertTriangle, BookOpen, ChevronDown, Search } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AlertTriangle, ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { SlidingPill } from '@/components/mudavym/SlidingPill';
+import { Why } from '@/components/mudavym/Why';
 import { animate, turn } from '../../../lib/mudavym/motion';
 import { lazyWithRefresh } from '../../../lib/lazyWithRefresh';
 import { LoadBoundary } from '../../inventory/next/LazyPanels';
@@ -62,8 +65,10 @@ import {
   type HouseBookId,
   type RegisterId,
 } from './cellar-format';
-import { houseNamingFor } from './cellar-format';
 import { columnsFor, type CellarColumn } from './cellar-columns';
+import { GapRow } from './GapRow';
+import Sift, { ANY } from './Sift';
+import { useNearRows } from './useNearRows';
 import { cellFor, sortValueFor } from './registerCells';
 import { REGISTER_SOURCE } from './registerShapes';
 import {
@@ -74,6 +79,9 @@ import {
 } from './useCellarNextData';
 
 type Scope = 'all' | 'ours' | 'catalogue';
+
+/** Columns that wait in the list under the table: the opened row says all three. */
+const QUIET = ['first', 'quote', 'origin'];
 type MatchFilter = 'all' | 'exact' | 'contains' | 'none';
 
 /** Where a column menu was opened from, so it can be drawn there. */
@@ -89,106 +97,91 @@ interface OpenSeries {
   column: CellarColumn;
 }
 
-function Sift({
-  id, label, value, options, onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (v: string) => void;
+/* ── the register head: whose register this is, and how it was decided ───── */
+
+/** The register's name, how much of it is this house's, and what stands behind it. */
+function Head({ id, readout, status }: {
+  id: RegisterId;
+  readout: CellarData['registers'];
+  status?: ReactNode;
 }) {
+  const r = readout?.registers.find((x) => x.id === id);
+  const notices = Boolean(r?.needsEvidence) || (r?.carried === false && (r?.strandedItems ?? 0) > 0);
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-      <label htmlFor={id} className="cl-dim" style={{ fontSize: 11 }}>{label}</label>
-      <select id={id} className="cl-field cl-focus" value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
-    </span>
+    <>
+      {/* The cocktail list draws its own head: its one action opens a form that lives there. */}
+      {id === 'cocktails' ? null : <PageHead title={REGISTER_TITLE[id]} status={status} />}
+      {notices ? (
+        <div style={{ marginBottom: 16 }}>
+          {r?.needsEvidence ? <RegisterNotice registers={[id]} /> : null}
+          {r?.carried === false && (r?.strandedItems ?? 0) > 0 ? (
+            <RegisterNotice kind="stranded" registers={[id]} counts={{ [id]: r.strandedItems }} />
+          ) : null}
+        </div>
+      ) : null}
+    </>
   );
 }
 
-const ANY = { value: 'all', label: 'Any' };
-
-/* ── the register head: whose register this is, and how it was decided ───── */
-
-function Head({
-  id,
-  readout,
-  reading = false,
-}: {
-  id: RegisterId;
-  readout: CellarData['registers'];
-  /** The readout is still being read (not failed): hold the room its two lines will take. */
-  reading?: boolean;
-}) {
+/** What this register is and how the house came to carry it: read when somebody wonders. */
+function About({ id, readout, children }: { id: RegisterId; readout: CellarData['registers']; children?: ReactNode }) {
   const r = readout?.registers.find((x) => x.id === id);
-  const source = REGISTER_SOURCE[id];
-  // The parent's own name, not the literal "The Cellar": a house that pours no
-  // wine reads "Drinks · register" here, because a breadcrumb that disagrees
-  // with the page it points at is the same lie the root fix removed.
-  const naming = houseNamingFor(readout);
   return (
-    <>
-      <p className="cl-crumb">
-        <Link to="/cellar" className="cl-focus">{naming.name}</Link> · register
-      </p>
-      <h1 className="cl-h1">{REGISTER_TITLE[id]}</h1>
-      <p className="cl-standing">{source.oneLine}</p>
+    <Why label="Where this list comes from">
+      <p>{REGISTER_SOURCE[id].oneLine}</p>
       {r ? (
         <>
-          <p className="cl-said" style={{ marginTop: 6 }}>{r.basis}</p>
+          <p>{r.basis}</p>
           <RegisterEvidenceLine evidence={r.evidence} confidence={r.confidence} />
         </>
-      ) : reading ? (
-        // The basis line and the evidence line arrive with the readout; their
-        // room is held (same classes, one line each) so the rule and the
-        // register under them do not drop when it lands.
-        <>
-          <p className="cl-said" style={{ marginTop: 6 }} aria-hidden="true">&nbsp;</p>
-          <p className="cl-note" style={{ marginTop: 4 }} aria-hidden="true">&nbsp;</p>
-        </>
       ) : null}
-      {r?.needsEvidence ? <RegisterNotice registers={[id]} /> : null}
-      {r?.carried === false && (r?.strandedItems ?? 0) > 0 ? (
-        <RegisterNotice kind="stranded" registers={[id]} counts={{ [id]: r.strandedItems }} />
-      ) : null}
-      <hr className="cl-rule" style={{ margin: '16px 0 18px' }} />
-    </>
+      {children}
+    </Why>
   );
 }
 
 /* ── the four states of the two reads, each a different sentence ────────── */
 
-function SourceLines({ data }: { data: RegisterVM }) {
+/** A read that failed is said where the list is, never folded away. */
+function Unread({ data }: { data: RegisterVM }) {
   return (
     <>
       {!data.house.readable ? (
         <p className="cl-said" role="alert" data-testid="house-unread">
-          <AlertTriangle size={13} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />
+          <AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 8 }} />
           This house’s own record could not be read{data.house.reason ? ` — ${data.house.reason}` : ''}.
-          Every “our record” below is unknown, not empty; the rows are the shared
-          catalogue alone.
+          Every “our record” below is unknown, not empty.
         </p>
       ) : null}
       {!data.catalogue.readable ? (
         <p className="cl-said" role="alert" data-testid="catalogue-unread">
-          <AlertTriangle size={13} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />
+          <AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 8 }} />
           The shared catalogue could not be read
-          {data.catalogue.reason ? ` (${data.catalogue.reason})` : ''}. What is below
-          is this house’s own record with nothing laid over it.
+          {data.catalogue.reason ? ` (${data.catalogue.reason})` : ''}. What is below is this
+          house’s own record alone.
         </p>
       ) : null}
-      <p className="cl-note">
-        <BookOpen size={12} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />
+      {data.house.truncated ? (
+        <p className="cl-said" data-testid="house-truncated">
+          Only the first {data.house.limit} products of this house’s books are read; they hold more.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function SourceNotes({ data }: { data: RegisterVM }) {
+  return (
+    <>
+      <p>
         {data.catalogue.servedByThisTable
           ? `Catalogue read on beverage_type in (${data.catalogue.matchedTypes.join(', ')}).`
           : data.catalogue.reason ?? 'The shared catalogue cannot answer for this register.'}{' '}
         {data.catalogue.truncated
           ? `That read is capped at ${data.catalogue.limit} rows and came back full, so the catalogue is larger than what is shown.`
-          : null}{' '}
+          : null}
+      </p>
+      <p>
         {data.house.readable
           ? `${count(data.counts.houseRows)} of these rows are this house’s own, assembled from its menu, invoices, orders, quotes and till lines.`
           : null}{' '}
@@ -196,14 +189,8 @@ function SourceLines({ data }: { data: RegisterVM }) {
           ? `${count(data.counts.matchedLoosely)} reached the catalogue by the weaker rule and are marked.`
           : null}
       </p>
-      {data.house.truncated ? (
-        <p className="cl-note" data-testid="house-truncated">
-          This house’s ledger read is capped at {data.house.limit} products and came
-          back full, so its books hold more than this register shows.
-        </p>
-      ) : null}
       {data.unregistered.length > 0 ? (
-        <p className="cl-note" data-testid="unregistered">
+        <p data-testid="unregistered">
           {count(data.unregistered.length)}{' '}
           {data.unregistered.length === 1 ? 'line' : 'lines'} in this house’s books
           belong to no register this build knows —{' '}
@@ -212,6 +199,7 @@ function SourceLines({ data }: { data: RegisterVM }) {
           nowhere rather than folded into a neighbouring register.
         </p>
       ) : null}
+      <p>{data.scopeNote}</p>
     </>
   );
 }
@@ -226,17 +214,13 @@ const CocktailRegister = lazyWithRefresh(() => import('./CocktailRegister'));
 export const COCKTAILS_LOAD_FAILED = 'The cocktail list could not be opened. Check the connection, then reload the page.';
 
 /**
- * The room held while the cocktail file loads: the register's own first paint (its search row, the two-line note, the strip's
- * room), so the list reading in moves nothing. Plain text, no fade, no spinner (ADR 0112).
+ * The room held while the cocktail file loads: the head and a frame, so the list reading in moves nothing. Plain text, no fade, no spinner (ADR 0112).
  */
 function CocktailsOpening() {
   return (
     <div className="cl-cocktails" data-testid="cocktails-opening">
-      <div className="cl-row-controls" style={{ minHeight: 44 }} aria-hidden="true" />
-      <p className="cl-note" role="status" style={{ minHeight: '2lh' }}>
-        Opening the cocktail list…
-      </p>
-      <div aria-hidden="true" className="cl-strip" />
+      <PageHead title="Cocktails" status={<span role="status">Opening the cocktail list…</span>} />
+      <div className="cl-frame" data-wait="true" aria-hidden="true" />
     </div>
   );
 }
@@ -249,14 +233,16 @@ export default function CatalogueRegister({
   data: CellarData;
 }) {
   const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<Scope>('all');
+  // Null until somebody chooses: this house's own lines when it has any, else the whole list.
+  const [scopeSaid, setScope] = useState<Scope | null>(null);
+  const [sifting, setSifting] = useState(false);
   const [book, setBook] = useState<string>('all');
   const [type, setType] = useState('all');
   const [match, setMatch] = useState<MatchFilter>('all');
   const [sortKey, setSortKey] = useState<string>('books');
   const [asc, setAsc] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set(QUIET));
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [series, setSeries] = useState<OpenSeries | null>(null);
   const leafRef = useRef<HTMLDivElement | null>(null);
@@ -272,6 +258,7 @@ export default function CatalogueRegister({
 
   const register = useRegister(id);
   const reg = register.data;
+  const scope: Scope = scopeSaid ?? ((reg?.counts.houseRows ?? 0) > 0 ? 'ours' : 'all');
 
   // One read serves both the expanded row and the series a cell opens, because
   // both are the same question about the same line. Opening a row therefore
@@ -335,19 +322,24 @@ export default function CatalogueRegister({
     });
   }, [reg, query, scope, book, type, match, sortKey, asc]);
 
+  const keys = useMemo(() => (shown ?? []).map((r) => r.key), [shown]);
+  const openAt = openKey === null ? -1 : keys.indexOf(openKey);
+  const near = useNearRows<HTMLTableSectionElement>(keys, 56, openAt < 0 ? null : openAt);
+
   // Cocktails are the one register a house can WRITE, and their columns are a
   // recipe's, not a bottle's — so they get their own component rather than a
   // pile of conditionals in this one.
   if (id === 'cocktails') {
     return (
       <div data-testid="catalogue-cocktails">
-        <Head id={id} readout={data.registers} reading={data.registersLoading} />
+        <Head id={id} readout={data.registers} />
         {/* The held room is the register's own first paint (its note, its strip), so the list landing moves nothing; plain text, no fade (ADR 0112). */}
         <LoadBoundary onFail={COCKTAILS_LOAD_FAILED}>
           <Suspense fallback={<CocktailsOpening />}>
             <CocktailRegister register={reg} registerLoading={register.loading} />
           </Suspense>
         </LoadBoundary>
+        <About id={id} readout={data.registers} />
       </div>
     );
   }
@@ -363,10 +355,21 @@ export default function CatalogueRegister({
     }
   };
   const open = shown?.find((r) => r.key === openKey) ?? null;
+  const sifted = [book, type, match].filter((v) => v !== 'all').length;
 
   return (
     <div data-testid={`catalogue-${id}`}>
-      <Head id={id} readout={data.registers} reading={data.registersLoading} />
+      <Head
+        id={id}
+        readout={data.registers}
+        status={
+          register.loading ? 'Reading this house’s books…'
+          : !reg ? 'Not read just now.'
+          : !reg.house.readable ? 'This house’s own record was not read.'
+          : reg.counts.houseRows === 0 ? 'None of yours yet. The shared catalogue is below.'
+          : `${count(reg.counts.houseRows)} on this house’s books`
+        }
+      />
 
       {register.loading ? (
         <p className="cl-said" role="status" data-testid="register-loading">
@@ -386,61 +389,82 @@ export default function CatalogueRegister({
       ) : (
         <>
           {/* ── the control rail ─────────────────────────────────────────── */}
-          <div className="cl-row-controls">
+          <div className="cl-find">
             <label htmlFor="cl-r-search" className="cl-sr">Search this register</label>
-            <span style={{ position: 'relative', flex: '1 1 220px', minWidth: 200 }}>
-              <Search
-                size={13}
-                aria-hidden
-                style={{ position: 'absolute', left: 9, top: 8.5, color: 'var(--ink-4)' }}
-              />
+            <span className="cl-find__search">
+              <Search size={16} aria-hidden />
               <input
                 id="cl-r-search"
                 className="cl-field cl-focus"
                 type="search"
-                placeholder="Search bottle, producer, type, origin…"
+                placeholder="Find a bottle or a producer"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                style={{ width: '100%', paddingLeft: 27 }}
               />
             </span>
-            <Sift
-              id="cl-r-scope" label="Whose" value={scope}
-              onChange={(v) => setScope(v as Scope)}
+            <SlidingPill<Scope>
+              ariaLabel="Whose"
+              value={scope}
+              onChange={setScope}
               options={[
-                { value: 'all', label: 'Everything' },
-                { value: 'ours', label: 'Ours' },
-                { value: 'catalogue', label: 'Catalogue only' },
+                { value: 'ours', label: 'Ours', count: reg.counts.houseRows },
+                { value: 'catalogue', label: 'Catalogue' },
+                { value: 'all', label: 'All', count: reg.counts.total },
               ]}
             />
-            <Sift
-              id="cl-r-book" label="In" value={book} onChange={setBook}
-              options={[ANY, ...BOOK_ORDER.map((b) => ({ value: b, label: BOOK_LABEL[b] }))]}
-            />
-            <Sift
-              id="cl-r-type" label="Type" value={type} onChange={setType}
-              options={[ANY, ...types.map((t) => ({ value: t, label: t }))]}
-            />
-            <Sift
-              id="cl-r-match" label="Match" value={match}
-              onChange={(v) => setMatch(v as MatchFilter)}
-              options={[
-                { value: 'all', label: 'Any' },
-                { value: 'exact', label: 'Exact' },
-                { value: 'contains', label: 'Loose' },
-                { value: 'none', label: 'Not catalogued' },
-              ]}
-            />
-            <span className="cl-dim" style={{ fontSize: 12, marginLeft: 'auto' }}>
-              {count(shown?.length ?? null)} of {count(reg.counts.total)} ·{' '}
-              {count(reg.counts.houseRows)} ours
-            </span>
+            <button
+              type="button"
+              className="cl-btn cl-focus"
+              aria-expanded={sifting}
+              aria-controls="cl-r-sifts"
+              data-on={sifted > 0}
+              onClick={() => setSifting((v) => !v)}
+            >
+              <SlidersHorizontal size={16} aria-hidden /> Filters{sifted > 0 ? ` (${sifted})` : ''}
+            </button>
           </div>
+          <div id="cl-r-sifts">
+            <Collapse open={sifting}>
+              <div className="cl-sifts">
+                <Sift
+                  id="cl-r-book" label="In" value={book} onChange={setBook}
+                  options={[ANY, ...BOOK_ORDER.map((b) => ({ value: b, label: BOOK_LABEL[b] }))]}
+                />
+                <Sift
+                  id="cl-r-type" label="Type" value={type} onChange={setType}
+                  options={[ANY, ...types.map((t) => ({ value: t, label: t }))]}
+                />
+                <Sift
+                  id="cl-r-match" label="Match" value={match}
+                  onChange={(v) => setMatch(v as MatchFilter)}
+                  options={[
+                    { value: 'all', label: 'Any' },
+                    { value: 'exact', label: 'Exact' },
+                    { value: 'contains', label: 'Loose' },
+                    { value: 'none', label: 'Not catalogued' },
+                  ]}
+                />
+                <Sift
+                  id="cl-r-sort" label="Sort by" value={sortKey} onChange={toggleSort}
+                  options={columns.map((x) => ({ value: x.id, label: x.label }))}
+                />
+              </div>
+            </Collapse>
+          </div>
+          <p className="cl-count" role="status" style={{ margin: '8px 0' }}>
+            {count(shown?.length ?? null)} of {count(reg.counts.total)}
+            {reg.catalogue.truncated ? ' · the catalogue holds more than is read' : ''}
+          </p>
+          {shown && shown.length > 0 && columns.some((c) => c.id === 'books') ? (
+            <p className="cl-count cl-desk-only" data-testid="book-marks-key">
+              Our record, mark by mark: {BOOK_ORDER.map((b) => BOOK_LABEL[b]).join(', ')}
+            </p>
+          ) : null}
 
-          <SourceLines data={reg} />
+          <Unread data={reg} />
 
           {/* ── the register itself ──────────────────────────────────────── */}
-          <div style={{ marginTop: 14 }}>
+          <div style={{ marginTop: 8 }}>
             {shown === null || shown.length === 0 ? (
               <p className="cl-said cl-dim" data-testid="register-empty">
                 {reg.counts.total === 0
@@ -448,8 +472,8 @@ export default function CatalogueRegister({
                   : 'No row in this register matches this reading. Widen the filters.'}
               </p>
             ) : (
-              <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}>
-                <table className="cl-table">
+              <div className="cl-frame">
+                <table className="cl-table cl-rows" aria-rowcount={shown.length + 1}>
                   <thead>
                     <tr>
                       {columns.map((c) => (
@@ -503,10 +527,16 @@ export default function CatalogueRegister({
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
-                    {shown.flatMap((r) => [
+                  <tbody ref={near.listRef} {...near.listProps}>
+                    {near.parts.flatMap((part) => {
+                      if ('gap' in part) return [<GapRow key={part.at} height={part.gap} cols={columns.length} />];
+                      const r = shown[part.row];
+                      return [
                       <tr
                         key={r.key}
+                        data-row={part.row}
+                        aria-rowindex={part.row + 2}
+                        aria-expanded={r.key === openKey}
                         data-selected={r.key === openKey}
                         data-ours={r.house !== null ? 'true' : 'false'}
                         tabIndex={0}
@@ -521,6 +551,8 @@ export default function CatalogueRegister({
                         {columns.map((c) => (
                           <td
                             key={c.id}
+                            data-key={c.id === 'sold' ? 'true' : undefined}
+                            data-label={c.id === 'sold' ? 'sold' : undefined}
                             className={c.kind === 'figure' ? 'cl-num' : undefined}
                             style={{ textAlign: c.kind === 'figure' ? 'right' : 'left' }}
                             data-series={c.series !== null ? 'true' : undefined}
@@ -551,9 +583,14 @@ export default function CatalogueRegister({
                            that shape, with the cards this register's books can
                            actually fill and the two it cannot drawn as
                            withheld rather than dropped. */
-                        <tr key={`${r.key}-open`} className="cl-openrow">
+                        <tr key={`${r.key}-open`} className="cl-openrow" data-under="true">
                           <td colSpan={columns.length}>
-                            <div ref={leafRef}>
+                            <div ref={leafRef} className="cl-stack">
+                              <HouseRecordLeaf
+                                row={r}
+                                stockingReason={reg.stocking.reason}
+                                onClose={() => setOpenKey(null)}
+                              />
                               <RowExpander
                                 row={r}
                                 register={id}
@@ -567,16 +604,12 @@ export default function CatalogueRegister({
                                   if (col !== null) openSeriesFor(r.name, col);
                                 }}
                               />
-                              <HouseRecordLeaf
-                                row={r}
-                                stockingReason={reg.stocking.reason}
-                                onClose={() => setOpenKey(null)}
-                              />
                             </div>
                           </td>
                         </tr>
                       ) : null,
-                    ])}
+                      ];
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -630,15 +663,15 @@ export default function CatalogueRegister({
               measured reason. An operator can turn one on and get the em dash
               WITH its explanation — which is a decision, not a blank cell. */}
           {vocabulary.some((c) => !columns.includes(c)) ? (
-            <details className="cl-more" data-testid="register-more-columns">
+            <details className="cl-fold" data-testid="register-more-columns" style={{ marginTop: 24 }}>
               <summary className="cl-focus">
-                Columns not drawn ({vocabulary.length - columns.length})
+                More columns <small>{vocabulary.length - columns.length}</small>
               </summary>
-              <ul style={{ margin: '8px 0 0', paddingLeft: 16 }}>
+              <ul style={{ paddingLeft: 0, listStyle: 'none' }}>
                 {vocabulary
                   .filter((c) => !columns.includes(c))
                   .map((c) => (
-                    <li key={c.id} style={{ marginBottom: 6 }}>
+                    <li key={c.id} style={{ marginBottom: 12 }}>
                       <button
                         type="button"
                         className="cl-btn cl-focus"
@@ -653,19 +686,26 @@ export default function CatalogueRegister({
                       >
                         {c.label}
                       </button>{' '}
-                      <span className="cl-dim" style={{ fontSize: 11.5 }}>
-                        {c.why || `Hidden by you. ${c.meaning}`}
+                      <span className="cl-dim" style={{ fontSize: 12 }}>
+                        {c.why || c.meaning}
                         {c.fill ? ` (${c.fill})` : ''}
                       </span>
                     </li>
                   ))}
               </ul>
+              {/* A phone draws no column heads, so what each drawn figure means is read here. */}
+              <dl className="cl-phone-only" style={{ marginBottom: 0 }}>
+                {columns.map((c) => (
+                  <div key={c.id} style={{ marginBottom: 8 }}>
+                    <dt style={{ fontWeight: 600 }}>{c.label}</dt>
+                    <dd className="cl-dim" style={{ margin: 0 }}>{c.meaning}</dd>
+                  </div>
+                ))}
+              </dl>
             </details>
           ) : null}
 
-          <p className="cl-note" style={{ marginTop: 18 }}>
-            {reg.scopeNote}
-          </p>
+          <About id={id} readout={data.registers}><SourceNotes data={reg} /></About>
         </>
       )}
     </div>

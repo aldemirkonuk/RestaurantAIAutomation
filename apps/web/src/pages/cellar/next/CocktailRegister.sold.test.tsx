@@ -88,7 +88,7 @@ function mount(at = '/cocktails') {
   return render(<CocktailRegister register={null} registerLoading={false} />, { wrapper: wrap });
 }
 
-const order = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent);
+const order = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.querySelector('.cl-name')?.textContent);
 const ready = () => waitFor(() => expect(screen.getByTestId(`drink-sold-${id(2)}`).textContent).toBe('30'));
 
 describe('Sold and Earned on the cocktail list (r114 drinks g3)', () => {

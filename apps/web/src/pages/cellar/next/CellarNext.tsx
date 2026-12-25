@@ -47,22 +47,23 @@
  * no source at all and say that instead of showing an empty table.
  */
 
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { Wordmark } from '@/components/mudavym';
+import { useSearchParams } from 'react-router-dom';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { Why } from '@/components/mudavym/Why';
 import CatalogueRegister from './CatalogueRegister';
 import Registers from './Registers';
+import RegisterTabs from './RegisterTabs';
 import WineRegister from './WineRegister';
 import { useCellarNextData } from './useCellarNextData';
 import {
   REGISTER_ORDER,
-  REGISTER_TITLE,
   SANS,
   houseNamingFor,
   parentView,
-  registerHref,
   type RegisterId,
 } from './cellar-format';
 import './cellar-next.css';
+import './cellar-page.css';
 
 export interface CellarNextProps {
   /** Force the Warm Charcoal ground regardless of app theme (ADR 0042). */
@@ -82,7 +83,6 @@ export interface CellarNextProps {
 }
 
 export default function CellarNext({ ground, category }: CellarNextProps) {
-  const { pathname } = useLocation();
   const [params] = useSearchParams();
 
   // A register asked for by query on the parent. Validated against the
@@ -126,154 +126,54 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
   // two can never disagree, and neither is recomputed per session.
   const view = parentView(data.registers);
 
+  const waiting = data.authLoading || data.registersLoading;
   return (
     <div
       className="mudavym min-h-full"
       data-ground={ground}
       style={{ background: 'var(--paper-0)', color: 'var(--ink-1)', fontFamily: SANS }}
     >
-      {/* A column as tall as the room under the shell's header, with the
-          signature at its foot: while a register reads, the page is shorter
-          than it will be, and a signature that sits right under the content
-          rides down the screen each time a read lands. At the foot it is
-          where it will be, and only a page taller than the screen moves it
-          (below the fold, where nobody sees it go). */}
-      <div
-        style={{
-          margin: '0 auto',
-          maxWidth: 1200,
-          padding: '22px 16px 40px',
-          minHeight: 'calc(100vh - 52px)',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        {/* ── the book's spine: wordmark + the four registers ───────────── */}
-        <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-          <Link to="/cellar" className="cl-focus" style={{ textDecoration: 'none' }}>
-            <Wordmark size={13} />
-          </Link>
-          <nav aria-label="Cellar registers" className="cl-spine-nav" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginLeft: 'auto', visibility: data.authLoading || data.registersLoading ? 'hidden' : undefined }}>
-            {spine.map((id) => {
-              const href = registerHref(id);
-              return (
-                <Link
-                  key={id}
-                  to={href}
-                  className="cl-btn cl-ink cl-focus"
-                  data-on={open === id || pathname === href}
-                  style={{ textDecoration: 'none' }}
-                >
-                  {REGISTER_TITLE[id]}
-                </Link>
-              );
-            })}
-            {/* ADR 0160 sec110 item 7 — /menu had no way in from the cellar
-                (or anywhere else). This is that link; the route itself is
-                on for every house (LIVE_PAGES). */}
-            <Link
-              to="/menu"
-              className="cl-btn cl-ink cl-focus"
-              data-on={pathname === '/menu'}
-              style={{ textDecoration: 'none', borderLeft: '1px solid var(--paper-2)', paddingLeft: 10, marginLeft: 4 }}
-            >
-              Menu
-            </Link>
-          </nav>
-        </header>
-
-        <div style={{ marginTop: 20, flex: '1 0 auto' }}>
-          {data.authLoading ? (
-            <div role="status" data-testid="cellar-opening">
-              <h1 className="cl-h1">{naming.name}.</h1>
-              <p className="cl-said" style={{ marginTop: 8 }}>
-                Finding out which building this is…
-              </p>
-            </div>
-          ) : data.activeRestaurantId === null ? (
-            <div role="status" data-testid="cellar-no-tenant">
-              <h1 className="cl-h1">{naming.name}.</h1>
-              <p className="cl-said" style={{ marginTop: 8 }}>
-                No restaurant is active on this account, so there is no building to open a cellar
-                for. The book is unread — not empty. Choose a branch, or ask an owner for access.
-              </p>
-            </div>
-          ) : open === null ? (
-            <>
-              <p className="cl-crumb">What the house keeps</p>
-              <h1 className="cl-h1" data-size="parent" data-testid="cellar-headline">
-                {naming.name}
-                <span style={{ color: 'var(--seal)' }}>.</span>
-              </h1>
-              <p className="cl-standing cl-standing-hold" style={{ fontSize: 15.5 }}>
-                {data.registersLoading
-                  ? 'Working out what this house keeps…'
-                  : data.registers && data.registers.decidedBy !== 'unknown'
-                    ? `${data.registers.carried.length} ${data.registers.carried.length === 1 ? 'register' : 'registers'}, because that is what this house pours. The others are not drawn.`
-                    : 'The registers this house carries have not been established, so all seven are shown and none is claimed.'}
-              </p>
-              {/* The rule, on the page. A name that changes with the house has
-                  to say why it changed, or it reads as a bug. */}
-              <div className="cl-notes-hold">
-              {/* Drawn once the registers read settles, never before: the provisional
-                  wording was 148px at 375 and the settled one 114px, so the notes
-                  shrank under the reader (walk p12). The hold keeps the settled room. */}
-              {data.registersLoading ? null : (
-              <>
-              <p className="cl-note" data-testid="cellar-naming-rule">
-                {naming.because}
-                {' The address stays /cellar whatever this page is called.'}
-              </p>
-              {/* The second rule, beside the first: which view opens. Same
-                  readout, same paragraph block, so a reader who wonders why the
-                  page looks different from another branch's finds both answers
-                  in one place. */}
-              <p className="cl-note" data-testid="cellar-view-rule">
-                {view.because}
-              </p>
-              </>
-              )}
+      <div className="cl-page">
+        {data.authLoading ? (
+          <div role="status" data-testid="cellar-opening">
+            <PageHead title={naming.name} status="Finding out which building this is…" />
+          </div>
+        ) : data.activeRestaurantId === null ? (
+          <div role="status" data-testid="cellar-no-tenant">
+            <PageHead title={naming.name} status="No restaurant is active on this account." />
+            <p className="cl-said">
+              The book is unread, not empty. Choose a branch, or ask an owner for access.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* The front page's own cards are the way in, so only a register draws the way between. */}
+            {open === null ? null : <RegisterTabs book={naming.name} ids={spine} open={open} waiting={waiting} />}
+            {open === null ? (
+              <Registers data={data} name={naming.name} />
+            ) : open === 'wines' ? (
+              <WineRegister data={data} />
+            ) : (
+              <CatalogueRegister id={open} data={data} />
+            )}
+            {/* How the page was put together, for whoever wonders. Drawn once the
+                registers are read, so nothing under it is pushed down. */}
+            {open === null && !data.registersLoading ? (
+              <div style={{ marginTop: 16 }}>
+                <Why label="Why this page looks the way it does">
+                  <p data-testid="cellar-naming-rule">
+                    {naming.because} The address stays /cellar whatever this page is called.
+                  </p>
+                  <p data-testid="cellar-view-rule">{view.because}</p>
+                  <p>
+                    Every figure here was read from the book or from the cellar. Nothing on this page
+                    is a default.
+                  </p>
+                </Why>
               </div>
-              <hr className="cl-rule" style={{ margin: '16px 0 0' }} />
-              <Registers data={data} />
-            </>
-          ) : open === 'wines' ? (
-            <WineRegister data={data} />
-          ) : (
-            <CatalogueRegister id={open} data={data} />
-          )}
-        </div>
-
-        {/* ── the signature ───────────────────────────────────────────────
-            Mounted from the first paint but hidden while the registers are
-            read (r90): a hidden element holds its room and is never a shift,
-            so it needs no hold-back like the sections above it (perf-p4-4). */}
-        <footer
-          className="cl-signature"
-          style={{
-            // Kept in its place but not drawn until the page has been read: the
-            // signature says what was read, so before the read it has nothing
-            // to say, and a drawn line that the content then pushes down is a
-            // shift. (A hidden element holds its room and is not a shift.) A
-            // register still settling (data-settling, see cellar-next.css) hides
-            // it the same way; its rule can only win while this stays unset.
-            visibility: data.authLoading || data.registersLoading ? 'hidden' : undefined,
-            marginTop: 40,
-            paddingTop: 12,
-            borderTop: '1px solid var(--paper-2)',
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 10,
-            justifyContent: 'space-between',
-            alignItems: 'baseline',
-          }}
-        >
-          <Wordmark size={13} />
-          <p className="cl-note" style={{ margin: 0, fontSize: 11 }}>
-            Every figure here was read from the book or from the cellar. Nothing on this page is a
-            default.
-          </p>
-        </footer>
+            ) : null}
+          </>
+        )}
       </div>
     </div>
   );

@@ -96,7 +96,7 @@ function mkData(bottles: BottleVM[]): CellarData {
     activeRestaurantId: 'r1',
     authLoading: false,
     bottles,
-    building: { titles: bottles.length, bottles: 0, belowPar: 0, offBook: 0, parUnset: 0 },
+    building: { titles: bottles.length, bottles: 0, belowPar: 0, offBook: 0, parUnset: 0, wines: { titles: bottles.length, bottles: 0, belowPar: 0, parUnset: 0 } },
     providers: [],
     bookTruncated: false,
     bookLimit: 500,
@@ -121,10 +121,10 @@ function mkData(bottles: BottleVM[]): CellarData {
   } as unknown as CellarData;
 }
 
-function mount(bottles: BottleVM[]) {
+function mount(bottles: BottleVM[], at = '/wines') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <QueryClientProvider client={qc}>
         <WineRegister data={mkData(bottles)} />
       </QueryClientProvider>
@@ -138,6 +138,15 @@ describe('WineRegister — sketch 121, the record opens beside a narrowed index'
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.queryByTestId('wine-split')).not.toBeInTheDocument();
     expect(screen.queryByTestId('bottle-leaf')).not.toBeInTheDocument();
+  });
+
+  it('opens the bottle a link names, and says when the library does not hold it', () => {
+    const here = mount([bottle()], '/wines?wineId=w1');
+    expect(screen.getByTestId('bottle-leaf')).toBeInTheDocument();
+    expect(screen.queryByTestId('wine-link-missing')).toBeNull();
+    here.unmount();
+    mount([bottle()], '/wines?wineId=w9');
+    expect(screen.getByTestId('wine-link-missing')).toHaveTextContent('not in the library.');
   });
 
   it('opens beside a narrowed index on click — the full table gives way, it does not gain a stand above it', async () => {
@@ -293,6 +302,6 @@ describe('WineRegister — the house’s own wine is not unattributed', () => {
   it('a producer, when recorded, still leads', () => {
     mount([bottle({ id: 'h2', name: 'House White', producer: 'Kavaklıdere', houseOwn: true, grape: 'Narince' })]);
     const row = screen.getByText('House White').closest('tr')!;
-    expect(within(row).getByText('Kavaklıdere · Narince')).toBeInTheDocument();
+    expect(within(row).getByText('Kavaklıdere · Narince · 2021')).toBeInTheDocument();
   });
 });

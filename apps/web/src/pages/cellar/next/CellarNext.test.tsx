@@ -22,7 +22,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import { Link, MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type {
@@ -268,7 +268,7 @@ const base = {
   activeRestaurantId: 'r1',
   authLoading: false,
   bottles: [] as BottleVM[] | null,
-  building: { titles: 0, bottles: 0, belowPar: 0, offBook: 0, parUnset: 0 },
+  building: { titles: 0, bottles: 0, belowPar: 0, offBook: 0, parUnset: 0, wines: { titles: 0, bottles: 0, belowPar: 0, parUnset: 0 } },
   providers: [],
   bookTruncated: false,
   bookTotal: null as number | null,
@@ -482,7 +482,7 @@ describe('CellarNext — the parent surface', () => {
     mock.current = { ...base, bottles: null, bookTotal: 1843, registers: readout() };
     const { unmount } = draw();
     const wines = screen.getByTestId('register-wines');
-    expect(within(wines).getByText('Titles in the book')).toBeInTheDocument();
+    expect(within(wines).getByText('in the book')).toBeInTheDocument();
     expect(within(wines).getByText('1,843')).toBeInTheDocument();
     expect(screen.queryByText(/is a floor, not the size of the library/)).not.toBeInTheDocument();
     unmount();
@@ -491,14 +491,14 @@ describe('CellarNext — the parent surface', () => {
     expect(screen.getByTestId('book-count-unread')).toHaveTextContent('could not be read (HTTP 503)');
   });
 
-  it('says "titles read (capped)" when the catalogue read came back full', () => {
+  it('says the figure is a capped read when the catalogue read came back full', () => {
     // Live 2026-09-02: /wines?limit=500 returns exactly 500 rows, so the card
     // must not claim to be counting the library.
     mock.current = { ...base, bottles: [bottle()], bookTruncated: true, registers: readout() };
     draw();
     const wines = screen.getByTestId('register-wines');
-    expect(within(wines).getByText('Titles read (capped)')).toBeInTheDocument();
-    expect(within(wines).queryByText('Titles in the book')).not.toBeInTheDocument();
+    expect(within(wines).getByText('read, capped')).toBeInTheDocument();
+    expect(within(wines).queryByText('in the book')).not.toBeInTheDocument();
     expect(screen.getByText(/is a floor, not the size of the library/)).toBeInTheDocument();
   });
 
@@ -509,7 +509,7 @@ describe('CellarNext — the parent surface', () => {
       cellarKnown: false,
       cellarError: 'ECONNREFUSED',
       registers: readout(),
-      building: { titles: null, bottles: null, belowPar: null, offBook: null, parUnset: null },
+      building: { titles: null, bottles: null, belowPar: null, offBook: null, parUnset: null, wines: { titles: null, bottles: null, belowPar: null, parUnset: null } },
     };
     draw();
     expect(screen.getByText(/could not be read \(ECONNREFUSED\)/)).toBeInTheDocument();
@@ -535,9 +535,27 @@ describe('CellarNext — the parent surface', () => {
   });
 });
 
+describe('CellarNext — the button to the low wines', () => {
+  const at = (belowPar: number, over = {}) => {
+    mock.current = { ...base, registers: readout(), cellarKnown: true, building: { titles: 86, bottles: 400, belowPar: 30, offBook: 12, parUnset: 0, wines: { titles: 74, bottles: 300, belowPar, parUnset: 0 } }, ...over };
+    draw();
+  };
+  it('says how many wines it leads to, beside the count of everything low', () => {
+    at(24);
+    expect(screen.getByRole('link', { name: 'See 24 wines running low' })).toHaveAttribute('href', '/wines?show=low');
+  });
+  it('is not offered when only spirits are low, or when stock could not be read', () => {
+    at(0);
+    expect(screen.queryByRole('link', { name: /running low/ })).toBeNull();
+    cleanup();
+    at(24, { cellarError: 'HTTP 503' });
+    expect(screen.queryByRole('link', { name: /running low/ })).toBeNull();
+  });
+});
+
 describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', () => {
   it('holds the tile grid — no default four, then a swap — while settings are still loading', () => {
-    mock.current = { ...base, registers: readout(), building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1 } };
+    mock.current = { ...base, registers: readout(), building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1, wines: { titles: 9, bottles: 40, belowPar: 2, parUnset: 1 } } };
     mock.settings = { ...mock.settings, loading: true };
     draw();
     const section = screen.getByText('In the building tonight').closest('section')!;
@@ -549,7 +567,7 @@ describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', ()
   });
 
   it('says the configuration could not be read, and draws no tiles — never the default four dressed up as an answer', () => {
-    mock.current = { ...base, registers: readout(), building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1 } };
+    mock.current = { ...base, registers: readout(), building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1, wines: { titles: 9, bottles: 40, belowPar: 2, parUnset: 1 } } };
     mock.settings = {
       ...mock.settings,
       loading: false,
@@ -578,7 +596,7 @@ describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', ()
     mock.current = {
       ...base,
       registers: readout({ carried: ['wines', 'beer'] }),
-      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1 },
+      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1, wines: { titles: 9, bottles: 40, belowPar: 2, parUnset: 1 } },
     };
     mock.settings = {
       ...mock.settings,
@@ -608,7 +626,7 @@ describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', ()
     mock.current = {
       ...base,
       registers: readout(),
-      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 3, parUnset: 1 },
+      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 3, parUnset: 1, wines: { titles: 9, bottles: 40, belowPar: 2, parUnset: 1 } },
     };
     mock.settings = {
       ...mock.settings,
@@ -622,7 +640,8 @@ describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', ()
     };
     draw();
     const section = screen.getByText('In the building tonight').closest('section')!;
-    const tile = within(section).getByText('Carried, not in the wine library').closest('.cl-tile')!;
+    expect(within(section).getByText('Carried, not in the wine library')).toBeInTheDocument();
+    const tile = screen.getByTestId('measure-source-offbook');
     expect(tile).toHaveTextContent('this house’s items with no wine-library link');
     expect(tile).not.toHaveTextContent(/wine rows/);
     expect(within(section).queryByText('Carried but off this read')).not.toBeInTheDocument();
@@ -643,7 +662,7 @@ describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', ()
     mock.current = {
       ...base,
       registers: readout(),
-      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 3, parUnset: 1 },
+      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 3, parUnset: 1, wines: { titles: 9, bottles: 40, belowPar: 2, parUnset: 1 } },
     };
     mock.settings = {
       ...mock.settings,
@@ -657,29 +676,30 @@ describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', ()
     };
     draw();
     const section = screen.getByText('In the building tonight').closest('section')!;
-    const tile = within(section).getByText(label).closest('.cl-tile')!;
-    expect(tile.querySelector('.cl-note')?.textContent).toBe(source);
+    expect(within(section).getByText(label)).toBeInTheDocument();
+    const tile = screen.getByTestId(`measure-source-${id}`);
+    expect(tile.querySelector('dd')?.textContent).toBe(source);
     expect(tile).not.toHaveTextContent(/wine rows/);
   });
 });
 
+/** Draws a column that waits under "More columns". */
+const showColumn = (name: RegExp) =>
+  fireEvent.click(within(screen.getByTestId('register-more-columns')).getByRole('button', { name, hidden: true }));
+
 describe('CellarNext — the wine register', () => {
-  it('shows everything about a bottle on one row, with market price as a dash', () => {
+  it('a row says what finds the bottle and what is left of it; format and market wait on its record', () => {
     mock.current = { ...base, bottles: [bottle()] };
     draw({ category: 'wines' });
     const row = screen.getByText('2016 Gravner Ribolla').closest('tr')!;
     const cells = within(row);
-    expect(cells.getByText('Gravner · Ribolla Gialla')).toBeInTheDocument();
+    expect(cells.getByText('Gravner · Ribolla Gialla · 2016')).toBeInTheDocument();
     expect(cells.getByText('orange')).toBeInTheDocument();
-    expect(cells.getByText('2016')).toBeInTheDocument();
     expect(cells.getByText('Friuli, Italy')).toBeInTheDocument();
-    expect(cells.getByText('750ml')).toBeInTheDocument();
     // the library's reference price: bare, its currency said once under the
     // table (`wine-reference-note`), never "$" in a lira house
     expect(cells.getByText('92.00')).toBeInTheDocument();
     expect(screen.getByTestId('wine-reference-note')).toHaveTextContent(/name no currency/);
-    // market price has no producer — a dash, never a number, never a zero
-    expect(cells.getByText('—')).toBeInTheDocument();
     // and a catalogue-only bottle is not given a fabricated stock of 0
     expect(cells.getByText('not in the cellar')).toBeInTheDocument();
     expect(cells.queryByText('0')).not.toBeInTheDocument();
@@ -777,10 +797,10 @@ describe('CellarNext — the wine register', () => {
   it('renders on-hand as a dash while the cellar is unanswered', () => {
     mock.current = { ...base, bottles: [bottle()], cellarKnown: false };
     draw({ category: 'wines' });
-    expect(screen.getByText(/cellar has not answered yet/)).toBeInTheDocument();
+    expect(screen.getByText('Counting the cellar…')).toBeInTheDocument();
     const row = screen.getByText('2016 Gravner Ribolla').closest('tr')!;
     expect(within(row).queryByText('not in the cellar')).not.toBeInTheDocument();
-    expect(within(row).getAllByText('—').length).toBeGreaterThanOrEqual(2);
+    expect(within(row).getAllByText('—').length).toBeGreaterThanOrEqual(1);
   });
 
   it('admits an empty book plainly', () => {
@@ -890,6 +910,7 @@ describe('CellarNext — the registers that are not wines', () => {
     mock.current = { ...base, registers: readout() };
     mock.register = { data: registerVM(), loading: false, error: null, refetch: () => {} };
     draw({ category: 'beer' });
+    showColumn(/^First bought$/);
 
     expect(screen.getByText('Efes Pilsen')).toBeInTheDocument();
     const row = screen.getByText('Efes Pilsen').closest('tr')!;
@@ -947,6 +968,7 @@ describe('CellarNext — the registers that are not wines', () => {
       loading: false, error: null, refetch: () => {},
     };
     draw({ category: 'beer' });
+    showColumn(/^First bought$/);
 
     const row = screen.getByText('Efes Pilsen').closest('tr')!;
     expect(within(row).getByText('3 Aug 2026')).toBeInTheDocument();
@@ -1097,6 +1119,7 @@ describe('CellarNext — the registers that are not wines', () => {
   it("lights only the order's mark in a door-only row's books cell, and still shows its First bought, Paid and two door-checked marks", () => {
     const { plain, door } = doorRows();
     drawRows([plain, door]);
+    showColumn(/^First bought$/);
     const row = screen.getByText('Zeytin Door').closest('tr')!;
     // The books cell still lights one mark, the order's: the door has no mark.
     const marks = row.querySelectorAll('.cl-mark[data-on="true"]');
@@ -1179,6 +1202,7 @@ describe('CellarNext — the registers that are not wines', () => {
       data: registerVM({ rows: [both, doorOnly] }), loading: false, error: null, refetch: () => {},
     };
     draw({ category: 'beer' });
+    showColumn(/^First bought$/);
 
     // Both books: the Paid cell's visible words name both, its note the double count.
     const bothRow = screen.getByText('Both Books').closest('tr')!;
@@ -1280,7 +1304,7 @@ describe('CellarNext — the registers that are not wines', () => {
     draw({ category: 'beer' });
     fireEvent.click(screen.getByText('Some Stranger Stout'));
     expect(screen.getByTestId('leaf-no-record')).toHaveTextContent(
-      /complete answer, not a missing one/,
+      /no quote and no till line here/,
     );
   });
 
@@ -1632,8 +1656,9 @@ describe('CellarNext — the registers that are not wines', () => {
       data: { rows: [], count: 0, truncated: false, referenceRows: 0, recipesAvailable: false, scopeNote: 'Only cocktails this restaurant owns.' },
     };
     draw({ category: 'cocktails' });
-    expect(screen.getByTestId('cocktails-empty')).toHaveTextContent(/the list is empty, not unread\.$/);
-    expect(screen.getByTestId('cocktails-empty')).not.toHaveTextContent(/Add one above/);
+    expect(screen.getByTestId('cocktails-empty')).toHaveTextContent(/The list is empty, not unread\.$/);
+    expect(screen.getByTestId('cocktails-empty')).not.toHaveTextContent(/Add/);
+    expect(screen.queryByRole('button', { name: /Add a cocktail/ })).toBeNull();
   });
 
   it('an owner or manager is offered the two acts and the recipe sheet, and sees no staff line', () => {
@@ -1775,6 +1800,7 @@ describe('the gesture set — the header owns the column, the cell owns the reco
 
   it('right-clicking a header opens that column’s own account — source and measured fill', () => {
     draw({ category: 'beer' });
+    showColumn(/^Last quote$/);
     const head = screen.getAllByRole('columnheader').find((h) => /Last quote/.test(h.textContent ?? ''))!;
     fireEvent.contextMenu(head);
     const menu = screen.getByTestId('column-menu');
@@ -1988,27 +2014,23 @@ describe('what this house’s book is called', () => {
     );
   });
 
-  it('the child registers carry the SAME name in their breadcrumb, not a literal', () => {
+  it('the child registers carry the SAME name in their way back, not a literal', () => {
     // The defect this pins: the rule was applied at the root and nowhere else,
     // so a Drinks-only house read the truth on /cellar and "The Cellar" one
     // click deep — the same lie, one level down.
     mock.current = { ...base, registers: carrying('non_alcoholic', 'soft_drinks') };
     mock.register = { data: registerVM({ register: 'non_alcoholic' }), loading: false, error: null, refetch: () => {} };
     draw({ category: 'non_alcoholic' }, '/non-alcoholic');
-    const crumb = screen.getByText('· register', { exact: false });
-    expect(crumb).toHaveTextContent('Drinks · register');
-    expect(crumb).not.toHaveTextContent('The Cellar');
+    const way = within(screen.getByRole('navigation', { name: 'Cellar registers' }));
+    expect(way.queryByText('The Cellar')).toBeNull();
     // And it still points at the parent, whatever the parent is called.
-    expect(within(crumb).getByRole('link')).toHaveAttribute('href', '/cellar');
+    expect(way.getByRole('link', { name: 'Drinks' })).toHaveAttribute('href', '/cellar');
   });
 
-  it('the wine register’s breadcrumb renders the rule, not a hardcoded string', () => {
+  it('the wine register’s way back renders the rule, not a hardcoded string', () => {
     mock.current = { ...base, bottles: [bottle()], registers: carrying('wines') };
     draw({ category: 'wines' }, '/wines');
-    const crumb = within(screen.getByTestId('wine-register')).getByText('· register', {
-      exact: false,
-    });
-    expect(crumb).toHaveTextContent('The Cellar · register');
+    expect(within(screen.getByRole('navigation', { name: 'Cellar registers' })).getByRole('link', { name: 'The Cellar' })).toHaveAttribute('href', '/cellar');
   });
 
   it('a book capped at its read limit offers Load more, and calls back into the data hook', () => {
@@ -2067,41 +2089,29 @@ describe('what this house’s book is called', () => {
     mock.current = { ...base, registers: carrying('beer', 'cocktails') };
     mock.register = { data: registerVM(), loading: false, error: null, refetch: () => {} };
     draw({ category: 'beer' }, '/beer');
-    expect(screen.getByText('· register', { exact: false })).toHaveTextContent(
-      'The Bar · register',
-    );
+    expect(within(screen.getByRole('navigation', { name: 'Cellar registers' })).getByRole('link', { name: 'The Bar' })).toHaveAttribute('href', '/cellar');
   });
 
-  it('an unread readout falls back to the route’s name in a breadcrumb as well', () => {
+  it('an unread readout falls back to the route’s name in a way back as well', () => {
     mock.current = { ...base, registers: null, registersLoading: true };
     mock.register = { data: registerVM(), loading: false, error: null, refetch: () => {} };
     draw({ category: 'beer' }, '/beer');
-    expect(screen.getByText('· register', { exact: false })).toHaveTextContent(
-      'The Cellar · register',
-    );
+    expect(within(document.querySelector<HTMLElement>('nav[aria-label="Cellar registers"]')!).getByText('The Cellar')).toHaveAttribute('href', '/cellar');
   });
 
   it('holds the registers section frame while the readout is read (CLS)', () => {
     mock.current = { ...base, registers: null, registersLoading: true };
     draw();
-    expect(screen.getAllByTestId('register-held')).toHaveLength(2);
+    expect(screen.getAllByTestId('register-held')).toHaveLength(4);
     expect(screen.getByTestId('registers-grid')).toBeInTheDocument();
   });
 
-  it('holds the settled 406 px, not 397: the last frame carries the missing 9 px (p16-3)', () => {
-    mock.current = { ...base, registers: null, registersLoading: true };
-    draw();
-    const [wine, catalogue] = screen.getAllByTestId('register-held');
-    expect(wine.style.paddingBottom).toBe('');
-    expect(catalogue.style.paddingBottom).toBe('9px');
-  });
 
   it('mounts the lower sections only after the registers read settles (CLS)', () => {
     mock.current = { ...base, registers: null, registersLoading: true };
     draw();
     expect(screen.queryByText('In the building tonight')).toBeNull();
-    // The signature is mounted but not drawn (r90): a hidden element holds its room and is never a shift.
-    expect((screen.getByText(/Every figure here was read/).closest('footer') as HTMLElement).style.visibility).toBe('hidden');
+    expect(screen.queryByText(/Every figure here was read/)).toBeNull();
   });
 
   it('mounts the lower sections once the readout is in', () => {
@@ -2109,9 +2119,6 @@ describe('what this house’s book is called', () => {
     draw();
     expect(screen.getByText('In the building tonight')).toBeInTheDocument();
     expect(screen.getByText(/Every figure here was read/)).toBeInTheDocument();
-    expect(
-      (screen.getByText(/Every figure here was read/).closest('footer') as HTMLElement).style.visibility,
-    ).toBe('');
   });
 
   it('draws no held frame once the readout is in', () => {
@@ -2581,11 +2588,11 @@ describe('CellarNext — first paint is the loaded layout (r90)', () => {
     mock.writes = writes;
     mock.cocktails = { data: null, loading: true, error: null };
     draw({ category: 'cocktails' });
-    expect(screen.getByText('Reading this house’s cocktails…')).toHaveAttribute('role', 'status');
+    expect(screen.getByText('Reading the list…')).toBeInTheDocument();
     const room = screen.getByTestId('cocktails-reading-room');
     expect(room).toHaveAttribute('aria-hidden', 'true');
     expect(room.querySelectorAll('tbody tr')).toHaveLength(1);
-    expect(room.querySelectorAll('thead th')).toHaveLength(7);
+    expect(room.querySelectorAll('thead th')).toHaveLength(2);
   });
 
   it('the held table is gone once the list is read (no empty rows beside real ones)', () => {
@@ -2621,28 +2628,22 @@ describe('CellarNext — first paint is the loaded layout (r90)', () => {
     expect(screen.getByTestId('recipe-sheet-mounted')).toHaveAttribute('data-hold-room', 'true');
   });
 
-  it('the register head holds the two lines the readout brings while it is read, and not once it has failed', () => {
+  it('the register says its name from the first paint, whatever the readout is doing', () => {
     mock.register = cocktailsRegister;
     mock.writes = writes;
     mock.cocktails = loadedList;
     mock.current = { ...base, registers: null, registersLoading: true };
-    const { container, unmount } = draw({ category: 'cocktails' });
-    const blanks = () => container.querySelectorAll('p[aria-hidden="true"]');
-    expect(blanks()).toHaveLength(2);
-    unmount();
-    mock.current = { ...base, registers: null, registersLoading: false, registersError: 'down' };
-    const failed = draw({ category: 'cocktails' });
-    expect(failed.container.querySelectorAll('p[aria-hidden="true"]')).toHaveLength(0);
+    draw({ category: 'cocktails' });
+    expect(screen.getByRole('heading', { level: 1, name: 'Cocktails' })).toBeInTheDocument();
   });
 
-  it('the signature keeps its place but is not drawn until the page has been read', () => {
+  it('nothing sits under a page still being read, so nothing is pushed down', () => {
     mock.current = { ...base, registers: null, registersLoading: true };
-    const { container, unmount } = draw();
-    const foot = () => container.querySelector('footer') as HTMLElement;
-    expect(foot().style.visibility).toBe('hidden');
+    const { unmount } = draw();
+    expect(screen.queryByTestId('cellar-naming-rule')).toBeNull();
     unmount();
     mock.current = { ...base, registers: readout(), registersLoading: false };
-    const read = draw();
-    expect((read.container.querySelector('footer') as HTMLElement).style.visibility).toBe('');
+    draw();
+    expect(screen.getByTestId('cellar-naming-rule')).toBeInTheDocument();
   });
 });

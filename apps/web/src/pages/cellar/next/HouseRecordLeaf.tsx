@@ -23,7 +23,10 @@
  *     never a working button that writes nowhere.
  */
 
-import { AlertTriangle, BookOpen, Lock, X } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, Lock, X } from 'lucide-react';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { Why } from '@/components/mudavym/Why';
 import {
   BOOK_LABEL,
   BOOK_SOURCE,
@@ -42,10 +45,10 @@ import type { RegisterRowVM } from './useCellarNextData';
 
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12 }}>
-      <span className="cl-dim">{label}</span>
-      <span className="cl-num" style={{ textAlign: 'right' }}>{value}</span>
-    </div>
+    <p className="cl-kv">
+      <span>{label}</span>
+      <span>{value}</span>
+    </p>
   );
 }
 
@@ -54,6 +57,7 @@ function Book({
   heading,
   sources,
   testId,
+  sourced,
   children,
 }: {
   id: keyof typeof BOOK_LABEL;
@@ -62,14 +66,17 @@ function Book({
   /** Overrides the book's own source, when a block reads more than one table. */
   sources?: string[];
   testId?: string;
+  /** Whether the tables it was read from are on show: one switch for the whole record. */
+  sourced: boolean;
   children: React.ReactNode;
 }) {
   const read = sources ?? [BOOK_SOURCE[id]];
   return (
     <section className="cl-book" data-testid={testId}>
-      <h4 className="cl-sec" style={{ margin: '0 0 6px' }}>{heading ?? BOOK_LABEL[id]}</h4>
-      <div style={{ display: 'grid', gap: 4 }}>{children}</div>
-      <p className="cl-note" style={{ marginTop: 7, fontSize: 10.5 }}>
+      <h3 className="cl-card-title">{heading ?? BOOK_LABEL[id]}</h3>
+      <div>{children}</div>
+      <Collapse open={sourced}>
+      <p className="cl-sub">
         Read from{' '}
         {read.map((src, i) => (
           <span key={src}>
@@ -79,6 +86,7 @@ function Book({
         ))}
         .
       </p>
+      </Collapse>
     </section>
   );
 }
@@ -116,16 +124,17 @@ export default function HouseRecordLeaf({
   stockingReason: string;
   onClose: () => void;
 }) {
+  const [sourced, setSourced] = useState(false);
   const h = row.house;
   const c = row.catalogue;
   const note = matchNote(c?.matchedBy ?? null);
 
   return (
-    <div className="cl-panel" data-testid="house-leaf" style={{ marginTop: 4 }}>
+    <div data-testid="house-leaf">
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h3 className="cl-h2" style={{ fontSize: 21 }}>{row.name}</h3>
-          <p className="cl-dim" style={{ margin: '3px 0 0', fontSize: 12 }}>
+          <h2 className="cl-h2">{row.name}</h2>
+          <p className="cl-sub" style={{ margin: '4px 0 0' }}>
             {[row.producer, c?.beverageType].filter(Boolean).join(' · ') || 'unattributed'}
           </p>
         </div>
@@ -135,30 +144,26 @@ export default function HouseRecordLeaf({
           onClick={onClose}
           aria-label="Close this record"
         >
-          <X size={13} aria-hidden />
+          <X size={14} aria-hidden />
           Close
         </button>
       </div>
 
-      <hr className="cl-rule-thin" style={{ margin: '14px 0' }} />
-
       {h === null ? (
-        <p className="cl-said" data-testid="leaf-no-record">
-          Nobody in this house has touched this bottle. It is in the shared
-          reference catalogue and appears on no menu, no invoice, no order, no
-          quote and no till line here. That is a complete answer, not a missing
-          one.
+        <p className="cl-said" data-testid="leaf-no-record" style={{ marginTop: 12 }}>
+          Nobody in this house has touched this bottle. It appears on no menu, no invoice, no
+          order, no quote and no till line here.
         </p>
       ) : (
         <>
-          <p className="cl-standing" style={{ marginTop: 0, fontSize: 14 }}>
+          <p className="cl-said" style={{ marginTop: 12 }}>
             {h.firstSeen
               ? `First appears in this house’s books on ${shortDate(h.firstSeen)}.`
               : 'This house’s books name it, though none of them is dated.'}
           </p>
-          <div className="cl-books" style={{ marginTop: 12 }}>
+          <div className="cl-books" style={{ marginTop: 16 }}>
             {h.onMenu ? (
-              <Book id="menu">
+              <Book sourced={sourced} id="menu">
                 <Fact label="Lines" value={count(h.onMenu.lines)} />
                 <Fact label="By the bottle" value={money(h.onMenu.bottlePrice)} />
                 <Fact label="By the glass" value={money(h.onMenu.glassPrice)} />
@@ -175,7 +180,7 @@ export default function HouseRecordLeaf({
               (() => {
                 const bb = boughtBook(h.bought);
                 return (
-                  <Book id="invoice" heading={bb.heading} sources={bb.sources} testId="bought-book">
+                  <Book sourced={sourced} id="invoice" heading={bb.heading} sources={bb.sources} testId="bought-book">
                     <Fact label="First bought" value={<>{shortDate(h.bought.first)}{bb.first}</>} />
                     <Fact label="Last bought" value={<>{shortDate(h.bought.last)}{bb.last}</>} />
                     <Fact label="Bottles" value={<>{count(h.bought.bottles)}{bb.sums}</>} />
@@ -188,7 +193,7 @@ export default function HouseRecordLeaf({
             ) : null}
 
             {h.ordered ? (
-              <Book id="order">
+              <Book sourced={sourced} id="order">
                 <Fact label="Orders" value={count(h.ordered.lines)} />
                 <Fact label="Last ordered" value={shortDate(h.ordered.lastAt)} />
                 <Fact label="At" value={money(h.ordered.lastPrice)} />
@@ -197,7 +202,7 @@ export default function HouseRecordLeaf({
             ) : null}
 
             {h.quoted ? (
-              <Book id="quote">
+              <Book sourced={sourced} id="quote">
                 <Fact label="Quotes" value={count(h.quoted.count)} />
                 <Fact label="Last quoted" value={shortDate(h.quoted.lastAt)} />
                 <Fact label="At" value={money(h.quoted.lastPrice)} />
@@ -207,7 +212,7 @@ export default function HouseRecordLeaf({
             ) : null}
 
             {h.poured ? (
-              <Book id="pos">
+              <Book sourced={sourced} id="pos">
                 <Fact label="Till lines" value={count(h.poured.lines)} />
                 <Fact label="Sold" value={count(h.poured.qty)} />
                 <Fact label="Taken" value={money(h.poured.revenue)} />
@@ -222,13 +227,9 @@ export default function HouseRecordLeaf({
       {/* ── what the shared catalogue adds, and how we got there ─────────── */}
       {c ? (
         <>
-          <hr className="cl-rule-thin" style={{ margin: '16px 0 12px' }} />
-          <h4 className="cl-sec" style={{ margin: '0 0 8px' }}>
-            <BookOpen size={11} aria-hidden style={{ verticalAlign: '-1px', marginRight: 5 }} />
-            The shared catalogue
-          </h4>
-          <div className="cl-books">
-            <div style={{ display: 'grid', gap: 4 }}>
+          <div className="cl-books" style={{ marginTop: 16 }}>
+            <div className="cl-book">
+              <h3 className="cl-card-title">In the shared catalogue</h3>
               <Fact label="Type" value={c.beverageType ?? EM} />
               <Fact
                 label="Origin"
@@ -265,22 +266,22 @@ export default function HouseRecordLeaf({
         </p>
       ) : null}
 
-      {/* ── the one control, and why it does nothing ─────────────────────── */}
-      <hr className="cl-rule-thin" style={{ margin: '16px 0 12px' }} />
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-        <button
-          type="button"
-          className="cl-btn cl-focus"
-          disabled
-          data-testid="stock-gate"
-          aria-describedby="cl-stock-why"
-        >
-          <Lock size={13} aria-hidden />
+      {/* The one control, and why it does nothing: drawn, disabled, with the gateway's own sentence. */}
+      <div style={{ marginTop: 16 }}>
+        <button type="button" className="cl-btn cl-focus" disabled data-testid="stock-gate" aria-describedby="cl-stock-why">
+          <Lock size={14} aria-hidden />
           Count into the cellar
         </button>
-        <p id="cl-stock-why" className="cl-note" style={{ margin: 0, flex: '1 1 320px' }}>
-          {stockingReason}
-        </p>
+        <Why label="Why this cannot be counted">
+          <p id="cl-stock-why">{stockingReason}</p>
+        </Why>
+        {h !== null ? (
+          <div className="mdv-why">
+            <button type="button" aria-expanded={sourced} onClick={() => setSourced((v) => !v)}>
+              Where each figure was read <span aria-hidden data-open={sourced ? 'true' : 'false'} />
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

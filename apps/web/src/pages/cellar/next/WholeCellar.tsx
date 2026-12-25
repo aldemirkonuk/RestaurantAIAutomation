@@ -24,11 +24,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, LayoutList } from 'lucide-react';
+import { Why } from '@/components/mudavym/Why';
 import ColumnMenu from './ColumnMenu';
 import SeriesPanel from './SeriesPanel';
 import { REGISTER_TITLE, count, type RegisterId } from './cellar-format';
 import { WHOLE_CELLAR_COLUMNS, type CellarColumn } from './cellar-columns';
 import { cellFor, sortValueFor } from './registerCells';
+import { GapRow } from './GapRow';
+import { useNearRows } from './useNearRows';
 import { useRowRecord, useWholeCellar, type WholeRowVM } from './useCellarNextData';
 
 function valueFor(r: WholeRowVM, id: string): string | number | null {
@@ -92,23 +95,20 @@ export default function WholeCellar({
     });
   }, [whole.rows, query, facet, sortKey, asc]);
 
+  const keys = useMemo(() => shown.map((r) => `${r.register}:${r.key}`), [shown]);
+  const near = useNearRows<HTMLTableSectionElement>(keys, 56);
+
   const facets = useMemo(
     () => (carried ?? []).filter((r) => r !== 'wines'),
     [carried],
   );
 
   return (
-    <section style={{ marginTop: 26 }} data-testid="whole-cellar">
-      <h2 className="cl-sec">Everything at once</h2>
+    <section className="cl-section" data-testid="whole-cellar">
+      <h2>Everything at once</h2>
 
       {!open ? (
         <>
-          <p className="cl-said">
-            One flat book across every register this house carries, with only the
-            columns that mean the same thing in all of them — what we list it at,
-            what we have paid, what the till sold and took, and who quoted it
-            last.
-          </p>
           <button
             type="button"
             className="cl-btn cl-focus"
@@ -119,14 +119,18 @@ export default function WholeCellar({
             Open the whole cellar
             {facets.length > 0 ? ` (${facets.length} reads)` : ''}
           </button>
-          <p className="cl-note">
-            Not read on page load: this is one request per register, and a page
-            does not spend that on somebody who came to look at one card.
-          </p>
+          <Why label="What this list holds">
+            <p>
+              One flat book across every register this house carries, with only the columns that mean
+              the same thing in all of them: what we list it at, what we have paid, what the till
+              sold and took, and who quoted it last. It is one read per register, so it waits to be
+              asked for.
+            </p>
+          </Why>
         </>
       ) : (
         <>
-          <div className="cl-row-controls">
+          <div className="cl-find" style={{ marginBottom: 12 }}>
             <label htmlFor="cl-whole-search" className="cl-sr">
               Search the whole cellar
             </label>
@@ -137,7 +141,7 @@ export default function WholeCellar({
               placeholder="Search every register…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              style={{ flex: '1 1 220px', minWidth: 200 }}
+              style={{ flex: '1 1 240px', minWidth: 0 }}
             />
             <label htmlFor="cl-whole-facet" className="cl-sr">
               Register
@@ -155,7 +159,7 @@ export default function WholeCellar({
                 </option>
               ))}
             </select>
-            <span className="cl-dim" style={{ fontSize: 12, marginLeft: 'auto' }}>
+            <span className="cl-count" role="status">
               {count(shown.length)} of {count(whole.rows.length)}
             </span>
           </div>
@@ -183,8 +187,8 @@ export default function WholeCellar({
               No row in any of this house’s registers matches this reading.
             </p>
           ) : (
-            <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}>
-              <table className="cl-table">
+            <div className="cl-frame">
+              <table className="cl-table cl-rows" aria-rowcount={shown.length + 1}>
                 <thead>
                   <tr>
                     {WHOLE_CELLAR_COLUMNS.map((c) => (
@@ -223,12 +227,16 @@ export default function WholeCellar({
                     ))}
                   </tr>
                 </thead>
-                <tbody>
-                  {shown.map((r) => (
-                    <tr key={`${r.register}:${r.key}`} tabIndex={0}>
+                <tbody ref={near.listRef} {...near.listProps}>
+                  {near.parts.map((part) => {
+                    if ('gap' in part) return <GapRow key={part.at} height={part.gap} cols={WHOLE_CELLAR_COLUMNS.length} />;
+                    const r = shown[part.row];
+                    return (
+                    <tr key={keys[part.row]} data-row={part.row} aria-rowindex={part.row + 2} tabIndex={0}>
                       {WHOLE_CELLAR_COLUMNS.map((c) => (
                         <td
                           key={c.id}
+                          data-key={c.id === 'register' ? 'true' : undefined}
                           className={c.kind === 'figure' ? 'cl-num' : undefined}
                           style={{ textAlign: c.kind === 'figure' ? 'right' : 'left' }}
                           data-series={c.series !== null ? 'true' : undefined}
@@ -245,18 +253,20 @@ export default function WholeCellar({
                         </td>
                       ))}
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
 
-          <p className="cl-note">
-            Wines are not in this list. A wine row carries a stock figure and a
-            beer row cannot, so putting them in one table would mean one of the
-            two columns lying. Nothing here can be counted into the cellar yet:
-            the cellar keeps stock only for wines in the wine library.
-          </p>
+          <Why label="Why wines are missing">
+            <p>
+              Wines are not in this list. A wine row carries a stock figure and a beer row cannot, so
+              putting them in one table would mean one of the two columns lying. Nothing here can be
+              counted into the cellar yet: the cellar keeps stock only for wines in the wine library.
+            </p>
+          </Why>
 
           {series !== null ? (
             <div style={{ marginTop: 16 }}>

@@ -573,7 +573,7 @@ describe('the pure-alcohol card gives standard drinks and strength (r110 drinks-
     expect(screen.getByTestId('drink-card-std')).toBe(held);
     expect(held.textContent).toBe('1.4 US standard drinks (14 g each)');
     const css = readFileSync(`${__dirname}/../cellar-next.css`, 'utf8').replace(/\s+/g, ' ');
-    expect(css).toContain('.cl-rcp-card-std { display: block; font-size: 11.5px; line-height: 1.4; min-height: 2.8em; min-height: 2lh;');
+    expect(css).toContain('.cl-rcp-card-std { display: block; font-size: 12px; line-height: 1.4; min-height: 2.8em; min-height: 2lh;');
   });
 
   it('staff (no money) get it too, and a partial figure gives no number', () => {
