@@ -129,7 +129,7 @@ const GLYPH_CODES: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/^€|^eur/i, ["EUR"]],
   [/^£|^gbp/i, ["GBP"]],
   [/^₺|^tl$|^t\.?l\.?$|^try|^türk\s*liras|^turk\s*liras/i, ["TRY"]],
-  [/^₽|^rub/i, ["RUB"]],
+  [/^₽|^rub|^руб/i, ["RUB"]],
   [/^¥|^jpy|^cny|^rmb/i, ["JPY", "CNY"]],
   [/^₴|^uah/i, ["UAH"]],
   [/^chf|^fr\.?$/i, ["CHF"]],

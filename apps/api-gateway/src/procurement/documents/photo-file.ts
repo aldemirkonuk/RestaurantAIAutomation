@@ -38,7 +38,7 @@ export function assertReadable(kind: FileKind): void {
     heic: "This photo is in the HEIC format, which cannot be read here. Send it as a JPEG: on an iPhone, Settings, Camera, Formats, Most Compatible, then take the photo again.",
     tiff: "This picture is a TIFF file, which cannot be read here. Send it as a JPEG, a PNG or a PDF.",
     bmp: "This picture is a BMP file, which cannot be read here. Send it as a JPEG, a PNG or a PDF.",
-    office: "This is a Word, Excel or zip file, not a photo or a PDF. Save it as a PDF and send that.",
+    office: "This is a Word, old Excel (.xls) or zip file, which cannot be read here. Save a document as a PDF, or a spreadsheet as .xlsx or CSV, and send that.",
   };
   const said = why[kind];
   if (said) throw new UnreadableFileError(said);
