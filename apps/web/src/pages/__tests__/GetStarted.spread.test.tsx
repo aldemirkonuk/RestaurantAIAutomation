@@ -115,7 +115,7 @@ describe('GetStarted on the open book', () => {
     expect(fill.getAttribute('style') ?? '').not.toMatch(/width/)
     const css = readFileSync(resolve(process.cwd(), 'src/components/brand/endpaper.css'), 'utf8')
     expect(css).toMatch(/\.mdv-spread-progress \{\s*height: 2px;/)
-    expect(css).toMatch(/\.mdv-spread-progress__fill \{[^}]*width: 100%;[^}]*transform: scaleX\(0\.5\);[^}]*transform-origin: left;[^}]*transition: transform 320ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/)
+    expect(css).toMatch(/\.mdv-spread-progress__fill \{[^}]*width: 100%;[^}]*transform: scaleX\(0\.5\);[^}]*transform-origin: left;[^}]*transition: transform var\(--dur-settle\) var\(--ease-house\);/)
     expect(css).toMatch(/\.mdv-spread-progress__fill--full \{\s*transform: scaleX\(1\);/)
     expect(css).toMatch(/\[dir='rtl'\] \.mdv-spread-progress__fill \{\s*transform-origin: right;/)
     expect(css).not.toMatch(/transition: width/)
