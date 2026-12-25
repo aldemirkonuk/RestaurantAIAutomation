@@ -416,7 +416,7 @@ describe("the founder's L11 confirmation: a price a person set after the menu wa
     expect(within(rows[0]).getByRole('button', { name: 'Keep the bottle price of Rioja' })).toBeInTheDocument();
     expect(rows[1]).toHaveAttribute('data-after-read', 'false');
     expect(screen.getByTestId('menu-plan-typed-after')).toHaveTextContent(
-      '1 price was set by a person after this menu was read (2026-09-05). This menu would replace it unless kept.',
+      'This menu would replace 1 price a person set after it was read (2026-09-05), unless kept.',
     );
   });
 
@@ -501,7 +501,11 @@ describe('the price-change summary above Make it current (r102 menu-critic-3)', 
     mockPlan.mockResolvedValue(plan({ lines: [line(), BAROLO, big], counts: { ...plan().counts, change: 2 } }));
     mount(true);
     const said = await screen.findByTestId('menu-plan-change-summary');
-    expect(said.textContent).toBe(`2 prices move. The largest is Amarone, bottle: ${m(90)} to ${m(120)}. 1 locked price stays.`);
+    expect(said.textContent).toBe('2 prices move. 1 locked price stays.');
+    // The largest move is the first thing under the prices it belongs to.
+    const largest = screen.getByTestId('menu-plan-largest');
+    expect(largest.textContent).toBe(`The largest is Amarone, bottle: ${m(90)} to ${m(120)}.`);
+    expect(largest.closest('details')).toHaveTextContent('Price changes (');
     expect(said.compareDocumentPosition(screen.getByRole('button', { name: 'Make it current' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -509,7 +513,8 @@ describe('the price-change summary above Make it current (r102 menu-critic-3)', 
     const cut = line({ bottle: { kind: 'bottle', menuPrice: 40, housePrice: 50, result: 'change', lastSet: null, lock: null } });
     mockPlan.mockResolvedValue(plan({ lines: [cut], counts: { ...plan().counts, change: 1, held_by_lock: 0 } }));
     mount(true);
-    expect((await screen.findByTestId('menu-plan-change-summary')).textContent).toBe(`1 price moves. The largest is Chianti, bottle: ${m(50)} to ${m(40)}. No locked price is in the way.`);
+    expect((await screen.findByTestId('menu-plan-change-summary')).textContent).toBe('1 price moves. No locked price is in the way.');
+    expect(screen.getByTestId('menu-plan-largest').textContent).toBe(`The largest is Chianti, bottle: ${m(50)} to ${m(40)}.`);
   });
 
   it('a person who cannot choose is not shown a summary of a choice they cannot make', async () => {
@@ -574,7 +579,7 @@ describe('r111 g2: what changes for the dishes', () => {
     mockPlan.mockResolvedValue(plan({ kitchenChanges: changes }));
     mount(true);
     const box = await screen.findByTestId('menu-plan-dish-changes');
-    expect(box.closest('details')).toHaveTextContent('What changes for the dishes (6)');
+    expect(box.closest('details')).toHaveTextContent('Dish changes (6)');
     expect(box.querySelectorAll('li')).toHaveLength(6);
     // Said in view too, and the list is one press away, not a fold inside a fold.
     const also = screen.getByTestId('menu-plan-also');
