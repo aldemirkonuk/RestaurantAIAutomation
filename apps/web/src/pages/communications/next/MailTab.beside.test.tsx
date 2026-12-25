@@ -80,10 +80,10 @@ describe('the list beside the conversation', () => {
   it('somebody open: the first few and the open one, who and when only, and it says how many are not shown', async () => {
     mount('/communications?tab=mail&with=vendor%3Ap7');
     const rows = await screen.findAllByTestId('mail-person');
-    expect(rows.map((r) => r.getAttribute('data-mail-key'))).toEqual(['vendor:p1', 'vendor:p2', 'vendor:p3', 'vendor:p4', 'vendor:p7']);
-    expect(rows[4]).toHaveAttribute('aria-current', 'true');
+    expect(rows.map((r) => r.getAttribute('data-mail-key'))).toEqual(['vendor:p1', 'vendor:p2', 'vendor:p3', 'vendor:p7']);
+    expect(rows[3]).toHaveAttribute('aria-current', 'true');
     expect(within(rows[0]!).queryByText('Line 1')).toBeNull();
-    expect(screen.getByTestId('beside-more')).toHaveTextContent('2 more under Everyone.');
+    expect(screen.getByTestId('beside-more')).toHaveTextContent('3 more under Everyone.');
     fireEvent.click(screen.getByTestId('beside-all'));
     expect(await screen.findAllByTestId('mail-person')).toHaveLength(7);
     expect(screen.queryByTestId('beside-more')).toBeNull();
@@ -91,7 +91,7 @@ describe('the list beside the conversation', () => {
 
   it('the words that say how many more bring them back', async () => {
     mount('/communications?tab=mail&with=vendor%3Ap7');
-    fireEvent.click(await screen.findByRole('button', { name: '2 more under Everyone.' }));
+    fireEvent.click(await screen.findByRole('button', { name: '3 more under Everyone.' }));
     expect(await screen.findAllByTestId('mail-person')).toHaveLength(7);
   });
 

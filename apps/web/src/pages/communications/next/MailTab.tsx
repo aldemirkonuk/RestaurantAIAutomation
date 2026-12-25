@@ -369,7 +369,7 @@ const NO_NAME = {
 } as const;
 
 /** Rows kept beside an open conversation; the whole list is one press away. */
-const BESIDE_ROWS = 4;
+const BESIDE_ROWS = 3;
 
 function PersonRow({
   p,

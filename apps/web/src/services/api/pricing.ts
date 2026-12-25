@@ -38,7 +38,7 @@ export interface PriceAdvice {
   /**
    * ADR 0193 round 3: the lock that holds this price, when one does. A locked
    * price keeps its advice (a true margin is never hidden) but cannot be
-   * accepted; it is changed only with "Change and keep locked" on /menu.
+   * accepted; it is changed only with "Change price" on /menu.
    */
   locked?: LockMark | null
 }
