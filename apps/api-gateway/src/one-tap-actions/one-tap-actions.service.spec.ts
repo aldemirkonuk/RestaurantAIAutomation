@@ -13,7 +13,10 @@ import { OneTapActionsService } from "./one-tap-actions.service";
 type Captured = { table: string; filters: Record<string, unknown> };
 
 /** Supabase stub that records the filters each query applied. */
-function makeDb(row: Record<string, unknown> | null) {
+function makeDb(
+  row: Record<string, unknown> | null,
+  readError?: { code: string; message: string },
+) {
   const captured: Captured[] = [];
 
   const client: any = {
@@ -35,6 +38,11 @@ function makeDb(row: Record<string, unknown> | null) {
         order: () => q,
         // A query filtered to a restaurant that does not own the row finds nothing,
         // which is what a scoped query does in Postgres.
+        maybeSingle: async () => {
+          if (readError) return { data: null, error: readError };
+          const wanted = entry.filters["restaurant_id"];
+          return { data: row && (wanted == null || row.restaurant_id === wanted) ? row : null, error: null };
+        },
         single: async () => {
           const wanted = entry.filters["restaurant_id"];
           if (wanted != null && row && row.restaurant_id !== wanted)
@@ -146,6 +154,39 @@ describe("one-tap actions tenancy", () => {
     await expect(service.cancelAction("act-1", "rest-B")).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  it("says a read that failed is a failed read, not a missing action", async () => {
+    const { db } = makeDb(ACTION, { code: "57014", message: "canceling statement" });
+    const failing = new OneTapActionsService(db, ws, procurement, seals);
+    const said = await failing.getAction("act-1", "rest-A").catch((e) => e);
+    expect(said.getStatus()).toBe(500);
+    expect(said.message).not.toMatch(/not found|canceling/i);
+
+    const bad = makeDb(ACTION, { code: "22P02", message: "invalid input syntax for type uuid" });
+    await expect(
+      new OneTapActionsService(bad.db, ws, procurement, seals).getAction("x", "rest-A"),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it("an edit cannot mark an action done or cancelled; the rest of it can be edited", async () => {
+    for (const status of ["completed", "cancelled"]) {
+      const { service, captured } = svc({ ...ACTION, action_type: "delivery_confirm" });
+      await expect(
+        service.updateAction("act-1", "rest-A", { title: "x", status } as any),
+      ).rejects.toThrow(/Nothing was changed/);
+      expect(captured).toHaveLength(1); // the read, and no write
+    }
+    const { service } = svc(ACTION);
+    await expect(
+      service.updateAction("act-1", "rest-A", { title: "x", status: "pending" } as any),
+    ).resolves.toBeDefined();
+  });
+
+  it("a completed action stays on the record when somebody cancels it", async () => {
+    const { service, captured } = svc({ ...ACTION, status: "completed" });
+    await expect(service.cancelAction("act-1", "rest-A")).rejects.toThrow(/already completed/);
+    expect(captured).toHaveLength(1);
   });
 
   it("scopes the execute UPDATE by restaurant_id, not just the pre-check", async () => {
