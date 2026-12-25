@@ -17,6 +17,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { RestaurantBranchSwitcher } from '../../../components/layout/RestaurantBranchSwitcher';
+import { ActButton, Figure, SkeletonRows } from '../../../components/mudavym';
 import { Collapse } from '../../../components/mudavym/Collapse';
 import { PageHead } from '../../../components/mudavym/PageHead';
 import { Why } from '../../../components/mudavym/Why';
@@ -128,7 +129,7 @@ function Fold({ label, count, open, onToggle, children, testId }: {
     <section className="pn-fold" data-testid={testId}>
       <button type="button" className="pn-fold__head" aria-expanded={open} onClick={onToggle}>
         <span>{label}</span>
-        <span className="pn-fold__n">{count}</span>
+        <Figure className="pn-fold__n" value={count} />
         <span className="pn-fold__mark" data-open={open} aria-hidden="true" />
       </button>
       <Collapse open={open}>{children}</Collapse>
@@ -183,7 +184,25 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
   );
   const rungLabel = RUNGS.find((r) => r.id === rung)?.label ?? 'All offers';
   const selected = offers.find((o) => o.id === selectedId) ?? null;
-  const busy = dismiss.isPending || restore.isPending;
+  /** The offer whose act is out, and the last act refused, said where it was pressed. */
+  const [acting, setActing] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ id: string; words: string } | null>(null);
+  const settle = (act: (id: string) => Promise<unknown>, not: string) => async (id: string) => {
+    if (acting) return false;
+    setActing(id);
+    setRefused(null);
+    try {
+      await act(id);
+      return true;
+    } catch (e) {
+      setRefused({ id, words: `${not} (${failureOf(e).message}). Nothing changed.` });
+      return false;
+    } finally {
+      setActing(null);
+    }
+  };
+  const putItAway = settle(dismiss.mutateAsync, 'This offer was not put away');
+  const bringBack = settle(restore.mutateAsync, 'This offer was not brought back');
 
   const compact = (g: OfferGain) => bands.compact.filter((r) => gainOf(r) === g);
   const gains = compact('gain');
@@ -200,9 +219,10 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
       tier={r.tier}
       today={today}
       onOpenDetail={setSelectedId}
-      onDismiss={(id) => dismiss.mutate(id)}
-      onRestore={(id) => restore.mutate(id)}
-      busy={busy}
+      onDismiss={putItAway}
+      onRestore={bringBack}
+      acting={acting}
+      refused={refused?.id === r.offer.id ? refused.words : null}
     />
   );
   const rows = (list: RankedOffer[], cls: string, label: string) =>
@@ -220,7 +240,8 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
   return (
     <div className="mudavym pn-page" data-ground={ground}>
       <div className="pn-wrap">
-        <PageHead title="Promotions" status={data ? standingLine(data) : undefined} more={<RestaurantBranchSwitcher />}>
+        <PageHead title="Promotions" status={data ? standingLine(data) : isLoading ? 'Reading the offers…' : undefined} more={<RestaurantBranchSwitcher />}>
+          {isLoading && <div className="pn-scope pn-scope--wait mdv-skel__block" aria-hidden="true" />}
           {data && ready && (
             <ScopeBar
               rung={rung}
@@ -248,10 +269,9 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
 
         <section aria-label="Offers">
           {isLoading && (
-            <div aria-busy="true" aria-label="Reading the offers">
-              {[96, 64, 64, 64].map((h, i) => (
-                <div className="pn-skel" key={i} style={{ height: h }} aria-hidden="true" />
-              ))}
+            <div className="pn-wait mdv-sk" aria-busy="true" aria-label="Reading the offers">
+              <div className="mdv-skel__block pn-wait__hero" aria-hidden="true" />
+              <SkeletonRows rows={8} />
             </div>
           )}
 
@@ -292,7 +312,7 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
                     {cheaper.length > 0 && (
                       <>
                         <h2 className="pn-group">
-                          Cheaper, worth not known <span>{cheaper.length}</span>
+                          Cheaper, worth not known <Figure value={cheaper.length} />
                         </h2>
                         {rows(cheaper, 'pn-row-compact', 'Offers cheaper than your lowest other vendor, with no worth to rank by')}
                       </>
@@ -305,7 +325,7 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
                       ) : (
                         <>
                           <h2 className="pn-group">
-                            Worth not known <span>{unknown.length}</span>
+                            Worth not known <Figure value={unknown.length} />
                           </h2>
                           {rows(unknown, 'pn-row-compact', 'Offers that could not be compared')}
                         </>
@@ -362,15 +382,18 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
                           {o.dismissed_at ? `, put away ${new Date(o.dismissed_at).toLocaleDateString()}` : ''}
                         </span>
                       </span>
-                      <button
-                        type="button"
+                      <ActButton
+                        tone="none"
+                        state={acting === o.id ? 'busy' : refused?.id === o.id ? 'failed' : 'idle'}
+                        failedLabel="Not restored"
                         className="pn-btn pn-btn--quiet"
-                        disabled={busy}
-                        onClick={() => restore.mutate(o.id)}
+                        disabled={acting !== null && acting !== o.id}
+                        onClick={() => void bringBack(o.id)}
                         aria-label={`Restore ${o.name}`}
                       >
                         Restore
-                      </button>
+                      </ActButton>
+                      {refused?.id === o.id && <span role="alert" className="pn-refused">{refused.words}</span>}
                     </div>
                   ))}
                 </Fold>
@@ -379,21 +402,22 @@ export function PromotionsNext({ ground }: PromotionsNextProps = {}) {
           )}
         </section>
 
-        <footer className="pn-end">
+        {!isLoading && <footer className="pn-end">
           {data ? <HowWorked data={data} /> : <span />}
           <Link to="/communications" title="Senders and strangers live with the rest of the house’s mail">
             Open in Communications
           </Link>
-        </footer>
+        </footer>}
       </div>
 
       <OfferSheet
         offer={selected}
         today={today}
         onClose={() => setSelectedId(null)}
-        onDismiss={(id) => dismiss.mutate(id)}
-        onRestore={(id) => restore.mutate(id)}
-        busy={busy}
+        onDismiss={putItAway}
+        onRestore={bringBack}
+        acting={acting}
+        refused={selected && refused?.id === selected.id ? refused.words : null}
       />
     </div>
   );
