@@ -6,7 +6,7 @@
 .sh-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .sh-action {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  min-height: 96px; padding: 12px 8px;
+  min-height: 120px; padding: 12px 8px;
   border: 1px solid var(--paper-2); border-radius: 12px;
   background: var(--paper-1); color: var(--ink-1);
   font: inherit; font-size: 16px; font-weight: 600; text-decoration: none; cursor: pointer;
@@ -23,7 +23,7 @@
 
 .sh-row { position: relative; overflow: hidden; border-bottom: 1px solid var(--paper-2); }
 .sh-row__back { position: absolute; inset: 0; display: flex; align-items: center; padding-left: 16px; background: var(--seal-tint); color: var(--seal); font-size: 14px; font-weight: 600; opacity: 0; }
-.sh-row__front { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 8px 0; background: var(--paper-0); color: var(--ink-1); text-decoration: none; touch-action: pan-y; }
+.sh-row__front { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 8px 0; background: var(--paper-0); color: var(--ink-1); text-decoration: none; touch-action: pan-y; }
 .sh-row__front:active { background: var(--paper-1); }
 .sh-row[data-swiping='true'] .sh-row__back { opacity: 1; }
 .sh-row__name { min-width: 0; font-size: 16px; line-height: 24px; overflow-wrap: anywhere; }

@@ -197,8 +197,8 @@ describe('staff-home.css', () => {
     expect(noComments).not.toMatch(/rgba?\(/);
   });
   it('keeps thumb-size targets, no transition-all, and a reduced-motion branch', () => {
-    expect(css).toMatch(/\.sh-action\s*{[^}]*min-height: 96px/);
-    expect(css).toMatch(/\.sh-row__front\s*{[^}]*min-height: 56px/);
+    expect(css).toMatch(/\.sh-action\s*{[^}]*min-height: 120px/);
+    expect(css).toMatch(/\.sh-row__front\s*{[^}]*min-height: 64px/);
     expect(css).not.toMatch(/transition:\s*all|transition-property:\s*all/);
     expect(css).toMatch(/prefers-reduced-motion: reduce/);
   });
