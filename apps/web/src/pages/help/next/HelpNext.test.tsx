@@ -12,6 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { openRows } from '@/components/settings/houseListTestKit';
 import { MemoryRouter } from 'react-router-dom';
 import type { Fetched } from './hp-readiness';
 import type { ServiceState } from './hp-service';
@@ -64,6 +65,7 @@ function renderHelp(over: Record<string, unknown> = {}) {
       <HelpNext />
     </MemoryRouter>,
   );
+  openRows();
 }
 
 beforeEach(() => {
@@ -73,12 +75,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** The rail's own eyebrow ("What to do next") is a `<p>`, not a heading — its
- * `<h2>` is the status line ("Everything reads clear right now." / "N things
- * worth a look."), which is deliberately status-dependent text, not a fixed
- * title. The eyebrow is the stable anchor to the section from a test. */
 function railSection(): HTMLElement {
-  return screen.getByText('What to do next').closest('section')!;
+  return screen.getByRole('region', { name: 'What to do next' });
 }
 
 describe('the "What to do next" rail — ADR 0160 §111, separate from Section I', () => {
@@ -88,7 +86,7 @@ describe('the "What to do next" rail — ADR 0160 §111, separate from Section I
     expect(rail).toBeInTheDocument();
     expect(within(rail).getByText('Everything reads clear right now.')).toBeInTheDocument();
     // It is not Section I — Section I keeps its own heading, outside the rail.
-    const sectionIHeading = screen.getByRole('heading', { name: 'This house, right now' });
+    const sectionIHeading = screen.getByRole('heading', { name: 'How things stand' });
     expect(rail).not.toContainElement(sectionIHeading);
   });
 
@@ -106,13 +104,19 @@ describe('the "What to do next" rail — ADR 0160 §111, separate from Section I
     expect(within(rail).getByRole('link', { name: 'Reconnect' })).toBeInTheDocument();
   });
 
-  it('carries its own "Write to support" shortcut', () => {
-    renderHelp();
-    // Two triggers exist on the page once this graft lands: the rail's and
-    // "Reach a person"'s. Both must open the same panel (asserted below).
-    const triggers = screen.getAllByRole('button', { name: 'Write to support' });
-    expect(triggers.length).toBeGreaterThanOrEqual(2);
+  it('shows the first two things to do and folds the rest behind their count', () => {
+    renderHelp({
+      mail: ok({ reader: { granted: false, enabled: true, lastReadAt: null, lastError: null } }),
+      ordersPending: ok({ count: 3 }),
+      oneTap: ok([{ id: 'a1', title: 'Approve an order', priority: 'high' }]),
+    });
+    const rail = railSection();
+    expect(rail.querySelectorAll('.hl-fold')).toHaveLength(2);
+    const count = within(rail).getByText(/things worth a look/).textContent!.match(/\d+/)![0];
+    fireEvent.click(within(rail).getByRole('button', { name: `Show all ${count}` }));
+    expect(rail.querySelectorAll('.hl-fold')).toHaveLength(Number(count));
   });
+
 });
 
 describe('"Write to support" opens the centred panel — never a bare mailto navigation', () => {
@@ -134,9 +138,9 @@ describe('"Write to support" opens the centred panel — never a bare mailto nav
     ).toBeInTheDocument();
   });
 
-  it('clicking the rail\'s own "Write to support" opens the same panel', () => {
+  it('clicking "Write to support" at the top of the page opens the same panel', () => {
     renderHelp();
-    fireEvent.click(within(railSection()).getByRole('button', { name: 'Write to support' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Write to support' })[0]);
     expect(
       screen.getByRole('dialog', { name: 'Write to support with these readings' }),
     ).toBeInTheDocument();

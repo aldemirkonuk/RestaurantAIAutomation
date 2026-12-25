@@ -1,7 +1,6 @@
 /**
- * The type floor for /connections (r58 N-04): no text below 11 px, kickers at
- * 11 px with 0.08em tracking, sentences at 14/22, and every motion in the
- * stylesheet gated by prefers-reduced-motion.
+ * The type floor for /connections (r58 N-04): no text below 11 px, one
+ * short scale, sentences at 14/22, and every motion in the stylesheet gated by prefers-reduced-motion.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -32,22 +31,19 @@ describe('/connections type floor', () => {
     expect(bad).toEqual([]);
   });
 
-  it.each(['cx-eyebrow', 'cx-tally-k', 'cx-sec-n', 'cx-sec-k', 'cx-col-h', 'cx-chip', 'cx-owner'])(
-    'kicker %s is 11px with 0.08em tracking',
-    (c) => {
-      expect(decl(`.mudavym .${c}`, 'font-size')).toBe('11px');
-      expect(decl(`.mudavym .${c}`, 'letter-spacing')).toBe('0.08em');
-    },
-  );
+  it('uses only the page scale: 15, 14 and 13 px', () => {
+    const sizes = new Set([...css.matchAll(/font-size: *([0-9.]+)px/g)].map((m) => Number(m[1])));
+    expect([...sizes].sort()).toEqual([13, 14, 15]);
+  });
 
   it('sets sentences at 14px on 22px', () => {
     expect(decl('.mudavym .cx-row-why', 'font-size')).toBe('14px');
     expect(decl('.mudavym .cx-row-why', 'line-height')).toBe('22px');
   });
 
-  it('gates the disclosure fade by prefers-reduced-motion', () => {
+  it('drops every transition under prefers-reduced-motion', () => {
     const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
-    expect(reduced).toMatch(/cx-row-why\[open\][^}]*animation: none/);
+    expect(reduced).toMatch(/transition: none/);
     expect(css).not.toMatch(/transition: *all|transition-all/);
   });
 });

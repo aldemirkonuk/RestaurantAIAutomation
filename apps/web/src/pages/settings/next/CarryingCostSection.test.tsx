@@ -16,7 +16,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
+import { renderRows } from '@/components/settings/houseListTestKit';
 import { CarryingCostSection, MAX_PERCENT, MIN_PERCENT, readTyped } from './CarryingCostSection';
 import type { SettingsNextData } from './useSettingsNextData';
 
@@ -52,7 +53,7 @@ function mount(over: Record<string, unknown> = {}) {
     houseCarryingCost: remote(reg()),
     ...over,
   } as unknown as SettingsNextData;
-  render(<CarryingCostSection data={data} />);
+  renderRows(<CarryingCostSection data={data} />);
   return { saveCarryingCost };
 }
 
@@ -104,7 +105,7 @@ describe('what the typed text means, decided once', () => {
 describe('three states, never two', () => {
   it('unanswered says what it costs — no saving is shown anywhere', () => {
     mount();
-    expect(screen.getByText(/No saving is shown anywhere/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/No saving is shown anywhere/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/says its saving is UNMEASURED/i)).toBeInTheDocument();
   });
 
@@ -119,10 +120,9 @@ describe('three states, never two', () => {
         }),
       ),
     });
-    // Twice on purpose: the consequence line says what a saving would be
-    // worked out against, and the field's own sentence says it is already
-    // recorded so Record stays inert.
-    expect(screen.getAllByText(/0.75 percent a month/)).toHaveLength(2);
+    // The value itself, what a saving would be worked out against, and the
+    // field's own sentence that it is already recorded so Record stays inert.
+    expect(screen.getAllByText(/0.75 percent a month/)).toHaveLength(3);
     expect(screen.getByText(/may state a saving in this house/i)).toBeInTheDocument();
     expect(screen.getByText(/typed by · A Manager/i)).toBeInTheDocument();
     expect(screen.getByText(/cash at 9 percent plus the walk-in/)).toBeInTheDocument();

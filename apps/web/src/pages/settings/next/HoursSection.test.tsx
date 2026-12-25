@@ -13,7 +13,8 @@
  * at all.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { renderRows } from '@/components/settings/houseListTestKit';
 import userEvent from '@testing-library/user-event';
 import type { SettingsNextData } from './useSettingsNextData';
 
@@ -62,7 +63,7 @@ function mount(over: Record<string, unknown> = {}) {
     hours,
     ...over,
   } as unknown as SettingsNextData;
-  render(<HoursSection data={data} />);
+  renderRows(<HoursSection data={data} />);
   return { hours: data.hours as ReturnType<typeof remote> };
 }
 
@@ -88,14 +89,15 @@ describe('when is it open — three states, never collapsed into each other', ()
         }),
       ),
     });
-    expect(screen.getByText(/Tue 12:00–23:00/)).toBeInTheDocument();
+    expect(screen.getByText('Tue').parentElement).toHaveTextContent('Tue12:00–23:00');
     expect(screen.getByRole('button', { name: /^edit$/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /set hours/i })).not.toBeInTheDocument();
   });
 
   it('a week closed every day reads as closed, not as unstated', () => {
     mount({ hours: remote(hoursData({ operatingHours: EMPTY_WEEK })) });
-    expect(screen.getByText(/Closed every day/i)).toBeInTheDocument();
+    expect(screen.getAllByText('Closed')).toHaveLength(7);
+    expect(screen.queryByText(/not stated/)).not.toBeInTheDocument();
   });
 });
 
@@ -113,8 +115,8 @@ describe('the timezone — read here, set in Time zone (ADR 0207 round 3, ADR 03
   it('prints the stored zone and points at the Time zone row, where it is set', () => {
     mount({ hours: remote(hoursData({ timezone: 'America/Chicago' })) });
     expect(screen.getByText(/America\/Chicago/)).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: 'set in Time zone' });
-    expect(link).toHaveAttribute('href', '#st-section-time-zone');
+    const link = screen.getByRole('link', { name: 'Change in Time zone' });
+    expect(link).toHaveAttribute('href', '/settings?tab=time-zone');
     // ADR 0207's PUT made both of these false.
     expect(screen.queryByText(/no editor exists/i)).toBeNull();
     expect(screen.queryByText(/grepped 2026-09-17/)).toBeNull();

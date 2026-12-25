@@ -10,7 +10,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
+import { renderRows } from '@/components/settings/houseListTestKit';
 import { AskTrainingSection } from './AskTrainingSection';
 import type { SettingsNextData } from './useSettingsNextData';
 
@@ -31,7 +32,7 @@ function mount(over: Record<string, unknown> = {}) {
     houseAskTraining: remote(reg()),
     ...over,
   } as unknown as SettingsNextData;
-  render(<AskTrainingSection data={data} />);
+  renderRows(<AskTrainingSection data={data} />);
   return { saveAskTraining };
 }
 

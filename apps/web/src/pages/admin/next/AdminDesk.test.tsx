@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // `activeRole` undefined means "the same as `role`"; a spec sets it to tell the two apart.
@@ -20,6 +20,9 @@ beforeEach(() => {
   });
 });
 const open = () => render(<MemoryRouter><AdminDesk /></MemoryRouter>);
+/** Restart and Stop sit inside the agent they act on. */
+const openAgent = async (name = 'inventory') => fireEvent.click(await screen.findByText(name));
+const pressInAgent = async (action: 'Restart' | 'Stop') => { await openAgent(); fireEvent.click(await screen.findByRole('button', { name: action })); };
 const asVisible = () => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
 
 afterEach(() => { asVisible(); vi.useRealTimers(); });
@@ -61,7 +64,8 @@ describe('the Gmail inbound watch (moved here from /communications, ADR 0083 ame
 
 describe('the operations desk', () => {
   it('shows measured health to an owner without platform controls', async () => {
-    open(); await screen.findByText('inventory');
+    open(); await openAgent();
+    await screen.findByText(/counters could not be read/);
     expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
     expect(screen.getByText('reachable')).toBeInTheDocument();
     expect(screen.getByText('Configured · not probed')).toBeInTheDocument();
@@ -95,7 +99,7 @@ describe('the operations desk', () => {
     mocks.operator = true;
     let resolve!: (value: unknown) => void;
     mocks.post.mockImplementation(() => new Promise(done => { resolve = done; }));
-    open(); fireEvent.click(await screen.findByRole('button', { name: 'Restart' }));
+    open(); await pressInAgent('Restart');
     expect(screen.getByText('every house on Mudavym')).toBeInTheDocument();
     const confirm = screen.getByRole('button', { name: 'Confirm restart' });
     expect(confirm).toBeDisabled();
@@ -123,7 +127,7 @@ describe('the operations desk', () => {
   });
   it('does not retry an uncertain operation', async () => {
     mocks.operator = true; mocks.post.mockRejectedValue(new Error('The remote outcome is unknown.'));
-    open(); fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    open(); await pressInAgent('Stop');
     fireEvent.change(screen.getByLabelText('Type inventory to confirm'), { target: { value: 'inventory' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm stop' }));
     await screen.findByText(/The remote outcome is unknown/);
@@ -151,9 +155,8 @@ describe('the operations desk', () => {
   });
   it('reads again on "r", but not while a sheet is open', async () => {
     mocks.operator = true;
-    open(); await screen.findByRole('button', { name: 'Restart' });
+    open(); await pressInAgent('Restart');
     const callsBefore = mocks.get.mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     expect(screen.getByText('every house on Mudavym')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'r' });
     expect(mocks.get.mock.calls.length).toBe(callsBefore);
@@ -162,7 +165,7 @@ describe('the operations desk', () => {
     fireEvent.keyDown(window, { key: 'r' });
     await waitFor(() => expect(mocks.get.mock.calls.length).toBeGreaterThan(callsBefore));
   });
-  it('files an agent whose health could not be read under Needs attention, never under Healthy', async () => {
+  it('files an agent whose health could not be read with the ones to look at, never as responding', async () => {
     mocks.get.mockImplementation(async (path: string) => {
       if (path === '/health/access') return { data: { platformOperator: false } };
       if (path === '/health/agents') return { data: { agents: [
@@ -177,23 +180,18 @@ describe('the operations desk', () => {
     open(); await screen.findByText('inventory');
     expect(screen.getByText('calendar')).toBeInTheDocument();
     expect(screen.getByText('buffer')).toBeInTheDocument();
-    const filter = screen.getByRole('group', { name: 'Filter by health' });
-    expect(filter).toHaveClass('mdv-pill');
-    expect(filter.querySelectorAll('.mdv-pill__thumb')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Needs attention' }));
-    expect(screen.getByRole('button', { name: 'Needs attention' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByText('inventory')).not.toBeInTheDocument();
-    expect(screen.getByText('calendar')).toBeInTheDocument();
-    // Unknown is not calm: a bad day where the orchestrator cannot read an
-    // agent's health must not answer "No agent matches this filter" (QA round 4, B10).
-    expect(screen.getByText('buffer')).toBeInTheDocument();
-    expect(screen.getByText(/idle · health unknown/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Healthy' }));
-    expect(screen.getByText('inventory')).toBeInTheDocument();
-    expect(screen.queryByText('calendar')).not.toBeInTheDocument();
-    expect(screen.queryByText('buffer')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    expect(screen.getByText('buffer')).toBeInTheDocument();
+    expect(screen.getByText('2 of 3 agents need attention')).toBeInTheDocument();
+    // Unknown is not calm: an agent whose health could not be read stays with
+    // the ones to look at (QA round 4, B10).
+    expect(screen.getByRole('button', { name: /calendar.*needs attention/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /buffer.*idle · health unknown/ })).toBeInTheDocument();
+    // The calm ones are counted, and folded until asked for.
+    expect(screen.queryByRole('button', { name: /inventory/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /The rest.*1 responding/ }));
+    const calm = within(screen.getByRole('group', { name: 'Agents responding' }));
+    expect(calm.getByRole('button', { name: /inventory/ })).toBeInTheDocument();
+    expect(calm.queryByText('calendar')).not.toBeInTheDocument();
+    expect(calm.queryByText('buffer')).not.toBeInTheDocument();
   });
   it('keeps the last providers reading in view, marked stale, when a re-read fails', async () => {
     open(); await screen.findByText('inventory');
@@ -232,7 +230,7 @@ describe('the operations desk', () => {
     // decides whether the cycle reads anything at all (measured: wave-5 IJ confirm R2,
     // mutating `knownOperator`'s fallback left all 17 prior tests green).
     mocks.role = 'manager'; mocks.operator = true;
-    open(); await screen.findByRole('button', { name: 'Restart' });
+    open(); await screen.findByText('No platform operation has been recorded.');
     const base = mocks.get.getMockImplementation()!;
     mocks.get.mockImplementation((path, config) => path === '/health/access' ? Promise.reject(new Error('Service unavailable')) : base(path, config));
     const opsCallsBefore = mocks.get.mock.calls.filter(([path]) => path === '/health/agent-operations').length;
@@ -241,7 +239,8 @@ describe('the operations desk', () => {
     await waitFor(() => expect(mocks.get.mock.calls.filter(([path]) => path === '/health/agent-operations').length).toBeGreaterThan(opsCallsBefore));
     // Operator controls stay up — the cycle fell back to the last confirmed grant
     // rather than treating the failed re-check as a real revocation.
-    expect(screen.getByRole('button', { name: 'Restart' })).toBeInTheDocument();
+    await openAgent();
+    expect(await screen.findByRole('button', { name: 'Restart' })).toBeInTheDocument();
   });
   it('does not reopen a closed drill-down when its read lands late (P1)', async () => {
     let resolveDetail!: (value: unknown) => void;
@@ -276,7 +275,7 @@ describe('each reading lands on its own', () => {
     expect(screen.getByText('reachable')).toBeInTheDocument();
     expect(mocks.get.mock.calls.some(([path]) => path === '/health/agent-operations')).toBe(false);
   });
-  it('opens an agent row from the keyboard with Space as well as Enter', async () => {
+  it('draws an agent row as a real button, so Space and Enter both open it', async () => {
     mocks.get.mockImplementation(async (path: string) => {
       if (path === '/health/agents/inventory') return { data: { metrics: { messages: { received: 1, processed: 7, failed: 0, skipped: 0, success_rate: '100%' }, timing: { avg_ms: 1, min_ms: 1, max_ms: 1, p95_ms: 1 }, health: { errors: 0, circuit_breaker_trips: 0 }, activity: { uptime_seconds: 60, pause_count: 0, restart_count: 0 } }, queue_size: 0, active_tasks: 0, circuit_breaker: null } };
       const base = { '/health/access': { platformOperator: false }, '/health/agents': { agents: [{ agent_name: 'inventory', version: '1', status: 'idle', healthy: true }], observedAt: '2026-09-13T20:00:00Z', scope: 'platform' }, '/health/providers': { providers: [] }, '/health/ready': { status: 'ready', checkedAt: '2026-09-13T20:00:00Z', bootedAt: '2026-09-13T19:00:00Z', commit: 'abc123', checks: { database: 'reachable' } }, '/communications/webhooks/gmail/status': { configured: true } } as Record<string, unknown>;
@@ -284,8 +283,9 @@ describe('each reading lands on its own', () => {
       throw new Error(`Unexpected path ${path}`);
     });
     open();
-    const row = (await screen.findByText('inventory')).closest('article')!;
-    fireEvent.keyDown(row, { key: ' ' });
+    const row = (await screen.findByText('inventory')).closest('button')!;
+    expect(row).toHaveAttribute('type', 'button');
+    fireEvent.click(row);
     expect(await screen.findByText('Messages processed')).toBeInTheDocument();
   });
 });

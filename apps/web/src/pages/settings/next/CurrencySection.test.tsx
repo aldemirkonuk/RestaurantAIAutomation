@@ -23,7 +23,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
+import { renderRows } from '@/components/settings/houseListTestKit';
 import { CurrencySection } from './CurrencySection';
 import type { SettingsNextData } from './useSettingsNextData';
 
@@ -59,14 +60,14 @@ function mount(over: Record<string, unknown> = {}) {
     houseCurrency: remote(reg()),
     ...over,
   } as unknown as SettingsNextData;
-  const view = render(<CurrencySection data={data} />);
+  const view = renderRows(<CurrencySection data={data} />);
   return { view, saveCurrency };
 }
 
 describe('the Currency register — what it says', () => {
   it('a house with NO code says so in the words every money figure uses', () => {
     mount();
-    expect(screen.getByText('currency not recorded')).toBeInTheDocument();
+    expect(screen.getAllByText('currency not recorded').length).toBeGreaterThan(0);
     expect(screen.getByText(/prints the number and says the currency is not recorded/i)).toBeInTheDocument();
     // Not a dollar sign anywhere. A currency mark is a claim about the amount.
     expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
