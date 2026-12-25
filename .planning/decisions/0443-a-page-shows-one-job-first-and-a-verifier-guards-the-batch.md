@@ -4,7 +4,7 @@
 - **Date:** 2026-12-25
 - **Decider:** Aldemir (founder)
 - **Keywords:** makeover, crowding, page kit, motion, verify-batch, lanes, merge without CI
-- **Links:** [[0090-pr-audit-gate-autonomous-merge]], [[0112-one-modal-policy-three-shapes-one-primitive]], [[0290-the-sales-calendar-reads-the-register]], [[0433-small-changes-reach-production-fast]]
+- **Links:** [[0090-pr-audit-gate-autonomous-merge]], [[0112-one-modal-policy-three-shapes-one-primitive]], [[0290-the-dashboard-tells-the-houses-day-true]], [[0433-small-changes-reach-production-fast]]
 
 ## Context
 
@@ -53,6 +53,7 @@ Seen on the calendar, before: the page is named in the header, by a second wordm
 | Date | Who | What |
 |---|---|---|
 | 2026-12-25 | Session | Written with the first batch |
+| 2026-12-25 | Founder, in chat | Merge without waiting for CI: *"skip the huge checks in CI just pull merge them if the verifier approves"*, *"skip bypass all those checkls"*, *"allow full bypass permission"* |
 
 ## Addendum, 2026-12-25: spacing is measured, on real answers
 

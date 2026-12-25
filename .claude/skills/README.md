@@ -33,5 +33,9 @@ Per [foundation §3.3](../../.planning/foundation/README.md), before a skill is 
 
 **Anti-sprawl:** a skill that has not fired in 30 days is reviewed for deletion.
 
+**`verify-batch`** (2026-12-25, ADR 0443): fires before a large batch merges without waiting for CI. Done when it
+prints a verdict with what it ran and what it skipped. Past instance: the page checker measured pages that said
+"No restaurant is active", and nothing noticed. Owner: engineering; not scheduled.
+
 Layout: `<skill-name>/SKILL.md` with frontmatter `name` and `description`. The
 description decides discovery, so it must say *when to use this*, not just what it is.
