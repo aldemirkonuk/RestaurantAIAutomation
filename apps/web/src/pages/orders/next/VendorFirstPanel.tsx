@@ -25,7 +25,7 @@
 
 import { useNavigate } from 'react-router-dom';
 import { Panel } from '@/components/mudavym';
-import { SANS } from './format';
+import './orders.css';
 
 export interface VendorFirstPanelProps {
   open: boolean;
@@ -51,44 +51,32 @@ export function VendorFirstPanel({ open, onClose, reason }: VendorFirstPanelProp
           ? 'The order was not placed: this house has no active vendor. This asks whether to go and add one. Leaving writes nothing and keeps the order you were writing.'
           : 'An order needs a vendor to send it to and this house has none. This asks whether to go and add one. Leaving writes nothing.'
       }
-      eyebrow="Before an order"
       title="Add a vendor to place orders"
       closeLabel="Back to the order"
       footer={
-        <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
-          Nothing has been sent and nothing has been written.
-        </span>
-      }
-    >
-      <div style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.55, color: 'var(--ink-2, #4F473C)' }}>
-        <p data-testid="vendor-first-reason">
-          {reason === 'refused'
-            ? 'The order was not placed. Mudavym refused it because this house has no active vendor — the one it was addressed to may have been deactivated since this page loaded. Nothing was written and the lines you wrote are still here.'
-            : 'An order needs someone to send it to, and there is no vendor in the book yet. Add at least one vendor before writing an order.'}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="od-foot">
+          <span>Nothing has been sent or written.</span>
           <button
             type="button"
+            className="od-btn"
+            data-main
             data-testid="vendor-first-go"
             onClick={() => {
               onClose();
               navigate('/providers');
             }}
-            style={{
-              fontFamily: SANS,
-              fontSize: 12.5,
-              fontWeight: 600,
-              padding: '7px 14px',
-              borderRadius: 3,
-              border: '1px solid var(--seal, #1A5E6B)',
-              background: 'var(--seal, #1A5E6B)',
-              color: 'var(--paper-0, #FBF8F1)',
-              cursor: 'pointer',
-            }}
           >
             Go to the vendors
           </button>
         </div>
+      }
+    >
+      <div className="od-sheet">
+        <p data-testid="vendor-first-reason">
+          {reason === 'refused'
+            ? 'The order was not placed. Mudavym refused it because this house has no active vendor: the one you chose may have been switched off since this page loaded. Nothing was written, and your lines are still here.'
+            : 'An order needs someone to send it to, and there is no vendor in the book yet.'}
+        </p>
       </div>
     </Panel>
   );

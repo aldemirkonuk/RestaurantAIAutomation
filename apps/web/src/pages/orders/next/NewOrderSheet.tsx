@@ -53,8 +53,10 @@ import { useInventory } from '@/hooks/queries/useInventoryQueries';
 import { useProviders } from '@/hooks/queries/useProviderQueries';
 import { CURRENCY_CODES, currencyLabel } from '@/lib/currency';
 import { queryKeys } from '@/lib/query-keys';
-import { EM, MONO, SANS, SERIF } from './format';
-import { PRICE_UOMS, PRICE_UOM_LABEL, isMultiplying, type PriceUom } from './price-unit';
+import { useReflow } from '@/lib/mudavym/pageMotion';
+import { EM } from './format';
+import { PRICE_UOMS, PRICE_UOM_LABEL, isMultiplying, uomCountWord, type PriceUom } from './price-unit';
+import './orders.css';
 
 /** What the new route answers. Four states, never collapsed into fewer. */
 export interface LastAgreementVM {
@@ -146,28 +148,6 @@ export function lineRefusal(line: OrderLine): string | null {
   }
   return null;
 }
-
-const fieldStyle: React.CSSProperties = {
-  width: '100%',
-  fontFamily: SANS,
-  fontSize: 12.5,
-  padding: '6px 8px',
-  borderRadius: 6,
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  background: 'var(--paper-0, #FAF7F1)',
-  color: 'var(--ink-1, #211C16)',
-};
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontFamily: MONO,
-  fontSize: 9,
-  fontWeight: 600,
-  letterSpacing: '0.11em',
-  textTransform: 'uppercase',
-  color: 'var(--ink-4, #665D50)',
-  marginBottom: 3,
-};
 
 export interface NewOrderSheetProps {
   open: boolean;
@@ -288,6 +268,7 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
     () => new Map(lines.map((l) => [l.key, lineRefusal(l)])),
     [lines],
   );
+  const list = useReflow<HTMLUListElement>(lines.map((l) => l.key).join());
   const canPlace =
     !placing && lines.some((l) => !l.outcome?.ok) && lines.every((l) => l.outcome?.ok || refusals.get(l.key) === null);
 
@@ -389,30 +370,19 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
       onClose={onClose}
       /* The contract, as the accessible name (sketch 103, 1e). */
       label="Write a new order. Placing it writes one pending order per line, for a person to approve later. Nothing is sent to a vendor and leaving writes nothing."
-      eyebrow="The order book"
-      title="A new order"
+      title="New order"
       closeLabel="Put it down"
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
-            Nothing is sent by placing an order — the letter is its own sealed act.
-          </span>
+        <div className="od-foot">
+          <span>It waits for approval. Nothing goes to a vendor yet.</span>
           <button
             type="button"
             onClick={() => void place()}
             disabled={!canPlace}
+            aria-busy={placing}
             data-testid="new-order-place"
-            style={{
-              fontFamily: SANS,
-              fontSize: 12.5,
-              fontWeight: 600,
-              padding: '7px 14px',
-              borderRadius: 3,
-              border: '1px solid var(--seal, #1A5E6B)',
-              background: canPlace ? 'var(--seal, #1A5E6B)' : 'transparent',
-              color: canPlace ? 'var(--paper-0, #FBF8F1)' : 'var(--ink-4, #665D50)',
-              cursor: canPlace ? 'pointer' : 'not-allowed',
-            }}
+            className="od-btn"
+            data-main
           >
             {placing
               ? 'Placing…'
@@ -423,127 +393,67 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
         </div>
       }
     >
-      {/* The sheet's body carries no inset of its own (sheet.css
-          `.mdv-ovl__body`); each sheet pads its content, as ResponsesSheet
-          does. Without it the fields ran edge to edge (ORD-W12). */}
-      <div style={{ fontFamily: SANS, fontSize: 12.5, padding: '10px 16px 14px' }}>
-        {/* ── the register, searched ─────────────────────────────────── */}
-        <label style={labelStyle} htmlFor="no-search">
-          Search the register
-        </label>
-        <input
-          id="no-search"
-          style={fieldStyle}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={inventory.isLoading ? 'Reading the shelf…' : 'Öküzgözü, Banfi, gin…'}
-          data-testid="new-order-search"
-        />
-        {shelfError && (
-          <p data-testid="new-order-shelf-error" className="mt-1.5" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
-            {shelfError}
-          </p>
-        )}
-        {search.trim() !== '' && (
-          <ul className="mt-1.5" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {matches.length === 0 && !inventory.isLoading && !shelfError && (
-              <li style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
-                Nothing on the shelf matches “{search.trim()}”.
-              </li>
-            )}
-            {matches.map((item) => (
-              <li key={String(item.id)}>
-                <button
-                  type="button"
-                  onClick={() => addLine(item)}
-                  data-testid="new-order-add"
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    fontFamily: SANS,
-                    fontSize: 12.5,
-                    padding: '5px 7px',
-                    borderRadius: 5,
-                    border: '1px solid var(--paper-2, #EAE4D8)',
-                    background: 'transparent',
-                    color: 'var(--ink-1, #211C16)',
-                    cursor: 'pointer',
-                    marginTop: 4,
-                  }}
-                >
-                  {String(item.wineName ?? EM)}
-                  {item.wineVintage ? ` ${item.wineVintage}` : ''}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+      <div className="od-sheet">
+        <div className="od-field">
+          <label htmlFor="no-search">Add an item</label>
+          <input
+            id="no-search"
+            className="od-input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={inventory.isLoading ? 'Reading the shelf…' : 'Öküzgözü, Banfi, gin…'}
+            data-testid="new-order-search"
+          />
+          {shelfError && (
+            <p data-testid="new-order-shelf-error" role="alert" className="od-said-line">
+              {shelfError}
+            </p>
+          )}
+          {search.trim() !== '' && (
+            <ul className="od-results">
+              {matches.length === 0 && !inventory.isLoading && !shelfError && (
+                <li className="od-quiet">Nothing on the shelf matches “{search.trim()}”.</li>
+              )}
+              {matches.map((item) => (
+                <li key={String(item.id)}>
+                  <button type="button" onClick={() => addLine(item)} data-testid="new-order-add" className="od-btn">
+                    {String(item.wineName ?? EM)}
+                    {item.wineVintage ? ` ${item.wineVintage}` : ''}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
-        {/* ── the lines ──────────────────────────────────────────────── */}
-        <h3
-          className="mt-4"
-          style={{
-            fontFamily: MONO,
-            fontSize: 9,
-            fontWeight: 600,
-            letterSpacing: '0.12em',
-            textTransform: 'uppercase',
-            color: 'var(--ink-4, #665D50)',
-          }}
-        >
-          Lines
-        </h3>
+        {lines.length === 0 && <p className="od-quiet">No lines yet. Search for what you need and add it.</p>}
 
-        {lines.length === 0 && (
-          <p className="mt-1.5" style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
-            No lines yet. Search the register above and add what this order is for.
-          </p>
-        )}
-
-        <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0 }}>
+        <ul ref={list} className="od-lines">
           {lines.map((line) => {
             const refusal = refusals.get(line.key) ?? null;
             return (
-              <li
-                key={line.key}
-                data-testid="new-order-line"
-                className="mt-2"
-                style={{
-                  border: '1px solid var(--paper-2, #EAE4D8)',
-                  borderRadius: 8,
-                  padding: '9px 10px',
-                }}
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span style={{ fontFamily: SERIF, fontSize: 14, color: 'var(--ink-1, #211C16)' }}>
-                    {line.wineName}
-                  </span>
+              <li key={line.key} data-key={line.key} data-testid="new-order-line" className="od-line">
+                <div className="od-line__top">
+                  <b>{line.wineName}</b>
                   <button
                     type="button"
                     onClick={() => removeLine(line.key)}
                     data-testid="new-order-remove"
-                    style={{
-                      fontFamily: SANS,
-                      fontSize: 11,
-                      border: 'none',
-                      background: 'transparent',
-                      color: 'var(--ink-4, #665D50)',
-                      cursor: 'pointer',
-                      padding: 0,
-                    }}
+                    className="od-btn"
+                    data-bare
                   >
-                    Take it off
+                    Remove
                   </button>
                 </div>
 
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <div className="col-span-2">
-                    <label style={labelStyle} htmlFor={`${line.key}-vendor`}>
+                <div className="od-fields">
+                  <div className="od-field od-wide">
+                    <label htmlFor={`${line.key}-vendor`}>
                       Vendor
                     </label>
                     <select
                       id={`${line.key}-vendor`}
-                      style={fieldStyle}
+                      className="od-input"
                       value={line.providerId}
                       data-testid="new-order-vendor"
                       onChange={(e) => {
@@ -563,13 +473,13 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
                     </select>
                   </div>
 
-                  <div>
-                    <label style={labelStyle} htmlFor={`${line.key}-qty`}>
+                  <div className="od-field">
+                    <label htmlFor={`${line.key}-qty`}>
                       How many
                     </label>
                     <input
                       id={`${line.key}-qty`}
-                      style={fieldStyle}
+                      className="od-input"
                       inputMode="numeric"
                       value={line.quantity}
                       data-testid="new-order-qty"
@@ -577,13 +487,13 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
                     />
                   </div>
 
-                  <div>
-                    <label style={labelStyle} htmlFor={`${line.key}-unit`}>
+                  <div className="od-field">
+                    <label htmlFor={`${line.key}-unit`}>
                       Order unit
                     </label>
                     <select
                       id={`${line.key}-unit`}
-                      style={fieldStyle}
+                      className="od-input"
                       value={line.unitType}
                       data-testid="new-order-unit"
                       onChange={(e) =>
@@ -592,20 +502,20 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
                     >
                       {PRICE_UOMS.map((u) => (
                         <option key={u} value={u}>
-                          {PRICE_UOM_LABEL[u]}
+                          {uomCountWord(2, u)}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   {isMultiplying(line.unitType) && (
-                    <div className="col-span-2">
-                      <label style={labelStyle} htmlFor={`${line.key}-pack`}>
+                    <div className="od-field od-wide">
+                      <label htmlFor={`${line.key}-pack`}>
                         Bottles in one {line.unitType.replace('_', ' ')}
                       </label>
                       <input
                         id={`${line.key}-pack`}
-                        style={fieldStyle}
+                        className="od-input"
                         inputMode="numeric"
                         value={line.bottlesPerUnit}
                         data-testid="new-order-pack"
@@ -614,13 +524,13 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
                     </div>
                   )}
 
-                  <div className="col-span-2">
-                    <label style={labelStyle} htmlFor={`${line.key}-price`}>
+                  <div className="od-field od-wide">
+                    <label htmlFor={`${line.key}-price`}>
                       Price (optional)
                     </label>
                     <input
                       id={`${line.key}-price`}
-                      style={fieldStyle}
+                      className="od-input"
                       inputMode="decimal"
                       value={line.price}
                       placeholder="leave empty to ask the vendor"
@@ -630,78 +540,55 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
                   </div>
                 </div>
 
-                {line.price.trim() && <div className="grid grid-cols-2 gap-2 mt-2">
-                  <label style={labelStyle}>Price unit
-                    <select style={fieldStyle} data-testid="new-order-price-unit" value={line.priceUom} disabled={placing || line.outcome?.ok}
-                      onChange={(e) => patch(line.key, { priceUom: e.target.value as PriceUom, pricePackSize: isMultiplying(e.target.value as PriceUom) ? '' : '1' })}>
-                      <option value="">State the price unit</option>
-                      {PRICE_UOMS.map((u) => <option key={u} value={u}>{PRICE_UOM_LABEL[u]}</option>)}
-                    </select>
-                  </label>
-                  <label style={labelStyle}>Currency
-                    <select style={fieldStyle} data-testid="new-order-currency" value={line.currency} disabled={placing || line.outcome?.ok} onChange={(e) => patch(line.key, { currency: e.target.value })}>
-                      <option value="">State the currency</option>
-                      {CURRENCY_CODES.map((code) => <option key={code} value={code}>{currencyLabel(code)}</option>)}
-                    </select>
-                  </label>
-                  {line.priceUom && isMultiplying(line.priceUom) && <label style={labelStyle}>Bottles in the price unit
-                    <input style={fieldStyle} inputMode="numeric" data-testid="new-order-price-pack" value={line.pricePackSize} disabled={placing || line.outcome?.ok} onChange={(e) => patch(line.key, { pricePackSize: e.target.value })} />
-                  </label>}
-                </div>}
-
-                {/* ── the agreement, GREY until it is taken ─────────────── */}
-                {line.asking && (
-                  <p className="mt-1.5" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
-                    Reading what was last agreed with this vendor…
-                  </p>
+                {line.price.trim() && (
+                  <div className="od-fields od-next">
+                    <label className="od-field">
+                      <span>Price unit</span>
+                      <select className="od-input" data-testid="new-order-price-unit" value={line.priceUom} disabled={placing || line.outcome?.ok}
+                        onChange={(e) => patch(line.key, { priceUom: e.target.value as PriceUom, pricePackSize: isMultiplying(e.target.value as PriceUom) ? '' : '1' })}>
+                        <option value="">State the price unit</option>
+                        {PRICE_UOMS.map((u) => <option key={u} value={u}>{PRICE_UOM_LABEL[u]}</option>)}
+                      </select>
+                    </label>
+                    <label className="od-field">
+                      <span>Currency</span>
+                      <select className="od-input" data-testid="new-order-currency" value={line.currency} disabled={placing || line.outcome?.ok} onChange={(e) => patch(line.key, { currency: e.target.value })}>
+                        <option value="">State the currency</option>
+                        {CURRENCY_CODES.map((code) => <option key={code} value={code}>{currencyLabel(code)}</option>)}
+                      </select>
+                    </label>
+                    {line.priceUom && isMultiplying(line.priceUom) && (
+                      <label className="od-field od-wide">
+                        <span>Bottles in the price unit</span>
+                        <input className="od-input" inputMode="numeric" data-testid="new-order-price-pack" value={line.pricePackSize} disabled={placing || line.outcome?.ok} onChange={(e) => patch(line.key, { pricePackSize: e.target.value })} />
+                      </label>
+                    )}
+                  </div>
                 )}
+
+                {line.asking && <p className="od-hint">Reading what was last agreed with this vendor…</p>}
+                {/* GREY until it is taken: a figure the person has not taken must
+                    never look like a value the line already holds. */}
                 {line.offer && (
-                  <div
-                    className="mt-1.5"
-                    data-testid="new-order-offer"
-                    data-state={line.offer.state}
-                    style={{
-                      borderLeft: '2px solid var(--paper-2, #EAE4D8)',
-                      paddingLeft: 8,
-                      fontSize: 11,
-                      // The engine's hand is grey and stays grey. A figure the
-                      // person has not taken must never look like a value the
-                      // line already holds.
-                      color: 'var(--ink-4, #665D50)',
-                    }}
-                  >
-                    <p style={{ margin: 0 }}>{line.offer.sentence}</p>
+                  <div className="od-offer" data-testid="new-order-offer" data-state={line.offer.state}>
+                    <p>{line.offer.sentence}</p>
                     {line.offer.state === 'found' && line.offer.price != null && (
                       <button
                         type="button"
+                        className="od-btn"
                         data-testid="new-order-take-offer"
                         onClick={() =>
                           patch(line.key, { price: String(line.offer?.price ?? ''), priceUom: (line.offer?.priceUom as PriceUom) || '', pricePackSize: line.offer?.pricePackSize != null ? String(line.offer.pricePackSize) : '', currency: line.offer?.currency ?? '' })
                         }
-                        style={{
-                          marginTop: 4,
-                          fontFamily: SANS,
-                          fontSize: 11,
-                          padding: '3px 7px',
-                          borderRadius: 3,
-                          border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                          background: 'transparent',
-                          color: 'var(--seal-deep, #14515C)',
-                          cursor: 'pointer',
-                        }}
                       >
-                        Take it
+                        Use this price
                       </button>
                     )}
                   </div>
                 )}
 
                 {refusal && (
-                  <p
-                    className="mt-1.5"
-                    data-testid="new-order-line-refusal"
-                    style={{ fontSize: 11, color: 'var(--ink-2, #4F473C)' }}
-                  >
+                  <p className="od-hint" data-testid="new-order-line-refusal">
                     {refusal}
                   </p>
                 )}
@@ -709,10 +596,9 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
                 {line.outcome && (
                   <p
                     role="status"
-                    className="mt-1.5"
+                    className={line.outcome.ok ? 'od-hint' : 'od-said-line'}
                     data-testid="new-order-line-outcome"
                     data-ok={line.outcome.ok ? 'true' : 'false'}
-                    style={{ fontSize: 11, color: 'var(--ink-2, #4F473C)' }}
                   >
                     {line.outcome.ok
                       ? `Placed as ${line.outcome.orderNumber}. It is pending until somebody approves it.`
@@ -729,30 +615,16 @@ export function NewOrderSheet({ open, onClose, onNoVendors, onPlaced }: NewOrder
         </ul>
 
         {vendorError && (
-          <p
-            data-testid="new-order-vendor-error"
-            className="mt-3"
-            style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}
-          >
+          <p data-testid="new-order-vendor-error" role="alert" className="od-said-line">
             {vendorError}
           </p>
         )}
-
         {tally && (
-          <p
-            role="status"
-            data-testid="new-order-tally"
-            className="mt-3"
-            style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}
-          >
+          <p role="status" data-testid="new-order-tally" className="od-said">
             {tally}
           </p>
         )}
-        {failure && (
-          <p role="status" className="mt-2" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
-            {failure}
-          </p>
-        )}
+        {failure && <p role="status" className="od-said-line">{failure}</p>}
       </div>
     </Sheet>
   );

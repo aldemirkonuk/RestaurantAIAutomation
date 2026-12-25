@@ -142,7 +142,7 @@ describe('the total is drawn from the pair and says so', () => {
     fireEvent.change(screen.getByTestId('price-uom'), { target: { value: 'case' } });
     fireEvent.change(screen.getByTestId('price-pack'), { target: { value: '12' } });
 
-    expect(screen.getByTestId('agreement-total').textContent).toBe('$2,100.00');
+    expect(screen.getByTestId('agreement-total').textContent).toBe('2,100');
     // The pre-fix arithmetic, asserted as the number the page must not show.
     expect(screen.getByTestId('agreement-total').textContent).not.toBe('$25,200.00');
     expect(screen.getByTestId('agreement-working').textContent).toContain(
@@ -155,9 +155,9 @@ describe('the total is drawn from the pair and says so', () => {
     fillCaseOrder({ price: '35' });
     fireEvent.change(screen.getByTestId('price-uom'), { target: { value: 'bottle' } });
 
-    expect(screen.getByTestId('agreement-total').textContent).toBe('$2,100.00');
+    expect(screen.getByTestId('agreement-total').textContent).toBe('2,100');
     expect(screen.getByTestId('agreement-working').textContent).toContain(
-      '60 × $35.00 per bottle',
+      '60 × 35 per bottle',
     );
     expect(
       screen.getByText(/a bottle price and a case price are\s+posted separately/i),

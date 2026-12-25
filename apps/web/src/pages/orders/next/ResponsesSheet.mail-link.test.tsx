@@ -67,7 +67,7 @@ describe('Open the thread in Mail', () => {
   it('leads to the vendor in Mail with the order named', () => {
     mount({ providerId: 'p-9', id: 'o 1/2' });
     const link = screen.getByTestId('responses-open-in-mail');
-    expect(link.textContent).toBe('Open the thread in Mail ›');
+    expect(link.textContent).toBe('Open the thread in Mail');
     expect(link.getAttribute('href')).toBe('/communications?tab=mail&with=vendor%3Ap-9&order=o%201%2F2');
   });
 

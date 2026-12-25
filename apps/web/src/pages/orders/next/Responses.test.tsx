@@ -163,7 +163,15 @@ function mount(over: Partial<OrderRowVM> = {}, props: Record<string, unknown> = 
 }
 
 const confirmDie = () => screen.getByRole('button', { name: /hold to confirm/i });
-const rejectDie = () => screen.getByRole('button', { name: /hold to reject/i });
+/** Rejecting is one press away, so a hold meant to confirm cannot land on it. */
+const openReject = () => {
+  const open = screen.getByTestId('reject-open');
+  if (open.getAttribute('aria-expanded') === 'false') fireEvent.click(open);
+};
+const rejectDie = () => {
+  openReject();
+  return screen.getByRole('button', { name: /hold to reject/i });
+};
 
 /** Enter arms, Enter commits — a click on a hold fires nothing at all. */
 function hold(el: HTMLElement) {
@@ -379,6 +387,7 @@ describe('stepping between answers', () => {
 
   it('leaves the arrows alone while a reason is being typed', () => {
     mount();
+    openReject();
     const box = screen.getByTestId('reject-reason');
     fireEvent.keyDown(box, { key: 'ArrowRight' });
     expect(screen.getByTestId('responses-step')).toHaveTextContent('Answer 1 of 3');
@@ -404,6 +413,7 @@ describe('reject', () => {
 
   it('mints a cancel seal when the hold begins and carries it onto the write', async () => {
     mount();
+    openReject();
     fireEvent.change(screen.getByTestId('reject-reason'), {
       target: { value: 'Price is 18% over what we last paid.' },
     });
@@ -426,6 +436,7 @@ describe('reject', () => {
   it('cancels nothing at all when the cancel seal cannot be minted', async () => {
     cancelMintMock.mockResolvedValue(null);
     mount();
+    openReject();
     fireEvent.change(screen.getByTestId('reject-reason'), {
       target: { value: 'No longer needed.' },
     });
@@ -436,6 +447,7 @@ describe('reject', () => {
 
   it('states what the hold on a rejection proves', () => {
     mount();
+    openReject();
     expect(screen.getByTestId('reject-seal-note')).toHaveTextContent(
       REJECT_SEAL_NOTE.slice(0, 40),
     );

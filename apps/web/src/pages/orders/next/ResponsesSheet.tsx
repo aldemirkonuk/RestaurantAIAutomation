@@ -60,11 +60,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HoldToApprove, Sheet } from '@/components/mudavym';
-import { ink, settle } from '@/lib/mudavym/motion';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { Why } from '@/components/mudavym/Why';
 import { useApproveOrder, useCancelOrder } from '@/hooks/queries/useOrderQueries';
 import { useDealProposal, useOrderConversations } from '@/hooks/queries/useDraftEmailQueries';
 import * as ordersApi from '@/services/api/orders';
-import { EM, MONO, SANS, SERIF, fmtDate, fmtMoney } from './format';
+import { EM, fmtDate, fmtMoney } from './format';
 import {
   ROW_PRICE_UNIT_NOT_READ,
   ROW_UNSTATED_PRICE_UNIT,
@@ -85,6 +86,7 @@ import {
   summaryProvenance,
 } from './responses';
 import type { ApprovalGateRow, OrderRowVM } from './useOrdersNextData';
+import './orders.css';
 
 /**
  * What a rejection's hold proves — measured, and said.
@@ -108,57 +110,14 @@ export const REJECT_SEAL_NOTE =
   'reason is written to the order, and an order whose delivery has already arrived ' +
   'cannot be cancelled at all.';
 
-const label = (text: string) => (
-  <span
-    style={{
-      fontFamily: MONO,
-      fontSize: 9,
-      fontWeight: 500,
-      letterSpacing: '0.12em',
-      textTransform: 'uppercase' as const,
-      color: 'var(--ink-4, #665D50)',
-    }}
-  >
-    {text}
-  </span>
-);
-
 function Field({ name, children }: { name: string; children: React.ReactNode }) {
   return (
     <div>
-      {label(name)}
-      <div
-        style={{
-          fontFamily: SANS,
-          fontSize: 13,
-          lineHeight: 1.5,
-          color: 'var(--ink-1, #211C16)',
-          marginTop: 3,
-        }}
-      >
-        {children}
-      </div>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
     </div>
   );
 }
-
-const said: React.CSSProperties = {
-  fontFamily: SANS,
-  fontSize: 11.5,
-  lineHeight: 1.5,
-  color: 'var(--ink-2, #4F473C)',
-  borderLeft: '2px solid var(--seal-ring, rgba(26,94,107,.32))',
-  paddingLeft: 8,
-  margin: '6px 0 0',
-};
-
-const quiet: React.CSSProperties = {
-  fontFamily: SANS,
-  fontSize: 11.5,
-  lineHeight: 1.5,
-  color: 'var(--ink-4, #665D50)',
-  margin: '6px 0 0',
-};
 
 export interface ResponsesSheetProps {
   open: boolean;
@@ -190,6 +149,7 @@ export function ResponsesSheet({
   const [rejectAttempt, setRejectAttempt] = useState(0);
   const [reason, setReason] = useState('');
   const [reasonTouched, setReasonTouched] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
   const [rejectError, setRejectError] = useState<string | null>(null);
   /**
@@ -213,6 +173,7 @@ export function ResponsesSheet({
     setIndex(0);
     setReason('');
     setReasonTouched(false);
+    setRejecting(false);
     setApproveError(null);
     setRejectError(null);
     setReasonCode('house_decision');
@@ -354,7 +315,7 @@ export function ResponsesSheet({
     );
   };
 
-  const priceLine = describeStatedPrice(row.unitPrice, row.priceUnit.stated);
+  const priceLine = describeStatedPrice(row.unitPrice, row.priceUnit.stated, row.currency);
   const orderedLine = describeOrderedQuantity({
     quantity: row.quantity,
     unitType: row.unitType,
@@ -369,6 +330,15 @@ export function ResponsesSheet({
     return v === '' ? null : v;
   };
 
+  const words = current?.body ? (
+    <p data-testid="response-body" className="od-answer__words">
+      {current.body}
+    </p>
+  ) : (
+    <p data-testid="response-no-body">
+      This answer was recorded with no body at all — the row exists, the text does not.
+    </p>
+  );
   const reasonMissing = reasonTouched && !reasonIsGiven(reason);
 
   return (
@@ -377,7 +347,6 @@ export function ResponsesSheet({
       onClose={onClose}
       wide
       label={`Vendor answers for ${row.wineName ?? 'this order'}`}
-      eyebrow="Vendor answers"
       title={row.wineName ?? 'This order'}
       // "Leave it open" means "leave the decision open" — true only while
       // there is one to make. On an approved or delivered order it read as a
@@ -385,51 +354,54 @@ export function ResponsesSheet({
       closeLabel={isPending ? 'Leave it open' : 'Close'}
       footer={
         isPending ? (
-          <div style={{ display: 'grid', gap: 10 }} data-testid="responses-acts">
-            <div className="flex flex-wrap items-start gap-4">
-              {/* ── confirm: the same sealed approve as the ledger row ───── */}
-              <div style={{ minWidth: 236, flex: '1 1 236px' }}>
-                {label(
-                  heldForApproval
-                    ? `Waiting on ${approval?.requiredRole === 'owner' ? 'an owner' : 'a manager'}`
-                    : 'Confirm',
-                )}
-                <div style={{ marginTop: 4 }}>
-                  <HoldToApprove
-                    key={`confirm-${row.id}-${attempt}`}
-                    label={`Hold to confirm · ${fmtMoney(row.total)}`}
-                    approvedLabel="Confirmed"
-                    disabled={approve.isPending || cancel.isPending || heldForApproval}
-                    onApprove={onApprove}
-                    onChallenge={onChallenge}
-                  />
-                </div>
-                {heldForApproval && approval?.sentence && (
-                  <p style={said} role="status">
-                    {approval.sentence}
-                  </p>
-                )}
-                {approvalGateError && (
-                  <p style={quiet} role="status">
-                    This house&rsquo;s approval rules could not be read ({approvalGateError}), so
-                    nothing here says whether you may seal this. The gateway still decides.
-                  </p>
-                )}
-                {approveError && (
-                  <p style={said} role="alert" data-testid="confirm-error">
-                    {approveError}
-                  </p>
-                )}
-              </div>
+          <div className="od-decide" data-testid="responses-acts">
+            {/* ── confirm: the same sealed approve as the ledger row ───── */}
+            {heldForApproval && (
+              <p role="status">
+                <b>Waiting on {approval?.requiredRole === 'owner' ? 'an owner' : 'a manager'}.</b>{' '}
+                {approval?.sentence}
+              </p>
+            )}
+            {!rejecting && (
+              <HoldToApprove
+                key={`confirm-${row.id}-${attempt}`}
+                label={`Hold to confirm · ${fmtMoney(row.total, row.currency)}`}
+                approvedLabel="Confirmed"
+                disabled={approve.isPending || cancel.isPending || heldForApproval}
+                onApprove={onApprove}
+                onChallenge={onChallenge}
+              />
+            )}
+            {approvalGateError && (
+              <p role="status" className="od-said-line">
+                This house&rsquo;s approval rules could not be read ({approvalGateError}), so
+                nothing here says whether you may seal this. The gateway still decides.
+              </p>
+            )}
+            {approveError && (
+              <p role="alert" data-testid="confirm-error" className="od-said-line">
+                {approveError}
+              </p>
+            )}
 
-              {/* ── reject: a reason in words, then the same gesture ──────── */}
-              <div style={{ minWidth: 236, flex: '1 1 236px' }}>
-                {label('Reject — say why')}
+            {/* ── reject: a reason in words, then the same gesture ──────── */}
+            <button
+              type="button"
+              className="od-btn"
+              data-bare
+              data-testid="reject-open"
+              aria-expanded={rejecting}
+              onClick={() => setRejecting((on) => !on)}
+            >
+              {rejecting ? 'Back to confirming' : 'Reject this order'}
+            </button>
+            <Collapse open={rejecting} unmountWhenClosed>
+              <div className="od-decide">
                 <div
                   role="radiogroup"
                   aria-label="Whose failure this is"
                   data-testid="reject-reason-code"
-                  style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}
+                  className="od-acts"
                 >
                   {/* No "Never arrived" here: this sheet rejects pending-stage
                       orders only, which were never out with the vendor, and the
@@ -441,17 +413,7 @@ export function ResponsesSheet({
                       { value: 'house_decision', text: "House's decision" },
                     ] as const
                   ).map((opt) => (
-                    <label
-                      key={opt.value}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        fontFamily: SANS,
-                        fontSize: 11.5,
-                        color: 'var(--ink-2, #4F473C)',
-                      }}
-                    >
+                    <label key={opt.value}>
                       <input
                         type="radio"
                         name={`reject-reason-code-${row.id}`}
@@ -466,359 +428,203 @@ export function ResponsesSheet({
                 <textarea
                   data-testid="reject-reason"
                   aria-label="Why this order is rejected"
+                  aria-invalid={reasonMissing || undefined}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   onBlur={() => setReasonTouched(true)}
                   rows={2}
-                  placeholder="In words: what is wrong with this answer"
-                  style={{
-                    width: '100%',
-                    marginTop: 4,
-                    fontFamily: SANS,
-                    fontSize: 12.5,
-                    lineHeight: 1.45,
-                    padding: '7px 9px',
-                    borderRadius: 8,
-                    border: `1px solid ${reasonMissing ? 'var(--seal, #1A5E6B)' : 'var(--paper-2, #EAE4D8)'}`,
-                    background: 'var(--paper-0, #FAF7F1)',
-                    color: 'var(--ink-1, #211C16)',
-                    resize: 'vertical',
-                    transition: `border-color ${ink.ms}ms ${ink.easing}`,
-                  }}
+                  placeholder="What is wrong with this answer"
+                  className="od-input"
                 />
-                <div style={{ marginTop: 4 }}>
-                  <HoldToApprove
-                    key={`reject-${row.id}-${rejectAttempt}`}
-                    label="Hold to reject"
-                    approvedLabel="Rejected"
-                    disabled={approve.isPending || cancel.isPending}
-                    onApprove={onReject}
-                    onChallenge={onRejectChallenge}
-                  />
-                </div>
                 {reasonMissing && (
-                  <p style={said} role="alert" data-testid="reject-needs-reason">
+                  <p role="alert" data-testid="reject-needs-reason" className="od-said-line">
                     {REJECT_NEEDS_A_REASON}
                   </p>
                 )}
-                <p style={quiet} data-testid="reject-seal-note">
-                  {REJECT_SEAL_NOTE}
-                </p>
+                <HoldToApprove
+                  key={`reject-${row.id}-${rejectAttempt}`}
+                  label="Hold to reject"
+                  approvedLabel="Rejected"
+                  disabled={approve.isPending || cancel.isPending}
+                  onApprove={onReject}
+                  onChallenge={onRejectChallenge}
+                />
                 {rejectError && (
-                  <p style={said} role="alert" data-testid="reject-error">
+                  <p role="alert" data-testid="reject-error" className="od-said-line">
                     {rejectError}
                   </p>
                 )}
+                <Why label="What the hold proves">
+                  <p data-testid="reject-seal-note">{REJECT_SEAL_NOTE}</p>
+                </Why>
               </div>
-            </div>
+            </Collapse>
           </div>
         ) : (
-          <p style={{ ...quiet, margin: 0 }} data-testid="responses-no-acts">
+          <p className="od-foot" data-testid="responses-no-acts">
             This order is {row.stage === 'cancelled' ? 'cancelled' : row.stage}, so there is
-            nothing to confirm or reject here. The answers above stay readable.
+            nothing to confirm or reject here.
           </p>
         )
       }
     >
-      <div
-        onKeyDown={onKeyDown}
-        style={{ display: 'grid', gap: 14, padding: '10px 16px 14px' }}
-      >
-        {/* ── the order these answers are about ─────────────────────────── */}
-        <div
-          style={{
-            display: 'grid',
-            gap: 10,
-            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-            paddingBottom: 12,
-            borderBottom: '1px solid var(--paper-2, #EAE4D8)',
-          }}
-        >
-          <Field name="Vendor">{row.providerName ?? EM}</Field>
-          <Field name="Ordered">{orderedLine ?? EM}</Field>
-          <Field name="Agreed price">
-            <span data-testid="sheet-agreed-price" style={{ fontFamily: MONO, fontSize: 12.5 }}>
-              {priceLine ?? EM}
-            </span>
-          </Field>
-          <Field name="Order total">
-            <span style={{ fontFamily: MONO, fontSize: 12.5 }}>{fmtMoney(row.total)}</span>
-          </Field>
-        </div>
-
-        {/* r111 mail-gap g6: the thread these answers came in on, in Mail. Mail finds the
-            thread that names this order and, with none, opens the vendor's page. */}
-        {row.providerId && (
-          <p style={{ margin: 0 }}>
-            <Link
-              to={`/communications?tab=mail&with=${encodeURIComponent(`vendor:${row.providerId}`)}&order=${encodeURIComponent(row.id)}`}
-              data-testid="responses-open-in-mail"
-              className="max-sm:min-h-[44px] max-sm:inline-flex max-sm:items-center"
-              style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)', textDecoration: 'none' }}
-            >
-              Open the thread in Mail ›
-            </Link>
-          </p>
-        )}
-
-        {/* The price's unit is the whole point of ADR 0119: the same two
-            refusals the ledger row prints, in the same words, because the sheet
-            and the row describe one agreement. */}
-        {!row.priceUnit.read ? (
-          <p style={quiet} data-testid="sheet-price-unit-unread">
-            {ROW_PRICE_UNIT_NOT_READ}
-          </p>
-        ) : row.priceUnit.stated === null ? (
-          <p style={said} data-testid="sheet-price-unit-unstated">
-            {ROW_UNSTATED_PRICE_UNIT}
-          </p>
-        ) : null}
-
-        {/* ── the answers ───────────────────────────────────────────────── */}
+      <div onKeyDown={onKeyDown} className="od-sheet">
         {convos.isError ? (
-          <p style={said} role="alert" data-testid="responses-unreadable">
+          <p role="alert" data-testid="responses-unreadable" className="od-said-line">
             {responsesUnreadable(readError ?? 'request failed')}
           </p>
         ) : !convos.data ? (
-          <p style={quiet} data-testid="responses-loading">
+          <p className="od-quiet" data-testid="responses-loading">
             Reading the correspondence…
           </p>
         ) : total === 0 ? (
-          <p style={quiet} data-testid="responses-none">
+          <p className="od-quiet" data-testid="responses-none">
             {NO_ANSWER_YET}
           </p>
         ) : (
-          <>
-            {/* the stepper — one section is shown, the rest are a keystroke away */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span
-                data-testid="responses-step"
-                style={{
-                  fontFamily: MONO,
-                  fontSize: 10,
-                  fontWeight: 600,
-                  letterSpacing: '0.11em',
-                  textTransform: 'uppercase',
-                  color: 'var(--ink-2, #4F473C)',
-                }}
-              >
-                {stepLabel(index, total)}
-              </span>
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1" aria-hidden>
-                  {responses.map((r, i) => (
-                    <span
-                      key={r.id}
-                      style={{
-                        display: 'block',
-                        height: 3,
-                        width: i === index ? 16 : 6,
-                        borderRadius: 2,
-                        background:
-                          i === index ? 'var(--seal, #1A5E6B)' : 'var(--paper-2, #EAE4D8)',
-                        transition: `width ${settle.ms}ms ${settle.easing}, background ${ink.ms}ms ${ink.easing}`,
-                      }}
-                    />
-                  ))}
+          <div className="od-answers">
+            {/* one answer is shown, the rest are a keystroke away */}
+            <div className="od-step">
+              <b data-testid="responses-step">{stepLabel(index, total)}</b>
+              {total > 1 && (
+                <div className="od-acts">
+                  <button
+                    type="button"
+                    data-testid="responses-prev"
+                    onClick={() => setIndex((i) => Math.max(0, i - 1))}
+                    disabled={index === 0}
+                    aria-label="Previous answer"
+                    aria-keyshortcuts="ArrowLeft"
+                    className="od-btn"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="responses-next"
+                    onClick={() => setIndex((i) => Math.min(total - 1, i + 1))}
+                    disabled={index >= total - 1}
+                    aria-label="Next answer"
+                    aria-keyshortcuts="ArrowRight"
+                    className="od-btn"
+                  >
+                    Next
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  data-testid="responses-prev"
-                  onClick={() => setIndex((i) => Math.max(0, i - 1))}
-                  disabled={index === 0}
-                  aria-label="Previous answer"
-                  style={stepBtn(index === 0)}
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  data-testid="responses-next"
-                  onClick={() => setIndex((i) => Math.min(total - 1, i + 1))}
-                  disabled={index >= total - 1}
-                  aria-label="Next answer"
-                  style={stepBtn(index >= total - 1)}
-                >
-                  Next
-                </button>
-              </div>
+              )}
             </div>
-            {total > 1 && (
-              <p style={{ ...quiet, marginTop: -8 }}>
-                Left and right arrows step through the answers.
-              </p>
-            )}
 
             {current && (
               <section
                 key={current.id}
                 data-testid="response-section"
                 aria-label={stepLabel(index, total)}
-                style={{
-                  display: 'grid',
-                  gap: 12,
-                  border: '1px solid var(--paper-2, #EAE4D8)',
-                  borderRadius: 12,
-                  padding: '12px 14px',
-                  background: 'var(--paper-1, #F3EFE6)',
-                }}
+                className="od-answer"
               >
-                <div
-                  style={{
-                    display: 'grid',
-                    gap: 10,
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                  }}
-                >
-                  <Field name="Answered by">
-                    {current.vendorName ?? row.providerName ?? EM}
-                  </Field>
-                  <Field name="Arrived">{fmtDate(current.arrivedAt)}</Field>
-                  <Field name="Round">{current.round === null ? EM : current.round}</Field>
-                </div>
-
-                {/*
-                  The decline, said where the answer is read (ADR 0125 Q3).
-                  Placed directly under WHO answered and WHEN, because those two
-                  plus the vendor's own words further down ARE the record of the
-                  decline — the order carries no separate copy, deliberately.
-                  The sentence exists because the order stays OPEN now: without
-                  it a manager reads a refusal on a live order and cannot tell
-                  whether anything happened.
-                */}
+                {/* The decline, said first (ADR 0125 Q3): the order stays OPEN,
+                    and without this a manager reads a refusal on a live order
+                    and cannot tell whether anything happened. */}
                 {current.declined && (
-                  <div
-                    data-testid="response-declined"
-                    style={{
-                      marginTop: 10,
-                      padding: '8px 10px',
-                      borderLeft: '2px solid var(--seal, #1A5E6B)',
-                      background: 'var(--paper-2, #EAE4D8)',
-                    }}
-                  >
-                    {label('The vendor declined')}
-                    <p style={{ ...said, marginTop: 3 }}>{VENDOR_DECLINED_NOTE}</p>
+                  <div data-testid="response-declined" className="od-said-line">
+                    <p>{VENDOR_DECLINED_NOTE}</p>
                   </div>
                 )}
-
-                {/* Full width, not a fourth column: when there is no estimate
-                    the field is a SENTENCE about the record, and a sentence
-                    wrapped into a 150px column reads as a broken value. */}
-                <Field name="Delivery estimate">
-                  <span data-testid="response-delivery">
-                    {deliveryFor(current.id) ?? (
-                      <span style={{ color: 'var(--ink-4, #665D50)', fontSize: 11.5 }}>
-                        {NO_DELIVERY_ESTIMATE}
-                      </span>
-                    )}
-                  </span>
-                </Field>
-
+                {current.senderVerified === false && (
+                  <p data-testid="response-sender-unverified" className="od-said-line">
+                    The sender was not authenticated (DKIM/DMARC did not pass), so who sent this
+                    is not established.
+                  </p>
+                )}
+                {current.summary ? (
+                  <div>
+                    <p data-testid="response-summary" className="od-answer__sum">
+                      {current.summary}
+                    </p>
+                    <p data-testid="response-summary-provenance" className="od-hint">
+                      {summaryProvenance(current, fmtDate)}
+                    </p>
+                  </div>
+                ) : (
+                  words
+                )}
                 {current.specialConditions.length > 0 && (
                   <div>
-                    {label('Conditions the reading flagged')}
-                    <ul
-                      data-testid="response-conditions"
-                      style={{
-                        margin: '4px 0 0',
-                        paddingLeft: 16,
-                        fontFamily: SANS,
-                        fontSize: 12,
-                        lineHeight: 1.55,
-                        color: 'var(--ink-2, #4F473C)',
-                      }}
-                    >
+                    <h3>Watch for</h3>
+                    <ul data-testid="response-conditions" className="od-conds">
                       {current.specialConditions.map((c) => (
                         <li key={c}>{c}</li>
                       ))}
                     </ul>
                   </div>
                 )}
-
-                {/* ── the negotiation summary ───────────────────────────── */}
-                <div>
-                  {label('Negotiation summary')}
+                <dl className="od-facts">
+                  {deliveryFor(current.id) && (
+                    <Field name="Delivery estimate">
+                      <span data-testid="response-delivery">{deliveryFor(current.id)}</span>
+                    </Field>
+                  )}
+                  <Field name="Answered by">{current.vendorName ?? row.providerName ?? EM}</Field>
+                  <Field name="Arrived">{fmtDate(current.arrivedAt)}</Field>
+                  <Field name="Round">{current.round === null ? EM : current.round}</Field>
+                </dl>
+                <div className="od-whys">
                   {current.summary ? (
-                    <>
-                      <p
-                        data-testid="response-summary"
-                        style={{
-                          fontFamily: SERIF,
-                          fontSize: 14,
-                          lineHeight: 1.6,
-                          color: 'var(--ink-1, #211C16)',
-                          whiteSpace: 'pre-line',
-                          margin: '4px 0 0',
-                        }}
-                      >
-                        {current.summary}
-                      </p>
-                      <p style={quiet} data-testid="response-summary-provenance">
-                        {summaryProvenance(current, fmtDate)}
-                      </p>
-                    </>
+                    <Why label="The vendor’s words">{words}</Why>
                   ) : (
-                    <p style={said} data-testid="response-no-summary">
-                      {NO_SUMMARY_WRITTEN}
-                    </p>
+                    <Why label="No summary was written">
+                      <p data-testid="response-no-summary">{NO_SUMMARY_WRITTEN}</p>
+                    </Why>
                   )}
-                </div>
-
-                {/* ── the vendor's own words ────────────────────────────── */}
-                <div>
-                  {label("The vendor's words")}
-                  {current.body ? (
-                    <p
-                      data-testid="response-body"
-                      style={{
-                        fontFamily: SANS,
-                        fontSize: 12.5,
-                        lineHeight: 1.6,
-                        color: 'var(--ink-2, #4F473C)',
-                        whiteSpace: 'pre-line',
-                        margin: '4px 0 0',
-                        maxHeight: 190,
-                        overflowY: 'auto',
-                      }}
-                    >
-                      {current.body}
-                    </p>
-                  ) : (
-                    <p style={quiet} data-testid="response-no-body">
-                      This answer was recorded with no body at all — the row exists, the text
-                      does not.
-                    </p>
-                  )}
-                  {current.senderVerified === false && (
-                    <p style={said} data-testid="response-sender-unverified">
-                      The sender was not authenticated (DKIM/DMARC did not pass), so who sent
-                      this is not established.
-                    </p>
+                  {!deliveryFor(current.id) && (
+                    <Why label="No delivery estimate">
+                      <p data-testid="response-delivery">{NO_DELIVERY_ESTIMATE}</p>
+                    </Why>
                   )}
                 </div>
               </section>
             )}
-          </>
+          </div>
         )}
+
+        {/* ── the order these answers are about ─────────────────────────── */}
+        <section className="od-about">
+          <h3>What you asked for</h3>
+          <dl className="od-facts">
+            <Field name="Vendor">{row.providerName ?? EM}</Field>
+            <Field name="Ordered">{orderedLine ?? EM}</Field>
+            <Field name="Agreed price">
+              <span data-testid="sheet-agreed-price">{priceLine ?? EM}</span>
+            </Field>
+            <Field name="Order total">{fmtMoney(row.total, row.currency)}</Field>
+          </dl>
+          {/* The price's unit (ADR 0119): the same two refusals the ledger row
+              prints, in the same words. */}
+          {!row.priceUnit.read ? (
+            <Why label="The price’s unit was not read">
+              <p data-testid="sheet-price-unit-unread">{ROW_PRICE_UNIT_NOT_READ}</p>
+            </Why>
+          ) : row.priceUnit.stated === null ? (
+            <div className="od-flag">
+              <Why label="No unit on this price">
+                <p data-testid="sheet-price-unit-unstated">{ROW_UNSTATED_PRICE_UNIT}</p>
+              </Why>
+            </div>
+          ) : null}
+          {/* r111 mail-gap g6: Mail finds the thread that names this order and,
+              with none, opens the vendor's page. */}
+          {row.providerId && (
+            <Link
+              to={`/communications?tab=mail&with=${encodeURIComponent(`vendor:${row.providerId}`)}&order=${encodeURIComponent(row.id)}`}
+              data-testid="responses-open-in-mail"
+              className="od-btn od-more"
+            >
+              Open the thread in Mail
+            </Link>
+          )}
+        </section>
       </div>
     </Sheet>
   );
-}
-
-function stepBtn(disabled: boolean): React.CSSProperties {
-  return {
-    fontFamily: SANS,
-    fontSize: 11.5,
-    fontWeight: 600,
-    padding: '4px 10px',
-    borderRadius: 8,
-    border: '1px solid var(--paper-2, #EAE4D8)',
-    background: 'transparent',
-    color: disabled ? 'var(--ink-4, #665D50)' : 'var(--seal-deep, #14515C)',
-    opacity: disabled ? 0.5 : 1,
-    cursor: disabled ? 'not-allowed' : 'pointer',
-    transition: `color ${ink.ms}ms ${ink.easing}, border-color ${ink.ms}ms ${ink.easing}`,
-  };
 }
 
 export default ResponsesSheet;

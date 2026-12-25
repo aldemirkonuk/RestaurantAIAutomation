@@ -28,8 +28,9 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Panel } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { Why } from '@/components/mudavym/Why';
 import { apiClient, getErrorMessage } from '@/services/api/client';
-import { SANS, SERIF } from './format';
 import {
   RECURRENCE_FREQUENCIES,
   type RecurrenceFrequency,
@@ -38,6 +39,7 @@ import {
   shortDate,
 } from './recurrence';
 import type { OrderRowVM } from './useOrdersNextData';
+import './orders.css';
 
 /** How each rule reads to a person. Never a raw enum member on screen. */
 const FREQUENCY_LABEL: Record<RecurrenceFrequency, string> = {
@@ -198,7 +200,7 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
 
   const kind = frequency ? anchorKind(frequency) : 'none';
 
-  async function post(path: string, body?: unknown) {
+  async function post(path: string, saved: string, body?: unknown) {
     if (!row) return;
     setBusy(true);
     setError(null);
@@ -208,7 +210,7 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
       // Confirm only after acceptance (ADR 0020 / ADR 0083). Nothing above this
       // line claims a write; nothing below it runs if the request threw.
       await queryClient.invalidateQueries({ queryKey: ['orders'] });
-      setDone('Saved.');
+      setDone(saved);
     } catch (e) {
       setError(getErrorMessage(e));
     } finally {
@@ -223,119 +225,81 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
       open={open}
       onClose={onClose}
       label="Set a recurring order"
-      eyebrow={alreadyRecurs ? 'Recurring order' : 'New recurrence'}
       title={alreadyRecurs ? 'This order repeats' : 'Make this order repeat'}
       closeLabel="Put it down"
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
-            {/* The one sentence an operator must not have to discover. */}
-            Every occurrence is raised for approval. Nothing is ever bought without a hold.
-          </span>
+        <div className="od-foot">
+          {/* The one sentence an operator must not have to discover. */}
+          <span>Each time, you still approve it. Nothing is bought without a hold.</span>
           <button
             type="button"
             onClick={() =>
-              post('/recurrence', {
+              post('/recurrence', 'Saved. The next one will come to you to approve.', {
                 frequency,
                 ...(anchorDay === null ? {} : { anchorDay }),
                 startsOn,
               })
             }
             disabled={!canSave}
+            aria-busy={busy}
             data-testid="recurrence-save"
-            style={{
-              fontFamily: SANS,
-              fontSize: 12.5,
-              padding: '7px 14px',
-              borderRadius: 3,
-              border: '1px solid var(--seal, #1A5E6B)',
-              background: canSave ? 'var(--seal, #1A5E6B)' : 'transparent',
-              color: canSave ? 'var(--paper-0, #FBF8F1)' : 'var(--ink-4, #665D50)',
-              cursor: canSave ? 'pointer' : 'not-allowed',
-            }}
+            className="od-btn"
+            data-main
           >
             {alreadyRecurs ? 'Replace the rule' : 'Set the rule'}
           </button>
         </div>
       }
     >
-      <div className="flex flex-col gap-4" style={{ fontFamily: SANS, fontSize: 12.5 }}>
+      <div className="od-sheet">
         {row && (
-          <p style={{ fontFamily: SERIF, fontSize: 14, color: 'var(--ink-1, #211C16)' }}>
-            {row.wineName ?? 'This order'}
-            {row.providerName ? ` from ${row.providerName}` : ''}
-            {row.orderNumber ? ` · ${row.orderNumber}` : ''}
-          </p>
+          <div>
+            <b className="od-row__name">{row.wineName ?? 'This order'}</b>
+            <p className="od-quiet">
+              {row.providerName ? `from ${row.providerName}` : ''}
+              {row.orderNumber ? ` · ${row.orderNumber}` : ''}
+            </p>
+          </div>
         )}
 
         {blockedReason && (
-          <p
-            data-testid="recurrence-blocked"
-            style={{ color: 'var(--ink-2, #4A4237)', lineHeight: 1.5 }}
-          >
+          <p data-testid="recurrence-blocked" className="od-said-line">
             {blockedReason}
           </p>
         )}
 
         {alreadyRecurs && existing && (
-          <div
-            data-testid="recurrence-current"
-            style={{
-              borderLeft: '2px solid var(--seal, #1A5E6B)',
-              paddingLeft: 10,
-              color: 'var(--ink-2, #4A4237)',
-              lineHeight: 1.55,
-            }}
-          >
-            <p>{recurrenceLabel(existing) ?? 'This order repeats.'}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
+          <div data-testid="recurrence-current" className="od-line">
+            <div className="od-line__top">
+              <b>{recurrenceLabel(existing) ?? 'This order repeats.'}</b>
+            </div>
+            <div className="od-acts">
               {existing.status === 'active' && (
-                <button
-                  type="button"
-                  onClick={() => post('/recurrence/pause')}
-                  disabled={busy}
-                  data-testid="recurrence-pause"
-                  style={plainAct}
-                >
+                <button type="button" onClick={() => post('/recurrence/pause', 'Paused.')} disabled={busy} aria-busy={busy} data-testid="recurrence-pause" className="od-btn">
                   Pause it
                 </button>
               )}
               {existing.status === 'paused' && (
-                <button
-                  type="button"
-                  onClick={() => post('/recurrence/resume')}
-                  disabled={busy}
-                  data-testid="recurrence-resume"
-                  style={plainAct}
-                >
+                <button type="button" onClick={() => post('/recurrence/resume', 'It repeats again.')} disabled={busy} aria-busy={busy} data-testid="recurrence-resume" className="od-btn">
                   Resume it
                 </button>
               )}
               {existing.status !== 'ended' && (
-                <button
-                  type="button"
-                  onClick={() => post('/recurrence/end')}
-                  disabled={busy}
-                  data-testid="recurrence-end"
-                  style={plainAct}
-                >
+                <button type="button" onClick={() => post('/recurrence/end', 'Ended.')} disabled={busy} aria-busy={busy} data-testid="recurrence-end" className="od-btn">
                   End it
                 </button>
               )}
             </div>
-            <p className="mt-2" style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
-              {/* Why these three are plain buttons and the approval is a hold. */}
-              Pausing and ending are recorded with your name and the time. They are not
-              sealed: neither spends money — each occurrence is still approved on its own.
-            </p>
+            {/* Why these three are plain buttons and the approval is a hold. */}
+            <p className="od-hint">Recorded with your name and the time. No seal: neither spends money.</p>
           </div>
         )}
 
         {!blockedReason && (
           <>
-            <fieldset className="flex flex-col gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
-              <legend style={{ color: 'var(--ink-4, #665D50)', fontSize: 11.5 }}>How often</legend>
-              <div className="flex flex-wrap gap-2">
+            <fieldset>
+              <legend>How often</legend>
+              <div className="od-chips">
                 {RECURRENCE_FREQUENCIES.map((f) => (
                   <button
                     key={f}
@@ -350,7 +314,7 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
                     }}
                     data-testid={`recurrence-frequency-${f}`}
                     aria-pressed={frequency === f}
-                    style={chip(frequency === f)}
+                    className="od-chip"
                   >
                     {FREQUENCY_LABEL[f]}
                   </button>
@@ -359,19 +323,18 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
             </fieldset>
 
             {kind === 'weekday' && (
-              <fieldset className="flex flex-col gap-2" style={{ border: 0, padding: 0, margin: 0 }}>
-                <legend style={{ color: 'var(--ink-4, #665D50)', fontSize: 11.5 }}>
-                  On which day (optional — leave it and the rule runs from the start date)
-                </legend>
-                <div className="flex flex-wrap gap-2">
+              <fieldset>
+                <legend>On which day (optional)</legend>
+                <div className="od-chips">
                   {WEEKDAYS.map((w, i) => (
                     <button
                       key={w}
                       type="button"
                       onClick={() => setAnchorDay((cur) => (cur === i ? null : i))}
                       aria-pressed={anchorDay === i}
+                      aria-label={w}
                       data-testid={`recurrence-weekday-${i}`}
-                      style={chip(anchorDay === i)}
+                      className="od-chip"
                     >
                       {w.slice(0, 3)}
                     </button>
@@ -381,55 +344,46 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
             )}
 
             {kind === 'monthday' && (
-              <label className="flex flex-col gap-1">
-                <span style={{ color: 'var(--ink-4, #665D50)', fontSize: 11.5 }}>
-                  On which day of the month (1 to 28, so that every month has one)
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={28}
-                  value={anchorDay ?? ''}
-                  onChange={(e) =>
-                    setAnchorDay(e.target.value === '' ? null : Number(e.target.value))
-                  }
-                  data-testid="recurrence-monthday"
-                  style={field}
-                />
-                <span style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
-                  {/* Why the ceiling is 28 and not 31, stated where it is imposed. */}
-                  29, 30 and 31 are refused rather than clamped: a date that silently
-                  moves twice a year is not a rule anybody agreed to.
-                </span>
-              </label>
+              <div>
+                <label className="od-field">
+                  <span>Day of the month, 1 to 28 (optional)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={28}
+                    value={anchorDay ?? ''}
+                    onChange={(e) => setAnchorDay(e.target.value === '' ? null : Number(e.target.value))}
+                    data-testid="recurrence-monthday"
+                    className="od-input"
+                  />
+                </label>
+                {/* Why the ceiling is 28 and not 31, stated where it is imposed. */}
+                <Why label="Why not 29, 30 or 31">
+                  They are refused rather than clamped: a date that silently moves twice a year is
+                  not a rule anybody agreed to.
+                </Why>
+              </div>
             )}
 
-            <label className="flex flex-col gap-1">
-              <span style={{ color: 'var(--ink-4, #665D50)', fontSize: 11.5 }}>
-                Starting from
-              </span>
+            <label className="od-field">
+              <span>Starting from</span>
               <input
                 type="date"
                 value={startsOn}
                 onChange={(e) => setStartsOn(e.target.value)}
                 data-testid="recurrence-startson"
-                style={field}
+                className="od-input"
               />
             </label>
 
-            {projection.length > 0 && (
-              <div
-                data-testid="recurrence-projection"
-                style={{ color: 'var(--ink-2, #4A4237)', lineHeight: 1.55 }}
-              >
-                <p style={{ color: 'var(--ink-4, #665D50)', fontSize: 11.5 }}>
-                  What this will ask for
-                </p>
-                <p>
+            <Collapse open={projection.length > 0} unmountWhenClosed>
+              <div data-testid="recurrence-projection">
+                <p className="od-quiet">What this will ask for</p>
+                <p className="od-row__name od-num">
                   {projection.map((d) => shortDate(d)).filter(Boolean).join(' · ')}
                   {' …'}
                 </p>
-                <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+                <p className="od-quiet">
                   {frequency === 'monthly' || frequency === 'quarterly'
                     ? anchorDay === null
                       ? 'Measured from the start date.'
@@ -439,17 +393,17 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
                       : `On ${WEEKDAYS[anchorDay]}.`}
                 </p>
               </div>
-            )}
+            </Collapse>
           </>
         )}
 
         {error && (
-          <p data-testid="recurrence-error" style={{ color: 'var(--alarm, #8C3A2B)', lineHeight: 1.5 }}>
+          <p role="alert" data-testid="recurrence-error" className="od-said-line od-bad">
             {error}
           </p>
         )}
         {done && !error && (
-          <p data-testid="recurrence-done" style={{ color: 'var(--seal, #1A5E6B)' }}>
+          <p role="status" data-testid="recurrence-done" className="od-said">
             {done}
           </p>
         )}
@@ -457,36 +411,3 @@ export function RecurrenceSheet({ open, onClose, row }: RecurrenceSheetProps) {
     </Panel>
   );
 }
-
-const chip = (on: boolean): React.CSSProperties => ({
-  fontFamily: SANS,
-  fontSize: 12,
-  padding: '5px 10px',
-  borderRadius: 3,
-  border: `1px solid ${on ? 'var(--seal, #1A5E6B)' : 'var(--paper-2, #EAE4D8)'}`,
-  background: on ? 'var(--seal-wash, #E6EFF0)' : 'transparent',
-  color: on ? 'var(--seal, #1A5E6B)' : 'var(--ink-2, #4A4237)',
-  cursor: 'pointer',
-});
-
-const field: React.CSSProperties = {
-  fontFamily: SANS,
-  fontSize: 12.5,
-  padding: '6px 8px',
-  borderRadius: 3,
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  background: 'var(--paper-0, #FBF8F1)',
-  color: 'var(--ink-1, #211C16)',
-  maxWidth: 220,
-};
-
-const plainAct: React.CSSProperties = {
-  fontFamily: SANS,
-  fontSize: 12,
-  padding: '5px 10px',
-  borderRadius: 3,
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  background: 'transparent',
-  color: 'var(--ink-2, #4A4237)',
-  cursor: 'pointer',
-};

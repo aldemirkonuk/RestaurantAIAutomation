@@ -43,23 +43,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Panel } from '@/components/mudavym';
+import { Why } from '@/components/mudavym/Why';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient, getErrorMessage } from '@/services/api/client';
 import { useInventory } from '@/hooks/queries/useInventoryQueries';
 import { useProviders } from '@/hooks/queries/useProviderQueries';
 import { queryKeys } from '@/lib/query-keys';
 import { CURRENCY_CODES, currencyLabel, currencyToRecord as resolveCurrency } from '@/lib/currency';
-import { EM, MONO, SANS, SERIF, fmtMoney } from './format';
+import { EM, fmtMoney } from './format';
 import {
   PRICE_UOMS,
   PRICE_UOM_LABEL,
   UNSTATED_PRICE_UNIT_REFUSAL,
   agreementTotal,
+  describeFees,
   halfStatedRefusal,
   isMultiplying,
   type AgreementFees,
   type PriceUom,
 } from './price-unit';
+import './orders.css';
 
 /** The order's own unit vocabulary — the same seven the price may use. */
 const ORDER_UOMS = PRICE_UOMS;
@@ -74,28 +77,6 @@ const ORDER_UOM_LABEL: Record<PriceUom, string> = {
   liter: 'litres',
 };
 
-const fieldStyle: React.CSSProperties = {
-  width: '100%',
-  fontFamily: SANS,
-  fontSize: 13,
-  padding: '7px 9px',
-  borderRadius: 8,
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  background: 'var(--paper-0, #FAF7F1)',
-  color: 'var(--ink-1, #211C16)',
-};
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontFamily: MONO,
-  fontSize: 9,
-  fontWeight: 600,
-  letterSpacing: '0.13em',
-  textTransform: 'uppercase',
-  color: 'var(--ink-4, #665D50)',
-  marginBottom: 4,
-};
-
 function Note({
   children,
   tone = 'quiet',
@@ -106,22 +87,7 @@ function Note({
   testId?: string;
 }) {
   return (
-    <p
-      data-testid={testId}
-      style={{
-        fontFamily: SANS,
-        fontSize: 11.5,
-        lineHeight: 1.45,
-        margin: '6px 0 0',
-        color: tone === 'said' ? 'var(--ink-2, #4F473C)' : 'var(--ink-4, #665D50)',
-        ...(tone === 'said'
-          ? {
-              borderLeft: '2px solid var(--seal-ring, rgba(26,94,107,.32))',
-              paddingLeft: 8,
-            }
-          : null),
-      }}
-    >
+    <p data-testid={testId} className={tone === 'said' ? 'od-said-line' : 'od-hint'}>
       {children}
     </p>
   );
@@ -270,8 +236,9 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
         unitType,
         bottlesPerUnit: packNum,
         fees,
+        currency: currencyToRecord,
       }),
-    [priceNum, stated, qty, unitType, packNum, fees],
+    [priceNum, stated, qty, unitType, packNum, fees, currencyToRecord],
   );
 
   const orderPackMissing = isMultiplying(unitType) && (packNum == null || packNum < 1);
@@ -345,6 +312,7 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
     }
   };
 
+  const extras = describeFees(fees, currencyToRecord);
   const shelfError = inventory.isError
     ? `The shelf could not be read (${getErrorMessage(inventory.error)}).`
     : null;
@@ -357,12 +325,11 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
       open={open}
       onClose={onClose}
       label="Write down an agreement"
-      eyebrow="New agreement"
       title="What was agreed"
       closeLabel="Put it down"
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+        <div className="od-foot">
+          <span>
             {stated
               ? `The register will read this as ${PRICE_UOM_LABEL[stated.priceUom]}.`
               : 'No price unit stated.'}
@@ -371,61 +338,32 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
             type="button"
             onClick={save}
             disabled={blocked || saving}
+            aria-busy={saving}
             data-testid="agreement-save"
-            style={{
-              fontFamily: SANS,
-              fontSize: 12.5,
-              fontWeight: 600,
-              padding: '7px 14px',
-              borderRadius: 9,
-              border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-              background: blocked || saving ? 'transparent' : 'var(--seal-tint, rgba(26,94,107,.10))',
-              color: 'var(--seal-deep, #14515C)',
-              opacity: blocked || saving ? 0.55 : 1,
-              cursor: blocked || saving ? 'not-allowed' : 'pointer',
-            }}
+            className="od-btn"
+            data-main
           >
             {saving ? 'Writing it down…' : 'Write it down'}
           </button>
         </div>
       }
     >
-      {/* `.mdv-ovl__body` sets flex/overflow and NO padding — the primitive
-          leaves the inset to the content, and every other consumer pads its
-          own (`sheet.css:226`). Measured before this line existed: the fields
-          sat flush to the panel edge at x=411 while the header title was inset
-          16px, and the pack field's focus ring was clipped by the panel's own
-          border. 16px matches `.mdv-ovl__head` and `.mdv-ovl__foot`. */}
-      <div style={{ display: 'grid', gap: 14, padding: '10px 16px 14px' }}>
+      <div className="od-sheet">
         {failure && (
-          <p
-            role="alert"
-            data-testid="agreement-failure"
-            style={{
-              fontFamily: SANS,
-              fontSize: 12,
-              lineHeight: 1.5,
-              margin: 0,
-              padding: '8px 10px',
-              borderRadius: 9,
-              border: '1px solid var(--paper-2, #EAE4D8)',
-              background: 'var(--paper-1, #F3EFE6)',
-              color: 'var(--ink-2, #4F473C)',
-            }}
-          >
+          <p role="alert" data-testid="agreement-failure" className="od-said-line">
             Nothing was written down. {failure}
           </p>
         )}
 
         {/* ── what, and from whom ─────────────────────────────────────── */}
-        <div style={{ display: 'grid', gap: 10, gridTemplateColumns: '1fr 1fr' }}>
-          <div>
-            <label style={labelStyle} htmlFor="ag-wine">
+        <div className="od-fields">
+          <div className="od-field od-wide">
+            <label htmlFor="ag-wine">
               Wine
             </label>
             <select
               id="ag-wine"
-              style={fieldStyle}
+              className="od-input"
               value={inventoryId}
               onChange={(e) => setInventoryId(e.target.value)}
             >
@@ -441,13 +379,13 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
             </select>
             {shelfError && <Note tone="said">{shelfError} Nothing can be ordered until it can be.</Note>}
           </div>
-          <div>
-            <label style={labelStyle} htmlFor="ag-vendor">
+          <div className="od-field od-wide">
+            <label htmlFor="ag-vendor">
               Vendor
             </label>
             <select
               id="ag-vendor"
-              style={fieldStyle}
+              className="od-input"
               value={providerId}
               onChange={(e) => setProviderId(e.target.value)}
             >
@@ -465,20 +403,20 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
         </div>
 
         {/* ── how much: the QUANTITY's unit ───────────────────────────── */}
-        <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend style={labelStyle}>How much was bought</legend>
-          <div style={{ display: 'grid', gap: 10, gridTemplateColumns: '90px 1fr 110px' }}>
+        <fieldset>
+          <legend>How much</legend>
+          <div className="od-fields">
             <input
               aria-label="Quantity"
               inputMode="numeric"
               placeholder="0"
-              style={{ ...fieldStyle, fontFamily: MONO }}
+              className="od-input"
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
             />
             <select
               aria-label="Order unit"
-              style={fieldStyle}
+              className="od-input"
               value={unitType}
               onChange={(e) => setUnitType(e.target.value as PriceUom)}
             >
@@ -492,8 +430,8 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
               <input
                 aria-label="Bottles in one order unit"
                 inputMode="numeric"
-                placeholder="bottles"
-                style={{ ...fieldStyle, fontFamily: MONO }}
+                placeholder="bottles in one"
+                className="od-input od-wide"
                 value={bottlesPerUnit}
                 onChange={(e) => setBottlesPerUnit(e.target.value)}
               />
@@ -501,29 +439,28 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
           </div>
           {orderPackMissing && (
             <Note tone="said">
-              An order in {ORDER_UOM_LABEL[unitType]} needs the pack size. Guessing twelve books
-              twelve times the delivery and guessing one books a twelfth of it, so the order is
-              refused until it is stated.
+              An order in {ORDER_UOM_LABEL[unitType]} needs the pack size. It is refused until you
+              say how many bottles are in one.
             </Note>
           )}
         </fieldset>
 
         {/* ── the price, and the unit it is IN ────────────────────────── */}
-        <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend style={labelStyle}>What was agreed, and what it is per</legend>
-          <div style={{ display: 'grid', gap: 10, gridTemplateColumns: '110px 1fr 110px' }}>
+        <fieldset>
+          <legend>Agreed price, and what it is per</legend>
+          <div className="od-fields">
             <input
               aria-label="Agreed price"
               inputMode="decimal"
               placeholder="0.00"
-              style={{ ...fieldStyle, fontFamily: MONO }}
+              className="od-input"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
             />
             <select
               aria-label="Price unit"
               data-testid="price-uom"
-              style={fieldStyle}
+              className="od-input"
               value={priceUom}
               onChange={(e) => setPriceUom(e.target.value as PriceUom | '')}
             >
@@ -539,8 +476,8 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
                 aria-label="Bottles in one priced unit"
                 data-testid="price-pack"
                 inputMode="numeric"
-                placeholder="bottles"
-                style={{ ...fieldStyle, fontFamily: MONO }}
+                placeholder="bottles in one"
+                className="od-input od-wide"
                 value={pricePackSize}
                 onChange={(e) => setPricePackSize(e.target.value)}
               />
@@ -577,13 +514,13 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
         </fieldset>
 
         {/* ── the money all of it is in ───────────────────────────────── */}
-        <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend style={labelStyle}>What money this is in</legend>
+        <fieldset>
+          <legend>Currency</legend>
           <select
             id="ag-currency"
             data-testid="agreement-currency"
             aria-label="Currency"
-            style={{ ...fieldStyle, width: '100%' }}
+            className="od-input"
             value={currencyChoice ?? offeredCurrency ?? ''}
             onChange={(e) => setCurrencyChoice(e.target.value)}
           >
@@ -607,10 +544,7 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
                         : ''
                     }.`
                 : (currencyDefaultQuery.data?.sentence ??
-                  'Nothing will be recorded, and every amount on this line will read as “currency not recorded”.')}{' '}
-            Every amount above is in it — the price, the total, and each of the
-            three charges below. Nothing is converted anywhere: a comparison
-            across two currencies refuses rather than guessing a rate.
+                  'Nothing will be recorded, and every amount on this line will read as “currency not recorded”.')}
             {/*
               THE PROMPT, founder 2026-09-06 batch 66: *"Add the prompt panel"* —
               "One panel on the providers page (and the orders sheet's empty
@@ -636,27 +570,31 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
             currencyDefaultQuery.data.code === null ? (
               <>
                 {' '}
-                This vendor has stated no usual currency —{' '}
+                This vendor has stated no usual currency:{' '}
                 <a
                   data-testid="state-usual-currency-link"
                   href={`/vendors?vendor=${encodeURIComponent(providerId)}`}
-                  style={{ color: 'var(--seal-deep, #14515C)' }}
+                  className="od-link"
                 >
                   state it on the vendor&rsquo;s profile
                 </a>{' '}
-                and every future order to them starts with it. Nothing is
-                pre-filled here in the meantime.
+                and the next order starts with it.
               </>
             ) : null}
           </Note>
+          <Why label="What this covers">
+            Every amount here is in it: the price, the total and the extra charges. Nothing is
+            converted. Two currencies are never compared by guessing a rate.
+          </Why>
         </fieldset>
 
         {/* ── the money outside the price of the wine ─────────────────── */}
-        <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend style={labelStyle}>What else the agreement charges</legend>
-          <div style={{ display: 'grid', gap: 10, gridTemplateColumns: '1fr 1fr 1fr' }}>
-            <div>
-              <label style={{ ...labelStyle, letterSpacing: '0.08em' }} htmlFor="ag-allowance">
+        <fieldset>
+          <legend>Outside the price</legend>
+          <Why label={extras ? `Allowance, deposit, freight: ${extras}` : 'Add an allowance, deposit or freight'}>
+          <div className="od-fields od-fields--3">
+            <div className="od-field">
+              <label htmlFor="ag-allowance">
                 Allowance (off)
               </label>
               <input
@@ -664,13 +602,13 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
                 data-testid="fee-allowance"
                 inputMode="decimal"
                 placeholder="none"
-                style={{ ...fieldStyle, fontFamily: MONO }}
+                className="od-input"
                 value={allowance}
                 onChange={(e) => setAllowance(e.target.value)}
               />
             </div>
-            <div>
-              <label style={{ ...labelStyle, letterSpacing: '0.08em' }} htmlFor="ag-deposit">
+            <div className="od-field">
+              <label htmlFor="ag-deposit">
                 Deposit (on)
               </label>
               <input
@@ -678,13 +616,13 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
                 data-testid="fee-deposit"
                 inputMode="decimal"
                 placeholder="none"
-                style={{ ...fieldStyle, fontFamily: MONO }}
+                className="od-input"
                 value={deposit}
                 onChange={(e) => setDeposit(e.target.value)}
               />
             </div>
-            <div>
-              <label style={{ ...labelStyle, letterSpacing: '0.08em' }} htmlFor="ag-freight">
+            <div className="od-field">
+              <label htmlFor="ag-freight">
                 Freight (on)
               </label>
               <input
@@ -692,45 +630,29 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
                 data-testid="fee-freight"
                 inputMode="decimal"
                 placeholder="none"
-                style={{ ...fieldStyle, fontFamily: MONO }}
+                className="od-input"
                 value={freight}
                 onChange={(e) => setFreight(e.target.value)}
               />
             </div>
           </div>
-          <Note>
-            Each is for the whole line, entered as a positive amount — the field says which way
-            it goes. Left empty they are not recorded at all, which is not the same as recording
-            a zero. They stay OUT of the price above on purpose: a deposit folded into the price
-            of the wine becomes a permanent price rise on a bottle that will be refunded.
-          </Note>
+            <Note>
+              For the whole line, as positive amounts. Empty means not recorded, which is not zero.
+              They stay out of the price, or a deposit would look like a price rise for good.
+            </Note>
+          </Why>
           {/* A split case is its own line, so there is no split-case fee field
               here and there is not going to be one. The vocabulary carries it:
               price the broken case per split case, on its own agreement. */}
         </fieldset>
 
         {/* ── the total, drawn from the pair, with its working ────────── */}
-        <div
-          style={{
-            borderTop: '1px solid var(--paper-2, #EAE4D8)',
-            borderBottom: '3px double var(--paper-2, #EAE4D8)',
-            padding: '10px 0',
-          }}
-        >
-          <div className="flex items-baseline justify-between gap-3">
-            <span style={labelStyle}>The agreement comes to</span>
-            <span
-              data-testid="agreement-total"
-              style={{
-                fontFamily: MONO,
-                fontSize: 22,
-                fontWeight: 600,
-                letterSpacing: '-0.02em',
-                color: 'var(--ink-1, #211C16)',
-              }}
-            >
-              {total && total.ok ? fmtMoney(total.total) : EM}
-            </span>
+        <div>
+          <div className="od-total">
+            <span>Comes to</span>
+            <b data-testid="agreement-total">
+              {total && total.ok ? fmtMoney(total.total, currencyToRecord) : EM}
+            </b>
           </div>
           {total && total.ok ? (
             <Note testId="agreement-working">{total.working}</Note>
@@ -739,22 +661,8 @@ export function AgreementSheet({ open, onClose, onSaved }: AgreementSheetProps) 
               {total.message}
             </Note>
           ) : (
-            <Note>
-              A total needs a quantity and a price. Until both are stated this stays {EM}, never a
-              zero.
-            </Note>
+            <Note>Needs a quantity and a price.</Note>
           )}
-          <p
-            style={{
-              fontFamily: SERIF,
-              fontSize: 12,
-              fontStyle: 'italic',
-              color: 'var(--ink-4, #665D50)',
-              margin: '8px 0 0',
-            }}
-          >
-            The order says how much; the price says what it is per. They need not be the same word.
-          </p>
         </div>
       </div>
     </Panel>
