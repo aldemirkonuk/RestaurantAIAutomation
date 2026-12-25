@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -185,5 +187,20 @@ describe('SlidingPill option hint', () => {
     );
     expect(screen.getByRole('button', { name: 'Month' })).toHaveAttribute('title', 'Month (m)');
     expect(screen.getByRole('button', { name: 'Week' })).not.toHaveAttribute('title');
+  });
+});
+
+describe('the pill’s own sheet', () => {
+  const css = readFileSync(join(__dirname, 'sliding-pill.css'), 'utf8');
+  it('gives every option a full target and never fades an empty one', () => {
+    const el = document.createElement('style');
+    el.textContent = css;
+    document.head.append(el);
+    render(<Host />);
+    const empty = screen.getByRole('button', { name: /Scorecard/ });
+    expect(getComputedStyle(empty).minHeight).toBe('44px');
+    expect(getComputedStyle(empty).opacity).toBe('1');
+    expect(css).toMatch(/data-empty='true'\]:not\([^)]*\) \{ color: var\(--ink-4/);
+    el.remove();
   });
 });

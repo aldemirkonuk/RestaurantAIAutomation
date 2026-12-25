@@ -12,6 +12,8 @@
  * that page gained by the merge.
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -243,5 +245,17 @@ describe('the strip’s own arithmetic', () => {
   it('starts the roving focus on the 1st when today is in another month', () => {
     render(<Harness startMonth="2026-08" />);
     expect(screen.getAllByTestId('mdv-ds-day')[0]).toHaveAttribute('tabindex', '0');
+  });
+});
+
+describe('the strip on a phone', () => {
+  const css = readFileSync(join(__dirname, 'day-strip.css'), 'utf8');
+  it('gives the month buttons and the days 44px, and prints nothing under 11px', () => {
+    const phone = css.slice(css.indexOf('@media (max-width: 767px)'));
+    expect(phone).toMatch(/\.mdv-ds-mo \{ width: 44px; height: 44px; \}/);
+    expect(phone).toMatch(/--mdv-ds-min: 44px/);
+    const sizes = [...css.matchAll(/font-size: ([\d.]+)px/g)].map((m) => Number(m[1]));
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(11);
+    expect(css).not.toMatch(/opacity: 0\.5/);
   });
 });

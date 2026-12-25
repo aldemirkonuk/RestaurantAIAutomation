@@ -1,0 +1,5 @@
+/* Every option is a full touch target, and an empty one steps back by colour:
+   faded by opacity, its label fell under 3:1. */
+.mdv-pill > .mdv-pill__opt { min-height: 44px; }
+.mdv-pill > .mdv-pill__opt[data-empty='true'] { opacity: 1; }
+.mdv-pill > .mdv-pill__opt[data-empty='true']:not([aria-pressed='true'], [aria-selected='true']) { color: var(--ink-4, #665d50); }

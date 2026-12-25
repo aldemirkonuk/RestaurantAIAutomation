@@ -46,7 +46,7 @@
 
 .mdv-ds {
   --mdv-ds-min: 30px;
-  margin: 0 0 14px;
+  margin: 0 0 16px;
 }
 
 .mdv-ds-head {
@@ -61,15 +61,15 @@
 .mdv-ds-months {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .mdv-ds-mo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 1px solid var(--paper-2);
   border-radius: 6px;
@@ -103,7 +103,8 @@
   background: none;
   border: 1px solid var(--paper-2);
   border-radius: 6px;
-  padding: 3px 7px;
+  min-height: 32px;
+  padding: 4px 8px;
   cursor: pointer;
   transition:
     border-color var(--dur-hover) var(--ease-house),
@@ -121,7 +122,7 @@
   gap: 2px;
   border: 1px solid var(--paper-2);
   border-radius: 10px;
-  padding: 5px;
+  padding: 4px;
   background: var(--paper-1);
   overflow-x: auto;
 }
@@ -133,7 +134,7 @@
   align-content: start;
   gap: 1px;
   min-width: var(--mdv-ds-min);
-  padding: 5px 2px 4px;
+  padding: 4px 2px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: var(--paper-0);
@@ -163,7 +164,7 @@
   justify-content: center;
   gap: 2px;
   height: 20px;
-  margin-top: 3px;
+  margin-top: 4px;
 }
 
 /* A day the source was READ for and that held nothing — hatched, never a bar
@@ -182,7 +183,7 @@
    not a fact about a day nobody has reached yet. */
 .mdv-ds-day[data-records='future'] {
   background: transparent;
-  opacity: 0.5;
+  color: var(--ink-4);
 }
 /* Nothing is known about this day. Also not hatched. */
 .mdv-ds-day[data-records='unknown'] {
@@ -213,6 +214,13 @@
 .mdv-ds-day:focus-visible {
   outline: 2px solid var(--seal);
   outline-offset: 2px;
+}
+
+/* The phone: every control a full touch target. The strip already scrolls. */
+@media (max-width: 767px) {
+  .mdv-ds { --mdv-ds-min: 44px; }
+  .mdv-ds-mo { width: 44px; height: 44px; }
+  .mdv-ds-quiet { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

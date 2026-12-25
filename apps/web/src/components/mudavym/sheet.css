@@ -444,6 +444,23 @@
   min-height: 0;
   overflow-y: auto;
 }
+/* What a Sheet or a Panel is handed stands 16px in from the edge, on the
+   head's own line, unless it brings that inset itself: rows that run edge to
+   edge under a hover, and content wrapped in a padded block, by class or by
+   style. A new padded wrapper belongs in this list, or better, needs no
+   padding at all. */
+:is(.mdv-ovl--sheet, .mdv-ovl--panel) .mdv-ovl__body:not(
+    .mdv-ovl__body--flush,
+    .tm-in,
+    :has(.mdv-item, .mdv-sect),
+    :has(> :is(
+      [style*='16px'], .px-4, .p-4,
+      .mdv-form, .mdv-field, .mdv-note, .mdv-quiet, .mdv-counter, .mdv-rail, .mdv-actsheet__facts,
+      .ad-sheet, .cx-sheet, .cn-form, .od-sheet, .pn-sheet, .pv-sheet, .rc-panel, .rcv-sheet, .rcv-page, .tm-form, .vp-sheet
+    ))
+  ) {
+  padding: 16px;
+}
 /* What the paper is holding (1d). Empty until the panel leans, and it takes no
    height when it is empty — a reserved band that says nothing is a band the
    reader learns to ignore. */

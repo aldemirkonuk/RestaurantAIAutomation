@@ -8,6 +8,7 @@
 
 import type { ReactNode } from 'react';
 import './page-kit.css';
+import './page-head.css';
 
 export interface PageHeadProps {
   title: ReactNode;
@@ -27,9 +28,10 @@ export function PageHead({ title, status, action, more, children }: PageHeadProp
           {status ? <p>{status}</p> : null}
         </div>
         {(action || more) && (
-          <div className="mdv-head__acts">
-            {more}
+          <div className="mdv-head__acts" data-main={action && more ? 'first' : undefined}>
+            {/* First for the keyboard and a screen reader; the eye finds it at the edge. */}
             {action}
+            {more}
           </div>
         )}
       </div>

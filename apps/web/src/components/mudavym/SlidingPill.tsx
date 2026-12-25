@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import './sliding-pill.css';
 
 export interface SlidingPillOption<T extends string> {
   value: T;
