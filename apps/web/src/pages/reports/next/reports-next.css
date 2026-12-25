@@ -1762,6 +1762,10 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-ov-lead .rp-ov-hold {
   min-height: 292px;
 }
+/* A failed read is a sentence and a button: it holds no drawing's room. */
+.rp-ov-lead .rp-ov-hold[data-failed] {
+  min-height: 0;
+}
 .rp-ov-figs {
   margin: 0;
   display: grid;
@@ -1886,6 +1890,18 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 }
 .rp-ov-row__fig .rp-skel {
   display: block;
+}
+/* On a narrow page the retry of a partly failed row has its own line, not a share of the figure's. */
+@media (max-width: 767px) {
+  .rp-ov-rows li > .rp-ov-row:not(:last-child) {
+    flex-basis: 100%;
+  }
+  .rp-ov-rows li > .rp-btn {
+    margin: 4px 0 12px;
+  }
+  .rp-ov-row[data-state='failed']:not(:last-child) .rp-ov-chev {
+    display: block;
+  }
 }
 .rp-ov-again {
   justify-self: start;
@@ -2136,7 +2152,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 /* A card reads the sentences; choosing a category is full-screen work. */
 .rp-cut__body .rp-readcats,
 .rp-cut__body .rp-readwho,
-.rp-cut__body .rp-read:nth-child(n + 4) {
+.rp-cut__body .rp-read:nth-child(n + 3) {
   display: none;
 }
 .rp-read {

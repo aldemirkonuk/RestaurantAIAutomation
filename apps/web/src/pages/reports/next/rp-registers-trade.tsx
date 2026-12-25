@@ -93,7 +93,7 @@ const reading = analysis<ReadingRows>({
   title: 'The reading',
   register: 'insight register',
   answers: 'What the engine has noticed, in its own sentences',
-  window: () => 'the stored insight feed, computed once a day unless the house set another cadence',
+  window: () => 'the stored insight feed',
   path: (rid) => `/analytics/insights/${rid}?limit=40`,
   graphs: ['table', 'bars'],
   graphNote:
@@ -154,6 +154,7 @@ const reading = analysis<ReadingRows>({
         { label: 'Computed', value: age ?? 'as this page asked' },
       ],
       notes: [
+        'Computed once a day unless the house set another cadence.',
         'Sentences are printed as the engine wrote them. This page never composes one.',
         ...(withheld > 0 ? [withheldSentences(withheld)] : []),
         ...(age
@@ -1019,7 +1020,7 @@ const pacing = analysis<PacingRegister>({
   title: 'Spend pacing',
   register: 'cashflow register',
   answers: 'Whether buying is running hot or cold against the month before',
-  window: () => '180 days of purchasing, compared in two 30-day windows',
+  window: () => '180 days of purchasing, in two 30-day windows',
   path: (rid) => `/analytics/cashflow/${rid}`,
   // What the house paid its vendors is money and suppliers (ADR 0348): staff
   // keep the page, and this register is held back for them, never asked.
