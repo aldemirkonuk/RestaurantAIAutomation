@@ -332,6 +332,45 @@ const cssOf = (f: string) => readFileSync(resolve(process.cwd(), 'src', f), 'utf
 const receiptsCss = cssOf('pages/receipts/next/receipts.css');
 const booksCss = cssOf('components/documents/books.css');
 
+describe('what the reader could not read', () => {
+  const unreadPaper = () => doc({ doc_type: 'unknown', extraction_confidence: 0, vendorName: null, doc_number: null } as Partial<ProcurementDocument>);
+
+  it('an unread paper says so in the list and on its page, with Read again on both', async () => {
+    api.queue = [unreadPaper(), doc({ id: 'd2', doc_number: 'INV-99' })];
+    api.detail = { document: unreadPaper(), lines: [], links: [] };
+    render(<ReceiptsNext />, { wrapper });
+    expect(await screen.findByText('Not read')).toBeInTheDocument();
+    const again = screen.getAllByRole('button', { name: /^Read again/ });
+    expect(again).toHaveLength(1);
+    expect(again[0].closest('.bk-row')).toBeNull();
+    fireEvent.click(screen.getByText('Sender not read'));
+    expect(await screen.findByRole('button', { name: 'Read again' })).toBeInTheDocument();
+    expect(screen.queryByText(/with difficulty|add up/)).toBeNull();
+  });
+
+  it('an unread quantity is not read, never 0, and a correction starts from there', async () => {
+    const unread = { ...line, qty: 0, qty_bottles: 0 };
+    const extracted = {
+      lines: [{ lineNo: 1, qty: 0, packSize: 12, unitPrice: 18.4, lineTotal: 220.8, unreadQty: true }],
+      fieldChecks: [{ lineNo: 1, field: 'qty', why: 'SYNTHETIC the quantity could not be read' }],
+    };
+    api.detail = { document: { ...doc({}), extracted }, lines: [unread], links: [] };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    const qty = screen.getByLabelText('Quantity, line 1') as HTMLInputElement;
+    expect(qty.value).toBe('');
+    expect(qty.placeholder).toBe('not read');
+    expect(qty).toHaveAttribute('data-unsure');
+    expect(screen.getByLabelText('Unit price, line 1')).not.toHaveAttribute('data-unsure');
+    fireEvent.click(screen.getByRole('button', { name: 'Reader unsure' }));
+    expect(screen.getByText(/SYNTHETIC the quantity could not be read/)).toBeInTheDocument();
+    fireEvent.change(qty, { target: { value: '11' } });
+    fireEvent.blur(qty);
+    expect(screen.getByLabelText('Correction waiting to be sealed')).toHaveTextContent('Quantity: not read → 11');
+    expect(screen.queryByRole('button', { name: /Undo quantity/ })).toBeNull();
+  });
+});
+
 describe('ReceiptsNext', () => {
   it('r109 g2: a manager reads how exact the till cost is; staff see no strip and send no request', async () => {
     api.saleCostCoverage.mockClear();

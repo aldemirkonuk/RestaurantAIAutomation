@@ -31,6 +31,16 @@ export const TABULAR_ACCEPT =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.json,application/json'
 
 /**
+ * The sheets the paper reader opens itself: a supplier's CSV or Excel export.
+ * Narrower than TABULAR_ACCEPT, which also lists the old .xls and JSON; the
+ * paper reader opens neither.
+ */
+export const SHEET_ACCEPT =
+  '.csv,text/csv,.tsv,text/tab-separated-values,.xlsx,.xlsm,' +
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,' +
+  'application/vnd.ms-excel.sheet.macroEnabled.12'
+
+/**
  * The permissive default: photos, PDFs, spreadsheets, and plain text. Use
  * this on general-purpose "upload a document" affordances where the backend
  * decides what it can do with the bytes.
@@ -39,6 +49,7 @@ export const DOCUMENT_ACCEPT = `${SCAN_ACCEPT},${TABULAR_ACCEPT},.txt,text/plain
 
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|heif|avif)$/i
 const PDF_EXT_RE = /\.pdf$/i
+const SHEET_EXT_RE = /\.(csv|tsv|xlsx|xlsm)$/i
 const TABULAR_EXT_RE = /\.(csv|tsv|xlsx?|json)$/i
 
 /** True for a photo — by MIME type, or by extension when the browser gives us none. */
@@ -66,6 +77,11 @@ export function isTabular(file: File): boolean {
   )
 }
 
+/** True for a sheet the paper reader opens. By name: Windows types a .csv as old Excel. */
+export function isSheet(file: File): boolean {
+  return SHEET_EXT_RE.test(file.name) || (!/\.\w+$/.test(file.name) && SHEET_ACCEPT.split(',').includes(file.type))
+}
+
 /**
  * Best-effort MIME type for a file the browser declined to type. Backends
  * that branch on mime (document intake, receipt upload) need something
@@ -78,6 +94,9 @@ export function resolveMimeType(file: File): string {
   if (/\.webp$/i.test(file.name)) return 'image/webp'
   if (IMAGE_EXT_RE.test(file.name)) return 'image/jpeg'
   if (/\.csv$/i.test(file.name)) return 'text/csv'
+  if (/\.tsv$/i.test(file.name)) return 'text/tab-separated-values'
+  if (/\.xlsx$/i.test(file.name)) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  if (/\.xlsm$/i.test(file.name)) return 'application/vnd.ms-excel.sheet.macroEnabled.12'
   if (/\.json$/i.test(file.name)) return 'application/json'
   return 'application/octet-stream'
 }

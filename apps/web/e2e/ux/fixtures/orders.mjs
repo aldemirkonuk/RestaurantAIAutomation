@@ -21,8 +21,8 @@ const O = [
   ['Tire kaymaklı yoğurt 10 kg', 7, 'PENDING', 14, 'pack', 1, 620, 'pack', 4],
   ['Efes Pilsen Fıçı 50 L', 8, 'APPROVED', 10, 'keg', 1, 4150, 'keg', 3],
   ['Doluca Kav Boğazkere–Öküzgözü 2020', 0, 'APPROVED', 6, 'case', 6, 4620, 'case', 4],
-  ['Kayra Buzbağ Klasik 2021', 5, 'ORDERED', 10, 'case', 12, 5280, 'case', 5],
-  ['Sevilen Isa Bey Narince 2023', 2, 'ORDERED', 4, 'case', 6, 3960, 'case', 6],
+  ['Kayra Buzbağ Klasik 2021', 5, 'CONFIRMED', 10, 'case', 12, 5280, 'case', 5],
+  ['Sevilen Isa Bey Narince 2023', 2, 'CONFIRMED', 4, 'case', 6, 3960, 'case', 6],
   ['Beylerbeyi Göbek 70 cl', 4, 'IN_TRANSIT', 9, 'case', 6, 7850, 'case', 6],
   ['Chamlija Thracian Karasakız 2021', 3, 'ORDERED', 18, 'bottle', 1, 1120, 'bottle', 7],
   ['Şile kapya biber turşusu 5 kg', 8, 'IN_TRANSIT', 12, 'pack', 1, 385, 'pack', 2],
@@ -34,13 +34,18 @@ for (let i = 0; i < 16; i++) {
   O.push([name, vendor, ['DELIVERED', 'COMPLETED', 'PARTIALLY_RECEIVED'][i % 3], q + (i % 4), unit, pack, price && price - i * 10, uom, 9 + i * 3])
 }
 O.push(['Suvla Blush 2023', 3, 'CANCELLED', 6, 'case', 6, 2980, 'case', 11], ['Kulüp Rakısı 70 cl', 0, 'CANCELLED', 3, 'case', 6, 5410, 'case', 20])
-const stages = { APPROVED: 1, ORDERED: 1, IN_TRANSIT: 1, DELIVERED: 2, COMPLETED: 2, PARTIALLY_RECEIVED: 2 }
+// What the gateway says of a confirmed order that has a date (delivery-deadline.ts).
+const arrivals = {
+  10: { state: 'expected', date: '2026-12-29', sentence: 'The vendor confirmed it and it is expected on 2026-12-29. Nobody has said it has left the vendor.' },
+  11: { state: 'date_passed', date: '2026-12-22', sentence: 'It was expected on 2026-12-22 and nobody has recorded it arriving.' },
+}
+const stages = { APPROVED: 1, CONFIRMED: 1, ORDERED: 1, IN_TRANSIT: 1, DELIVERED: 2, COMPLETED: 2, PARTIALLY_RECEIVED: 2 }
 const order = ([wineName, v, status, quantity, unitType, pack, price, uom, days], i) => ({
   id: `0b8e1f20-1111-4000-8000-${String(i).padStart(12, '0')}`, orderNumber: `ORD-2026-${String(418 - i).padStart(5, '0')}`, restaurantId: 'house',
   inventoryId: `inv-${i}`, providerId: `prov-${v}`, providerName: VENDORS[v], wineName, quantity, unitType, bottlesTotal: quantity * pack,
   finalPrice: price, totalCost: price === null ? null : price * quantity, currency: price === null ? null : 'TRY',
   priceUom: uom, pricePackSize: uom === null ? null : pack, allowance: i === 1 ? 900 : null, deposit: uom === 'keg' ? 6000 : null, freight: i === 0 ? 450 : null,
-  status, requestedAt: ago(days, i % 5), approvedAt: stages[status] ? ago(Math.max(0, days - 1)) : null, deliveredAt: stages[status] === 2 ? ago(Math.max(0, days - 4)) : null,
+  status, expectedArrival: arrivals[i] ?? null, requestedAt: ago(days, i % 5), approvedAt: stages[status] ? ago(Math.max(0, days - 1)) : null, deliveredAt: stages[status] === 2 ? ago(Math.max(0, days - 4)) : null,
   isEmergency: i === 5, priorityLevel: 3,
   recurrenceFrequency: null, recurrenceAnchorDay: null, recurrenceNextDueOn: null, recurrenceStatus: null, recurrenceParentOrderId: null, recurrenceOccurrenceOn: null,
 })

@@ -98,6 +98,8 @@ import {
   useWarmReceiptsCredits,
 } from './useReceiptsNextData';
 import { ReceiptsIntake } from './ReceiptsIntake';
+import { ReadAgain, isUnreadPaper } from './ReadAgain';
+import { lineChecks, paperChecks } from './readerChecks';
 import {
   atRiskWords,
   deliveryVerdict,
@@ -726,6 +728,8 @@ function EditCell({
   nullable = true,
   validate,
   onCommit,
+  unread = false,
+  unsure,
 }: {
   value: number | null;
   ariaLabel: string;
@@ -734,6 +738,10 @@ function EditCell({
   /** Refuses a figure the field cannot hold (a pack of 0.5), in place. */
   validate?: (n: number) => boolean;
   onCommit: (next: number | null) => void;
+  /** Nobody read this figure: said in the empty field, never drawn as a 0. */
+  unread?: boolean;
+  /** The id of the reader's doubt about this figure, when it has one. */
+  unsure?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
@@ -763,7 +771,9 @@ function EditCell({
       aria-label={ariaLabel}
       aria-invalid={bad || undefined}
       value={shown}
-      placeholder={EM}
+      placeholder={unread ? 'not read' : EM}
+      data-unsure={unsure ? '' : undefined}
+      aria-describedby={unsure}
       readOnly={locked}
       aria-readonly={locked || undefined}
       onChange={(e) => {
@@ -778,7 +788,7 @@ function EditCell({
           setBad(false);
         }
       }}
-      style={{ width: 72, textAlign: 'right' }}
+      style={{ width: unread ? 88 : 72, textAlign: 'right' }}
     />
   );
 }
@@ -1473,6 +1483,8 @@ function DocView({
   const detailDoc = detailQ.data?.document;
   const lines = detailQ.data?.lines;
   const shownDoc: ProcurementDocument = detailDoc ? { ...doc, ...detailDoc } : doc;
+  const unreadDoc = isUnreadPaper(shownDoc);
+  const unsureOfPaper = paperChecks(shownDoc);
   const readCertainty = certaintyState(shownDoc.extraction_confidence);
 
   const editable = doc.status === 'needs_review' || doc.status === 'received';
@@ -1579,14 +1591,16 @@ function DocView({
    */
   const commitEdit = (line: ProcurementDocumentLine, field: EditableKey, patchKey: string, next: number | null) => {
     const k = `${line.id}:${field}`;
-    setOriginals((cur) => (k in cur ? cur : { ...cur, [k]: line[field] }));
+    // The 0 stored for a quantity nobody read is not where this correction starts from.
+    const from = field === 'qty' && lineChecks(shownDoc, line).unreadQty ? null : line[field];
+    setOriginals((cur) => (k in cur ? cur : { ...cur, [k]: from }));
     setEditError(null);
     setPending({
       lineId: line.id,
       lineNo: line.line_no,
       field,
       label: EDITABLE_FIELDS.find((f) => f.key === field)?.label ?? field,
-      from: line[field],
+      from,
       to: next,
       patch: { [patchKey]: next },
     });
@@ -1718,27 +1732,36 @@ function DocView({
         )}
       </header>
 
+      <ReadAgain documentId={doc.id} unread={unreadDoc} />
       <DeliveryVerdict docType={doc.doc_type} sheet={sheetQ.data} failed={sheetQ.isError} onOpen={onOpenSheet} />
       <div className="rc-verdict">
-        <p style={{ margin: 0 }}>
+        {/* A paper nobody read neither adds up nor was read "with difficulty". */}
+        {!unreadDoc && <p style={{ margin: 0 }}>
           {ladder ? (
             <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>{ladder}</span>
           ) : (
             <TieOutLine doc={shownTieOut} seesAmounts={canSeeCreditLedger(activeRole, user?.role)} />
           )}
-        </p>
+        </p>}
         {/*
           HOW GOOD THE READING IS, in words and only where it changes what a
           person does (ADR 0104 D4: never a number). An unrecorded confidence
           is not a low one, and not a high one either; an ordinary one says
           nothing.
         */}
-        {readCertainty !== 'ordinary' && (
+        {!unreadDoc && readCertainty !== 'ordinary' && (
           <p className="bk-sub" style={{ margin: 0 }}>
             {readCertainty === 'unrecorded'
               ? 'The reader recorded no confidence for this document.'
               : 'The reader read this with difficulty. Check the figures against the paper.'}
           </p>
+        )}
+        {unsureOfPaper.length > 0 && (
+          <Why label={`${unsureOfPaper.length} to check`}>
+            {unsureOfPaper.map((w) => (
+              <p key={w}>{sentence(w)}</p>
+            ))}
+          </Why>
         )}
         <HeldCostNote docId={doc.id} />
       </div>
@@ -1791,12 +1814,23 @@ function DocView({
                 <tbody role="rowgroup">
                   {lines.map((l) => {
                     const parts = partsByLine.get(l.line_no) ?? [];
+                    const checks = lineChecks(shownDoc, l);
+                    const whyId = `rc-why-${l.id}`;
                     return (
                     <Fragment key={l.id}>
                     <tr role="row">
                       <td role="cell" data-cell="line" >
                         {l.description || EM}
                         {l.vintage && !nameCarriesYear(l.description, l.vintage) ? ` · ${l.vintage}` : ''}
+                        {checks.whys.length > 0 && (
+                          <div id={whyId}>
+                            <Why label={checks.whys.length === 1 ? 'Reader unsure' : `Reader unsure of ${checks.whys.length} things`}>
+                              {checks.whys.map((w) => (
+                                <p key={w}>{sentence(w)}</p>
+                              ))}
+                            </Why>
+                          </div>
+                        )}
                       </td>
                       {EDITABLE_FIELDS.map((f) => {
                         // A bottle line has no pack to say: an empty cell, not an input.
@@ -1805,11 +1839,15 @@ function DocView({
                         }
                         const k = `${l.id}:${f.key}`;
                         const was = k in originals ? originals[k] : undefined;
-                        const changed = was !== undefined && was !== l[f.key];
+                        const unread = f.key === 'qty' && checks.unreadQty;
+                        const shown = unread ? null : l[f.key];
+                        const changed = was !== undefined && was !== shown;
                         return (
                           <td key={f.key} role="cell" data-cell={f.key} data-label={f.head}>
                             <EditCell
-                              value={l[f.key]}
+                              value={shown}
+                              unread={unread}
+                              unsure={checks.columns.has(f.key) && checks.whys.length > 0 ? whyId : undefined}
                               ariaLabel={`${f.label}, line ${l.line_no}`}
                               locked={!editable}
                               nullable={f.nullable}
@@ -1825,7 +1863,7 @@ function DocView({
                                 data-testid="line-unit"
                                 style={{ marginLeft: 4, fontSize: 12, color: 'var(--ink-4, #665D50)' }}
                               >
-                                {qtyUnitWord(l.uom, l.qty)}
+                                {qtyUnitWord(l.uom, shown)}
                               </span>
                             )}
                             {f.key === 'unit_price' && l.price_base_qty != null && l.price_base_qty !== 1 && (
@@ -1839,16 +1877,16 @@ function DocView({
                             {changed && (
                               <div style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', marginTop: 2 }}>
                                 <span>
-                                  extracted {was == null ? EM : f.key === 'qty' || f.key === 'pack_size' ? was : fmtMoney(was, shownDoc.currency)}
+                                  {was == null && f.key === 'qty' ? 'the reader could not read it' : <>extracted {was == null ? EM : f.key === 'qty' || f.key === 'pack_size' ? was : fmtMoney(was, shownDoc.currency)}</>}
                                 </span>{' '}
-                                <button className="bk-link"
+                                {!(was == null && f.key === 'qty') && <button className="bk-link"
                                   type="button"
                                   onClick={() => commitEdit(l, f.key, f.patch, was)}
                                   disabled={edit.isPending}
                                   aria-label={`Undo ${f.label.toLowerCase()} on line ${l.line_no}`}
                                 >
                                   undo
-                                </button>
+                                </button>}
                               </div>
                             )}
                           </td>
@@ -1962,7 +2000,7 @@ function DocView({
               <p style={{ fontSize: 14, color: 'var(--ink-1, #211C16)', margin: 0 }}>
                 Line {pending.lineNo} · {pending.label}:{' '}
                 <span>
-                  {pending.from == null ? EM : pending.from}
+                  {pending.from == null ? (pending.field === 'qty' ? 'not read' : EM) : pending.from}
                 </span>{' '}
                 &rarr;{' '}
                 <span style={{ fontWeight: 600 }}>
@@ -2435,9 +2473,9 @@ export default function ReceiptsNext() {
   const paperRow = (d: ProcurementDocument, lane: 'review' | 'verified') => {
     const vendor = vendorOf(d);
     const number = d.doc_type === 'invoice' && d.doc_number ? d.doc_number : `${typeLabel(d.doc_type)} · ${d.doc_number || EM}`;
-    return (
+    const unread = isUnreadPaper(d);
+    const row = (
       <button
-        key={d.id}
         type="button"
         {...(lane === 'review' ? { 'data-rc-id': d.id, tabIndex: rovingRowId === d.id ? 0 : -1, onFocus: () => setRovingId(d.id) } : {})}
         onClick={() => select(d.id)}
@@ -2453,12 +2491,19 @@ export default function ReceiptsNext() {
           {/* A paper's total is the house's money; staff see the row without it. */}
           {seesMoney && d.total != null && <span className="bk-sum">{fmtMoney(d.total, d.currency)}</span>}
           {lane === 'review' && (
-            <span className="bk-chip" data-tone={d.ties_out === null ? undefined : d.ties_out ? 'ok' : 'wrong'}>
-              {d.ties_out === null ? 'No stated total' : d.ties_out ? 'Adds up' : 'Does not add up'}
+            <span className="bk-chip" data-tone={d.ties_out === null || unread ? undefined : d.ties_out ? 'ok' : 'wrong'}>
+              {unread ? 'Not read' : d.ties_out === null ? 'No stated total' : d.ties_out ? 'Adds up' : 'Does not add up'}
             </span>
           )}
         </span>
       </button>
+    );
+    // Beside the row, not in it: a button cannot hold a button.
+    return (
+      <div key={d.id} className="rc-paper">
+        {row}
+        <ReadAgain documentId={d.id} name={d.filename ?? 'this paper'} unread={unread} />
+      </div>
     );
   };
 
@@ -2596,7 +2641,7 @@ export default function ReceiptsNext() {
               <div className="rc-first" data-testid="first-paper">
                 <h2>Add your first paper</h2>
                 <p>
-                  Take a photo of a delivery note or an invoice, or drop a PDF or e-invoice file here. Mudavym reads
+                  Take a photo of a delivery note or an invoice, or drop a PDF, a spreadsheet or an e-invoice file here. Mudavym reads
                   the lines and tells you if they do not add up.
                 </p>
                 <button type="button" className="bk-btn" onClick={() => chooseRef.current?.()}>

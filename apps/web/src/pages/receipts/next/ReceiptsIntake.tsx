@@ -31,17 +31,20 @@ import {
 import {
   MAX_UPLOAD_BYTES,
   SCAN_ACCEPT,
+  SHEET_ACCEPT,
   fitPaperPhoto,
   fitPaperPage,
   fittedWords,
   formatBytes,
   isImageFile,
   isScannable,
+  isSheet,
   resetFileInput,
   resolveMimeType,
   validateSelection,
 } from '../../../lib/uploadAccept';
 import { useReducedMotion } from '../../../lib/mudavym/motion';
+import { ReadAgain } from './ReadAgain';
 import { SANS, failureReason, fmtDate } from './rc2-format';
 
 /** The gateway composes 2 to 10 photos into one paper (compose-pages.ts MIN_PAGES, MAX_PAGES). */
@@ -56,19 +59,28 @@ type QItem = { key: number; file?: File; pages?: File[] };
 const itemName = (i: QItem) =>
   i.pages ? `${i.pages.length} pages of one paper (${i.pages[0].name}, …)` : (i.file as File).name;
 
-/** The desk takes the e-invoice file too: its XML, or the zip it came in. */
-export const DESK_ACCEPT = `${SCAN_ACCEPT},.xml,application/xml,text/xml,.zip,application/zip`;
+/** The desk takes the e-invoice file too (its XML, or the zip it came in), and a supplier's sheet. */
+export const DESK_ACCEPT = `${SCAN_ACCEPT},${SHEET_ACCEPT},.xml,application/xml,text/xml,.zip,application/zip`;
 
 /** What may be dropped or chosen, said on the button and in the empty page. */
-export const DESK_HINT = 'Drop or choose a photo, a PDF, or the e-invoice file (.xml, or the .zip it came in).';
+export const DESK_HINT = 
+  'Drop or choose a photo, a PDF, a spreadsheet (.csv, .tsv, .xlsx or .xlsm), or the e-invoice file (.xml, or the .zip it came in).';
 
 const EINVOICE_EXT_RE = /\.(xml|zip)$/i;
 
 export function isDeskFile(file: File): boolean {
-  return isScannable(file) || EINVOICE_EXT_RE.test(file.name) || /xml|zip/.test(file.type);
+  return (
+    isScannable(file) ||
+    isSheet(file) ||
+    EINVOICE_EXT_RE.test(file.name) ||
+    // Whole types: every Office file's type has "openxmlformats" in it.
+    /^(application|text)\/xml$|^application\/(x-)?zip/.test(file.type)
+  );
 }
 
 function mimeFor(file: File): string {
+  // Windows types a .csv as old Excel, so a sheet is named by its extension.
+  if (isSheet(file)) return /\.\w+$/.test(file.name) ? resolveMimeType(new File([], file.name)) : file.type;
   if (file.type) return file.type;
   if (/\.xml$/i.test(file.name)) return 'application/xml';
   if (/\.zip$/i.test(file.name)) return 'application/zip';
@@ -82,12 +94,18 @@ export type FileOutcome =
   | { name: string; kind: 'offline' }
   | { name: string; kind: 'lost' }
   | { name: string; kind: 'filed'; documentId: string; note: string | null; linkRefused: string[] }
+  /** Kept, and nothing on it was read: `reason` is the gateway's sentence. */
+  | { name: string; kind: 'unread'; documentId: string | null; reason: string; linkRefused: string[] }
   | { name: string; kind: 'on_file'; documentId: string | null; reason: string; linkRefused: string[] }
   | { name: string; kind: 'refused'; reason: string };
 
 /** The gateway's reply, in the desk's words. Exported for the test. */
 export function outcomeOf(name: string, r: DeskUploadReply): FileOutcome {
   const linkRefused = r.linkRefused ?? [];
+  // Before `duplicate`: a file sent again that is on file and still unread is not settled.
+  const { unread } = r as DeskUploadReply & { unread?: string };
+  if (unread)
+    return { name, kind: 'unread', documentId: r.duplicateOf?.documentId ?? r.documentId, reason: unread, linkRefused };
   if (r.duplicate)
     return {
       name,
@@ -259,7 +277,7 @@ export function ReceiptsIntake(props: {
     const { accepted, errors } = validateSelection(files, {
       accept: isDeskFile,
       maxBytes: MAX_UPLOAD_BYTES,
-      kindLabel: 'a photo, a PDF or an e-invoice file (.xml or .zip)',
+      kindLabel: 'a photo, a PDF, a spreadsheet or an e-invoice file (.xml or .zip)',
     });
     // Read the selection before clearing the input, so the same file can be
     // chosen again and still fire a change.
@@ -487,6 +505,19 @@ export function ReceiptsIntake(props: {
                   {o.note && <span style={quiet}> {o.note}</span>}
                 </>
               )}
+              {o.kind === 'unread' && (
+                <>
+                  not read. {o.reason}{' '}
+                  {o.documentId && (
+                    <>
+                      <button type="button" className="bk-link" onClick={() => onOpen(o.documentId as string)}>
+                        Open it
+                      </button>{' '}
+                      <ReadAgain documentId={o.documentId} name={o.name} unread />
+                    </>
+                  )}
+                </>
+              )}
               {o.kind === 'on_file' && (
                 <>
                   {o.reason}{' '}
@@ -498,7 +529,7 @@ export function ReceiptsIntake(props: {
                 </>
               )}
               {fitNote[o.key] && o.kind !== 'waiting' && <span style={quiet}> {fitNote[o.key]}</span>}
-              {(o.kind === 'filed' || o.kind === 'on_file') &&
+              {(o.kind === 'filed' || o.kind === 'unread' || o.kind === 'on_file') &&
                 o.linkRefused.map((r) => (
                   <span key={r} style={{ ...quiet, display: 'block' }}>
                     {r}

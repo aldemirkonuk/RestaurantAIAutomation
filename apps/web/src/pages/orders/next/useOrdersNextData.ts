@@ -105,7 +105,17 @@ type OrderWire = Order & {
   allowance?: number | null;
   deposit?: number | null;
   freight?: number | null;
+  /** The gateway's sentence about a confirmed order (delivery-deadline.ts); null when it has none to say. */
+  expectedArrival?: ExpectedArrival | null;
 };
+
+/** Nobody in this house hears that a van has left, so this never says "on its way". */
+export interface ExpectedArrival {
+  state: 'expected' | 'date_passed';
+  /** YYYY-MM-DD */
+  date: string;
+  sentence: string;
+}
 
 export interface OrderRowVM {
   id: string;
@@ -169,6 +179,8 @@ export interface OrderRowVM {
   requestedAt: string | null;
   approvedAt: string | null;
   deliveredAt: string | null;
+  /** Where a confirmed order honestly stands. Absent or null: the route said nothing. */
+  expectedArrival?: ExpectedArrival | null;
   notes: string | null;
 }
 
@@ -403,6 +415,7 @@ export function toRow(o: OrderWire, providerNameById: Map<string, string>): Orde
     requestedAt: o.requestedAt ?? null,
     approvedAt: o.approvedAt ?? null,
     deliveredAt: o.deliveredAt ?? null,
+    expectedArrival: o.expectedArrival ?? null,
     notes: null,
   };
 }

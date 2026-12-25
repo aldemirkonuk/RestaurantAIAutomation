@@ -22,7 +22,8 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
   };
 });
 
-import { ReceiptsIntake, isDeskFile, outcomeOf } from './ReceiptsIntake';
+import { apiClient } from '../../../services/api/client';
+import { DESK_ACCEPT, ReceiptsIntake, isDeskFile, outcomeOf } from './ReceiptsIntake';
 
 function mount(onOpen = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -62,17 +63,30 @@ describe('outcomeOf — the reply in the desk words', () => {
     expect(o.kind === 'filed' && o.note).toMatch(/e-fatura file as written; its signature is present but was not checked/);
   });
 
+  it('an unread paper is unread, also when the same file is already on file', () => {
+    const r = { documentId: 'doc-9', duplicate: true, document: null, unread: 'SYNTHETIC The reader is switched off right now.' };
+    expect(outcomeOf('a.pdf', r)).toEqual(
+      expect.objectContaining({ kind: 'unread', documentId: 'doc-9', reason: 'SYNTHETIC The reader is switched off right now.' }),
+    );
+  });
+
   it('no paper and no duplicate is never shown as filed', () => {
     expect(outcomeOf('a.pdf', { documentId: null, duplicate: false, document: null }).kind).toBe('refused');
   });
 });
 
 describe('isDeskFile', () => {
-  it('takes photos, PDFs and the e-invoice file, not a spreadsheet', () => {
+  it('takes photos, PDFs, the e-invoice file and a supplier sheet, and no other Office file', () => {
     expect(isDeskFile(file('a.pdf', 'application/pdf'))).toBe(true);
     expect(isDeskFile(file('SYN1.xml', ''))).toBe(true);
     expect(isDeskFile(file('efatura.zip', 'application/zip'))).toBe(true);
-    expect(isDeskFile(file('prices.csv', 'text/csv'))).toBe(false);
+    for (const n of ['a.csv', 'a.tsv', 'a.xlsx', 'A.XLSM']) {
+      expect(isDeskFile(file(n, ''))).toBe(true);
+      expect(DESK_ACCEPT.split(',')).toContain(`.${n.split('.')[1].toLowerCase()}`);
+    }
+    expect(isDeskFile(file('a.csv', 'application/vnd.ms-excel'))).toBe(true);
+    expect(isDeskFile(file('letter.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))).toBe(false);
+    expect(isDeskFile(file('old.xls', 'application/vnd.ms-excel'))).toBe(false);
   });
 });
 
@@ -176,11 +190,34 @@ describe('ReceiptsIntake', () => {
     await screen.findByText(/filed\./);
   });
 
+  it('sends a sheet Windows typed as old Excel under its own type', async () => {
+    api.upload.mockResolvedValue({ documentId: 'doc-1', duplicate: false, document: null });
+    mount();
+    const zone = screen.getByRole('button', { name: 'Add papers' }).parentElement as HTMLElement;
+    fireEvent.drop(zone, { dataTransfer: { files: [file('a.csv', 'application/vnd.ms-excel')] } });
+    await screen.findByText(/filed\./);
+    expect(api.upload.mock.calls[0][0]).toEqual(expect.objectContaining({ filename: 'a.csv', mimeType: 'text/csv' }));
+  });
+
+  it('says a stored paper was not read, and reads it again from the same row', async () => {
+    api.upload.mockResolvedValue({ documentId: 'doc-7', duplicate: false, document: null, unread: 'SYNTHETIC The reader is switched off right now.' });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { documentId: 'doc-7', duplicate: false } });
+    mount();
+    const zone = screen.getByRole('button', { name: 'Add papers' }).parentElement as HTMLElement;
+    fireEvent.drop(zone, { dataTransfer: { files: [file('a.pdf', 'application/pdf')] } });
+    await screen.findByText(/not read\. SYNTHETIC The reader is switched off/);
+    expect(screen.queryByText(/filed\./)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Read again: a.pdf' }));
+    await screen.findByText(/It is read now/);
+    expect(post).toHaveBeenCalledWith('/procurement/documents/doc-7/read-again', {}, expect.anything());
+    post.mockRestore();
+  });
+
   it('a file it cannot take is named, and nothing is sent for it', async () => {
     mount();
     const zone = screen.getByRole('button', { name: 'Add papers' }).parentElement as HTMLElement;
-    fireEvent.drop(zone, { dataTransfer: { files: [file('prices.csv', 'text/csv')] } });
-    await screen.findByText(/"prices.csv" is not a photo, a PDF or an e-invoice file/);
+    fireEvent.drop(zone, { dataTransfer: { files: [file('letter.docx', '')] } });
+    await screen.findByText(/"letter.docx" is not a photo, a PDF, a spreadsheet or an e-invoice file/);
     expect(api.upload).not.toHaveBeenCalled();
   });
 

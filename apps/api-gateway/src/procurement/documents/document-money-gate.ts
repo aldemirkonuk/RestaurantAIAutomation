@@ -111,6 +111,8 @@ export const DOOR_ECHO_DOCUMENT_KEYS = [
 export const DOOR_ECHO_LINE_KEYS = [
   "lineNo",
   "qty",
+  // Whether anybody read that quantity: without it the door reads 0.
+  "unreadQty",
   "uom",
   "packSize",
   "qtyBottles",

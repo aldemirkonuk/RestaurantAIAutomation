@@ -20,6 +20,7 @@ function harness(opts: {
   file?: Buffer | null;
   extract?: () => Promise<unknown>;
   available?: boolean;
+  linesError?: string;
 }) {
   const writes: Array<{ table: string; payload: any }> = [];
   const filters: Record<string, unknown>[] = [];
@@ -29,6 +30,7 @@ function harness(opts: {
     filters.push(mine);
     let write = false;
     const reply = async () => {
+      if (write && table === "procurement_document_lines" && opts.linesError) return { data: null, error: { message: opts.linesError } };
       if (write) return { data: { id: DOC }, error: null };
       if (table === "procurement_documents") {
         if (opts.readError) return { data: null, error: { message: opts.readError } };
@@ -162,5 +164,33 @@ describe("reading a stored paper again", () => {
     const h = () => harness({ extract: async () => paper({ docType: "???", total: "1O00" }) });
     expect((await h().call("owner")).said).toContain("1O00");
     expect((await h().call("staff")).said).not.toContain("1O00");
+  });
+
+  it("tells the second of two people pressing at once that the other one read it", async () => {
+    // The first one's lines are in and its header is not yet.
+    const h = harness({ linesError: 'duplicate key value violates unique constraint "procurement_document_lines_document_id_line_no_key"' });
+    const out = await h.call("staff");
+    expect(out).toEqual({ status: 409, said: "This paper was read by somebody else just now. Open it again." });
+    expect(h.writes.filter((w) => w.table === "procurement_documents")).toEqual([]);
+  });
+
+  it("keeps the database's own words out of a read that was not saved", async () => {
+    const out = await harness({ linesError: "numeric field overflow in pdl_x" }).call("staff");
+    expect(out.status).toBe(409);
+    expect(out.said).toContain("could not be saved whole");
+    expect(out.said).not.toContain("pdl_x");
+  });
+
+  it("tells the door a quantity nobody read, not a count of none", async () => {
+    const extract = async () => paper({ lines: [{ description: "Un", qty: null, uom: "adet", unitPrice: 100, lineTotal: 1000 }] });
+    expect((await harness({ extract }).call("staff")).document.lines[0]).toMatchObject({ qty: 0, unreadQty: true });
+  });
+
+  it("keeps the ending of a long file name, which is how the file is read again", async () => {
+    const h = harness({ row: null });
+    const upload = jest.fn(async () => ({ error: null }));
+    (h.service as any).db = { getClient: () => ({ storage: { from: () => ({ upload }) } }) };
+    const kept = await (h.service as any).persistOriginalBytes({ restaurantId: HOUSE, buffer: Buffer.from("a"), filename: `${"f".repeat(200)}.csv` }, "sha", Buffer.from("a"));
+    expect(kept.path).toMatch(/\.csv$/);
   });
 });
