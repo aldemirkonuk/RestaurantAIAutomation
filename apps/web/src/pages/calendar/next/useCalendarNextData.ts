@@ -806,6 +806,26 @@ export function useCalendarNextData(view: CalView, cursor: Date, filter: Calenda
     onSuccess: invalidate,
   });
 
+  /** A drag. Apart from `update`, so a refused move and a refused save cannot answer for each other. */
+  const move = useMutation({
+    mutationFn: async ({ id, patch }: { id: string; patch: Partial<CalendarPayload> }) => {
+      const res = await apiClient.patch<ApiEvent>(`/calendar/events/${id}`, updatablePart(patch));
+      return toCalEvent(res.data);
+    },
+    onSuccess: invalidate,
+  });
+
+  /** One entry by its id, wherever its date is; null when this house has no such entry. */
+  const readEvent = async (id: string): Promise<CalEvent | null> => {
+    try {
+      const res = await apiClient.get<ApiEvent>(`/calendar/events/${encodeURIComponent(id)}`);
+      return toCalEvent(res.data);
+    } catch (err) {
+      if (statusOf(err) === 404) return null;
+      throw err;
+    }
+  };
+
   const remove = useMutation({
     mutationFn: async ({ id, scope }: { id: string; scope?: 'this' | 'all' }) => {
       await apiClient.delete(`/calendar/events/${id}${scope === 'all' ? '?scope=all' : ''}`);
@@ -920,6 +940,8 @@ export function useCalendarNextData(view: CalView, cursor: Date, filter: Calenda
 
     create,
     update,
+    move,
+    readEvent,
     remove,
     createType,
     deleteType,

@@ -464,7 +464,14 @@ export function WeekGrid({
                   >
                     <span className="tm-daylist__who">
                       <b>{s.member_id ? (m ? resolveName(m).text : `${EM} name unknown`) : 'Nobody yet'}</b>
-                      <span>{s.state === 'callout' ? 'Called out' : chipMeta(s)}</span>
+                      <span>
+                        {s.state === 'callout' ? 'Called out' : chipMeta(s)}
+                        {m && (
+                          <span data-over={(hoursById.get(m.id) ?? 0) > WEEKLY_REVIEW_HOURS ? 'true' : undefined}>
+                            {`, ${fmtHours(hoursById.get(m.id) ?? 0)} this week`}
+                          </span>
+                        )}
+                      </span>
                     </span>
                     <time>
                       {fmtTime(s.start_time)}–{fmtTime(s.end_time)}

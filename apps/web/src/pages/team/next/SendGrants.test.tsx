@@ -25,6 +25,7 @@ vi.mock('../../../services/api/client', () => ({
 }));
 
 import {
+  SendGrantsFold,
   SendGrantsSection,
   emptyRegisterSentence,
   grantSentence,
@@ -100,12 +101,12 @@ const MEMBERS: TeamMember[] = [
   member({ id: 'm3', user_id: null, display_name: 'No account', role: 'staff', accountLinked: false }),
 ];
 
-function draw(readout: unknown) {
+function draw(readout: unknown, Section = SendGrantsSection) {
   api.get.mockResolvedValue({ data: readout });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <SendGrantsSection restaurantId="r1" members={MEMBERS} />
+      <Section restaurantId="r1" members={MEMBERS} />
     </QueryClientProvider>,
   );
 }
@@ -281,6 +282,20 @@ describe('who may send to vendors', () => {
       </QueryClientProvider>,
     );
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/unknown, not nobody/));
+  });
+
+  it('says on the closed line that a grant waits for an owner', async () => {
+    draw({ viewerIsOwner: true, viewer: 'owner', grants: [LIVE, WAITING] }, SendGrantsFold);
+    const line = screen.getByRole('button', { name: /Who may send to vendors/ });
+    await waitFor(() => expect(line).toHaveTextContent('1 waiting for an owner'));
+    expect(line).toHaveTextContent('1 named');
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('does not tell a manager that nobody is named when an owner may keep one hidden', async () => {
+    draw({ viewerIsOwner: false, viewer: 'manager', grants: [] }, SendGrantsFold);
+    const line = screen.getByRole('button', { name: /Who may send to vendors/ });
+    await waitFor(() => expect(line).toHaveTextContent('none you can see'));
   });
 
   it('says ended and revoked grants plainly', () => {

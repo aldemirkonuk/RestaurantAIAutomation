@@ -127,6 +127,11 @@ function readDay(raw: string | null): string | null {
   return dayKey(parseDayKey(day)) === day ? day : null;
 }
 
+type Moved = { n: number; title: string; state: 'moving' | 'moved' | 'refused'; said: string };
+
+/** `expand-series` mints a drawn occurrence's id this way; the row is the part before it. */
+const OCCURRENCE = /__occ_.*$/;
+
 export interface CalendarNextProps {
   /** Force the Warm Charcoal ground regardless of app theme (ADR 0042). */
   ground?: 'charcoal';
@@ -158,11 +163,14 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
   const isPhone = useIsPhone();
   const [finding, setFinding] = useState(false);
   const [whole, setWhole] = useState(false);
-  /** The last entry moved by hand, so the page can say where it went. */
-  const [moved, setMoved] = useState<{ title: string; said: string } | null>(null);
-  /** `?event=<id>`: held until the period it may be in has been read. */
+  /** The last entry moved by hand, with that move's own outcome. */
+  const [moved, setMoved] = useState<Moved | null>(null);
+  const moveNo = useRef(0);
+  /** `?event=<id>`: held until the period on screen has been read, then asked for by id. */
   const [wanted, setWanted] = useState<string | null>(null);
-  const [notHere, setNotHere] = useState(false);
+  const wantNo = useRef(0);
+  /** What became of an entry asked for by link, when it did not simply open. */
+  const [linked, setLinked] = useState<{ said: string; bad: boolean } | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   const data = useCalendarNextData(view, cursor, { q, type: typeFilter });
@@ -288,6 +296,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
         { replace: true },
       );
     const goTo = (day: string) => {
+      dropLinked();
       setCursor(parseDayKey(day));
       setSelected(day);
     };
@@ -322,24 +331,51 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
     }
     const id = params.get('event');
     if (id) {
+      wantNo.current += 1;
       setWanted(id);
-      setNotHere(false);
+      setLinked(null);
       take('event');
     }
   }, [params, setParams]);
 
   useEffect(() => {
     if (!wanted || !data.hasEvents) return;
+    const open = (event: CalEvent) => {
+      setCursor(parseDayKey(event.date));
+      setSelected(event.date);
+      setSheet({ mode: 'edit', event });
+    };
     const event = data.events.find((e) => e.id === wanted || e.seriesId === wanted);
     setWanted(null);
-    if (!event) {
-      setNotHere(true);
+    if (event) {
+      open(event);
       return;
     }
-    setCursor(parseDayKey(event.date));
-    setSelected(event.date);
-    setSheet({ mode: 'edit', event });
+    // Moving the page or opening something else meanwhile drops the answer.
+    const n = wantNo.current;
+    setLinked({ said: 'Finding the entry you opened…', bad: false });
+    data.readEvent(wanted.replace(OCCURRENCE, '')).then(
+      (found) => {
+        if (wantNo.current !== n) return;
+        if (!found) {
+          setLinked({ said: 'The entry you opened is not in this calendar. It may have been removed.', bad: true });
+          return;
+        }
+        setLinked(null);
+        open(found);
+      },
+      (err) => {
+        if (wantNo.current !== n) return;
+        setLinked({ said: `The entry you opened could not be read (${getErrorMessage(err)}).`, bad: true });
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted, data.hasEvents, data.events]);
+
+  const dropLinked = () => {
+    wantNo.current += 1;
+    setLinked(null);
+  };
 
   /* ── keyboard: parity with the shipping page (NEW-399) ────────────────── */
   useEffect(() => {
@@ -367,7 +403,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           break;
         case 'n':
           e.preventDefault();
-          setSheet({ mode: 'create', date: selected ?? dayKey(cursor), startTime: null });
+          createOn(selected ?? dayKey(cursor));
           break;
         case 'ArrowLeft':
           step(-1);
@@ -388,13 +424,14 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
 
   function goToday() {
     setSelected(null);
+    dropLinked();
     setMoved(null);
     setCursor(new Date());
   }
 
   function step(delta: number) {
     setSelected(null);
-    setNotHere(false);
+    dropLinked();
     setMoved(null);
     setCursor((c) => {
       if (strip) return addDays(startOfWeek(c), delta * 7);
@@ -404,17 +441,36 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
     });
   }
 
-  const openEvent = (event: CalEvent) => setSheet({ mode: 'edit', event });
-  const createOn = (day: string) => setSheet({ mode: 'create', date: day, startTime: null });
+  const openEvent = (event: CalEvent) => {
+    dropLinked();
+    setSheet({ mode: 'edit', event });
+  };
+  const closeSheet = () => {
+    // An answered failure belongs to the entry it was about, not to the next one opened.
+    for (const m of [data.create, data.update, data.remove, data.createType, data.deleteType]) if (m.isError) m.reset();
+    setSheet(null);
+  };
+  const createOn = (day: string, startTime: string | null = null) => {
+    dropLinked();
+    setSheet({ mode: 'create', date: day, startTime });
+  };
 
   const move = (event: CalEvent, patch: MovePatch) => {
+    const n = ++moveNo.current;
+    const title = event.title;
     setMoved({
-      title: event.title,
+      n,
+      title,
+      state: 'moving',
       said: patch.eventDate
         ? `is now on ${longDay(patch.eventDate)}${patch.eventTime ? `, ${patch.eventTime}` : ''}`
         : `now ends at ${patch.eventTimeEnd}`,
     });
-    data.update.mutate({ id: event.seriesId, patch });
+    data.move.mutateAsync({ id: event.seriesId, patch }).then(
+      () => setMoved((m) => (m?.n === n ? { ...m, state: 'moved' } : m)),
+      // A refusal always takes the line, even after a later move or a turn of the page.
+      (err) => setMoved({ n, title, state: 'refused', said: getErrorMessage(err) }),
+    );
   };
 
   /* Meetings that have ended and carry no note yet, minus the ones answered in
@@ -675,9 +731,9 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           </p>
         )}
 
-        {notHere && (
-          <p role="status" className="cn-notice">
-            The entry you opened is not in {periodLabel(view, cursor)}. Move to its month to see it.
+        {linked && (
+          <p role={linked.bad ? 'alert' : 'status'} className={linked.bad ? 'cn-notice' : 'cn-quiet'}>
+            {linked.said}
           </p>
         )}
 
@@ -735,18 +791,20 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
                 days={view === 'week' ? 7 : 1}
                 onOpenEvent={openEvent}
                 onMove={move}
-                onCreateAt={(day, hour) =>
-                  setSheet({ mode: 'create', date: day, startTime: `${String(hour).padStart(2, '0')}:00` })
-                }
+                onCreateAt={(day, hour) => createOn(day, `${String(hour).padStart(2, '0')}:00`)}
               />
             )}
             {view === 'week' && isPhone && <AgendaRoll data={data} onOpenEvent={openEvent} week />}
             {view === 'agenda' && <AgendaRoll data={data} onOpenEvent={openEvent} />}
-            {moved && !data.update.isIdle && (
-              <p role={data.update.isError ? 'alert' : 'status'} className="cn-moved" data-bad={data.update.isError || undefined}>
-                {data.update.isError
-                  ? `${moved.title} was not moved: ${getErrorMessage(data.update.error)}`
-                  : data.update.isPending
+            {moved && (
+              <p
+                role={moved.state === 'refused' ? 'alert' : 'status'}
+                className="cn-moved"
+                data-bad={moved.state === 'refused' || undefined}
+              >
+                {moved.state === 'refused'
+                  ? `${moved.title} was not moved: ${moved.said}`
+                  : moved.state === 'moving'
                     ? `Moving ${moved.title}…`
                     : `${moved.title} ${moved.said}.`}
               </p>
@@ -825,7 +883,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
         </div>
       </div>
 
-      {sheet && <EventSheet data={data} target={sheet} onClose={() => setSheet(null)} />}
+      {sheet && <EventSheet data={data} target={sheet} onClose={closeSheet} />}
 
       {/* The question, asked after the meeting ends. `MEETING_KINDS` is what the
           house means by a meeting; an entry that already carries notes is not

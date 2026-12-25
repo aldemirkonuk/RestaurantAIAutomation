@@ -33,6 +33,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { HoldToApprove } from '@/components/mudavym';
 import { apiClient, getErrorMessage } from '../../../services/api/client';
 import type { TeamMember } from '../../../services/api/team';
+import { Fold } from './Fold';
+import { EM } from './tm-format';
 
 type Person = { userId: string | null; name: string | null };
 
@@ -103,6 +105,32 @@ export function emptyRegisterSentence(viewer: 'owner' | 'manager' | 'other'): st
   return 'No grant names you. Only owners and managers see who else has been named.';
 }
 
+function useGrants(restaurantId: string | null) {
+  return useQuery({
+    queryKey: grantKeys(restaurantId),
+    queryFn: () => apiClient.get('/authority/grants').then((r) => r.data as GrantsReadout),
+    enabled: !!restaurantId,
+  });
+}
+
+/** The section behind one line, which already says when a grant waits for an owner. */
+export function SendGrantsFold(props: { restaurantId: string | null; members: TeamMember[] | null }) {
+  const { data } = useGrants(props.restaurantId);
+  const count = (state: AuthorityGrantView['state']) => data?.grants?.filter((g) => g.state === state).length ?? null;
+  const waiting = count('awaiting_reapproval');
+  const live = count('live');
+  return (
+    <Fold
+      label="Who may send to vendors"
+      note={waiting ? `${waiting} waiting for an owner` : undefined}
+      warn
+      value={live === null ? EM : live === 0 ? (data?.viewerIsOwner ? 'nobody named' : 'none you can see') : `${live} named`}
+    >
+      <SendGrantsSection {...props} />
+    </Fold>
+  );
+}
+
 export function SendGrantsSection({
   restaurantId,
   members,
@@ -111,11 +139,7 @@ export function SendGrantsSection({
   members: TeamMember[] | null;
 }) {
   const qc = useQueryClient();
-  const grants = useQuery({
-    queryKey: grantKeys(restaurantId),
-    queryFn: () => apiClient.get('/authority/grants').then((r) => r.data as GrantsReadout),
-    enabled: !!restaurantId,
-  });
+  const grants = useGrants(restaurantId);
 
   const [granteeUserId, setGranteeUserId] = useState('');
   const [ownerOnly, setOwnerOnly] = useState(false);

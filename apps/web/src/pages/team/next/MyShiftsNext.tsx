@@ -124,11 +124,15 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
           .filter((s) => s.state !== 'callout' && shiftSpan(s)[1] > Date.now())
           .sort((x, y) => shiftSpan(x)[0] - shiftSpan(y)[0])[0]
       : undefined;
+  /** The week answered and this account has no roster row: no shifts here means nobody could give you one. */
+  const unlinked = weekKnown && !memberId;
   const status = q.isError && !payload
     ? 'Your week could not be read.'
     : !payload
       ? 'Reading your week…'
-      : next
+      : unlinked
+        ? 'Your account is not on the roster here, so your shifts are unknown.'
+        : next
         ? `${shiftSpan(next)[0] <= Date.now() ? 'On now until' : `Next: ${next.shift_date === today ? 'today' : fmtWeekday(next.shift_date)} at`} ${fmtTime(shiftSpan(next)[0] <= Date.now() ? next.end_time : next.start_time)}`
         : weekStart === mondayOf(new Date())
           ? 'No more shifts for you this week.'
@@ -180,6 +184,15 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
           </div>
         )}
 
+        {unlinked && (
+          <div className="tm-banner" role="status">
+            <span>
+              Your account is not linked to a roster row here, so this page cannot show a shift or send a time off
+              request for you. Ask your manager to add you, and check your shifts with them until then.
+            </span>
+          </div>
+        )}
+
         <MutationError when={ack.isError}>
           Your manager was not told you have seen this week. Try again.
         </MutationError>
@@ -190,7 +203,7 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
           The request did not reach your manager. Nothing is on their desk.
         </MutationError>
 
-        {payload?.schedule?.status === 'published' && !payload.acknowledged && (
+        {memberId && payload?.schedule?.status === 'published' && !payload.acknowledged && (
           <div className="tm-banner">
             <span>
               The week of {fmtDayShort(payload.schedule.week_start)} is published. Let your manager know you
@@ -278,7 +291,7 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
                 <div className="tm-day__body">
                   {mine.length === 0 && (
                     <span className="tm-quiet">
-                      {weekKnown ? 'Off' : `${EM} not known`}
+                      {weekKnown && !unlinked ? 'Off' : `${EM} not known`}
                     </span>
                   )}
                   {mine.map((s) => (
@@ -370,8 +383,8 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
           )}
         </div>
         </Fold>
+        {memberId && (
         <Fold label="Ask for time off">
-        {memberId ? (
           <div className="tm-actions">
             <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span className="tm-label" style={{ margin: 0 }}>
@@ -397,16 +410,8 @@ export function MyShiftsNext({ ground }: { ground?: 'charcoal' }) {
               {askOff.isPending ? 'Sending…' : 'Ask for this week off'}
             </button>
           </div>
-        ) : (
-          weekKnown && (
-            <p className="tm-quiet">
-              Your account is not linked to a roster row here, so there is nothing to
-              schedule you against and no request this page can file. Ask your manager to
-              add you.
-            </p>
-          )
-        )}
         </Fold>
+        )}
         </div>
       </div>
     </div>

@@ -378,7 +378,7 @@ export default function MonthLedger({
                 />
               ))}
               {marks.length > 0 && (
-                <span className="cn-marks" aria-hidden="true">
+                <span className="cn-marks" aria-hidden="true" title={marks.map((ev) => ev.title).join(', ')}>
                   {marks.slice(0, MAX_MARKS).map((ev) => (
                     <i key={ev.id} data-spine={isDelivery(ev) || undefined} data-ruled={data.isRuledOff(ev) || undefined} />
                   ))}

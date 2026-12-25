@@ -430,6 +430,21 @@ describe("an owner's pay is not shown or offered to a manager who sees pay", () 
     );
   });
 
+  it.each([
+    [{ totalHours: 640, totalCost: null, pricedShifts: 104, unpricedShifts: 5 }, '5 without a wage'],
+    [{ totalHours: 0, totalCost: 0, pricedShifts: 0, unpricedShifts: 0 }, 'no shifts yet'],
+  ])('says on the closed labour line why there is no cost: %o', async (labor, words) => {
+    api.week = weekPayload({
+      labor: { enabled: true, moneyVisible: true, costComplete: false, targetPct: null, overtime: [], ...labor },
+      money: TRY_HOUSE,
+    });
+    render(<TeamNext />, { wrapper });
+    const labour = await screen.findByRole('region', { name: 'Labour cost' });
+    const line = within(labour).getByRole('button', { name: /^Labour/ });
+    await vi.waitFor(() => expect(line).toHaveTextContent(words));
+    expect(line).not.toHaveTextContent('₺0');
+  });
+
   it('says nothing of the kind on the owner’s own week', async () => {
     api.week = weekPayload({
       labor: {
