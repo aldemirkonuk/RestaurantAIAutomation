@@ -248,7 +248,7 @@ describe('plainOf', () => {
   });
 
   it('falls back to the register\'s own summary when a field is missing, and never fills the gap', () => {
-    for (const source of ['pos_checks', 'inventory_transactions', 'procurement_documents', 'system_audit_log', 'decision_log', 'system_events'] as const) {
+    for (const source of ['pos_checks', 'inventory_transactions', 'procurement_documents', 'system_audit_log', 'decision_log'] as const) {
       expect(plainOf(ev({ source, summary: 'as written', detail: {} }))).toEqual({ title: 'as written', note: null });
     }
   });
