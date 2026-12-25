@@ -18,7 +18,12 @@ function Citations({ values }: { values: StatuteCitation[] }) {
 function Disclosure({ words }: { words: string }) {
   const first = /^.*?[.](?=\s+[A-Z])/s.exec(words)?.[0]
   if (!first || words.split(/\s+/).length <= 25) return <>{words}</>
-  return <>{first}<Why label="Read the rest"><p>{words.slice(first.length).trim()}</p></Why></>
+  return <>{first}<Why label="Read on"><p>{words.slice(first.length).trim()}</p></Why></>
+}
+
+/** What is read and who sees it stays whole: it is what the person is agreeing to. */
+function Whole({ words }: { words: string }) {
+  return <>{words.replace(/[.]\s+(?=[A-Z])/g, '.\n').split('\n').map(line => <p key={line}>{line}</p>)}</>
 }
 
 export default function AuthorizeIntegrationNext() {
@@ -59,7 +64,10 @@ export default function AuthorizeIntegrationNext() {
                 ['Where it lands', doc.integration.dataHandling?.landsIn],
                 ['Who can see it', doc.integration.dataHandling?.visibleTo],
                 ['How long it stays', doc.integration.dataHandling?.keptFor],
-              ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd><Disclosure words={value ?? 'The deployment did not supply this disclosure.'} /></dd></div>)}
+              ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{
+                label === 'Where it lands' || label === 'How long it stays'
+                  ? <Disclosure words={value ?? 'The deployment did not supply this disclosure.'} />
+                  : <Whole words={value ?? 'The deployment did not supply this disclosure.'} />}</dd></div>)}
               {doc.integration.dataHandling?.notices && <div data-testid="consent-notices"><dt>Delivery notices</dt><dd>{doc.integration.dataHandling.notices}</dd></div>}
             </dl></section>
             {doc.integration.mirrorsMail && <section><h2>The house’s copy of the mail</h2>

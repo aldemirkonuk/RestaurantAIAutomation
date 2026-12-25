@@ -15,6 +15,8 @@
 .mdv-consent-facts > div + div { border-top: 1px solid var(--paper-2); }
 .mdv-consent-facts dt { color: var(--ink-4); font-size: 13px; line-height: 22px; }
 .mdv-consent-facts dd { margin: 0; }
+.mdv-consent-facts dd > p { margin: 0; }
+.mdv-consent-facts dd > p + p { margin: 8px 0 0; }
 .mdv-consent-window { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 0 0 16px; }
 .mdv-consent-window > div { flex: 0 1 200px; }
 .mdv-consent-window dd { margin: 0; font-family: var(--mdv-serif); font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; }
