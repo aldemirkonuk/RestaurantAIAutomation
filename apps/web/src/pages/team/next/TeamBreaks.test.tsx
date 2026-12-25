@@ -464,4 +464,22 @@ describe('L3 — a person may say whether their own leave is paid', () => {
     await vi.waitFor(() => expect(api.createTimeOff).toHaveBeenCalled());
     expect(api.createTimeOff.mock.calls[0][0]).toMatchObject({ memberId: 'm1', leaveType: 'paid' });
   });
+
+  it('tells an account with no roster row so, in sight, and never calls the week free', async () => {
+    api.myWeek = {
+      member: null,
+      schedule: { id: 'sch1', week_start: '2026-09-07', status: 'published' },
+      mine: [],
+      open: [],
+      acknowledged: false,
+    };
+    render(<MyShiftsNext />, { wrapper });
+    const said = await screen.findByText(/not linked to a roster row/);
+    expect(said.closest('[inert]')).toBeNull();
+    expect(screen.getByText(/not on the roster here, so your shifts are unknown/)).toBeInTheDocument();
+    expect(screen.queryByText(/No more shifts/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Off')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'I have seen it' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Ask for time off/ })).not.toBeInTheDocument();
+  });
 });

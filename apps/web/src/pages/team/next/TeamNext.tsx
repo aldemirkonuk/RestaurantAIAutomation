@@ -52,7 +52,7 @@ import {
 } from './TeamOverlays';
 import { TeamRecordSection, TrailSheet } from './TeamRecord';
 import { FormerStaffSheet } from './FormerStaff';
-import { SendGrantsSection } from './SendGrantsSection';
+import { SendGrantsFold } from './SendGrantsSection';
 import { AreasSheet } from './AreasSheet';
 import { useHouseAreas } from './useHouseAreas';
 import { useIsPhone } from '../../../hooks/useIsPhone';
@@ -435,7 +435,7 @@ function TeamNextManager({
   );
 
   return (
-    <div className="tm-page mudavym" data-ground={ground === 'charcoal' ? 'charcoal' : undefined}>
+    <div className="tm-page mudavym" data-starting={starting || undefined} data-ground={ground === 'charcoal' ? 'charcoal' : undefined}>
       <div className="tm-wrap">
         <PageHead
           title="Team"
@@ -608,9 +608,15 @@ function TeamNextManager({
             label="Labour"
             ariaLabel="Labour cost"
             note={
-              data.overtimeNamed.length > 0
-                ? `${data.overtimeNamed.length} over ${WEEKLY_REVIEW_HOURS}h`
-                : undefined
+              [
+                data.overtimeNamed.length > 0 && `${data.overtimeNamed.length} over ${WEEKLY_REVIEW_HOURS}h`,
+                labor?.moneyVisible &&
+                  labor.enabled &&
+                  labor.totalCost === null &&
+                  (labor.unpricedShifts ? `${labor.unpricedShifts} without a wage` : 'wages missing'),
+              ]
+                .filter(Boolean)
+                .join(', ') || undefined
             }
             warn
             value={
@@ -622,7 +628,9 @@ function TeamNextManager({
                     ? 'off'
                     : labor.totalCost === null
                       ? fmtHours(labor.totalHours)
-                      : fmtMoneyWhole(labor.totalCost, data.money)
+                      : labor.totalCost === 0 && data.shifts?.length === 0
+                        ? 'no shifts yet'
+                        : fmtMoneyWhole(labor.totalCost, data.money)
             }
           >
             {!data.week || !labor ? (
@@ -858,9 +866,7 @@ function TeamNextManager({
         </section>
 
         <div className="tm-lines tm-lines--one">
-          <Fold label="Who may send to vendors">
-            <SendGrantsSection restaurantId={rid} members={data.members} />
-          </Fold>
+          <SendGrantsFold restaurantId={rid} members={data.members} />
         <TeamRecordSection
           labourEnabled={labor === null ? null : labor.enabled}
           moneyVisible={data.moneyVisible}

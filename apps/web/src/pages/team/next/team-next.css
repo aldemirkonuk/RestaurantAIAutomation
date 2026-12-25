@@ -980,12 +980,20 @@
 .tm-daylist button[data-flag='true'] .tm-daylist__who > span {
   color: var(--warn);
 }
+.tm-daylist__who [data-over='true'] {
+  color: var(--warn);
+}
 .tm-daylist time {
   flex: none;
 }
 
 /* A thumb, not a pointer. */
 @media (max-width: 767px) {
+  .tm-page[data-starting='true'] .mdv-head__acts > .tm-ctl--seal {
+    order: -1;
+    flex: 1 0 100%;
+    justify-content: center;
+  }
   .tm-ctl,
   .tm-input,
   .tm-select,
