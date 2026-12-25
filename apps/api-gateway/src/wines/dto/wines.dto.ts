@@ -28,6 +28,12 @@ export const WINE_SEARCH_MAX_LENGTH = 200;
 export const WINE_SEARCH_MAX_LIMIT = 500;
 
 /**
+ * The page GET /wines serves when the caller names no size. Before this the
+ * answer was whatever PostgREST stopped at, 1,000 rows, with nothing saying so.
+ */
+export const WINE_SEARCH_DEFAULT_LIMIT = 100;
+
+/**
  * Most ids one GET /wines?ids= may name. A longer list is refused, not served
  * in part: past PostgREST's 1,000-row cap (supabase/config.toml max_rows) an
  * `.in("id", ids)` answers with the first thousand and says nothing (QA round

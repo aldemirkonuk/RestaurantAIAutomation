@@ -29,6 +29,9 @@ import {
   readCurrentMenuLines,
   type CurrentMenuLines,
 } from "../menus/current-menu-lines";
+import { readWholeWindow } from "../common/read-whole-window";
+import { ilikeAnyOf } from "../wines/wines.service";
+import { escapeLikeWildcards } from "../distributor-discovery/distributor-query";
 import type {
   CreateCocktailDto,
   UpdateCocktailDto,
@@ -173,11 +176,6 @@ const TILL_BOOK_SOURCE =
  */
 export const TILL_PAGE_ROWS = 1000;
 
-/**
- * How many lines the invoice, order and quote books of one row's record read.
- * The menu book and the till book are read whole.
- */
-export const ROW_RECORD_LINE_LIMIT = 400;
 
 /** The register read's own cap on each side. The response says if it was hit. */
 export const REGISTER_CATALOGUE_LIMIT = 400;
@@ -288,10 +286,10 @@ export class BeveragesService {
       .limit(opts.limit);
 
     if (types.length > 0) q = q.in("beverage_type", types);
-    if (opts.type) q = q.ilike("beverage_type", `%${opts.type}%`);
-    if (opts.search) {
-      q = q.or(`name.ilike.%${opts.search}%,producer.ilike.%${opts.search}%`);
+    if (opts.type) {
+      q = q.ilike("beverage_type", `%${escapeLikeWildcards(opts.type)}%`);
     }
+    if (opts.search) q = q.or(ilikeAnyOf(["name", "producer"], opts.search));
 
     const { data, error } = await q;
     if (error) {
@@ -336,7 +334,9 @@ export class BeveragesService {
       .order("name", { ascending: true })
       .limit(opts.limit);
 
-    if (opts.search) q = q.ilike("name", `%${opts.search}%`);
+    if (opts.search) {
+      q = q.ilike("name", `%${escapeLikeWildcards(opts.search)}%`);
+    }
 
     // The unattributed-reference count does not depend on the list, so both
     // reads go out together. A list failure still throws first, as before.
@@ -822,22 +822,45 @@ export class BeveragesService {
     });
   }
 
+  /**
+   * Every line of one book, or the book left unread. The line's match is made
+   * here and not in SQL, so a read of the first few hundred lines said "no
+   * invoice line names this" about a line it never fetched.
+   */
+  private async wholeBook(
+    book: "invoice" | "order" | "quote",
+    source: string,
+    build: () => unknown,
+  ): Promise<{ rows: Record<string, unknown>[] } | { unread: BookRecord }> {
+    try {
+      return {
+        rows: await readWholeWindow<Record<string, unknown>>(
+          `The ${book} book`,
+          build as Parameters<typeof readWholeWindow>[1],
+        ),
+      };
+    } catch (e) {
+      return { unread: this.failed(book, source, e as { message: string }) };
+    }
+  }
+
   private async readInvoiceLines(
     restaurantId: string,
     label: string,
   ): Promise<BookRecord> {
     const source = "procurement_document_lines";
-    const { data, error } = await this.dbService
-      .getClient()
-      .from("procurement_document_lines")
-      .select(INVOICE_LINE_COLUMNS)
-      .eq("restaurant_id", restaurantId)
-      .eq("procurement_documents.doc_type", "invoice")
-      .limit(ROW_RECORD_LINE_LIMIT);
-    if (error) return this.failed("invoice", source, error);
+    const read = await this.wholeBook("invoice", source, () =>
+      this.dbService
+        .getClient()
+        .from("procurement_document_lines")
+        .select(INVOICE_LINE_COLUMNS, { count: "exact" })
+        .eq("restaurant_id", restaurantId)
+        .eq("procurement_documents.doc_type", "invoice"),
+    );
+    if ("unread" in read) return read.unread;
 
     const ledger: LedgerEntry[] = [];
-    for (const r of (data ?? []) as Record<string, unknown>[]) {
+    for (const r of read.rows) {
       const line = seriesStr(r.description) ?? "";
       const how = matchLine(label, line);
       if (how === null) continue;
@@ -876,16 +899,17 @@ export class BeveragesService {
     label: string,
   ): Promise<BookRecord> {
     const source = "procurement_order_items";
-    const { data, error } = await this.dbService
-      .getClient()
-      .from("procurement_order_items")
-      .select(ORDER_LINE_COLUMNS)
-      .eq("procurement_orders.restaurant_id", restaurantId)
-      .limit(ROW_RECORD_LINE_LIMIT);
-    if (error) return this.failed("order", source, error);
+    const read = await this.wholeBook("order", source, () =>
+      this.dbService
+        .getClient()
+        .from("procurement_order_items")
+        .select(ORDER_LINE_COLUMNS, { count: "exact" })
+        .eq("procurement_orders.restaurant_id", restaurantId),
+    );
+    if ("unread" in read) return read.unread;
 
     const ledger: LedgerEntry[] = [];
-    for (const r of (data ?? []) as Record<string, unknown>[]) {
+    for (const r of read.rows) {
       const line = [seriesStr(r.producer), seriesStr(r.wine_name)]
         .filter(Boolean)
         .join(" ");
@@ -934,18 +958,20 @@ export class BeveragesService {
     // record of what it was quoted. A scraped public list price is not a quote
     // this house was given, and folding the open market into this book would
     // put a number nobody said to them in their own ledger.
-    const { data, error } = await scopePriceRegisterRead(
-      this.dbService
-        .getClient()
-        .from("vendor_price_observations")
-        .select(QUOTE_COLUMNS),
-      VENDOR_PRICE_OBSERVATIONS,
-      { kind: "houseOwnRowsOnly", restaurantId },
-    ).limit(ROW_RECORD_LINE_LIMIT);
-    if (error) return this.failed("quote", source, error);
+    const read = await this.wholeBook("quote", source, () =>
+      scopePriceRegisterRead(
+        this.dbService
+          .getClient()
+          .from("vendor_price_observations")
+          .select(QUOTE_COLUMNS, { count: "exact" }),
+        VENDOR_PRICE_OBSERVATIONS,
+        { kind: "houseOwnRowsOnly", restaurantId },
+      ),
+    );
+    if ("unread" in read) return read.unread;
 
     const ledger: LedgerEntry[] = [];
-    for (const r of (data ?? []) as Record<string, unknown>[]) {
+    for (const r of read.rows) {
       const line = seriesStr(r.product_name_raw) ?? "";
       const how = matchLine(label, line);
       if (how === null) continue;

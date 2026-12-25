@@ -68,18 +68,21 @@ export class WinesController {
   }
 
   @Get("meta/categories")
-  async getCategories() {
-    return await this.winesService.getWineCategories();
+  async getCategories(@CurrentUser() user?: { restaurantId?: string | null }) {
+    return await this.winesService.getWineCategories(user?.restaurantId);
   }
 
   @Get("meta/regions")
-  async getRegions(@Query() query: WineMetaQueryDto) {
-    return await this.winesService.getWineRegions(query);
+  async getRegions(
+    @Query() query: WineMetaQueryDto,
+    @CurrentUser() user?: { restaurantId?: string | null },
+  ) {
+    return await this.winesService.getWineRegions(query, user?.restaurantId);
   }
 
   @Get("meta/countries")
-  async getCountries() {
-    return await this.winesService.getWineCountries();
+  async getCountries(@CurrentUser() user?: { restaurantId?: string | null }) {
+    return await this.winesService.getWineCountries(user?.restaurantId);
   }
 
   @Get("count")
@@ -142,9 +145,13 @@ export class WinesController {
   }
 
   @Get("submissions/list")
-  @ApiOperation({ summary: "List master wine submissions" })
-  async listSubmissions(@Query() query: SubmissionListQueryDto) {
+  @ApiOperation({ summary: "List this house's master wine submissions" })
+  async listSubmissions(
+    @Query() query: SubmissionListQueryDto,
+    @CurrentUser() user: { userId: string; restaurantId: string },
+  ) {
     return await this.wineSubmissionsService.listSubmissions(
+      user.restaurantId,
       query.status,
       query.limit,
     );

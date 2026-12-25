@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { DatabaseService } from "../database/database.service";
 import { CreateWineSubmissionDto } from "./dto/wine-submissions.dto";
@@ -180,10 +180,17 @@ export class WineSubmissionsService {
     return data;
   }
 
-  async listSubmissions(status?: string, limit = 50) {
+  /** One house's submissions: a payload is what that house read off its own menu. */
+  async listSubmissions(restaurantId: string, status?: string, limit = 50) {
+    if (!restaurantId) {
+      throw new BadRequestException(
+        "This session is in no house, so it has no submissions to list.",
+      );
+    }
     let query = this.dbService.supabase
       .from("master_wine_library_submissions")
       .select("*")
+      .eq("restaurant_id", restaurantId)
       .order("created_at", { ascending: false })
       .limit(limit);
 

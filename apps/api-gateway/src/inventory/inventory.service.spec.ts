@@ -78,6 +78,39 @@ describe("InventoryService", () => {
     service = module.get<InventoryService>(InventoryService);
   });
 
+  describe("createInventoryItem — opening stock is booked, or said not to be", () => {
+    const queue = (existing: { id: string; is_active: boolean } | null) =>
+      mockSingle
+        .mockResolvedValueOnce({ data: { name: "Barolo" }, error: null })
+        .mockResolvedValueOnce({ data: existing, error: null })
+        .mockResolvedValueOnce({ data: { id: "inv-1", wine_name: "Barolo" }, error: null });
+    const add = () =>
+      service.createInventoryItem("rest-1", { wineId: "mw-1", stockLive: 12 } as any);
+
+    it.each([
+      ["a new wine", null],
+      ["a wine brought back", { id: "inv-1", is_active: false }],
+    ])("%s whose stock was refused is a 422 that names the saved item", async (_n, existing) => {
+      queue(existing);
+      mockRpc.mockResolvedValue({ data: null, error: { message: "lot refused" } });
+      const err = await add().catch((e) => e);
+      expect(err.getStatus()).toBe(422);
+      expect(err.getResponse()).toMatchObject({
+        existingId: "inv-1",
+        message: expect.stringContaining("opening stock of 12 was not recorded"),
+      });
+      expect(JSON.stringify(err.getResponse())).not.toContain("lot refused");
+    });
+
+    it("bringing a wine back does not write its stock over the lots it still has", async () => {
+      queue({ id: "inv-1", is_active: false });
+      await add().catch(() => undefined);
+      const patch = mockSupabaseChain.update.mock.calls[0][0];
+      expect(patch).toMatchObject({ is_active: true });
+      expect(patch).not.toHaveProperty("stock_live");
+    });
+  });
+
   describe("createInventoryItem — a par of 0 stays 0 (QA round 2, U-3)", () => {
     const queueNewWine = () =>
       mockSingle

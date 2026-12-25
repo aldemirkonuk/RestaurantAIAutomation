@@ -38,6 +38,9 @@ import {
 
 type Db = DatabaseService["supabase"];
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export interface ZoneSetupAccess {
   allowed: boolean;
   /** Why: the house role, or an owner's or manager's assignment. */
@@ -706,23 +709,33 @@ export class StorageLocationsService {
       (m) => m.wine_id,
     );
 
-    const { data: wines } = await client
-      .from("master_wine_library")
-      .select("id, wine_name, name, producer, vintage")
-      .in("id", wineIds);
-
     const wineMap = new Map<
       string,
       { wineName: string; producer: string; vintage: string | null }
     >();
-    (wines || []).forEach((w: Record<string, unknown>) => {
-      wineMap.set(w.id as string, {
-        wineName:
-          (w.wine_name as string) || (w.name as string) || (w.id as string),
-        producer: (w.producer as string) || "",
-        vintage: (w.vintage as string) ?? null,
-      });
-    });
+    // `wine_id` is text; one id that is not a uuid would fail the whole read.
+    const libraryIds = [...new Set(wineIds)].filter((id) => UUID_RE.test(id));
+    for (let i = 0; i < libraryIds.length; i += 100) {
+      const { data: wines, error: winesError } = await client
+        .from("master_wine_library")
+        .select("id, name, producer, vintage")
+        .in("id", libraryIds.slice(i, i + 100));
+      if (winesError) {
+        this.logger.error(
+          `Failed to read the names of wines at a location: ${winesError.message}`,
+        );
+        throw new InternalServerErrorException(
+          "The wines in this zone could not be read. That is a failed read, not an empty zone.",
+        );
+      }
+      for (const w of (wines ?? []) as Record<string, unknown>[]) {
+        wineMap.set(w.id as string, {
+          wineName: (w.name as string) || (w.id as string),
+          producer: (w.producer as string) || "",
+          vintage: w.vintage == null ? null : String(w.vintage),
+        });
+      }
+    }
 
     return (mappings as WineLocationMappingRow[]).map((m) => {
       const wineInfo = wineMap.get(m.wine_id);

@@ -5,18 +5,15 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { readWholeWindow } from "../common/read-whole-window";
 import { escapeLikeWildcards } from "../distributor-discovery/distributor-query";
-import {
-  normalizeSignatureText,
-  wineSignatureHashOrNull,
-  wineSignatureInputFromPayload,
-} from "./wine-signature";
 import {
   GetWinesQueryDto,
   WineMetaQueryDto,
   WineSuggestionsQueryDto,
   SimilarWinesQueryDto,
   WINE_IDS_MAX,
+  WINE_SEARCH_DEFAULT_LIMIT,
 } from "./dto/wines.dto";
 
 const ML_PER_OZ = 29.5735;
@@ -221,18 +218,6 @@ interface WineRow {
   aging_potential_years?: number | null;
 }
 
-interface WineSubmissionRow {
-  id: string;
-  restaurant_id?: string | null;
-  submitted_by?: string | null;
-  payload: any;
-  normalized_fields?: any;
-  signature_hash?: string | null;
-  status: string;
-  decision_reason?: string | null;
-  matched_master_id?: string | null;
-}
-
 @Injectable()
 export class WinesService {
   private readonly logger = new Logger(WinesService.name);
@@ -348,228 +333,6 @@ export class WinesService {
     };
   }
 
-  /**
-   * The denormalised columns the near-match fallback queries on.
-   *
-   * Derived from the same reading of the payload as the signature, so a wine
-   * cannot match on one and miss on the other. Both now come from
-   * ./wine-signature, which owns the one implementation that
-   * master_wine_library's columns and the SQL mirror are keyed on.
-   *
-   * What used to live in this file was a fourth variant, and it was
-   * incompatible in four separate ways: it stripped a narrower diacritic class,
-   * joined with `.filter(Boolean)` so empty fields collapsed instead of holding
-   * their position, included primary_type and appellation, and used lowercase
-   * "nv". Wines created through this service therefore landed in a key space
-   * that the menu importer and public.wine_signature_hash could never reach \u2014
-   * which is the same class of bug as the primary_type split, in a third
-   * location.
-   *
-   * The hand-rolled `payload?.x || payload?.classification?.x` ladder that
-   * replaced it read only a subset of the spellings this table is actually
-   * written in \u2014 nothing here reached the scan pipeline's `wine_name`, so a
-   * scanned wine normalised to an empty name.
-   */
-  private buildNormalizedFields(payload: any) {
-    const input = wineSignatureInputFromPayload(payload);
-    return {
-      normalized_name: normalizeSignatureText(input.name),
-      normalized_producer: normalizeSignatureText(input.producer),
-      normalized_primary_type: normalizeSignatureText(input.primaryType),
-      normalized_grape_variety: normalizeSignatureText(input.grapeVariety),
-      normalized_country: normalizeSignatureText(input.country),
-      normalized_region: normalizeSignatureText(input.region),
-      normalized_appellation: normalizeSignatureText(input.appellation),
-    };
-  }
-
-  async submitWine(payload: any, restaurantId?: string, submittedBy?: string) {
-    const client = this.dbService.getClient();
-    const normalizedFields = this.buildNormalizedFields(payload);
-    // Null means "not comparable" and must be stored as null rather than as a
-    // hash of "|||||" \u2014 see wineSignatureHashOrNull.
-    const signatureHash = wineSignatureHashOrNull(
-      wineSignatureInputFromPayload(payload),
-    );
-
-    const { data, error } = await client
-      .from("master_wine_library_submissions")
-      .insert({
-        restaurant_id: restaurantId || null,
-        submitted_by: submittedBy || null,
-        payload,
-        normalized_fields: normalizedFields,
-        signature_hash: signatureHash,
-        status: "pending",
-      })
-      .select("*")
-      .single();
-
-    if (error) {
-      this.logger.error(`Failed to submit wine: ${error.message}`);
-      throw error;
-    }
-
-    return data as WineSubmissionRow;
-  }
-
-  async processPendingSubmissions(limit = 50) {
-    const client = this.dbService.getClient();
-    const { data, error } = await client
-      .from("master_wine_library_submissions")
-      .select("*")
-      .eq("status", "pending")
-      .order("created_at", { ascending: true })
-      .limit(limit);
-
-    if (error) {
-      this.logger.error(`Failed to load submissions: ${error.message}`);
-      throw error;
-    }
-
-    const submissions = (data || []) as WineSubmissionRow[];
-    const results: { id: string; status: string; matchedId?: string }[] = [];
-
-    for (const submission of submissions) {
-      const payload = submission.payload || {};
-      // Always recomputed from the payload, never read off
-      // submission.signature_hash: rows written by the Python menu-scan
-      // pipeline carry a hash from a different algorithm, and trusting a stored
-      // value would copy that foreign key format into master_wine_library.
-      const signatureHash = wineSignatureHashOrNull(
-        wineSignatureInputFromPayload(payload),
-      );
-
-      if (signatureHash) {
-        const { data: existing } = await client
-          .from("master_wine_library")
-          .select("id")
-          .eq("signature_hash", signatureHash)
-          .maybeSingle();
-
-        if (existing?.id) {
-          await client
-            .from("master_wine_library_submissions")
-            .update({
-              status: "merged",
-              matched_master_id: existing.id,
-              decision_reason: "signature_hash_match",
-              signature_hash: signatureHash,
-            })
-            .eq("id", submission.id);
-
-          results.push({
-            id: submission.id,
-            status: "merged",
-            matchedId: existing.id,
-          });
-          continue;
-        }
-      }
-
-      const normalizedFields = this.buildNormalizedFields(payload);
-      const nearMatch = await client
-        .from("master_wine_library")
-        .select("id")
-        .eq("normalized_name", normalizedFields.normalized_name)
-        .eq("normalized_producer", normalizedFields.normalized_producer)
-        .limit(1);
-
-      if (nearMatch.data && nearMatch.data.length > 0) {
-        await client
-          .from("master_wine_library_submissions")
-          .update({
-            status: "review",
-            matched_master_id: nearMatch.data[0].id,
-            decision_reason: "normalized_name_producer_match",
-            signature_hash: signatureHash,
-            normalized_fields: normalizedFields,
-          })
-          .eq("id", submission.id);
-
-        results.push({
-          id: submission.id,
-          status: "review",
-          matchedId: nearMatch.data[0].id,
-        });
-        continue;
-      }
-
-      const insertPayload: any = {
-        wine_id: payload?.wine_id || payload?.WINE_ID || null,
-        name: payload?.name,
-        producer: payload?.producer,
-        vintage: payload?.vintage ?? null,
-        price_reference: payload?.price_reference ?? payload?.price ?? null,
-        primary_type:
-          payload?.primary_type ||
-          payload?.classification?.primary_type ||
-          null,
-        grape_variety:
-          payload?.grape_variety ||
-          payload?.classification?.grape_variety ||
-          null,
-        country: payload?.country || payload?.classification?.country || null,
-        region: payload?.region || payload?.classification?.region || null,
-        appellation:
-          payload?.appellation || payload?.classification?.appellation || null,
-        sub_region:
-          payload?.sub_region || payload?.classification?.sub_region || null,
-        wine_structure: payload?.wine_structure || null,
-        sensory_profile: payload?.sensory_profile || null,
-        quality_classification:
-          payload?.quality_signals || payload?.quality_classification || null,
-        source: payload?.source || "submission",
-        data_enrichment: payload?.data_enrichment || null,
-        signature_hash: signatureHash,
-        normalized_name: normalizedFields.normalized_name,
-        normalized_producer: normalizedFields.normalized_producer,
-        signature_source: "submission",
-        bottle_size_ml: payload?.bottleSizeMl ?? payload?.bottle_size_ml ?? 750,
-      };
-
-      const { data: inserted, error: insertError } = await client
-        .from("master_wine_library")
-        .insert(insertPayload)
-        .select("id")
-        .single();
-
-      if (insertError) {
-        await client
-          .from("master_wine_library_submissions")
-          .update({
-            status: "rejected",
-            decision_reason: insertError.message,
-            signature_hash: signatureHash,
-            normalized_fields: normalizedFields,
-          })
-          .eq("id", submission.id);
-
-        results.push({ id: submission.id, status: "rejected" });
-        continue;
-      }
-
-      await client
-        .from("master_wine_library_submissions")
-        .update({
-          status: "accepted",
-          matched_master_id: inserted.id,
-          decision_reason: "inserted_new_master",
-          signature_hash: signatureHash,
-          normalized_fields: normalizedFields,
-        })
-        .eq("id", submission.id);
-
-      results.push({
-        id: submission.id,
-        status: "accepted",
-        matchedId: inserted.id,
-      });
-    }
-
-    return { processed: results.length, results };
-  }
-
   async searchWines(query: GetWinesQueryDto, restaurantId?: string | null) {
     const client = this.dbService.getClient();
     let supa = client
@@ -627,7 +390,12 @@ export class WinesService {
           : query.sortBy === "type"
             ? "primary_type"
             : query.sortBy;
-      supa = supa.order(column, { ascending: query.sortOrder !== "desc" });
+      // Postgres puts nulls first in a descending sort, so "dearest first"
+      // would open on every wine with no price.
+      supa = supa.order(column, {
+        ascending: query.sortOrder !== "desc",
+        nullsFirst: false,
+      });
     } else {
       supa = supa.order("name", { ascending: true });
     }
@@ -644,12 +412,12 @@ export class WinesService {
     // the first column already decided.
     supa = supa.order("id", { ascending: true });
 
-    if (query.limit) {
-      supa = supa.limit(query.limit);
-    }
-
-    if (query.offset !== undefined && query.limit) {
-      supa = supa.range(query.offset, query.offset + query.limit - 1);
+    // A list of ids is its own bound and is served whole. Anything else is a
+    // page, also when the caller named no size.
+    const limit = query.limit ?? (query.ids ? undefined : WINE_SEARCH_DEFAULT_LIMIT);
+    if (limit !== undefined) {
+      const from = query.offset ?? 0;
+      supa = from > 0 ? supa.range(from, from + limit - 1) : supa.limit(limit);
     }
 
     const { data, error } = await supa;
@@ -706,30 +474,37 @@ export class WinesService {
     return this.mapWine(data as WineRow, restaurantId);
   }
 
-  async getWineCategories() {
+  /**
+   * The different values one column holds, over every title this house may see.
+   * Read whole: an unpaged read stops at 1,000 rows, so a region first seen on
+   * the 1,001st title was missing from the list.
+   */
+  private async distinctValues(
+    column: "primary_type" | "region" | "country",
+    restaurantId?: string | null,
+    country?: string,
+  ): Promise<string[]> {
     const client = this.dbService.getClient();
-    const { data, error } = await client
-      .from("master_wine_library")
-      .select("primary_type")
-      .not("primary_type", "is", null);
-
-    if (error) throw error;
-    const types = (data || []).map((row) => row.primary_type).filter(Boolean);
-    return Array.from(new Set(types)).sort();
+    const rows = await readWholeWindow<Record<string, string>>(
+      "The wine library",
+      () => {
+        const q = client
+          .from("master_wine_library")
+          .select("id, primary_type, region, country", { count: "exact" })
+          .not(column, "is", null)
+          .or(houseScopeFilter(restaurantId));
+        return (country ? q.ilike("country", `%${escapeLikeWildcards(country)}%`) : q) as any;
+      },
+    );
+    return Array.from(new Set(rows.map((r) => r[column]).filter(Boolean))).sort();
   }
 
-  async getWineRegions(query: WineMetaQueryDto) {
-    const client = this.dbService.getClient();
-    let supa = client.from("master_wine_library").select("region, country");
+  async getWineCategories(restaurantId?: string | null) {
+    return this.distinctValues("primary_type", restaurantId);
+  }
 
-    if (query.country) {
-      supa = supa.ilike("country", `%${query.country}%`);
-    }
-
-    const { data, error } = await supa;
-    if (error) throw error;
-    const regions = (data || []).map((row) => row.region).filter(Boolean);
-    return Array.from(new Set(regions)).sort();
+  async getWineRegions(query: WineMetaQueryDto, restaurantId?: string | null) {
+    return this.distinctValues("region", restaurantId, query.country);
   }
 
   /**
@@ -755,16 +530,8 @@ export class WinesService {
     return { total: count };
   }
 
-  async getWineCountries() {
-    const client = this.dbService.getClient();
-    const { data, error } = await client
-      .from("master_wine_library")
-      .select("country")
-      .not("country", "is", null);
-
-    if (error) throw error;
-    const countries = (data || []).map((row) => row.country).filter(Boolean);
-    return Array.from(new Set(countries)).sort();
+  async getWineCountries(restaurantId?: string | null) {
+    return this.distinctValues("country", restaurantId);
   }
 
   async getWineSuggestions(
@@ -810,7 +577,7 @@ export class WinesService {
     const client = this.dbService.getClient();
     let supa = client
       .from("master_wine_library")
-      .select("*")
+      .select(WINE_LIST_COLUMNS)
       .neq("id", wineId)
       .or(houseScopeFilter(restaurantId));
 
@@ -830,7 +597,7 @@ export class WinesService {
 
     const { data, error } = await supa.limit(query.limit || 5);
     if (error) throw error;
-    return (data || []).map((row: WineRow) =>
+    return ((data as unknown as WineRow[]) || []).map((row) =>
       this.mapWine(row, restaurantId),
     );
   }
