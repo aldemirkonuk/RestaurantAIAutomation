@@ -6,10 +6,10 @@
 import type { ReactNode } from 'react'
 
 const PAGES: Record<string, string> = {
-  '/profile': 'your Profile page',
-  '/settings': 'the Settings page',
-  '/connections': 'the Connections page',
-  '/communications': 'the Communications page',
+  '/profile': 'Profile',
+  '/settings': 'Settings',
+  '/connections': 'Connections',
+  '/communications': 'Communications',
 }
 
 export function inWords(words: string): ReactNode {

@@ -6,8 +6,8 @@ const said = (words: string) => render(<p>{inWords(words)}</p>).container.textCo
 
 describe('the consent’s words', () => {
   it('names a page, not its address', () => {
-    expect(said('You, on /profile. A manager sees that it exists.')).toBe('You, on your Profile page. A manager sees that it exists.')
-    expect(said('A letter written on /communications is sent.')).toBe('A letter written on the Communications page is sent.')
+    expect(said('You, on /profile. A manager sees that it exists.')).toBe('You, on Profile. A manager sees that it exists.')
+    expect(said('A letter written on /communications is sent.')).toBe('A letter written on Communications is sent.')
   })
 
   it('prints no backtick, and keeps the name between them whole', () => {
