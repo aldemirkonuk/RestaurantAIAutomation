@@ -877,7 +877,8 @@ export class BeveragesService {
         at: seriesStr(doc?.doc_date) ?? seriesStr(r.created_at),
         label: line,
         who: seriesStr(provider?.name),
-        qty: seriesNum(r.qty_bottles),
+        // A quantity nobody could read is stored as 0.
+        qty: seriesNum(r.qty_bottles) || null,
         unitPrice: seriesNum(r.unit_price),
         total: seriesNum(r.line_total),
         note: seriesStr(doc?.doc_number),

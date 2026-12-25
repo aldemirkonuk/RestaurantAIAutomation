@@ -83,7 +83,7 @@ export function exceptionSentences(doc: CanonicalDocument): {
           // would be the same mis-column the four-way table just stopped making.
           sentence:
             l.billed == null && l.received !== 'not_counted'
-              ? `${name} — counted ${fmtReceived(l.received, currency)}${receivedUnit} at the door. Nothing has been ordered, despatched or billed against it, so nothing was compared.`
+              ? `${name} — counted ${fmtReceived(l.received, currency)}${receivedUnit} at the door. No billed, ordered or despatched quantity could be read, so nothing was compared.`
               : `${name} — billed ${fmtQty(l.billed, currency)}${billedUnit}. Nothing was ordered, despatched or counted against it, so nothing was compared.`,
           money: null,
           compared: false,

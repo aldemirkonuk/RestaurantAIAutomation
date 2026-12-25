@@ -174,7 +174,7 @@ Check Mudavym for details.`;
   }): Promise<SmsResult> {
     const message = data.estimatedTime
       ? `📦 Delivery from ${data.providerName}: ${data.itemCount} items arriving at ${data.estimatedTime}. - Mudavym`
-      : `📦 Delivery from ${data.providerName}: ${data.itemCount} items on the way! - Mudavym`;
+      : `📦 Delivery from ${data.providerName}: ${data.itemCount} items, not here yet. - Mudavym`;
 
     return this.sendSms({
       to: data.to,

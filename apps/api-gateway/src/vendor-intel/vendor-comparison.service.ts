@@ -1,3 +1,4 @@
+import { snapshotUnreadQty } from "../procurement/canonical/from-document-rows";
 import {
   BadRequestException,
   Injectable,
@@ -911,15 +912,17 @@ export class VendorComparisonService {
     const reads: ProvenanceReads = emptyReads();
     const db = this.databaseService.supabase;
 
+    const unreadQty = new Map<string, Set<number>>();
     if (documentIds.length) {
       const { data, error } = await db
         .from("procurement_documents")
-        .select("id, doc_type, doc_number, doc_date, source_channel, status")
+        .select("id, doc_type, doc_number, doc_date, source_channel, status, extracted")
         .eq("restaurant_id", restaurantId)
         .in("id", documentIds);
       if (error) reads.failed.documents = error.message;
       else
-        for (const d of (data ?? []) as any[])
+        for (const d of (data ?? []) as any[]) {
+          unreadQty.set(d.id, snapshotUnreadQty(d.extracted));
           (reads.documents as Map<string, ProvenanceDocument>).set(d.id, {
             id: d.id,
             docType: d.doc_type ?? null,
@@ -928,6 +931,7 @@ export class VendorComparisonService {
             sourceChannel: d.source_channel ?? null,
             status: d.status ?? null,
           });
+        }
     }
 
     if (lineIds.length) {
@@ -945,7 +949,8 @@ export class VendorComparisonService {
             lineNo: l.line_no ?? null,
             description: l.description ?? null,
             unitPrice: l.unit_price === null || l.unit_price === undefined ? null : Number(l.unit_price),
-            qty: l.qty === null || l.qty === undefined ? null : Number(l.qty),
+            // Stored as 0 when nobody could read it; the paper's snapshot says so.
+            qty: l.qty == null || (!Number(l.qty) && unreadQty.get(l.document_id)?.has(l.line_no)) ? null : Number(l.qty),
             uom: l.uom ?? null,
           });
     }

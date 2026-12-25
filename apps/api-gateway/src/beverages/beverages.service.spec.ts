@@ -907,6 +907,14 @@ describe("BeveragesService.readRowRecord — the invoice book names its vendor l
     expect(embed).toContain("doc_number");
   });
 
+  it("says no quantity, not 0, for a line whose quantity nobody could read", async () => {
+    const { service } = await filteringService({
+      procurement_document_lines: { rows: (q: string) => invoiceLine(q).map((l) => ({ ...l, qty_bottles: 0 })) },
+    });
+    const out = await service.readRowRecord(RID, "Yeni Raki 70cl");
+    expect(out.books.find((b) => b.book === "invoice")?.ledger[0].qty).toBeNull();
+  });
+
   it("prints the invoice's own number as the line's note", async () => {
     const { service } = await filteringService({
       procurement_document_lines: { rows: invoiceLine },

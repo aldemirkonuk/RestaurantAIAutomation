@@ -191,6 +191,17 @@ describe("compare loads provenance fresh and house-scoped", () => {
       }
     };
 
+  it("gives no quantity, not 0, for a line the paper's reading marks unread", async () => {
+    const { svc } = fakeDb((r: Read): Result => {
+      const a = answers()(r);
+      if (r.table === "procurement_documents") return { data: [{ ...(a.data as any[])[0], extracted: { lines: [{ lineNo: 4, unreadQty: true }] } }], error: null };
+      if (r.table === "procurement_document_lines") return { data: [{ ...(a.data as any[])[0], qty: "0" }], error: null };
+      return a;
+    });
+    const res = await svc.compare({ masterWineId: WINE, restaurantId: HOUSE });
+    expect(res.observations.find((o) => o.id === "obs-house")!.provenance.documentLine).toMatchObject({ lineNo: 4, qty: null });
+  });
+
   it("attaches the paper, line, message and person to this house's row only", async () => {
     const { svc, reads } = fakeDb(answers());
     const res = await svc.compare({ masterWineId: WINE, restaurantId: HOUSE });
