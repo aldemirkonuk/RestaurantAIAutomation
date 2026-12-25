@@ -21,6 +21,7 @@
  *   many as `salesUncosted`). A month with such sales says so beside its
  *   figure, under the close row before the hold, and on the closed line.
  */
+import { ActButton } from '../../../components/mudavym/ActButton';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -47,7 +48,6 @@ export const uncostedWords = (n: number) => `${n} sale${n === 1 ? '' : 's'} ${n 
 export const isEmptyMonth = (m: CostPeriodMonth) =>
   !m.closed && m.costOfGoods === '0.00' && m.salesUncosted === 0 && m.adjustments === '0.00' && !m.note;
 
-const MONTH_ENTER_MS = 160;
 const MONTH_STAGGER_MS = 30;
 const MONTH_STAGGER_CAP = 6;
 
@@ -171,15 +171,15 @@ export function ReceiptsCloseMonth() {
         </p>
       )}
       {d.canReopen && d.latestClosed && (
-        <button
-          type="button"
-          onClick={() => void reopen(d.latestClosed as string)}
-          disabled={reopening}
+        <ActButton
+          tone="none"
           className="bk-link"
-          aria-busy={reopening || undefined}
+          state={reopening ? 'busy' : 'idle'}
+          doneLabel=""
+          onClick={() => void reopen(d.latestClosed as string)}
         >
           Reopen {monthWords(d.latestClosed)}
-        </button>
+        </ActButton>
       )}
       {d.months.length > 0 && (
         <ul style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }} aria-label="Cost of goods by month">
@@ -212,7 +212,7 @@ export function ReceiptsCloseMonth() {
             const at = showEmpty && isEmptyMonth(m) ? revealed++ : -1;
             const animation =
               at >= 0 && at < MONTH_STAGGER_CAP && !reduced
-                ? `rc-month-in ${MONTH_ENTER_MS}ms cubic-bezier(0.16, 1, 0.3, 1) ${at * MONTH_STAGGER_MS}ms both`
+                ? `rc-month-in var(--dur-hover) var(--ease-house) ${at * MONTH_STAGGER_MS}ms both`
                 : undefined;
             return (
             <li key={m.month} style={{ padding: '4px 0', borderTop: '1px solid var(--paper-2, #EAE4D8)', animation }}>

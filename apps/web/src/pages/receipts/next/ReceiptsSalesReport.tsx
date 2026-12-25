@@ -15,6 +15,7 @@
  * is a text swap in space it already holds. No motion under any setting
  * (ADR 0112, MOTIONS.md).
  */
+import { ActButton } from '../../../components/mudavym/ActButton';
 import { useState } from 'react';
 import { apiClient } from '../../../services/api/client';
 import { EM, fmtDate, serverMessage } from './rc2-format';
@@ -134,14 +135,16 @@ export function ReceiptsSalesReport({
           ? 'The lines tie to the printed total. Bringing the day in draws stock like a till check.'
           : 'The lines do not tie to the printed total as read, so this day cannot be brought in. Photograph the report again.'}
       </p>
-      <button className="bk-link"
-        type="button"
-        disabled={!ties || busy || !restaurantId}
+      <ActButton className="bk-link"
+        tone="none"
+        state={busy ? 'busy' : 'idle'}
+        doneLabel=""
+        disabled={!ties || !restaurantId}
         onClick={() => void bring()}
         style={{ marginTop: 8 }}
       >
         Bring this day in
-      </button>
+      </ActButton>
       <p aria-live="polite" data-testid="till-report-status" style={{ ...TEXT, minHeight: '1.55em' }}>
         {line}
       </p>

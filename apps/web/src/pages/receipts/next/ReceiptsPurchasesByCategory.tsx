@@ -12,6 +12,7 @@
  * here too, and if they do not come to that total the page says so instead of
  * printing a total the rows do not make. Text swaps only, no motion (ADR 0112).
  */
+import { ActButton } from '../../../components/mudavym/ActButton';
 import { useState } from 'react';
 import { documentsApi, type CurrencyPurchases, type PurchasesByCategory } from '../../../services/api/documents';
 import { serverMessage } from './rc2-format';
@@ -164,9 +165,9 @@ export function PurchasesByCategoryRow({ allowed }: { allowed: boolean }) {
               To{' '}
               <input className="bk-field" type="date" aria-label="To" value={period.to} onChange={(e) => setPeriod((p) => ({ ...p, to: e.target.value }))}  />
             </label>
-            <button className="bk-link" type="submit" disabled={busy} >
-              {busy ? 'Reading' : 'Show'}
-            </button>
+            <ActButton tone="none" className="bk-link" type="submit" state={busy ? 'busy' : 'idle'} busyLabel={busy ? 'Reading' : ''} doneLabel="">
+              Show
+            </ActButton>
           </form>
           {error && (
             <p role="alert" data-testid="purchases-error" style={{ fontSize: 12, margin: '4px 0' }}>
@@ -190,9 +191,17 @@ export function PurchasesByCategoryRow({ allowed }: { allowed: boolean }) {
             </p>
           )}
           {data && (
-            <button className="bk-link" type="button"  disabled={csvBusy} aria-label="Export all verified lines, every period (CSV)" onClick={() => void linesCsv()}>
-              {csvBusy ? 'Making the file' : 'All verified lines (CSV)'}
-            </button>
+            <ActButton
+              tone="none"
+              className="bk-link"
+              state={csvBusy ? 'busy' : 'idle'}
+              busyLabel="Making the file"
+              doneLabel=""
+              aria-label="Export all verified lines, every period (CSV)"
+              onClick={() => void linesCsv()}
+            >
+              All verified lines (CSV)
+            </ActButton>
           )}
           {data && data.currencies.length > 1 && (
             <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>Each money is its own total; they are never added together.</p>

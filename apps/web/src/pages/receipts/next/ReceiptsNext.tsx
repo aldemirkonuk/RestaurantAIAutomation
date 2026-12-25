@@ -30,6 +30,11 @@
  * tuck on early release); row settle for the doc open; ink micro-states.
  */
 
+import { ActButton } from '../../../components/mudavym/ActButton';
+import { useAct } from '../../../components/mudavym/useAct';
+import { Collapse } from '../../../components/mudavym/Collapse';
+import { Figure } from '../../../components/mudavym/Figure';
+import { useReflow } from '../../../lib/mudavym/pageMotion';
 import { invalidateItemReads } from '../../inventory/next/item-queries';
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -328,11 +333,8 @@ function VerifiedCsvLink() {
     staleTime: 5 * 60_000,
     retry: false,
   });
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (allowedQ.data !== true) return null;
-  const download = async () => {
-    setBusy(true);
+  const download = useAct(async () => {
     setError(null);
     try {
       const body = await documentsApi.verifiedCsv();
@@ -348,23 +350,26 @@ function VerifiedCsvLink() {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       setError(serverMessage(e, 'The file could not be made, so nothing was downloaded.'));
-    } finally {
-      setBusy(false);
+      throw e;
     }
-  };
+  });
+  if (allowedQ.data !== true) return null;
   return (
     <>
-      <button
-        type="button"
-        onClick={() => void download()}
-        disabled={busy}
+      <ActButton
+        tone="none"
+        state={download.state}
+        busyLabel="Making the file"
+        doneLabel="File made"
+        failedLabel=""
+        onClick={() => void download.go()}
         aria-label="Export verified papers (CSV)"
         data-testid="verified-csv"
         className="bk-link"
         style={{ minWidth: 44 }}
       >
-        {busy ? 'Making the file' : 'Export CSV'}
-      </button>
+        Export CSV
+      </ActButton>
       <PurchasesByCategoryRow allowed />
       <DepositsHeldRow allowed />
       <BillsForBooksRow rid={rid} />
@@ -867,14 +872,16 @@ export function PaperPane({
   );
 
   const again = (label: string) => (
-    <button
-      type="button"
-      onClick={onRefresh}
-      disabled={refreshing}
+    <ActButton
+      tone="none"
       className="bk-btn"
+      state={refreshing ? 'busy' : 'idle'}
+      busyLabel={refreshing ? 'Fetching a fresh link…' : ''}
+      doneLabel=""
+      onClick={onRefresh}
     >
-      {refreshing ? 'Fetching a fresh link…' : label}
-    </button>
+      {label}
+    </ActButton>
   );
 
   let body: ReactNode;
@@ -1921,10 +1928,12 @@ function DocView({
                         )}
                         {l.order_line_id && editable && (
                           <div style={{ marginBlock: 4 }}>
-                            <button
-                              type="button"
+                            <ActButton
+                              tone="none"
+                              state={link.isPending && link.variables?.lineId === l.id ? 'busy' : 'idle'}
+                              doneLabel=""
                               onClick={() => link.mutate({ lineId: l.id, orderLineId: null })}
-                              disabled={link.isPending}
+                              disabled={link.isPending && link.variables?.lineId !== l.id}
                               /* Its own line and its own name (W37): it ran on as
                                  "…of the matchUnlink", and every row's said only
                                  "Unlink" to a screen reader. */
@@ -1932,7 +1941,7 @@ function DocView({
                               className="bk-link"
                             >
                               Unlink
-                            </button>
+                            </ActButton>
                           </div>
                         )}
                         {/* The split's line is held on every row the reader may split from,
@@ -2125,14 +2134,18 @@ function DocView({
         )}
         {/* the pairing check — the matcher WRITES its certain half, so say so */}
         <div className="mt-2 flex flex-wrap items-start gap-3">
-          <button
-            type="button"
-            onClick={() => runMatch.mutate()}
-            disabled={runMatch.isPending || !orderId}
+          <ActButton
+            tone="none"
             className="bk-btn"
+            state={runMatch.isPending ? 'busy' : runMatch.isError ? 'failed' : 'idle'}
+            busyLabel={runMatch.isPending ? 'Checking the pairing…' : ''}
+            doneLabel=""
+            failedLabel=""
+            onClick={() => runMatch.mutate()}
+            disabled={!orderId}
           >
-            {runMatch.isPending ? 'Checking the pairing…' : 'Check line pairing'}
-          </button>
+            Check line pairing
+          </ActButton>
           {linkedOrderIds?.length === 0 && (
             <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', alignSelf: 'center' }}>
               needs a linked order first
@@ -2169,13 +2182,15 @@ function DocView({
                     {s.reason}
                     {s.substitution ? ' — a substitution; accept it knowingly' : ''}
                   </span>
-                  <button className="bk-btn"
-                    type="button"
+                  <ActButton className="bk-btn"
+                    tone="none"
+                    state={link.isPending && link.variables?.lineId === s.documentLineId ? 'busy' : 'idle'}
+                    doneLabel=""
                     onClick={() => link.mutate({ lineId: s.documentLineId, orderLineId: s.orderLineId })}
-                    disabled={link.isPending}
+                    disabled={link.isPending && link.variables?.lineId !== s.documentLineId}
                   >
                     Confirm pairing
-                  </button>
+                  </ActButton>
                 </div>
               ))}
             </div>
@@ -2496,7 +2511,12 @@ export default function ReceiptsNext() {
         <span className="bk-main">
           {/* Who sent it comes first (W8): six invoices from one day read alike until the vendor is named. */}
           <span className="bk-name" title={vendor ?? undefined}>{vendor ?? (d.doc_number ? number : 'Sender not read')}</span>
-          <span className="bk-sub">{vendor ? `${number} · ` : d.doc_number ? '' : `${typeLabel(d.doc_type)} · `}{d.doc_date ? fmtDate(d.doc_date) : 'No date read'}</span>
+          {/* "Not read" beside it already says there is no date. */}
+          <span className="bk-sub">
+            {[vendor ? number : d.doc_number ? null : typeLabel(d.doc_type), d.doc_date ? fmtDate(d.doc_date) : unread ? null : 'No date read']
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
         </span>
         <span className="bk-end">
           {/* A paper's total is the house's money; staff see the row without it. */}
@@ -2511,7 +2531,7 @@ export default function ReceiptsNext() {
     );
     // Beside the row, not in it: a button cannot hold a button.
     return (
-      <div key={d.id} className="rc-paper">
+      <div key={d.id} data-key={d.id} className="rc-paper">
         {row}
         <ReadAgain documentId={d.id} name={d.filename ?? 'this paper'} unread={unread} />
       </div>
@@ -2533,7 +2553,9 @@ export default function ReceiptsNext() {
         : data.noRestaurant || data.failures.some((f) => f.startsWith('the review queue'))
           ? 'Queue not read'
           : 'Reading the queue…'}
-      {data.cleanKnown && data.clean.length > 0 ? ` · ${data.cleanCapped ? GE : ''}${data.clean.length} read cleanly` : ''}
+      {data.cleanKnown && data.clean.length > 0 && (
+        <span className="rc-status-clean">{` · ${data.cleanCapped ? GE : ''}${data.clean.length} read cleanly`}</span>
+      )}
       {' · '}
       {data.verifiedCount !== null
         ? `${data.verifiedCapped ? GE : ''}${data.verifiedCount} verified`
@@ -2567,6 +2589,8 @@ export default function ReceiptsNext() {
     data.queue.length + data.clean.length + data.verified.length === 0 && data.verifiedTerm === '';
   const caughtUp = data.queueKnown && data.queue.length === 0 && !data.isError && !data.noRestaurant;
   const listHidden = opening || !!heldPaneH;
+  // Kept off while the list is hidden, so its rows are still known by where the reader last saw them.
+  const queueRows = useReflow<HTMLDivElement>(`${listHidden}:${data.queue.map((d) => d.id).join()}`);
   // An older gateway sends no split by money: the claims are still said, without a sum nobody converted.
   const owedUnsplit = !!owedQ.data && !owedQ.data.byCurrency && owedQ.data.openClaims > 0;
   const owed = owedQ.data ? Object.entries(owedQ.data.byCurrency ?? {}).filter(([, f]) => f.outstanding > 0) : [];
@@ -2680,9 +2704,13 @@ export default function ReceiptsNext() {
             ) : (
               <div>
                 <h2 className="bk-head">
-                  To check {data.queueKnown && <span className="bk-count">{data.queueCapped ? GE : ''}{data.queue.length}</span>}
+                  To check {data.queueKnown && (
+                    <span className="bk-count">
+                      <Figure value={data.queue.length} format={(n) => `${data.queueCapped ? GE : ''}${n}`} />
+                    </span>
+                  )}
                 </h2>
-                <div className="bk-list" onKeyDown={onReviewKey}>
+                <div className="bk-list" ref={listHidden ? undefined : queueRows} onKeyDown={onReviewKey}>
                   {data.queue.map((d) => paperRow(d, 'review'))}
                   {data.queueReading && <LaneOutline rows={remembered?.queue || 3} slot="queue" />}
                 </div>
@@ -2701,21 +2729,21 @@ export default function ReceiptsNext() {
                   <h2 className="rc-foldhead">
                     <button type="button" className="bk-row" aria-expanded={cleanOpen} onClick={() => setShowClean(!cleanOpen)}>
                       <span className="bk-head">
-                        Read cleanly, confirm when ready <span className="bk-count">{data.cleanCapped ? GE : ''}{data.clean.length}</span>
+                        Read cleanly, confirm when ready <span className="bk-count"><Figure value={data.clean.length} format={(n) => `${data.cleanCapped ? GE : ''}${n}`} /></span>
                       </span>
                       <span className="bk-chevron" aria-hidden="true" />
                     </button>
                   </h2>
                 ) : (
                   <h2 className="bk-head">
-                    Read cleanly, confirm when ready <span className="bk-count">{data.cleanCapped ? GE : ''}{data.clean.length}</span>
+                    Read cleanly, confirm when ready <span className="bk-count"><Figure value={data.clean.length} format={(n) => `${data.cleanCapped ? GE : ''}${n}`} /></span>
                   </h2>
                 )}
-                {cleanOpen && (
+                <Collapse open={cleanOpen} unmountWhenClosed>
                   <div className="bk-list" onKeyDown={onReviewKey}>
                     {data.clean.map((d) => paperRow(d, 'review'))}
                   </div>
-                )}
+                </Collapse>
               </div>
             )}
 
@@ -2736,9 +2764,18 @@ export default function ReceiptsNext() {
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 24px' }}>
                       <VerifiedCsvLink />
                       {data.verifiedHasOlder && (
-                        <button type="button" className="bk-link" onClick={data.loadOlderVerified} disabled={data.olderBusy} data-testid="older-papers">
-                          {data.olderBusy ? 'Reading older papers' : 'Older papers'}
-                        </button>
+                        <ActButton
+                          tone="none"
+                          className="bk-link"
+                          state={data.olderBusy ? 'busy' : data.olderError ? 'failed' : 'idle'}
+                          busyLabel={data.olderBusy ? 'Reading older papers' : ''}
+                          doneLabel=""
+                          failedLabel=""
+                          onClick={data.loadOlderVerified}
+                          data-testid="older-papers"
+                        >
+                          Older papers
+                        </ActButton>
                       )}
                     </div>
                     {/* The owner closes the month and managers read it; staff render nothing. */}
@@ -2787,7 +2824,7 @@ export default function ReceiptsNext() {
           </section>
 
           {!listHidden && !data.noRestaurant && (
-            <aside aria-label="Around the papers" className="rc-side">
+            <aside aria-label="Around the papers" className="rc-side" data-wait={data.queueReading || undefined}>
               {seesMoney && (owedQ.isError || owed.length > 0 || owedUnsplit) && (
                 <section aria-label="Vendors owe you" data-testid="vendors-owe">
                   {owedQ.isError ? (

@@ -794,9 +794,9 @@ describe('ReceiptsNext', () => {
     expect(screen.getByRole('columnheader', { name: 'Order line' })).toBeInTheDocument();
     // W37: each Unlink names its line, and sits on its own line under the sentence.
     const unlink = screen.getByRole('button', { name: 'Unlink line 1 from the order' });
-    expect(unlink.textContent).toBe('Unlink');
+    expect(unlink.querySelector('.mdv-act__label')?.textContent).toBe('Unlink');
     expect(unlink.parentElement?.tagName).toBe('DIV');
-    expect(unlink.parentElement?.childElementCount).toBe(1);
+    expect(unlink.parentElement?.querySelectorAll('button')).toHaveLength(1);
     fireEvent.click(unlink);
     await waitFor(() => expect(api.linkLine).toHaveBeenCalledWith('d1', 'l1', null));
   });
@@ -1188,7 +1188,21 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     fireEvent.click(toggle);
     expect(screen.getAllByText(row(/INV-CLEAN-/)).length).toBeGreaterThanOrEqual(5);
     fireEvent.click(toggle);
-    expect(screen.queryByText(row(/INV-CLEAN-0/))).toBeNull();
+    // It folds shut before it leaves; nothing in it can be reached meanwhile.
+    expect(screen.queryByRole('button', { name: /INV-CLEAN-0/ })).toBeNull();
+    await waitFor(() => expect(screen.queryByText(row(/INV-CLEAN-0/))).toBeNull());
+  });
+
+  it('says once that a paper was not read, and still says a read paper has no date', async () => {
+    api.queue = [
+      doc({ id: 'u1', doc_type: 'unknown', status: 'needs_review', extraction_confidence: 0, doc_number: null, doc_date: null, total: null }),
+      doc({ id: 'u2', doc_number: 'INV-NODATE', doc_date: null }),
+    ];
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await screen.findByText(row(/INV-NODATE/));
+    const subs = [...container.querySelectorAll('.bk-sub')].map((el) => el.textContent);
+    expect(subs.filter((t) => /No date read/.test(t ?? ''))).toHaveLength(1);
+    expect(screen.getByText('Not read')).toBeInTheDocument();
   });
 
   it('with nothing else to check, a long clean list shows whole', async () => {

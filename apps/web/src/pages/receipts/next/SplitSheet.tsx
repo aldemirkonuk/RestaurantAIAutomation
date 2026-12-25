@@ -21,6 +21,7 @@
  * reduced motion nothing animates. While a split is being sent, Close, Esc and
  * a click outside leave the sheet where it is, so the answer is not lost.
  */
+import { ActButton } from '../../../components/mudavym/ActButton';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '../../../services/api/client';
@@ -236,14 +237,16 @@ export function SplitSheet({ docId, url, onClose }: { docId: string; url: string
             {ranges.length < 2 ? 'No cut yet: this stays one paper.' : `${ranges.length} papers: ${ranges.map(pagesWords).join('; ')}.`}
           </p>
         )}
-        <button className="bk-btn"
-          type="button"
-          style={{ marginTop: 10 }}
-          disabled={busy || split || ranges.length < 2}
+        <ActButton className="bk-btn"
+          tone="none"
+          state={busy ? 'busy' : 'idle'}
+          doneLabel=""
+          style={{ marginTop: 12 }}
+          disabled={split || ranges.length < 2}
           onClick={() => void send()}
         >
           {ranges.length >= 2 ? `Split into ${ranges.length} papers` : 'Split'}
-        </button>
+        </ActButton>
         <div aria-live="polite" data-testid="split-said" style={{ fontSize: 14, marginTop: 8 }}>
           {said && <p style={{ margin: 0 }}>{said}</p>}
           {parts.length > 0 && (

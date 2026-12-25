@@ -110,10 +110,10 @@ describe('the sum gate', () => {
     expect(save).toBeDisabled();
     fill(1, MALBEC, '6');
     fill(2, CHARD, '5');
-    expect(screen.getByRole('status').textContent).toBe('11 of 12 bottles placed');
+    expect(screen.getByText('11 of 12 bottles placed')).toHaveAttribute('role', 'status');
     expect(save).toBeDisabled();
     fill(2, CHARD, '6');
-    expect(screen.getByRole('status').textContent).toBe('12 of 12 bottles placed');
+    expect(screen.getByText('12 of 12 bottles placed')).toHaveAttribute('role', 'status');
     expect(save).toBeEnabled();
   });
 });

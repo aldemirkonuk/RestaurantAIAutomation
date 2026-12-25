@@ -123,7 +123,7 @@ describe('the empty months fold into one line (r113 invoices g8)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /earlier months/ }));
     const rows = Array.from(screen.getByRole('list', { name: 'Cost of goods by month' }).querySelectorAll('li'));
     expect(rows[0].style.animation).toBe('');
-    expect(rows[1].style.animation).toContain('rc-month-in 160ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both');
+    expect(rows[1].style.animation).toContain('rc-month-in var(--dur-hover) var(--ease-house) 0ms both');
     expect(rows[2].style.animation).toContain('30ms both');
     expect(document.body.innerHTML).not.toMatch(/translate/);
   });

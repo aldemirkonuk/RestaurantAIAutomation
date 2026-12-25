@@ -63,11 +63,12 @@ describe('ReadAgain', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Read again' }));
     const busy = screen.getByRole('button', { name: 'Reading…' });
-    expect(busy).toBeDisabled();
+    // Still focusable, so a keyboard person keeps their place; it takes no second press.
+    expect(busy).toHaveAttribute('aria-busy', 'true');
     fireEvent.click(busy);
     expect(post).toHaveBeenCalledTimes(1);
     answer({ data: { documentId: 'd1', duplicate: false } });
-    expect(await screen.findByRole('status')).toHaveTextContent('It is read now.');
+    expect(await screen.findByText(/It is read now\./)).toHaveAttribute('role', 'status');
     expect(screen.queryByRole('button')).toBeNull();
     expect(invalidated).toHaveBeenCalledWith({ queryKey: ['receipts-next'] });
   });
@@ -86,6 +87,6 @@ describe('ReadAgain', () => {
     post.mockResolvedValue({ data: { documentId: 'd1', duplicate: false, duplicateOf: { documentId: 'd0', docNumber: 'SYN1', reason: 'SYNTHETIC already on file as SYN1.' } } });
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Read again' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('already on file as SYN1');
+    expect(await screen.findByText(/already on file as SYN1/)).toHaveAttribute('role', 'status');
   });
 });

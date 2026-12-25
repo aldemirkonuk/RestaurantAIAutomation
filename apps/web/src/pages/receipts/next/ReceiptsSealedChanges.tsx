@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { documentsApi, type SealedChanges, type SettledSale } from '../../../services/api/documents';
-import { prefersReducedMotion } from '../../../lib/mudavym/motion';
+import { ink, prefersReducedMotion } from '../../../lib/mudavym/motion';
 import { fmtMoney, serverMessage } from './rc2-format';
 
 /**
@@ -18,7 +18,7 @@ import { fmtMoney, serverMessage } from './rc2-format';
  *
  * r109 g3: "Sales it settled (n)" opens the sales by table. No height
  * animation: the rows are there at once; with motion on the list fades
- * opacity 0 -> 1 over 180ms on the house curve, and under reduced motion it
+ * opacity 0 -> 1 on the house ink, and under reduced motion it
  * runs no animation at all (ADR 0112). Closing is instant.
  */
 export const SEALED_CHANGES_RESERVE = 36;
@@ -88,7 +88,7 @@ function Figures({ d }: { d: SealedChanges }) {
 }
 
 export const SALES_SHOWN = 50;
-export const SALES_FADE = { duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' } as const;
+export const SALES_FADE = { duration: ink.ms, easing: ink.easing } as const;
 
 const UNIT_WORDS: Record<string, [string, string]> = { glass: ['glass', 'glasses'], bottle: ['bottle', 'bottles'] };
 

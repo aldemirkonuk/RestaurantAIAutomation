@@ -7,6 +7,7 @@
  * no cost, no order. A person still confirms the paper afterwards.
  */
 
+import { ActButton } from '../../../components/mudavym/ActButton';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { documentsApi, type ProcurementDocument } from '../../../services/api/documents';
@@ -86,19 +87,21 @@ export function ReadAgain({ documentId, name, unread }: { documentId: string; na
   return (
     <span className="rc-again">
       {(state.kind === 'done' || state.kind === 'refused') && (
-        <span role={state.kind === 'refused' ? 'alert' : 'status'}>{state.words}</span>
+        <span role={state.kind === 'refused' ? 'alert' : 'status'} className="mdv-arrive">{state.words}</span>
       )}
       {(unread || busy) && state.kind !== 'done' && (
-        <button
-          type="button"
+        <ActButton
+          tone="none"
           className="bk-link"
-          aria-busy={busy || undefined}
-          disabled={busy}
-          aria-label={name ? `${busy ? 'Reading' : 'Read again'}: ${name}` : undefined}
+          state={busy ? 'busy' : state.kind === 'refused' ? 'failed' : 'idle'}
+          busyLabel={busy ? 'Reading…' : ''}
+          doneLabel=""
+          failedLabel=""
+          aria-label={name ? `${busy ? 'Reading' : 'Read again'}: ${name}` : busy ? 'Reading…' : undefined}
           onClick={read}
         >
-          {busy ? 'Reading…' : 'Read again'}
-        </button>
+          Read again
+        </ActButton>
       )}
     </span>
   );
