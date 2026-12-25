@@ -52,7 +52,7 @@ export const FAQ_ENTRIES: readonly FaqEntry[] = [
     slug: 'password-or-login',
     question: 'Where do I change my password, or the account I sign in with?',
     answer:
-      'In your profile. Security holds the password; Connected accounts holds Google and Microsoft sign-in. Both belong to you, not to the restaurant, so neither appears in Settings.',
+      'In your profile, under Signing in: the password, Google and Microsoft. They belong to you, not to the restaurant, so they do not appear in Settings.',
     goes: { to: '/profile', label: 'Open your profile' },
   },
   {
@@ -105,14 +105,14 @@ export const FAQ_ENTRIES: readonly FaqEntry[] = [
     slug: 'is-it-down',
     question: 'A page is not loading. Is it me, the house, or the service?',
     answer:
-      'The state above this list answers three questions this house can ask about itself, and the line under the page title says whether this deployment answered at all. If the deployment is up and a page still fails, the fault is in that page — name it when you write.',
+      'Look under How things stand on this page: it says what is connected, what is waiting and what last failed, and whether the Mudavym service answered at all. If the service is up and a page still fails, the fault is in that page — name it when you write.',
   },
   {
     // hp-readiness.ts composes GET /mcp-connections, /integrations/oauth/*,
     // /pos-hub/status, /communications/letters/sender for the "Connections"
     // group above.
     slug: 'connections-meaning',
-    question: 'What does "Connections" in the state above actually check?',
+    question: 'What does "Connections" under How things stand actually check?',
     answer:
       'Whether this house’s mail reading, its model-context servers, its till and its personal Google/Microsoft grants were last found working — each dated, not a live ping. A grant "recorded" is not the same claim as a grant "working": a token can go stale between uses without anything here noticing until the next real read.',
     goes: { to: '/connections', label: 'Open Connections' },
