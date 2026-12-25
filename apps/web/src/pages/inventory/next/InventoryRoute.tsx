@@ -4,8 +4,9 @@
  * `inventory` is in LIVE_PAGES, so the route's PageGate always renders its
  * `next` side — that gate is what carries the house header. This picks the
  * page inside it: InventoryNext when the house's `mudavym_design_inventory_next`
- * is ON, the command page when it is OFF or failed to read (the hook resolves
- * every failure to `false`). A plain branch, not a second PageGate: a nested
+ * is ON, the command page when it is OFF. A read that fails keeps the house's
+ * last answer, or InventoryNext, the flag's default, when there is none (#1404).
+ * A plain branch, not a second PageGate: a nested
  * gate would mount a second header and a second sheet stack.
  *
  * While the flag is still being read, neither page mounts: drawing the command
@@ -22,7 +23,7 @@ import { lazyWithRefresh } from '../../../lib/lazyWithRefresh';
 import InventoryNext from './InventoryNext';
 import { LoadBoundary, PAGE_LOAD_FAILED } from './LazyPanels';
 
-// The command page is the OFF / failed-read side. It is its own file, so a
+// The command page is the OFF side. It is its own file, so a
 // house on InventoryNext does not download it, nor the panels only it draws
 // (r104 g1: a static import here kept both pages and every shared panel in
 // the one route file).

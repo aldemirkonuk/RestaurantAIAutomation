@@ -58,7 +58,8 @@ describe('reduced motion on the way in', () => {
     const reg = src('pages/Register.tsx')
     expect(reg).toMatch(/const dur = \(seconds: number\) => \(prefersReducedMotion\(\) \? 0 : seconds\)/)
     const durations = reg.match(/duration: [^,}\s]+/g) ?? []
-    expect(durations.length).toBeGreaterThan(5)
+    // Four since r58: the legacy page shell that held the others is gone.
+    expect(durations.length).toBeGreaterThanOrEqual(4)
     for (const d of durations) expect(d).toMatch(/^duration: (dur\(|0$)/)
     expect(reg).not.toMatch(/transition=\{\{ delay/)
   })

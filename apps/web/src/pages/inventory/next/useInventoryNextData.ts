@@ -976,7 +976,9 @@ export interface Waiting {
 const RECEIPT_QUEUE_LIMIT = 100;
 
 export function useInventoryNextData() {
-  const { activeRestaurantId, activeRole, user, availableRestaurants, loading: authLoading } = useAuth();
+  const { activeRestaurantId, activeRole, user, availableRestaurants, loading, houseResolved } = useAuth();
+  // No house yet only counts once the houses are read; a later re-read keeps the page up.
+  const authLoading = loading || (!activeRestaurantId && houseResolved === false);
   const queryClient = useQueryClient();
   const rid = activeRestaurantId ?? null;
   const role = (activeRole ?? (user as { role?: string } | null)?.role ?? null) as string | null;
