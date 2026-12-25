@@ -47,8 +47,9 @@ const mockMarket = vi.hoisted(() => ({ current: {} as Record<string, unknown> })
 const ROLE = vi.hoisted(() => ({ current: 'manager' as string | null }));
 /** How many times each price box's own read hook ran (a mounted box reads). */
 const PRICE_READS = vi.hoisted(() => ({ market: 0, index: 0, commodity: 0 }));
+const HOUSE = vi.hoisted(() => ({ current: 'r1' }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ activeRestaurantId: 'r1', activeRole: ROLE.current, user: null }),
+  useAuth: () => ({ activeRestaurantId: HOUSE.current, activeRole: ROLE.current, user: null }),
 }));
 
 vi.mock('./useMarketPrice', () => ({
@@ -199,6 +200,7 @@ const prices = (name: string | RegExp) => {
 
 beforeEach(() => {
   ROLE.current = 'manager';
+  HOUSE.current = 'r1';
   PRICE_READS.market = 0;
   PRICE_READS.index = 0;
   PRICE_READS.commodity = 0;
@@ -347,6 +349,79 @@ describe('NotificationsNext — the day-book', () => {
     expect(container.querySelectorAll('.nt-row')).toHaveLength(7);
     fireEvent.click(screen.getByRole('button', { name: 'Show all 10' }));
     expect(container.querySelectorAll('.nt-row')).toHaveLength(10);
+  });
+
+  describe('a line chosen in the bell', () => {
+    const chosen = (id: string) => (
+      <MemoryRouter initialEntries={[{ pathname: '/notifications', state: { selectedNotificationId: id } }]}>
+        <NotificationsNext />
+      </MemoryRouter>
+    );
+    const lines = (status = 'unread') =>
+      Array.from({ length: 10 }, (_, i) =>
+        row({ id: `n${i}`, title: `line ${i}`, status: i === 9 ? status : 'unread' } as Partial<Notification>),
+      );
+
+    it('is open and drawn when it lies past the first seven', () => {
+      mockData.current = base(lines());
+      render(chosen('n9'));
+      expect(screen.getByRole('button', { name: /line 9/ })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('is followed to Done when the bell’s own mark lands, until a person touches the page', () => {
+      mockData.current = base(lines());
+      const { rerender } = render(chosen('n9'));
+      mockData.current = base(lines('read'));
+      rerender(chosen('n9'));
+      expect(screen.getByRole('tab', { name: /^Done/ })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('button', { name: /line 9/ })).toHaveAttribute('aria-expanded', 'true');
+      openTab(/^Needs you/);
+      expect(screen.getByRole('tab', { name: /^Needs you/ })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('stays put when the person marks it done here', () => {
+      mockData.current = base(lines());
+      const { rerender } = render(chosen('n9'));
+      fireEvent.click(screen.getByText('Mark done'));
+      mockData.current = base(lines('read'));
+      rerender(chosen('n9'));
+      expect(screen.getByRole('tab', { name: /^Needs you/ })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    });
+
+    it('clears a filter that would hide it', () => {
+      mockData.current = { ...base([]), filters: { type: 'order_delivered', status: null, day: null } };
+      render(chosen('n9'));
+      expect(spies.setFilters).toHaveBeenCalledWith({ type: null, status: null, day: null });
+    });
+  });
+
+  it('does not say nothing needs you when a filter hides the lines', () => {
+    mockData.current = { ...base([]), filters: { type: null, status: 'read', day: null } };
+    draw();
+    expect(screen.getByText('Nothing in this view needs you.')).toBeInTheDocument();
+    expect(screen.getByText(/No open line matches/)).toBeInTheDocument();
+    expect(screen.queryByText('Nothing needs you.')).toBeNull();
+  });
+
+  it('drops the last house’s Undo when the restaurant switches', () => {
+    mockData.current = base([row({})]);
+    const { rerender } = draw();
+    openLine('3 wines dropped below par');
+    fireEvent.click(screen.getByText('Mark done'));
+    const again = () =>
+      rerender(
+        <MemoryRouter>
+          <NotificationsNext />
+        </MemoryRouter>,
+      );
+    mockData.current = base([row({ status: 'read' })]);
+    again();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    HOUSE.current = 'r2';
+    mockData.current = base([]);
+    again();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 
   it('sends an owner of an empty book to read the menu, and staff nowhere', () => {

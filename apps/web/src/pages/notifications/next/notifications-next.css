@@ -55,8 +55,8 @@
 .nt-btn--soft:hover { background: var(--seal-tint); border-color: var(--seal-ring); }
 .nt-btn[aria-pressed='true'] { background: var(--seal-tint); border-color: var(--seal-ring); color: var(--seal-deep); }
 .nt-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-.nt-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; text-underline-offset: 3px; }
-.nt-link:hover { color: var(--ink-1); text-decoration: underline; }
+.nt-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-1); cursor: pointer; }
+.nt-link:hover { color: var(--seal); }
 .nt-disc { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 48px; padding: 8px 0; border: 0; background: none; font: inherit; text-align: left; color: var(--ink-1); cursor: pointer; }
 .nt-disc > .nt-chev { margin-top: 0; }
 .nt-search { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--paper-2); border-radius: 8px; color: var(--ink-4); }

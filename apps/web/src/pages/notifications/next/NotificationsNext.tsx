@@ -54,8 +54,8 @@ interface Ghost {
 
 function DoneInPlace({ ghost, onUndo }: { ghost: Ghost; onUndo: () => void }) {
   return (
-    <li className="nt-ghost" data-key={`done-${ghost.id}`} role="status">
-      <span className="min-w-0 break-words">
+    <li className="nt-ghost" data-key={`done-${ghost.id}`}>
+      <span role="status" className="min-w-0 break-words">
         <b>Done.</b> {ghost.title}
       </span>
       <button type="button" className="nt-btn" onClick={onUndo}>
@@ -70,7 +70,13 @@ export interface NotificationsNextProps {
   ground?: 'charcoal';
 }
 
-export default function NotificationsNext({ ground }: NotificationsNextProps) {
+/** Keyed by the house: an open line, a search or an Undo of the last house must not outlive a restaurant switch. */
+export default function NotificationsNext(props: NotificationsNextProps) {
+  const { activeRestaurantId } = useAuth();
+  return <Book key={activeRestaurantId} {...props} />;
+}
+
+function Book({ ground }: NotificationsNextProps) {
   const data = useNotificationsNextData();
   // The two price boxes state the house's buying position, and the server
   // keeps that to owners and managers: GET /vendor-intel/below-average,
@@ -99,9 +105,11 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
   // The header bell hands over one line to open (Header.tsx:191,226).
   const wanted = (location.state as { selectedNotificationId?: string } | null)
     ?.selectedNotificationId;
-  useEffect(() => {
-    if (wanted) setOpenId(wanted);
-  }, [wanted]);
+  /** Where the bell's line was shown; 'left' once a person has done something else. */
+  const landed = useRef<string | null>(null);
+  const stopFollowing = () => {
+    if (landed.current) landed.current = 'left';
+  };
 
   /**
    * The book after the two SCREEN-side narrowings — the search and the sleep.
@@ -139,6 +147,45 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
     sleeping.sort((a, b) => age(a) - age(b));
     return { drafts, needs, ruled, sleeping };
   }, [visible, data.asleep]);
+
+  // Bring the line the bell chose into view: past any filter, on the tab that
+  // holds it, past the first seven, once for each time it was chosen. The bell
+  // marks it read as it opens this page, so it may move to Done a moment later:
+  // it is followed there until a person touches the page.
+  const { filters, setFilters } = data;
+  const holds = !wanted
+    ? null
+    : bands.ruled.some((n) => n.id === wanted)
+      ? 'done'
+      : bands.sleeping.some((n) => n.id === wanted)
+        ? 'later'
+        : bands.needs.some((n) => n.id === wanted) || bands.drafts.some((n) => n.id === wanted)
+          ? 'needs'
+          : null;
+  useEffect(() => {
+    if (!wanted) return;
+    landed.current = null;
+    setOpenId(wanted);
+    setQuery('');
+    if (filters.type || filters.status || filters.day) setFilters({ type: null, status: null, day: null });
+    // Only a new choice from the bell clears the filters, never a later filter.
+  }, [wanted, location.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!wanted || !holds || landed.current === holds || landed.current === 'left') return;
+    landed.current = holds;
+    setTab(holds);
+    setAll(true);
+    setCursor(holds === 'later' ? null : wanted);
+    const id = requestAnimationFrame(() => {
+      const el = rowRefs.current.get(wanted);
+      if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [wanted, holds, location.key]);
+  const pickTab = useCallback((next: Tab) => {
+    landed.current = 'left';
+    setTab(next);
+  }, []);
 
   /** The order j and k walk: the lines of the open tab, top to bottom. */
   const walk = useMemo(
@@ -236,6 +283,7 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
         if (e.key === 'Escape') (el as HTMLInputElement).blur();
         return;
       }
+      stopFollowing();
       const row = cursor ? walk.find((n) => n.id === cursor) : null;
       switch (e.key) {
         case 'j':
@@ -282,6 +330,13 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
   const ready = data.book.register.state === 'ready';
   const failure = data.book.register.state === 'unreadable' ? data.book.register.failure : null;
 
+  const narrowed = [
+    data.filters.type && (TYPE_CHOICES.find((c) => c.type === data.filters.type)?.label ?? data.filters.type),
+    data.filters.status && { unread: 'open', read: 'done', archived: 'archived' }[data.filters.status as string],
+    data.filters.day,
+    query.trim() && `“${query.trim()}”`,
+  ].filter(Boolean) as string[];
+
   const needCount = ready ? bands.needs.length + bands.drafts.length : null;
 
   let standing: string;
@@ -290,7 +345,8 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
   } else if (!ready) {
     standing = 'Opening the book…';
   } else if ((needCount ?? 0) === 0) {
-    standing = 'Nothing needs you.';
+    // An empty list under a filter says nothing about the lines it hides.
+    standing = narrowed.length > 0 ? 'Nothing in this view needs you.' : 'Nothing needs you.';
   } else {
     standing = `${needCount} ${needCount === 1 ? 'line needs' : 'lines need'} you.`;
   }
@@ -310,13 +366,6 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
   if (bands.sleeping.length > 0 || tab === 'later')
     options.push({ value: 'later', label: 'Put off', count: String(bands.sleeping.length) });
   if (mayReadPrices) options.push({ value: 'prices', label: 'Prices' });
-
-  const narrowed = [
-    data.filters.type && (TYPE_CHOICES.find((c) => c.type === data.filters.type)?.label ?? data.filters.type),
-    data.filters.status && { unread: 'open', read: 'done', archived: 'archived' }[data.filters.status as string],
-    data.filters.day,
-    query.trim() && `“${query.trim()}”`,
-  ].filter(Boolean) as string[];
 
   const isNew = ready && data.book.total === 0 && narrowed.length === 0;
 
@@ -367,6 +416,7 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
   return (
     <div
       className="mudavym min-h-full"
+      onClickCapture={stopFollowing}
       data-ground={ground}
       style={{ background: 'var(--paper-0)', color: 'var(--ink-1)', fontFamily: SANS }}
     >
@@ -400,7 +450,7 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
             </button>
           }
         >
-          <SlidingPill<Tab> role="tablist" ariaLabel="Which lines" value={tab} onChange={setTab} options={options} />
+          <SlidingPill<Tab> role="tablist" ariaLabel="Which lines" value={tab} onChange={pickTab} options={options} />
         </PageHead>
 
         <Collapse open={finding} unmountWhenClosed>
@@ -410,7 +460,7 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
               onFilters={(next) => {
                 data.setFilters(next);
                 // A status names one of the lists, so show that list.
-                if (next.status !== data.filters.status) setTab(!next.status || next.status === 'unread' ? 'needs' : 'done');
+                if (next.status !== data.filters.status) pickTab(!next.status || next.status === 'unread' ? 'needs' : 'done');
               }}
               query={query}
               onQuery={setQuery}
@@ -500,7 +550,9 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
                   <p className="nt-note mt-2">
                     {isNew
                       ? 'Low stock, deliveries and vendor mail show up here once Mudavym knows your menu.'
-                      : 'Nothing here. New lines land here the moment they are written.'}
+                      : narrowed.length > 0
+                        ? 'No open line matches. Others may be hidden by what you are showing.'
+                        : 'Nothing here. New lines land here the moment they are written.'}
                   </p>
                   {isNew && mayReadPrices && (
                     <Link to={houseRole === 'manager' ? '/menu' : '/get-started'} className="nt-btn nt-btn--main mt-4">
@@ -541,7 +593,11 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
         {tab === 'done' && (
           <section aria-label="Done">
             {ready && bands.ruled.length === 0 && (
-              <p className="nt-note mt-2">Nothing has been marked done on this page yet.</p>
+              <p className="nt-note mt-2">
+                {narrowed.length > 0
+                  ? 'No done line matches what you are showing.'
+                  : 'Nothing has been marked done on this page yet.'}
+              </p>
             )}
             <ul ref={arrive} className="nt-list">
               {bands.ruled.map((n) =>
