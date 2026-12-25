@@ -56,7 +56,9 @@ await page.route(/\/(api\/v1|socket\.io)\//, async (route) => {
   if (path.endsWith('/auth/me')) return json({ user })
   if (/^\/(restaurants|auth\/restaurants|restaurants\/mine)$/.test(path)) return json([{ id: HOUSE, name: 'Meyhane Kaya', role, is_active: true }])
   const ask = { path, method, query: url.searchParams, house: HOUSE, user }
-  const own = (await fixtureFor(new URL(page.url()).pathname)?.api?.(ask)) ?? shared(ask)
+  // The other pages answer only the part of the mail summary they show.
+  const from = path.startsWith('/mail/') ? '/communications' : new URL(page.url()).pathname
+  const own = (await fixtureFor(from)?.api?.(ask)) ?? shared(ask)
   if (own !== undefined) return own?.__status ? json(own.body, own.__status) : json(own)
   if (method !== 'GET') return json({ message: 'This is a preview, so nothing was saved.' }, 503)
   return json(/feature-flags\/.+/.test(path) ? { active: true, enabled: true } : { items: [] })
