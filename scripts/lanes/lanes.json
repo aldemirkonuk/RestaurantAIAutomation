@@ -257,6 +257,14 @@
    "services/agent-orchestrator/jobs/",
    "services/agent-orchestrator/utils/",
    "services/self-evolution/"
+  ],
+  "web-motion": [
+   "apps/web/src/components/mudavym/",
+   "apps/web/src/components/ui/",
+   "apps/web/src/components/layout/",
+   "apps/web/src/styles/",
+   "apps/web/src/lib/mudavym/",
+   "apps/web/src/index.css"
   ]
  }
 }
