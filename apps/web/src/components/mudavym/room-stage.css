@@ -2,7 +2,8 @@
    the header, the rail, the setup strip, the counter and the doors are never
    captured, so they stay live and still. */
 
-.mdv-shell__main:focus { outline: none; }
+/* It takes the focus so reading starts here; the page is not a control, so no ring (globals.css draws one as a shadow). */
+.mdv-shell__main:focus { outline: none; box-shadow: none; }
 /* Its full width from the start, so a page measures itself right before it shows. */
 .mdv-shell__main[data-landed='false'] { height: 0; overflow: hidden; }
 
