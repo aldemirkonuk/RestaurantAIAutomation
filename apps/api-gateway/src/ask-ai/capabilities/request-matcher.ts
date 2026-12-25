@@ -547,6 +547,8 @@ export function matchRequest(input: MatchInput, learned: LearnedPhrasings = LEAR
       // "Order 1042" names an order; nobody orders 1042 of nothing.
       const cap = hit.t.cap.id === "propose.reorder" && hit.slot.length === 1 && /^\d{3,}$/.test(hit.slot[0].norm) ? capabilityById("read.orders.lines")! : hit.t.cap;
       if (namesNothing(hit.slot)) return askBack(input, cap.kind === "propose" ? `${cap.title}: which one?` : "Which one?", [cap]);
+      // "Email everyone" and "text the staff" are not a letter to a vendor of that name.
+      if (cap === drafting && NOT_A_VENDOR.has(hit.slot.find((t) => t.norm !== "the" && t.norm !== "our")?.norm ?? "")) return refuse();
       // "Find my invoices" names a page, not a bottle called "invoices".
       const inside = cap.id === "view.messages" || cap.id === "propose.reorder" || cap === drafting ? undefined : rank(index, content(hit.slot))[0];
       if (!(inside && inside.score >= 0.9)) {
