@@ -438,7 +438,7 @@ function AskPage({ ground }: AskNextProps) {
     <div className="mudavym ak-page" data-ground={ground}>
       <div className="ak-root">
         <main>
-          <PageHead title="Ask the house" status="Ask a question, or say where to go. Figures come from the house’s own books." />
+          <PageHead title="Ask the house" status="Figures come from the house’s own books." />
           {fromSommelier && <p className="ak-note">The Sommelier now opens here. Old links and bookmarks still work.</p>}
 
           <form className="ak-form" onSubmit={onAsk} role="search" aria-label="Ask a question">
@@ -510,7 +510,7 @@ function AskPage({ ground }: AskNextProps) {
           {/* An open folio has the page to itself; "Back to the shelf" brings this back. */}
           {!folioId && !shown && (
             <section className="ak-shelf" aria-label="The shelf of house readings">
-              <h2 className="ak-h2">Ready to read</h2>
+              <h2 className="ak-h2">Readings</h2>
               {shelf.isError ? (
                 <div className="ak-band" role="alert" style={{ marginTop: 0 }}>
                   <p data-testid="ak-shelf-failure">The shelf could not be read: {readFailure(shelf.error)} Typing a question still works.</p>
@@ -577,10 +577,8 @@ function AskPage({ ground }: AskNextProps) {
               )}
               <div className="ak-other">
                 <h2 className="ak-h2">Not from the house’s books</h2>
-                <p>
-                  Pairing, service, the wine itself: type the question. The answer comes from the model’s own knowledge, is marked as not from the
-                  books, and never carries a figure.
-                </p>
+                <p>Pairing, service, the wine itself: type the question.</p>
+                <p>The answer comes from the model’s own knowledge, is marked as not from the books, and never carries a figure.</p>
               </div>
             </section>
           )}
