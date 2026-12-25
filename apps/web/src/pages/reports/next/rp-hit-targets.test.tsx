@@ -20,7 +20,7 @@ function classOf(src: string, marker: string): string {
 
 describe('small controls carry a class that is 44 px under a thumb', () => {
   it('[REVERT-FAILS] the full-screen opener on a card (28 px at 375) carries .rp-flat-open', () => {
-    const cls = classOf(read('Cutting.tsx'), 'className="rp-flat-open');
+    const cls = classOf(read('Cutting.tsx'), 'ref={openerRef}');
     expect(cls.split(' ')).toContain('rp-flat-open');
   });
 

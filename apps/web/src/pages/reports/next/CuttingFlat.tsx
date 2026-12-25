@@ -187,6 +187,8 @@ export interface CuttingFlatProps {
    * stays while it is open so the reader can take it off.
    */
   offerBeside?: boolean;
+  /** Opened where no card of it is on the page (the glance, or a visit by link). */
+  fromGlance?: boolean;
 }
 
 export default function CuttingFlat({
@@ -203,6 +205,7 @@ export default function CuttingFlat({
   initialFocus,
   besideOptions = [],
   offerBeside = true,
+  fromGlance = false,
 }: CuttingFlatProps) {
   /** A phone keeps the drawing first: the ways to change it wait behind one button (reports-flat.css). */
   const [ways, setWays] = useState(false);
@@ -485,7 +488,7 @@ export default function CuttingFlat({
             onClick={onClose}
           >
             <ArrowLeft size={14} strokeWidth={1.8} aria-hidden />
-            <span className="rp-flat__back-label">Back to the sheet</span>
+            <span className="rp-flat__back-label">{fromGlance ? 'Back to Reports' : 'Back to the sheet'}</span>
           </button>
           {step && (
             <div className="rp-flat__steps" role="group" aria-label="Move through the sheet">
@@ -634,7 +637,9 @@ export default function CuttingFlat({
       <p className="rp-cap rp-flat__note">
         {only
           ? 'Figures and working hidden; D shows them'
-          : 'This view is not saved to your sheet.'}
+          : fromGlance
+            ? 'The drawing you pick here is not kept.'
+            : 'This view is not saved to your sheet.'}
         {!only && windowControl
           ? ' The window and the day, week or month you pick are kept in the page link, so a reload or a shared link opens on them.'
           : ''}

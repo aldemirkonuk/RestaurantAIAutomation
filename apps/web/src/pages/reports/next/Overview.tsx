@@ -71,7 +71,7 @@ type RowState =
   | { kind: 'reading' }
   | { kind: 'failed' | 'kept'; words: string }
   | { kind: 'silent'; say: ReactNode }
-  | { kind: 'figure'; fig: Fig | null };
+  | { kind: 'figure'; fig: Fig | null; part?: boolean };
 
 /** What a cutting has to say in one row. Silence and failure are never the same word. */
 export function rowState(id: AnalysisId, register: Register<unknown> | undefined, ctx: ViewCtx): RowState {
@@ -87,14 +87,20 @@ export function rowState(id: AnalysisId, register: Register<unknown> | undefined
     return { kind: 'failed', words: 'Could not read' };
   }
   if (view.withheld) return { kind: 'kept', words: 'For owners and managers' };
-  if (view.say) return { kind: 'silent', say: view.say };
-  // Every figure a dash is a register with nothing in it yet, not a row of answers.
-  if (view.figures.length > 0 && view.figures.every((f) => f.value === EM)) return { kind: 'silent', say: view.figures.find((f) => f.note)?.note ?? 'Nothing recorded yet.' };
+  const { glance } = view;
+  if (glance === 'unread') return { kind: 'failed', words: 'Could not read' };
+  if (typeof glance === 'object') return { kind: 'figure', fig: glance };
+  // Every figure a dash is a register with nothing in it yet, not a row of answers; with a read missing, it is a failure.
+  const dashes = view.figures.length > 0 && view.figures.every((f) => f.value === EM);
+  if (dashes && view.partUnread) return { kind: 'failed', words: 'Could not read' };
+  if (view.say || glance === 'quiet' || dashes)
+    return { kind: 'silent', say: view.say ?? view.undrawn ?? view.figures.find((f) => f.note)?.note ?? 'Nothing recorded yet.' };
   const wanted = ROW_FIGURE[id];
-  const fig = view.figures.find((f) => f.label === wanted) ?? view.figures[0] ?? null;
+  const first = view.figures.find((f) => f.label === wanted) ?? view.figures[0];
+  const fig = (first?.value === EM ? view.figures.find((f) => f.value !== EM) : first) ?? null;
   // "2 of 5": how many are on pace means nothing without how many there are.
   const of = id === 'goals' && fig?.label === wanted ? view.figures.find((f) => f.label === 'Goals running')?.value : undefined;
-  return { kind: 'figure', fig: fig && of && of !== EM && fig.value !== EM ? { ...fig, value: `${fig.value} of ${of}` } : fig };
+  return { kind: 'figure', fig: fig && of && of !== EM && fig.value !== EM ? { ...fig, value: `${fig.value} of ${of}` } : fig, part: view.partUnread };
 }
 
 /** The lead is the till; without one this reader may see, the first drawing on their sheet. */
@@ -271,6 +277,11 @@ function Lead({ id, graph, combo, register, data, ctx, standIn, till, onOpen }: 
               )}
             </p>
           )}
+          {view.glance === 'unread' && register && (
+            <button type="button" className="rp-btn rp-focus rp-ov-again" onClick={() => register.refetch()}>
+              Read it again
+            </button>
+          )}
           <div className="rp-ov-draw rp-standin" data-stale={standIn ? '' : undefined}>
             <DrawKey.Provider value={`lead:${id}:${shown}`}>
               <Drawing view={view} graph={shown} windowLine={spec.window(ctx)} combo={{ pick: combo }} />
@@ -410,17 +421,22 @@ export default function Overview({ cuttings, registers, ctxFor, tillRead, till, 
         <div className="rp-ov-list">
           {rows.length > 0 && <ul className="rp-ov-rows">
             {rows.map(({ id, state }) => (
-              <li key={id} data-rp-cut>
+              <li key={id} data-rp-cut data-state={state.kind}>
                 <button type="button" className="rp-ov-row rp-focus" data-rp-open={id} data-state={state.kind} aria-keyshortcuts="v" onClick={() => onOpen(id)}>
                   <span className="rp-ov-row__name">{CATALOGUE[id].title}</span>
                   <span className="rp-ov-row__note">
-                    {state.kind === 'figure' ? (state.fig?.label ?? '') : state.kind === 'reading' ? <span className="sr-only">Reading</span> : state.kind === 'silent' ? 'Nothing yet' : state.words}
+                    {state.kind === 'figure' ? `${state.fig?.label ?? ''}${state.part ? '. Part could not be read' : ''}` : state.kind === 'reading' ? 'Reading' : state.kind === 'silent' ? 'Nothing yet' : state.words}
                   </span>
                   <span className="rp-ov-row__fig">
                     {state.kind === 'figure' ? (state.fig?.value ?? '') : state.kind === 'reading' ? <span className="rp-skel" style={{ height: 14, width: 64 }} /> : null}
                   </span>
                   <span className="rp-ov-chev" data-side="true" aria-hidden="true" />
                 </button>
+                {(state.kind === 'failed' || (state.kind === 'figure' && state.part)) && (
+                  <button type="button" className="rp-btn rp-focus" aria-label={`Read ${CATALOGUE[id].title} again`} onClick={() => registers[id]?.refetch()}>
+                    Read again
+                  </button>
+                )}
               </li>
             ))}
           </ul>}

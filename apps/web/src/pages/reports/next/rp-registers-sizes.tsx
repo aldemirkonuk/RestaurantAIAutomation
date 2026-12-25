@@ -14,10 +14,10 @@
  * table; $0 checks and refunds are said and tabled, never drawn as a band,
  * because neither is a size a guest's check ran to.
  */
-import { zoneUnsetSay } from './rp-registers-trade';
+import { ZONE_FIRST, zoneUnsetSay } from './rp-registers-trade';
 import { EM, countOf, figure, moneyIn, num, shortDay } from './rp-format';
 import { analysis, obj, str } from './rp-spec';
-import type { CatSeries, TableSpec } from './rp-view';
+import type { CatSeries, Fig, TableSpec } from './rp-view';
 import { bandLabel, bandWords, decodeSizes, shareWords, type CheckSizes } from './rp-sizes';
 
 export interface SizesRead {
@@ -34,7 +34,7 @@ export interface SizesRead {
   sizes: CheckSizes | null;
 }
 
-const only = (say: ReturnType<typeof zoneUnsetSay> | string) => ({ say, figures: [], notes: [], basis: [] });
+const only = (say: ReturnType<typeof zoneUnsetSay> | string, glance?: Fig) => ({ say, glance, figures: [], notes: [], basis: [] });
 
 export const sizes = analysis<SizesRead>({
   title: 'How big the checks run',
@@ -68,16 +68,17 @@ export const sizes = analysis<SizesRead>({
       return { ...only('The till register is written for owners and managers. Nothing below is claimed.'), withheld: true };
     if (!w.posConnected)
       return only('No POS check has ever landed for this restaurant, so none has a size to read. That is an absent feed, not a house of small checks.');
-    if (w.zoneUnset) return only(zoneUnsetSay('no check can be filed on the house’s day yet'));
+    if (w.zoneUnset) return only(zoneUnsetSay('no check can be filed on the house’s day yet'), ZONE_FIRST);
     const s = w.sizes;
     if (!s) return only('The till answered without its check sizes, so there is nothing to draw yet.');
     const priced = s.paidChecks + s.zeroChecks + s.refundChecks;
-    if (w.checkCount === 0) return only('The till answered, and no check fell inside this window.');
+    if (w.checkCount === 0) return only('The till answered, and no check fell inside this window.', { label: 'Checks', value: figure(0) });
     if (priced === 0)
       return only(
         w.checkCount != null
           ? `${countOf(w.checkCount, 'check rang', 'checks rang')} and none carried a total, so no size is known.`
           : 'No check in this window carried a total, so no size is known.',
+        w.checkCount ? { label: 'Checks with no total', value: figure(w.checkCount) } : undefined,
       );
 
     const apart = [
@@ -86,7 +87,7 @@ export const sizes = analysis<SizesRead>({
         ? [`${countOf(s.refundChecks, 'check was a refund', 'checks were refunds')} (${money(s.refundCents / 100, 'table')})`]
         : []),
     ].join(' and ');
-    if (s.paidChecks === 0) return only(`No check in this window came to more than ${money(0)}: ${apart}.`);
+    if (s.paidChecks === 0) return only(`No check in this window came to more than ${money(0)}: ${apart}.`, { label: `Checks above ${money(0)}`, value: figure(0) });
 
     const unpriced = w.checkCount != null && w.checkCount > priced ? w.checkCount - priced : 0;
     const notes: string[] = [];

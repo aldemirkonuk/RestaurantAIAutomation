@@ -196,6 +196,7 @@ export const bench = analysis<BenchRegister>({
     if (b.cashflowMissing && b.seasonalityMissing && b.goalsMissing)
       return {
         say: `None of the three registers this compares could be read — buying, weekdays and goals. ${noPeers}`,
+        glance: 'unread',
         figures,
         notes: [],
         basis: b.basis,
@@ -227,7 +228,17 @@ export const bench = analysis<BenchRegister>({
           ? zoneNote
           : b.spendLast30d === 0 && b.spendPrev30d === 0
             ? zeroNote
-            : 'One of the two 30-day windows has no figure, so the pair is not drawn — one bar alone is not a comparison.';
+            : b.spendLast30d === null && b.spendPrev30d === null
+              ? 'Neither 30-day window has a figure, so the pair is not drawn.'
+              : 'One of the two 30-day windows has no figure, so the pair is not drawn — one bar alone is not a comparison.';
+
+    const nothingYet =
+      !(b.cashflowMissing || b.seasonalityMissing || b.goalsMissing || b.zoneUnset || b.spendUnread) &&
+      !bothWindows &&
+      !b.committed &&
+      !b.openOrderCount &&
+      b.weekdays.length === 0 &&
+      b.goals.length === 0;
 
     const rows: Array<{ key: string; cells: string[] }> = [];
     rows.push({
@@ -297,6 +308,8 @@ export const bench = analysis<BenchRegister>({
         rows,
       },
       figures,
+      glance: nothingYet ? 'quiet' : undefined,
+      partUnread: b.cashflowMissing || b.seasonalityMissing || b.goalsMissing,
       undrawn: whyNoBars,
       notes: [
         noPeers,

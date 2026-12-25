@@ -3395,6 +3395,92 @@ describe('the till weekdays are kept in the page link (r115 g1)', () => {
 
 /* ── at a glance: the landing view (ADR 0443) ──────────────────────────────── */
 
+describe('a full-screen link opens what it names, on the sheet or not (r36 reports gap 9)', () => {
+  const withoutTill = () => ({
+    ...base(),
+    sheet: { cuttings: defaultSheet().cuttings.filter((c) => c.id !== 'till') },
+  });
+
+  it('[REVERT-FAILS] opens an analysis that is not on the reader’s sheet, and says so', () => {
+    hook.current = withoutTill() as never;
+    paint('/reports?flat=till');
+    expect(asked.alsoRead).toBe('till');
+    expect(screen.queryByRole('region', { name: CATALOGUE.till.title })).toBeNull();
+    const view = screen.getByRole('dialog', { name: CATALOGUE.till.title });
+    expect(within(view).getByText(/It is not on your sheet: this view was opened by a link/)).toBeInTheDocument();
+  });
+
+  it('closing the visit takes the parameter off the link and leaves the sheet as it was', () => {
+    hook.current = withoutTill() as never;
+    paint('/reports?flat=till&days=90');
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[0]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('link').textContent).toBe('?days=90');
+    expect(saveSheet).not.toHaveBeenCalled();
+  });
+
+  it('a cutting on the sheet opens once, as before, with no visit beside it', () => {
+    hook.current = base();
+    paint('/reports?flat=till');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.queryByText(/It is not on your sheet/)).toBeNull();
+  });
+
+  it('opens nothing before the reader’s sheet is decided', () => {
+    hook.current = { ...withoutTill(), sheetKnown: false, sheetUnread: null } as never;
+    paint('/reports?flat=till');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(asked.alsoRead).toBe('till');
+  });
+
+  it('opens once the reader’s sheet is known unreadable and the house sheet is drawn', () => {
+    hook.current = {
+      ...withoutTill(),
+      sheetKnown: false,
+      sheetUnread: 'Your own arrangement of this sheet could not be read (boom), so the house sheet is shown.',
+    } as never;
+    paint('/reports?flat=till');
+    expect(screen.getByRole('dialog', { name: CATALOGUE.till.title })).toBeInTheDocument();
+  });
+
+  it('a held analysis opens and says who it is written for', () => {
+    hook.current = {
+      ...withoutTill(),
+      role: 'staff',
+      registers: {
+        ...base().registers,
+        till: {
+          data: undefined,
+          loading: false,
+          failure: heldBackFailure(['owner', 'manager'], 'staff'),
+          refetch: vi.fn(),
+        },
+      },
+    } as never;
+    paint('/reports?flat=till');
+    expect(within(screen.getByRole('dialog')).getAllByText(/owners and managers/).length).toBeGreaterThan(0);
+  });
+
+  it('a link naming nothing this page lays flat says so, and can be cleared', () => {
+    hook.current = base();
+    paint('/reports?flat=ledgr');
+    expect(asked.alsoRead).toBeNull();
+    expect(
+      screen.getByText(/The link asked to show “ledgr” full screen, and this page has no analysis by that name\./),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear it from the link' }));
+    expect(screen.getByTestId('link').textContent).toBe('');
+    expect(screen.queryByText(/The link asked to show/)).toBeNull();
+  });
+
+  it('the writing desk has no full-screen view, and the page says why', () => {
+    hook.current = base();
+    paint('/reports?flat=writing');
+    expect(screen.getByText(/It is a desk, not a register, so it has no full-screen view\./)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
 describe('at a glance', () => {
   const glance = (query = '') => {
     const page = render(
@@ -3463,6 +3549,38 @@ describe('at a glance', () => {
     glance();
     expect(row('Spend pacing')).toHaveTextContent('Could not read');
     expect(row('Figures of record')).toHaveTextContent('Not shown to your role');
+  });
+
+  it('an analysis opened from here goes back to Reports, not to a sheet that is not on the page', () => {
+    hook.current = base();
+    glance();
+    fireEvent.click(row('Spend pacing'));
+    const flat = screen.getByRole('dialog', { name: 'Spend pacing' });
+    expect(within(flat).getByRole('button', { name: 'Back to Reports' })).toBeInTheDocument();
+    expect(within(flat).queryByText(/saved to your sheet/)).toBeNull();
+  });
+
+  it('three failed reads behind one register are a failure with a retry, never a register waiting for data', () => {
+    const b = base();
+    const refetch = vi.fn();
+    const bench = { ...(ok(CATALOGUE.bench.select({ cashflow: null, seasonality: null, goals: null })) as object), refetch };
+    hook.current = { ...b, registers: { ...b.registers, bench } } as never;
+    glance();
+    expect(row('Against ourselves')).toHaveTextContent('Could not read');
+    fireEvent.click(screen.getByRole('button', { name: 'Read Against ourselves again' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/None of the three registers/)).toBeNull();
+  });
+
+  it('a good answer with nothing to draw is a row that opens, not missing data', () => {
+    const b = base();
+    const restock = ok(CATALOGUE.restock.select({ skuCount: 231, reorderCount: 0, reorderList: [], params: {} }));
+    const cuttings = [...b.sheet.cuttings, { id: 'restock', graph: 'table', slot: { x: 0, y: 60, w: 12, h: 8 } }];
+    hook.current = { ...b, sheet: { cuttings }, registers: { ...b.registers, restock } } as never;
+    glance();
+    expect(row(CATALOGUE.restock.title)).toHaveTextContent('Below their reorder point0');
+    fireEvent.click(row(CATALOGUE.restock.title));
+    expect(screen.getByRole('dialog', { name: CATALOGUE.restock.title })).toBeInTheDocument();
   });
 
   it('says the till could not be read, and reads it again on a press', () => {

@@ -91,7 +91,7 @@ describe('the sheet while reading, with strips', () => {
     const cuttings = house([]);
     expect(flowStrips(cuttings)).toBe(cuttings);
     expect(sheetLayouts(cuttings, false).lg.map((l) => [l.i, l.x, l.y, l.w, l.h])).toEqual(
-      outlineSlots().map(({ id, slot }) => [id, slot.x, DEFAULT_SLOTS[id].y, slot.w, slot.h]),
+      outlineSlots().map(({ id, slot }) => [id, slot.x, slot.y, slot.w, slot.h]),
     );
   });
 

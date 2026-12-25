@@ -250,6 +250,9 @@ const PAGE_CSS = `
 .mudavym .lg-payload__line:first-child { border-top: 0; }
 .mudavym .lg-payload dt { color: var(--ink-4); word-break: break-word; }
 .mudavym .lg-payload dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
+@media (max-width: 767px) {
+  .mudavym .lg-payload__line { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .mudavym .lg-ink, .mudavym .lg-ink * { transition: none !important; }
   .mudavym .lg-row:active .lg-open, .mudavym .lg-btn:active, .mudavym .lg-cell:active, .mudavym .lg-follow:active, .mudavym .lg-step__btn:active { transform: none; }
@@ -985,45 +988,45 @@ export default function LogsNext({ ground }: LogsNextProps) {
 
             {data.state === 'ready' && visible && visible.length === 0 ? (
               <div className="lg-band lg-band--quiet" role="status">
-               <div>
-                <p>
-                  <strong>
-                    {correlationId
-                      ? 'No entry carries this correlation id.'
-                      : activeSource
-                        ? `Nothing from ${nameOf(activeSource)} on this page.`
-                        : jump
-                          ? someFailed
-                            ? `No entry read on or before ${jump.heading}.`
-                            : `Nothing is recorded on or before ${jump.heading}.`
-                          : 'No entries.'}
-                  </strong>
-                </p>
-                <p>
-                  {someFailed
-                    ? 'The registers that could be read hold nothing for this view; the ones that failed are named above.'
-                    : correlationId
-                      ? 'The registers that were read hold no row with this id. A thread is only as complete as the rows that carry it.'
-                      : activeSource
-                        ? // NOT "this register was quiet". The choice is a sieve over the
-                          // rows already loaded, and the gateway merges every register
-                          // before it slices the window — so a busy register can crowd
-                          // this one out of the page entirely. Saying "nothing here"
-                          // without saying "on this page, from this window" would be the
-                          // page reporting a crowding-out as a quiet register.
-                          'A busy register can crowd this one off the page you have read. Read older entries, or clear the choice.'
-                        : jump
-                          ? // NOT "nothing for this house yet": only the entries up
-                            // to the end of the day were asked for.
-                            'The registers answered for the entries up to the end of that day. Entries after it are not read here — name a later day, or go back to the newest.'
-                          : 'The registers answered and hold nothing for this house yet. Every check, delivery and change lands here.'}
-                </p>
-               </div>
-               {!someFailed && !correlationId && !activeSource && !jump ? (
-                 <Link to="/settings?tab=pos" className="lg-btn lg-btn--seal lg-ink">
-                   Connect a till
-                 </Link>
-               ) : null}
+                <div>
+                  <p>
+                    <strong>
+                      {correlationId
+                        ? 'No entry carries this correlation id.'
+                        : activeSource
+                          ? `Nothing from ${nameOf(activeSource)} on this page.`
+                          : jump
+                            ? someFailed
+                              ? `No entry read on or before ${jump.heading}.`
+                              : `Nothing is recorded on or before ${jump.heading}.`
+                            : 'No entries.'}
+                    </strong>
+                  </p>
+                  <p>
+                    {someFailed
+                      ? 'The registers that could be read hold nothing for this view; the ones that failed are named above.'
+                      : correlationId
+                        ? 'The registers that were read hold no row with this id. A thread is only as complete as the rows that carry it.'
+                        : activeSource
+                          ? // NOT "this register was quiet". The choice is a sieve over the
+                            // rows already loaded, and the gateway merges every register
+                            // before it slices the window — so a busy register can crowd
+                            // this one out of the page entirely. Saying "nothing here"
+                            // without saying "on this page, from this window" would be the
+                            // page reporting a crowding-out as a quiet register.
+                            'A busy register can crowd this one off the page you have read. Read older entries, or clear the choice.'
+                          : jump
+                            ? // NOT "nothing for this house yet": only the entries up
+                              // to the end of the day were asked for.
+                              'The registers answered for the entries up to the end of that day. Entries after it are not read here — name a later day, or go back to the newest.'
+                            : 'The registers answered and hold nothing for this house yet. Every check, delivery and change lands here.'}
+                  </p>
+                </div>
+                {!someFailed && !correlationId && !activeSource && !jump ? (
+                  <Link to="/settings?tab=pos" className="lg-btn lg-btn--seal lg-ink">
+                    Connect a till
+                  </Link>
+                ) : null}
               </div>
             ) : null}
 

@@ -1731,13 +1731,20 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   animation: rp-value-in 160ms ease-out both;
 }
 .rp-ov-draw {
-  height: 264px;
+  position: relative;
+  height: 244px;
   margin-bottom: -12px;
 }
-/* A glance: hiding a series and reading a stretch are full-screen work. The line a stretch
-   is read on keeps its room, so a drag that reads one moves nothing. */
+/* A glance: hiding a series and reading a stretch are full-screen work. A stretch once read
+   takes the caption's line, so it needs no room of its own and moves nothing. */
 .rp-ov-draw .rp-legend {
   display: none;
+}
+.rp-ov-draw .rp-stretch {
+  position: absolute;
+  inset: -2px 0 auto;
+  margin: 0;
+  background: var(--paper-0);
 }
 .rp-ov-draw .rp-stretch:not([data-state='read']) {
   visibility: hidden;
@@ -1861,6 +1868,28 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-ov-list > section:first-child {
   border-top: 1px solid var(--paper-2);
 }
+.rp-ov-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+.rp-ov-rows li > .rp-ov-row {
+  flex: 1 1 208px;
+  width: auto;
+}
+.rp-ov-row[data-state='failed'] .rp-ov-row__note {
+  color: var(--ink-1);
+}
+.rp-ov-row[data-state='failed']:not(:last-child) .rp-ov-chev {
+  display: none;
+}
+.rp-ov-row__fig .rp-skel {
+  display: block;
+}
+.rp-ov-again {
+  justify-self: start;
+}
 .rp-acts {
   display: flex;
   flex-wrap: wrap;
@@ -1934,6 +1963,12 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-ov-wait div {
   max-width: 65ch;
   color: var(--ink-2);
+}
+/* Inside a sentence the reach is padding, which does not push the lines apart. */
+.rp-ov-wait .rp-link {
+  display: inline;
+  min-height: 0;
+  padding-block: 12px;
 }
 
 /* ── what every pressable thing on the page answers with ───────────────── */
@@ -2054,7 +2089,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
     gap: 32px;
   }
   .rp-ov-draw {
-    height: 224px;
+    height: 204px;
   }
   .rp-ov-tools__window,
   .rp-ov-tools__window .rp-pill {

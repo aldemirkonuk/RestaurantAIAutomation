@@ -14,7 +14,7 @@
  * IDS_ADDED_IN_V3), so nobody's cards move; Takings is the drawn measure and
  * Checks rides every tip and the table, rather than a measure pill.
  */
-import { zoneUnsetSay } from './rp-registers-trade';
+import { ZONE_FIRST, zoneUnsetSay } from './rp-registers-trade';
 import { EM, WEEKDAY_SHORT, countOf, figure, moneyIn, num, shortDay } from './rp-format';
 import { analysis, arr, obj, str } from './rp-spec';
 import type { CatSeries, Cell, MatrixSeries, TableSpec } from './rp-view';
@@ -101,7 +101,7 @@ export const hours = analysis<HoursRead>({
         basis: [],
       };
     if (w.zoneUnset)
-      return { say: zoneUnsetSay('no check can be filed on an hour of the house’s day yet'), figures: [], notes: [], basis: [] };
+      return { say: zoneUnsetSay('no check can be filed on an hour of the house’s day yet'), glance: ZONE_FIRST, figures: [], notes: [], basis: [] };
     if (!w.hourGrid || !w.tradingDays)
       return { say: 'The till answered without its hours, so this map has nothing to draw yet.', figures: [], notes: [], basis: [] };
     const shape = hoursShape({ hourGrid: w.hourGrid, tradingDays: w.tradingDays });
@@ -112,6 +112,7 @@ export const hours = analysis<HoursRead>({
           w.days <= 1
             ? 'One day is today, still trading, and the hours are read over whole days only. Pick 7 days or more.'
             : `No check fell in this window’s whole days (${w.from ? shortDay(w.from) : EM} to ${lastWhole ? shortDay(lastWhole) : EM}).`,
+        glance: w.days <= 1 ? { label: 'Needs 7 days or more', value: EM } : { label: 'Checks on whole days', value: figure(0) },
         figures: [],
         notes: [],
         basis: [],

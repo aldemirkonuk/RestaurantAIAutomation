@@ -110,6 +110,7 @@ import {
   SHEET_MIN_W,
   SHEET_ROW_HEIGHT,
   isStackedWidth,
+  liftSlots,
   slotHeightPx,
   type AnalysisId,
   type Cutting,
@@ -329,13 +330,17 @@ export function sheetLayouts(
     static: !arranging,
   });
   const at = (cols: number): LayoutItem[] => projectCuttings(cuttings, cols).map(item(cols));
+  // Read, every cutting is static and the grid closes no gap under a static one, so the rows a
+  // held-off cutting leaves behind are closed here (`outlineSlots` draws the same).
+  const lifted = (cs: Placed[], cols: number): Placed[] =>
+    cs.some((c) => c.strip) ? flowStrips(cs, cols) : liftSlots(cs);
   // The six-column ruling is the one a 1280 px window draws (the sheet box is
   // 964 px beside the rail); a strip there left the same blank block.
   const sm: LayoutItem[] = (arranging
     ? projectCuttings(cuttings, SHEET_BREAKPOINT_COLS.sm)
-    : flowStrips(projectCuttings(cuttings, SHEET_BREAKPOINT_COLS.sm), SHEET_BREAKPOINT_COLS.sm)
+    : lifted(projectCuttings(cuttings, SHEET_BREAKPOINT_COLS.sm), SHEET_BREAKPOINT_COLS.sm)
   ).map(item(SHEET_BREAKPOINT_COLS.sm));
-  const lg = (arranging ? cuttings : flowStrips(cuttings)).map(item(SHEET_COLS));
+  const lg = (arranging ? cuttings : lifted(cuttings, SHEET_COLS)).map(item(SHEET_COLS));
   return {
     lg,
     md: lg,

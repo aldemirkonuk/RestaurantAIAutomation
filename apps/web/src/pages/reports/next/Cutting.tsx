@@ -883,6 +883,7 @@ function CuttingBody({
       initialFocus={flatFocus}
       besideOptions={flatBeside}
       offerBeside={!heldFromReader}
+      fromGlance={flatOnly}
     />
   );
 

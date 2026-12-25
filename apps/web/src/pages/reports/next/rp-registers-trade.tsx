@@ -33,7 +33,7 @@ import {
   weekdayIndex,
 } from './rp-format';
 import { analysis, arr, compareMode, obj, str, type Compare } from './rp-spec';
-import type { AnalysisView, Cat, CatSeries, Cell, MatrixSeries, Measure, TableSpec } from './rp-view';
+import type { AnalysisView, Cat, CatSeries, Cell, Fig, MatrixSeries, Measure, TableSpec } from './rp-view';
 import { gapAtLastWholeDay, gapWords, runningOf } from './rp-running';
 import { halfWords, readStretch, stretchWords } from './rp-stretch';
 import { TRAIL_DAYS, startsLate, trailingAverage, trendTip } from './rp-till-trend';
@@ -610,6 +610,7 @@ const till = analysis<TillWindow>({
     if (w.zoneUnset)
       return {
         say: zoneUnsetSay('no sale can be filed on the house’s day yet'),
+        glance: ZONE_FIRST,
         figures: [],
         notes: [],
         basis: [],
@@ -635,6 +636,7 @@ const till = analysis<TillWindow>({
     if ((w.revenue == null || w.revenue === 0) && w.checkCount != null && w.checkCount > 0 && priced === 0)
       return {
         say: `${countOf(w.checkCount, 'check rang', 'checks rang')} and ${w.checkCount === 1 ? 'it carried no total' : 'none carried a total'}, so the takings are not known.`,
+        glance: { label: 'Checks with no total', value: figure(w.checkCount) },
         figures: [
           { label: 'Taken', value: EM, note: 'No check in this window carried a total' },
           { label: 'Checks', value: figure(w.checkCount) },
@@ -661,6 +663,7 @@ const till = analysis<TillWindow>({
     if (w.dailySeries.length === 0)
       return {
         say: 'The till answered, and no check fell inside this window.',
+        glance: { label: 'Checks', value: figure(w.checkCount ?? 0) },
         figures,
         notes: pricedWords,
         basis,
@@ -971,6 +974,9 @@ const till = analysis<TillWindow>({
  * A house with no time zone has no day to file anything on (ADR 0296): the
  * register states no figure and says so, with the way to set it.
  */
+/** A register waiting on a setting, not on data. */
+export const ZONE_FIRST: Fig = { label: 'Needs the house time zone', value: EM };
+
 export function zoneUnsetSay(what: string): ReactNode {
   return (
     <>
@@ -1078,6 +1084,7 @@ const pacing = analysis<PacingRegister>({
     if (c.zoneUnset)
       return {
         say: zoneUnsetSay('no delivery can be filed on the house’s day yet; what is committed is still stated'),
+        glance: ZONE_FIRST,
         figures: figures.slice(1),
         notes: [],
         basis: [],
@@ -1092,6 +1099,7 @@ const pacing = analysis<PacingRegister>({
     if (withheld)
       return {
         say: withheld,
+        glance: { label: 'Pace not known, open orders', value: figure(c.openOrderCount) },
         figures: [
           { label: 'Last 30 days', value: money(c.spendLast30d), note: c.unread?.spendLast30d ?? undefined },
           { label: 'The 30 before', value: money(c.spendPrev30d), note: c.unread?.spendPrev30d ?? undefined },
@@ -1106,6 +1114,7 @@ const pacing = analysis<PacingRegister>({
           'No delivered purchase order falls in either 30-day window, so there is no pace to draw — two bars at zero would say the same thing less clearly.',
           'orders',
         ),
+        glance: c.openOrderCount ? { label: 'Open orders', value: figure(c.openOrderCount) } : undefined,
         figures,
         notes,
         basis,
@@ -1131,6 +1140,10 @@ const pacing = analysis<PacingRegister>({
           { key: 'last', cells: ['The last 30 days', money(c.spendLast30d, 'table')] },
         ],
       },
+      glance:
+        !c.spendLast30d && !c.spendPrev30d && !c.committedOpenOrders && !c.openOrderCount && !c.unread?.committedOpenOrders
+          ? 'quiet'
+          : undefined,
       figures,
       notes,
       basis,
@@ -1191,6 +1204,7 @@ const week = analysis<WeekRegister>({
     if (w.zoneUnset)
       return {
         say: zoneUnsetSay('no pour can be filed on the house’s weekday yet'),
+        glance: ZONE_FIRST,
         figures: [],
         notes: [],
         basis: [],
@@ -1199,6 +1213,7 @@ const week = analysis<WeekRegister>({
       return {
         // Lines exist; none carries a bottle figure (ADR 0297). Not an absence, so not said as one.
         say: 'Consumption is logged, but no line carries a bottle figure, so the week has no shape to draw.',
+        glance: { label: 'Pours carry no bottle figure', value: EM },
         empty: 'No pours read this week',
         figures: [],
         notes: [],
@@ -1271,6 +1286,7 @@ const week = analysis<WeekRegister>({
           'Every weekday reads zero over the last 90 days — the consumption log recorded no movement, so the week has no shape to draw yet.',
           'consumption',
         ),
+        glance: { label: 'Bottles moved in 90 days', value: figure(0) },
         empty: 'No pours read this week',
         figures,
         notes,
@@ -1432,6 +1448,7 @@ const ahead = analysis<AheadRegister>({
                 'Nothing is projected: no model fitted this history, so no line is drawn and no total is claimed.',
                 'consumption',
               ),
+        glance: !young && a.history.values.some((v) => (v ?? 0) !== 0) ? { label: 'No model fitted this history', value: EM } : undefined,
         figures: [
           { label: `Next ${a.horizon} days`, value: EM, note: why },
         ],
