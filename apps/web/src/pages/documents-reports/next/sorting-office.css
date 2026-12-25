@@ -21,8 +21,9 @@
 .so-owed { margin: 0; padding: 12px; list-style: none; border-bottom: 1px solid var(--paper-2, #eae4d8); font-size: 14px; line-height: 20px; }
 .so-owed-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; }
 
-@media (min-width: 1024px) { .so-grid { grid-template-columns: minmax(0, 1fr) 320px; } }
+@media (min-width: 1024px) { .so-grid--filed { grid-template-columns: minmax(0, 1fr) 320px; } }
 @media (max-width: 767px) {
+  .so-page .mdv-pill__opt { min-height: 44px; }
   .so-page { padding: 16px 16px 48px; }
   .so-grid, .so-main { gap: 32px; }
 }
