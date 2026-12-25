@@ -332,8 +332,7 @@ export function misreadWords(m: MisreadPrice, currency: string | null = null): {
 function goToRow(id: string): void {
   const el = typeof document === 'undefined' ? null : document.getElementById(id);
   if (!el) return;
-  const fold = el.closest('details');
-  if (fold && !fold.open) fold.open = true;
+  for (let fold = el.closest('details'); fold; fold = fold.parentElement?.closest('details') ?? null) fold.open = true;
   el.focus();
 }
 
@@ -643,14 +642,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
         </p>
       ) : null}
 
-      {canManage && !plan.current && move ? (
-        <details className="menu-fold">
-          <summary className="cl-focus">Everything choosing it does</summary>
-          <p className="cl-said" data-testid="menu-plan-sentence">
-            {planSentence(plan)}
-          </p>
-        </details>
-      ) : (
+      {canManage && !plan.current && move ? null : (
         <p className="cl-said menu-plan__answer" data-testid="menu-plan-sentence">
           {planSentence(plan)}
         </p>
@@ -787,70 +779,81 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
         </ul>
       ) : null}
 
-      {plan.lines.length > 0 ? (
-        <details className="menu-fold" data-testid="menu-plan-every-line">
-          <summary className="cl-focus">
-            Every line on this menu ({plan.lines.length})
-          </summary>
-          <div className="menu-plan__table">
-            <table className="cl-table mdv-cards">
-              <thead>
-                <tr>
-                  <th>Wine</th>
-                  <th>Bottle</th>
-                  <th>Glass</th>
-                </tr>
-              </thead>
-              <tbody>
-                {plan.lines.map((l) => (
-                  <tr key={`all-${l.menuItemId}`} id={`plan-line-${l.menuItemId}`} tabIndex={-1} data-testid="menu-plan-line">
-                    <td>
-                      {l.name}
-                      {l.vintage ? ` ${l.vintage}` : ''}
-                    </td>
-                    <td className="cl-dim" data-label="Bottle">{kindWords(l, l.bottle, currency)}</td>
-                    <td className="cl-dim" data-label="Glass">{kindWords(l, l.glass, currency)}</td>
-                  </tr>
+      {plan.lines.length + (plan.notOnThisFile ?? []).length + plan.dormantLocks.length > 0 ? (
+      <details className="menu-fold" data-testid="menu-plan-more">
+        <summary className="cl-focus">Everything else it does</summary>
+        <div className="menu-plan__prices">
+          {canManage && !plan.current && move ? (
+            <p className="cl-said" data-testid="menu-plan-sentence">
+              {planSentence(plan)}
+            </p>
+          ) : null}
+          {plan.lines.length > 0 ? (
+            <details className="menu-fold" data-testid="menu-plan-every-line">
+              <summary className="cl-focus">
+                Every line on this menu ({plan.lines.length})
+              </summary>
+              <div className="menu-plan__table">
+                <table className="cl-table mdv-cards">
+                  <thead>
+                    <tr>
+                      <th>Wine</th>
+                      <th>Bottle</th>
+                      <th>Glass</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plan.lines.map((l) => (
+                      <tr key={`all-${l.menuItemId}`} id={`plan-line-${l.menuItemId}`} tabIndex={-1} data-testid="menu-plan-line">
+                        <td>
+                          {l.name}
+                          {l.vintage ? ` ${l.vintage}` : ''}
+                        </td>
+                        <td className="cl-dim" data-label="Bottle">{kindWords(l, l.bottle, currency)}</td>
+                        <td className="cl-dim" data-label="Glass">{kindWords(l, l.glass, currency)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          ) : null}
+
+          {(plan.notOnThisFile ?? []).length > 0 ? (
+            <details className="menu-fold" data-testid="menu-plan-not-on-file">
+              <summary className="cl-focus">On the current menu, not on this one ({(plan.notOnThisFile ?? []).length})</summary>
+              <p className="cl-said">
+                Not on this file: what the current menu lists and this one does not. Choosing it leaves{' '}
+                {(plan.notOnThisFile ?? []).length === 1 ? 'it as it is' : 'them as they are'}: the price, the
+                house&apos;s row and any lock stay.
+              </p>
+              <ul className="menu-words">
+                {(plan.notOnThisFile ?? []).map((n) => (
+                  <li key={n.menuItemId} data-testid="menu-plan-not-on-file-line">
+                    {notOnFileWords(n, currency)}
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      ) : null}
+              </ul>
+            </details>
+          ) : null}
 
-      {(plan.notOnThisFile ?? []).length > 0 ? (
-        <details className="menu-fold" data-testid="menu-plan-not-on-file">
-          <summary className="cl-focus">On the current menu, not on this one ({(plan.notOnThisFile ?? []).length})</summary>
-          <p className="cl-said">
-            Not on this file: what the current menu lists and this one does not. Choosing it leaves{' '}
-            {(plan.notOnThisFile ?? []).length === 1 ? 'it as it is' : 'them as they are'}: the price, the
-            house&apos;s row and any lock stay.
-          </p>
-          <ul className="menu-words">
-            {(plan.notOnThisFile ?? []).map((n) => (
-              <li key={n.menuItemId} data-testid="menu-plan-not-on-file-line">
-                {notOnFileWords(n, currency)}
-              </li>
-            ))}
-          </ul>
-        </details>
+          {plan.dormantLocks.length > 0 ? (
+            <details className="menu-fold" data-testid="menu-plan-dormant">
+              <summary className="cl-focus">Locked, and not on this menu ({plan.dormantLocks.length})</summary>
+              <p className="cl-said">Locked, and not on this menu. They stay locked and unchanged:</p>
+              <ul className="menu-words">
+                {plan.dormantLocks.map((d) => (
+                  <li key={d.lockId}>
+                    {d.wineName ?? 'A wine'} ({d.kind}) at {money(d.lockedPrice, currency)}
+                    {d.active === false ? ', removed from inventory' : ''}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </div>
+      </details>
       ) : null}
-
-      {plan.dormantLocks.length > 0 ? (
-        <details className="menu-fold" data-testid="menu-plan-dormant">
-          <summary className="cl-focus">Locked, and not on this menu ({plan.dormantLocks.length})</summary>
-          <p className="cl-said">Locked, and not on this menu. They stay locked and unchanged:</p>
-          <ul className="menu-words">
-            {plan.dormantLocks.map((d) => (
-              <li key={d.lockId}>
-                {d.wineName ?? 'A wine'} ({d.kind}) at {money(d.lockedPrice, currency)}
-                {d.active === false ? ', removed from inventory' : ''}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-
 
       {!canManage ? (
         <p className="cl-note">An owner or a manager chooses the current menu. Every price here is read at this house only.</p>
