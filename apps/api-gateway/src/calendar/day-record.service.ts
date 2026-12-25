@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { houseToday, readHouseZone } from "../common/house-day";
 import { WeatherService } from "../weather/weather.service";
 import { RecordedDaysService, RecordedDay } from "./recorded-days.service";
 
@@ -387,7 +388,7 @@ export class DayRecordService {
       weather.observations.map((r) => [r.businessDate, r]),
     );
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = await this.firstUnfinishedDay(restaurantId);
     const dates = [
       ...new Set([
         ...recordedByDay.keys(),
@@ -468,6 +469,36 @@ export class DayRecordService {
           ? await this.keepPairs(restaurantId, days, currency)
           : 0,
     };
+  }
+
+  /**
+   * The first date that is not over yet: every earlier one has passed.
+   *
+   * `keepPairs` writes a day once and never again, so a day shown as passed
+   * while it still trades freezes half its takings for good. The UTC date did
+   * that to a Los Angeles house every evening from 17:00. The recorded checks
+   * are still filed on UTC dates (`checkBusinessDate`, ADR 0296 PR-2), so a
+   * date is over only when BOTH the house's clock and UTC have left it. With
+   * no zone, or one that could not be read, it is over when it has ended
+   * everywhere (UTC-12).
+   */
+  private async firstUnfinishedDay(restaurantId: string): Promise<string> {
+    const now = new Date();
+    const utcToday = now.toISOString().slice(0, 10);
+    let zone: string | null = null;
+    try {
+      ({ zone } = await readHouseZone(
+        this.databaseService.supabase,
+        restaurantId,
+      ));
+    } catch (error: any) {
+      this.logger.warn(`day record: ${error?.message}`);
+    }
+    if (!zone) {
+      return new Date(now.getTime() - 12 * 3_600_000).toISOString().slice(0, 10);
+    }
+    const local = houseToday(zone, now);
+    return local < utcToday ? local : utcToday;
   }
 
   /**

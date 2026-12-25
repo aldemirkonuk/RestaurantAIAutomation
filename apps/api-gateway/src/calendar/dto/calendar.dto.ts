@@ -547,6 +547,14 @@ export class CalendarEventsListResponseDto {
   hasMore: boolean;
 
   /**
+   * Only on `/calendar/today` and `/calendar/upcoming`: the zone "today" was
+   * read in. Null means this house has none on record, so the UTC date stood
+   * in and may be a day off in its evening or early morning.
+   */
+  @ApiPropertyOptional({ nullable: true, type: String })
+  timeZone?: string | null;
+
+  /**
    * Only with `withOrders=true`: the orders this page's rows link to, from
    * this house's book. A linked id missing here is not in this house's book.
    */

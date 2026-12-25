@@ -1,6 +1,7 @@
 import {
   ForbiddenException,
   InternalServerErrorException,
+  ServiceUnavailableException,
   NotFoundException,
 } from "@nestjs/common";
 import { MembersService } from "./members.service";
@@ -42,6 +43,54 @@ function seed(): StubDb {
 function service(db: StubDb): MembersService {
   return new MembersService(asDatabaseService(db));
 }
+
+/** The nth read of `user_restaurant_access` errors; the others answer. */
+function failNthAccessRead(db: StubDb, n: number): void {
+  const from = db.supabase.from;
+  let reads = 0;
+  db.supabase.from = (table: string) => {
+    if (table !== "user_restaurant_access") return from(table);
+    reads += 1;
+    if (reads !== n) return from(table);
+    const failed = { data: null, count: null, error: { message: "connection reset" } };
+    const chain: any = {
+      select: () => chain,
+      eq: () => chain,
+      maybeSingle: async () => failed,
+      then: (ok: any, no: any) => Promise.resolve(failed).then(ok, no),
+    };
+    return chain;
+  };
+}
+
+describe("MembersService — a check that could not be made is not an answer", () => {
+  it("an unreadable membership is a 503, not 'Access denied'", async () => {
+    const db = seed();
+    db.errors["user_restaurant_access:select"] = { message: "connection reset" };
+    db.tables.users = [];
+    await expect(
+      service(db).assertMembership(OWNER, RID),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it("an owner stepping down is not told they are the only owner when owners could not be counted", async () => {
+    const db = seed();
+    failNthAccessRead(db, 3); // actor, target, then the owner count
+    await expect(
+      service(db).updateMemberRole(OWNER, RID, OWNER, "manager"),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(db.opsOn("user_restaurant_access", "update")).toEqual([]);
+  });
+
+  it("nor is an owner who leaves, and nothing is removed", async () => {
+    const db = seed();
+    failNthAccessRead(db, 3);
+    await expect(
+      service(db).removeMember(OWNER, RID, OWNER),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(db.tables.user_restaurant_access).toHaveLength(3);
+  });
+});
 
 describe("MembersService.updateMemberRole — the change files itself", () => {
   it("writes a system_audit_log row carrying the role before and after", async () => {
@@ -842,12 +891,8 @@ describe("MembersService.updateMemberRole — a role changes in this house only"
 
   it("answers 500 and writes nothing when the target's access row cannot be read", async () => {
     const db = seedScope();
-    db.errors["user_restaurant_access:select"] = {
-      message: "connection reset",
-    };
+    failNthAccessRead(db, 2); // the actor's own read answers, the target's fails
 
-    // `assertMembership` discards this error and admits the owner through
-    // their users row; the target read does not discard it.
     await expect(
       service(db).updateMemberRole(OWNER, RID, SAM, "manager"),
     ).rejects.toBeInstanceOf(InternalServerErrorException);

@@ -62,6 +62,7 @@ import type {
   DayRecordWindow,
   WithheldDayRecordWindow,
 } from "./day-record.service";
+import { shiftHouseDay } from "../common/house-day";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { roleSatisfies } from "../procurement/order-approval-gate";
 
@@ -579,7 +580,9 @@ export class CalendarController {
   // ==========================================================================
 
   @Get("upcoming")
-  @ApiOperation({ summary: "Get upcoming events (next 30 days)" })
+  @ApiOperation({
+    summary: "Get upcoming events (next 30 days from the house's own today)",
+  })
   @ApiResponse({
     status: 200,
     description: "Returns upcoming events",
@@ -588,21 +591,21 @@ export class CalendarController {
   async getUpcomingEvents(
     @CurrentUser() user: { userId: string; restaurantId: string },
   ): Promise<CalendarEventsListResponseDto> {
-    const today = new Date().toISOString().split("T")[0];
-    const thirtyDaysLater = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .split("T")[0];
+    const { today, timeZone } = await this.calendarService.houseToday(
+      user.restaurantId,
+    );
 
-    return this.calendarService.listEvents(user.restaurantId, {
+    const list = await this.calendarService.listEvents(user.restaurantId, {
       startDate: today,
-      endDate: thirtyDaysLater,
+      endDate: shiftHouseDay(today, 30),
       includeRecurring: true,
       limit: 100,
     });
+    return { ...list, timeZone };
   }
 
   @Get("today")
-  @ApiOperation({ summary: "Get today's events" })
+  @ApiOperation({ summary: "Get the events of the house's own today" })
   @ApiResponse({
     status: 200,
     description: "Returns today's events",
@@ -611,14 +614,17 @@ export class CalendarController {
   async getTodayEvents(
     @CurrentUser() user: { userId: string; restaurantId: string },
   ): Promise<CalendarEventsListResponseDto> {
-    const today = new Date().toISOString().split("T")[0];
+    const { today, timeZone } = await this.calendarService.houseToday(
+      user.restaurantId,
+    );
 
-    return this.calendarService.listEvents(user.restaurantId, {
+    const list = await this.calendarService.listEvents(user.restaurantId, {
       startDate: today,
       endDate: today,
       includeRecurring: true,
       limit: 50,
     });
+    return { ...list, timeZone };
   }
 
   // ==========================================================================
@@ -691,8 +697,9 @@ export class CalendarController {
     @Query() query: GetWeatherQueryDto,
     @CurrentUser() user: { userId: string; restaurantId: string },
   ): Promise<WeatherWindow> {
-    const today = new Date().toISOString().slice(0, 10);
-    const from = query.from?.slice(0, 10) || today;
+    const from =
+      query.from?.slice(0, 10) ||
+      (await this.calendarService.houseToday(user.restaurantId)).today;
     const to = query.to?.slice(0, 10) || from;
     try {
       return await this.weather.windowFor(user.restaurantId, from, to);
@@ -736,8 +743,9 @@ export class CalendarController {
     @CurrentUser()
     user: { userId: string; restaurantId: string; role?: string | null },
   ): Promise<DayRecordWindow | WithheldDayRecordWindow> {
-    const today = new Date().toISOString().slice(0, 10);
-    const from = query.from?.slice(0, 10) || today;
+    const from =
+      query.from?.slice(0, 10) ||
+      (await this.calendarService.houseToday(user.restaurantId)).today;
     const to = query.to?.slice(0, 10) || from;
     // Who sees the house's takings (ADR 0287 F1; the founder, 2026-10-04
     // ~02:10Z: "authorized ones see everything others only see actions"):

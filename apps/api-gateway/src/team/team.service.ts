@@ -8,6 +8,7 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   forwardRef,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
@@ -195,13 +196,24 @@ export class TeamService {
   }> {
     let accessRole: string | null = null;
 
-    const { data: access } = await this.sb
+    const { data: access, error: accessErr } = await this.sb
       .from("user_restaurant_access")
       .select("role")
       .eq("user_id", userId)
       .eq("restaurant_id", restaurantId)
       .eq("is_active", true)
       .maybeSingle();
+
+    // A failed read fell through to the `users` row and answered an owner as
+    // staff, or refused them outright.
+    if (accessErr) {
+      this.logger.error(
+        `assertAccess: could not read ${userId}'s access to ${restaurantId}: ${accessErr.message}`,
+      );
+      throw new ServiceUnavailableException(
+        "Your access to this restaurant could not be checked. Try again.",
+      );
+    }
 
     if (access) {
       accessRole = access.role;
@@ -2142,7 +2154,16 @@ export class TeamService {
       if (!mine) return [];
       q = q.eq("member_id", mine);
     }
-    const { data } = await q.order("expires_at", { ascending: true });
+    const { data, error } = await q.order("expires_at", { ascending: true });
+    // An empty list says no certificate is on file, so none is running out.
+    if (error) {
+      this.logger.error(
+        `listCertifications: unreadable for ${restaurantId}: ${error.message}`,
+      );
+      throw new InternalServerErrorException(
+        "The certificates could not be read.",
+      );
+    }
     // A removed person's credentials are kept five years, not listed (ADR
     // 0215, founder 2026-09-25 round 4 item 19): they appear only in the
     // owner's former-staff history. A staff caller's list is already their own.
@@ -2240,7 +2261,15 @@ export class TeamService {
       if (!mine) return [];
       q = q.eq("member_id", mine);
     }
-    const { data } = await q.order("created_at", { ascending: false });
+    const { data, error } = await q.order("created_at", { ascending: false });
+    if (error) {
+      this.logger.error(
+        `listTimeOff: unreadable for ${restaurantId}: ${error.message}`,
+      );
+      throw new InternalServerErrorException(
+        "The time off requests could not be read.",
+      );
+    }
     if (role === "staff") return data ?? [];
     // A removed person's requests are kept five years, not listed (ADR 0215
     // item 20): before 20261201110200 the removal deleted them, and a
@@ -2460,11 +2489,21 @@ export class TeamService {
   async getSettings(userId: string, restaurantId: string): Promise<any> {
     const { role } = await this.assertAccess(userId, restaurantId);
     const mayChange = this.labourSettingsMayChange(role);
-    const { data } = await this.sb
+    const { data, error } = await this.sb
       .from("team_settings")
       .select("*")
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
+    // "Nobody chose any settings" over a failed read shows the defaults as this
+    // house's own, and invites a save over what is really there.
+    if (error) {
+      this.logger.error(
+        `getSettings: unreadable for ${restaurantId}: ${error.message}`,
+      );
+      throw new InternalServerErrorException(
+        "The labour settings could not be read.",
+      );
+    }
     /*
      * `wage_visible` is RETIRED (ADR 0215) and is not returned: a flag a caller
      * could still read would read as the rule. Who sees money is a role, and

@@ -8,6 +8,7 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   forwardRef,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
@@ -54,13 +55,24 @@ export class MembersService {
   ): Promise<{ role: string }> {
     let accessRole: string | null = null;
 
-    const { data: access } = await this.databaseService.supabase
+    const { data: access, error: accessErr } = await this.databaseService.supabase
       .from("user_restaurant_access")
       .select("role")
       .eq("user_id", actorUserId)
       .eq("restaurant_id", restaurantId)
       .eq("is_active", true)
       .maybeSingle();
+
+    // "You have no access here" over a failed read signs a member out of a page
+    // they belong on, or reads them at the fallback's lesser role.
+    if (accessErr) {
+      this.logger.error(
+        `assertMembership: could not read ${actorUserId}'s access to ${restaurantId}: ${accessErr.message}`,
+      );
+      throw new ServiceUnavailableException(
+        "Your access to this restaurant could not be checked. Try again.",
+      );
+    }
 
     if (access) {
       accessRole = access.role;
@@ -89,6 +101,23 @@ export class MembersService {
     }
 
     return { role: accessRole };
+  }
+
+  /** A count that failed is not one owner: "You're the only owner" would be false. */
+  private ownersCounted(
+    restaurantId: string,
+    count: number | null,
+    error: { message: string } | null,
+  ): number {
+    if (error || count === null) {
+      this.logger.error(
+        `could not count the owners of ${restaurantId}: ${error?.message ?? "no count returned"}`,
+      );
+      throw new ServiceUnavailableException(
+        "Could not check whether this house has another owner, so nothing was changed. Try again.",
+      );
+    }
+    return count;
   }
 
   async getMembers(actorUserId: string, restaurantId: string): Promise<any[]> {
@@ -242,14 +271,14 @@ export class MembersService {
     }
 
     if (actorUserId === targetUserId && newRole !== "owner") {
-      const { count } = await this.databaseService.supabase
+      const { count, error } = await this.databaseService.supabase
         .from("user_restaurant_access")
         .select("*", { count: "exact", head: true })
         .eq("restaurant_id", restaurantId)
         .eq("role", "owner")
         .eq("is_active", true);
 
-      if ((count ?? 0) <= 1) {
+      if (this.ownersCounted(restaurantId, count, error) <= 1) {
         throw new BadRequestException(
           "You're the only owner. Transfer ownership or delete the restaurant first.",
         );
@@ -391,27 +420,27 @@ export class MembersService {
     // The last owner stays, on both shapes of membership. Before any write,
     // and before the hand-off below, so every door answers it the same way.
     if (!targetAccess && targetRole === "owner") {
-      const { count } = await this.databaseService.supabase
+      const { count, error } = await this.databaseService.supabase
         .from("users")
         .select("*", { count: "exact", head: true })
         .eq("restaurant_id", restaurantId)
         .eq("role", "owner");
 
-      if ((count ?? 0) <= 1) {
+      if (this.ownersCounted(restaurantId, count, error) <= 1) {
         throw new BadRequestException(
           "You're the only owner. Transfer ownership or delete the restaurant first.",
         );
       }
     }
     if (targetAccess?.role === "owner") {
-      const { count } = await this.databaseService.supabase
+      const { count, error } = await this.databaseService.supabase
         .from("user_restaurant_access")
         .select("*", { count: "exact", head: true })
         .eq("restaurant_id", restaurantId)
         .eq("role", "owner")
         .eq("is_active", true);
 
-      if ((count ?? 0) <= 1) {
+      if (this.ownersCounted(restaurantId, count, error) <= 1) {
         throw new BadRequestException(
           "You're the only owner. Transfer ownership or delete the restaurant first.",
         );

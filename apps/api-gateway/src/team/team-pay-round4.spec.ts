@@ -284,6 +284,9 @@ function withFormer(db: StubDb, opts: { audited?: boolean } = {}) {
     end_date: "2026-08-21",
     status: "approved",
     leave_type: "paid",
+    // `listTimeOff` sorts on it; without the column the read errors, and an
+    // ignored error used to pass this file as an empty list.
+    created_at: "2026-08-01T00:00:00.000Z",
     reason: "a private sentence",
   });
   db.tables.team_member_wage_changes.push({

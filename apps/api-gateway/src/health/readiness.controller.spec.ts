@@ -5,6 +5,11 @@ import {
   PROBE_TTL_MS,
   type ReadinessPayload,
 } from "./readiness.controller";
+import {
+  noteAiProviderNotConfigured,
+  noteAiProviderStatus,
+  resetAiProviderState,
+} from "./ai-provider-state";
 import type { DatabaseService } from "../database/database.service";
 
 /**
@@ -167,6 +172,63 @@ describe("GET /api/v1/health/ready", () => {
         expect((await ask(c)).code).toBe(503);
       }
       expect(calls).toBe(1);
+    });
+  });
+
+  describe("aiProvider — a refused key is said, and takes nothing down", () => {
+    beforeEach(resetAiProviderState);
+    afterEach(resetAiProviderState);
+
+    it("says no call has been made before the first one", async () => {
+      const { body } = await ask(controllerWith(clientReturning({})));
+      expect(body.aiProvider).toEqual({
+        state: "not_called",
+        since: null,
+        httpStatus: null,
+      });
+    });
+
+    it.each([401, 403])("reports a %s as refused and stays 200", async (s) => {
+      noteAiProviderStatus(s);
+      const { code, body } = await ask(controllerWith(clientReturning({})));
+      expect(code).toBe(200);
+      expect(body.status).toBe("ready");
+      expect(body.aiProvider).toMatchObject({
+        state: "refused",
+        httpStatus: s,
+      });
+      expect(Number.isNaN(Date.parse(body.aiProvider.since!))).toBe(false);
+    });
+
+    it("keeps the refusal through answers that say nothing about the key", async () => {
+      noteAiProviderStatus(401);
+      for (const s of [400, 404, 429, 500, 529]) noteAiProviderStatus(s);
+      const { body } = await ask(controllerWith(clientReturning({})));
+      expect(body.aiProvider.state).toBe("refused");
+    });
+
+    it("clears once a call succeeds, inside the database memo's window", async () => {
+      const c = controllerWith(clientReturning({}));
+      noteAiProviderStatus(401);
+      expect((await ask(c)).body.aiProvider.state).toBe("refused");
+      noteAiProviderStatus(200);
+      expect((await ask(c)).body.aiProvider).toMatchObject({
+        state: "accepted",
+        httpStatus: null,
+      });
+    });
+
+    it("says when there is no key at all", async () => {
+      noteAiProviderNotConfigured();
+      const { body } = await ask(controllerWith(clientReturning({})));
+      expect(body.aiProvider.state).toBe("not_configured");
+    });
+
+    it("is reported while the database is down too", async () => {
+      noteAiProviderStatus(401);
+      const { code, body } = await ask(controllerWith(undefined));
+      expect(code).toBe(503);
+      expect(body.aiProvider.state).toBe("refused");
     });
   });
 

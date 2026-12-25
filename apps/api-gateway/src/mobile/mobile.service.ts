@@ -1,4 +1,8 @@
-import { Injectable, Logger } from "@nestjs/common";
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { ProcurementService } from "../procurement/procurement.service";
 import { ConversationsService } from "../conversations/conversations.service";
@@ -9,6 +13,7 @@ import {
   FeedItem,
   FeedPriority,
   FeedResponse,
+  FeedSource,
   TodayPulseResponse,
 } from "./dto/mobile.dto";
 import { currencyCode } from "../common/iso-4217";
@@ -32,28 +37,40 @@ export class MobileService {
   ) {}
 
   async getFeed(userId: string, restaurantId: string): Promise<FeedResponse> {
-    const [orders, conversations, notifications] = await Promise.all([
-      this.procurementService.listPendingOrders(restaurantId).catch((e) => {
-        this.logger.warn(`feed orders collector failed: ${e?.message}`);
+    const unreadable: FeedSource[] = [];
+    const collect = async (
+      source: FeedSource,
+      read: () => Promise<any[]>,
+    ): Promise<any[]> => {
+      try {
+        return await read();
+      } catch (e: any) {
+        this.logger.warn(`feed ${source} collector failed: ${e?.message}`);
+        unreadable.push(source);
         return [];
-      }),
-      this.conversationsService
-        .getPendingConversations(restaurantId)
-        .catch((e) => {
-          this.logger.warn(
-            `feed conversations collector failed: ${e?.message}`,
-          );
-          return [];
+      }
+    };
+    const [orders, conversations, notifications] = await Promise.all([
+      collect("orders", () =>
+        this.procurementService.listPendingOrders(restaurantId),
+      ),
+      collect("conversations", () =>
+        this.conversationsService.getPendingConversations(restaurantId),
+      ),
+      collect("notifications", () =>
+        this.notificationsService.getUnreadNotifications({
+          userId,
+          restaurantId,
+          limit: 40,
         }),
-      this.notificationsService
-        .getUnreadNotifications({ userId, restaurantId, limit: 40 })
-        .catch((e) => {
-          this.logger.warn(
-            `feed notifications collector failed: ${e?.message}`,
-          );
-          return [];
-        }),
+      ),
     ]);
+    // Nothing answered: an empty list here would read as "nothing needs you".
+    if (unreadable.length === 3) {
+      throw new ServiceUnavailableException(
+        "What needs you could not be read. Try again.",
+      );
+    }
 
     const providerNames = await this.resolveProviderNames([
       ...orders.map((o: any) => o.providerId),
@@ -127,6 +144,9 @@ export class MobileService {
       if (type === "invoice_received") {
         items.push(
           this.makeItem({
+            // One order can have several of these waiting (goods to count, then
+            // a count that did not match), so the order cannot be the key.
+            id: `receipt_verification:${n.id}`,
             kind: "receipt_verification",
             entityId: notifOrderId ?? n.id,
             title: n.title ?? "Verify delivery",
@@ -167,6 +187,7 @@ export class MobileService {
 
     return {
       items,
+      unreadable,
       counts: {
         total: items.length,
         orderApprovals: items.filter((i) => i.kind === "order_approval").length,
@@ -206,6 +227,10 @@ export class MobileService {
         .catch(() => null),
       this.getFeed(userId, restaurantId).catch(() => null),
     ]);
+    const sales = today
+      ? ("read" as const)
+      : await this.whyNoSales(restaurantId);
+    const wholeFeed = feed && feed.unreadable.length === 0 ? feed : null;
 
     const revenueToday = today?.totalRevenue ?? null;
     const revenueLastWeek = lastWeek?.totalRevenue ?? null;
@@ -219,9 +244,11 @@ export class MobileService {
       checksToday: today?.total ?? null,
       revenueLastWeek,
       deltaPct,
-      pendingDecisions: feed?.counts.total ?? 0,
+      sales,
+      pendingDecisions: wholeFeed?.counts.total ?? null,
       criticalCount:
-        feed?.items.filter((i) => i.priority === "critical").length ?? 0,
+        wholeFeed?.items.filter((i) => i.priority === "critical").length ??
+        null,
       windowStart: start.toISOString(),
       windowEnd: end.toISOString(),
       generatedAt: new Date().toISOString(),
@@ -229,6 +256,26 @@ export class MobileService {
   }
 
   // ── helpers ──────────────────────────────────────────────────────────
+
+  /**
+   * Today's figure is missing: is that because this house has no till, or
+   * because its till was not read? The same test the calendar uses
+   * (`recorded-days.service.ts`): has a check ever landed here.
+   */
+  private async whyNoSales(
+    restaurantId: string,
+  ): Promise<"no_till" | "unreadable"> {
+    const { data, error } = await this.databaseService.supabase
+      .from("pos_checks")
+      .select("id")
+      .eq("restaurant_id", restaurantId)
+      .limit(1);
+    if (error) {
+      this.logger.warn(`till check failed: ${error.message}`);
+      return "unreadable";
+    }
+    return data?.length ? "unreadable" : "no_till";
+  }
 
   private makeItem(
     partial: Partial<FeedItem> & {
@@ -316,10 +363,12 @@ export class MobileService {
     const map = new Map<string, string>();
     if (!unique.length) return map;
     try {
-      const { data } = await this.databaseService.supabase
+      const { data, error } = await this.databaseService.supabase
         .from("providers")
         .select("id, name")
         .in("id", unique);
+      // A card without its vendor's name is still a true card, so only log.
+      if (error) throw new Error(error.message);
       (data ?? []).forEach((row: any) => map.set(row.id, row.name));
     } catch (e: any) {
       this.logger.warn(`resolveProviderNames failed: ${e?.message}`);

@@ -4,6 +4,7 @@ import type { Response } from "express";
 import { Public } from "../auth/decorators/public.decorator";
 import { DatabaseService } from "../database/database.service";
 import { COMMIT_SHA, BOOTED_AT } from "./build-provenance";
+import { aiProviderReport, type AiProviderReport } from "./ai-provider-state";
 
 /**
  * Readiness — the route that cannot answer 200 while the process is useless.
@@ -107,11 +108,18 @@ export type ReadinessPayload = {
   bootedAt: string;
   checkedAt: string;
   checks: ReadinessChecks;
+  /**
+   * Whether the AI provider accepts this process's key, from real calls. It
+   * never moves `status`: the gateway serves everything else without AI, and
+   * failing here would pull a working instance over a key.
+   */
+  aiProvider: AiProviderReport;
   /** Fixed vocabulary. Absent when ready. Never the driver's own message. */
   reason?: string;
 };
 
-type Memo = { at: number; payload: ReadinessPayload };
+type ProbeResult = Omit<ReadinessPayload, "aiProvider">;
+type Memo = { at: number; payload: ProbeResult };
 
 @Injectable()
 @ApiTags("health")
@@ -130,21 +138,24 @@ export class ReadinessController {
   @ApiOperation({
     summary: "Readiness probe — the process can actually serve requests",
     description:
-      "200 only when the Supabase client was initialised AND a bounded HEAD round trip to the database succeeded; 503 otherwise, naming which of the two failed. Unauthenticated so a deploy audit can call it without a token, and deliberately data-free: the probe is a HEAD request, so no rows are read. `commit`/`bootedAt` are the same build provenance the liveness route reports. The answer is memoised for 5s; `checkedAt` states how old it is.",
+      "200 only when the Supabase client was initialised AND a bounded HEAD round trip to the database succeeded; 503 otherwise, naming which of the two failed. Unauthenticated so a deploy audit can call it without a token, and deliberately data-free: the probe is a HEAD request, so no rows are read. `commit`/`bootedAt` are the same build provenance the liveness route reports. The answer is memoised for 5s; `checkedAt` states how old it is. `aiProvider` says whether the AI provider accepts this process's key, learned from real calls; it is reported only and never changes the status.",
   })
   @ApiResponse({ status: 200, description: "Ready to serve." })
   @ApiResponse({
     status: 503,
     description: "Not ready — the payload names which check failed.",
   })
-  async ready(@Res({ passthrough: true }) res: Response) {
-    const payload = await this.probe();
+  async ready(
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ReadinessPayload> {
+    // The AI state is read outside the memo: it costs nothing and must be now.
+    const payload = { ...(await this.probe()), aiProvider: aiProviderReport() };
     res.status(payload.status === "ready" ? 200 : 503);
     return payload;
   }
 
   /** Memoised probe. Both outcomes are cached, so a failure cannot be flooded away. */
-  private async probe(): Promise<ReadinessPayload> {
+  private async probe(): Promise<ProbeResult> {
     const now = Date.now();
     if (this.memo && now - this.memo.at < PROBE_TTL_MS) {
       return this.memo.payload;
@@ -154,7 +165,7 @@ export class ReadinessController {
     return payload;
   }
 
-  private async runChecks(): Promise<ReadinessPayload> {
+  private async runChecks(): Promise<ProbeResult> {
     const base = {
       commit: COMMIT_SHA,
       bootedAt: BOOTED_AT,

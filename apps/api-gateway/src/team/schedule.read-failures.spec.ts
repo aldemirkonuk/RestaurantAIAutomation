@@ -1,4 +1,8 @@
-import { InternalServerErrorException } from "@nestjs/common";
+import {
+  ConflictException,
+  InternalServerErrorException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { ScheduleService } from "./schedule.service";
 import { TeamService } from "./team.service";
 import { asDatabaseService, makeStubDb, StubDb } from "./testing/supabase-stub";
@@ -171,5 +175,244 @@ describe("the control — the guards these reads arm still fire", () => {
     await expect(
       service(db).publish(MANAGER, RID, "s-to", {} as any),
     ).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+const STAFF = "user-staff";
+
+/** Sam: a staff member with one shift in the FROM week, and one open shift. */
+function withStaff(errors: Record<string, { message: string }> = {}): StubDb {
+  const db = seed();
+  db.tables.user_restaurant_access.push({
+    id: "a3",
+    user_id: STAFF,
+    restaurant_id: RID,
+    role: "staff",
+    is_active: true,
+  });
+  db.tables.team_members.push(
+    { id: "m-sam", restaurant_id: RID, user_id: STAFF, display_name: "Sam", hourly_wage: 20 },
+    { id: "m-kim", restaurant_id: RID, user_id: "user-kim", display_name: "Kim", hourly_wage: 20 },
+  );
+  const shift = {
+    restaurant_id: RID,
+    schedule_id: "s-from",
+    shift_date: FROM,
+    start_time: "09:00",
+    end_time: "17:00",
+    role: "server",
+  };
+  db.tables.shifts.push(
+    { ...shift, id: "sh-sam", member_id: "m-sam", state: "scheduled" },
+    { ...shift, id: "sh-open", member_id: null, state: "open" },
+  );
+  Object.assign(db.errors, errors);
+  return db;
+}
+
+const covers = (db: StubDb) =>
+  db.tables.shifts.filter((s) => s.note?.startsWith("Cover for call-out"));
+
+const boom = { message: "statement timeout" };
+
+describe("a week that could not be read is never shown as a week without shifts", () => {
+  it.each(["team_members:select", "schedules:select", "shifts:select", "schedule_receipts:select"])(
+    "getMyWeek refuses when %s fails",
+    async (key) => {
+      await expect(
+        service(withStaff({ [key]: boom })).getMyWeek(STAFF, RID, FROM),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+    },
+  );
+
+  it("getMyWeek still answers a person's own shifts, and an honest none", async () => {
+    const db = withStaff();
+    const week = await service(db).getMyWeek(STAFF, RID, FROM);
+    expect(week.mine.map((s: any) => s.id)).toEqual(["sh-sam"]);
+    const later = await service(db).getMyWeek(STAFF, RID, "2026-10-05");
+    expect(later.mine).toEqual([]);
+  });
+
+  it.each(["schedules:select", "schedule_receipts:select", "coverage_templates:select", "team_settings:select"])(
+    "getWeek refuses when %s fails",
+    async (key) => {
+      await expect(
+        service(withStaff({ [key]: boom })).getWeek(MANAGER, RID, FROM),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+    },
+  );
+
+  it("getOrCreateWeek does not make a second week over one it could not read", async () => {
+    const db = withStaff({ "schedules:select": boom });
+    await expect(
+      service(db).getOrCreateWeek(MANAGER, RID, FROM),
+    ).rejects.toBeInstanceOf(InternalServerErrorException);
+    expect(db.opsOn("schedules", "insert")).toEqual([]);
+  });
+
+  it("an unreadable membership is a 503, not a refusal or a lesser role", async () => {
+    await expect(
+      service(withStaff({ "user_restaurant_access:select": boom })).getWeek(MANAGER, RID, FROM),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it.each(["listCertifications", "listTimeOff"] as const)(
+    "TeamService.%s refuses rather than answering an empty list",
+    async (method) => {
+      const db = withStaff({
+        "team_certifications:select": boom,
+        "time_off_requests:select": boom,
+      });
+      await expect(
+        new TeamService(asDatabaseService(db))[method](MANAGER, RID),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
+    },
+  );
+});
+
+describe("acknowledge — 'seen' is only said when it was recorded", () => {
+  it("a failed write is an error, not { acknowledged: true }", async () => {
+    const db = withStaff({ "schedule_receipts:upsert": boom });
+    await expect(
+      service(db).acknowledge(STAFF, RID, "s-from"),
+    ).rejects.toBeInstanceOf(InternalServerErrorException);
+  });
+});
+
+describe("two presses at once", () => {
+  /** Runs `act` between the service's read of the shift and its write. */
+  function beforeShiftWrite(db: StubDb, act: () => void): void {
+    const from = db.supabase.from;
+    db.supabase.from = (table: string) => {
+      const chain = from(table);
+      if (table === "shifts") {
+        const update = chain.update.bind(chain);
+        chain.update = (payload: any) => {
+          act();
+          return update(payload);
+        };
+      }
+      return chain;
+    };
+  }
+  const row = (db: StubDb, id: string) =>
+    db.tables.shifts.find((s) => s.id === id)!;
+
+  it("the second person to claim an open shift is told, and does not take it", async () => {
+    const db = withStaff();
+    beforeShiftWrite(db, () =>
+      Object.assign(row(db, "sh-open"), { member_id: "m-kim", state: "covered" }),
+    );
+    await expect(
+      service(db).assignCover(STAFF, RID, "sh-open", { memberId: "m-sam" } as any),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(row(db, "sh-open").member_id).toBe("m-kim");
+  });
+
+  it("the control: an open shift is claimed", async () => {
+    const db = withStaff();
+    await service(db).assignCover(STAFF, RID, "sh-open", { memberId: "m-sam" } as any);
+    expect(row(db, "sh-open").member_id).toBe("m-sam");
+  });
+
+  it("a second call-out on one shift opens no second cover", async () => {
+    const db = withStaff();
+    await service(db).reportCallout(MANAGER, RID, "sh-sam", {} as any);
+    expect(covers(db)).toHaveLength(1);
+    await expect(
+      service(db).reportCallout(MANAGER, RID, "sh-sam", {} as any),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(covers(db)).toHaveLength(1);
+  });
+
+  it("nor when both presses read the shift before either wrote", async () => {
+    const db = withStaff();
+    beforeShiftWrite(db, () => {
+      row(db, "sh-sam").state = "callout";
+    });
+    await expect(
+      service(db).reportCallout(MANAGER, RID, "sh-sam", {} as any),
+    ).rejects.toThrow("changed from another screen");
+    expect(covers(db)).toEqual([]);
+  });
+});
+
+describe("a call-out is only called covered when its cover exists", () => {
+  const press = (db: StubDb) =>
+    service(db).reportCallout(MANAGER, RID, "sh-sam", {} as any);
+  const sam = (db: StubDb) => db.tables.shifts.find((s) => s.id === "sh-sam")!;
+
+  it("a cover that failed to open leaves the shift as it was, and the next press opens it", async () => {
+    const db = withStaff({ "shifts:insert": boom });
+    await expect(press(db)).rejects.toBeInstanceOf(InternalServerErrorException);
+    expect(sam(db).state).toBe("scheduled");
+    delete db.errors["shifts:insert"];
+    await press(db);
+    expect(sam(db).state).toBe("callout");
+    expect(covers(db)).toHaveLength(1);
+  });
+
+  it("a mark that failed takes its cover back, and the next press reports it", async () => {
+    const db = withStaff({ "shifts:update": boom });
+    await expect(press(db)).rejects.toBeInstanceOf(InternalServerErrorException);
+    expect(sam(db).state).toBe("scheduled");
+    expect(covers(db)).toEqual([]);
+    delete db.errors["shifts:update"];
+    await press(db);
+    expect(covers(db)).toHaveLength(1);
+  });
+
+  it("says so when the cover could not be taken back", async () => {
+    const db = withStaff({ "shifts:update": boom, "shifts:delete": boom });
+    await expect(press(db)).rejects.toThrow("needs deleting");
+  });
+
+  it("a shift set to call-out by an edit gets its cover on the first press only", async () => {
+    const db = withStaff();
+    await service(db).updateShift(MANAGER, RID, "sh-sam", { state: "callout" } as any);
+    await press(db);
+    expect(covers(db)).toHaveLength(1);
+    await expect(press(db)).rejects.toBeInstanceOf(ConflictException);
+    expect(covers(db)).toHaveLength(1);
+  });
+
+  it("a cover already taken by someone still counts", async () => {
+    const db = withStaff();
+    const { open } = await press(db);
+    await service(db).assignCover(MANAGER, RID, open.id, { memberId: "m-kim" } as any);
+    await expect(press(db)).rejects.toThrow("its cover shift is on the schedule");
+    expect(covers(db)).toHaveLength(1);
+  });
+
+  it("two presses that both find no cover leave one", async () => {
+    const db = withStaff();
+    Object.assign(sam(db), { state: "callout", updated_at: "2026-09-01T00:00:00Z" });
+    const from = db.supabase.from;
+    db.supabase.from = (table: string) => {
+      const chain = from(table);
+      const update = chain.update.bind(chain);
+      chain.update = (payload: any) => {
+        // A new object: the service still holds the row it read.
+        const i = db.tables.shifts.indexOf(sam(db));
+        db.tables.shifts[i] = { ...sam(db), updated_at: "2026-09-01T00:00:01Z" };
+        return update(payload);
+      };
+      return chain;
+    };
+    await expect(press(db)).rejects.toBeInstanceOf(ConflictException);
+    expect(covers(db)).toEqual([]);
+  });
+});
+
+describe("a shift or schedule that could not be read is not one that is missing", () => {
+  it.each([
+    ["reportCallout", "shifts:select", (s: ScheduleService) => s.reportCallout(MANAGER, RID, "sh-sam", {} as any)],
+    ["offerCover", "shifts:select", (s: ScheduleService) => s.offerCover(MANAGER, RID, "sh-open", { memberIds: ["m-sam"] } as any)],
+    ["assignCover", "shifts:select", (s: ScheduleService) => s.assignCover(MANAGER, RID, "sh-open", { memberId: "m-sam" } as any)],
+    ["acknowledge", "schedules:select", (s: ScheduleService) => s.acknowledge(STAFF, RID, "s-from")],
+  ] as const)("%s", async (_name, key, act) => {
+    await expect(act(service(withStaff({ [key]: boom })))).rejects.toBeInstanceOf(
+      InternalServerErrorException,
+    );
   });
 });
