@@ -91,6 +91,15 @@ export function RollCall() {
     return { scored, refused };
   }, [q.data, sort]);
 
+  const unread = useMemo(
+    () =>
+      COLUMNS.map((c) => {
+        const failed = (q.data?.vendors ?? []).map((v) => measureOf(v, c.key)).filter((m) => m?.outcome === 'could_not_read');
+        return { label: c.label, count: failed.length, reasons: [...new Set(failed.map((m) => m.reason).filter((r): r is string => !!r))] };
+      }).filter((u) => u.count > 0),
+    [q.data],
+  );
+
   const sortLabel = sort === 'deliveries' ? null : COLUMNS.find((c) => c.key === sort)?.label;
 
   const onPhone: MeasureKey = sort === 'deliveries' ? 'onTime' : sort;
@@ -168,6 +177,12 @@ export function RollCall() {
               options={COLUMNS.map((c) => ({ value: c.key, label: c.short }))}
             />
           </div>
+          {/* Why a figure is missing is said, not left to a hover a phone does not have. */}
+          {unread.map((u) => (
+            <p key={u.label} role="status" data-testid="rc-unread" className="pv-note pv-note--bad" style={{ margin: '0 0 12px' }}>
+              <span>{SC.roll.unread(u.label, u.count, q.data.vendors.length, u.reasons)}</span>
+            </p>
+          ))}
           <div role="table" aria-label={SC.roll.tableLabel(days)}>
             <div role="row" className="rc-row rc-head">
               <div role="columnheader">

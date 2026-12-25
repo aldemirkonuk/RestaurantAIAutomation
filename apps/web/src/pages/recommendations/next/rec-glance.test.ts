@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { firstClause, glanceFor } from './rec-glance';
+import { firstClause, glanceFor, readFromStamp } from './rec-glance';
 
 const say = (ruleKey: string, observation: string, recommendation = '') =>
   glanceFor({ ruleKey, observation, recommendation });
@@ -71,5 +71,14 @@ describe('glanceFor', () => {
     expect(firstClause('one two three four five six seven eight nine ten eleven twelve thirteen')).toBe(
       'one two three four five six seven eight nine ten eleven twelve…',
     );
+  });
+});
+
+describe('readFromStamp', () => {
+  it('says how old the day behind a dip is, and nothing for one read today', () => {
+    expect(readFromStamp("Before today's Saturday service: the newest day this comparison could read is Saturday 2026-08-15, 49 days ago. Brief the floor on top-margin picks.")).toBe('Read from 49 days ago');
+    expect(readFromStamp('Before that weekday comes round again: the day this comparison read carries no date, so how old it is cannot be said. Brief the floor.')).toBe('Day read not known');
+    expect(readFromStamp('Tonight: brief the floor on top-margin picks.')).toBeNull();
+    expect(readFromStamp(null)).toBeNull();
   });
 });

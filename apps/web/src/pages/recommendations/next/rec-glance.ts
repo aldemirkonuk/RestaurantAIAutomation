@@ -114,3 +114,14 @@ export function glanceFor(e: Read): Glance {
       };
   }
 }
+
+/**
+ * How old the day behind a sales-dip entry is, for the closed row: the rule can
+ * only say it inside its advice, which shows when the row is opened. Null when
+ * the advice names no age (a dip about yesterday or today).
+ */
+export function readFromStamp(recommendation: string | null | undefined): string | null {
+  const m = /newest day this comparison could read is .*?, (\d+) days? ago\./.exec(recommendation ?? '');
+  if (m) return `Read from ${m[1]} days ago`;
+  return /the day this comparison read carries no date/.test(recommendation ?? '') ? 'Day read not known' : null;
+}

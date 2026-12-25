@@ -95,6 +95,8 @@ export const SC = {
     vendorRule: (days: number) => `orders · ${days} d`,
     refused: (n: number, label: string) =>
       `${n === 1 ? 'One vendor has' : `${n} vendors have`} no “${label}” figure in this window — listed apart, never ranked among the scored.`,
+    unread: (label: string, n: number, of: number, reasons: string[]) =>
+      `“${label}” did not answer for ${n === of ? 'any vendor' : n === 1 ? 'one vendor' : `${n} vendors`}${reasons.length > 0 ? `: ${reasons.join('; ')}` : ''}. Those figures are unknown, not zero.`,
     footListed:
       'A line listed and not counted — an invoice with no agreed price, a delivery with no expected date — is not a miss. It is set beside the figure and named in the vendor’s rows.',
     footTone:
