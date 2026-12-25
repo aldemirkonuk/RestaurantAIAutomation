@@ -14,6 +14,7 @@ import {
   ArrayMaxSize,
   Min,
   Max,
+  Matches,
   MaxLength,
   IsDateString,
 } from "class-validator";
@@ -461,6 +462,15 @@ export class BulkInventoryLineDto {
   @IsNumber()
   @Min(0)
   menuPriceBottle?: number;
+
+  @ApiPropertyOptional({
+    description:
+      "Names this line of this batch. Sent again with the same key, the line's bottles are booked once; a key already booked with another good, count or cost fails the line. Unused where no stock is booked (createOnly)",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9:._-]{8,120}$/)
+  idempotencyKey?: string;
 }
 
 /**

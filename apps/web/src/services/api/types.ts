@@ -215,6 +215,8 @@ export interface BulkInventoryLine {
   menuPriceBottle?: number;
   /** ADR 0405, createOnly only: the cost per unit a house's sheet states; the gateway keeps it in the house's money. */
   statedCost?: number;
+  /** Names this line of this batch: sent again with the same key, its bottles are booked once. */
+  idempotencyKey?: string;
 }
 
 export interface BulkCreateInventoryRequest {
