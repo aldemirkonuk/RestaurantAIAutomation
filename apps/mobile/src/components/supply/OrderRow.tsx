@@ -49,6 +49,7 @@ export function OrderRow({
 
   return (
     <PressableScale
+      row
       onPress={onPress}
       style={{
         flexDirection: "row",

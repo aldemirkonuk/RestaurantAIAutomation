@@ -19,6 +19,7 @@ export function LinkRow({
 }) {
   return (
     <PressableScale
+      row
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}

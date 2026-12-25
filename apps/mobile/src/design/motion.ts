@@ -37,6 +37,8 @@ export const timing = {
 
 /** Press affordance: barely-there scale that makes taps feel physical. */
 export const pressScale = 0.97;
+/** The same answer where a surface must not move: a row, or reduced motion. */
+export const pressDim = 0.6;
 
 export const settleTo = (value: number) => withSpring(value, spring.settle);
 export const fadeTo = (value: number) => withTiming(value, timing.base);

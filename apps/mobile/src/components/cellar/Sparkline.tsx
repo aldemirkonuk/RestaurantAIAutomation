@@ -81,7 +81,7 @@ export function Sparkline({ values, width, height = 56 }: SparklineProps) {
         <LinearGradient
           start={vec(0, 0)}
           end={vec(0, height)}
-          colors={[color.wineTintStrong, "#FDF2F400"]}
+          colors={[color.wineTintStrong, `${color.wineTint}00`]}
         />
       </Path>
       <Path
