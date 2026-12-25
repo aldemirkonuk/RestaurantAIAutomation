@@ -18,7 +18,7 @@ const C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'; // several lines
 const D = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'; // no price, menu 40
 const TAKE = `/recipes/${RID}/dishes/take-menu-prices`;
 
-const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: 'manager', priceA: 500 as number, taken: false, noRecipe: false }));
+const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: 'manager', priceA: 500 as number, taken: false, noRecipe: false, menuGate: null as Promise<void> | null, inStep: false, twoLines: false }));
 vi.mock('../../services/api/client', () => ({
   apiClient: { get: h.get, post: h.post, put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   getErrorStatus: () => null,
@@ -39,6 +39,9 @@ beforeEach(() => {
   h.priceA = 500;
   h.taken = false;
   h.noRecipe = false;
+  h.menuGate = null;
+  h.inStep = false;
+  h.twoLines = false;
   h.post.mockReset();
   h.get.mockReset().mockImplementation(async (url: string) => {
     if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'TRY', country: 'Turkey', readable: true, reason: null, statedAt: null } };
@@ -49,6 +52,11 @@ beforeEach(() => {
       return { data: { costsUnread: false, dishes: h.noRecipe ? [] : [fig(A, 100), fig(B, 300), fig(C, 20), fig(D, 10)] } };
     }
     if (url === `/recipes/${RID}/menu-prices`) {
+      if (h.menuGate) await h.menuGate;
+      if (h.inStep) {
+        const one = (dishId: string, p: number) => ({ dishId, menu: { found: 'one', prices: [p], agrees: true } });
+        return { data: { amountsWithheld: false, currentMenus: 1, dishes: [one(A, 500), one(B, 900), h.twoLines ? { dishId: C, menu: { found: 'several', lines: 2 } } : one(C, 80)], drinks: [] } };
+      }
       return {
         data: {
           amountsWithheld: false,
@@ -84,6 +92,7 @@ describe('/dishes: take the menu\'s prices together', () => {
     h.noRecipe = true;
     mount();
     await screen.findByTestId('take-menu-prices');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
     const sheet = within(await screen.findByTestId('take-menu-prices-sheet'));
     const a = within(sheet.getByTestId(`take-menu-prices-row-${A}`)).getAllByRole('cell').map((c) => c.textContent);
@@ -93,6 +102,7 @@ describe('/dishes: take the menu\'s prices together', () => {
   it('counts the dishes that differ, shows only them, and lists old price, new price and food cost share', async () => {
     mount();
     expect((await screen.findByTestId('take-menu-prices')).textContent).toContain('2 dishes are priced differently on the current menu.');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
     // Only the two that differ remain on the list: the agreeing and the "several" dish are hidden.
     await waitFor(() => expect(screen.queryByTestId(`dish-row-${B}`)).toBeNull());
@@ -115,6 +125,7 @@ describe('/dishes: take the menu\'s prices together', () => {
     });
     mount();
     await screen.findByTestId('take-menu-prices');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
     const btn = await screen.findByRole('button', { name: 'Use the menu’s prices' });
     fireEvent.click(btn);
@@ -125,10 +136,36 @@ describe('/dishes: take the menu\'s prices together', () => {
     expect(said.textContent).toContain('Bread was left as it was: It was taken off your list while this ran.');
   });
 
+  it('claims nothing about the menu until its prices have answered', async () => {
+    let answer = () => {};
+    h.menuGate = new Promise<void>((r) => (answer = r));
+    mount();
+    await screen.findByTestId(`dish-row-${B}`);
+    await waitFor(() => expect(h.get).toHaveBeenCalledWith(`/recipes/${RID}/dishes/from-menu`));
+    await screen.findByTestId('menu-dishes-offer');
+    expect(screen.getByRole('button', { name: /^Your menu: / }).textContent).toBe('Your menu: reading…');
+    answer();
+    await screen.findByRole('button', { name: 'Your menu: 2 prices differ' });
+  });
+
+  it('says in step only once every dish was compared and agrees', async () => {
+    h.inStep = true;
+    mount();
+    await screen.findByRole('button', { name: 'Your menu: in step with this list' });
+  });
+
+  it('a dish the menu prices twice was not compared, so it is not in step', async () => {
+    h.inStep = true;
+    h.twoLines = true;
+    mount();
+    await screen.findByRole('button', { name: 'Your menu: 1 with more than one price' });
+  });
+
   it('a refused write says nothing was changed, in the gateway\'s words', async () => {
     h.post.mockRejectedValue({ response: { data: { message: 'The menu or the dishes could not be read just now. No price was changed.' } } });
     mount();
     await screen.findByTestId('take-menu-prices');
+    fireEvent.click(screen.getByRole('button', { name: /^Your menu: / }));
     fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Use the menu’s prices' }));
     const said = await screen.findByTestId('take-menu-prices-said');

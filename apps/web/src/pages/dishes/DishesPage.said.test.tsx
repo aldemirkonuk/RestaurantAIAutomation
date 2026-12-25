@@ -90,6 +90,7 @@ describe('DishesPage: a said line is for the last thing done', () => {
     h.post.mockRejectedValue({ response: { status: 409, data: { message: 'A dish named Lamb shank is already on your list.' } } });
     mount();
     await screen.findByTestId(`dish-row-${A}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a dish' }));
     fireEvent.change(screen.getByLabelText('Dish name'), { target: { value: 'Lamb shank' } });
     for (const [label, value] of [['Dish name', 'Lamb shank 2'], ['Section', 'Mains'], ['Price', '12']] as const) {
       fireEvent.click(screen.getByRole('button', { name: 'Add dish' }));

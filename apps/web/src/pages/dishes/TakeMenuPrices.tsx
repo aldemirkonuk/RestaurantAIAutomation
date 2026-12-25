@@ -72,10 +72,10 @@ export default function TakeMenuPrices({
     </div>
   ) : null;
 
-  if (items.length === 0) return result ? <div style={{ marginTop: 12 }}>{result}</div> : null;
+  if (items.length === 0) return result;
 
   return (
-    <div className="cl-panel" style={{ marginTop: 12, display: 'grid', gap: 8 }} data-testid="take-menu-prices">
+    <div className="ds-ask" data-testid="take-menu-prices">
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <span className="cl-said">
           {dishes(items.length)} {items.length === 1 ? 'is' : 'are'} priced differently on the current menu.

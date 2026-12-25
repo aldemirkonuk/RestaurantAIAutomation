@@ -22,7 +22,7 @@
 .ivd-head {
   margin: 0 0 12px;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
 }
 
@@ -100,9 +100,8 @@ button.ivd-card:active {
 }
 .ivd-card-k {
   color: var(--ink-4);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .ivd-card-v {
   font-size: 18px;
@@ -233,7 +232,7 @@ button.ivd-card:active {
 .ivd-used-h {
   margin: 0 0 4px;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 .ivd-used-list {
@@ -247,7 +246,7 @@ button.ivd-card:active {
   gap: 12px;
   padding: 4px 0;
   border-bottom: 1px solid var(--paper-2);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* "Carry this" (CarryThis.tsx). */
@@ -259,7 +258,7 @@ button.ivd-card:active {
   display: grid;
   gap: 4px;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .ivd-dish {
@@ -280,7 +279,7 @@ button.ivd-card:active {
   min-height: 44px;
 }
 .ivd-usedsaid {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 /* The one-line "Used in 3 dishes, 2 drinks" under the head: a 44 px tap that scrolls to where it is used. */
@@ -302,7 +301,7 @@ button.ivd-card:active {
   background: none;
   color: var(--ink-2);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -394,7 +393,7 @@ button.ivd-card:active {
   background: var(--paper-1);
   color: var(--ink-1);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
 }
 .ivd-step:disabled {
@@ -404,13 +403,13 @@ button.ivd-card:active {
 .ivd-steppos {
   margin-left: auto;
   align-self: center;
-  font-size: 13px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
 .ivd-stepleft {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 .ivd-stepbody[data-step='next'] {

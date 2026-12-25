@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import './HouseContents.css'
+import { Why } from '../components/mudavym/Why'
 import { BrandMark } from '../components/brand/BrandMark'
 import { useAuth } from '../contexts/AuthContext'
 import { bulkCreateInventoryItems } from '../services/api/inventory'
@@ -273,17 +275,21 @@ export default function HouseSheet() {
 
   return (
     <Page>
-      <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#1a5e6b]">Your list</p>
-      <h1 className="mt-3 font-serif text-4xl">Bring the sheet you keep.</h1>
-      <p className="mt-4 text-[#6d685f]">
-        Your bottles go in by name, with a size, a par and a vendor when the sheet has them. No stock is
-        taken from the sheet: your first count says what is on the shelf. Goods already on your list are
-        left as they are.
-      </p>
-      <p className="mt-3 text-sm text-[#6d685f]" data-testid="sheet-csv-help">
-        The list lives in Excel, Numbers or Google Sheets? Save it as CSV: File, then Save As, Export or
-        Download, then CSV.
-      </p>
+      <h1 className="font-serif">Bring the sheet you keep</h1>
+      <p className="mt-2 text-[#6d685f]">It adds names, not stock. Your first count does that.</p>
+      <div className="mt-3">
+        <Why label="What comes in, and how to save a CSV">
+          <p>
+            Your bottles go in by name, with a size, a par and a vendor when the sheet has them. No stock is
+            taken from the sheet: your first count says what is on the shelf. Goods already on your list are
+            left as they are.
+          </p>
+          <p data-testid="sheet-csv-help">
+            The list lives in Excel, Numbers or Google Sheets? Save it as CSV: File, then Save As, Export or
+            Download, then CSV.
+          </p>
+        </Why>
+      </div>
 
       <label className="mt-8 block">
         <span className="text-xs uppercase tracking-wider text-[#6d685f]">The sheet, as CSV</span>
@@ -298,7 +304,7 @@ export default function HouseSheet() {
         <span className="text-xs uppercase tracking-wider text-[#6d685f]">Or paste the cells</span>
         <textarea
           rows={4}
-          className="mt-2 block w-full border border-[#211f1b]/20 bg-white p-2 text-sm"
+          className="mt-2 block w-full rounded-lg border border-[#211f1b]/20 bg-white p-3 text-base"
           placeholder="Copy the cells in your spreadsheet, header row included, and paste them here."
           onChange={(e) => paste(e.target.value)}
         />
@@ -320,7 +326,7 @@ export default function HouseSheet() {
                   {f.required ? '' : ' (if the sheet has it)'}
                 </span>
                 <select
-                  className="mt-1 block w-full min-h-[44px] border border-[#211f1b]/20 bg-white px-2"
+                  className="mt-1 block w-full min-h-[44px] rounded-lg border border-[#211f1b]/20 bg-white px-2 text-base"
                   value={mapping[f.key] ?? ''}
                   onChange={(e) =>
                     setMapping((m) => ({ ...m, [f.key]: e.target.value === '' ? null : Number(e.target.value) }))
@@ -456,7 +462,7 @@ export default function HouseSheet() {
               type="button"
               disabled={sending || addingVendors || goods.length === 0 || (mapping.vendor !== null && vendors === null)}
               onClick={() => void send(goods)}
-              className="mt-8 min-h-[44px] bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-50"
+              className="mt-8 house-main min-h-[44px] bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-50"
             >
               {sending ? 'Adding…' : `Add ${plural(goods.length, 'good', 'goods')}`}
             </button>
@@ -517,7 +523,7 @@ export default function HouseSheet() {
               type="button"
               disabled={sending}
               onClick={() => void send([...outcome.notSent, ...outcome.failed], outcome)}
-              className="mt-4 min-h-[44px] border border-[#1a5e6b] px-5 py-2.5 text-[#1a5e6b]"
+              className="mt-4 min-h-[44px] rounded-lg border border-[#1a5e6b] px-5 py-2.5 text-[#1a5e6b]"
             >
               {sending ? 'Adding…' : 'Try those again'}
             </button>
@@ -545,14 +551,13 @@ export default function HouseSheet() {
 
 function Page({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
+    <div className="house min-h-screen bg-[#fbfaf7] text-[#211f1b]">
       <header className="h-14 border-b border-[#211f1b]/15 bg-white px-5 flex items-center justify-between">
         <Link className="inline-flex min-h-11 min-w-11 items-center" to="/" aria-label="Mudavym, the desk">
           <BrandMark size={24} alt="" />
         </Link>
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6d685f]">The house</span>
       </header>
-      <main className="mx-auto max-w-2xl px-5 py-12 sm:py-16">{children}</main>
+      <main className="mx-auto max-w-2xl px-5">{children}</main>
     </div>
   )
 }

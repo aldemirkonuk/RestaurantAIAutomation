@@ -130,7 +130,7 @@ vi.mock('@/components/mudavym/DeliveriesToName', () => ({
 import { toast } from 'sonner';
 import InventoryNext from './InventoryNext';
 import { IV_DEFAULT, readView, writeView } from './iv-url';
-import { fold, matchesSearch, needsYouFirst, readSentence, sortRows, sortWords, toRow, typeLabel, typeOf } from './useInventoryNextData';
+import { fold, headWords, matchesSearch, needsYouFirst, readSentence, sortRows, sortWords, toRow, typeLabel, typeOf } from './useInventoryNextData';
 
 function row(over: Partial<InvRow> = {}): InvRow {
   return {
@@ -226,6 +226,20 @@ function renderPage() {
     </QueryClientProvider>,
   );
 }
+
+/** What the page keeps folded is opened as a person opens it. */
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const openFilters = () => {
+  const b = screen.getByTestId('inventory-filters-toggle');
+  if (b.getAttribute('aria-expanded') !== 'true') fireEvent.click(b);
+};
+const openColumns = () => {
+  openFilters();
+  press('Prices and every column');
+};
+const openTools = () => {
+  if (!document.getElementById('iv-tools')) press('Tools');
+};
 
 /** A bare 0 anywhere in the text — the figure this page must never invent. */
 const BARE_ZERO = /(^|[^\d.,])0([^\d.,]|$)/;
@@ -355,6 +369,7 @@ describe('unknown is never zero', () => {
       canManage: false,
     });
     renderPage();
+    openColumns();
     const tr = screen.getByTestId('inv-row-u');
     const cells = within(tr);
     expect(cells.getByText('Stock not read')).toBeTruthy();
@@ -383,8 +398,9 @@ describe('the empty house', () => {
     mock.data = data({ rows: [] });
     renderPage();
     expect(screen.getByText('No bottles on the books yet.')).toBeTruthy();
-    expect(screen.getByTestId('inventory-headline').textContent).toBe('Inventory.');
+    expect(screen.getByTestId('inventory-headline').textContent).toBe('Inventory');
     expect(screen.getByRole('link', { name: 'Receive a delivery' }).getAttribute('href')).toBe('/receiving');
+    press('Other ways to start');
     expect(screen.getByRole('link', { name: 'Upload an invoice' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Scan your menu' })).toBeTruthy();
     expect(document.body.textContent).toContain('Carry one wine into the book with its first count.');
@@ -424,6 +440,7 @@ describe('the quiet line', () => {
     expect(line.textContent).toContain('3 delivered lines wait for their item');
     expect(line.textContent).toContain('2 spot counts wait on this device; queued is never confirmed');
     expect(screen.queryByTestId('deliveries-to-name')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^To settle: / }));
     fireEvent.click(within(line).getByRole('button', { name: 'Name them' }));
     expect(screen.getByTestId('deliveries-to-name')).toBeTruthy();
   });
@@ -440,12 +457,13 @@ describe('chips', () => {
     });
     renderPage();
     const chips = screen.getByTestId('inventory-chips');
-    expect(within(chips).getByRole('button', { name: /^Out 1$/ })).toBeTruthy();
-    expect(within(chips).getByRole('button', { name: /^Below par 1$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Out 1$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Below par 1$/ })).toBeTruthy();
+    openFilters();
     const price = within(chips).getByRole('button', { name: /Price signals/ }) as HTMLButtonElement;
     expect(price.disabled).toBe(true);
     expect(price.textContent).toContain('—');
-    fireEvent.click(within(chips).getByRole('button', { name: /^Below par 1$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Below par 1$/ }));
     expect(screen.queryByTestId('inv-row-o')).toBeNull();
     expect(screen.getByTestId('inv-row-b')).toBeTruthy();
   });
@@ -459,6 +477,7 @@ describe('chips', () => {
       ],
     });
     renderPage();
+    openFilters();
     const chips = screen.getByTestId('inventory-chips');
     const price = within(chips).getByRole('button', { name: /^Price signals 1$/ }) as HTMLButtonElement;
     expect(price.disabled).toBe(false);
@@ -478,6 +497,7 @@ describe('chips', () => {
       ],
     });
     renderPage();
+    openFilters();
     const price = within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /^Price signals 1$/ }) as HTMLButtonElement;
     expect(price.title).toMatch(/Compared here: both with tax\./);
     fireEvent.click(price);
@@ -490,6 +510,7 @@ describe('chips', () => {
       rows: [row({ id: 'mixed', lastSettledCost: 11.8, previousSettledCost: 10, settledCostsReadable: true, settledCostTaxBasis: null })],
     });
     renderPage();
+    openFilters();
     const price = within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /Price signals/ }) as HTMLButtonElement;
     expect(price.disabled).toBe(true);
     expect(price.textContent).toContain('—');
@@ -512,6 +533,7 @@ describe('chips', () => {
       ],
     });
     renderPage();
+    openFilters();
     const price = within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /^Price signals 1$/ }) as HTMLButtonElement;
     expect(price.title).toMatch(/newest settled deliveries were read/);
   });
@@ -519,6 +541,7 @@ describe('chips', () => {
   it('Price signals says it could not be read, never zero, when the settled prices did not answer', () => {
     mock.data = data({ rows: [row({ id: 'a', settledCostsReadable: false })] });
     renderPage();
+    openFilters();
     const price = within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /Price signals/ }) as HTMLButtonElement;
     expect(price.disabled).toBe(true);
     expect(price.textContent).toContain('—');
@@ -529,6 +552,7 @@ describe('chips', () => {
     nutCov.read.mockResolvedValueOnce({ recordedItemIds: ['has'], houseItems: 3 });
     mock.data = data({ rows: [row({ id: 'has' }), row({ id: 'none1' }), row({ id: 'none2' })] });
     renderPage();
+    openFilters();
     const chips = screen.getByTestId('inventory-chips');
     const nut = (await within(chips).findByRole('button', { name: /^Nutrition not recorded 2$/ })) as HTMLButtonElement;
     expect(nut.disabled).toBe(false);
@@ -543,6 +567,7 @@ describe('chips', () => {
       nutCov.read.mockResolvedValueOnce({ recordedItemIds: ['has'], houseItems: 2 });
       mock.data = data({ canManage, rows: [row({ id: 'has' }), row({ id: 'none1' })] });
       renderPage();
+      openFilters();
       fireEvent.click(await within(screen.getByTestId('inventory-chips')).findByRole('button', { name: /^Nutrition not recorded 1$/ }));
       if (canManage) expect(screen.getByRole('button', { name: 'Fill what’s in it (1)' })).toBeTruthy();
       else expect(screen.queryByTestId('ivn-lane-open')).toBeNull();
@@ -557,6 +582,7 @@ describe('chips', () => {
       rawItems: [{ id: 'sup', kind: 'supply', uom: 'each', display_name: 'Napkins' }],
     });
     renderPage();
+    openFilters();
     const chips = screen.getByTestId('inventory-chips');
     const nut = (await within(chips).findByRole('button', { name: /^Nutrition not recorded 1$/ })) as HTMLButtonElement;
     fireEvent.click(nut);
@@ -575,6 +601,7 @@ describe('chips', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
+    openFilters();
     await within(screen.getByTestId('inventory-chips')).findByRole('button', { name: /^Nutrition not recorded 1$/ });
     nutCov.read.mockRejectedValueOnce(Object.assign(new Error('status 503'), { response: { status: 503, data: {} } }));
     await qc.invalidateQueries({ queryKey: ['inventory', 'r1', 'nutrition', 'coverage'] });
@@ -607,10 +634,12 @@ describe('chips', () => {
   it('shows the house price editor only to owners and managers', () => {
     mock.data = data({ rows: [row()], canManage: true });
     const { unmount } = renderPage();
+    openColumns();
     expect(screen.getByTestId('house-price')).toBeTruthy();
     unmount();
     mock.data = data({ rows: [row()], canManage: false });
     renderPage();
+    openColumns();
     expect(screen.queryByTestId('house-price')).toBeNull();
     expect(screen.getByTestId('inv-row-i1').querySelector('td[data-label="Your price"]')!.textContent).toContain('€');
   });
@@ -633,6 +662,7 @@ describe('The table says what was read (INV-W13, W14, W15)', () => {
       ],
     });
     renderPage();
+    openColumns();
     const vel = (id: string) => screen.getByTestId(`inv-row-${id}`).querySelector('td[data-label="Vel/day"]')!.textContent;
     expect(vel('once')).toBe('0.03');
     expect(vel('never')).toBe('0');
@@ -643,10 +673,12 @@ describe('The table says what was read (INV-W13, W14, W15)', () => {
     // the cell would fall back to its own format.
     mock.data = data({ rows: [row({ bottle: 1234.5, glass: 12 })], canManage: true, currency: { state: 'not_recorded', code: null } });
     const { unmount } = renderPage();
+    openColumns();
     expect(screen.getByTestId('house-price').textContent).toBe('1,234.5');
     unmount();
     mock.data = data({ rows: [row({ bottle: null, glass: 12 })], canManage: true, currency: { state: 'not_recorded', code: null } });
     renderPage();
+    openColumns();
     expect(screen.getByTestId('house-price').textContent).toBe('—');
   });
 
@@ -669,6 +701,7 @@ describe('The Tools row offers only what this session can do (INV-W18)', () => {
       ],
     });
     renderPage();
+    openTools();
     expect(screen.getByRole('button', { name: 'Export count sheet' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Export valuation' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Export all locations' })).toBeNull();
@@ -683,11 +716,28 @@ describe('Count many (inventory r36 gap 6)', () => {
       rawItems: [{ id: 'f', kind: 'food', uom: 'g' }],
     });
     renderPage();
+    openTools();
     fireEvent.click(screen.getByRole('button', { name: 'Count the listed goods' }));
     expect(screen.getAllByText('Count the 2 listed goods').length).toBeGreaterThan(0);
     expect(screen.getByRole('textbox', { name: /^Barolo/ })).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: /^Flour/ }), { target: { value: '2.5' } });
     expect(document.body.textContent).toContain('Reads as 2.5 kg.');
+  });
+
+  it('"Count a shelf" asks which shelf, then opens the count with only its goods', () => {
+    mock.data = data({
+      canManage: false,
+      rows: [
+        row({ id: 'a', name: 'Alpha', stock: 5, zones: [{ locationId: 'z1', qty: 5 }] }),
+        row({ id: 'b', name: 'Beta', stock: 2, zones: [{ locationId: null, qty: 2 }] }),
+      ],
+      locations: { ...(data().locations as object), list: [{ id: 'z1', name: 'Cave', type: 'cellar', capacity: 1, currentCount: 0, color: '#000' }] },
+    });
+    renderPage();
+    press('Count a shelf');
+    fireEvent.click(within(screen.getByTestId('count-where')).getByRole('button', { name: /^Cave/ }));
+    expect(screen.getByRole('textbox', { name: /^Alpha/ })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /^Beta/ })).toBeNull();
   });
 
   it('the selection bar counts only the selected titles', () => {
@@ -706,6 +756,7 @@ describe('The Cellar map speaks the page\'s words (INV-W19)', () => {
     mock.mapProps = null;
     mock.data = data({ rows: [row({ id: 'a', name: 'Barolo' })] });
     renderPage();
+    openFilters();
     fireEvent.click(screen.getByRole('button', { name: 'Cellar map' }));
     expect(await screen.findByTestId('cellar-map')).toBeTruthy();
     // Re-read through the declared type: the `= null` above narrows it for tsc.
@@ -733,7 +784,8 @@ describe('The footer says how the list is cut and ordered (INV-W23, INV-W25)', (
       ],
     });
     renderPage();
-    fireEvent.click(within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /^Below par 1$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Below par 1$/ }));
+    press('About these numbers');
     const footer = screen.getByTestId('inventory-footer');
     expect(footer.textContent).toContain('1 of 3 titles are listed (Below par), sorted Needs you first.');
     fireEvent.click(within(footer).getByRole('button', { name: 'Clear the filters' }));
@@ -859,12 +911,14 @@ describe('every drink, not only wine (INV-W30)', () => {
   it('keeps plain style words in a house of wine alone', () => {
     mock.data = data({ rows: [row({ id: 'a', type: 'red', kind: 'wine' }), row({ id: 'b', type: 'rose', kind: 'wine' })] });
     renderPage();
+    openFilters();
     expect(optionWords()).toEqual(['All', 'Red', 'Rosé']);
   });
 
   it('groups wine first and names every other drink by its kind when the house holds more than wine', () => {
     mock.data = data({ rows: mixed() });
     renderPage();
+    openFilters();
     expect(optionWords()).toEqual([
       'All',
       'All wine',
@@ -875,6 +929,7 @@ describe('every drink, not only wine (INV-W30)', () => {
       'Spirit',
       'Not classified',
     ]);
+    openColumns();
     const cell = (id: string) => screen.getByTestId(`inv-row-${id}`).querySelector('td[data-label="Type"]')!;
     expect(cell('s').textContent).toBe('Spirit');
     expect(cell('n').textContent).toBe('Non-alcoholic');
@@ -887,6 +942,7 @@ describe('every drink, not only wine (INV-W30)', () => {
   it('filters all wine at once, or one kind', () => {
     mock.data = data({ rows: mixed() });
     renderPage();
+    openFilters();
     const type = screen.getByRole('combobox', { name: 'Type' }) as HTMLSelectElement;
     fireEvent.change(type, { target: { value: 'kind:wine' } });
     expect(shown().sort()).toEqual(['inv-row-p', 'inv-row-r']);
@@ -908,6 +964,7 @@ describe('every drink, not only wine (INV-W30)', () => {
   it('offers a menu scan, and says the add path is the wine register', () => {
     mock.data = data({ rows: mixed() });
     renderPage();
+    openTools();
     expect(screen.getByRole('button', { name: 'Scan a menu' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Add a bottle' }).getAttribute('title')).toBe(
       'Opens the wine register, where a wine is brought into the cellar. Other drinks come in from a scanned menu.',
@@ -918,12 +975,15 @@ describe('every drink, not only wine (INV-W30)', () => {
     const said = vi.spyOn(toast, 'error').mockImplementation(() => '' as never);
     mock.data = data({ rows: mixed() });
     renderPage();
+    openTools();
     exportSpy.mockRejectedValueOnce(new TypeError("Cannot read properties of undefined (reading 'map')"));
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
     });
     expect(said).toHaveBeenLastCalledWith('The export could not be made.');
     exportSpy.mockRejectedValueOnce(new Error('Popup blocked — allow popups to print.'));
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
     });
@@ -935,9 +995,11 @@ describe('every drink, not only wine (INV-W30)', () => {
     exportSpy.mockClear();
     mock.data = data({ rows: mixed() });
     renderPage();
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
     });
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export count sheet' }));
     });
@@ -964,6 +1026,7 @@ describe('a failed selling-pace read is never read as no dead stock (INV-W29)', 
   it('shows the dead-stock count as unread and offers no filter on it', () => {
     mock.data = data({ rows: rowsOf().map((r) => ({ ...r, deadStock: false, analyticsReadable: false })), paceUnread: true });
     renderPage();
+    openFilters();
     const chip = within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /^Dead stock/ });
     expect(chip.textContent).toBe('Dead stock —');
     expect((chip as HTMLButtonElement).disabled).toBe(true);
@@ -973,6 +1036,7 @@ describe('a failed selling-pace read is never read as no dead stock (INV-W29)', 
   it('counts dead stock when the pace was read', () => {
     mock.data = data({ rows: rowsOf() });
     renderPage();
+    openFilters();
     const chip = within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /^Dead stock/ });
     expect(chip.textContent).toBe('Dead stock 1');
     expect((chip as HTMLButtonElement).disabled).toBe(false);
@@ -981,6 +1045,7 @@ describe('a failed selling-pace read is never read as no dead stock (INV-W29)', 
   it('lets go of a dead-stock filter once the pace stops answering', () => {
     mock.data = data({ rows: rowsOf() });
     const { rerender } = renderPage();
+    openFilters();
     fireEvent.click(within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /^Dead stock/ }));
     expect(tbodyRows()).toHaveLength(1);
     mock.data = data({ rows: rowsOf().map((r) => ({ ...r, deadStock: false, analyticsReadable: false })), paceUnread: true });
@@ -992,8 +1057,40 @@ describe('a failed selling-pace read is never read as no dead stock (INV-W29)', 
       </QueryClientProvider>,
     );
     expect(tbodyRows()).toHaveLength(2);
-    expect(within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /^All/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /^All 2/ }).getAttribute('aria-pressed')).toBe('true');
   });
+});
+
+describe('the head line never calls unread stock good news', () => {
+  const head = (rows: InvRow[]) => {
+    mock.data = data({ rows });
+    return renderPage().container.querySelector('.mdv-head')!.textContent ?? '';
+  };
+  const unread = (id: string) => row({ id, stock: null, shadow: null, standing: 'unknown' });
+  const never = (id: string) => row({ id, stock: 0, standing: 'uncounted', lastCountedAt: null });
+
+  it('says so when no stock was read, and when nothing was ever counted', () => {
+    expect(head([unread('a'), unread('b')])).toContain('No stock could be read');
+    cleanup();
+    const text = head([never('a'), never('b')]);
+    expect(text).toContain('Nothing counted yet');
+    expect(text).not.toMatch(/low|below par/);
+  });
+
+  it('says how many are unread or uncounted beside what is known', () => {
+    expect(headWords([row(), unread('a'), never('b')])).toEqual(['None low of the 1 known', '1 uncounted', '1 unread']);
+    expect(headWords([row({ standing: 'below', stock: 2 }), unread('a')])).toEqual(['1 below par', '1 unread']);
+    expect(headWords([unread('a'), never('b')])).toEqual(['1 uncounted', '1 unread']);
+  });
+
+  it('says nothing is low only over a list wholly read', () => {
+    expect(head([row()])).toContain('Nothing out or below par');
+  });
+});
+
+it('the full columns are in the address, so a reload keeps them', () => {
+  expect(readView(new URLSearchParams('cols=all')).cols).toBe('all');
+  expect(writeView(new URLSearchParams(), { ...IV_DEFAULT, cols: 'all' }).toString()).toBe('cols=all');
 });
 
 describe('a side read that did not answer is named, never read as health (INV-W28)', () => {
@@ -1006,8 +1103,9 @@ describe('a side read that did not answer is named, never read as health (INV-W2
     });
     renderPage();
     const note = screen.getByTestId('inv-unread');
-    expect(note.textContent).toBe(
-      'Some reads did not answer: the wine library, so type shows —, the type filter is off, and grapes are left out of details and search; the price advice. Read again',
+    expect(note.textContent).toBe('Unread: the wine library, the price advice. Read again');
+    expect(screen.getByTestId('inv-unread-why').textContent).toBe(
+      'Some reads did not answer: the wine library, so type shows —, the type filter is off, and grapes are left out of details and search; the price advice.',
     );
     fireEvent.click(within(note).getByRole('button', { name: 'Read again' }));
     expect(rereadUnread).toHaveBeenCalledTimes(1);
@@ -1019,7 +1117,8 @@ describe('a side read that did not answer is named, never read as health (INV-W2
   it('says one read when only one did not answer', () => {
     mock.data = data({ rows: [row()], unread: ['the house’s currency'] });
     renderPage();
-    expect(screen.getByTestId('inv-unread').textContent).toBe('One read did not answer: the house’s currency. Read again');
+    expect(screen.getByTestId('inv-unread').textContent).toBe('Unread: the house’s currency. Read again');
+    expect(screen.getByTestId('inv-unread-why').textContent).toBe('One read did not answer: the house’s currency.');
   });
 
   it('says every figure was read only when every read answered', () => {
@@ -1038,6 +1137,7 @@ describe('a side read that did not answer is named, never read as health (INV-W2
   it('shows a missing type as unread, not "not recorded", when the library did not answer', () => {
     mock.data = data({ rows: [row({ type: null, producer: null })], libraryUnread: true, libraryAnswered: false });
     renderPage();
+    openColumns();
     const tr = screen.getByTestId('inventory-table').querySelector('tbody tr:not(.iv-group)') as HTMLElement;
     expect(tr.querySelector('td[data-label="Type"]')!.textContent).toBe('—');
     expect(screen.getByTestId('inventory-table').textContent).not.toContain('not recorded');
@@ -1049,6 +1149,7 @@ describe('a side read that did not answer is named, never read as health (INV-W2
   it('treats a library still reading as unknown, and the footer names what is still reading', () => {
     mock.data = data({ rows: [row({ type: null })], libraryAnswered: false, pending: ['the wine library', 'the price advice'] });
     renderPage();
+    openColumns();
     const tr = screen.getByTestId('inventory-table').querySelector('tbody tr:not(.iv-group)') as HTMLElement;
     expect(tr.querySelector('td[data-label="Type"]')!.textContent).toBe('—');
     const type = screen.getByRole('combobox', { name: 'Type' }) as HTMLSelectElement;
@@ -1083,6 +1184,7 @@ describe('a side read that did not answer is named, never read as health (INV-W2
     mock.data = data({ rows: [row({ type: null })] });
     renderPage();
     // Nothing has a type, so the column rests behind the Columns control (N-18).
+    openColumns();
     fireEvent.click(screen.getByTestId('inv-columns'));
     const tr = screen.getByTestId('inventory-table').querySelector('tbody tr:not(.iv-group)') as HTMLElement;
     expect(tr.querySelector('td[data-label="Type"]')!.textContent).toBe('not recorded');
@@ -1098,6 +1200,7 @@ describe('a side read that did not answer is named, never read as health (INV-W2
   it('says the value at cost could not be read when the costs were not read', () => {
     mock.data = data({ rows: [row({ rollupReadable: false, wac: null, value: null })] });
     renderPage();
+    openColumns();
     const tr = screen.getByTestId('inventory-table').querySelector('tbody tr:not(.iv-group)') as HTMLElement;
     expect(tr.querySelector('td[data-label="Value at cost"]')!.textContent).toBe('could not be read');
     const s = readSentence([row({ rollupReadable: false, wac: null, value: null })], { state: 'recorded', code: 'EUR' }, true);
@@ -1172,9 +1275,11 @@ describe('counts read with grouped digits, as money does (INV-W33)', () => {
     exportSpy.mockClear();
     mock.data = data({ rows: [row({ id: 'big', stock: 1240, shadow: 1250, par: 1200, runway: 1500, standing: 'at' }), row({ id: 'small' })] });
     renderPage();
+    openColumns();
     const cell = (label: string) => screen.getByTestId('inv-row-big').querySelector(`td[data-label="${label}"]`)!.textContent;
     expect(cell('Live / shadow · par')).toBe('1,240 / 1,250 · 1,200');
     expect(cell('Runway')).toBe('1,500d');
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
     });
@@ -1192,15 +1297,15 @@ describe('counts read with grouped digits, as money does (INV-W33)', () => {
       ],
     });
     renderPage();
-    const chips = screen.getByTestId('inventory-chips');
     expect(screen.getByTestId('inventory-footer').textContent).toContain('All 1,001 of 1,001 titles are listed');
-    expect(within(chips).getByRole('button', { name: /^All 1,001$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^All 1,001$/ })).toBeTruthy();
     expect(screen.getByTestId('inventory-table').textContent).toContain(' 1,000');
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
     });
     expect(ok).toHaveBeenLastCalledWith('Exported 1,001 rows');
-    fireEvent.click(within(chips).getByRole('button', { name: /^Out 1,000$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Out 1,000$/ }));
     expect(screen.getByTestId('inventory-footer').textContent).toContain('1,000 of 1,001 titles are listed (Out)');
     fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: 'zzzz' } });
     expect(document.body.textContent).toContain('1,001 titles are on the books.');
@@ -1227,6 +1332,7 @@ describe('a title no zone holds reads "none on hand" or "Unassigned" (INV-W34)',
   it('names nothing on hand as such, and bottles outside every zone as Unassigned', () => {
     mock.data = data({ rows: rowsOf() });
     renderPage();
+    openColumns();
     expect(zoneOf('cave')).toBe('Cave');
     expect(zoneOf('loose')).toBe('Unassigned');
     expect(zoneOf('nolots')).toBe('Unassigned');
@@ -1239,6 +1345,7 @@ describe('a title no zone holds reads "none on hand" or "Unassigned" (INV-W34)',
   it('filters Unassigned to titles with bottles outside a zone, never to empty ones', () => {
     mock.data = data({ rows: rowsOf() });
     renderPage();
+    openFilters();
     fireEvent.change(screen.getByRole('combobox', { name: 'Zone' }), { target: { value: 'none' } });
     expect(shown()).toEqual(['loose', 'nolots', 'split', 'unreadloose']);
   });
@@ -1247,6 +1354,7 @@ describe('a title no zone holds reads "none on hand" or "Unassigned" (INV-W34)',
     exportSpy.mockClear();
     mock.data = data({ rows: rowsOf() });
     renderPage();
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export count sheet' }));
     });
@@ -1261,6 +1369,7 @@ describe('N-12 — the view pill and the row that eases open', () => {
   it('draws Table / Cellar map as one sliding pill', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Barolo' })] });
     renderPage();
+    openFilters();
     const view = screen.getByRole('group', { name: 'View' });
     expect(view).toHaveClass('mdv-pill');
     expect(view.querySelectorAll('.mdv-pill__thumb')).toHaveLength(1);
@@ -1359,6 +1468,7 @@ describe('INV-W38 — the view is the URL', () => {
       rawItems: [{ id: 'f', kind: 'food', uom: 'g', display_name: 'Un' }],
     });
     const seen = renderAt('/inventory');
+    openFilters();
     fireEvent.click(within(screen.getByTestId('inventory-kinds')).getByRole('button', { name: 'Food' }));
     expect(screen.getByTestId('inv-row-f')).toBeTruthy();
     expect(screen.queryByTestId('inv-row-a')).toBeNull();
@@ -1377,6 +1487,7 @@ describe('INV-W38 — the view is the URL', () => {
       rawItems: [{ id: 's', kind: 'supply', uom: 'each', display_name: 'Napkins' }],
     });
     renderAt('/inventory');
+    openFilters();
     const kinds = screen.getByTestId('inventory-kinds');
     fireEvent.click(within(kinds).getByRole('button', { name: 'Drinks' }));
     expect(screen.queryByTestId('inv-row-s')).toBeNull();
@@ -1400,6 +1511,7 @@ describe('INV-W38 — the view is the URL', () => {
   it('offers Carry to an owner or manager', () => {
     mock.data = data({ rows: two(), canManage: true });
     renderAt('/inventory');
+    openTools();
     expect(screen.getByRole('button', { name: 'Carry a food or supply' })).toBeTruthy();
   });
 
@@ -1413,6 +1525,7 @@ describe('INV-W38 — the view is the URL', () => {
   it('offers Carry many to an owner or manager, from Tools and from Carry this, leaving out what is listed', () => {
     mock.data = data({ rows: two(), canManage: true });
     renderAt('/inventory');
+    openTools();
     fireEvent.click(screen.getByRole('button', { name: 'Carry many at once' }));
     expect(screen.getAllByText('Goods the library does not hold').length).toBeGreaterThan(0);
     const listed = two()[0].name as string;
@@ -1424,6 +1537,7 @@ describe('INV-W38 — the view is the URL', () => {
   it('Carry this hands a list over to Carry many', () => {
     mock.data = data({ rows: two(), canManage: true });
     renderAt('/inventory');
+    openTools();
     fireEvent.click(screen.getByRole('button', { name: 'Carry a food or supply' }));
     const link = screen.getByTestId('ivc-many').querySelector('button') as HTMLButtonElement;
     fireEvent.click(link);
@@ -1441,6 +1555,7 @@ describe('INV-W38 — the view is the URL', () => {
   it('offers Map POS buttons to an owner or manager, and not to staff', () => {
     mock.data = data({ rows: two(), canManage: true });
     const { unmount } = renderPage();
+    openTools();
     expect(screen.getByRole('button', { name: 'Map POS buttons' })).toBeTruthy();
     unmount();
     mock.data = data({ rows: two(), canManage: false });
@@ -1489,6 +1604,7 @@ describe('INV-W38 — the view is the URL', () => {
     Element.prototype.scrollIntoView = spy;
     try {
       const seen = renderAt('/inventory', ['/home']);
+      openColumns();
       const toUsed = () => spy.mock.contexts.filter((el) => (el as Element).id === 'ivd-used').length;
       fireEvent.click(screen.getByLabelText(/Used in 3 recipes/));
       await waitFor(() => expect(toUsed()).toBe(1));
@@ -1592,6 +1708,7 @@ describe('INV-W38 — the view is the URL', () => {
   it('keeps what a person narrowed to in the URL, and drops it again at the default', () => {
     mock.data = data({ rows: two() });
     const seen = renderAt('/inventory');
+    openFilters();
     fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: 'ankara' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cellar map' }));
     expect(Object.fromEntries(new URLSearchParams(seen.search))).toEqual({ q: 'ankara', view: 'map' });
@@ -1629,6 +1746,7 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
   it('A delivery without an order opens the shared workspace from the empty house and from Tools, and refreshes the book when saved', async () => {
     mock.data = data({ rows: [] });
     const first = renderPage();
+    press('Other ways to start');
     fireEvent.click(screen.getByRole('button', { name: 'A delivery without an order' }));
     expect(await screen.findByTestId('manual-receipt')).toBeTruthy();
     first.unmount();
@@ -1636,6 +1754,7 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
     ported.receipt = null;
     mock.data = data({ rows: [row()] });
     renderPage();
+    openTools();
     fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'A delivery without an order' }));
     await screen.findByTestId('manual-receipt');
     expect(ported.receipt).not.toBeNull();
@@ -1647,6 +1766,7 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
     ported.create.mockReset().mockResolvedValue({ id: 'inv-new' });
     mock.data = data({ rows: [row()] });
     renderPage();
+    openTools();
     fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'Start an auction lot' }));
     expect(await screen.findByTestId('auction-start')).toBeTruthy();
     const onCarry = ported.auction!.onCarry as (i: unknown) => Promise<{ inventoryId: string }>;
@@ -1661,6 +1781,7 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
   it('the auction start is reachable from the empty house too', async () => {
     mock.data = data({ rows: [] });
     renderPage();
+    press('Other ways to start');
     fireEvent.click(screen.getByRole('button', { name: 'Start an auction lot' }));
     expect(await screen.findByTestId('auction-start')).toBeTruthy();
   });
@@ -1673,6 +1794,7 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
       locations: { ...(data().locations as object), list: [cave], assignMany },
     });
     renderPage();
+    openTools();
     fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'Storage locations' }));
     await screen.findByTestId('storage-manager');
     expect(typeof ported.slm!.onAutoLocate).toBe('function');
@@ -1696,6 +1818,7 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
       locations: { ...(data().locations as object), list: [cave], mappingsUnavailable: true },
     });
     renderPage();
+    openTools();
     fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'Storage locations' }));
     await screen.findByTestId('storage-manager');
     act(() => (ported.slm!.onAutoLocate as () => void)());
@@ -1711,6 +1834,7 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
       locations: { ...(data().locations as object), list: [cave] },
     });
     renderPage();
+    openTools();
     fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'Storage locations' }));
     await screen.findByTestId('storage-manager');
     act(() => (ported.slm!.onAutoLocate as () => void)());
@@ -1770,6 +1894,7 @@ describe('row selection, ported from the legacy table (re-gate 2026-10-31)', () 
     renderPage();
     tick('Alpha');
     tick('Gamma');
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export selected' }));
     });
@@ -1787,6 +1912,7 @@ describe('row selection, ported from the legacy table (re-gate 2026-10-31)', () 
     mock.data = data({ rows: three(), canManage: false });
     renderPage();
     tick('Alpha');
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export selected' }));
     });
@@ -2039,6 +2165,7 @@ describe('the rest of the census: keys, realtime, POS queue, count-sheet notes (
       ],
     });
     renderPage();
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export count sheet' }));
     });
@@ -2061,6 +2188,7 @@ describe('the rest of the census: keys, realtime, POS queue, count-sheet notes (
       ],
     });
     renderPage();
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export count sheet' }));
     });
@@ -2076,6 +2204,7 @@ describe('the rest of the census: keys, realtime, POS queue, count-sheet notes (
   it('shows the ABC class the server sent, and nothing when it sent none', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Alpha', abc: 'A' }), row({ id: 'b', name: 'Beta', abc: null })] });
     renderPage();
+    openColumns();
     expect(within(screen.getByTestId('inv-row-a')).getByTestId('inv-abc').textContent).toBe('A');
     expect(within(screen.getByTestId('inv-row-b')).queryByTestId('inv-abc')).toBeNull();
   });
@@ -2091,6 +2220,7 @@ describe('the legacy velocity sort and column-header sort (round 4)', () => {
   it('a sortable header sets its sort, and clicking it again goes back to Needs you first', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Beta', velocity: 0.1 }), row({ id: 'b', name: 'Alpha', velocity: 3 })] });
     renderPage();
+    openColumns();
     fireEvent.click(screen.getByRole('button', { name: 'Vel/day' }));
     expect(screen.getByTestId('inventory-footer').textContent).toContain('sorted Fastest moving');
     expect(screen.getByRole('columnheader', { name: 'Vel/day' }).getAttribute('aria-sort')).toBe('descending');
@@ -2103,6 +2233,7 @@ describe('the legacy velocity sort and column-header sort (round 4)', () => {
   it('the Used in header says ascending, because the list leads with the fewest recipes (r106 walk)', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Beta', usedIn: 4 }), row({ id: 'b', name: 'Alpha', usedIn: 0 })] });
     renderPage();
+    openColumns();
     fireEvent.click(screen.getByRole('button', { name: 'Used in' }));
     expect(screen.getByRole('columnheader', { name: 'Used in' }).getAttribute('aria-sort')).toBe('ascending');
   });
@@ -2123,7 +2254,7 @@ describe('a house of goods is not a cellar', () => {
     mock.data = data({ rows: [flour(), sugar()], rawItems: goods });
     renderPage();
     const text = document.body.textContent ?? '';
-    expect(text).toContain('The stock room · Inventory');
+    expect(screen.getByTestId('inventory-headline').textContent).toBe('Inventory');
     expect(screen.getByTestId('inventory-read-sentence').textContent).toMatch(/^2 goods\./);
     expect(screen.getByTestId('inventory-read-sentence').textContent).not.toMatch(/bottle|title/);
     expect(screen.getByPlaceholderText('Search goods, recipes')).toBeTruthy();
@@ -2135,6 +2266,7 @@ describe('a house of goods is not a cellar', () => {
   it('counts and selects "the listed goods" in a house of goods, and says titles with one drink', () => {
     mock.data = data({ rows: [flour(), sugar()], rawItems: goods });
     const view = renderPage();
+    openTools();
     fireEvent.click(screen.getByRole('button', { name: 'Count the listed goods' }));
     expect(screen.getAllByText('Count the 2 listed goods').length).toBeGreaterThan(0);
     view.unmount();
@@ -2148,12 +2280,15 @@ describe('a house of goods is not a cellar', () => {
   it('a mixed house says goods on those buttons, and a house of drinks alone keeps titles (r111 g4)', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), flour()], rawItems: [goods[0]] });
     const view = renderPage();
+    openTools();
     expect(screen.getByRole('button', { name: 'Count the listed goods' })).toBeTruthy();
+    press('Close');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Bread Flour' }));
     expect(screen.getByRole('checkbox', { name: 'Select every listed good' })).toBeTruthy();
     view.unmount();
     mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' })], rawItems: [] });
     renderPage();
+    openTools();
     expect(screen.getByRole('button', { name: 'Count the listed titles' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Count the listed goods' })).toBeNull();
   });
@@ -2179,9 +2314,11 @@ describe('a house of goods is not a cellar', () => {
     exportSpy.mockClear();
     mock.data = data({ rows: [flour(), sugar()], rawItems: goods });
     renderPage();
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
     });
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export count sheet' }));
     });
@@ -2197,6 +2334,7 @@ describe('a house of goods is not a cellar', () => {
     exportSpy.mockClear();
     mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), flour()], rawItems: [goods[0]] });
     renderPage();
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
     });
@@ -2209,9 +2347,11 @@ describe('a house of goods is not a cellar', () => {
     exportSpy.mockClear();
     mock.data = data({ rows: [flour(), sugar()], rawItems: goods });
     const view = renderPage();
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export count sheet' }));
     });
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
     });
@@ -2223,6 +2363,7 @@ describe('a house of goods is not a cellar', () => {
     exportSpy.mockClear();
     mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), flour()], rawItems: [goods[0]] });
     renderPage();
+    openTools();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export count sheet' }));
     });
@@ -2247,7 +2388,6 @@ describe('a house of goods is not a cellar', () => {
   it('says goods for a mixed house, keeps the cellar map, and never adds the food into bottles (r111 g4)', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), flour()], rawItems: [goods[0]] });
     renderPage();
-    expect(document.body.textContent).toContain('The stock room · Inventory');
     expect(screen.getByPlaceholderText('Search goods, producers, recipes')).toBeTruthy();
     expect(screen.getByTestId('inventory-read-sentence').textContent).toMatch(/^2 goods, .*bottles? on the 1 kept in bottles \(1 kept in other units is not added in\)/);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toContain('Good');
@@ -2256,7 +2396,6 @@ describe('a house of goods is not a cellar', () => {
   it('keeps the cellar words for a house of drinks alone', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), row({ id: 'b', name: 'Kalecik' })], rawItems: [] });
     renderPage();
-    expect(document.body.textContent).toContain('The cellar · Inventory');
     expect(screen.getByPlaceholderText('Search titles, producers, grapes, recipes')).toBeTruthy();
     expect(screen.getByTestId('inventory-read-sentence').textContent).toMatch(/^2 titles, .*bottle/);
   });
@@ -2405,7 +2544,8 @@ describe('/inventory on a phone', () => {
     const sheet = screen.getByTestId('inventory-filter-sheet');
     expect(within(sheet).getByTestId('inventory-chips')).toBeTruthy();
     expect(within(sheet).getByRole('group', { name: 'View' })).toBeTruthy();
-    expect(within(sheet).getByRole('button', { name: 'Tools' })).toBeTruthy();
+    expect(within(sheet).queryByRole('button', { name: 'Tools' })).toBeNull();
+    expect(screen.getAllByText('Tools').length).toBeGreaterThan(0);
   });
 
   it('the Filter button says how many controls are set, and Clear puts them back', () => {

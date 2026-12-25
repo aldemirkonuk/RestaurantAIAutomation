@@ -93,6 +93,16 @@ describe('/dishes offers the menu’s dishes', () => {
     expect(screen.queryByRole('button', { name: /from the menu|menu’s/ })).toBeNull();
   });
 
+  it('folds the offer into one line once the list has dishes, and opens it in place', async () => {
+    h.list = [{ id: A, name: 'Adana kebap', section: 'Mains', price: 420, hasRecipe: false, yieldServes: null, lineCount: 0, cost: null }];
+    mount();
+    const line = await screen.findByRole('button', { name: /^Your menu: 4 to add/ });
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Add the menu’s 4 dishes' })).toBeNull();
+    await userEvent.click(line);
+    expect(screen.getByRole('button', { name: 'Add the menu’s 4 dishes' })).toBeEnabled();
+  });
+
   it('sends at most 500 names in one run, the gateway’s limit', async () => {
     h.offer = Array.from({ length: 501 }, (_, i) => dish(`Plate ${i}`, null, 1));
     h.post.mockResolvedValue({ data: { added: [], already: [], notAdded: [], notOffered: [] } });
@@ -159,8 +169,17 @@ describe('/dishes offers the menu’s dishes', () => {
     h.offer = [];
     mount();
     const said = await screen.findByTestId('menu-dishes-no-menu');
-    expect(said).toHaveTextContent('No menu is current yet, so none of its dishes is offered here. Choose your menu on Menu.');
-    expect(screen.getByRole('link', { name: 'Menu' })).toHaveAttribute('href', '/menu');
+    expect(said).toHaveTextContent(/^No menu is current yet, so none of its dishes is offered here\.$/);
+    expect(screen.getByRole('link', { name: 'Open your menu' })).toHaveAttribute('href', '/menu');
+  });
+
+  it('with dishes on the list, the sentence itself links to Menu', async () => {
+    h.current = 0;
+    h.offer = [];
+    h.list = [{ id: A, name: 'Adana kebap', section: 'Mains', price: 420 }];
+    mount();
+    expect(await screen.findByTestId('menu-dishes-no-menu')).toHaveTextContent('Choose your menu on Menu.');
+    expect(screen.getByTestId('menu-dishes-no-menu').querySelector('a')).toHaveAttribute('href', '/menu');
   });
 
   it('is not read or shown for staff', async () => {

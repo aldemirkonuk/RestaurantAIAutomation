@@ -40,6 +40,9 @@ export interface PhoneRowsProps {
   onSelectAll?: () => void;
   /** Hover and focus handlers that warm the drawer's reads (use-item-prefetch.ts). */
   prefetch?: ReturnType<typeof useItemPrefetch>;
+  /** False: the card is name, on hand of par and status; price and recipe use come back with `full` or `keep`. */
+  full?: boolean;
+  keep?: string;
   /** A tap on the Used in chip: open the sheet at the Used in group. */
   onUsedIn?: (id: string) => void;
 }
@@ -53,6 +56,7 @@ const STAGGER_CARDS = 6;
  * it is drawn, and a link to a late good then loses its window (r107 review F3). A group head's.
  */
 const CARD_PX = 109;
+const SHORT_CARD_PX = 69;
 const GROUP_HEAD_PX = 40;
 
 /**
@@ -82,6 +86,9 @@ export function UsedInChip({ row, onUsedIn }: { row: InvRow; onUsedIn?: (id: str
 
 export default function PhoneRows(props: PhoneRowsProps) {
   const { rows, thing, grouped, openId, onToggle, canManage, currency, advice, onPriceChanged } = props;
+  const full = props.full !== false;
+  const withPrice = full || props.keep === 'Your price';
+  const withUsed = full || props.keep === 'Used in';
   const selecting = props.selected !== undefined && props.onSelect !== undefined;
   const counts = [0, 0, 0];
   for (const r of rows) counts[severity(r)] += 1;
@@ -90,7 +97,7 @@ export default function PhoneRows(props: PhoneRowsProps) {
   // Only the cards near the screen are drawn (r104 g2); the list stays whole.
   // A card is at least 64 px and grows with its price control, so the height
   // standing for the cards not drawn is the average of the ones that are.
-  const [cardPx, setCardPx] = useState(CARD_PX);
+  const [cardPx, setCardPx] = useState(full ? CARD_PX : SHORT_CARD_PX);
   const offsets = useMemo(
     () => rowOffsets(rows.length, cardPx, grouped ? GROUP_HEAD_PX : 0, (i) => grouped && (i === 0 || severity(rows[i - 1]) !== severity(rows[i]))),
     [rows, grouped, cardPx],
@@ -150,7 +157,7 @@ export default function PhoneRows(props: PhoneRowsProps) {
       role="group"
       aria-label={`The book: every ${thing} on hand`}
     >
-      {canManage && advice.status === 'ready' && !advice.targetSet ? (
+      {withPrice && canManage && advice.status === 'ready' && !advice.targetSet ? (
         <p className="ivc-target" data-testid="inventory-no-target">
           <a href="/settings?tab=target-margin">No target margin is set</a>, so no price advice is given.
         </p>
@@ -180,6 +187,7 @@ export default function PhoneRows(props: PhoneRowsProps) {
             ) : null}
             <div
               className="ivc-card"
+              data-full={full}
               data-testid={`inv-row-${row.id}`}
               data-standing={row.standing}
               data-open={open}
@@ -212,16 +220,28 @@ export default function PhoneRows(props: PhoneRowsProps) {
                   </span>
                 ) : null}
                 <span className="ivc-line ivc-sub">
-                  <span className="iv-num">
-                    {liveWords(row)} live · par {listFigure(row.par, row.uom)}
-                  </span>
+                  {full ? (
+                    <span className="iv-num">
+                      {liveWords(row)} live · par {listFigure(row.par, row.uom)}
+                    </span>
+                  ) : null}
                   <span className="ivc-status" data-standing={row.standing}>
                     <span aria-hidden className="ivc-dot" />
                     <span className={attention ? 'ivc-word' : 'iv-sr'}>{word}</span>
                   </span>
+                  {!full && row.shadow !== null && row.shadow > 0 ? (
+                    <span className="iv-num">+{listFigure(row.shadow, row.uom)} to count in</span>
+                  ) : null}
                 </span>
+                {full ? null : (
+                  <span className="ivc-hand iv-num">
+                    <span className="ivc-hand__n">{listFigure(row.stock, row.uom)}</span>
+                    {row.par === null ? null : <span className="iv-dim">of {listFigure(row.par, row.uom)}</span>}
+                  </span>
+                )}
               </button>
-              <UsedInChip row={row} onUsedIn={props.onUsedIn} />
+              {withUsed ? <UsedInChip row={row} onUsedIn={props.onUsedIn} /> : null}
+              {withPrice ? (
               <div className="ivc-price iv-num">
                 {canManage ? (
                   <HousePriceCell
@@ -239,6 +259,7 @@ export default function PhoneRows(props: PhoneRowsProps) {
                   cellMoney(row.bottle, currency)
                 )}
               </div>
+              ) : null}
               <NameHint inventoryId={row.id} />
             </div>
           </Fragment>

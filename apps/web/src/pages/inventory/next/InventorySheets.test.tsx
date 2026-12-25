@@ -757,8 +757,8 @@ describe('the search hint keeps its keyboard key off a phone (INV-W40)', () => {
     const { join } = await import('node:path');
     const css = readFileSync(join(__dirname, 'inventory-next.css'), 'utf8');
     const page = readFileSync(join(__dirname, 'InventoryNext.tsx'), 'utf8');
-    expect(page).toContain('accents ignored<span className="iv-key"> · /</span>');
-    expect(css).toMatch(/@media \(hover: none\) and \(pointer: coarse\) \{\s*\.iv-hint \.iv-key \{\s*display: none;/);
+    expect(page).toContain('Search ignores accents<span className="iv-key">; press / to reach it</span>.');
+    expect(css).toMatch(/@media \(hover: none\) and \(pointer: coarse\) \{\s*\.iv-page \.iv-key \{\s*display: none;/);
   });
 });
 

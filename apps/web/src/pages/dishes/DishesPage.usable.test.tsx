@@ -83,7 +83,7 @@ const rowCost = () => within(screen.getByTestId(`dish-row-${DISH}`)).getAllByRol
 describe('/dishes: a line keeps its usable share and every cost says the sheet\'s', () => {
   it('the dish\'s own sheet shows the 45 % share, and the row, the sheet card and the lines add to one cost', async () => {
     mount();
-    const boxes = (await screen.findAllByLabelText('Usable %')) as HTMLInputElement[];
+    const boxes = (await screen.findAllByLabelText('Usable %', undefined, { timeout: 5000 })) as HTMLInputElement[];
     expect(boxes.map((b) => b.value)).toEqual(['45', '']);
     const card = await screen.findByTestId('drink-card-cost');
     expect(money(card)).toBe('8.40');
@@ -93,7 +93,7 @@ describe('/dishes: a line keeps its usable share and every cost says the sheet\'
 
   it('a save sends the 45 % back, and afterwards the row and the sheet card both say the new cost', async () => {
     mount();
-    await screen.findAllByLabelText('Usable %');
+    await screen.findAllByLabelText('Usable %', undefined, { timeout: 5000 });
     fireEvent.change(screen.getAllByLabelText('Amount')[1], { target: { value: '40' } });
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));

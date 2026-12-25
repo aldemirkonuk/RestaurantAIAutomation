@@ -25,9 +25,10 @@
  *  - Goods whose count was refused or whose outcome is not known can be sent
  *    again; a recorded or held one cannot be sent twice from this opening.
  */
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { HoldToApprove, Sheet } from '@/components/mudavym';
+import { Why } from '@/components/mudavym/Why';
 import { getErrorStatus } from '../../../services/api/client';
 import { queryKeys } from '../../../lib/query-keys';
 import { newClientCountId, submitSpotCount } from '../../../lib/spotCountOutbox';
@@ -156,6 +157,7 @@ export default function CountMany({ rows, uomOf, what, onClose }: CountManyProps
   const [outcomes, setOutcomes] = useState<Record<string, CountOutcome>>({});
   const [sending, setSending] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const list = useRef<HTMLOListElement>(null);
   const [summary, setSummary] = useState<{ text: string; alarm: boolean } | null>(null);
 
   const units = useMemo(() => new Map(rows.map((r) => [r.id, amountUnit(uomOf(r))])), [rows, uomOf]);
@@ -172,7 +174,7 @@ export default function CountMany({ rows, uomOf, what, onClose }: CountManyProps
 
   if (rows.length > COUNT_MANY_MAX) {
     return (
-      <Sheet open bodyClassName="iv-sheet-body" onClose={onClose} label={`Count ${what}`} eyebrow="Count many" title="Too many to count at once">
+      <Sheet open bodyClassName="iv-sheet-body" onClose={onClose} label={`Count ${what}`} title="Too many to count at once">
         <p className="iv-said" data-testid="count-many-too-many">
           That is {fmtCount(rows.length)} titles. Filter the list by a zone or a kind, or select the titles, to {fmtCount(COUNT_MANY_MAX)} or
           fewer, and count them here; each title can still be counted from its own row.
@@ -218,6 +220,24 @@ export default function CountMany({ rows, uomOf, what, onClose }: CountManyProps
     if (failed > 0) setAttempt((k) => k + 1);
   };
 
+  // Enter walks to the next box still open, so a shelf is counted without letting go of the phone.
+  const next = (from: HTMLInputElement) => {
+    const boxes = Array.from(list.current?.querySelectorAll<HTMLInputElement>('input:not(:disabled)') ?? []);
+    const to = boxes[boxes.indexOf(from) + 1];
+    if (to) {
+      to.focus();
+      to.scrollIntoView?.({ block: 'center' });
+    } else from.blur();
+  };
+  // One bottle at a time by thumb: + on a blank box is the first one found, − at 0 stays at 0.
+  const step = (r: InvRow, by: 1 | -1) =>
+    setTyped((prev) => {
+      const now = (prev[r.id] ?? '').trim();
+      const at = now === '' ? null : Number(now);
+      if (at !== null && !Number.isInteger(at)) return prev;
+      return { ...prev, [r.id]: String(Math.max(0, (at ?? 0) + by)) };
+    });
+
   const n = ready.length;
   const label =
     unreadable.length > 0
@@ -233,15 +253,31 @@ export default function CountMany({ rows, uomOf, what, onClose }: CountManyProps
       bodyClassName="iv-sheet-body"
       onClose={onClose}
       label={`Count ${what}: what is on the shelf, sealed before the book changes`}
-      eyebrow="Count many"
       title={`Count ${what}`}
-      footer={<span>Each count sets its title’s book to what was counted and stamps its last-counted date.</span>}
+      footer={
+        <div className="cm-foot">
+          <p data-testid="count-many-tally">
+            {fmtCount(n)} of {fmtCount(open.length)} {open.length === 1 ? 'title' : 'titles'} still to count {n === 1 ? 'has' : 'have'} an amount;{' '}
+            {fmtCount(blank)} {blank === 1 ? 'is' : 'are'} blank and will not be counted.
+          </p>
+          <HoldToApprove
+            key={`count-many-${attempt}`}
+            label={sending ? 'Recording…' : label}
+            approvedLabel="Counts recorded"
+            boundSummary={n === 0 ? undefined : `${fmtCount(n)} ${n === 1 ? 'count' : 'counts'} of ${what}`}
+            disabled={sending || n === 0 || unreadable.length > 0}
+            onApprove={() => send()}
+          />
+        </div>
+      }
     >
-      <p className="iv-said">
-        Type what is on the shelf for each title you count, then hold to seal them all. A box left blank is not counted; type 0 for an
-        empty shelf. The book’s figures are shown after the seal, so they cannot steer the count.
-      </p>
-      <ol className="cm-list" data-testid="count-many-list">
+      <p className="iv-said">A blank box is skipped. Type 0 for an empty shelf.</p>
+      {summary ? (
+        <p role={summary.alarm ? 'alert' : 'status'} className={summary.alarm ? 'iv-said iv-said-alarm cm-sum' : 'iv-said cm-sum'} data-testid="count-many-summary">
+          {summary.text}
+        </p>
+      ) : null}
+      <ol ref={list} className="cm-list" data-testid="count-many-list">
         {rows.map((r) => {
           const unit = units.get(r.id)!;
           const id = `${baseId}-${r.id}`;
@@ -250,21 +286,39 @@ export default function CountMany({ rows, uomOf, what, onClose }: CountManyProps
           const outcome = outcomes[r.id];
           const locked = done(r.id) || sending;
           return (
-            <li key={r.id} className="cm-row" data-testid="count-many-row">
+            <li key={r.id} className="cm-row" data-done={done(r.id) ? 'true' : undefined} data-testid="count-many-row">
               <label htmlFor={id} className="cm-name">
                 {titleOf(r)}
                 <span className="iv-note"> in {unit.fieldUnit}</span>
               </label>
-              <input
-                id={id}
-                className="mdv-count__input iv-amount-input cm-input"
-                inputMode={unit.whole ? 'numeric' : 'decimal'}
-                autoComplete="off"
-                aria-describedby={`${id}-said`}
-                value={value}
-                disabled={locked}
-                onChange={(e) => setTyped((prev) => ({ ...prev, [r.id]: e.target.value }))}
-              />
+              <span className="cm-step">
+                {unit.whole ? (
+                  <button type="button" className="cm-btn iv-focus" aria-label={`One fewer ${titleOf(r)}`} disabled={locked || n === 0 || n === null} onClick={() => step(r, -1)}>
+                    −
+                  </button>
+                ) : null}
+                <input
+                  id={id}
+                  className="mdv-count__input iv-amount-input cm-input"
+                  inputMode={unit.whole ? 'numeric' : 'decimal'}
+                  enterKeyHint="next"
+                  autoComplete="off"
+                  aria-describedby={`${id}-said`}
+                  value={value}
+                  disabled={locked}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    next(e.currentTarget);
+                  }}
+                  onChange={(e) => setTyped((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                />
+                {unit.whole ? (
+                  <button type="button" className="cm-btn iv-focus" aria-label={`One more ${titleOf(r)}`} disabled={locked} onClick={() => step(r, 1)}>
+                    +
+                  </button>
+                ) : null}
+              </span>
               <span id={`${id}-said`} className={outcome && !done(r.id) ? 'iv-note iv-said-alarm cm-said' : 'iv-note cm-said'}>
                 {outcome?.kind === 'recorded'
                   ? gapWords(outcome.book, outcome.counted, wordsOf(unit))
@@ -276,31 +330,18 @@ export default function CountMany({ rows, uomOf, what, onClose }: CountManyProps
                         ? ''
                         : n === null
                           ? (unit.why(value) ?? `Not an amount this book can hold. ${unit.hint}`)
-                          : `Reads as ${unit.words(n)}.`}
+                          : unit.whole
+                            ? ''
+                            : `Reads as ${unit.words(n)}.`}
               </span>
             </li>
           );
         })}
       </ol>
-      <p className="iv-note" data-testid="count-many-tally">
-        {fmtCount(n)} of {fmtCount(open.length)} {open.length === 1 ? 'title' : 'titles'} still to count {n === 1 ? 'has' : 'have'} an amount;{' '}
-        {fmtCount(blank)} {blank === 1 ? 'is' : 'are'} blank and will not be counted.
-      </p>
-      <div style={{ marginTop: 14 }}>
-        <HoldToApprove
-          key={`count-many-${attempt}`}
-          label={sending ? 'Recording…' : label}
-          approvedLabel="Counts recorded"
-          boundSummary={n === 0 ? undefined : `${fmtCount(n)} ${n === 1 ? 'count' : 'counts'} of ${what}`}
-          disabled={sending || n === 0 || unreadable.length > 0}
-          onApprove={() => send()}
-        />
-      </div>
-      {summary ? (
-        <p role={summary.alarm ? 'alert' : 'status'} className={summary.alarm ? 'iv-said iv-said-alarm' : 'iv-said'} style={{ marginTop: 12 }} data-testid="count-many-summary">
-          {summary.text}
-        </p>
-      ) : null}
+      <Why label="What a count does">
+        Each count sets its title’s book to what was counted and stamps its last-counted date. The book’s figures are shown after the seal,
+        so they cannot steer the count. A box left blank is not counted.
+      </Why>
     </Sheet>
   );
 }

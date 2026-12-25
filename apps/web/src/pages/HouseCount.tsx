@@ -20,6 +20,7 @@ import {
 import { FirstOrders } from '../components/onboarding/FirstOrders'
 import { CountAssist } from '../components/onboarding/CountAssist'
 import { ShareCount, readLocationNames } from '../components/onboarding/ShareCount'
+import './HouseContents.css'
 
 /** The incoming card (onboarding-r110-g2): 24 px and a fade, 200 ms. */
 export const CARD_ENTER = { px: 24, ms: 200, easing: 'cubic-bezier(0.16,1,0.3,1)' } as const
@@ -34,6 +35,14 @@ type Load =
   | { kind: 'foreign' }
   | { kind: 'read'; goods: CountGood[]; total: number; all: CountGood[]; names: Map<string, string> }
 type Mark = 'counted' | 'skipped'
+
+/** Why what was typed is not a count. */
+function refusalOf(kind: Exclude<ReturnType<typeof readTypedCount>['kind'], 'count'>, unit: string): string {
+  if (kind === 'empty') return 'Type what is on the shelf, or Skip it for later.'
+  if (kind === 'negative') return 'A count cannot be below zero.'
+  if (kind === 'decimal') return `Whole ${unit} only: this good is counted in whole ${unit}.`
+  return 'That is not a number we can write. Type whole numbers only.'
+}
 
 /**
  * /house/count — the first stock count, one good per card, shelf to sheet
@@ -64,6 +73,7 @@ export default function HouseCount() {
   const [marks, setMarks] = useState<Record<string, Mark>>({})
   const [refusal, setRefusal] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
+  const [saved, setSaved] = useState<string | null>(null)
   // Counts the outbox holds, not the server: laid over its on-hand at the end.
   const [queued, setQueued] = useState<Record<string, number>>({})
   // A key per good and number, made at the tap and reused on a retry of the
@@ -158,20 +168,8 @@ export default function HouseCount() {
   const next = async () => {
     if (!good || writing) return
     const read = readTypedCount(typed[good.id] ?? '')
-    if (read.kind === 'empty') {
-      setRefusal('Type what is on the shelf, or Skip it for later.')
-      return
-    }
-    if (read.kind === 'negative') {
-      setRefusal('A count cannot be below zero.')
-      return
-    }
-    if (read.kind === 'decimal') {
-      setRefusal(`Whole ${unitWord(good.uom)} only: this good is counted in whole ${unitWord(good.uom)}.`)
-      return
-    }
-    if (read.kind === 'unreadable') {
-      setRefusal('That is not a number we can write. Type whole numbers only.')
+    if (read.kind !== 'count') {
+      setRefusal(refusalOf(read.kind, unitWord(good.uom)))
       return
     }
     if (!houseId) {
@@ -195,6 +193,7 @@ export default function HouseCount() {
         return waiting ? { ...rest, [good.id]: read.qty } : rest
       })
       setMarks((m) => ({ ...m, [good.id]: 'counted' }))
+      setSaved(`${good.name}: ${read.qty} ${waiting ? 'kept on this phone' : 'saved'}`)
       go(index + 1, 'next')
     } catch {
       setRefusal('This count was not written. Try Next again.')
@@ -206,8 +205,22 @@ export default function HouseCount() {
   const skip = () => {
     if (!good) return
     // Writes nothing: the good stays "not counted" (or keeps an earlier count).
+    setSaved(null)
     setMarks((m) => (m[good.id] === 'counted' ? m : { ...m, [good.id]: 'skipped' }))
     go(index + 1, 'next')
+  }
+
+  const typedNow = good ? readTypedCount(typed[good.id] ?? '') : null
+  const step = (by: 1 | -1) => {
+    if (!good || !typedNow) return
+    // What was typed is the person's: a number we cannot read is said, never replaced.
+    if (typedNow.kind !== 'count' && typedNow.kind !== 'empty') {
+      setRefusal(refusalOf(typedNow.kind, unitWord(good.uom)))
+      return
+    }
+    const from = typedNow.kind === 'count' ? typedNow.qty : 0
+    setRefusal(null)
+    setTyped((t) => ({ ...t, [good.id]: String(Math.max(0, from + by)) }))
   }
 
   const counted = Object.values(marks).filter((m) => m === 'counted').length
@@ -216,16 +229,16 @@ export default function HouseCount() {
   const progress = goods.length > 0 ? (before + Math.min(index, goods.length)) / (before + goods.length) : 0
 
   return (
-    <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
+    <div className="house min-h-screen bg-[#fbfaf7] text-[#211f1b]">
       <header className="h-14 border-b border-[#211f1b]/15 bg-white px-5 flex items-center justify-between">
         <Link className="inline-flex min-h-11 min-w-11 items-center" to="/house" aria-label="Back to your house">
           <BrandMark size={24} alt="" />
         </Link>
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6d685f]">
+        <span className="text-sm text-[#6d685f]">
           The first count{shelfName ? ` · ${shelfName}` : ''}
         </span>
       </header>
-      <main className="mx-auto max-w-xl px-5 py-12">
+      <main className="mx-auto max-w-xl px-5">
         {load.kind === 'reading' ? (
           <p className="font-serif text-2xl text-[#b7b2a8]" role="status">
             Reading the goods on your shelf…
@@ -291,91 +304,98 @@ export default function HouseCount() {
                 <TodaysOrders goods={fresh} queued={queued} />
               </>
             ) : null}
-            <Link to="/house" className="mt-8 inline-flex min-h-11 items-center bg-[#1a5e6b] px-5 py-2.5 text-white">
+            <Link to="/house" className="mt-8 house-main inline-flex min-h-11 items-center bg-[#1a5e6b] px-5 py-2.5 text-white">
               Back to your house
             </Link>
           </div>
         ) : good ? (
           <>
-            {shelf === null ? <ShareCount shelves={shelvesOf(load.all, load.names)} /> : null}
-            {/* The counter snaps: a count is a fact. */}
-            <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#1a5e6b]" data-testid="house-count-counter">
-              {before + index + 1} of {before + goods.length}
-            </p>
-            <div className="mt-2 h-px w-full bg-[#211f1b]/10" aria-hidden="true">
+            <div className="hc-top">
+              {/* The counter snaps: a count is a fact. */}
+              <p data-testid="house-count-counter">
+                {before + index + 1} of {before + goods.length}
+              </p>
+              {saved ? <p className="hc-saved" role="status" data-testid="house-count-saved">{saved}</p> : null}
+            </div>
+            <div className="mt-2 h-1 w-full rounded-full bg-[#211f1b]/10" aria-hidden="true">
               <div
                 data-testid="house-count-hairline"
-                className="h-px w-full origin-left rtl:origin-right bg-[#1a5e6b] motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+                className="h-1 w-full origin-left rounded-full rtl:origin-right bg-[#1a5e6b] motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
                 style={{ transform: `scaleX(${progress})` }}
               />
             </div>
-            <div key={good.id} ref={card} className="mt-8" data-testid="house-count-card" data-good={good.id}>
-              <label className="block">
-                <span className="block font-serif text-3xl">{good.name}</span>
-                <span className="mt-1 block text-sm text-[#6d685f]">How many are on the shelf, in {unitWord(good.uom)}?</span>
-                <span className="mt-3 flex items-baseline gap-3">
-                  <input
-                    ref={field}
-                    aria-label={`Count of ${good.name}, in ${unitWord(good.uom)}`}
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={typed[good.id] ?? ''}
-                    onChange={(event) => {
-                      const value = event.target.value
-                      setRefusal(null)
-                      setTyped((t) => ({ ...t, [good.id]: value }))
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault()
-                        void next()
-                      }
-                    }}
-                    className="block w-32 border-b border-[#211f1b]/25 bg-transparent pb-2 text-3xl tabular-nums outline-none"
-                  />
-                  <span className="text-lg text-[#6d685f]">{unitWord(good.uom)}</span>
-                </span>
+            <div key={good.id} ref={card} className="mt-6" data-testid="house-count-card" data-good={good.id}>
+              <label htmlFor="house-count-field" className="hc-head">
+                <span className="hc-name font-serif">{good.name}</span>
+                <span className="hc-ask">How many are on the shelf, in {unitWord(good.uom)}?</span>
               </label>
-              {houseId && (
-                <CountAssist
-                  goodId={good.id}
-                  houseId={houseId}
-                  onFill={(value) => {
+              <div className="hc-step">
+                <button type="button" aria-label="One fewer" disabled={typedNow?.kind !== 'count' || typedNow.qty === 0} onClick={() => step(-1)}>
+                  −
+                </button>
+                <input
+                  id="house-count-field"
+                  ref={field}
+                  aria-label={`Count of ${good.name}, in ${unitWord(good.uom)}`}
+                  inputMode="numeric"
+                  enterKeyHint="next"
+                  autoComplete="off"
+                  placeholder={unitWord(good.uom)}
+                  value={typed[good.id] ?? ''}
+                  onChange={(event) => {
+                    const value = event.target.value
                     setRefusal(null)
                     setTyped((t) => ({ ...t, [good.id]: value }))
                   }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      void next()
+                    }
+                  }}
                 />
-              )}
+                <button type="button" aria-label="One more" onClick={() => step(1)}>
+                  +
+                </button>
+              </div>
               {/* Held open: no shift. */}
-              <p className="mt-2 min-h-[1.25rem] text-sm text-red-700" role="alert">
+              <p className="hc-refusal text-red-700" role="alert">
                 {refusal ?? ''}
               </p>
-              <div className="mt-6 flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => void next()}
-                  disabled={writing}
-                  className="min-h-[44px] bg-[#1a5e6b] px-5 text-white disabled:opacity-40"
-                >
-                  Next
-                </button>
-                <button
-                  type="button"
-                  onClick={skip}
-                  className="min-h-[44px] border border-[#211f1b]/25 px-5"
-                >
-                  Skip
-                </button>
+              <div className="hc-acts">
                 <button
                   type="button"
                   onClick={() => go(index - 1, 'back')}
                   disabled={index === 0}
-                  className="min-h-[44px] px-5 text-[#6d685f] underline underline-offset-4 disabled:opacity-40"
+                  className="text-[#6d685f] disabled:opacity-40"
                 >
                   Back
                 </button>
+                <button type="button" onClick={skip} className="border border-[#211f1b]/25">
+                  Skip
+                </button>
+                <button type="button" onClick={() => void next()} disabled={writing} aria-busy={writing} className="hc-next">
+                  Next
+                </button>
               </div>
+              {houseId && (
+                <div className="hc-more">
+                  <CountAssist
+                    goodId={good.id}
+                    houseId={houseId}
+                    onFill={(value) => {
+                      setRefusal(null)
+                      setTyped((t) => ({ ...t, [good.id]: value }))
+                    }}
+                  />
+                </div>
+              )}
             </div>
+            {shelf === null ? (
+              <div className="mt-4">
+                <ShareCount shelves={shelvesOf(load.all, load.names)} />
+              </div>
+            ) : null}
           </>
         ) : null}
       </main>
