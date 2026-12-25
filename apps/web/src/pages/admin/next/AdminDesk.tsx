@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sheet, Wordmark } from '@/components/mudavym';
+import { Sheet } from '@/components/mudavym';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { FoldRow, ListGroup, StateMark } from '@/components/settings/HouseList';
 import { useAuth } from '@/contexts/AuthContext';
 import apiClient, { getErrorMessage } from '@/services/api/client';
 import { ensureFraunces } from './fonts';
-import { SlidingPill } from '../../../components/mudavym/SlidingPill';
 import './admin-desk.css';
 
 type Agent = { agent_name: string; version: string | null; status: string; healthy: boolean | null };
@@ -66,7 +67,6 @@ export default function AdminDesk() {
   const [sending, setSending] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ agent: Agent } & Read<AgentDetail> | null>(null);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'healthy' | 'attention'>('all');
   const actionInFlight = useRef(false);
   // Bumped on every openDetail call and on every manual close, so a read that lands
   // after the sheet was closed (or after a different agent was opened) is discarded
@@ -192,64 +192,112 @@ export default function AdminDesk() {
     }
   }
 
-  return <main className="mudavym admin-desk" data-ground="charcoal">
-    <header className="admin-desk__masthead"><Wordmark /><span className="admin-desk__eyebrow">THE OPERATIONS DESK</span></header>
-    <div className="admin-desk__heading"><div><h1>The house, at work.</h1><p>The services behind Mudavym, with the last reading kept in view.</p></div>
-      <button type="button" onClick={() => setRevision(value => value + 1)} disabled={initialLoading || refreshing || sending}>{refreshing ? 'Reading…' : 'Read again'}</button></div>
-    {access.error && access.value && <p role="status" className="admin-desk__notice admin-desk__stale">Platform permission could not be re-verified this time. Showing the last confirmed grant below.</p>}
-    {access.error && !access.value && <p role="alert" className="admin-desk__notice">Platform permission could not be verified. Operator controls are unavailable.</p>}
-    {!canRead && !initialLoading ? <p role="status">This desk is available to house owners and platform operators. <Link to="/">Return to the house.</Link></p> : canRead && <>
-      <nav className="admin-desk__links" aria-label="House registers"><Link to="/settings">House settings ↗</Link><Link to="/connections">Connections ↗</Link><Link to="/logs">Activity ledger ↗</Link></nav>
-      {outcome && <p role="status" className="admin-desk__notice">{outcome}</p>}
-      <section aria-labelledby="desk-agents"><div className="admin-desk__section-head"><h2 id="desk-agents">The agents</h2>
-        <span>{agents.value ? `Read ${stamp(agents.asOf)}` : awaiting(agents) ? 'Awaiting a reading' : 'No reading yet'}{agents.error && agents.value && <span className="admin-desk__stale"> · re-read failed, showing the last reading</span>}</span></div>
-        <p>These services work across every house on Mudavym. {operator ? 'Your platform grant permits restart and stop.' : 'Health is shown here; platform operators handle restarts and stops.'} Select an agent for its counters.</p>
-        {agents.error && !agents.value && <p role="alert">Agent health is unavailable. {agents.error}</p>}
-        {!!agents.value?.agents.length && <div className="admin-desk__filters"><SlidingPill<'all' | 'healthy' | 'attention'> ariaLabel="Filter by health" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: 'All' }, { value: 'healthy', label: 'Healthy' }, { value: 'attention', label: 'Needs attention' }]} /></div>}
-        {awaiting(agents) ? <p role="status">Reading the agent register…</p> : agents.value?.agents.length === 0 ? <p role="status">The orchestrator answered. It reports no running agents.</p> : agents.value && (() => {
-          const visible = agents.value.agents.filter(agent => statusFilter === 'all' ? true : statusFilter === 'healthy' ? agent.healthy === true : agent.healthy !== true);
-          return visible.length === 0 ? <p role="status">No agent matches this filter.</p> : <div className="admin-desk__register">
-            {visible.map(agent => <article key={agent.agent_name} className="admin-desk__row" role="button" tabIndex={0} onClick={() => void openDetail(agent)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void openDetail(agent); } }}>
-              <div><h3>{agent.agent_name.replace(/_/g, ' ')}</h3><p>Version {agent.version ?? 'not recorded'}</p></div>
-              <span className="admin-desk__state" data-state={agent.healthy === true ? 'healthy' : agent.healthy === false ? 'attention' : 'unknown'}>{agent.status} · {agent.healthy === true ? 'responding' : agent.healthy === false ? 'needs attention' : 'health unknown'}</span>
-              {operator && <div className="admin-desk__actions">{(['restart', 'stop'] as const).map(action => <button key={action} type="button" disabled={sending} onClick={event => { event.stopPropagation(); setSelection({ agent, action }); setConfirmation(''); }}>{action === 'restart' ? 'Restart' : 'Stop'}</button>)}</div>}
-            </article>)}
-          </div>;
-        })()}
-      </section>
-      <section aria-labelledby="desk-services"><div className="admin-desk__section-head"><h2 id="desk-services">Behind the desk</h2><span>OBSERVATION & CONFIGURATION</span></div>
-        <div className="admin-desk__register"><article className="admin-desk__row"><div><h3>Database</h3><p>A bounded read from the gateway to the database.</p></div><span>{awaiting(ready) ? 'Reading…' : ready.value?.checks?.database ?? 'Unavailable'}</span></article>
-          {ready.error && !ready.value && <p role="alert">The database reading could not be fetched. {ready.error}</p>}
-          <article className="admin-desk__row" data-testid="desk-mail-watch"><div><h3>Gmail inbound watch</h3><p>The deployment mailbox's Gmail credentials. A working credential lets the gateway hold the push subscription that brings vendor replies in, for every house — this reading checks the credential, not whether that subscription is actually live.</p></div>
-            <span>{mailWatch.value ? (mailWatch.value.configured ? 'Configured' : 'Not configured') : awaiting(mailWatch) ? 'Reading…' : 'Unavailable'}</span></article>
-          {mailWatch.error && !mailWatch.value && <p role="alert">The Gmail watch status could not be read. {mailWatch.error}</p>}
-          {awaiting(providers) ? <p>Reading provider configuration…</p> : providers.error && !providers.value ? <p role="alert">Provider configuration is unavailable. {providers.error}</p> : providers.value?.providers.filter(provider => provider.id !== 'supabase').map(provider => <article key={provider.id} className="admin-desk__row"><div><h3>{provider.name}</h3><p>{provider.desc}</p></div><span>{provider.status}</span></article>)}
-        </div><p className="admin-desk__caption">A configured key is not a successful model call. This reading does not spend model credits.</p>
-        {providers.error && providers.value && <p className="admin-desk__caption admin-desk__stale">Provider re-read failed, showing the last reading.</p>}
-        {mailWatch.value && <p className="admin-desk__caption">Gmail watch read {stamp(mailWatch.asOf)}. Configured means the gateway holds working Gmail credentials, not that the push subscription is confirmed live; it does not prove a reply has arrived.{mailWatch.error && <span className="admin-desk__stale"> · Gmail watch re-read failed, showing the last reading</span>}</p>}
-        {ready.value && <p className="admin-desk__caption">Gateway {ready.value.commit === 'unknown' ? 'revision not recorded' : ready.value.commit.slice(0, 12)} · started {stamp(ready.value.bootedAt)} · database read {stamp(ready.value.checkedAt)}{ready.error && <span className="admin-desk__stale"> · re-read failed, showing the last reading</span>}</p>}
-      </section>
-      {operator && <section aria-labelledby="desk-receipts"><div className="admin-desk__section-head"><h2 id="desk-receipts">Operation receipts</h2><span>LATEST 25 · PLATFORM</span></div>
-        {awaiting(receipts) ? <p>Reading receipts…</p> : receipts.error && !receipts.value ? <p role="alert">Operation receipts are unavailable. {receipts.error}</p> : receipts.value?.operations.length === 0 ? <p>No platform operation has been recorded.</p> : receipts.value?.operations.map(receipt => <article key={receipt.id} className="admin-desk__row"><div><h3>{receipt.action} · {receipt.agent_name}</h3><p>{stamp(receipt.requested_at)}</p>
-          {/* ADR 0149 row 42: read-repair stays, and says so plainly once the orchestrator's
-              own record of the request is gone — most often because it restarted. */}
-          {receipt.remote === 'absent' && <p className="admin-desk__caption admin-desk__stale">The orchestrator has no record of this request any more — most likely it restarted since. This receipt will not settle further on its own.</p>}
-        </div><span>{receipt.status === 'unknown' ? 'Outcome unknown — check agent health' : receipt.status}</span></article>)}
-        {receipts.error && receipts.value && <p className="admin-desk__caption admin-desk__stale">Receipt re-read failed, showing the last reading.</p>}
-      </section>}
-    </>}
-    <footer className="admin-desk__footer"><Wordmark /><span>Every reading has a time. Every action leaves a receipt.</span></footer>
-    <Sheet open={selection !== null} onClose={() => { if (!sending) setSelection(null); }} label={selection?.action === 'restart' ? 'Restart this agent for every house once you type its name; leaving changes nothing' : 'Stop this agent for every house once you type its name; leaving changes nothing'} title={selection?.action === 'restart' ? 'Restart this agent?' : 'Stop this agent?'} eyebrow="PLATFORM OPERATION" ground="charcoal">
-      {selection && <div className="admin-desk__confirmation"><p>This will {selection.action} <strong>{selection.agent.agent_name}</strong> for <strong>every house on Mudavym</strong>. Work handled by this agent may be interrupted.{selection.action === 'stop' ? ' A stop lasts only until the next deploy or process restart, not a persistent disable.' : ''} Leaving before confirmation changes nothing.</p>
+  const all = agents.value?.agents ?? [];
+  // An agent whose health could not be read is never counted as responding.
+  const attention = all.filter(agent => agent.healthy !== true);
+  const healthy = all.filter(agent => agent.healthy === true);
+  const status = !canRead ? undefined
+    : !agents.value ? (agents.error ? 'Agent health is unknown' : 'Reading the services…')
+    : all.length === 0 ? 'No agent is running'
+    : attention.length ? `${attention.length} of ${all.length} agents need attention`
+    : `All ${all.length} agents responding`;
+  const agentRow = (agent: Agent) => (
+    <button key={agent.agent_name} type="button" className="hl-row" onClick={() => void openDetail(agent)}>
+      <span className="hl-row__label">{agent.agent_name.replace(/_/g, ' ')}</span>
+      <StateMark tone={agent.healthy === true ? 'good' : agent.healthy === false ? 'warn' : 'quiet'}>
+        {agent.status} · {agent.healthy === true ? 'responding' : agent.healthy === false ? 'needs attention' : 'health unknown'}
+      </StateMark>
+      <span className="hl-chev" aria-hidden />
+    </button>
+  );
+  const receiptRow = (receipt: Receipt) => (
+    <FoldRow key={receipt.id} label={`${receipt.action === 'restart' ? 'Restart' : 'Stop'} · ${receipt.agent_name}`}
+      value={receipt.status === 'unknown' ? 'Outcome unknown, check agent health' : receipt.status}
+      tone={receipt.status === 'succeeded' ? 'plain' : 'warn'}>
+      <p className="ad-say">Asked for {stamp(receipt.requested_at)}.</p>
+      {/* ADR 0149 row 42: once the orchestrator's own record is gone, read-repair says so plainly. */}
+      {receipt.remote === 'absent' && <p className="ad-say">The orchestrator has no record of this request any more, most likely because it restarted since. This receipt will not settle further on its own.</p>}
+    </FoldRow>
+  );
+  const operations = receipts.value?.operations ?? [];
+
+  return <main className="mudavym hl-page" data-ground="charcoal">
+    <div className="hl-page__in">
+      <PageHead title="Operations desk" status={status}
+        action={<button type="button" className="hl-btn" aria-busy={refreshing || undefined} onClick={() => setRevision(value => value + 1)} disabled={initialLoading || refreshing || sending}>{refreshing ? 'Reading…' : 'Read again'}</button>} />
+      {access.error && access.value && <p role="status" className="ad-notice">Platform permission could not be re-verified this time. Showing the last confirmed grant.</p>}
+      {access.error && !access.value && <p role="alert" className="ad-notice">Platform permission could not be verified. Operator controls are unavailable.</p>}
+      {outcome && <p role="status" className="ad-notice" data-tone="said">{outcome}</p>}
+      {!canRead && !initialLoading ? (
+        <div className="hl-empty"><p role="status">This desk is available to house owners and platform operators.</p><Link className="hl-btn" to="/">Back to your restaurant</Link></div>
+      ) : canRead && <>
+        <ListGroup title="Agents" aside={agents.value ? `Read ${stamp(agents.asOf)}` : undefined}
+          aboutLabel="Who may restart one"
+          about={<p>These services work across every house on Mudavym. {operator ? 'Your platform grant permits restart and stop: open an agent to use them.' : 'Platform operators handle restarts and stops.'}</p>}>
+          {agents.error && agents.value && <p className="ad-stale" role="status">The re-read failed, showing the last reading.</p>}
+          {agents.error && !agents.value && <p role="alert">Agent health is unavailable. {agents.error}</p>}
+          {awaiting(agents) && <p role="status">Reading the agent register…</p>}
+          {agents.value && all.length === 0 && <p role="status">The orchestrator answered. It reports no running agents.</p>}
+          {attention.map(agentRow)}
+          {healthy.length > 0 && (
+            <FoldRow label={attention.length ? 'The rest' : 'Every agent'} value={`${healthy.length} responding`} tone="good">
+              <div className="ad-nested" role="group" aria-label="Agents responding">{healthy.map(agentRow)}</div>
+            </FoldRow>
+          )}
+        </ListGroup>
+
+        <ListGroup title="Services" aboutLabel="What these readings prove"
+          about={<p>A configured key is not a successful model call, and this reading does not spend model credits.</p>}>
+          <FoldRow label="Database" value={awaiting(ready) ? 'Reading…' : ready.value?.checks?.database ?? 'Unavailable'}
+            tone={awaiting(ready) ? 'quiet' : !ready.value ? 'bad' : ready.value.checks?.database === 'reachable' ? 'good' : 'warn'}>
+            <p className="ad-say">A bounded read from the gateway to the database.</p>
+            {ready.value && <dl className="ad-facts">
+              <dt>Read</dt><dd>{stamp(ready.value.checkedAt)}</dd>
+              <dt>Gateway</dt><dd>{ready.value.commit === 'unknown' ? 'Revision not recorded' : ready.value.commit.slice(0, 12)}</dd>
+              <dt>Started</dt><dd>{stamp(ready.value.bootedAt)}</dd>
+            </dl>}
+          </FoldRow>
+          {ready.error && <p role="alert">{ready.value ? 'The database re-read failed, showing the last reading.' : `The database reading could not be fetched. ${ready.error}`}</p>}
+          <FoldRow testId="desk-mail-watch" label="Gmail inbound watch"
+            value={mailWatch.value ? (mailWatch.value.configured ? 'Configured' : 'Not configured') : awaiting(mailWatch) ? 'Reading…' : 'Unavailable'}
+            tone={mailWatch.value ? (mailWatch.value.configured ? 'plain' : 'warn') : awaiting(mailWatch) ? 'quiet' : 'bad'}>
+            <p className="ad-say">The deployment mailbox&rsquo;s Gmail credentials, which bring vendor replies in for every house.</p>
+            <p className="ad-say">This checks the credential, not that the push subscription is live; it does not prove a reply has arrived.</p>
+            {mailWatch.value && <p className="ad-say">Read {stamp(mailWatch.asOf)}.</p>}
+          </FoldRow>
+          {mailWatch.error && <p role="alert">{mailWatch.value ? 'Gmail watch re-read failed, showing the last reading.' : `The Gmail watch status could not be read. ${mailWatch.error}`}</p>}
+          {awaiting(providers) && <p role="status">Reading provider configuration…</p>}
+          {providers.error && <p role="alert">{providers.value ? 'Provider re-read failed, showing the last reading.' : `Provider configuration is unavailable. ${providers.error}`}</p>}
+          {providers.value?.providers.filter(provider => provider.id !== 'supabase').map(provider => (
+            <FoldRow key={provider.id} label={provider.name} value={provider.status} tone={provider.configured ? 'plain' : 'warn'}>
+              <p className="ad-say">{provider.desc}</p>
+            </FoldRow>
+          ))}
+        </ListGroup>
+
+        {operator && <ListGroup title="Receipts" aside="Latest 25">
+          {awaiting(receipts) && <p role="status">Reading receipts…</p>}
+          {receipts.error && <p role="alert">{receipts.value ? 'Receipt re-read failed, showing the last reading.' : `Operation receipts are unavailable. ${receipts.error}`}</p>}
+          {receipts.value && operations.length === 0 && <p role="status">No platform operation has been recorded.</p>}
+          {operations.slice(0, 3).map(receiptRow)}
+          {operations.length > 3 && <FoldRow label="Earlier" value={`${operations.length - 3} more`} tone="quiet"><div className="ad-nested">{operations.slice(3).map(receiptRow)}</div></FoldRow>}
+        </ListGroup>}
+        <nav className="hl-foot" aria-label="House registers"><Link to="/settings">House settings</Link><Link to="/connections">Connections</Link><Link to="/logs">Activity ledger</Link></nav>
+      </>}
+    </div>
+    <Sheet open={selection !== null} onClose={() => { if (!sending) setSelection(null); }} label={selection?.action === 'restart' ? 'Restart this agent for every house once you type its name; leaving changes nothing' : 'Stop this agent for every house once you type its name; leaving changes nothing'} title={selection?.action === 'restart' ? 'Restart this agent?' : 'Stop this agent?'} ground="charcoal">
+      {selection && <div className="ad-sheet"><p>This will {selection.action} <strong>{selection.agent.agent_name}</strong> for <strong>every house on Mudavym</strong>. Work handled by this agent may be interrupted.</p>
+        {selection.action === 'stop' && <p>A stop lasts only until the next deploy or process restart.</p>}
+        <p>Leaving before confirmation changes nothing.</p>
         <label htmlFor="agent-confirmation">Type {selection.agent.agent_name} to confirm</label><input id="agent-confirmation" autoComplete="off" value={confirmation} disabled={sending} onChange={event => setConfirmation(event.target.value)} />
-        <button type="button" disabled={sending || confirmation !== selection.agent.agent_name} onClick={() => void operate()}>{sending ? 'Waiting for the result…' : `Confirm ${selection.action}`}</button>
+        <button type="button" className="hl-btn" data-tone="main" aria-busy={sending || undefined} disabled={sending || confirmation !== selection.agent.agent_name} onClick={() => void operate()}>{sending ? 'Waiting for the result…' : `Confirm ${selection.action}`}</button>
       </div>}
     </Sheet>
-    <Sheet open={detail !== null} onClose={() => { detailToken.current++; setDetail(null); }} label="This agent's counters, read once; closing changes nothing" title={detail?.agent.agent_name.replace(/_/g, ' ') ?? ''} eyebrow="COUNTERS ONLY" ground="charcoal">
-      {detail && <div className="admin-desk__detail">
+    <Sheet open={detail !== null} onClose={() => { detailToken.current++; setDetail(null); }} label="This agent's counters, read once; closing changes nothing" title={detail?.agent.agent_name.replace(/_/g, ' ') ?? ''} ground="charcoal">
+      {detail && <div className="ad-sheet">
         {!detail.value && !detail.error && <p role="status">Reading…</p>}
         {detail.error && !detail.value && <p role="alert">This agent's counters could not be read. {detail.error}</p>}
-        {detail.value && <dl>
+        {detail.value && <dl className="ad-facts">
           <dt>Messages processed</dt><dd>{detail.value.metrics.messages.processed ?? '—'}</dd>
           <dt>Messages failed</dt><dd>{detail.value.metrics.messages.failed ?? '—'}</dd>
           <dt>Success rate</dt><dd>{detail.value.metrics.messages.success_rate ?? '—'}</dd>
@@ -261,7 +309,9 @@ export default function AdminDesk() {
           <dt>Uptime</dt><dd>{detail.value.metrics.activity.uptime_seconds != null ? `${Math.round(detail.value.metrics.activity.uptime_seconds / 60)} min` : '—'}</dd>
           <dt>Restarts</dt><dd>{detail.value.metrics.activity.restart_count ?? '—'}</dd>
         </dl>}
-        {detail.asOf && <p className="admin-desk__caption">Read {stamp(detail.asOf)}. Error text is not shown here — read the activity ledger for what a house saw.</p>}
+        {detail.asOf && <p className="ad-stale">Read {stamp(detail.asOf)}. Error text is not shown here; the activity ledger has what a house saw.</p>}
+        <p className="ad-stale">Version {detail.agent.version ?? 'not recorded'}</p>
+        {operator && <div className="ad-acts">{(['restart', 'stop'] as const).map(action => <button key={action} type="button" className="hl-btn" data-tone={action === 'stop' ? 'grave' : undefined} disabled={sending} onClick={() => { const agent = detail.agent; detailToken.current++; setDetail(null); setSelection({ agent, action }); setConfirmation(''); }}>{action === 'restart' ? 'Restart' : 'Stop'}</button>)}</div>}
       </div>}
     </Sheet>
   </main>;
