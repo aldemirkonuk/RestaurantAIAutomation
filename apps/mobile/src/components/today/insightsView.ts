@@ -7,6 +7,9 @@ export function cellarDigest(items: readonly InventoryItem[]) {
   const costs = still.map((i) =>
     i.wac == null ? null : (i.quantity ?? i.lotLiveQty ?? 0) * i.wac,
   );
+  const classed = (c: InventoryItem["abcClass"]) =>
+    items.filter((i) => i.abcClass === c).length;
+  const mix = [classed("A"), classed("B"), classed("C")];
   return {
     movers: items
       .filter((i) => (i.velocityPerDay ?? 0) > 0)
@@ -14,6 +17,8 @@ export function cellarDigest(items: readonly InventoryItem[]) {
       .slice(0, 5),
     reorder: items.filter((i) => i.reorderSuggested).length,
     still: still.length,
+    /** Null while no wine carries a class yet. */
+    classes: mix.some((n) => n > 0) ? `A ${mix[0]}, B ${mix[1]}, C ${mix[2]}` : null,
     /**
      * Null when any of these wines carries no cost: the gateway withholds cost
      * from staff, and a sum over the rest is not what sits idle.
@@ -24,7 +29,11 @@ export function cellarDigest(items: readonly InventoryItem[]) {
   };
 }
 
-export const wines = (n: number) => `${n} wine${n === 1 ? "" : "s"}`;
+/** A missing figure is said, never written as 0. */
+const counted = (one: string) => (n: number | null | undefined) =>
+  n == null ? "Not known" : `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
+export const wines = counted("wine");
+export const bottles = counted("bottle");
 
 /** One entry of `GET /analytics/goals/:restaurantId/progress`. */
 export interface GoalEntry {
@@ -46,6 +55,8 @@ export interface GoalView {
   bar: number | null;
   tone: "good" | "behind" | "plain";
   words: string;
+  /** What the house's own numbers suggest for it, or null. */
+  advice: string | null;
 }
 
 export function goalViews(entries: readonly GoalEntry[]): {
@@ -59,8 +70,16 @@ export function goalViews(entries: readonly GoalEntry[]): {
     if (e.withheldForRole === true) held += 1;
     else if (e.goal?.id) goals.push(goalView(e, e.goal.id, e.goal.name ?? "Goal"));
   }
+  // Goals of one kind share their advice. Say it once, where it is needed most.
+  const said = new Set<string>();
+  for (const g of [...goals].sort((a, b) => urgency(b) - urgency(a))) {
+    if (g.advice && said.has(g.advice)) g.advice = null;
+    else if (g.advice) said.add(g.advice);
+  }
   return { goals, held };
 }
+
+const urgency = (g: GoalView) => (g.tone === "behind" ? 1 : 0);
 
 function goalView(e: GoalEntry, id: string, name: string): GoalView {
   const pct = e.progressPct;
@@ -74,6 +93,7 @@ function goalView(e: GoalEntry, id: string, name: string): GoalView {
       words: Array.isArray(e.withheldForRole)
         ? "Its progress is for owners and managers."
         : "Its progress could not be read.",
+      advice: null,
     };
   const ceiling = e.goal?.direction === "at_most";
   const days =
@@ -102,5 +122,6 @@ function goalView(e: GoalEntry, id: string, name: string): GoalView {
           ? "good"
           : "plain",
     words: pace ? `${pace}${days}.` : days ? `${days.slice(2)}.` : "",
+    advice: pace === "Reached" ? null : e.suggestedActions?.[0]?.sentence?.trim() || null,
   };
 }

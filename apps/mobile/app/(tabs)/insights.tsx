@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState, FreshnessLabel, UnreadLine } from "@/components/ui/StateViews";
 import { usePullRefresh } from "@/components/ui/usePullRefresh";
 import {
+  bottles,
   cellarDigest,
   goalViews,
   wines,
@@ -183,6 +184,9 @@ export default function InsightsScreen() {
                           {g.words}
                         </AppText>
                       ) : null}
+                      {g.advice ? (
+                        <AppText variant="footnote">Worth a look: {g.advice}</AppText>
+                      ) : null}
                     </View>
                   ))}
                   {held > 0 ? (
@@ -218,7 +222,9 @@ export default function InsightsScreen() {
                   onPress={() => router.push("/cellar")}
                   accessibilityHint="Opens the Cellar"
                 >
-                  <Pair title="Running low" value={wines(summary.data.lowStockCount ?? 0)} padded />
+                  <Pair title="On hand" value={bottles(summary.data.totalBottles)} padded />
+                  <Hairline />
+                  <Pair title="Running low" value={wines(summary.data.lowStockCount)} padded />
                   <Hairline />
                   <Pair title="Time to reorder" value={wines(cellar.reorder)} padded />
                   <Hairline />
@@ -231,6 +237,12 @@ export default function InsightsScreen() {
                     }
                     padded
                   />
+                  {cellar.classes ? (
+                    <>
+                      <Hairline />
+                      <Pair title="Wines by class" value={cellar.classes} padded />
+                    </>
+                  ) : null}
                 </PressableScale>
               )}
             </Card>
