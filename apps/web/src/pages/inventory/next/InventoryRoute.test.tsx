@@ -1,7 +1,8 @@
 /**
  * ADR 0315's 2026-10-30 amendment: `/inventory` draws InventoryNext only for a
- * house whose `mudavym_design_inventory_next` is ON. OFF, unread or failed —
- * the command page every house runs today.
+ * house whose `mudavym_design_inventory_next` is ON; an explicit OFF draws the
+ * command page. The flag is ON by default, so a read that fails keeps
+ * InventoryNext (r28 inventory audit, gap 5; #1404).
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -69,11 +70,33 @@ describe('InventoryRoute', () => {
     expect(screen.queryByTestId('next')).toBeNull();
   });
 
-  it('keeps the command page when the flag read fails', async () => {
-    checkFeatureFlag.mockRejectedValue(new Error('network'));
+  it('draws InventoryNext when the flag read fails, never the command page', async () => {
+    checkFeatureFlag.mockRejectedValue(new Error('429'));
+    render(<InventoryRoute />);
+    expect(await screen.findByTestId('next')).toBeTruthy();
+    expect(checkFeatureFlag).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('command')).toBeNull();
+  });
+
+  it('a failed read keeps the last answer: a house that turned it off stays on the command page', async () => {
+    window.sessionStorage.setItem('mudavym.flagSeed:r1:mudavym_design_inventory_next', '0');
+    checkFeatureFlag.mockRejectedValue(new Error('429'));
+    render(<InventoryRoute />);
+    await waitFor(() => expect(checkFeatureFlag).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await screen.findByTestId('command')).toBeTruthy();
+    expect(screen.queryByTestId('next')).toBeNull();
+  });
+
+  it('asks again on the next visit after a failed read, rather than keeping the failure', async () => {
+    checkFeatureFlag.mockRejectedValueOnce(new Error('429'));
+    const first = render(<InventoryRoute />);
+    expect(await screen.findByTestId('next')).toBeTruthy();
+    first.unmount();
+    checkFeatureFlag.mockResolvedValueOnce({ active: true, enabled: false });
     render(<InventoryRoute />);
     expect(await screen.findByTestId('command')).toBeTruthy();
-    expect(checkFeatureFlag).toHaveBeenCalled();
+    expect(checkFeatureFlag).toHaveBeenCalledTimes(2);
   });
 
   it('mounts neither page while the flag is still being read', () => {

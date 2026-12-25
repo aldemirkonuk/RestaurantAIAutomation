@@ -260,9 +260,17 @@ function readOverride(page: MudavymPage): boolean | null {
  * One in-flight/settled promise per restaurant+flag for the session, so ten
  * gated components cost one request. Cleared by clearMudavymDesignCache().
  */
-const flagCache = new Map<string, Promise<boolean>>();
+const flagCache = new Map<string, Promise<boolean | null>>();
 
-function fetchFlag(restaurantId: string, page: MudavymPage): Promise<boolean> {
+/**
+ * Held-back pages whose flag is ON for a house with no row (the gateway
+ * registry's `defaultValue: true`; `inventory_next`, founder 2026-10-31
+ * "Default ON"). For these a read that fails cannot mean OFF.
+ */
+const ON_BY_DEFAULT: ReadonlySet<MudavymPage> = new Set<MudavymPage>(['inventory_next']);
+
+/** The house's answer for this flag; `null` when it could not be read. */
+function readFlag(restaurantId: string, page: MudavymPage): Promise<boolean | null> {
   const key = `${restaurantId}:${flagKeyFor(page)}`;
   let cached = flagCache.get(key);
   if (!cached) {
@@ -273,10 +281,20 @@ function fetchFlag(restaurantId: string, page: MudavymPage): Promise<boolean> {
         writeSeed(restaurantId, page, enabled); // only a real answer is kept, never the failure fallback
         return enabled;
       })
-      .catch(() => false); // network/API failure → legacy, never a broken page
+      .catch(() => {
+        // A failed read is not kept: the next mount asks again rather than
+        // carrying one 429 for the whole session (inventory r28 audit, gap 5).
+        flagCache.delete(key);
+        return null;
+      });
     flagCache.set(key, cached);
   }
   return cached;
+}
+
+/** network/API failure → legacy, never a broken page */
+function fetchFlag(restaurantId: string, page: MudavymPage): Promise<boolean> {
+  return readFlag(restaurantId, page).then((enabled) => enabled ?? false);
 }
 
 /** Test/dev helper, and the sign-out / house-switch wipe: forget cached flag results and seeds. */
@@ -346,7 +364,9 @@ export function useMudavymDesign(page: MudavymPage): boolean {
  * chooses between two whole pages (`InventoryRoute`), where drawing the OFF
  * side first would start its reads and consume its deep links before the
  * ON side replaced it. A missing house, an override and LIVE_PAGES answer at
- * once; a failed read is `false`, as above.
+ * once. A failed read keeps the house's last answer when there is one, else the
+ * flag's default: `true` for an ON_BY_DEFAULT page, `false` for the rest. So a
+ * 429 no longer hands a house the command page in silence (#1404).
  */
 export function useMudavymDesignVerdict(page: MudavymPage): boolean | null {
   const override = typeof window === 'undefined' ? null : readOverride(page);
@@ -372,8 +392,9 @@ export function useMudavymDesignVerdict(page: MudavymPage): boolean | null {
   useEffect(() => {
     if (!asked || !restaurantId) return;
     let cancelled = false;
-    fetchFlag(restaurantId, page).then((enabled) => {
-      if (!cancelled) setAnswer({ asked, enabled });
+    readFlag(restaurantId, page).then((read) => {
+      if (cancelled) return;
+      setAnswer({ asked, enabled: read ?? readSeed(restaurantId, page) ?? ON_BY_DEFAULT.has(page) });
     });
     return () => {
       cancelled = true;
