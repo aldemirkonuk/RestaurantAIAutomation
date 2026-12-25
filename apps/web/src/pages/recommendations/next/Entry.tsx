@@ -1,34 +1,18 @@
 /**
- * One entry in the standing book.
+ * One recommendation. Closed, it is one line: what to do and the figure the
+ * rule states. Open, it is the evidence, the facts, and every other control.
+ * Under Details: why it follows, the rule, the assignment, the feedback and
+ * the sealed "rule off".
  *
- * The structural idea, in one row: an entry is not a card of prose — it is a
- * ruled record with THREE stated facts the legacy feed never gave, in the same
- * place on every entry:
- *
- *   WHAT IT WOULD CHANGE (the stake) · WHOSE HAND (and where) · STANDING (how long)
- *
- * Everything else — the rationale, the rule key, the assignment, the feedback,
- * and the sealed "rule off" — lives under "the working", which opens on the
- * house `settle` curve (the founder's named favourite motion).
- *
- * Honesty: `standing` is the first time this rule was ever SHOWN — the gateway
- * reads it from `recommendation_impressions` — and the row says which clock it
- * came from, because "first fired" and "last decided on" are different facts.
- * An em dash only where nothing recorded either. The house's own hand is
- * rendered DISABLED with the reason, because no autonomous execution exists
- * anywhere in the gateway today.
- *
- * The dismissal sheet (2026-09-03) is the one control here that stores a
- * STANDING INSTRUCTION rather than a note about a card, so it is the one that
- * asks before it acts: a reason, a scope (this finding · this subject · the
- * whole rule), and — separately — whether the day should also come out of the
- * analysis. It never builds a suppression key; the gateway sends all three.
- *
- * All styling is in `rec-next.css` (imported by the page) — Mudavym tokens only.
+ * Standing is the first time the rule was SHOWN (`recommendation_impressions`),
+ * and the row says which clock it read. A dismissal is a standing instruction,
+ * so it asks a reason and a scope first, and only ever sends the gateway's keys.
  */
 
-import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { HoldToApprove } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { Why } from '@/components/mudavym/Why';
 import AccountSheet from './AccountSheet';
 import {
   DISMISS_CHOICES,
@@ -41,7 +25,6 @@ import {
   dismissalSentence,
   NOT_NOW_DAYS,
   NOT_YOUR_ACT_SAID,
-  entryNo,
   firingOf,
   fmtDay,
   fmtWakes,
@@ -80,7 +63,8 @@ import {
   type DayBookDraft,
   type GoalSlip,
 } from './rec-daybook';
-import { ACT_LABEL, actOf } from './rec-docket';
+import { ACT_LABEL, ACT_SAY, actOf } from './rec-docket';
+import { glanceFor } from './rec-glance';
 import { WhoTakesThisPopover } from './WhoTakesThisPopover';
 import type {
   DismissChoice,
@@ -105,10 +89,15 @@ const SNOOZES = SNOOZE_CHOICES;
 
 export interface EntryProps {
   entry: EntryVM;
-  index: number;
   leaf: Leaf;
   focused: boolean;
   selected: boolean;
+  /** Whether the row is open: the evidence and the other controls show. */
+  open: boolean;
+  onToggleOpen: () => void;
+  /** The first thing to do: its finding and its main action show while closed. */
+  lead?: boolean;
+  /** Whether the details inside the open row show. */
   expanded: boolean;
   team: TeamOption[] | null | undefined;
   /** The day-exclusion store, so the sheet can offer — or refuse — that choice. */
@@ -404,7 +393,7 @@ function GoalSheet({
 
   return (
     <div className="rc-menu rc-sheet" role="group" aria-label="Make this a goal">
-      <p className="rc-serif rc-sheet-title">Make this a goal</p>
+      <p className="rc-sheet-title">Make this a goal</p>
 
       {/*
         THE BOOK, above the measure. The founder, 2026-09-04: "we're going to
@@ -649,7 +638,9 @@ function GoalSheet({
 }
 
 export default function Entry(props: EntryProps) {
-  const { entry: e, leaf, focused, selected, expanded, team } = props;
+  const { entry: e, leaf, focused, selected, expanded, team, open, lead = false } = props;
+  const bodyId = useId();
+  const glance = useMemo(() => glanceFor(e), [e]);
   /** The control the assignment popover hangs off. */
   const assignRef = useRef<HTMLButtonElement | null>(null);
   const [menu, setMenu] = useState<
@@ -774,39 +765,99 @@ export default function Entry(props: EntryProps) {
   /** On the dismissed/history leaves the row's own key IS the stored silence. */
   const silenced = leaf === 'dismissed' || leaf === 'history';
 
+  const observation = (
+    <p className="rc-obs">{e.observation || 'This entry carries no stored observation.'}</p>
+  );
+
+  /** The one main action. Nothing at all when the work is not this person's (OD-176). */
+  const mainAction = !live ? null : briefs ? (
+    <button
+      type="button"
+      className="rc-act"
+      aria-pressed={e.acted}
+      data-testid="rc-brief"
+      onClick={() => props.onBrief?.(!e.acted)}
+    >
+      {e.acted ? 'Briefed' : 'Mark as briefed'}
+    </button>
+  ) : held.yours ? (
+    <button type="button" className="rc-act" onClick={props.onAct}>
+      {e.hand.label} →
+    </button>
+  ) : null;
+
+  const handoffWords = !held.yours
+    ? `${briefs ? 'The tap is the briefing: it is recorded at once, stays standing, and can be undone for a few seconds. ' : ''}The work is done in ${e.hand.where}, which only ${held.opens} can open ${EM} this card keeps you informed, and nothing here sends you there.`
+    : briefs
+      ? `The tap is the briefing: it is recorded at once, stays standing, and can be undone for a few seconds. “${e.hand.label}” opens ${e.hand.where} and records nothing.`
+      : (e.hand.href ?? '').includes('draft=1')
+        ? `Opens ${e.hand.where} to draft it by hand ${EM} nothing is recorded here, and the order is sealed there with the hold.`
+        : `Opens ${e.hand.where} ${EM} nothing is recorded here until the work is done there.`;
+  const handoff = (
+    <p className="rc-said rc-handoff" data-testid="rc-handoff">
+      {handoffWords}
+    </p>
+  );
+
   return (
     <article
       ref={rootRef}
       id={`rc-entry-${e.ruleKey}`}
       data-testid="rc-entry"
+      data-key={e.ruleKey}
       className="rc-entry"
+      data-lead={lead ? 'true' : undefined}
+      data-open={open ? 'true' : undefined}
       data-focused={focused ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
     >
-      {/* gutter — the entry's number in the book, and its pin */}
-      <div className="rc-gutter">
-        <div className="rc-num">{entryNo(props.index)}</div>
-        {e.pinned && <div className="rc-micro rc-micro-seal">PIN</div>}
-      </div>
-
-      <div className="rc-body">
-        {/* the register line — urgency and rule category, the engine's own words */}
-        <div className="rc-stamps">
-          <span className="rc-micro">{urgencyLabel(e.urgency)}</span>
-          <span className="rc-micro rc-micro-dim">{e.category || 'uncategorised'}</span>
-          {e.acted && <span className="rc-micro">acted</span>}
-          {watching.length > 0 && (
-            <span className="rc-micro rc-micro-seal" data-testid="rc-watched-stamp">
-              watched
+      <h3 className="rc-row-h">
+        <button
+          type="button"
+          className="rc-toggle"
+          data-testid="rc-toggle"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={props.onToggleOpen}
+        >
+          <span className="rc-glance">
+            <span className="rc-stamps">
+              {lead && <span className="rc-micro rc-micro-seal">Do this first</span>}
+              <span className="rc-micro" data-urgency={e.urgency === 'now' ? 'now' : undefined}>
+                {urgencyLabel(e.urgency)}
+              </span>
+              {e.pinned && <span className="rc-micro">Pinned</span>}
+              {e.acted && <span className="rc-micro rc-micro-seal">{filing.act === 'floor' ? 'Briefed' : 'Acted'}</span>}
+              {watching.length > 0 && (
+                <span className="rc-micro" data-testid="rc-watched-stamp">
+                  Watched
+                </span>
+              )}
+              {e.assignedName && <span className="rc-micro">{e.assignedName}</span>}
+              {selected && <span className="rc-micro">Selected</span>}
+            </span>
+            <span className="rc-title-line">{glance.title}</span>
+          </span>
+          {glance.worth && (
+            <span className="rc-worth" data-testid="rc-worth">
+              <span className="rc-num">{glance.worth.value}</span> <span className="rc-micro">{glance.worth.label}</span>
             </span>
           )}
-          {e.assignedName && <span className="rc-micro rc-micro-seal">{e.assignedName}</span>}
-        </div>
+          <span className="rc-chev" data-open={open} aria-hidden="true" />
+        </button>
+      </h3>
 
-        {/* the product speaking: the observed number, restated */}
-        <p className="rc-serif rc-obs">
-          {e.observation || 'This entry carries no stored observation.'}
-        </p>
+      {lead && (
+        <div className="rc-lead">
+          {observation}
+          {mainAction && <div className="rc-controls">{mainAction}</div>}
+        </div>
+      )}
+
+      <div id={bodyId}>
+      <Collapse open={open} unmountWhenClosed>
+      <div className="rc-body">
+        {!lead && observation}
 
         {e.recommendation ? (
           <p className="rc-do">{e.recommendation}</p>
@@ -816,8 +867,8 @@ export default function Entry(props: EntryProps) {
           </p>
         )}
 
-        {/* ── the three facts, in the same place on every entry ─────────── */}
         <div className="rc-facts">
+          {!glance.worth && <Fact label="What it is worth">The rule gives no figure</Fact>}
           <Fact label="Would change">{STAKE_LABEL[e.stake]}</Fact>
           <Fact label="Whose hand">{held.words}</Fact>
           <Fact label={leaf === 'snoozed' ? 'Wakes' : 'Standing'}>
@@ -835,8 +886,8 @@ export default function Entry(props: EntryProps) {
           <p className="rc-said rc-silenced" data-testid="rc-silenced">
             {dismissalSentence(e.ruleKey)}{' '}
             {readKey(e.ruleKey).subject
-              ? 'Return it to the book below to see it again.'
-              : 'Return it to the book below to hear from this rule again.'}
+              ? 'Put it back below to see it again.'
+              : 'Put it back below to hear from this rule again.'}
           </p>
         )}
 
@@ -853,42 +904,11 @@ export default function Entry(props: EntryProps) {
           </p>
         )}
 
-        {/*
-          ── controls, classified by what they DO ─────────────────────────
-          The founder, fourth pass: "we need everything in a categorized
-          classified section in order for people to understand what to do as
-          action". The register above classifies the ENTRIES; this classifies
-          the CONTROLS, which is the other half of the same request. Two rows,
-          each labelled: what carries the work forward, and what files the
-          entry. A dismissal and a deep link were previously the same shape of
-          button sitting side by side.
-        */}
         {live ? (
           <>
-            <div className="rc-controls rc-controls-do">
-              <span className="rc-micro rc-ctl-label">Carry it out</span>
-              {briefs ? (
-                <>
-                  <button
-                    type="button"
-                    className="rc-act"
-                    aria-pressed={e.acted}
-                    data-testid="rc-brief"
-                    onClick={() => props.onBrief?.(!e.acted)}
-                  >
-                    {e.acted ? 'Briefed' : 'Mark as briefed'}
-                  </button>
-                  {held.yours && <Quiet onClick={props.onAct}>{e.hand.label} →</Quiet>}
-                </>
-              ) : (
-                // Founder item 87 (OD-176): no Act control at all for a hand
-                // that is not this person's — not a dark one, nothing to tap.
-                held.yours && (
-                  <button type="button" className="rc-act" onClick={props.onAct}>
-                    {e.hand.label} →
-                  </button>
-                )
-              )}
+            <div className="rc-controls" role="group" aria-label="Do it">
+              {!lead && mainAction}
+              {briefs && held.yours && <Quiet onClick={props.onAct}>{e.hand.label} →</Quiet>}
               {props.daybook && (
                 <Quiet
                   onClick={() => setMenu(menu === 'daybook' ? null : 'daybook')}
@@ -902,6 +922,22 @@ export default function Entry(props: EntryProps) {
                   See where the goal stands
                 </Quiet>
               )}
+            </div>
+            <div className="rc-controls" role="group" aria-label="Set it aside">
+              <Quiet onClick={() => setMenu(menu === 'snooze' ? null : 'snooze')} pressed={menu === 'snooze'}>
+                Snooze
+              </Quiet>
+              <Quiet onClick={() => setMenu(menu === 'dismiss' ? null : 'dismiss')} pressed={menu === 'dismiss'}>
+                Dismiss
+              </Quiet>
+              <Quiet onClick={props.onPin}>
+                {e.pinned ? 'Unpin' : 'Pin'}
+              </Quiet>
+              <Quiet onClick={props.onToggleSelect}>
+                {selected ? 'Unselect' : 'Select'}
+              </Quiet>
+            </div>
+            <div className="rc-controls rc-follow" role="group" aria-label="Follow it">
               {goalOffer.kind === 'plan' ? (
                 <Quiet
                   onClick={() => {
@@ -915,7 +951,7 @@ export default function Entry(props: EntryProps) {
               ) : (
                 <button
                   type="button"
-                  className="rc-dark rc-dark-inline"
+                  className="rc-dark"
                   disabled
                   title={goalOffer.why}
                   data-testid="rc-goal-dark"
@@ -930,7 +966,7 @@ export default function Entry(props: EntryProps) {
               ) : (
                 <button
                   type="button"
-                  className="rc-dark rc-dark-inline"
+                  className="rc-dark"
                   disabled
                   title={cutting.why}
                   data-testid="rc-cutting-dark"
@@ -938,32 +974,15 @@ export default function Entry(props: EntryProps) {
                   See it in reports
                 </button>
               )}
-            </div>
-            <div className="rc-controls rc-controls-file">
-              <span className="rc-micro rc-ctl-label">File it</span>
-              <Quiet onClick={props.onToggleExpand}>
-                {expanded ? 'Hide the working' : 'The working'}
-              </Quiet>
-              <Quiet onClick={() => setMenu(menu === 'snooze' ? null : 'snooze')}>Snooze</Quiet>
-              <Quiet onClick={() => setMenu(menu === 'dismiss' ? null : 'dismiss')}>Dismiss</Quiet>
               {e.subject && (
                 <Quiet onClick={() => setMenu(menu === 'account' ? null : 'account')}>
                   Its account
                 </Quiet>
               )}
-              <Quiet onClick={props.onPin} pressed={e.pinned}>
-                {e.pinned ? 'Pinned' : 'Pin'}
-              </Quiet>
-              <Quiet onClick={props.onToggleSelect} pressed={selected}>
-                {selected ? 'Selected' : 'Select'}
-              </Quiet>
             </div>
           </>
         ) : (
           <div className="rc-controls">
-            <Quiet onClick={props.onToggleExpand}>
-              {expanded ? 'Hide the working' : 'The working'}
-            </Quiet>
             {e.personal ? (
               <>
                 <Quiet onClick={() => props.onWake?.()}>Wake it for me</Quiet>
@@ -975,11 +994,11 @@ export default function Entry(props: EntryProps) {
               <>
                 <button
                   type="button"
-                  className="rc-dark rc-dark-inline"
+                  className="rc-dark"
                   disabled
                   data-testid="rc-restore-dark"
                 >
-                  Return it to the book
+                  Put it back
                 </button>
                 <span className="rc-said">
                   This dismissal silences the whole rule {EM} only an owner or manager can
@@ -991,16 +1010,16 @@ export default function Entry(props: EntryProps) {
                 {/* ADR 0191 round 4, answer 5: staff undo only their own acts. */}
                 <button
                   type="button"
-                  className="rc-dark rc-dark-inline"
+                  className="rc-dark"
                   disabled
                   data-testid="rc-restore-not-yours"
                 >
-                  Return it to the book
+                  Put it back
                 </button>
                 <span className="rc-said">{NOT_YOUR_ACT_SAID}</span>
               </>
             ) : (
-              <Quiet onClick={props.onRestore}>Return it to the book</Quiet>
+              <Quiet onClick={props.onRestore}>Put it back</Quiet>
             )}
           </div>
         )}
@@ -1025,38 +1044,24 @@ export default function Entry(props: EntryProps) {
           </p>
         )}
 
-        {/*
-          What the first control does, in words (sketch 122 Q2/Q3/Q7). A
-          hand-off opens a page and records nothing; the briefing is the one
-          act this page itself records; "Order it" is the honest two-step —
-          drafted by hand in Orders, where the hold seals it.
-        */}
-        {live && (
-          <p className="rc-said rc-handoff" data-testid="rc-handoff">
-            {!held.yours
-              ? `${briefs ? 'The tap is the briefing: it is recorded at once, stays standing, and can be undone for a few seconds. ' : ''}The work is done in ${e.hand.where}, which only ${held.opens} can open ${EM} this card keeps you informed, and nothing here sends you there.`
-              : briefs
-              ? `The tap is the briefing: it is recorded at once, stays standing, and can be undone for a few seconds. “${e.hand.label}” opens ${e.hand.where} and records nothing.`
-              : (e.hand.href ?? '').includes('draft=1')
-                ? `Opens ${e.hand.where} to draft it by hand ${EM} nothing is recorded here, and the order is sealed there with the hold.`
-                : `Opens ${e.hand.where} ${EM} nothing is recorded here until the work is done there.`}
-          </p>
-        )}
+        {live && !held.yours && handoff}
 
-        {/* the two forward doors, said in words under the controls */}
         {live && (
-          <p className="rc-said rc-forward-note">
-            {goalOffer.kind === 'plan'
-              ? `A goal from this entry is held on ${goalOffer.plan.metricLabel}, ${
-                  goalOffer.plan.direction === 'at_most' ? 'at most' : 'at least'
-                }.`
-              : goalOffer.why}{' '}
-            {cutting.kind === 'cutting'
-              ? `Reports draws it as “${cutting.link.title}” — ${
-                  CUTTING_BASIS_WORDS[cutting.link.basis]
-                }. ${landingWords(cutting.link)}`
-              : cutting.why}
-          </p>
+          <Why label="What these buttons do">
+            {held.yours && handoff}
+            <p className="rc-said rc-forward-note">
+              {goalOffer.kind === 'plan'
+                ? `A goal from this entry is held on ${goalOffer.plan.metricLabel}, ${
+                    goalOffer.plan.direction === 'at_most' ? 'at most' : 'at least'
+                  }.`
+                : goalOffer.why}{' '}
+              {cutting.kind === 'cutting'
+                ? `Reports draws it as “${cutting.link.title}” — ${
+                    CUTTING_BASIS_WORDS[cutting.link.basis]
+                  }. ${landingWords(cutting.link)}`
+                : cutting.why}
+            </p>
+          </Why>
         )}
 
         {/*
@@ -1069,7 +1074,6 @@ export default function Entry(props: EntryProps) {
         */}
         {props.goalSlip && (
           <div className="rc-slip" data-testid="rc-goal-slip">
-            <p className="rc-said">{props.goalSlip.slip.landing}</p>
             <p className="rc-said">{props.goalSlip.words}</p>
             {props.goalSlip.levers && props.goalSlip.levers.length > 0 && (
               <ul className="rc-levers">
@@ -1080,11 +1084,14 @@ export default function Entry(props: EntryProps) {
                 ))}
               </ul>
             )}
-            <p className="rc-said">
-              No goal is made from a goal: this entry fired BECAUSE a goal is behind, and a
-              second goal on the same target would double-count it. That refusal is the one
-              under “Make this a goal” above.
-            </p>
+            <Why label="Where the goal is read">
+              <p className="rc-said">{props.goalSlip.slip.landing}</p>
+              <p className="rc-said">
+                No goal is made from a goal: this entry fired BECAUSE a goal is behind, and a
+                second goal on the same target would double-count it. That refusal is the one
+                under “Make this a goal” above.
+              </p>
+            </Why>
           </div>
         )}
 
@@ -1098,7 +1105,7 @@ export default function Entry(props: EntryProps) {
         */}
         {menu === 'daybook' && props.daybook && (
           <div className="rc-menu rc-sheet" role="group" aria-label="Put it on the day-book">
-            <p className="rc-serif rc-sheet-title">Put it on the day-book</p>
+            <p className="rc-sheet-title">Put it on the day-book</p>
             <dl className="rc-draft">
               <dt className="rc-micro">Title</dt>
               <dd>{props.daybook.draft.title}</dd>
@@ -1152,7 +1159,7 @@ export default function Entry(props: EntryProps) {
 
         {menu === 'dismiss' && (
           <div className="rc-menu rc-sheet" role="group" aria-label="Dismiss this entry">
-            <p className="rc-serif rc-sheet-title">
+            <p className="rc-sheet-title">
               {records === 'done'
                 ? 'Record it as done'
                 : records === 'snoozed_for_you'
@@ -1262,7 +1269,7 @@ export default function Entry(props: EntryProps) {
                   e.ruleKey,
                   scope === 'insight' ? firing : null,
                 )}
-                . Undo it from the History leaf.
+                . Undo it from History.
               </p>
             )}
 
@@ -1366,16 +1373,13 @@ export default function Entry(props: EntryProps) {
           </div>
         )}
 
-        {/* ── the working — settle, 0fr → 1fr ───────────────────────────── */}
-        {/*
-          The working stays in the DOM so the grid-rows settle has something to
-          animate — but a collapsed panel must not be readable or tabbable, so
-          it is aria-hidden here and `visibility: hidden` in the CSS. Both flip
-          with `expanded`; nothing is announced or focusable behind a closed
-          row.
-        */}
-        <div className="rc-work" data-open={expanded ? 'true' : 'false'}>
-          <div aria-hidden={!expanded}>
+        <div className="mdv-why">
+          <button type="button" aria-expanded={expanded} onClick={props.onToggleExpand}>
+            Details
+            <span aria-hidden="true" data-open={expanded} />
+          </button>
+        </div>
+        <Collapse open={expanded}>
             <div className="rc-workbox">
               <span className="rc-micro">Why this follows</span>
               <p className="rc-prose">
@@ -1391,6 +1395,7 @@ export default function Entry(props: EntryProps) {
               <div className="rc-workblock">
                 <span className="rc-micro">Why it is filed under {ACT_LABEL[filing.act]}</span>
                 <p className="rc-prose" data-testid="rc-filing-why">{filing.why}</p>
+                <p className="rc-prose">{ACT_SAY[filing.act]}</p>
               </div>
 
               {/*
@@ -1418,7 +1423,7 @@ export default function Entry(props: EntryProps) {
               <div className="rc-workblock">
                 <span className="rc-micro">The house’s hand</span>
                 <div className="rc-row">
-                  <button type="button" className="rc-dark rc-dark-inline" disabled>
+                  <button type="button" className="rc-dark" disabled>
                     Let Mudavym do it
                   </button>
                   <span className="rc-said">
@@ -1455,7 +1460,7 @@ export default function Entry(props: EntryProps) {
                     It was an inline list, and the inline list pushed the rest of
                     this work block down at the moment a person was choosing —
                     the fact they were comparing moved under their eyes. Anchored
-                    to the control it belongs to, nothing on the docket moves. */}
+                    to the control it belongs to, nothing else moves. */}
                 <WhoTakesThisPopover
                   open={menu === 'assign'}
                   onClose={() => setMenu(null)}
@@ -1488,8 +1493,8 @@ export default function Entry(props: EntryProps) {
                 <div className="rc-seal-block">
                   <span className="rc-micro">Rule it off</span>
                   <p className="rc-said">
-                    Hold to close the entry: you are asserting the work was done, and the book
-                    rules it off.
+                    Hold to close the entry: you are asserting the work was done, and it moves
+                    to Done.
                   </p>
                   <HoldToApprove
                     onApprove={props.onDone}
@@ -1499,8 +1504,9 @@ export default function Entry(props: EntryProps) {
                 </div>
               )}
             </div>
-          </div>
-        </div>
+        </Collapse>
+      </div>
+      </Collapse>
       </div>
     </article>
   );

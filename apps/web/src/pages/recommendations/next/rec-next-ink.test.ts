@@ -5,7 +5,7 @@
  * for the headings, :157 for `p`) — a declaration on the element itself beats
  * anything a `.mudavym` ancestor only resolves as a custom property, so any
  * heading or paragraph in this stylesheet with no `color` of its own renders
- * dark-on-dark against the decided Warm Charcoal ground (ADR 0042): `.rc-title`
+ * dark-on-dark against the decided Warm Charcoal ground (ADR 0042): the title
  * and the two bare `h2` rules measured 1.07:1 and 1.02:1 in a real browser
  * render (see the lane scratchpad's before/after capture); CatalogView's
  * expanded detail (`.rc-said` wrapping bare `<p>` tags, CatalogView.tsx:255-273)
@@ -24,6 +24,8 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const CSS_PATH = join(__dirname, 'rec-next.css');
+/** The page's title is the shared head's. */
+const KIT_PATH = join(__dirname, '../../../components/mudavym/page-kit.css');
 
 let sheet: CSSStyleSheet;
 
@@ -58,7 +60,11 @@ function ruleFor(selectorText: string): CSSStyleRule {
 beforeAll(install);
 
 describe('headings on the charcoal ground declare their own --ink-* token', () => {
-  for (const selector of ['.rc-title', '.rc-section-head h2', '.rc-dayhead h2']) {
+  it('the shared head gives the title an --ink-* token', () => {
+    expect(readFileSync(KIT_PATH, 'utf8')).toMatch(/\.mdv-head h1 \{[^}]*[ ;]color: var\(--ink-\d/);
+  });
+
+  for (const selector of ['.rc-section-head h2', '.rc-dayhead h2', '.rc-sheet-title']) {
     it(`${selector} sets color to a var(--ink-*) token, not the inherited default`, () => {
       const rule = ruleFor(selector);
       expect(rule.style.color).toMatch(/^var\(--ink-\d/);
@@ -72,6 +78,10 @@ describe('CatalogView\'s expanded detail survives globals.css\'s bare `p` rule',
     expect(rule.style.color.trim()).toBe('inherit');
   });
 
+  it('a paragraph under a closed explanation inherits too', () => {
+    expect(ruleFor('.rc-page .mdv-why__body p').style.color.trim()).toBe('inherit');
+  });
+
   it('.rc-said itself still declares an --ink-* token — inherit has to inherit something', () => {
     const rule = ruleFor('.rc-said');
     expect(rule.style.color).toMatch(/^var\(--ink-\d/);
@@ -79,32 +89,24 @@ describe('CatalogView\'s expanded detail survives globals.css\'s bare `p` rule',
 });
 
 /**
- * Regression, found in verification 2026-09-19: giving `.rc-section-head h2`
- * (above) its own color fixed that selector's own contrast, but also gave it
- * specificity (0,1,1) — which beats a bare `.rc-dark-head` at (0,1,0). The one
- * heading the product deliberately renders dim (`.rc-dark-head`, "Change a
- * rule" — RecommendationsNext.tsx:817, comment at :806-810) sits inside a
- * `.rc-section-head`, so it silently re-brightened to the same ink-1 as every
- * other section head. Every check above passes in isolation — each reads one
- * selector's own declared color and never asks which rule wins when two of
- * them match the same element.
- *
- * This test builds the real nesting and lets the browser's own cascade decide
- * — `getComputedStyle`, not a hand-rolled specificity count. jsdom does not
- * resolve `var()` to a pixel color (confirmed against jsdom 29.1.1: it returns
- * the winning declaration's literal text), so the assertion checks which
- * *token* won, exactly as the tests above do.
+ * A control that cannot run is dimmed wherever it sits. `.rc-follow` restyles
+ * its live siblings at a higher specificity, the way `.rc-section-head h2` once
+ * re-brightened a dimmed heading, so this builds the real nesting and lets the
+ * cascade decide. jsdom returns the winning declaration's literal text.
  */
-describe('the fifth heading (.rc-dark-head) wins its cascade against .rc-section-head h2', () => {
-  it('renders the dim ink-4 token, not the section head\'s ink-1', () => {
+describe('a control that cannot run stays dim among live ones', () => {
+  it.each(['rc-controls', 'rc-controls rc-follow'])('in .%s', (group) => {
     const wrap = document.createElement('div');
-    wrap.className = 'rc-section-head';
-    const h2 = document.createElement('h2');
-    h2.className = 'rc-serif rc-dark-head';
-    wrap.appendChild(h2);
+    wrap.className = group;
+    const live = wrap.appendChild(document.createElement('button'));
+    live.className = 'rc-quiet';
+    const dark = wrap.appendChild(document.createElement('button'));
+    dark.className = 'rc-dark';
+    dark.disabled = true;
     document.body.appendChild(wrap);
     try {
-      expect(getComputedStyle(h2).color).toMatch(/^var\(--ink-4/);
+      expect(getComputedStyle(dark).color).toMatch(/^var\(--ink-4/);
+      expect(getComputedStyle(live).color).not.toMatch(/^var\(--ink-4/);
     } finally {
       wrap.remove();
     }

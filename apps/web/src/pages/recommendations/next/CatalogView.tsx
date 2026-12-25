@@ -33,7 +33,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api/client';
-import { Wordmark } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { Why } from '@/components/mudavym/Why';
 import {
   DISMISS_CHOICES,
   DISMISS_REASONS,
@@ -99,14 +101,11 @@ type LiveMenu = { key: string; kind: 'dismiss' | 'snooze' } | null;
 
 type Phase = 'loading' | 'ready' | 'failed';
 
-function DoubleRule() {
-  return (
-    <div className="rc-double">
-      <i />
-      <i />
-    </div>
-  );
-}
+/** Rows drawn before "Show more". The whole catalogue is several hundred. */
+const PAGE = 20;
+
+/** What can run here comes first. */
+const READINESS_ORDER: Readiness[] = ['computable', 'blocked', 'unknown', 'not_built'];
 
 export interface CatalogViewProps {
   ground?: 'charcoal';
@@ -133,6 +132,8 @@ export default function CatalogView({ ground }: CatalogViewProps) {
   const [searchParams] = useSearchParams();
   const [dimension, setDimension] = useState<string | 'all'>('all');
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
+  const [show, setShow] = useState<Readiness | 'all'>('all');
+  const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
   // Bumped by the "Read it again" retry button. `rid` alone does not change
   // on a retry, so the fetch effect needs a deps entry that does — mirrors
@@ -437,51 +438,94 @@ export default function CatalogView({ ground }: CatalogViewProps) {
   );
 
   const searching = query.trim() !== '';
-  const rows: CatalogCandidate[] = useMemo(() => {
-    if (!payload) return [];
-    const base = searching
-      ? payload.candidates
-      : dimension === 'all'
-        ? payload.candidates
-        : payload.candidates.filter((c) => c.dimension === dimension);
-    if (!searching) return base;
-    return base.filter((c) => matchesQuery(c, dims, measures, comparators, query));
+  const matching = useMemo(() => {
+    const all = payload?.candidates ?? [];
+    if (searching) return all.filter((c) => matchesQuery(c, dims, measures, comparators, query));
+    return dimension === 'all' ? all : all.filter((c) => c.dimension === dimension);
   }, [payload, dimension, query, searching, dims, measures, comparators]);
 
-  const candidateLabel = (c: CatalogCandidate): string => {
-    const m = measures.get(c.measure)?.label ?? c.measure;
-    const cmp = comparators.get(c.comparator)?.label ?? c.comparator;
-    const d = dims.get(c.dimension)?.label ?? c.dimension;
-    return `${m} — ${cmp}, by ${d}`;
-  };
+  const available = payload?.available ?? null;
+  const readyCounts = useMemo(() => {
+    const m = new Map<Readiness, number>();
+    for (const c of matching) {
+      const r = readinessOf(c, available);
+      m.set(r, (m.get(r) ?? 0) + 1);
+    }
+    return m;
+  }, [matching, available]);
+
+  const rows = useMemo(
+    () =>
+      matching
+        .filter((c) => show === 'all' || readinessOf(c, available) === show)
+        .sort(
+          (a, b) =>
+            READINESS_ORDER.indexOf(readinessOf(a, available)) -
+            READINESS_ORDER.indexOf(readinessOf(b, available)),
+        ),
+    [matching, show, available],
+  );
+
+  useEffect(() => setLimit(PAGE), [dimension, query, show]);
+
+  const status =
+    phase === 'loading'
+      ? 'Reading…'
+      : phase === 'failed'
+        ? 'Could not be read'
+        : payload
+          ? `${payload.coverage.computable ?? EM} of ${payload.coverage.catalogued} have data here`
+          : undefined;
 
   return (
     <div className="mudavym rc-page" data-ground={ground}>
       <div className="rc-wrap">
-        <header className="rc-head">
-          <Wordmark size={13} />
-          <h1 className="rc-serif rc-title">The catalogue</h1>
-          <p className="rc-serif rc-voice">
-            {phase === 'loading'
-              ? 'Reading the catalogue…'
-              : phase === 'failed'
-                ? failureSentence(failure ?? { status: null, message: 'unknown', expired: false, forbidden: false }, 'the catalogue')
-                : payload
-                  ? headSentence(payload.coverage, EM)
-                  : ''}
-          </p>
-          <p className="rc-micro rc-readat">
-            Every dimension × measure × comparator Mudavym knows · owner/manager can turn a
-            type on or off for this house ·{' '}
-            <Link to="/recommendations">← Back to Recommendations</Link>
-          </p>
-          <DoubleRule />
-          {phase === 'ready' && (
-            <p className="rc-said" data-testid="rc-presence-caveat">
-              {PRESENCE_CAVEAT}
-            </p>
+        <Link className="rc-back" to="/recommendations">
+          ← Recommendations
+        </Link>
+        <PageHead title="Insight types" status={status}>
+          {phase === 'ready' && payload && (
+            <div className="rc-cat-tools">
+              <label className="rc-field rc-cat-search">
+                <span className="rc-micro">Search</span>
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(ev) => setQuery(ev.target.value)}
+                  placeholder="Revenue, wine, weekday…"
+                  aria-label="Search the catalogue"
+                />
+              </label>
+              <label className="rc-field">
+                <span className="rc-micro">About</span>
+                <select
+                  value={searching ? 'all' : dimension}
+                  disabled={searching}
+                  title={searching ? 'A search looks across every subject' : undefined}
+                  onChange={(ev) => setDimension(ev.target.value)}
+                >
+                  <option value="all">Everything ({payload.total})</option>
+                  {payload.dimensions.map((d) => (
+                    <option key={d.key} value={d.key}>
+                      {d.label} ({dimCounts.get(d.key) ?? 0})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="rc-field">
+                <span className="rc-micro">Can it run</span>
+                <select value={show} onChange={(ev) => setShow(ev.target.value as Readiness | 'all')}>
+                  <option value="all">Any ({matching.length})</option>
+                  {READINESS_ORDER.map((r) => (
+                    <option key={r} value={r}>
+                      {READINESS_LABEL[r]} ({readyCounts.get(r) ?? 0})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           )}
-        </header>
+        </PageHead>
 
         {phase === 'failed' && (
           <div className="rc-alert" role="alert">
@@ -491,401 +535,403 @@ export default function CatalogView({ ground }: CatalogViewProps) {
                 'the catalogue',
               )}
             </span>
-            <button
-              type="button"
-              className="rc-retry"
-              onClick={() => setRetryCount((n) => n + 1)}
-            >
+            <button type="button" className="rc-act" onClick={() => setRetryCount((n) => n + 1)}>
               Read it again
             </button>
           </div>
         )}
 
+        {phase === 'loading' && (
+          <div role="status" aria-label="Reading the catalogue…">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="rc-ghost" />
+            ))}
+          </div>
+        )}
+
         {phase === 'ready' && payload && (
           <>
-            <div className="rc-aside-block">
-              <label className="rc-field">
-                <span className="rc-micro">Search every type</span>
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(ev) => setQuery(ev.target.value)}
-                  placeholder={`Search all ${payload.total} types…`}
-                  aria-label="Search the catalogue"
-                />
-              </label>
-              {searching && (
-                <p className="rc-why">
-                  Searching across every dimension — the rail below is not applied while you
-                  search.
-                </p>
-              )}
-            </div>
-
-            <div className="rc-shell">
-              <aside aria-disabled={searching || undefined}>
-                <div className="rc-micro">By dimension</div>
-                <div className="rc-reg-list">
-                  <button
-                    type="button"
-                    className="rc-reg"
-                    aria-pressed={!searching && dimension === 'all'}
-                    onClick={() => setDimension('all')}
-                  >
-                    <span>All</span>
-                    <span className="rc-num">{payload.total}</span>
-                  </button>
-                  {payload.dimensions.map((d) => (
-                    <button
-                      key={d.key}
-                      type="button"
-                      className="rc-reg"
-                      aria-pressed={!searching && dimension === d.key}
-                      onClick={() => setDimension(d.key)}
-                    >
-                      <span>{d.label}</span>
-                      <span className="rc-num">{dimCounts.get(d.key) ?? 0}</span>
-                    </button>
-                  ))}
-                </div>
-              </aside>
-
-              <section className="rc-leaf-body">
-                {rows.length === 0 ? (
-                  <p className="rc-empty-why">
+            {offReadFailure && (
+              <p className="rc-notice">Which types are off for this house could not be read.</p>
+            )}
+            <section className="rc-leaf-body" aria-label="Insight types">
+              {rows.length === 0 ? (
+                <div className="rc-empty">
+                  <p className="rc-empty-say">
                     {searching
                       ? `No type matches “${query}”.`
-                      : 'No type is filed under this dimension.'}
+                      : 'No type fits these filters.'}
                   </p>
-                ) : (
-                  <ul className="rc-catalog-rows">
-                    {rows.map((c) => {
-                      const readiness = readinessOf(c, payload.available);
-                      const missing = missingRequirements(c, payload.available);
-                      const expanded = open === c.key;
-                      const enabled = isTypeEnabled(c.key, offKeys);
-                      const live = liveState[c.key];
-                      const liveOpen = liveOpenFor === c.key;
-                      return (
-                        <li key={c.key} className="rc-catalog-entry" data-testid="rc-catalog-row">
+                </div>
+              ) : (
+                <ul className="rc-catalog-rows">
+                  {rows.slice(0, limit).map((c) => {
+                    const readiness = readinessOf(c, available);
+                    const missing = missingRequirements(c, available);
+                    const expanded = open === c.key;
+                    const enabled = isTypeEnabled(c.key, offKeys);
+                    const live = liveState[c.key];
+                    const liveOpen = liveOpenFor === c.key;
+                    return (
+                      <li key={c.key} className="rc-catalog-entry" data-testid="rc-catalog-row">
+                        <button
+                          type="button"
+                          className="rc-catalog-row-head"
+                          data-key={c.key}
+                          onClick={() => setOpen(expanded ? null : c.key)}
+                          aria-expanded={expanded}
+                        >
+                          <span className="rc-cat-name">
+                            <span>
+                              {measures.get(c.measure)?.label ?? c.measure},{' '}
+                              {comparators.get(c.comparator)?.label ?? c.comparator}
+                            </span>
+                            <span className="rc-micro">
+                              {dims.get(c.dimension)?.label ?? c.dimension}
+                              {enabled === false && ' · Off'}
+                            </span>
+                          </span>
+                          <span className="rc-micro" data-testid="rc-readiness">
+                            {READINESS_LABEL[readiness]}
+                          </span>
+                          <span className="rc-chev" data-open={expanded} aria-hidden="true" />
+                        </button>
+                        <Collapse open={expanded} unmountWhenClosed>
+                          <div className="rc-body">
+                            <div className="rc-facts">
+                              <div className="rc-fact">
+                                <div className="rc-micro">Requires</div>
+                                <div>
+                                  {c.requires.length === 0
+                                    ? 'nothing beyond the tenant itself'
+                                    : c.requires.map((r) => REQUIREMENT_LABEL[r]).join(', ')}
+                                </div>
+                              </div>
+                              {readiness === 'blocked' && missing.length > 0 && (
+                                <div className="rc-fact">
+                                  <div className="rc-micro">Missing</div>
+                                  <div>{missing.map((r) => REQUIREMENT_LABEL[r]).join(', ')}</div>
+                                </div>
+                              )}
+                              <div className="rc-fact">
+                                <div className="rc-micro">Category</div>
+                                <div>{c.category}</div>
+                              </div>
+                              <div className="rc-fact">
+                                <div className="rc-micro">Key</div>
+                                <div className="rc-rulekey">{c.key}</div>
+                              </div>
+                            </div>
+                            {readiness === 'unknown' && (
+                              <p className="rc-said">
+                                Whether this house has the data is not known {EM} sign in, or the
+                                availability read failed.
+                              </p>
+                            )}
+
+                    <div className="rc-controls" data-testid="rc-type-onoff">
+                      <span className="rc-micro">For this house:</span>
+                      {canManage ? (
+                        <button
+                          type="button"
+                          className="rc-quiet"
+                          aria-pressed={enabled === true}
+                          disabled={enabled === null || togglingKey === c.key}
+                          onClick={() =>
+                            enabled
+                              ? setOffReasonFor(offReasonFor === c.key ? null : c.key)
+                              : void toggleType(c)
+                          }
+                        >
+                          {enabled === null ? 'Reading…' : enabled ? 'On' : 'Off'}
+                        </button>
+                      ) : (
+                        <span className="rc-micro" data-testid="rc-type-onoff-badge">
+                          {enabled === null ? 'Unknown' : enabled ? 'On' : 'Off'}
+                        </span>
+                      )}
+                    </div>
+                    {canManage && enabled === true && offReasonFor === c.key && (
+                      <div
+                        className="rc-row"
+                        role="group"
+                        aria-label="Why turn it off"
+                        data-testid="rc-type-off-reason"
+                      >
+                        <span className="rc-micro">
+                          Turning it off dismisses the whole type for the house {EM} why?
+                        </span>
+                        {DISMISS_REASONS.map((r) => (
+                          <button
+                            key={r.id}
+                            type="button"
+                            className="rc-quiet"
+                            onClick={() => void toggleType(c, r.id)}
+                          >
+                            {r.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {enabled === null && offReadFailure && (
+                      <p className="rc-why" role="alert">
+                        Couldn't read whether this type is on for the house (
+                        {offReadFailure}).
+                      </p>
+                    )}
+                    {toggleFailure && toggleFailure.key === c.key && (
+                      <p className="rc-why" role="alert">
+                        Not saved ({toggleFailure.message}).
+                      </p>
+                    )}
+                    {auditMiss && auditMiss.key === c.key && (
+                      <p className="rc-why" role="alert">
+                        Saved, but not written to the house log ({auditMiss.message}).
+                      </p>
+                    )}
+
+                    {readiness === 'computable' && (
+                      <div className="rc-controls">
+                        {enabled === false ? (
+                          <p className="rc-why">
+                            This type is off for this house — turn it on to see its
+                            live items.
+                          </p>
+                        ) : (
                           <button
                             type="button"
-                            className="rc-catalog-row-head"
-                            onClick={() => setOpen(expanded ? null : c.key)}
-                            aria-expanded={expanded}
+                            className="rc-quiet"
+                            aria-pressed={liveOpen}
+                            onClick={() => openLive(c, readiness, enabled)}
                           >
-                            <span className="rc-num">{c.key}</span>
-                            <span className="rc-micro" data-testid="rc-readiness">
-                              {READINESS_LABEL[readiness]}
-                            </span>
+                            {liveOpen ? 'Hide live items' : 'Open live items'}
                           </button>
-                          <p className="rc-plain">{candidateLabel(c)}</p>
-                          {expanded && (
-                            <div className="rc-said">
-                              <p>Category: {c.category}</p>
-                              <p>
-                                Requires:{' '}
-                                {c.requires.length === 0
-                                  ? 'nothing beyond the tenant itself'
-                                  : c.requires.map((r) => REQUIREMENT_LABEL[r]).join(', ')}
-                              </p>
-                              {readiness === 'blocked' && missing.length > 0 && (
-                                <p>
-                                  Missing: {missing.map((r) => REQUIREMENT_LABEL[r]).join(', ')}.
-                                </p>
-                              )}
-                              {readiness === 'unknown' && (
-                                <p>
-                                  Whether this house has the data is not known — sign in, or
-                                  the availability read failed.
-                                </p>
-                              )}
+                        )}
+                      </div>
+                    )}
 
-                              <div className="rc-controls" data-testid="rc-type-onoff">
-                                <span className="rc-ctl-label">For this house:</span>
-                                {canManage ? (
+                    {liveOpen && readiness === 'computable' && enabled !== false && (
+                      <div className="rc-live-items" data-testid="rc-live-items">
+                        {live?.phase === 'loading' && (
+                          <p className="rc-loading">Reading live items…</p>
+                        )}
+                        {live?.phase === 'failed' && (
+                          <p className="rc-why" role="alert">
+                            Couldn't read live items ({live.message}).
+                          </p>
+                        )}
+                        {live?.phase === 'ready' && live.suppressionsReadable === false && (
+                          <p className="rc-why" role="alert">
+                            Dismissals could not be read — some of these may already
+                            be dismissed.
+                          </p>
+                        )}
+                        {live?.phase === 'ready' &&
+                          live.withheld &&
+                          live.withheld.dismissed + live.withheld.snoozed + live.withheld.done > 0 && (
+                            <p className="rc-said" data-testid="rc-live-withheld">
+                              Not shown: {live.withheld.dismissed} dismissed ·{' '}
+                              {live.withheld.snoozed} snoozed · {live.withheld.done} done
+                              {' '}{EM} hidden on the feed, Reports and the rails as well.
+                            </p>
+                          )}
+                        {live?.phase === 'ready' && live.personalSnoozesReadable === false && (
+                          <p className="rc-why" role="alert" data-testid="rc-live-personal-unread">
+                            What you snoozed for yourself could not be read — some of it
+                            may be showing.
+                          </p>
+                        )}
+                        {live?.phase === 'ready' && (live.hiddenForYou ?? 0) > 0 && (
+                          <p className="rc-said" data-testid="rc-live-hidden-for-you">
+                            {live.hiddenForYou} hidden just for you {EM} you snoozed{' '}
+                            {live.hiddenForYou === 1 ? 'it' : 'them'}, everyone else still
+                            sees {live.hiddenForYou === 1 ? 'it' : 'them'}.
+                          </p>
+                        )}
+                        {liveActFailure && liveActFailure.key === c.key && (
+                          <p className="rc-why" role="alert">
+                            Not saved ({liveActFailure.message}) — the item is back
+                            where it was.
+                          </p>
+                        )}
+                        {live?.phase === 'ready' && live.items.length === 0 && (
+                          <p className="rc-empty-why">
+                            Nothing live for this type right now.
+                          </p>
+                        )}
+                        {live?.phase === 'ready' && live.items.length > 0 && (
+                          <ul className="rc-live-list">
+                            {live.items.map((item) => (
+                              <li key={item.suppressionKey} className="rc-live-item">
+                                <p className="rc-plain">{item.sentence}</p>
+                                <div className="rc-row">
                                   <button
                                     type="button"
                                     className="rc-quiet"
-                                    aria-pressed={enabled === true}
-                                    disabled={enabled === null || togglingKey === c.key}
-                                    onClick={() =>
-                                      enabled
-                                        ? setOffReasonFor(offReasonFor === c.key ? null : c.key)
-                                        : void toggleType(c)
-                                    }
+                                    aria-pressed={pinnedLive.has(item.suppressionKey)}
+                                    onClick={() => pinLive(c, item)}
                                   >
-                                    {enabled === null ? 'Reading…' : enabled ? 'On' : 'Off'}
+                                    {pinnedLive.has(item.suppressionKey) ? 'Pinned' : 'Pin'}
                                   </button>
-                                ) : (
-                                  <span className="rc-micro" data-testid="rc-type-onoff-badge">
-                                    {enabled === null ? 'Unknown' : enabled ? 'On' : 'Off'}
-                                  </span>
-                                )}
-                              </div>
-                              {canManage && enabled === true && offReasonFor === c.key && (
-                                <div
-                                  className="rc-row"
-                                  role="group"
-                                  aria-label="Why turn it off"
-                                  data-testid="rc-type-off-reason"
-                                >
-                                  <span className="rc-micro">
-                                    Turning it off dismisses the whole type for the house {EM} why?
-                                  </span>
-                                  {DISMISS_REASONS.map((r) => (
-                                    <button
-                                      key={r.id}
-                                      type="button"
-                                      className="rc-quiet"
-                                      onClick={() => void toggleType(c, r.id)}
-                                    >
-                                      {r.label}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                              {enabled === null && offReadFailure && (
-                                <p className="rc-why" role="alert">
-                                  Couldn't read whether this type is on for the house (
-                                  {offReadFailure}).
-                                </p>
-                              )}
-                              {toggleFailure && toggleFailure.key === c.key && (
-                                <p className="rc-why" role="alert">
-                                  Not saved ({toggleFailure.message}).
-                                </p>
-                              )}
-                              {auditMiss && auditMiss.key === c.key && (
-                                <p className="rc-why" role="alert">
-                                  Saved, but not written to the house log ({auditMiss.message}).
-                                </p>
-                              )}
-
-                              {readiness === 'computable' && (
-                                <div className="rc-controls">
-                                  {enabled === false ? (
-                                    <p className="rc-why">
-                                      This type is off for this house — turn it on to see its
-                                      live items.
-                                    </p>
+                                  {item.suppressionKey === typeRuleKey(c.key) ? (
+                                    // An instance with no subject and no period has
+                                    // only the bare key: a Snooze, Done or Dismiss
+                                    // here would act on the whole type, house-wide,
+                                    // under a one-item label (suppression.ts: never
+                                    // claim a narrow scope you did not store). Say so.
+                                    <span className="rc-micro" data-testid="rc-live-whole-type">
+                                      Acting on this one acts on the whole type — that is
+                                      the On/Off above.
+                                    </span>
                                   ) : (
-                                    <button
-                                      type="button"
-                                      className="rc-quiet"
-                                      aria-pressed={liveOpen}
-                                      onClick={() => openLive(c, readiness, enabled)}
-                                    >
-                                      {liveOpen ? 'Hide live items' : 'Open live items'}
-                                    </button>
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="rc-quiet"
+                                        aria-expanded={
+                                          liveMenu?.key === item.suppressionKey &&
+                                          liveMenu.kind === 'snooze'
+                                        }
+                                        onClick={() =>
+                                          setLiveMenu(
+                                            liveMenu?.key === item.suppressionKey &&
+                                              liveMenu.kind === 'snooze'
+                                              ? null
+                                              : { key: item.suppressionKey, kind: 'snooze' },
+                                          )
+                                        }
+                                      >
+                                        Snooze
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="rc-quiet"
+                                        onClick={() => actLive(c, item, { status: 'done' })}
+                                      >
+                                        Done
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="rc-quiet"
+                                        aria-expanded={
+                                          liveMenu?.key === item.suppressionKey &&
+                                          liveMenu.kind === 'dismiss'
+                                        }
+                                        onClick={() =>
+                                          setLiveMenu(
+                                            liveMenu?.key === item.suppressionKey &&
+                                              liveMenu.kind === 'dismiss'
+                                              ? null
+                                              : { key: item.suppressionKey, kind: 'dismiss' },
+                                          )
+                                        }
+                                      >
+                                        Dismiss
+                                      </button>
+                                    </>
                                   )}
                                 </div>
-                              )}
-
-                              {liveOpen && readiness === 'computable' && enabled !== false && (
-                                <div className="rc-live-items" data-testid="rc-live-items">
-                                  {live?.phase === 'loading' && (
-                                    <p className="rc-loading">Reading live items…</p>
-                                  )}
-                                  {live?.phase === 'failed' && (
-                                    <p className="rc-why" role="alert">
-                                      Couldn't read live items ({live.message}).
-                                    </p>
-                                  )}
-                                  {live?.phase === 'ready' && live.suppressionsReadable === false && (
-                                    <p className="rc-why" role="alert">
-                                      Dismissals could not be read — some of these may already
-                                      be dismissed.
-                                    </p>
-                                  )}
-                                  {live?.phase === 'ready' &&
-                                    live.withheld &&
-                                    live.withheld.dismissed + live.withheld.snoozed + live.withheld.done > 0 && (
-                                      <p className="rc-said" data-testid="rc-live-withheld">
-                                        Not shown: {live.withheld.dismissed} dismissed ·{' '}
-                                        {live.withheld.snoozed} snoozed · {live.withheld.done} done
-                                        {' '}{EM} hidden on the feed, Reports and the rails as well.
-                                      </p>
-                                    )}
-                                  {live?.phase === 'ready' && live.personalSnoozesReadable === false && (
-                                    <p className="rc-why" role="alert" data-testid="rc-live-personal-unread">
-                                      What you snoozed for yourself could not be read — some of it
-                                      may be showing.
-                                    </p>
-                                  )}
-                                  {live?.phase === 'ready' && (live.hiddenForYou ?? 0) > 0 && (
-                                    <p className="rc-said" data-testid="rc-live-hidden-for-you">
-                                      {live.hiddenForYou} hidden just for you {EM} you snoozed{' '}
-                                      {live.hiddenForYou === 1 ? 'it' : 'them'}, everyone else still
-                                      sees {live.hiddenForYou === 1 ? 'it' : 'them'}.
-                                    </p>
-                                  )}
-                                  {liveActFailure && liveActFailure.key === c.key && (
-                                    <p className="rc-why" role="alert">
-                                      Not saved ({liveActFailure.message}) — the item is back
-                                      where it was.
-                                    </p>
-                                  )}
-                                  {live?.phase === 'ready' && live.items.length === 0 && (
-                                    <p className="rc-empty-why">
-                                      Nothing live for this type right now.
-                                    </p>
-                                  )}
-                                  {live?.phase === 'ready' && live.items.length > 0 && (
-                                    <ul className="rc-live-list">
-                                      {live.items.map((item) => (
-                                        <li key={item.suppressionKey} className="rc-live-item">
-                                          <p className="rc-plain">{item.sentence}</p>
-                                          <div className="rc-row">
+                                {liveMenu?.key === item.suppressionKey &&
+                                  liveMenu.kind === 'snooze' && (
+                                    <div
+                                      className="rc-row"
+                                      role="group"
+                                      aria-label="Snooze this item"
+                                    >
+                                      <span className="rc-micro">It comes back…</span>
+                                      {(canSnoozeForEveryone
+                                        ? (['me', 'house'] as const)
+                                        : (['me'] as const)
+                                      ).map((forWhom) => (
+                                        <span key={forWhom} className="rc-row">
+                                          <span className="rc-micro">
+                                            {forWhom === 'me' ? 'Just for you' : 'For everyone'}
+                                          </span>
+                                          {SNOOZE_CHOICES.map((o) => (
                                             <button
+                                              key={o.id}
                                               type="button"
                                               className="rc-quiet"
-                                              aria-pressed={pinnedLive.has(item.suppressionKey)}
-                                              onClick={() => pinLive(c, item)}
+                                              aria-label={`${o.label}, ${forWhom === 'me' ? 'just for you' : 'for everyone'}`}
+                                              onClick={() =>
+                                                actLive(c, item, {
+                                                  status: 'snoozed',
+                                                  snoozeFor: forWhom,
+                                                  snoozeUntil: new Date(
+                                                    Date.now() + o.value * 86_400_000,
+                                                  ).toISOString(),
+                                                })
+                                              }
                                             >
-                                              {pinnedLive.has(item.suppressionKey) ? 'Pinned' : 'Pin'}
+                                              {o.label}
                                             </button>
-                                            {item.suppressionKey === typeRuleKey(c.key) ? (
-                                              // An instance with no subject and no period has
-                                              // only the bare key: a Snooze, Done or Dismiss
-                                              // here would act on the whole type, house-wide,
-                                              // under a one-item label (suppression.ts: never
-                                              // claim a narrow scope you did not store). Say so.
-                                              <span className="rc-micro" data-testid="rc-live-whole-type">
-                                                Acting on this one acts on the whole type — that is
-                                                the On/Off above.
-                                              </span>
-                                            ) : (
-                                              <>
-                                                <button
-                                                  type="button"
-                                                  className="rc-quiet"
-                                                  aria-expanded={
-                                                    liveMenu?.key === item.suppressionKey &&
-                                                    liveMenu.kind === 'snooze'
-                                                  }
-                                                  onClick={() =>
-                                                    setLiveMenu(
-                                                      liveMenu?.key === item.suppressionKey &&
-                                                        liveMenu.kind === 'snooze'
-                                                        ? null
-                                                        : { key: item.suppressionKey, kind: 'snooze' },
-                                                    )
-                                                  }
-                                                >
-                                                  Snooze
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  className="rc-quiet"
-                                                  onClick={() => actLive(c, item, { status: 'done' })}
-                                                >
-                                                  Done
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  className="rc-quiet"
-                                                  aria-expanded={
-                                                    liveMenu?.key === item.suppressionKey &&
-                                                    liveMenu.kind === 'dismiss'
-                                                  }
-                                                  onClick={() =>
-                                                    setLiveMenu(
-                                                      liveMenu?.key === item.suppressionKey &&
-                                                        liveMenu.kind === 'dismiss'
-                                                        ? null
-                                                        : { key: item.suppressionKey, kind: 'dismiss' },
-                                                    )
-                                                  }
-                                                >
-                                                  Dismiss
-                                                </button>
-                                              </>
-                                            )}
-                                          </div>
-                                          {liveMenu?.key === item.suppressionKey &&
-                                            liveMenu.kind === 'snooze' && (
-                                              <div
-                                                className="rc-row"
-                                                role="group"
-                                                aria-label="Snooze this item"
-                                              >
-                                                <span className="rc-micro">It comes back…</span>
-                                                {(canSnoozeForEveryone
-                                                  ? (['me', 'house'] as const)
-                                                  : (['me'] as const)
-                                                ).map((forWhom) => (
-                                                  <span key={forWhom} className="rc-row">
-                                                    <span className="rc-micro">
-                                                      {forWhom === 'me' ? 'Just for you' : 'For everyone'}
-                                                    </span>
-                                                    {SNOOZE_CHOICES.map((o) => (
-                                                      <button
-                                                        key={o.id}
-                                                        type="button"
-                                                        className="rc-quiet"
-                                                        aria-label={`${o.label}, ${forWhom === 'me' ? 'just for you' : 'for everyone'}`}
-                                                        onClick={() =>
-                                                          actLive(c, item, {
-                                                            status: 'snoozed',
-                                                            snoozeFor: forWhom,
-                                                            snoozeUntil: new Date(
-                                                              Date.now() + o.value * 86_400_000,
-                                                            ).toISOString(),
-                                                          })
-                                                        }
-                                                      >
-                                                        {o.label}
-                                                      </button>
-                                                    ))}
-                                                  </span>
-                                                ))}
-                                                {!canSnoozeForEveryone && (
-                                                  <span className="rc-micro" data-testid="rc-live-snooze-for-you">
-                                                    Hidden from you alone {EM} only an owner or manager can
-                                                    snooze it for everyone.
-                                                  </span>
-                                                )}
-                                              </div>
-                                            )}
-                                          {liveMenu?.key === item.suppressionKey &&
-                                            liveMenu.kind === 'dismiss' && (
-                                              <div
-                                                className="rc-row"
-                                                role="group"
-                                                aria-label="Why dismiss this item"
-                                              >
-                                                <span className="rc-micro">Why?</span>
-                                                {/* Round 3: "Already handled" records done and
-                                                    "Not right now" hides it from you alone. */}
-                                                {DISMISS_CHOICES.map((r) => (
-                                                  <button
-                                                    key={r.id}
-                                                    type="button"
-                                                    className="rc-quiet"
-                                                    title={r.note}
-                                                    onClick={() => actLive(c, item, patchForChoice(r.id))}
-                                                  >
-                                                    {r.label}
-                                                  </button>
-                                                ))}
-                                              </div>
-                                            )}
-                                        </li>
+                                          ))}
+                                        </span>
                                       ))}
-                                    </ul>
+                                      {!canSnoozeForEveryone && (
+                                        <span className="rc-micro" data-testid="rc-live-snooze-for-you">
+                                          Hidden from you alone {EM} only an owner or manager can
+                                          snooze it for everyone.
+                                        </span>
+                                      )}
+                                    </div>
                                   )}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
-            </div>
+                                {liveMenu?.key === item.suppressionKey &&
+                                  liveMenu.kind === 'dismiss' && (
+                                    <div
+                                      className="rc-row"
+                                      role="group"
+                                      aria-label="Why dismiss this item"
+                                    >
+                                      <span className="rc-micro">Why?</span>
+                                      {/* Round 3: "Already handled" records done and
+                                          "Not right now" hides it from you alone. */}
+                                      {DISMISS_CHOICES.map((r) => (
+                                        <button
+                                          key={r.id}
+                                          type="button"
+                                          className="rc-quiet"
+                                          title={r.note}
+                                          onClick={() => actLive(c, item, patchForChoice(r.id))}
+                                        >
+                                          {r.label}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                          </div>
+                        </Collapse>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {rows.length > limit && (
+                <div className="rc-controls">
+                  <button
+                    type="button"
+                    className="rc-quiet"
+                    onClick={() => setLimit((n) => n + PAGE)}
+                  >
+                    Show {Math.min(PAGE, rows.length - limit)} more of {rows.length}
+                  </button>
+                </div>
+              )}
+            </section>
+            <Why label="What these counts mean">
+              <p>{headSentence(payload.coverage, EM)}</p>
+              <p data-testid="rc-presence-caveat">{PRESENCE_CAVEAT}</p>
+              <p>
+                Every dimension × measure × comparator Mudavym knows. An owner or manager can turn a
+                type on or off for this house.
+              </p>
+            </Why>
           </>
         )}
       </div>

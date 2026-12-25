@@ -103,7 +103,7 @@ export default function AccountSheet({
     >
       <div className="rc-sheet-block">
         <p className="rc-why">
-          Everything this house's book currently holds about{' '}
+          Everything this house's list currently holds about{' '}
           <span className="rc-num">{titleCase(subject)}</span> — not a new read, a
           gathering of what the entries and the stored feed already say.
         </p>
@@ -128,7 +128,7 @@ export default function AccountSheet({
         <span className="rc-micro">Done</span>
         {done.length === 0 ? (
           <p className="rc-why">
-            Not read here when this sheet opens from the Standing leaf — that answer
+            Not read here when this sheet opens from the To do list — that answer
             lives on the Done leaf, which this gathering does not load. Open the entry
             from Done to see what has been ruled off for{' '}
             <span className="rc-num">{titleCase(subject)}</span>.

@@ -252,12 +252,40 @@ const SUB_READY_NOTHING_SENT = {
   unsubscribe: vi.fn(),
 };
 
-const draw = (path = '/recommendations') =>
+/** The page as it arrives: every row closed but for the lead's finding and action. */
+const drawClosed = (path = '/recommendations') =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <RecommendationsNext />
     </MemoryRouter>,
   );
+
+/** Open every closed row, so the evidence and the controls inside it can be read. */
+const openRows = () => {
+  for (const t of screen.queryAllByTestId('rc-toggle'))
+    if (t.getAttribute('aria-expanded') === 'false') fireEvent.click(t);
+};
+
+/** Open the register filter, where the list has one. */
+const openFilter = () => {
+  const b = screen.queryByRole('button', { name: /^Filter/, expanded: false });
+  if (b) fireEvent.click(b);
+};
+
+/** The page with every row and the filter open. */
+const draw = (path = '/recommendations') => {
+  const view = drawClosed(path);
+  openRows();
+  openFilter();
+  return view;
+};
+
+/** More, then one of what it opens. Returns the sheet. */
+const openMore = (item: string) => {
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  fireEvent.click(screen.getByRole('button', { name: item }));
+  return screen.getByRole('dialog', { name: item });
+};
 
 beforeEach(() => {
   setDisposition.mockClear();
@@ -332,10 +360,10 @@ describe('RecommendationsNext — the standing book', () => {
     expect(money).toHaveAttribute('aria-pressed', 'true');
 
     // all three price changes stand under Money, none filed elsewhere
-    expect(within(headOf('Price it')).getByText('3 entries')).toBeInTheDocument();
+    expect(within(headOf('Price it')).getByText('3')).toBeInTheDocument();
     expect(within(headOf('Price it')).queryByTestId('rc-act-elsewhere')).toBeNull();
     // the stockout is an order that changes stock: the head says so
-    expect(within(headOf('Order it')).getByText('1 entry')).toBeInTheDocument();
+    expect(within(headOf('Order it')).getByText('1')).toBeInTheDocument();
     expect(within(headOf('Order it')).getByTestId('rc-act-elsewhere')).toHaveTextContent(
       '· 1 more filed under stock',
     );
@@ -359,7 +387,7 @@ describe('RecommendationsNext — the standing book', () => {
     };
     draw();
     fireEvent.click(screen.getByRole('button', { name: /^Stock\s*\d+$/ }));
-    expect(within(headOf('Move stock')).getByText('2 entries')).toBeInTheDocument();
+    expect(within(headOf('Move stock')).getByText('2')).toBeInTheDocument();
     expect(screen.queryAllByTestId('rc-act-elsewhere')).toHaveLength(0);
   });
 
@@ -376,12 +404,12 @@ describe('RecommendationsNext — the standing book', () => {
     };
     draw();
     fireEvent.click(screen.getByRole('button', { name: /^Stock\s*\d+$/ }));
-    expect(within(headOf('Order it')).getByText('2 entries')).toBeInTheDocument();
+    expect(within(headOf('Order it')).getByText('2')).toBeInTheDocument();
     expect(within(headOf('Order it')).getByTestId('rc-act-elsewhere')).toHaveTextContent(
       '· 1 more filed under vendors',
     );
     fireEvent.click(screen.getByRole('button', { name: /^The floor\s*\d+$/ }));
-    expect(within(headOf('Schedule it')).getByText('1 entry')).toBeInTheDocument();
+    expect(within(headOf('Schedule it')).getByText('1')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Order it' })).toBeNull();
   });
 
@@ -393,7 +421,7 @@ describe('RecommendationsNext — the standing book', () => {
     draw();
     const row = screen.getByTestId('rc-entry');
     expect(within(row).getByText('Would change').nextElementSibling).toHaveTextContent('Money');
-    fireEvent.click(within(row).getByText('The working'));
+    fireEvent.click(within(row).getByText('Details'));
     expect(screen.getByText('Why it would change money')).toBeInTheDocument();
     expect(screen.getByTestId('rc-register-why')).toHaveTextContent(/Raise those prices/);
   });
@@ -431,7 +459,7 @@ describe('RecommendationsNext — the standing book', () => {
     const row = screen.getByTestId('rc-entry');
     // the fact is a value on its own, not a sentence: it keeps the capital
     expect(within(row).getByText('Would change').nextElementSibling).toHaveTextContent(/^The floor$/);
-    fireEvent.click(within(row).getByText('The working'));
+    fireEvent.click(within(row).getByText('Details'));
     expect(screen.getByText('Why it would change the floor')).toBeInTheDocument();
     expect(screen.queryByText('Why it would change The floor')).toBeNull();
   });
@@ -444,7 +472,7 @@ describe('RecommendationsNext — the standing book', () => {
     draw();
     const row = screen.getByTestId('rc-entry');
     expect(within(row).getByText('Would change').nextElementSibling).toHaveTextContent(/^Unfiled$/);
-    fireEvent.click(within(row).getByText('The working'));
+    fireEvent.click(within(row).getByText('Details'));
     const why = screen.getByTestId('rc-register-why');
     expect(why).toHaveTextContent('It is shown under unfiled rather than sorted by guesswork.');
     expect(why.textContent).not.toMatch(/Unfiled/);
@@ -463,7 +491,7 @@ describe('RecommendationsNext — the standing book', () => {
     expect(within(unfiled).getByText('1')).toBeInTheDocument();
     const row = screen.getByTestId('rc-entry');
     expect(within(row).getByText('Would change').nextElementSibling).toHaveTextContent('Unfiled');
-    fireEvent.click(within(row).getByText('The working'));
+    fireEvent.click(within(row).getByText('Details'));
     expect(screen.getByText('Why it is unfiled')).toBeInTheDocument();
     expect(screen.getByTestId('rc-register-why')).toHaveTextContent(/no register for this kind of entry/);
     expect(screen.queryByText(/undefined/)).toBeNull();
@@ -491,7 +519,7 @@ describe('RecommendationsNext — the standing book', () => {
     const note = row.querySelector('.rc-forward-note');
     expect(note).toHaveTextContent(/no figure filed for this kind of entry/);
     expect(note).toHaveTextContent(/no cutting filed for this kind of entry/);
-    fireEvent.click(within(row).getByText('The working'));
+    fireEvent.click(within(row).getByText('Details'));
     expect(screen.getByTestId('rc-register-why')).toHaveTextContent(/no register for this kind of entry/);
     expect(document.body.textContent).not.toMatch(/undefined|\[object Object\]/);
   });
@@ -670,7 +698,7 @@ describe('RecommendationsNext — the standing book', () => {
     // the seal is rationed to one act: ruling the entry off, inside the working
     // (which is closed — and aria-hidden — until asked for)
     expect(screen.queryByRole('button', { name: 'Hold to rule off' })).not.toBeInTheDocument();
-    fireEvent.click(within(row).getByText('The working'));
+    fireEvent.click(within(row).getByText('Details'));
     expect(within(row).getByRole('button', { name: 'Hold to rule off' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Hold to dismiss/ })).not.toBeInTheDocument();
   });
@@ -690,7 +718,7 @@ describe('RecommendationsNext — the standing book', () => {
   it('renders the acted-agent control disabled with its reason, and the post as a live control', () => {
     mockData.current = { ...base, entries: [entry()] };
     draw();
-    fireEvent.click(within(screen.getByTestId('rc-entry')).getByText('The working'));
+    fireEvent.click(within(screen.getByTestId('rc-entry')).getByText('Details'));
 
     const house = screen.getByRole('button', { name: 'Let Mudavym do it' });
     expect(house).toBeDisabled();
@@ -700,6 +728,7 @@ describe('RecommendationsNext — the standing book', () => {
     // opens two real sheets — it is no longer a disabled placeholder. This
     // house has never set one, so the rail must say so honestly rather than
     // inventing "Not armed, 07:00" from the gateway's unset-row defaults.
+    openMore('Letters');
     expect(screen.getByText('Not yet set for this house')).toBeInTheDocument();
     const housePost = screen.getByRole('button', { name: "The house's post" });
     const yourCopy = screen.getByRole('button', { name: 'Your copy' });
@@ -781,14 +810,133 @@ describe('RecommendationsNext — the standing book', () => {
       entries: [entry({ status: 'snoozed', snoozeUntil: wakes, updatedAt: new Date().toISOString() })],
     };
     draw();
-    for (const label of ['Standing', 'Snoozed', 'Dismissed', 'Ruled off', 'History'])
+    for (const label of ['To do', 'Snoozed', 'Dismissed', 'Done', 'History'])
       expect(screen.getByRole('button', { name: new RegExp(`^${label}`) })).toBeInTheDocument();
     const row = screen.getByTestId('rc-entry');
     expect(within(row).getByText('Wakes')).toBeInTheDocument();
     expect(within(row).getByText('wakes in 3 days')).toBeInTheDocument();
-    // a snoozed entry is not acted on from here — it is returned to the book
-    expect(within(row).getByText('Return it to the book')).toBeInTheDocument();
+    // a snoozed entry is not acted on from here — it is put back on the list
+    expect(within(row).getByText('Put it back')).toBeInTheDocument();
     expect(within(row).queryByText(/Draft the PO/)).not.toBeInTheDocument();
+  });
+});
+
+describe('RecommendationsNext — one glance: what to do first, and what it is worth', () => {
+  const two = () => ({
+    ...base,
+    counts: { ...base.counts, active: 2 },
+    entries: [
+      entry({
+        ruleKey: 'dead_stock_capital',
+        urgency: 'this_month',
+        score: 9,
+        observation: '₺148,200 is locked in inventory for 9 wines that haven\'t sold in 60+ days (oldest: Barolo 2016, 214 days).',
+        recommendation: 'Create a promo.',
+      }),
+      weekdayEntry(),
+    ],
+  });
+
+  it('arrives closed: the most urgent entry shows its finding and its one action, the rest are one line', () => {
+    mockData.current = two();
+    drawClosed();
+    const [lead, other] = screen.getAllByTestId('rc-entry');
+    expect(within(lead).getByText('Do this first')).toBeInTheDocument();
+    expect(within(lead).getByText(/came in 40% lower/)).toBeInTheDocument();
+    expect(lead.querySelectorAll('.rc-act')).toHaveLength(1);
+    expect(within(lead).getAllByRole('button')).toHaveLength(2); // the row, and its action
+    expect(within(other).queryByText('Do this first')).toBeNull();
+    expect(within(other).getAllByRole('button')).toHaveLength(1);
+    expect(within(other).queryByText(/locked in inventory/)).toBeNull();
+    expect(screen.getByText('2 to do · 1 tonight')).toBeInTheDocument();
+  });
+
+  it('puts what is due tonight first inside its act, whatever register it files under', () => {
+    mockData.current = {
+      ...base,
+      entries: [
+        entry({ ruleKey: 'margin_advice_blind', category: 'pricing', urgency: 'this_month' }),
+        entry({ ruleKey: 'stockout_imminent', category: 'inventory', urgency: 'now' }),
+      ],
+    };
+    drawClosed();
+    expect(screen.getAllByTestId('rc-entry').map((r) => r.id)[0]).toBe('rc-entry-stockout_imminent');
+  });
+
+  it('prints each figure as the rule states it, and never adds them up', () => {
+    mockData.current = two();
+    drawClosed();
+    const [lead, other] = screen.getAllByTestId('rc-entry');
+    expect(within(lead).getByTestId('rc-worth')).toHaveTextContent('40% lower than a usual Wednesday');
+    expect(within(other).getByTestId('rc-worth')).toHaveTextContent('₺148,200 tied up in idle stock');
+    expect(screen.getAllByTestId('rc-worth')).toHaveLength(2);
+  });
+
+  it('shows no figure for a rule that states none, and says so once open', () => {
+    mockData.current = { ...base, entries: [entry({ ruleKey: 'brand_new_rule' })] };
+    drawClosed();
+    expect(screen.queryByTestId('rc-worth')).toBeNull();
+    openRows();
+    expect(screen.getByText('The rule gives no figure')).toBeInTheDocument();
+  });
+
+  it('a row opens to its evidence and closes again', () => {
+    mockData.current = two();
+    drawClosed();
+    const other = screen.getAllByTestId('rc-entry')[1];
+    fireEvent.click(within(other).getByTestId('rc-toggle'));
+    expect(within(other).getByText(/locked in inventory/)).toBeInTheDocument();
+    expect(within(other).getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+    fireEvent.click(within(other).getByTestId('rc-toggle'));
+    expect(within(other).getByTestId('rc-toggle')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('says on the page, not behind an explanation, what could not be read', () => {
+    mockData.current = {
+      ...two(),
+      sourcesUnread: ['pour history'],
+      suppressionsReadable: false,
+      suppressed: null,
+      personalSnoozesReadable: false,
+    };
+    drawClosed();
+    expect(screen.getByTestId('rc-sources-unread')).toHaveTextContent('Not read: pour history.');
+    for (const id of ['rc-sources-unread', 'rc-suppressed', 'rc-hidden-for-you'])
+      expect(screen.getByTestId(id).closest('.mdv-why')).toBeNull();
+  });
+
+  it('never calls the list empty of work when a source went unread', () => {
+    mockData.current = { ...base, entries: [], sourcesUnread: ['pour history'] };
+    drawClosed();
+    expect(screen.queryByText('Nothing to do')).toBeNull();
+    expect(screen.getByText('Nothing found in what was read')).toBeInTheDocument();
+  });
+
+  it('a key pressed in a sheet does not act on the row behind it', () => {
+    mockData.current = two();
+    drawClosed();
+    const sheet = openMore('Goals');
+    fireEvent.keyDown(sheet, { key: 's' });
+    fireEvent.keyDown(sheet, { key: 'p' });
+    expect(setDisposition).not.toHaveBeenCalled();
+  });
+
+  it('a chosen day keeps narrowing the list after the calendar closes, and the page can clear it', () => {
+    mockData.current = {
+      ...base,
+      entries: [entry({ firstSeenAt: `${TILL_DAY}T09:00:00.000Z` }), weekdayEntry()],
+    };
+    draw();
+    openMore('Days');
+    fireEvent.click(
+      screen
+        .getAllByTestId('mdv-ds-day')
+        .find((d) => (d.getAttribute('aria-label') ?? '').includes('1 first fired'))!,
+    );
+    const chip = screen.getByTestId('rc-day-chip');
+    expect(chip).toHaveTextContent('1 of 2');
+    fireEvent.click(within(chip).getByText('Show every day'));
+    expect(screen.getAllByTestId('rc-entry')).toHaveLength(2);
   });
 });
 
@@ -853,7 +1001,7 @@ describe('dismissal — the standing instruction, asked for and said back', () =
     expect(
       within(row).getByText(/this one finding about Wednesday on Wed 2 Sep/),
     ).toBeInTheDocument();
-    expect(within(row).getByText(/Undo it from the History leaf/)).toBeInTheDocument();
+    expect(within(row).getByText(/Undo it from History/)).toBeInTheDocument();
 
     fireEvent.click(within(row).getByRole('radio', { name: /This rule entirely/ }));
     expect(
@@ -972,7 +1120,7 @@ describe('dismissal — the standing instruction, asked for and said back', () =
     const said = screen.getByTestId('rc-silenced');
     expect(said).toHaveTextContent(/this one finding about wednesday on Wed 2 Sep/i);
     expect(said).toHaveTextContent(/The rule still reads every other day/);
-    expect(screen.getByText('Return it to the book')).toBeInTheDocument();
+    expect(screen.getByText('Put it back')).toBeInTheDocument();
   });
 
   it('counts what a dismissal withheld, so the denominator still adds up', () => {
@@ -1009,6 +1157,7 @@ describe('dismissal — the standing instruction, asked for and said back', () =
       },
     };
     draw();
+    openMore('Days');
     expect(screen.getByText('Wed 2 Sep')).toBeInTheDocument();
     expect(screen.getByText('closed for the holiday')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Count it again'));
@@ -1031,8 +1180,14 @@ describe('RecommendationsNext — the two forward doors', () => {
     mockData.current = { ...base, entries: [weekdayEntry()] };
     draw();
     const row = screen.getAllByTestId('rc-entry')[0];
-    expect(within(row).getByText('Carry it out')).toBeInTheDocument();
-    expect(within(row).getByText('File it')).toBeInTheDocument();
+    const file = within(row).getByRole('group', { name: 'Set it aside' });
+    expect(within(row).getByText('Mark as briefed')).toBeInTheDocument();
+    expect(within(file).queryByText('Mark as briefed')).toBeNull();
+    for (const name of ['Snooze', 'Dismiss', 'Pin', 'Select'])
+      expect(within(file).getByRole('button', { name })).toBeInTheDocument();
+    expect(
+      within(within(row).getByRole('group', { name: 'Follow it' })).getByText('Make this a goal'),
+    ).toBeInTheDocument();
   });
 
   it('opens a goal sheet with the metric, direction and period derived from the rule', () => {
@@ -1215,18 +1370,19 @@ describe('RecommendationsNext — the two forward doors', () => {
  *    a goal set by hand does not.
  */
 describe('RecommendationsNext — the docket', () => {
-  it('carries a count and a money line on every section, including one with a single entry', () => {
+  it('carries a count on every section, and never a total of its money', () => {
     mockData.current = { ...base, entries: [entry()] };
     draw();
     const sections = screen.getAllByTestId('rc-act-section');
     expect(sections).toHaveLength(1);
-    expect(within(sections[0]).getByText('1 entry')).toBeInTheDocument();
-    // the money line is an em dash with words, never 0 and never a total
-    expect(within(sections[0]).getByText(/at stake · not carried/)).toBeInTheDocument();
+    expect(within(sections[0]).getByText('1')).toBeInTheDocument();
+    // no head states a sum: why not is said once, under the list
+    expect(sections[0].querySelector('.rc-section-head')).toHaveTextContent(/^Order it1$/);
+    expect(screen.getByTestId('rc-money-why')).toBeInTheDocument();
     expect(within(sections[0]).queryByText('$0')).not.toBeInTheDocument();
   });
 
-  it('says once, above the docket, why no section can be totalled', () => {
+  it('says once, under the list, why no section can be totalled', () => {
     mockData.current = { ...base, entries: [entry()] };
     draw();
     expect(screen.getByTestId('rc-money-why')).toHaveTextContent(
@@ -1237,8 +1393,9 @@ describe('RecommendationsNext — the docket', () => {
   it('draws the founder’s fifth heading dark, with the reason, rather than leaving it out', () => {
     mockData.current = { ...base, entries: [entry()] };
     draw();
-    const dark = screen.getByTestId('rc-change-a-rule');
-    expect(within(dark).getByRole('heading', { name: 'Change a rule' })).toBeInTheDocument();
+    const sheet = openMore('Change a rule');
+    const dark = within(sheet).getByTestId('rc-change-a-rule');
+    expect(within(dark).getByText(/^Not built/)).toBeInTheDocument();
     expect(within(dark).getByRole('button', { name: /Retune the rule/ })).toBeDisabled();
     expect(within(dark).getByText(/thresholds are constants/)).toBeInTheDocument();
   });
@@ -1255,7 +1412,7 @@ describe('RecommendationsNext — the docket', () => {
   it('states, in the working, why an entry is filed where it is', () => {
     mockData.current = { ...base, entries: [weekdayEntry()] };
     draw();
-    fireEvent.click(screen.getByText('The working'));
+    fireEvent.click(screen.getByText('Details'));
     expect(screen.getByTestId('rc-filing-why')).toHaveTextContent(/brief the floor/);
     // the act and the hand disagree here, and the page says so rather than
     // quietly filing by the hand
@@ -1270,6 +1427,7 @@ describe('RecommendationsNext — the ribbon', () => {
   it('hatches a day the till window holds no record for, and never draws it as a zero', () => {
     mockData.current = { ...base, entries: [fired()] };
     draw();
+    openMore('Days');
     const blank = screen.getAllByTestId('mdv-ds-day').find((d) =>
       (d.getAttribute('aria-label') ?? '').includes('no record at all'),
     );
@@ -1289,6 +1447,7 @@ describe('RecommendationsNext — the ribbon', () => {
       posProblem: 'Failed to load POS revenue',
     };
     draw();
+    openMore('Days');
     expect(screen.getByTestId('rc-records-note')).toHaveTextContent(
       /could not be read \(Failed to load POS revenue\)/,
     );
@@ -1304,6 +1463,7 @@ describe('RecommendationsNext — the ribbon', () => {
       pos: { connected: false, from: TILL_FROM, to: TODAY, byDay: {} },
     };
     draw();
+    openMore('Days');
     expect(screen.getByTestId('rc-records-note')).toHaveTextContent(
       /an absence of a POS is not an absence of trade/,
     );
@@ -1315,6 +1475,7 @@ describe('RecommendationsNext — the ribbon', () => {
       entries: [fired(), entry({ ruleKey: 'staff_spread', category: 'staff' })],
     };
     draw();
+    openMore('Days');
     expect(screen.getAllByTestId('rc-entry')).toHaveLength(2);
 
     const day = screen
@@ -1324,13 +1485,14 @@ describe('RecommendationsNext — the ribbon', () => {
     expect(screen.getAllByTestId('rc-entry')).toHaveLength(1);
     expect(screen.getByTestId('rc-dayhead')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show the whole book' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole list' }));
     expect(screen.getAllByTestId('rc-entry')).toHaveLength(2);
   });
 
   it('clears the selection on Escape, and moves the day with the arrow keys', () => {
     mockData.current = { ...base, entries: [fired()] };
     draw();
+    openMore('Days');
     const days = screen.getAllByTestId('mdv-ds-day');
     fireEvent.click(days[3]);
     expect(screen.getByTestId('rc-dayhead')).toBeInTheDocument();
@@ -1348,6 +1510,7 @@ describe('RecommendationsNext — the ribbon', () => {
     // underneath. Both keys are handled in the strip's own onKeyDown now.
     mockData.current = { ...base, entries: [fired()] };
     draw();
+    openMore('Days');
     const days = screen.getAllByTestId('mdv-ds-day');
     // The roving focus starts on today; one ArrowLeft moves it without
     // selecting anything, so what Enter acts on is unambiguous. (The page
@@ -1379,6 +1542,7 @@ describe('RecommendationsNext — the ribbon', () => {
     // picture is not a disclosure.
     mockData.current = { ...base, entries: [fired()] };
     draw();
+    openMore('Days');
     const limits = screen.getByTestId('rc-ribbon-limits');
     expect(limits).toHaveTextContent(/at most forty rule keys/);
     expect(limits).toHaveTextContent(/no vendor cutoff exists/);
@@ -1389,6 +1553,7 @@ describe('RecommendationsNext — the ribbon', () => {
   it('says how many entries no day can hold, rather than dropping them', () => {
     mockData.current = { ...base, entries: [entry({ firstSeenAt: null })] };
     draw();
+    openMore('Days');
     expect(screen.getByTestId('rc-undated')).toHaveTextContent(
       /no first-fired date/,
     );
@@ -1398,6 +1563,7 @@ describe('RecommendationsNext — the ribbon', () => {
   it('an entry with no first-fired date is not drawn on today', () => {
     mockData.current = { ...base, entries: [entry({ firstSeenAt: null })] };
     draw();
+    openMore('Days');
     const today = screen
       .getAllByTestId('mdv-ds-day')
       .find((d) => d.getAttribute('data-today') === 'true')!;
@@ -1407,6 +1573,7 @@ describe('RecommendationsNext — the ribbon', () => {
   it('strikes a day out of the analysis only after a reason is picked', () => {
     mockData.current = { ...base, entries: [fired()] };
     draw();
+    openMore('Days');
     const day = screen
       .getAllByTestId('mdv-ds-day')
       .find((d) => (d.getAttribute('aria-label') ?? '').includes('1 first fired'))!;
@@ -1427,6 +1594,7 @@ describe('RecommendationsNext — the ribbon', () => {
       exclusions: { items: [], readable: false, problem: 'relation missing' },
     };
     draw();
+    openMore('Days');
     const day = screen
       .getAllByTestId('mdv-ds-day')
       .find((d) => (d.getAttribute('aria-label') ?? '').includes('1 first fired'))!;
@@ -1449,6 +1617,7 @@ describe('RecommendationsNext — the ribbon', () => {
       },
     };
     draw();
+    openMore('Days');
     const day = screen
       .getAllByTestId('mdv-ds-day')
       .find((d) => d.getAttribute('data-struck') === 'true')!;
@@ -1495,6 +1664,7 @@ describe('ruling a day out is an owner’s or a manager’s (OPS-04)', () => {
   it('[REVERT-FAILS] staff: a struck day is drawn with its reason, and nothing offers to count it again', () => {
     mockData.current = { ...base, ...asStaff, entries: [fired()], exclusions: struck };
     draw();
+    openMore('Days');
     const day = pick('data-struck', 'true');
     expect(day.getAttribute('aria-label')).toContain('ruled out (closed)');
     fireEvent.click(day);
@@ -1512,6 +1682,7 @@ describe('ruling a day out is an owner’s or a manager’s (OPS-04)', () => {
   it('manager, same fixture: the strip and the rail both offer to count it again', () => {
     mockData.current = { ...base, ...asManager, entries: [fired()], exclusions: struck };
     draw();
+    openMore('Days');
     fireEvent.click(pick('data-struck', 'true'));
     expect(screen.getAllByRole('button', { name: 'Count it again' })).toHaveLength(2);
     expect(screen.queryByTestId('rc-ruleout-withheld')).not.toBeInTheDocument();
@@ -1520,6 +1691,7 @@ describe('ruling a day out is an owner’s or a manager’s (OPS-04)', () => {
   it('[REVERT-FAILS] staff: a past day is not offered the strike, and the strip says whose it is', () => {
     mockData.current = { ...base, ...asStaff, entries: [fired()] };
     draw();
+    openMore('Days');
     fireEvent.click(pick('aria-label', '1 first fired'));
     const head = screen.getByTestId('rc-dayhead');
     expect(
@@ -1534,6 +1706,7 @@ describe('ruling a day out is an owner’s or a manager’s (OPS-04)', () => {
   it('manager, same fixture: a past day is offered the strike', () => {
     mockData.current = { ...base, ...asManager, entries: [fired()] };
     draw();
+    openMore('Days');
     fireEvent.click(pick('aria-label', '1 first fired'));
     const head = screen.getByTestId('rc-dayhead');
     expect(
@@ -1812,6 +1985,7 @@ describe('RecommendationsNext — the month window', () => {
   it('shows the month containing today, drawn end to end', () => {
     mockData.current = { ...base, entries: [entry()] };
     draw();
+    openMore('Days');
     expect(screen.getByTestId('mdv-ds-month')).toHaveTextContent('September 2026');
     expect(screen.getAllByTestId('mdv-ds-day')).toHaveLength(30);
   });
@@ -1819,6 +1993,7 @@ describe('RecommendationsNext — the month window', () => {
   it('draws the future half of the month EMPTY, never hatched', () => {
     mockData.current = { ...base, entries: [entry()] };
     draw();
+    openMore('Days');
     const future = screen
       .getAllByTestId('mdv-ds-day')
       .filter((d) => d.getAttribute('data-records') === 'future');
@@ -1832,6 +2007,7 @@ describe('RecommendationsNext — the month window', () => {
     const requestPosBack = vi.fn();
     mockData.current = { ...base, entries: [entry()], requestPosBack };
     draw();
+    openMore('Days');
     // the current month asks back to its own 1st
     expect(requestPosBack).toHaveBeenLastCalledWith(17);
     fireEvent.click(
@@ -1860,7 +2036,8 @@ describe('RecommendationsNext — the catalogue nav tab', () => {
         </Routes>
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole('link', { name: 'The catalogue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('link', { name: 'All insight types' }));
     expect(screen.getByTestId('rc-catalog-stub')).toBeInTheDocument();
   });
 });
@@ -1929,7 +2106,7 @@ describe('rule-wide acts are owner/manager only; snooze and done are the item', 
     draw();
     const [whole, one] = screen.getAllByTestId('rc-entry');
     expect(within(whole).getByTestId('rc-restore-dark')).toBeDisabled();
-    fireEvent.click(within(one).getByText('Return it to the book'));
+    fireEvent.click(within(one).getByText('Put it back'));
     expect(restore).toHaveBeenCalledWith('sales_below_weekday_baseline#wednesday#d:2026-09-02');
   });
 
@@ -1963,7 +2140,7 @@ describe('rule-wide acts are owner/manager only; snooze and done are the item', 
     fireEvent.click(within(theirs).getByTestId('rc-restore-not-yours'));
     expect(restore).not.toHaveBeenCalled();
     // Could not tell: the control stays open — the gateway decides at the write.
-    fireEvent.click(within(unknown).getByText('Return it to the book'));
+    fireEvent.click(within(unknown).getByText('Put it back'));
     expect(restore).toHaveBeenCalledWith('sales_below_weekday_baseline#wednesday#d:2026-09-02');
   });
 
@@ -1974,7 +2151,7 @@ describe('rule-wide acts are owner/manager only; snooze and done are the item', 
       entries: [entry({ status: 'dismissed', ruleWide: true, suppression: null })],
     };
     draw();
-    fireEvent.click(within(screen.getByTestId('rc-entry')).getByText('Return it to the book'));
+    fireEvent.click(within(screen.getByTestId('rc-entry')).getByText('Put it back'));
     expect(restore).toHaveBeenCalledWith('stockout_imminent');
   });
 
@@ -2192,7 +2369,7 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
     ...over,
   });
 
-  it('B: the goals sit in the masthead beside the letter, and the day strip follows both', () => {
+  it('the goals open from More, each with its pace and the figures it is read from', () => {
     mockData.current = {
       ...base,
       entries: [entry()],
@@ -2206,9 +2383,10 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
       },
     };
     draw();
-    const mast = screen.getByTestId('rc-mast');
-    expect(within(mast).getByText('The Morning Letter')).toBeInTheDocument();
-    expect(within(mast).getByRole('heading', { name: 'Recommendations' })).toBeInTheDocument();
+    // the page itself leads with what to do
+    expect(screen.getByRole('heading', { level: 1, name: 'Recommendations' })).toBeInTheDocument();
+    expect(screen.queryByTestId('rc-mgoal')).toBeNull();
+    const mast = openMore('Goals');
     const rows = within(mast).getAllByTestId('rc-mgoal');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveAttribute('data-pace', 'behind');
@@ -2217,28 +2395,24 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
     expect(within(rows[1]).getByText('On pace')).toBeInTheDocument();
     // No currency symbol is invented: the progress read carries none.
     expect(within(mast).queryByText(/\$/)).not.toBeInTheDocument();
-    // "Keep the days rail on top": the ribbon comes after the masthead and
-    // before the leaves.
-    const nav = screen.getByRole('navigation', { name: 'Leaves of the book' });
-    const ribbon = document.querySelector('.rc-ribbon');
-    expect(ribbon).not.toBeNull();
-    expect(mast.compareDocumentPosition(ribbon!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(ribbon!.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('says every goal state in words: reading, unread, none, a goal whose figure failed, and more than the column holds', () => {
     mockData.current = { ...base, goalBook: undefined };
     const { unmount } = draw();
+    openMore('Goals');
     expect(screen.getByText('Reading the house’s goals…')).toBeInTheDocument();
     unmount();
 
     mockData.current = { ...base, goalBook: null };
     const second = draw();
+    openMore('Goals');
     expect(screen.getByTestId('rc-mast-goals-unread')).toHaveTextContent('Your goals could not be read');
     second.unmount();
 
     mockData.current = { ...base, goalBook: { goals: [], total: 0, truncated: false } };
     const third = draw();
+    openMore('Goals');
     expect(screen.getByTestId('rc-mast-goals-none')).toBeInTheDocument();
     third.unmount();
 
@@ -2256,6 +2430,7 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
       },
     };
     draw();
+    openMore('Goals');
     const rows = screen.getAllByTestId('rc-mgoal');
     expect(rows).toHaveLength(3);
     expect(within(rows[0]).getByText(/could not be read \(metric query failed\)/)).toBeInTheDocument();
@@ -2266,6 +2441,7 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
   it('suggests a goal on a figure no goal watches — and "Set a goal" opens that entry’s own sheet with the target blank', () => {
     mockData.current = { ...base, entries: [weekdayEntry()], goals: [] };
     draw();
+    openMore('Goals');
     const suggest = screen.getByTestId('rc-mgoal-suggest');
     expect(within(suggest).getByText('Wednesday wine revenue, after a soft Wednesday')).toBeInTheDocument();
     fireEvent.click(within(suggest).getByText('Set a goal →'));
@@ -2281,10 +2457,12 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
       goals: [{ id: 'g', name: 'x', metricKey: 'wine_revenue', targetValue: 1, currentValue: 0, deadline: null, status: 'active', sourceRuleKey: null }],
     };
     const { unmount } = draw();
+    openMore('Goals');
     expect(screen.queryByTestId('rc-mgoal-suggest')).not.toBeInTheDocument();
     unmount();
     mockData.current = { ...base, entries: [weekdayEntry()], goals: null };
     draw();
+    openMore('Goals');
     expect(screen.queryByTestId('rc-mgoal-suggest')).not.toBeInTheDocument();
   });
 
@@ -2313,10 +2491,10 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
     );
     expect(
       screen.getByText(
-        '17 rules were read, and none of them stands, but the engine could not read 2 of its sources, so the book is not proven clear.',
+        '17 rules were read, and none of them stands, but the engine could not read 2 of its sources, so the list is not proven clear.',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/The book is clear/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/The list is clear/)).not.toBeInTheDocument();
     expect(screen.getByText('Nothing stands against what the engine could read.')).toBeInTheDocument();
     expect(screen.queryByText('Nothing stands against tonight’s numbers.')).not.toBeInTheDocument();
     unmount();
@@ -2324,7 +2502,7 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
     // Every source answered: the empty book is clear, as before.
     mockData.current = { ...base, entries: [], sourcesUnread: [] };
     const second = draw();
-    expect(screen.getByText('17 rules were read, and none of them stands. The book is clear.')).toBeInTheDocument();
+    expect(screen.getByText('17 rules were read, and none of them stands. The list is clear.')).toBeInTheDocument();
     expect(screen.getByText('Nothing stands against tonight’s numbers.')).toBeInTheDocument();
     second.unmount();
 
@@ -2333,7 +2511,7 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
     mockData.current = { ...base, entries: [], sourcesUnread: null };
     draw();
     expect(screen.getByText('17 rules were read, and none of them stands.')).toBeInTheDocument();
-    expect(screen.queryByText(/The book is clear/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/The list is clear/)).not.toBeInTheDocument();
     expect(screen.getByText('Nothing stands against what the engine read.')).toBeInTheDocument();
     expect(screen.queryByText('Nothing stands against tonight’s numbers.')).not.toBeInTheDocument();
   });
@@ -2426,6 +2604,7 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
       },
     };
     draw();
+    openMore('Letters');
     const cut = screen.getByTestId('rc-delta');
     expect(cut).toHaveTextContent('Since your letter of Wed 16 Sep');
     expect(cut).toHaveTextContent('1 entry stands that it did not carry · 1 it carried no longer stands.');
@@ -2439,12 +2618,14 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
   it('Q8 + Q9: says there is no letter yet, an unread copy, and a letter that did not record what it carried — each in words', () => {
     mockData.current = { ...base, entries: [entry()] };
     const { unmount } = draw();
+    openMore('Letters');
     expect(screen.getByTestId('rc-delta-none')).toBeInTheDocument();
     expect(screen.getByTestId('rc-post-count')).toHaveTextContent('No letter has gone out from this house yet.');
     unmount();
 
     mockSub.current = { ...SUB_READY_NOTHING_SENT, phase: 'unreachable', status: null, failure: { message: 'boom', expired: false } };
     const second = draw();
+    openMore('Letters');
     expect(screen.getByTestId('rc-delta-unread')).toHaveTextContent('could not be read (boom)');
     expect(screen.queryByTestId('rc-post-count')).not.toBeInTheDocument();
     second.unmount();
@@ -2454,6 +2635,7 @@ describe('round 6 — the masthead, the one-tap acts, the delta and the post cou
       status: { lastLetter: { periodKey: '2026-09-16', sentAt: 'x', ruleKeys: null }, houseLastPost: null, blockers: [] },
     };
     draw();
+    openMore('Letters');
     expect(screen.getByTestId('rc-delta-unknown')).toBeInTheDocument();
   });
 });

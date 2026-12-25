@@ -39,7 +39,6 @@ export default function GoalsMargin({
   return (
     <aside className="rc-mast-goals" aria-label="The house's goals" data-testid="rc-mast-goals">
       <div className="rc-mg-label">
-        <span className="rc-micro">The house&rsquo;s goals</span>
         <Link className="rc-mg-link" to="/reports">
           All, in Reports →
         </Link>

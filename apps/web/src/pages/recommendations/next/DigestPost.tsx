@@ -72,7 +72,6 @@ function HousePostSheet({
       open
       onClose={onClose}
       label="The house's post"
-      eyebrow="Recommendations · the post"
       title="The house's post"
     >
       <div className="rc-sheet-block">
@@ -132,7 +131,7 @@ function HousePostSheet({
           </select>
         </label>
         <p className="rc-why">
-          The engine's own three urgency words, the same ones the docket sorts by —
+          The engine's own three urgency words, the same ones the list sorts by —
           not a new scale invented for this form.
         </p>
       </div>
@@ -181,7 +180,7 @@ function YourCopySheet({ onClose }: { onClose: () => void }) {
   const [refusal, setRefusal] = useState<string | null>(null);
 
   return (
-    <Sheet open onClose={onClose} label="Your copy" eyebrow="Recommendations · the post" title="Your copy">
+    <Sheet open onClose={onClose} label="Your copy" title="Your copy">
       {sub.phase === 'loading' && <p className="rc-why">Reading your subscription…</p>}
 
       {sub.phase === 'unreachable' && (
@@ -370,7 +369,6 @@ export default function DigestPost({
 
   return (
     <div className="rc-aside-block">
-      <div className="rc-micro">The post</div>
       <p className="rc-plain">
         {digest === undefined
           ? 'Reading the house’s post…'

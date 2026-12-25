@@ -126,11 +126,15 @@ beforeEach(() => {
   api.put.mockResolvedValue({ data: {} });
 });
 
+/** Open (or close) one type's row. */
+const openType = (key: string) =>
+  fireEvent.click(document.querySelector<HTMLElement>(`button[data-key="${key}"]`)!);
+
 async function drawAndExpand(candidateKey: string) {
   mockDispositionsEmpty();
   draw();
   await waitFor(() => expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(3));
-  fireEvent.click(screen.getByText(candidateKey));
+  openType(candidateKey);
 }
 
 describe('CatalogView', () => {
@@ -168,14 +172,44 @@ describe('CatalogView', () => {
     draw();
     await waitFor(() => expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(3));
 
-    fireEvent.click(screen.getByRole('button', { name: /Wine/ }));
+    fireEvent.change(screen.getByLabelText('About'), { target: { value: 'wine' } });
     expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(1);
 
     fireEvent.change(screen.getByLabelText('Search the catalogue'), {
       target: { value: 'overall' },
     });
-    // Searching overrides the rail filter — both overall candidates return.
+    // Searching overrides the subject filter — both overall candidates return.
     expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(2);
+    expect(screen.getByLabelText('About')).toBeDisabled();
+  });
+
+  it('filters by whether a type can run here, and lists what can run first', async () => {
+    mockDispositionsEmpty();
+    draw();
+    await waitFor(() => expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(3));
+    expect(screen.getAllByTestId('rc-readiness').map((n) => n.textContent)).toEqual([
+      'Data present',
+      'Built, missing data',
+      'Unknown',
+    ]);
+    fireEvent.change(screen.getByLabelText('Can it run'), { target: { value: 'blocked' } });
+    expect(screen.getAllByTestId('rc-readiness').map((n) => n.textContent)).toEqual([
+      'Built, missing data',
+    ]);
+  });
+
+  it('draws the first types and says how many more there are', async () => {
+    const many = Array.from({ length: 45 }, (_, i) => ({ ...PAYLOAD.candidates[0], key: `overall.revenue.n${i}` }));
+    api.get.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.includes('/actions') ? { items: [] } : { ...PAYLOAD, total: 45, candidates: many },
+      }),
+    );
+    draw();
+    await waitFor(() => expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(20));
+    fireEvent.click(screen.getByRole('button', { name: 'Show 20 more of 45' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show 5 more of 45' }));
+    expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(45);
   });
 
   it('says the read failed, with a retry, rather than rendering an empty catalogue', async () => {
@@ -228,7 +262,7 @@ describe('CatalogView — type on/off (ADR 0191)', () => {
     api.put.mockResolvedValue({ data: { audit: { recorded: true, reason: null } } });
     draw();
     await waitFor(() => expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(3));
-    fireEvent.click(screen.getByText('overall.revenue.vs_same_weekday'));
+    openType('overall.revenue.vs_same_weekday');
     fireEvent.click(await screen.findByRole('button', { name: 'Off' }));
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith(
@@ -274,7 +308,7 @@ describe('CatalogView — type on/off (ADR 0191)', () => {
     );
     draw();
     await waitFor(() => expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(3));
-    fireEvent.click(screen.getByText('overall.revenue.vs_same_weekday'));
+    openType('overall.revenue.vs_same_weekday');
     expect(await screen.findByRole('button', { name: 'Off' })).toBeInTheDocument();
   });
 });
@@ -285,10 +319,10 @@ describe('CatalogView — open live items (ADR 0191)', () => {
     draw();
     await waitFor(() => expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(3));
     // The rail is an accordion — one row's detail is open at a time.
-    fireEvent.click(screen.getByText('overall.revenue.vs_same_weekday')); // computable
+    openType('overall.revenue.vs_same_weekday'); // computable
     expect(await screen.findByRole('button', { name: 'Open live items' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('wine.revenue_per_seat.trend_direction')); // blocked
+    openType('wine.revenue_per_seat.trend_direction'); // blocked
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Open live items' })).not.toBeInTheDocument(),
     );
@@ -363,7 +397,7 @@ describe('CatalogView — open live items (ADR 0191)', () => {
     );
     draw();
     await waitFor(() => expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(3));
-    fireEvent.click(screen.getByText('overall.revenue.vs_same_weekday'));
+    openType('overall.revenue.vs_same_weekday');
     expect(
       await screen.findByText('This type is off for this house — turn it on to see its live items.'),
     ).toBeInTheDocument();
@@ -381,7 +415,7 @@ describe('CatalogView — absence is not health (ADR 0191, last-call fixes)', ()
     );
     draw();
     await waitFor(() => expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(3));
-    fireEvent.click(screen.getByText('overall.revenue.vs_same_weekday'));
+    openType('overall.revenue.vs_same_weekday');
     expect(
       await screen.findByText(/Couldn't read whether this type is on for the house \(db down\)/),
     ).toBeInTheDocument();
@@ -396,7 +430,7 @@ describe('CatalogView — absence is not health (ADR 0191, last-call fixes)', ()
     );
     draw();
     await waitFor(() => expect(screen.getAllByTestId('rc-catalog-row')).toHaveLength(3));
-    fireEvent.click(screen.getByText('overall.revenue.vs_same_weekday'));
+    openType('overall.revenue.vs_same_weekday');
     expect(await screen.findByText(/the reply carried no list/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'On' })).not.toBeInTheDocument();
   });
