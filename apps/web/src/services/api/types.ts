@@ -434,6 +434,17 @@ export interface PendingOrderPriority {
   unknown: PendingFlagReason[];
 }
 
+/**
+ * The gateway's sentence about a confirmed order (`delivery-deadline.ts`).
+ * Nobody in the house hears that a van has left, so it never says "on its way".
+ */
+export interface ExpectedArrival {
+  state: 'expected' | 'date_passed';
+  /** YYYY-MM-DD */
+  date: string;
+  sentence: string;
+}
+
 export interface Order {
   id: string;
   orderNumber: string;
@@ -462,6 +473,8 @@ export interface Order {
   approvedAt?: string;
   deliveredAt?: string;
   completedAt?: string;
+  /** Where a confirmed order honestly stands. Null when the gateway has nothing to say; absent when the route did not work it out. */
+  expectedArrival?: ExpectedArrival | null;
   isEmergency?: boolean;
   priorityLevel?: number;
   /**

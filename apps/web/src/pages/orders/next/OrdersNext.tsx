@@ -322,7 +322,7 @@ export default function OrdersNext() {
       ? 'Reading the order book…'
       : bookEmpty
         ? null
-        : `${groups.pending.length || 'Nothing'} to approve · ${moving || 'nothing'} on the way`;
+        : `${groups.pending.length || 'Nothing'} to approve · ${moving ? `${moving} not here yet` : 'nothing to arrive'}`;
 
   /* An empty vendor list stops the composer; an UNREADABLE one does not.
      A failed read drawn as "you have no vendors" would send a person off to add
@@ -362,7 +362,7 @@ export default function OrdersNext() {
       onDone={(what) =>
         setSaid(
           what === 'approved'
-            ? { where: 'pending', text: `Approved: ${row.wineName ?? 'the order'}. It is under “On its way” now.` }
+            ? { where: 'pending', text: `Approved: ${row.wineName ?? 'the order'}. It is under “Not here yet” now.` }
             : { where: 'moving', text: `Delivered: ${row.wineName ?? 'the order'}. Its receipt is under “Delivered”.` },
         )
       }
@@ -625,12 +625,12 @@ export default function OrdersNext() {
           {station === null && !waiting && !bookEmpty && !unread && (
             <>
               <Group
-                title="On its way"
+                title="Not here yet"
                 rows={groups.moving}
                 first={5}
                 mustShow={expandedId}
                 said={said?.where === 'moving' ? said.text : null}
-                empty="Nothing is on its way."
+                empty="Nothing is waiting to arrive."
               >
                 {drawRow}
               </Group>

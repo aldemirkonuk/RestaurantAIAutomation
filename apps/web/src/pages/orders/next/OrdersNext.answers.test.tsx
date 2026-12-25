@@ -141,7 +141,7 @@ describe('an approval, answered', () => {
     expect(list('To approve').getByTestId('order-row-p1')).toHaveTextContent('Waiting for the gateway’s answer');
     await accept(a);
     expect(list('To approve').getByText(/^Approved: Item p1/)).toBeInTheDocument();
-    expect(list('On its way').getByTestId('order-row-p1')).toBeInTheDocument();
+    expect(list('Not here yet').getByTestId('order-row-p1')).toBeInTheDocument();
   });
 
   it('keeps the row, and the reason, when the gateway refuses', async () => {
@@ -157,8 +157,8 @@ describe('an approval, answered', () => {
     stage(/approved/i);
     await accept(a);
     stage(/approved/i);
-    expect(screen.getByText('Nothing to approve · 1 on the way')).toBeInTheDocument();
-    expect(list('On its way').getByTestId('order-row-p1')).toBeInTheDocument();
+    expect(screen.getByText('Nothing to approve · 1 not here yet')).toBeInTheDocument();
+    expect(list('Not here yet').getByTestId('order-row-p1')).toBeInTheDocument();
   });
 
   it('still says why it was refused after another stage was chosen', async () => {
@@ -187,7 +187,7 @@ describe('a delivery, answered', () => {
     });
     stage(/ordered/i);
     expect(list('Delivered').getByTestId('order-row-s1')).toBeInTheDocument();
-    expect(screen.getByText('Nothing to approve · nothing on the way')).toBeInTheDocument();
+    expect(screen.getByText('Nothing to approve · nothing to arrive')).toBeInTheDocument();
   });
 });
 
