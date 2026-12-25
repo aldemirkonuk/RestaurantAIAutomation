@@ -240,7 +240,9 @@ describe('the seal — mint, then spend', () => {
   it('cannot be held when there is nowhere to send it', () => {
     draw({ reply: { ...REPLY, providerEmail: null } });
     expect(screen.getByRole('button', { name: /Hold to send it/ })).toBeDisabled();
-    expect(screen.getByTestId('draft-seal')).toHaveTextContent(/nowhere to send it/);
+    // The hold sits in the footer, on screen however long the letter is.
+    expect(screen.getByTestId('draft-foot').contains(screen.getByRole('button', { name: /Hold to send it/ }))).toBe(true);
+    expect(screen.getByTestId('draft-foot')).toHaveTextContent(/nowhere to send it/);
   });
 
   it('cannot be held with an empty letter', () => {
@@ -268,7 +270,7 @@ describe('a draft in a house with no mailbox', () => {
     expect(screen.getByText(/Reading whether your hold sends/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(/Reading whether your hold sends/)).toBeNull());
     expect(screen.getByRole('button', { name: /Hold to send it/ })).toBeDisabled();
-    expect(screen.getByTestId('draft-seal')).toHaveTextContent('The draft stays here, unsent.');
+    expect(screen.getByTestId('draft-foot')).toHaveTextContent('The draft stays here, unsent.');
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -285,7 +287,7 @@ describe('a draft never looks sent', () => {
     const body = screen.getByTestId('draft-body');
     expect(body).toHaveAttribute('data-ink', 'engine');
     // COMMS-W27: who wrote it, in the house's words.
-    expect(screen.getByText(/The letter · as Mudavym drafted it/)).toBeInTheDocument();
+    expect(screen.getByText(/The letter · Mudavym’s draft/)).toBeInTheDocument();
     fireEvent.change(body, { target: { value: 'We can take five cases at 2,300.' } });
     expect(screen.getByTestId('draft-body')).toHaveAttribute('data-ink', 'person');
     expect(screen.getByText(/The letter · edited by you/)).toBeInTheDocument();

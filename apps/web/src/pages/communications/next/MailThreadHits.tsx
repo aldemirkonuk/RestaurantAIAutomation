@@ -78,7 +78,7 @@ export function ThreadHitBar({
       aria-label="Words found in this thread"
       data-testid="hit-bar"
       className="flex flex-wrap items-center gap-x-3 gap-y-1"
-      style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)', minHeight: 24 }}
+      style={{ fontSize: 13, color: 'var(--ink-2, #4F473C)', minHeight: 24 }}
     >
       {count > 0 ? (
         <>

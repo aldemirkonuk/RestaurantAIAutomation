@@ -22,6 +22,9 @@
  *   person who asked.
  */
 
+import { Collapse } from '../../../components/mudavym/Collapse';
+import { Why } from '../../../components/mudavym/Why';
+import './communications.css';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AtSign } from 'lucide-react';
@@ -113,6 +116,8 @@ export function LetterRequestsPanel({
 }) {
   const qc = useQueryClient();
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  /** undefined: nobody has chosen yet, so the first letter is the open one. */
+  const [shownId, setShownId] = useState<string | null | undefined>(undefined);
   const requests = useLetterRequests(restaurantId);
   const [says, setSays] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -254,32 +259,36 @@ export function LetterRequestsPanel({
     <section
       aria-label="Letters waiting for a manager"
       data-testid="letter-requests"
-      className="mb-6 rounded-xl p-4"
-      style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
+      className="cx"
+      style={{ marginBottom: 32 }}
     >
       {/* COMMS-W36: under "To send", so one level below it; the line and
           spacing it had as an h2 are kept, so only its level changed. */}
-      <h3 style={{ fontSize: 12, fontWeight: 600, lineHeight: '2rem', letterSpacing: '-0.02em', margin: '0 0 8px', color: 'var(--ink-2, #4F473C)' }}>
+      <h3 className="cx-h3" style={{ marginBottom: 12 }}>
         Letters waiting for a manager · {waiting.length}
       </h3>
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
-        {waiting.map((r) => (
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12 }}>
+        {waiting.map((r, i) => {
+          // One letter to decide at a time: the first is open, the rest wait as a line each.
+          const shown = shownId === undefined ? i === 0 : shownId === r.id;
+          return (
           <li key={r.id} style={cardStyle}>
-            <RequestHead r={r} tone={tone} open={opened.has(r.id)} onToggle={() => toggle(r.id)} />
+            <RequestHead r={r} tone={tone} shown={shown} onShow={() => setShownId(shown ? null : r.id)} />
             {(r.undoneCount ?? 0) > 0 && (
-              <p data-testid="letter-request-undone" style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+              <p data-testid="letter-request-undone" style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>
                 It was released and then pulled back before it left, so it is waiting again. Nothing was sent.
               </p>
             )}
             {r.lastSendFailure && (
-              <p data-testid="letter-request-send-failed" style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--alarm-deep, #8C3322)' }}>
+              <p data-testid="letter-request-send-failed" style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--alarm-deep, #8C3322)' }}>
                 {r.lastSendFailure.releasedBy.name ?? 'A manager'} released it, but it could not be sent:{' '}
                 {r.lastSendFailure.reason} It is waiting again. Nothing was sent.
               </p>
             )}
-            {canRelease && <Readiness basis={mailbox?.basis ?? null} mailbox={mailbox} ready />}
+            <Collapse open={shown}>
+            <RequestLetter r={r} open={opened.has(r.id)} onToggle={() => toggle(r.id)} />
             {canRelease ? (
-              <div style={{ maxWidth: 260, marginTop: 6 }}>
+              <div style={{ maxWidth: 320, marginTop: 16 }}>
                 <HoldToApprove
                   key={`${r.id}-${attempt}`}
                   label="Hold to send it as written"
@@ -287,6 +296,9 @@ export function LetterRequestsPanel({
                   onChallenge={mint(r)}
                   onApprove={release(r)}
                 />
+                <Why label="What was checked">
+                  <Readiness basis={mailbox?.basis ?? null} mailbox={mailbox} ready />
+                </Why>
               </div>
             ) : noMailbox ? (
               // COMMS-W11/W11c: an owner or a manager was told to wait for an
@@ -299,11 +311,11 @@ export function LetterRequestsPanel({
                 </div>
               </>
             ) : (
-              <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                 Waiting for an owner or a manager. Nothing has been sent.
               </p>
             )}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 24px', marginTop: 4 }}>
               {viewer.mayDecline && declining !== r.id && (
                 <button
                   type="button"
@@ -311,13 +323,13 @@ export function LetterRequestsPanel({
                     setDeclining(r.id);
                     setWhy('');
                   }}
-                  style={quietButton}
+                  className="cx-link"
                 >
                   Decline
                 </button>
               )}
               {viewer.userId !== null && r.requestedBy.userId === viewer.userId && (
-                <button type="button" disabled={busy} onClick={() => void close(r, 'withdraw')} style={quietButton}>
+                <button type="button" disabled={busy} onClick={() => void close(r, 'withdraw')} className="cx-link">
                   Withdraw my request
                 </button>
               )}
@@ -330,7 +342,7 @@ export function LetterRequestsPanel({
                   void close(r, 'decline');
                 }}
               >
-                <label htmlFor={`decline-why-${r.id}`} style={{ display: 'block', fontSize: 11, color: 'var(--ink-2, #4F473C)' }}>
+                <label htmlFor={`decline-why-${r.id}`} style={{ display: 'block', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
                   Why? {r.requestedBy.name ?? 'The person who asked'} reads this.
                 </label>
                 <textarea
@@ -339,32 +351,25 @@ export function LetterRequestsPanel({
                   onChange={(e) => setWhy(e.target.value)}
                   maxLength={500}
                   rows={2}
-                  style={{
-                    width: '100%',
-                    marginTop: 4,
-                    fontSize: 12,
-                    padding: 6,
-                    borderRadius: 6,
-                    border: '1px solid var(--paper-2, #EAE4D8)',
-                    background: 'var(--paper-0, #FBF9F4)',
-                    color: 'var(--ink-1, #211C16)',
-                  }}
+                  className="cx-field"
                 />
                 <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-                  <button type="submit" disabled={busy} style={quietButton}>
+                  <button type="submit" disabled={busy} className="cx-link">
                     Decline it
                   </button>
-                  <button type="button" onClick={() => setDeclining(null)} style={quietButton}>
+                  <button type="button" onClick={() => setDeclining(null)} className="cx-link">
                     Keep it waiting
                   </button>
                 </div>
               </form>
             )}
+            </Collapse>
           </li>
-        ))}
+          );
+        })}
       </ul>
       {stale && (
-        <p role="status" data-testid="letter-requests-stale" style={{ margin: '8px 0 0', fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+        <p role="status" data-testid="letter-requests-stale" style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
           {readAgainFailed(failedReadWords(requests.error), requests.dataUpdatedAt, false)}
         </p>
       )}
@@ -374,7 +379,7 @@ export function LetterRequestsPanel({
         </p>
       )}
       {pullable && (
-        <button type="button" disabled={busy} onClick={() => void pullBack()} style={{ ...quietButton, marginTop: 6 }}>
+        <button type="button" disabled={busy} onClick={() => void pullBack()} className="cx-link">
           Pull it back
         </button>
       )}
@@ -387,15 +392,6 @@ export function LetterRequestsPanel({
   );
 }
 
-const quietButton: CSSProperties = {
-  border: 'none',
-  background: 'transparent',
-  padding: 0,
-  fontSize: 12,
-  fontWeight: 600,
-  color: 'var(--seal-deep, #14515C)',
-  cursor: 'pointer',
-};
 
 /* The waiting-letter card (COMMS-W11c, walk-through 2026-10-01). Founder, on
    W11: "make it more dynamic and in a way that resembles industry products but
@@ -422,8 +418,8 @@ export const PILL: Record<PillTone, { words: string; bg: string; fg: string }> =
 
 const cardStyle: CSSProperties = {
   position: 'relative',
-  padding: '12px 12px 12px 50px',
-  borderRadius: 10,
+  padding: '16px 16px 16px 60px',
+  borderRadius: 12,
   border: '1px solid var(--paper-2, #EAE4D8)',
   background: 'var(--paper-0, #FFFDF8)',
 };
@@ -441,28 +437,26 @@ function ago(iso: string): string {
 function RequestHead({
   r,
   tone,
-  open,
-  onToggle,
+  shown,
+  onShow,
 }: {
   r: LetterRequest;
   tone: PillTone;
-  open: boolean;
-  onToggle: () => void;
+  shown: boolean;
+  onShow: () => void;
 }) {
   const name = r.requestedBy.name ?? 'A member whose name could not be read';
   const pill = PILL[tone];
-  const body = r.payload.body ?? '';
-  const long = body.length > 360 || body.split('\n').length > 6;
   return (
     <>
       <span
         aria-hidden="true"
         style={{
           position: 'absolute',
-          left: 12,
-          top: 12,
-          width: 28,
-          height: 28,
+          left: 16,
+          top: 16,
+          width: 32,
+          height: 32,
           borderRadius: 999,
           display: 'grid',
           placeItems: 'center',
@@ -475,17 +469,17 @@ function RequestHead({
         {(r.requestedBy.name ?? '?').trim().charAt(0).toUpperCase() || '?'}
       </span>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12.5, color: 'var(--ink-1, #211C16)' }}>
+        <span style={{ fontSize: 14, color: 'var(--ink-1, #211C16)' }}>
           <strong>{name}</strong> asked to send a letter
         </span>
-        <time dateTime={r.requestedAt} title={fmtWhen(r.requestedAt)} style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+        <time dateTime={r.requestedAt} title={fmtWhen(r.requestedAt)} style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           {ago(r.requestedAt)}
         </time>
         <span
           data-testid="letter-request-state"
           style={{
             marginLeft: 'auto',
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: 600,
             padding: '2px 8px',
             borderRadius: 999,
@@ -497,9 +491,22 @@ function RequestHead({
           {pill.words}
         </span>
       </div>
+      <button type="button" data-testid="letter-request-show" aria-expanded={shown} onClick={onShow} className="cx-link" style={{ display: 'flex', maxWidth: '100%' }}>
+        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{r.payload.subject ?? 'A letter with no subject'}</span>
+        <span aria-hidden="true" className="cx-caret" />
+      </button>
+    </>
+  );
+}
+
+function RequestLetter({ r, open, onToggle }: { r: LetterRequest; open: boolean; onToggle: () => void }) {
+  const body = r.payload.body ?? '';
+  const long = body.length > 360 || body.split('\n').length > 6;
+  return (
+    <>
       <LetterPaper r={r} open={open} long={long} />
       {long && (
-        <button type="button" aria-expanded={open} onClick={onToggle} style={{ ...quietButton, marginTop: 4, fontSize: 11.5 }}>
+        <button type="button" aria-expanded={open} onClick={onToggle} className="cx-link" style={{ marginTop: 4 }}>
           {open ? 'Show less' : 'Show the whole letter'}
         </button>
       )}
@@ -520,21 +527,21 @@ function LetterPaper({ r, open, long }: { r: LetterRequest; open: boolean; long:
     .split(/\n{2,}/)
     .map((p) => p.replace(/^\n+|\n+$/g, ''))
     .filter((p) => p.trim() !== '');
-  const row: CSSProperties = { display: 'grid', gridTemplateColumns: '58px 1fr', gap: 8, fontSize: 12, padding: '2px 0' };
+  const row: CSSProperties = { display: 'grid', gridTemplateColumns: '58px 1fr', gap: 8, fontSize: 13, padding: '2px 0' };
   return (
     <article
       aria-label={`The letter: ${r.payload.subject ?? 'no subject'}`}
       data-testid="letter-request-paper"
       style={{
-        marginTop: 10,
-        borderRadius: 8,
+        marginTop: 12,
+        borderRadius: 10,
         border: '1px solid var(--paper-2, #EAE4D8)',
         background: 'var(--paper-0, #FFFDF8)',
         boxShadow: '0 1px 2px rgba(33, 28, 22, 0.06)',
         overflow: 'hidden',
       }}
     >
-      <div style={{ padding: '8px 14px', borderBottom: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}>
+      <div style={{ padding: '8px 16px', borderBottom: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}>
         <div style={row}>
           <span style={{ color: 'var(--ink-4, #665D50)' }}>To</span>
           <span style={{ color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>{r.payload.to ?? 'a vendor'}</span>
@@ -547,9 +554,9 @@ function LetterPaper({ r, open, long }: { r: LetterRequest; open: boolean; long:
       <div
         style={{
           position: 'relative',
-          padding: '12px 14px 14px',
+          padding: 16,
           maxWidth: '64ch',
-          fontSize: 13.5,
+          fontSize: 14,
           lineHeight: 1.6,
           color: 'var(--ink-1, #211C16)',
           ...(long && !open ? { maxHeight: '8.6em', overflow: 'hidden' } : {}),
@@ -698,7 +705,7 @@ function MailIcon({ id }: { id: MailboxId }) {
   );
 }
 
-const barStyle: CSSProperties = { padding: '5px 12px', gap: 8, fontSize: 12.5, textDecoration: 'none' };
+const barStyle: CSSProperties = { padding: '5px 12px', gap: 8, fontSize: 13, textDecoration: 'none' };
 
 export function ConnectLink() {
   const [open, setOpen] = useState(false);
@@ -753,7 +760,7 @@ export function ConnectLink() {
                 >
                   <MailIcon id={m.id} />
                   <span className="mdv-item__text">{m.name}</span>
-                  <span style={{ fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>{m.hint}</span>
+                  <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>{m.hint}</span>
                 </Link>
               ) : (
                 <button
@@ -768,7 +775,7 @@ export function ConnectLink() {
                     <MailIcon id={m.id} />
                   </span>
                   <span className="mdv-item__text">{m.name}</span>
-                  <span style={{ fontSize: 10.5 }}>{m.hint}</span>
+                  <span style={{ fontSize: 12 }}>{m.hint}</span>
                 </button>
               )}
             </Fragment>
@@ -790,14 +797,14 @@ export function ConnectLink() {
 
 export function Recheck({ mailbox }: { mailbox: MailboxRead }) {
   return (
-    <p role="status" style={{ margin: '6px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+    <p role="status" style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
       {mailbox.checking
         ? 'Checking the mailbox…'
         : mailbox.checkedAt
           ? `Mailbox checked ${fmtWhen(new Date(mailbox.checkedAt).toISOString())}`
           : 'The mailbox has not been checked yet'}
       {' · '}
-      <button type="button" disabled={mailbox.checking} onClick={mailbox.recheck} style={{ ...quietButton, fontSize: 11 }}>
+      <button type="button" disabled={mailbox.checking} onClick={mailbox.recheck} className="cx-link">
         Check again
       </button>
     </p>
@@ -837,7 +844,7 @@ function Readiness({
         background: 'var(--paper-1, #F3EFE6)',
       }}
     >
-      <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
+      <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
         {ready ? 'Ready to leave' : 'Before it can leave'}
       </p>
       <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 4 }}>

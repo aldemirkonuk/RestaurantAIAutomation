@@ -169,7 +169,7 @@ describe('a thread row counts its letters (gap 14)', () => {
       next: null,
     });
     mount('/communications?tab=mail&with=vendor%3Ap1');
-    expect(await screen.findByTestId('mail-thread-count')).toHaveTextContent('2 letters · Bodega wrote last');
+    expect(await screen.findByTestId('mail-thread-count')).toHaveTextContent('2 letters · The vendor wrote last');
   });
 
   it('a thread holding only a draft shows no count and says nothing has left', async () => {

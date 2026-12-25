@@ -88,7 +88,7 @@ export function AlsoToField({
           aria-label="Also written to"
           data-testid="also-to-chips"
           className="mail-fade-in"
-          style={{ display: 'flex', flexWrap: 'wrap', gap: 6, minHeight: 28, margin: 0, padding: 0, listStyle: 'none' }}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 8, minHeight: 32, margin: 0, padding: 0, listStyle: 'none' }}
         >
           {chosen.map((a) => (
             <li
@@ -97,8 +97,8 @@ export function AlsoToField({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 4,
-                height: 28,
-                padding: '0 4px 0 10px',
+                minHeight: 32,
+                padding: '0 4px 0 12px',
                 borderRadius: 14,
                 border: '1px solid var(--paper-2, #EAE4D8)',
                 fontSize: 12,
@@ -110,7 +110,7 @@ export function AlsoToField({
                 type="button"
                 aria-label={`Do not write to ${a}`}
                 onClick={() => onRemove(a)}
-                style={{ display: 'inline-grid', placeItems: 'center', width: 24, height: 24, border: 0, background: 'none', cursor: 'pointer', color: 'var(--ink-4, #665D50)' }}
+                style={{ display: 'inline-grid', placeItems: 'center', width: 32, height: 32, border: 0, background: 'none', cursor: 'pointer', color: 'var(--ink-4, #665D50)' }}
               >
                 <X size={14} aria-hidden />
               </button>

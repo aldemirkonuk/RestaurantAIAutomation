@@ -122,10 +122,10 @@ describe('keeping the place', () => {
   it('a view that arrives fades in once; the first draw does not; reduced motion zeroes it', async () => {
     mount();
     const row = await rowOf('Vendor 1');
-    expect(document.querySelector('[data-testid="mail-tab"] > div.mail-fade-in')).toBeNull();
+    expect(document.querySelector('[data-testid="mail-tab"] > .cx-mail > div.mail-fade-in')).toBeNull();
     fireEvent.click(row);
     await screen.findByRole('heading', { name: /Vendor 2|Bodega|Vendor/ });
-    expect(document.querySelectorAll('[data-testid="mail-tab"] > div.mail-fade-in')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-testid="mail-tab"] > .cx-mail > div.mail-fade-in')).toHaveLength(1);
     expect(MAIL_MOTION_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*\.mail-fade-in[\s\S]*animation: none/);
     // Opacity only: no slide, no height.
     expect(MAIL_MOTION_CSS).toMatch(/@keyframes mail-fade-in \{ from \{ opacity: 0 \} to \{ opacity: 1 \} \}/);

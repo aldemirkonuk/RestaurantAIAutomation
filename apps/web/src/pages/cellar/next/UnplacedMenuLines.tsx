@@ -65,14 +65,12 @@ export default function UnplacedMenuLines({
 
   if (menuLines.currentMenus === 0) {
     return (
-      <div data-testid="menu-lines-no-current">
-        <p className="cl-note">
-          No menu is current at this house, so the reader had nothing to place in a register.{' '}
-        </p>
-        <p className="cl-note">
+      <p className="cl-note" data-testid="menu-lines-no-current">
+        No menu is current at this house, so the reader had nothing to place in a register.{' '}
+        <span style={{ display: 'block', marginTop: 8 }}>
           A menu that was read but not made current is kept with the house’s menus, not counted here.
-        </p>
-      </div>
+        </span>
+      </p>
     );
   }
 

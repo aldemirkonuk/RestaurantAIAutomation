@@ -32,14 +32,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { PenLine, Library } from 'lucide-react';
-import { Stub, Wordmark } from '@/components/mudavym';
+import { Stub } from '@/components/mudavym';
+import { PageHead } from '../../../components/mudavym/PageHead';
+import { Why } from '../../../components/mudavym/Why';
+import './communications.css';
 import { ink } from '../../../lib/mudavym/motion';
 import {
   EM,
   GE,
-  MONO,
   SANS,
-  SERIF,
   failedReadsSentence,
   fmtAsOf,
   managesHouse,
@@ -107,17 +108,7 @@ function GlanceFigure({
       : undefined;
   return (
     <div style={{ minWidth: 96 }}>
-      <span
-        style={{
-          display: 'block',
-          fontFamily: MONO,
-          fontSize: 9,
-          fontWeight: 500,
-          letterSpacing: '0.12em',
-          textTransform: 'uppercase',
-          color: failed ? 'var(--alarm-deep, #8C3322)' : 'var(--ink-4, #665D50)',
-        }}
-      >
+      <span className="cx-small" style={{ display: 'block', ...(failed ? { color: 'var(--alarm-deep, #8C3322)' } : {}) }}>
         {label}
       </span>
       <span
@@ -125,10 +116,8 @@ function GlanceFigure({
         aria-label={said}
         title={failed ? said : floor ? floorNote : undefined}
         style={{
-          fontFamily: MONO,
-          fontSize: 22,
+          fontSize: 20,
           fontWeight: 600,
-          letterSpacing: '-0.02em',
           fontVariantNumeric: 'tabular-nums',
           color: failed ? 'var(--alarm-deep, #8C3322)' : 'var(--ink-1, #211C16)',
         }}
@@ -363,6 +352,11 @@ export default function CommunicationsNext() {
   const waitingAt = Math.min(
     ...failedReads.filter((r) => r.name !== 'the letter counts' && r.stale).map((r) => r.at),
   );
+  const waitingSaid = !waitingFailed
+    ? undefined
+    : waitingCount === null
+      ? 'To send: could not be read'
+      : `To send: ${waitingCount} as it was ${fmtAsOf(waitingAt)}. It could not be read again.`;
   // "Try again" re-reads everything on the page; it used to re-read two of six.
   const queryClient = useQueryClient();
   const readAgain = () => {
@@ -399,6 +393,60 @@ export default function CommunicationsNext() {
     data.rows.map((r) => [r.id, { relayRefusalReason: r.relayRefusalReason, constraintFlags: r.constraintFlags }]),
   );
 
+  // The letters and templates held on this page, under the buttons that opened them.
+  const heldNew = (
+    <div className="cx-held">
+                {(() => {
+                  const h = letters.get('new');
+                  return h ? (
+                    <Stub
+                      key={`new-${h.n}`}
+                      words={heldLine(h.words.subject, h.words.body)}
+                      onResume={() => {
+                        writeRef.current?.focus();
+                        openCompose();
+                      }}
+                      onDiscard={() => {
+                        // The composer is emptied by mounting a fresh one; Put it back mounts it with these words.
+                        letters.discard('new');
+                        setComposeFrom(null);
+                        setAnswerFrom(null);
+                        setWriteTo(null);
+                        setForwardFrom(null);
+                        setComposeKey((k) => k + 1);
+                      }}
+                      onRestore={() => {
+                        letters.restore('new');
+                        setComposeFrom(h.words);
+                        setAnswerFrom(null);
+                        setWriteTo(null);
+                        setForwardFrom(null);
+                        setComposeKey((k) => k + 1);
+                      }}
+                      footer={`${h.words.to ? `To ${h.words.to.providerName}. ` : ''}Not sent. Kept on this page until you leave it.`}
+                    />
+                  ) : null;
+                })()}
+      {tab === 'letters' &&
+        (() => {
+                  const h = templatesHeld.get('t');
+                  return h ? (
+                    <Stub
+                      key={`t-${h.n}`}
+                      words={heldLine(h.words.draft.name || 'A new template', h.words.draft.body)}
+                      onResume={() => {
+                        libraryRef.current?.focus();
+                        openLibrary();
+                      }}
+                      onDiscard={() => templatesHeld.discard('t')}
+                      onRestore={() => templatesHeld.restore('t')}
+                      footer="Not saved. Kept on this page until you leave it."
+                    />
+                  ) : null;
+                })()}
+    </div>
+  );
+
   return (
     <div
       className="mudavym min-h-screen"
@@ -416,79 +464,28 @@ export default function CommunicationsNext() {
         @media (prefers-reduced-motion: reduce) { .cm-row { transition: none !important } }
       `}</style>
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <Wordmark size={13} />
-            <h1
-              style={{
-                fontFamily: SERIF,
-                fontSize: 30,
-                fontWeight: 600,
-                letterSpacing: '-0.015em',
-                lineHeight: 1.1,
-                margin: '4px 0 0',
-                // COMMS-W36: its own ink, so the old Dark theme a browser may still
-                // keep (`html.dark`; #576 took its control off /profile) cannot
-                // turn it pale on the paper ground.
-                color: 'var(--ink-1, #211C16)',
-              }}
-            >
-              Communications
-            </h1>
-          </div>
-          {/* the at-a-glance strip the old page earned its keep with — Letters' own
-              figures, so it stands with Letters; Mail says its count in words. */}
-          {tab === 'letters' && (
-          <div className="flex flex-wrap gap-6">
-            <GlanceFigure
-              label="To send"
-              value={waitingCount}
-              failed={waitingFailed}
-              at={Number.isFinite(waitingAt) ? waitingAt : 0}
-            />
-            <GlanceFigure
-              label="Sent · 30 days"
-              value={data.glance.sentLast30}
-              floor={data.glance.sentLast30Truncated}
-              floorNote={`At least this many: the book holds only the latest ${COMMS_SERVER_WINDOWS.HISTORY_ROWS} letters, and it is full.`}
-              failed={data.failed.history}
-              at={data.historyAt}
-            />
-            {/* Labelled by who reads (r105 mail-1). The label says every kind
-                for an owner or manager, which is true only once #2042 (the
-                30-day count counts every kind: team and guest letters beside
-                vendors', minus automatic ones, as Mail's Today does) is on the
-                branch. On a base without #2042 the summary's in_30d counts
-                vendor letters only (20290406103200), so this PR must land after
-                #2042. Staff are never told of the other kinds, so their label
-                stays vendor-only. This supersedes the r104 mail-3 label, right
-                only while the SQL was vendor-only. */}
-            {/* Counted by the server with Mail's own rule (D6): a bounce, an
-                auto-reply or a second copy of one letter is not a reply, so the
-                two tabs give the same number for the same mail. Exact, no floor. */}
-            <GlanceFigure
-              label={manages ? 'Letters in · 30 days' : 'Vendor replies · 30 days'}
-              value={data.glance.repliesLast30}
-              failed={data.failed.mail}
-              at={data.mailAt}
-            />
-          </div>
-          )}
-        </header>
-
-        {/* Mail and Letters. A tab is a place in the address, not a toggle.
-            A tablist: one Tab stop, Left/Right/Home/End move and select (as a
-            click does, so Back undoes it); the underline changes by a colour
-            step only, none under reduced motion (r107 mail-gap g3). */}
-        <style>{`
-          .comms-tab { transition: border-bottom-color 160ms ease-out, color 160ms ease-out }
-          @media (prefers-reduced-motion: reduce) { .comms-tab { transition: none } }
-        `}</style>
+        <PageHead
+          title="Communications"
+          action={
+            <button type="button" ref={writeRef} data-tour={tab === 'letters' ? 'comms-write' : undefined} onClick={openCompose} className="cx-btn cx-btn--main">
+              <PenLine size={16} strokeWidth={1.75} aria-hidden />
+              Write a letter
+            </button>
+          }
+          more={
+            tab === 'letters' ? (
+              <button type="button" ref={libraryRef} onClick={openLibrary} className="cx-btn">
+                <Library size={16} strokeWidth={1.75} aria-hidden />
+                Letter templates
+              </button>
+            ) : null
+          }
+        />
         <nav
           aria-label="Mail and letters"
           data-tour="comms-tabs"
-          className="mb-5"
-          style={{ fontFamily: SANS, borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}
+          className="cx"
+          style={{ marginBottom: 24, borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}
         >
         <div
           role="tablist"
@@ -510,22 +507,11 @@ export default function CommunicationsNext() {
               id={`comms-tab-${t}`}
               type="button"
               role="tab"
-              className="comms-tab"
+              className="cx-tab comms-tab"
               aria-selected={tab === t}
               aria-controls="comms-panel"
               tabIndex={tab === t ? 0 : -1}
               onClick={() => showTab(t)}
-              style={{
-                fontSize: 13,
-                fontWeight: 600,
-                padding: '8px 12px',
-                marginBottom: -1,
-                background: 'none',
-                border: 0,
-                borderBottom: tab === t ? '2px solid var(--seal, #1A5E6B)' : '2px solid transparent',
-                color: tab === t ? 'var(--ink-1, #211C16)' : 'var(--ink-4, #665D50)',
-                cursor: 'pointer',
-              }}
             >
               {t === 'mail' ? mailTabLabel(mailSummary.data ?? null) : 'Letters'}
             </button>
@@ -533,7 +519,8 @@ export default function CommunicationsNext() {
         </div>
         </nav>
 
-        <div role="tabpanel" id="comms-panel" aria-labelledby={`comms-tab-${tab}`}>
+        <div role="tabpanel" id="comms-panel" className="cx" aria-labelledby={`comms-tab-${tab}`}>
+        {heldNew}
         {tab === 'mail' ? (
           <ReplyHoldsContext.Provider value={replies}>
           <MailTab
@@ -586,20 +573,11 @@ export default function CommunicationsNext() {
               background: 'var(--paper-1, #F3EFE6)',
             }}
           >
-            <span style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>{failedReadsSentence(failedReads)}</span>
+            <span style={{ fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>{failedReadsSentence(failedReads)}</span>
             <button
               type="button"
               onClick={readAgain}
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                padding: '5px 12px',
-                borderRadius: 8,
-                border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                background: 'transparent',
-                color: 'var(--seal-deep, #14515C)',
-                cursor: 'pointer',
-              }}
+              className="cx-btn"
             >
               Try again
             </button>
@@ -613,19 +591,9 @@ export default function CommunicationsNext() {
           aria-label="To send"
           className="mb-6"
           data-hold={waitingCount === null && !waitingFailed ? 'true' : undefined}
-          style={waitingCount === null && !waitingFailed ? { minHeight: 62 } : undefined}
+          style={waitingCount === null && !waitingFailed ? { minHeight: 64 } : undefined}
         >
-          <h2
-            style={{
-              fontFamily: MONO,
-              fontSize: 11,
-              fontWeight: 600,
-              letterSpacing: '0.14em',
-              textTransform: 'uppercase',
-              color: 'var(--ink-2, #4F473C)',
-              margin: '0 0 10px',
-            }}
-          >
+          <h2 className="cx-h2" style={{ marginBottom: 16 }} aria-label={waitingSaid} title={waitingSaid}>
             To send · {waitingCount ?? EM}
           </h2>
           {replyLinked && !replyHit && replyOpened !== replyLinked && (data.draftsKnown || data.failed.drafts) && (
@@ -633,7 +601,7 @@ export default function CommunicationsNext() {
               role="status"
               data-testid="reply-link-missing"
               className="mb-3 flex flex-wrap items-baseline gap-2"
-              style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', margin: '0 0 12px' }}
+              style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-2, #4F473C)', margin: '0 0 12px' }}
             >
               {data.draftsKnown && !data.failed.drafts
                 ? 'That reply is no longer waiting.'
@@ -641,7 +609,7 @@ export default function CommunicationsNext() {
               <button
                 type="button"
                 onClick={dropReply}
-                style={{ fontSize: 12, color: 'var(--seal-deep, #14515C)', fontWeight: 600, background: 'none', border: 0, padding: 0, cursor: 'pointer' }}
+                className="cx-link"
               >
                 Dismiss
               </button>
@@ -649,7 +617,7 @@ export default function CommunicationsNext() {
           )}
           {/* COMMS-W33: a zero from a read that then failed is not "nothing waiting"; the failed part says it. */}
           {waitingCount === 0 && !waitingFailed && (
-            <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)', margin: 0 }}>
+            <p style={{ fontFamily: SANS, fontSize: 14, color: 'var(--ink-2, #4F473C)', margin: 0 }}>
               Nothing is waiting to be sent.
             </p>
           )}
@@ -669,38 +637,27 @@ export default function CommunicationsNext() {
           {data.draftsKnown && data.drafts.length > 0 && (
             <section
               aria-label="Drafts waiting"
-              className="mb-6 rounded-xl p-4"
-              style={{ fontFamily: SANS, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
+              style={{ marginBottom: 32 }}
             >
-              {/* COMMS-W36: under "To send", so one level below it; the
-                  line it had as an h2 is kept, so only its level changed. */}
-              <h3
-                style={{
-                  fontFamily: MONO,
-                  fontSize: 9.5,
-                  fontWeight: 600,
-                  lineHeight: '2rem',
-                  letterSpacing: '0.14em',
-                  textTransform: 'uppercase',
-                  color: 'var(--ink-4, #665D50)',
-                  margin: '0 0 8px',
-                }}
-              >
+              {/* COMMS-W36: under "To send", so one level below it. */}
+              <h3 className="cx-h3" style={{ marginBottom: 4 }}>
                 The house has written · {data.drafts.length} waiting
               </h3>
-              <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              <ul className="cx-list">
                 {data.drafts.map((d) => (
-                  <li key={d.id} className="flex flex-wrap items-baseline justify-between gap-2 py-1">
-                    <span style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-                      {d.wineName ?? 'An order'}
-                      {d.providerName ? ` · ${d.providerName}` : ''}
-                      {d.orderNumber ? ` · ${d.orderNumber}` : ''}
+                  <li key={d.id} className="cx-draft">
+                    <span className="cx-draft__what">
+                      <span className="cx-row__name" style={{ fontWeight: 600 }}>{d.wineName ?? 'An order'}</span>
+                      <span className="cx-small">
+                        {[d.providerName, d.orderNumber].filter(Boolean).join(' · ')}
+                      </span>
                     </span>
                     {/* COMMS-W24: one row per order; the older drafts it stands in front of are said, not hidden. */}
                     {d.replaces > 0 && (
                       <span
                         data-testid="draft-replaces"
-                        style={{ order: 3, flexBasis: '100%', fontSize: 11, color: 'var(--ink-4, #665D50)' }}
+                        className="cx-meta"
+                        style={{ order: 3, flexBasis: '100%' }}
                       >
                         {d.replaces === 1
                           ? 'An earlier draft for this order was replaced by this one.'
@@ -711,16 +668,8 @@ export default function CommunicationsNext() {
                     {letterStanding.noMailbox && (
                       <span
                         data-testid="draft-row-blocked"
-                        style={{
-                          marginLeft: 'auto',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          padding: '2px 8px',
-                          borderRadius: 999,
-                          whiteSpace: 'nowrap',
-                          background: PILL.blocked.bg,
-                          color: PILL.blocked.fg,
-                        }}
+                        className="cx-tag"
+                        data-tone="warn"
                       >
                         {PILL.blocked.words}
                       </span>
@@ -729,32 +678,20 @@ export default function CommunicationsNext() {
                       type="button"
                       data-testid="open-drafted-reply"
                       onClick={() => openReply(d.orderId)}
-                      style={{
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                        padding: '4px 10px',
-                        borderRadius: 3,
-                        border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                        background: 'transparent',
-                        color: 'var(--seal-deep, #14515C)',
-                        cursor: 'pointer',
-                      }}
+                      className="cx-btn"
                     >
                       Read it
                     </button>
                   </li>
                 ))}
               </ul>
-              <p style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}>
-                Nothing here has been sent. A letter reaches a vendor only when a person holds the
-                seal on it.
-                {letterStanding.noMailbox &&
-                  ' This house has no mailbox to send from yet, so none of these can leave.'}
-              </p>
+              {letterStanding.noMailbox && (
+                <p className="cx-small">This house has no mailbox to send from yet, so none of these can leave.</p>
+              )}
               {/* COMMS-W33: the rows above stay openable; this says when they are from. It used
                   to say "none can be opened from here" under rows that could be. */}
               {data.failed.drafts && (
-                <p role="status" data-testid="drafts-stale" style={{ fontSize: 11, color: 'var(--ink-2, #4F473C)', margin: '6px 0 0' }}>
+                <p role="status" data-testid="drafts-stale" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '6px 0 0' }}>
                   {readAgainFailed(data.draftsError ?? '', data.draftsAt ?? 0, false)}
                 </p>
               )}
@@ -773,10 +710,7 @@ export default function CommunicationsNext() {
             </p>
           )}
           {(houseDrafts.failed || (houseDrafts.drafts?.length ?? 0) > 0) && (
-            <div
-              className="rounded-xl p-4"
-              style={{ fontFamily: SANS, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
-            >
+            <div>
               <HouseDrafts
                 drafts={houseDrafts.drafts}
                 failed={houseDrafts.failed}
@@ -806,7 +740,7 @@ export default function CommunicationsNext() {
           {/* Not while that letter is open here: one sent from its sheet leaves the
               list before the sheet closes, and the address goes with the sheet. */}
           {linked && draft?.id !== linked && houseDrafts.drafts && !houseDrafts.drafts.some((d) => d.id === linked) && (
-            <p role="status" style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
+            <p role="status" style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
               {/* COMMS-W31: for staff the letter may well still be a draft — it is just not theirs to open. */}
               {houseDrafts.withheld
                 ? 'The letter this link points to is opened by an owner or manager of this house.'
@@ -815,127 +749,36 @@ export default function CommunicationsNext() {
           )}
         </section>
 
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
-          {/* The book moved to Mail (founder /goal 2026-11-07); one line points there. */}
-          <section aria-label="Every letter">
-            <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', margin: 0 }}>
-              Every letter in and out, by vendor and by thread, is under{' '}
-              <button
-                type="button"
-                onClick={() => showTab('mail')}
-                style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
-              >
-                Mail
-              </button>
-              .
-            </p>
-          </section>
-
-          {/* ── the channels rail: what this page is wired to ─────────── */}
-          <aside className="flex flex-col gap-4" style={{ fontFamily: SANS }}>
-            <div
-              className="rounded-xl p-4"
-              style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
-            >
-              <h2
-                style={{
-                  fontFamily: MONO,
-                  fontSize: 9.5,
-                  fontWeight: 600,
-                  letterSpacing: '0.14em',
-                  textTransform: 'uppercase',
-                  color: 'var(--ink-4, #665D50)',
-                  margin: '0 0 8px',
-                }}
-              >
-                Write to a vendor
-              </h2>
-              {/* The Gmail inbound-watch line moved to the admin desk on
-                  2026-09-25 (ADR 0083 amendment; ADR 0143 §2 made /admin the
-                  one operations desk). It reports one deployment-wide Pub/Sub
-                  credential, not this house's mail, and "NOT configured"
-                  printed on every house page was an alarm no house could act on. */}
-              {/* P5, and its close-out on 2026-09-04. This paragraph used to
-                  explain why the SMS template WORKSHOP was kept even though no
-                  SMS sender is reachable: Save genuinely stored a `type='sms'`
-                  row. ADR 0118 retired both workshops from this page, so the
-                  defence is no longer needed and the fact is. There is no raw
-                  SMS route at all (ADR 0084 deleted it: zero callers, no
-                  tenant, no ownership check on the destination number), every
-                  recorded conversation is `channel='email'`, and the composer
-                  writes email only. A free-text SMS composer would re-open
-                  exactly what that deletion closed — it is a founder question,
-                  filed in §13, not a gap to fill quietly. */}
-              <div className="flex flex-col gap-2">
-                <button type="button" ref={writeRef} data-tour="comms-write" onClick={openCompose} className="cm-row cm-card flex items-center gap-2 rounded-lg px-3 py-2 text-left"
-                  style={{ border: '1px solid var(--seal-ring, rgba(26,94,107,.32))', fontSize: 12.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)', cursor: 'pointer' }}>
-                  <PenLine size={13} strokeWidth={1.75} aria-hidden />
-                  Write a letter
-                </button>
-                {(() => {
-                  const h = letters.get('new');
-                  return h ? (
-                    <Stub
-                      key={`new-${h.n}`}
-                      words={heldLine(h.words.subject, h.words.body)}
-                      onResume={() => {
-                        writeRef.current?.focus();
-                        openCompose();
-                      }}
-                      onDiscard={() => {
-                        // The composer is emptied by mounting a fresh one; Put it back mounts it with these words.
-                        letters.discard('new');
-                        setComposeFrom(null);
-                        setAnswerFrom(null);
-                        setWriteTo(null);
-                        setForwardFrom(null);
-                        setComposeKey((k) => k + 1);
-                      }}
-                      onRestore={() => {
-                        letters.restore('new');
-                        setComposeFrom(h.words);
-                        setAnswerFrom(null);
-                        setWriteTo(null);
-                        setForwardFrom(null);
-                        setComposeKey((k) => k + 1);
-                      }}
-                      footer={`${h.words.to ? `To ${h.words.to.providerName}. ` : ''}Not sent. Kept on this page until you leave it.`}
-                    />
-                  ) : null;
-                })()}
-                <button type="button" ref={libraryRef} onClick={openLibrary} className="cm-row cm-card flex items-center gap-2 rounded-lg px-3 py-2 text-left"
-                  style={{ border: '1px solid var(--paper-2, #EAE4D8)', fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)', cursor: 'pointer' }}>
-                  <Library size={13} strokeWidth={1.75} aria-hidden />
-                  The house's letter templates
-                </button>
-                {(() => {
-                  const h = templatesHeld.get('t');
-                  return h ? (
-                    <Stub
-                      key={`t-${h.n}`}
-                      words={heldLine(h.words.draft.name || 'A new template', h.words.draft.body)}
-                      onResume={() => {
-                        libraryRef.current?.focus();
-                        openLibrary();
-                      }}
-                      onDiscard={() => templatesHeld.discard('t')}
-                      onRestore={() => templatesHeld.restore('t')}
-                      footer="Not saved. Kept on this page until you leave it."
-                    />
-                  ) : null;
-                })()}
-              </div>
-            </div>
-
-            {/* The "Scheduled reports" card left this page on 2026-09-25 (ADR
-                0083 amendment). `public.scheduled_reports` is created by no
-                migration in supabase/migrations/, so the card could only ever
-                say its list failed. It returns when a real table exists; until
-                then v3.0-TECH-DEBT carries the dead feature and
-                `scripts/check_queried_tables_exist.py` (KNOWN_MISSING) keeps
-                the missing table in front of CI. */}
-          </aside>
-        </div>
+        {/* What is behind the page: the last 30 days, and the rule every letter follows. */}
+        <section aria-label="Letters in the last 30 days">
+          <h2 className="cx-h3">Last 30 days</h2>
+          <div className="cx-figures">
+            <GlanceFigure
+              label="Sent"
+              value={data.glance.sentLast30}
+              floor={data.glance.sentLast30Truncated}
+              floorNote={`At least this many: the book holds only the latest ${COMMS_SERVER_WINDOWS.HISTORY_ROWS} letters, and it is full.`}
+              failed={data.failed.history}
+              at={data.historyAt}
+            />
+            {/* Every kind for an owner or manager; staff are shown vendors' only (r105 mail-1).
+                Counted by the server with Mail's own rule (D6), so the two tabs agree. */}
+            <GlanceFigure
+              label={manages ? 'Letters in' : 'Vendor replies'}
+              value={data.glance.repliesLast30}
+              failed={data.failed.mail}
+              at={data.mailAt}
+            />
+          </div>
+          <Why label="How a letter leaves">
+            Nothing waiting here has been sent. A letter reaches a vendor only when a person holds the seal on it. Every letter in and out, by
+            vendor and by thread, is under{' '}
+            <button type="button" onClick={() => showTab('mail')} className="cx-link" style={{ fontSize: 14, minHeight: 0 }}>
+              Mail
+            </button>
+            .
+          </Why>
+        </section>
 
         {/* "Who is writing" moved into the Mail tab on 2026-11-13 (r21);
             the page still mounts it, as MailTab's whoIsWriting. */}

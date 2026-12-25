@@ -30,8 +30,8 @@ export function personCardReservePx(kind: 'vendor' | 'team' | 'guest', mayReadHo
   return rows * ROW_PX + (rows - 1) * GAP_PX;
 }
 
-const TERM = { fontSize: 11.5, color: 'var(--ink-4, #665D50)', minWidth: 76 } as const;
-const VALUE = { fontSize: 12.5, color: 'var(--ink-2, #4F473C)', overflowWrap: 'anywhere', margin: 0 } as const;
+const TERM = { fontSize: 12, color: 'var(--ink-4, #665D50)', minWidth: 76 } as const;
+const VALUE = { fontSize: 13, color: 'var(--ink-2, #4F473C)', overflowWrap: 'anywhere', margin: 0 } as const;
 const ADDRESS = { fontFamily: 'var(--font-mono, ui-monospace, monospace)', fontSize: 12, color: 'var(--ink-1, #211C16)' } as const;
 const LINK = { fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' } as const;
 
@@ -88,7 +88,7 @@ function Answer({ card }: { card: Card }) {
           <p style={VALUE}>No letter from them has kept its sender's address.</p>
         )}
         {card.lettersWithNoAddress > 0 && (
-          <p data-testid="person-no-address" style={{ ...VALUE, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+          <p data-testid="person-no-address" style={{ ...VALUE, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
             and {letters(card.lettersWithNoAddress)} from before addresses were kept
           </p>
         )}

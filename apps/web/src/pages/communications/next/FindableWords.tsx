@@ -29,7 +29,7 @@ export function FindableWords({ text, onMatch, testId }: { text: string; onMatch
   }, [supported]);
   if (!supported || text.trim() === '') return null;
   return (
-    <div ref={ref} data-testid={testId} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12.5 }}>
+    <div ref={ref} data-testid={testId} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 13 }}>
       {text}
     </div>
   );

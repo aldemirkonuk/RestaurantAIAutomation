@@ -4,6 +4,7 @@
  * agreed to the wide reading is told the inbox switch must also be on (r77 w3
  * findings 2-4).
  */
+import { expectPhoneTarget } from './cx-target.testkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -63,7 +64,7 @@ beforeEach(() => {
     if (url === '/integrations/oauth/house-grants') return grantsAnswer();
     if (url === '/integrations/oauth/catalog')
       return { data: { success: true, integrations: [{ id: 'gmail_read_all', available: true }] } };
-    if (url === '/mail/people') return { data: { people: [], next: null, storedKinds: ['vendor'] } };
+    if (url === '/mail/people') return { data: { people: [{ key: 'vendor:p1', kind: 'vendor', name: 'Bodega', lastLine: 'Hi', lastAt: '2026-11-06T09:00:00Z', lastDirection: 'inbound', waiting: false, channels: ['email'], openThreads: 1, newestOpenOrderNumber: null, newToYou: false, unsentStatus: null }], next: null, storedKinds: ['vendor'] } };
     throw Object.assign(new Error('Not Found'), { response: { status: 404 } });
   });
 });
@@ -95,10 +96,11 @@ describe('finger-sized targets on a phone (finding 3)', () => {
   it('every kind chip and the show chips are at least 44 px tall under the md width', async () => {
     mount();
     await screen.findByTestId('read-scope');
+    fireEvent.click(await screen.findByTestId('kind-toggle'));
     const chips = screen.getByTestId('kind-filter').querySelectorAll('button');
     expect(chips.length).toBeGreaterThan(0);
-    for (const c of Array.from(chips)) expect(c.className).toContain('max-md:min-h-[44px]');
-    for (const name of ['All']) expect(screen.getAllByRole('button', { name })[0].className).toContain('max-md:min-h-[44px]');
+    for (const c of Array.from(chips)) expectPhoneTarget(c);
+    for (const name of ['All']) expectPhoneTarget(screen.getAllByRole('button', { name })[0]);
   });
 
   it('"Review and agree" is at least 44 px tall under the md width', async () => {

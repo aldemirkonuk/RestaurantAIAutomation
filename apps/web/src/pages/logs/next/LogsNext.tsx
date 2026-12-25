@@ -485,7 +485,8 @@ interface FootProps {
 
 function WindowFoot({ data, shown, threadOn, from }: FootProps) {
   const loaded = data.events?.length ?? 0;
-  const what = threadOn ? 'this thread holds' : 'the registers hold';
+  const failed = (data.failedSources?.length ?? 0) > 0;
+  const what = threadOn ? 'this thread holds' : failed ? 'the registers that answered hold' : 'the registers hold';
   // Read back from a day, "the first N" and "all N the registers hold" are
   // both false: the page starts at the END OF THAT DAY, and nothing after it
   // was asked for. Every sentence names where the reading starts instead.
@@ -825,7 +826,9 @@ export default function LogsNext({ ground }: LogsNextProps) {
         data.hasMore === true
           ? 'This is the earliest entry read; older ones exist beyond the window — read them from the foot of the list.'
           : data.hasMore === false
-            ? 'This is the earliest entry the registers hold.'
+            ? someFailed
+              ? 'This is the earliest entry the registers that answered hold.'
+              : 'This is the earliest entry the registers hold.'
             : 'This is the earliest entry read; whether older ones exist was not reported by this gateway.';
     } else if (!later) {
       endNote = 'This is the latest entry on the page.';
@@ -840,7 +843,12 @@ export default function LogsNext({ ground }: LogsNextProps) {
       : data.state === 'unreadable' || !events
         ? null
         : events.length === 0
-          ? 'Nothing recorded here yet'
+          ? // An empty page is the house's own only when every register answered for all of it.
+            someFailed
+            ? 'Not every register could be read'
+            : jump || correlationId
+              ? 'Nothing for this view'
+              : 'Nothing recorded here yet'
           : `${events.length} ${events.length === 1 ? 'entry' : 'entries'}${newest ? `, ${correlationId ? 'from' : 'the latest'} ${fmtDay(newest)} at ${fmtTime(newest)}` : ''}`;
 
   return (

@@ -99,13 +99,13 @@ beforeEach(() => {
 });
 
 describe("a received letter's Details", () => {
-  it('is a quiet text button on each received letter only, closed until pressed', async () => {
+  it('is a quiet text button on each letter that has any, closed until pressed', async () => {
     thread.letters = [received[0], received[1], sent];
     mount();
     const rows = await allLetters();
     expect(rows).toHaveLength(3);
     const toggles = rows.map((r) => within(r).queryByTestId('letter-details-toggle'));
-    expect(toggles.map((t) => t?.getAttribute('aria-expanded') ?? null)).toEqual(['false', 'false', null]);
+    expect(toggles.map((t) => t?.getAttribute('aria-expanded') ?? null)).toEqual(['false', 'false', 'false']);
     expect(screen.queryByTestId('letter-details')).toBeNull();
     expect(toggles[0]).toHaveStyle({ minHeight: '44px' });
   });
@@ -120,7 +120,7 @@ describe("a received letter's Details", () => {
       const block = within(r).getByTestId('letter-details');
       expect(t.getAttribute('aria-controls')).toBe(block.id);
       expect(block).toHaveClass('mail-fade-in');
-      return [...block.querySelectorAll('li')].map((li) => li.textContent);
+      return [...block.querySelectorAll('li:not([data-testid=letter-addresses])')].map((li) => li.textContent);
     };
     const la = open(a);
     expect(la[0]).toMatch(/^Received .*12:00/);

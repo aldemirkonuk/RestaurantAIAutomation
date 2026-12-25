@@ -89,20 +89,21 @@ type Cellar = 'all' | 'in' | 'out' | 'par';
 const SHELF_STEP = 40;
 
 /**
- * Everything the list can be ordered by. `drawn` is what a row shows: the rest is
+ * Everything the list can be ordered by. A row shows five of them; the rest is
  * on the bottle's own record, and in the "Sort by" list under Filters.
  */
-const COLUMNS: { id: SortKey; label: string; kind: 'figure' | 'word'; drawn: boolean }[] = [
-  { id: 'name', label: 'Bottle', kind: 'word', drawn: true },
-  { id: 'style', label: 'Style', kind: 'word', drawn: true },
-  { id: 'country', label: 'Origin', kind: 'word', drawn: true },
-  { id: 'list', label: 'List', kind: 'figure', drawn: true },
-  { id: 'onhand', label: 'On hand', kind: 'figure', drawn: true },
-  { id: 'vintage', label: 'Vintage', kind: 'figure', drawn: false },
-  { id: 'format', label: 'Format', kind: 'figure', drawn: false },
-  { id: 'market', label: 'Market', kind: 'figure', drawn: false },
+const COLUMNS: { id: SortKey; label: string; kind: 'figure' | 'word' }[] = [
+  { id: 'name', label: 'Bottle', kind: 'word' },
+  { id: 'style', label: 'Style', kind: 'word' },
+  { id: 'country', label: 'Origin', kind: 'word' },
+  { id: 'list', label: 'List', kind: 'figure' },
+  { id: 'onhand', label: 'On hand', kind: 'figure' },
+  { id: 'vintage', label: 'Vintage', kind: 'figure' },
+  { id: 'format', label: 'Format', kind: 'figure' },
+  { id: 'market', label: 'Market', kind: 'figure' },
 ];
-const DRAWN = COLUMNS.filter((c) => c.drawn);
+const ON_THE_ROW: SortKey[] = ['name', 'style', 'country', 'list', 'onhand'];
+const DRAWN = COLUMNS.filter((c) => ON_THE_ROW.includes(c.id));
 
 /** Name's second line: who made it, what of, which year, and the size when it is not the usual 750 ml. */
 function underName(b: BottleVM): string {

@@ -11,12 +11,13 @@
  * server's own sentence, or answered — zero included.
  */
 
+import '../communications.css';
 import { useRef, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText } from 'lucide-react';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { apiClient } from '../../../../services/api/client';
-import { MONO, fmtDay } from './compose-format';
+import { fmtDay } from './compose-format';
 import { failedReadWords, managesHouse, readAgainFailed } from '../cm-format';
 
 export interface HouseDraft {
@@ -95,34 +96,24 @@ export function HouseDrafts({
   // answered says so in the page's words, not "Internal server error. … unknown, not none".
   const stale = failed && drafts !== null;
   return (
-    <section aria-label="Drafted letters, not sent" style={{ marginTop: 12 }}>
-      <h3
-        style={{
-          fontFamily: MONO,
-          fontSize: 11,
-          fontWeight: 600,
-          letterSpacing: '0.14em',
-          textTransform: 'uppercase',
-          color: 'var(--ink-4, #665D50)',
-          margin: '0 0 6px',
-        }}
-      >
+    <section aria-label="Drafted letters, not sent" className="cx">
+      <h3 className="cx-h3" style={{ marginBottom: 4 }}>
         Drafted, not sent
       </h3>
       {failed && !stale ? (
-        <p role="alert" style={{ fontSize: 11.5, color: 'var(--alarm-deep, #8C3322)', margin: 0 }}>
+        <p role="alert" style={{ fontSize: 12, color: 'var(--alarm-deep, #8C3322)', margin: 0 }}>
           The drafted letters could not be read ({error}). That does not mean none are waiting.
         </p>
       ) : stale && drafts?.length === 0 ? (
-        <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: 0 }}>
+        <p role="status" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: 0 }}>
           {readAgainFailed(error ?? '', at, true)}
         </p>
       ) : drafts === null ? (
-        <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: 0 }}>The drafts haven’t answered yet.</p>
+        <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: 0 }}>The drafts haven’t answered yet.</p>
       ) : drafts.length === 0 ? (
-        <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: 0 }}>No drafted letters are waiting.</p>
+        <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: 0 }}>No drafted letters are waiting.</p>
       ) : (
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+        <ul className="cx-list">
           {drafts.map((d) => (
             <li key={d.id}>
               <button
@@ -132,15 +123,15 @@ export function HouseDrafts({
                   else rows.current.delete(d.id);
                 }}
                 onClick={() => onOpen(d)}
-                className="cm-row cm-card flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left"
-                style={{ border: '1px dashed var(--paper-2, #EAE4D8)', cursor: 'pointer' }}
+                className="cx-row"
+                style={{ gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 12 }}
               >
-                <FileText size={13} strokeWidth={1.75} aria-hidden style={{ marginTop: 2, flexShrink: 0 }} />
+                <FileText size={16} strokeWidth={1.75} aria-hidden style={{ marginTop: 2 }} />
                 <span style={{ minWidth: 0 }}>
-                  <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+                  <span className="cx-row__name" style={{ display: 'block', fontWeight: 600 }}>
                     {d.subject ?? 'A drafted letter'}
                   </span>
-                  <span style={{ display: 'block', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+                  <span className="cx-small" style={{ display: 'block' }}>
                     {d.providerName ?? 'Vendor'} · {d.to ?? 'no address in the book yet'}
                     {d.createdAt ? ` · drafted ${fmtDay(d.createdAt)}` : ''}
                     {d.creditId ? ' · asks for a credit' : ''}
@@ -153,7 +144,7 @@ export function HouseDrafts({
         </ul>
       )}
       {stale && (drafts?.length ?? 0) > 0 && (
-        <p role="status" style={{ fontSize: 11, color: 'var(--ink-2, #4F473C)', margin: '6px 0 0' }}>
+        <p role="status" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '6px 0 0' }}>
           {readAgainFailed(error ?? '', at, false)}
         </p>
       )}

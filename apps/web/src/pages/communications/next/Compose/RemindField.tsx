@@ -27,7 +27,7 @@ export function RemindField({
   return (
     <label
       className="inline-flex items-center gap-1.5"
-      style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)', minHeight: 36 }}
+      style={{ fontSize: 13, color: 'var(--ink-2, #4F473C)', gap: 8 }}
     >
       Remind me if no answer
       <select
@@ -36,10 +36,10 @@ export function RemindField({
         disabled={disabled}
         onChange={(e) => onChange((e.target.value || null) as RemindChoice | null)}
         style={{
-          fontSize: 12.5,
-          minHeight: 32,
+          fontSize: 13,
+          minHeight: 44,
           padding: '4px 8px',
-          borderRadius: 8,
+          borderRadius: 10,
           border: '1px solid var(--paper-2, #EAE4D8)',
           background: 'var(--paper-0, #FAF7F1)',
           color: 'var(--ink-1, #2A251E)',

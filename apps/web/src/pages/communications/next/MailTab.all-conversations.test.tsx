@@ -103,6 +103,12 @@ function mount(at = '/communications?tab=mail') {
   );
 }
 
+/** The kinds are behind one chip; each pick opens it. */
+const pick = (name: string) => {
+  if (screen.getByTestId('kind-toggle').getAttribute('aria-expanded') === 'false') fireEvent.click(screen.getByTestId('kind-toggle'));
+  fireEvent.click(screen.getByRole('button', { name }));
+};
+
 const peopleCalls = () =>
   api.get.mock.calls.filter(([u]) => u === '/mail/people').map(([, c]) => (c as { params?: Record<string, string> })?.params ?? {});
 
@@ -148,7 +154,7 @@ describe('the kind filter', () => {
   it('lists every kind under All and narrows to one kind, asking the gateway for it (r103 mail-1)', async () => {
     mount();
     expect(await screen.findAllByTestId('mail-person')).toHaveLength(3);
-    fireEvent.click(screen.getByRole('button', { name: 'Team' }));
+    pick('Team');
     await waitFor(() => expect(screen.getAllByTestId('mail-person')).toHaveLength(1));
     expect(screen.getByTestId('mail-person')).toHaveTextContent('Deniz Kaya');
     expect(within(screen.getByTestId('mail-person')).getByTestId('person-kind')).toHaveTextContent('team');
@@ -164,7 +170,7 @@ describe('the kind filter', () => {
     peopleNext = 'cursor-2';
     mount();
     await screen.findAllByTestId('mail-person');
-    fireEvent.click(screen.getByRole('button', { name: 'Team' }));
+    pick('Team');
     const line = await screen.findByTestId('people-partial-kind');
     expect(line).toHaveTextContent('Showing the people loaded so far');
     expect(screen.queryByTestId('people-empty-kind')).toBeNull();
@@ -174,7 +180,7 @@ describe('the kind filter', () => {
   it('holds to the chosen kind', async () => {
     mount();
     await screen.findAllByTestId('mail-person');
-    fireEvent.click(screen.getByRole('button', { name: 'Guests' }));
+    pick('Guests');
     await waitFor(() => expect(screen.getAllByTestId('mail-person')).toHaveLength(1));
     expect(screen.getByTestId('mail-person')).toHaveTextContent('A. Guest');
   });
@@ -183,7 +189,7 @@ describe('the kind filter', () => {
     peopleFor = () => [person('v9', undefined, 'Old Vendor')];
     mount();
     await screen.findByText('Old Vendor');
-    fireEvent.click(screen.getByRole('button', { name: 'Vendors' }));
+    pick('Vendors');
     await waitFor(() => expect(screen.getByTestId('mail-person')).toHaveTextContent('Old Vendor'));
     expect(mailKindOf({})).toBe('vendor');
     expect(mailKindOf({ kind: 'something-new' })).toBe('vendor');
@@ -193,7 +199,7 @@ describe('the kind filter', () => {
     peopleFor = () => [MIXED[0]];
     mount();
     await screen.findAllByTestId('mail-person');
-    fireEvent.click(screen.getByRole('button', { name: 'Team' }));
+    pick('Team');
     expect(await screen.findByTestId('people-empty-kind')).toHaveTextContent('reads vendor mail only');
     expect(kindEmptyWords('team', true)).toBe('No conversation with team members yet.');
     expect(kindEmptyWords('team', true)).not.toContain('vendor mail only');
@@ -205,7 +211,7 @@ describe('the kind filter', () => {
     mount();
     await screen.findAllByTestId('mail-person');
     await waitFor(() => expect(screen.getByTestId('read-scope').getAttribute('data-state')).toBe('all'));
-    fireEvent.click(screen.getByRole('button', { name: 'Team' }));
+    pick('Team');
     expect(await screen.findByTestId('people-empty-kind')).toHaveTextContent('No conversation with team members yet.');
   });
 });
@@ -231,10 +237,10 @@ describe('the kind filter while the next kind is read (r103 fixer)', () => {
     peopleFor = (p) => (p.kind === 'vendor' ? [MIXED[0]] : p.kind === 'team' ? [MIXED[1]] : MIXED);
     mount();
     await screen.findAllByTestId('mail-person');
-    fireEvent.click(screen.getByRole('button', { name: 'Vendors' }));
+    pick('Vendors');
     await waitFor(() => expect(screen.getAllByTestId('mail-person')).toHaveLength(1));
     const release = holdKind('team');
-    fireEvent.click(screen.getByRole('button', { name: 'Team' }));
+    pick('Team');
     await waitFor(() => expect(peopleCalls().some((p) => p.kind === 'team')).toBe(true));
     expect(screen.queryByTestId('people-empty-kind')).toBeNull();
     expect(screen.queryByTestId('people-partial-kind')).toBeNull();
@@ -249,7 +255,7 @@ describe('the kind filter while the next kind is read (r103 fixer)', () => {
     mount();
     await screen.findAllByTestId('mail-person');
     await waitFor(() => expect(window.sessionStorage.getItem('mail-people-rows:r1')).toBe('3'));
-    fireEvent.click(screen.getByRole('button', { name: 'Team' }));
+    pick('Team');
     await waitFor(() => expect(screen.getAllByTestId('mail-person')).toHaveLength(1));
     expect(window.sessionStorage.getItem('mail-people-rows:r1')).toBe('3');
   });
@@ -260,7 +266,7 @@ describe('the kind filter while the next kind is read (r103 fixer)', () => {
     peopleFor = () => [MIXED[0]];
     mount();
     await screen.findAllByTestId('mail-person');
-    fireEvent.click(screen.getByRole('button', { name: 'Team' }));
+    pick('Team');
     const line = await screen.findByTestId('people-empty-kind');
     expect(line).not.toHaveTextContent('vendor mail only');
     expect(line).toHaveTextContent('Mail with team members and guests is shown to the owner and managers.');
@@ -297,6 +303,7 @@ describe('the letters', () => {
   it('each says where it came from and went to; a letter without them says nothing', async () => {
     mount('/communications?tab=mail&thread=gm%3Aabc');
     const letters = await screen.findAllByTestId('mail-letter');
+    fireEvent.click(within(letters[0]).getByTestId('letter-details-toggle'));
     expect(within(letters[0]).getByTestId('letter-addresses')).toHaveTextContent(
       'From deniz@example.com to house@example.com, ops@example.com',
     );
@@ -335,6 +342,7 @@ describe('reading every conversation', () => {
     const scope = await screen.findByTestId('read-scope');
     expect(scope).toHaveTextContent('This tab shows vendor mail only.');
     expect(scope.getAttribute('data-state')).toBe('vendors');
+    fireEvent.click(screen.getByTestId('mail-details'));
     expect(await screen.findByRole('button', { name: 'Read every conversation, not only vendors' })).toBeInTheDocument();
     expect(screen.queryByTestId('read-all-consent')).toBeNull();
   });

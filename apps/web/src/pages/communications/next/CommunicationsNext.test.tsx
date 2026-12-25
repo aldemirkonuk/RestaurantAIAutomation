@@ -274,8 +274,8 @@ describe('CommunicationsNext', () => {
     mockAuth.current = { user: { role: 'staff' }, activeRole: 'staff' };
     mockData.current = { ...base, glance: { draftsPending: 1, sentLast30: 9, repliesLast30: 18 } };
     render(<CommunicationsNext />);
-    expect(screen.getByText('Vendor replies · 30 days')).toBeInTheDocument();
-    expect(screen.queryByText('Letters in · 30 days')).toBeNull();
+    expect(screen.getByText('Vendor replies')).toBeInTheDocument();
+    expect(screen.queryByText('Letters in')).toBeNull();
   });
 
   it('shows the glance strip from settled queries and EM for unanswered ones', () => {
@@ -284,7 +284,7 @@ describe('CommunicationsNext', () => {
       glance: { draftsPending: 1, sentLast30: null, repliesLast30: null },
     };
     render(<CommunicationsNext />);
-    expect(screen.getByText('Vendor replies · 30 days')).toBeInTheDocument();
+    expect(screen.getByText('Vendor replies')).toBeInTheDocument();
     // r104 mail-3: the 30-day figure counts vendor letters only, while the Mail
     // header's "Today" counts every kind an owner may read, so the strip says
     // whose letters it counts rather than showing a month smaller than a day.
@@ -316,13 +316,13 @@ describe('CommunicationsNext', () => {
     mockData.current = { ...base, glance: { draftsPending: 1, sentLast30: null, repliesLast30: 90 } };
     mockAuth.current = { user: { role: 'staff' }, activeRole: 'owner' };
     const { unmount } = render(<CommunicationsNext />);
-    expect(screen.getByText('Letters in · 30 days')).toBeInTheDocument();
-    expect(screen.queryByText('Vendor replies · 30 days')).toBeNull();
+    expect(screen.getByText('Letters in')).toBeInTheDocument();
+    expect(screen.queryByText('Vendor replies')).toBeNull();
     unmount();
     mockAuth.current = { user: { role: 'owner' }, activeRole: 'staff' };
     render(<CommunicationsNext />);
-    expect(screen.getByText('Vendor replies · 30 days')).toBeInTheDocument();
-    expect(screen.queryByText('Letters in · 30 days')).toBeNull();
+    expect(screen.getByText('Vendor replies')).toBeInTheDocument();
+    expect(screen.queryByText('Letters in')).toBeNull();
   });
 
   it('a failed count of letters in fails the replies figure alone (D6)', () => {
@@ -333,8 +333,8 @@ describe('CommunicationsNext', () => {
       failedSources: ['the count of letters in'],
     };
     render(<CommunicationsNext />);
-    expect(screen.getByLabelText('Vendor replies · 30 days: could not be read')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Sent · 30 days: could not be/i)).toBeNull();
+    expect(screen.getByLabelText('Vendor replies: could not be read')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Sent: could not be/i)).toBeNull();
   });
 
   // ── ADR 0118: the legacy builders are retired from the rebuilt page ───────
@@ -347,7 +347,7 @@ describe('CommunicationsNext', () => {
 
   it('opens the house letter library', () => {
     render(<CommunicationsNext />);
-    fireEvent.click(screen.getByText("The house's letter templates"));
+    fireEvent.click(screen.getByText('Letter templates'));
     expect(screen.getByTestId('letter-library')).toBeInTheDocument();
   });
 
@@ -482,7 +482,7 @@ describe('CommunicationsNext', () => {
     // the failed figure names its failure
     expect(screen.getByLabelText('To send: could not be read')).toBeInTheDocument();
     // the answered ones do not
-    expect(screen.queryByLabelText(/Sent · 30 days: could not be/i)).toBeNull();
+    expect(screen.queryByLabelText(/Sent: could not be/i)).toBeNull();
   });
 
   it('the banner names every failed owned source, not only the letter counts', () => {
@@ -509,9 +509,9 @@ describe('CommunicationsNext', () => {
   });
 
   // ── COMMS-W4 (2026-10-01): the rail says nothing about a channel it lacks ──
-  it('the rail holds the two write acts and no paragraph about SMS', () => {
+  it('the head holds the two write acts and no paragraph about SMS', () => {
     render(<CommunicationsNext />);
-    expect(screen.getByText('Write to a vendor')).toBeInTheDocument();
+    expect(screen.getByText('Write a letter')).toBeInTheDocument();
     expect(screen.queryByText(/SMS/)).toBeNull();
     expect(screen.queryByText(/stage for the messaging channel/i)).toBeNull();
   });
@@ -555,7 +555,7 @@ describe('CommunicationsNext', () => {
     const { unmount } = render(<CommunicationsNext />);
     const held = screen.getByRole('region', { name: 'To send' });
     expect(held).toHaveAttribute('data-hold', 'true');
-    expect(held.style.minHeight).toBe('62px');
+    expect(held.style.minHeight).toBe('64px');
     unmount();
     mockDrafts.current = { ...mockDrafts.current, drafts: [] };
     render(<CommunicationsNext />);
@@ -752,7 +752,7 @@ describe('a read that fails after it answered (COMMS-W33)', () => {
       failed: { ...noFailures, history: true },
     };
     render(<CommunicationsNext />);
-    expect(screen.getByLabelText('Sent · 30 days: 9 as it was at 20:43. It could not be read again.')).toHaveTextContent('9');
+    expect(screen.getByLabelText('Sent: 9 as it was at 20:43. It could not be read again.')).toHaveTextContent('9');
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Part of this page could not be read again just now: the letter counts. What you see is as it was at 20:43.',
     );
@@ -927,7 +927,7 @@ describe('words left in a sheet stay on the page (COMMS-W34)', () => {
     render(<CommunicationsNext />);
     fireEvent.click(screen.getByText('Write a letter'));
     fireEvent.click(screen.getByText('Leave with words'));
-    fireEvent.click(screen.getByText("The house's letter templates"));
+    fireEvent.click(screen.getByText('Letter templates'));
     fireEvent.click(screen.getByText('Leave the template'));
     expect(screen.getAllByRole('group', { name: 'Held here · unwritten' })).toHaveLength(2);
     expect(err.mock.calls.flat().join(' ')).not.toMatch(/same key/);
@@ -936,7 +936,7 @@ describe('words left in a sheet stay on the page (COMMS-W34)', () => {
 
   it('an unsaved template is held under the templates, said as not saved, and handed back on Resume', () => {
     render(<CommunicationsNext />);
-    fireEvent.click(screen.getByText("The house's letter templates"));
+    fireEvent.click(screen.getByText('Letter templates'));
     expect(screen.getByTestId('letter-library').getAttribute('data-held')).toBe('');
     fireEvent.click(screen.getByText('Leave the template'));
     const stub = screen.getByRole('group', { name: 'Held here · unwritten' });
@@ -944,7 +944,7 @@ describe('words left in a sheet stay on the page (COMMS-W34)', () => {
     expect(stub).toHaveTextContent('Not saved. Kept on this page until you leave it.');
     fireEvent.click(screen.getByText('Resume'));
     expect(screen.getByTestId('letter-library').getAttribute('data-held')).toBe('Could you quote');
-    expect(screen.getByText("The house's letter templates").closest('button')).toHaveFocus();
+    expect(screen.getByText('Letter templates').closest('button')).toHaveFocus();
     expect(screen.queryByRole('group', { name: 'Held here · unwritten' })).toBeNull();
   });
 });
@@ -1049,14 +1049,13 @@ describe('the outline and the title’s ink (COMMS-W36)', () => {
 
   it('the title names its own ink', () => {
     render(<CommunicationsNext />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Communications' }).style.color).toBe('var(--ink-1, #211C16)');
+    expect(screen.getByRole('heading', { level: 1, name: 'Communications' }).closest('.mudavym')).not.toBeNull();
   });
 
   it('reads as one outline: the waiting lists under "To send", the tabs named', () => {
     mockData.current = { ...base, drafts: [{ id: 'a1', orderId: 'o1' }, { id: 'a2', orderId: 'o2' }] };
     render(<CommunicationsNext />);
-    // Only its level changed: the line it had as an h2 is kept, so nothing below it moves.
-    expect(screen.getByRole('heading', { level: 3, name: 'The house has written · 2 waiting' }).style.lineHeight).toBe('2rem');
+    expect(screen.getByRole('heading', { level: 3, name: 'The house has written · 2 waiting' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2, name: /The house has written/ })).toBeNull();
     const tabs = screen.getByRole('navigation', { name: 'Mail and letters' });
     expect(within(tabs).getAllByRole('tab').map((b) => b.textContent)).toEqual(['Mail · —', 'Letters']);
@@ -1178,22 +1177,23 @@ describe('Mail and Letters', () => {
   });
 
   // r107 mail-gap g4: a bare address opens Mail; only an address that names Letters opens Letters.
-  it('a bare /communications opens on Mail and fires no Letters act', () => {
+  it('a bare /communications opens on Mail, where a letter can still be written', () => {
     at('/communications');
     expect(screen.getByTestId('mail-tab-stub')).toBeInTheDocument();
     expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByText('Write a letter')).toBeNull();
+    expect(screen.getByText('Write a letter')).toBeInTheDocument();
+    expect(screen.queryByText('Letter templates')).toBeNull();
     expect(screen.queryByText('Replies · 30 days')).toBeNull();
   });
 
-  it('?tab=letters opens on Letters, with the one line that points to Mail where the book was', () => {
+  it('?tab=letters opens on Letters, and what a letter does is one tap away, with the way to Mail', () => {
     at('/communications?tab=letters');
     expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByTestId('mail-tab-stub')).toBeNull();
-    expect(screen.getByRole('region', { name: 'Every letter' })).toHaveTextContent(
-      'Every letter in and out, by vendor and by thread, is under Mail.',
-    );
-    fireEvent.click(within(screen.getByRole('region', { name: 'Every letter' })).getByRole('button', { name: 'Mail' }));
+    const figures = screen.getByRole('region', { name: 'Letters in the last 30 days' });
+    fireEvent.click(within(figures).getByRole('button', { name: 'How a letter leaves' }));
+    expect(figures).toHaveTextContent('Every letter in and out, by vendor and by thread, is under Mail.');
+    fireEvent.click(within(figures).getByRole('button', { name: 'Mail' }));
     expect(screen.getByTestId('mail-tab-stub')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/communications?tab=mail');
   });
@@ -1225,7 +1225,7 @@ describe('Mail and Letters', () => {
     expect(screen.getByTestId('mail-tab-stub')).toBeInTheDocument();
     expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
     // Letters' own figures and lists stand with Letters.
-    expect(screen.queryByText('Vendor replies · 30 days')).toBeNull();
+    expect(screen.queryByText('Vendor replies')).toBeNull();
     expect(screen.queryByRole('region', { name: 'To send' })).toBeNull();
   });
 
@@ -1309,7 +1309,7 @@ describe('Mail and Letters', () => {
     at('/communications?tab=mail&with=vendor%3Ap1&thread=gm%3Aabc&setup=1&senders=open');
     fireEvent.click(tabs()[1]);
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/communications\?tab=letters$/);
-    expect(screen.getByText('Vendor replies · 30 days')).toBeInTheDocument();
+    expect(screen.getByText('Vendor replies')).toBeInTheDocument();
   });
 
   it("hands Mail the orders that have a drafted reply, and Mail's reply act opens it", () => {

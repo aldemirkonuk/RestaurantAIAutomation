@@ -9,7 +9,6 @@
  * remove and nothing shifts when the panel lands (MOTIONS.md, ADR 0112).
  */
 import type { ReactNode } from 'react';
-import { MONO } from './cm-format';
 
 /**
  * The three dynamic imports, in one place so the lazy() calls and the warms share
@@ -49,8 +48,7 @@ export function CodeHold({ testId, height, children }: { testId: string; height:
       data-testid={testId}
       style={{
         minHeight: height,
-        fontFamily: MONO,
-        fontSize: 11,
+        fontSize: 12,
         color: 'var(--ink-4, #665D50)',
         animation: 'none',
         transition: 'none',

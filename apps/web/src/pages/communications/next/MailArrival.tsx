@@ -95,7 +95,7 @@ function TestLetter({ view, now }: { view: MailSetupView; now: number }) {
   return (
     <div className="grid gap-2" data-testid="setup-test-letter">
       <MailMotionStyles />
-      <h4 style={{ margin: 0, fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>Send a test letter</h4>
+      <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>Send a test letter</h4>
       {state}
       {view.canChange ? (
         <button type="button" style={ACT} disabled={start.isPending} onClick={() => start.mutate()}>
@@ -164,14 +164,14 @@ export function MailArrival({ view, now }: { view: MailSetupView; now: number })
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2" data-testid="setup-address" data-state="ready">
-            <code style={{ fontFamily: MONO, fontSize: 12.5, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
+            <code style={{ fontFamily: MONO, fontSize: 13, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
               {address}
             </code>
-            <button type="button" style={{ ...ACT, padding: '3px 10px', fontSize: 11.5 }} onClick={() => void copyAddress(address)}>
+            <button type="button" style={{ ...ACT, padding: '3px 10px', fontSize: 12 }} onClick={() => void copyAddress(address)}>
               Copy
             </button>
             {copy !== 'idle' && (
-              <span role="status" data-testid="setup-copy" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+              <span role="status" data-testid="setup-copy" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                 {copy === 'copied' ? 'Copied.' : 'It could not be copied; select it and copy it by hand.'}
               </span>
             )}

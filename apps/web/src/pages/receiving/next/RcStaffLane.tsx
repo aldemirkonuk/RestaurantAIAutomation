@@ -71,7 +71,7 @@ export function RcStaffLane({ data, canOrder = false }: { data: StaffLaneData; c
   const groups = (rows: DeliveryVM[]) =>
     [
       { title: 'On the truck', rows: rows.filter((d) => d.onTruck) },
-      { title: 'Confirmed, not sent yet', rows: rows.filter((d) => !d.onTruck) },
+      { title: 'Confirmed orders', rows: rows.filter((d) => !d.onTruck) },
     ].filter((g) => g.rows.length > 0);
   // The rows past the fold go on under the heading they already have.
   const goesOn = first[first.length - 1]?.onTruck;

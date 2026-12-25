@@ -71,14 +71,13 @@ beforeEach(() => {
 });
 
 describe('the footer holds Send at…, the newer notice and the signature together', () => {
-  it('a signed reply shows all three, with the notice slot above Send', async () => {
+  it('a signed reply shows Send, then Send at…, and no notice before anyone wrote', async () => {
     answers('ok');
     sheet({ providerId: 'p1', subject: 'Re: Delivery', answers: 'a-1', seenThrough: SEEN });
     await waitFor(() => expect(bodyBox().value).toBe(BLOCK));
-    const slot = screen.getByTestId('letter-newer-slot');
     const send = screen.getByTestId('letter-send');
     const at = screen.getByTestId('letter-send-at');
-    expect(slot.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId('letter-newer')).toBeNull();
     expect(send.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -105,11 +104,11 @@ describe('the footer holds Send at…, the newer notice and the signature togeth
     expect(screen.getByTestId('letter-queued').textContent).toContain('Leaves Mon 08:00');
   });
 
-  it('a new letter has Send at… and the signature, and no notice slot', async () => {
+  it('a new letter has Send at… and the signature, and no notice', async () => {
     answers('ok');
     sheet();
     await waitFor(() => expect(bodyBox().value).toBe(BLOCK));
     expect(screen.getByTestId('letter-send-at')).toBeTruthy();
-    expect(screen.queryByTestId('letter-newer-slot')).toBeNull();
+    expect(screen.queryByTestId('letter-newer')).toBeNull();
   });
 });

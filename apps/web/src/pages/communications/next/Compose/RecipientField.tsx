@@ -17,11 +17,12 @@
  * the rule.
  */
 
+import '../communications.css';
 import { useMemo, useState, type MutableRefObject } from 'react';
 import { BookUser, Plus } from 'lucide-react';
 import { apiClient } from '../../../../services/api/client';
 import type { BookEntry } from './useComposeData';
-import { EM, MONO, SANS, looksLikeAddress } from './compose-format';
+import { EM, SANS, looksLikeAddress } from './compose-format';
 import { failureWords } from '../../../../lib/unreachable';
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
@@ -118,16 +119,7 @@ export function RecipientField({
     return (
       <div style={{ fontFamily: SANS }} data-testid="recipient-fixed">
         <span
-          style={{
-            display: 'block',
-            fontFamily: MONO,
-            fontSize: 11,
-            fontWeight: 600,
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-            color: 'var(--ink-4, #665D50)',
-            marginBottom: 4,
-          }}
+          className="cx-label"
         >
           To
         </span>
@@ -135,12 +127,12 @@ export function RecipientField({
           className="flex flex-wrap items-center gap-2 rounded-lg px-3 py-2"
           style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
         >
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>{fixed.name || EM}</span>
-          <span style={{ fontFamily: MONO, fontSize: 11.5, color: 'var(--ink-2, #4F473C)', overflowWrap: 'anywhere' }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>{fixed.name || EM}</span>
+          <span style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', overflowWrap: 'anywhere' }}>
             {fixed.address}
           </span>
         </div>
-        <p style={{ margin: '5px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+        <p style={{ margin: '5px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           A reply goes to the address that wrote, on their thread, and to no other.
         </p>
       </div>
@@ -151,16 +143,7 @@ export function RecipientField({
     <div style={{ fontFamily: SANS }}>
       <label
         htmlFor="cmp-to"
-        style={{
-          display: 'block',
-          fontFamily: MONO,
-          fontSize: 11,
-          fontWeight: 600,
-          letterSpacing: '0.08em',
-          textTransform: 'uppercase',
-          color: 'var(--ink-4, #665D50)',
-          marginBottom: 4,
-        }}
+        className="cx-label"
       >
         To
       </label>
@@ -170,28 +153,17 @@ export function RecipientField({
           className="flex items-center gap-2 rounded-lg px-3 py-2"
           style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
         >
-          <BookUser {...ICON} aria-hidden style={{ color: 'var(--seal-deep, #14515C)' }} />
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
-            {value.providerName || EM}
-          </span>
-          <span style={{ fontFamily: MONO, fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
-            {value.email}
+          <BookUser {...ICON} aria-hidden style={{ color: 'var(--seal-deep, #14515C)', flex: 'none' }} />
+          <span style={{ display: 'grid', gap: 4, minWidth: 0, flex: 1, overflowWrap: 'anywhere' }}>
+            <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>{value.providerName || EM}</span>
+            <span style={{ fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>{value.email}</span>
           </span>
           <button
             type="button"
-            className="ml-auto"
+            className="cx-btn"
             onClick={() => {
               onChange(null);
               setQuery('');
-            }}
-            style={{
-              fontSize: 11.5,
-              padding: '3px 9px',
-              borderRadius: 8,
-              border: '1px solid var(--paper-2, #EAE4D8)',
-              background: 'transparent',
-              color: 'var(--ink-2, #4F473C)',
-              cursor: 'pointer',
             }}
           >
             Change
@@ -216,7 +188,7 @@ export function RecipientField({
             placeholder="Search the book by vendor, contact or address"
             style={{
               width: '100%',
-              fontSize: 12.5,
+              fontSize: 13,
               padding: '7px 10px',
               borderRadius: 8,
               border: '1px solid var(--paper-2, #EAE4D8)',
@@ -225,7 +197,7 @@ export function RecipientField({
             }}
           />
           {book.length === 0 && (
-            <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '6px 0 0' }}>
+            <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '6px 0 0' }}>
               This house has no vendor address on record yet. Add one on the Vendors page, or add a
               contact below. A letter only goes to an address in the house's book.
             </p>
@@ -257,11 +229,11 @@ export function RecipientField({
                     }}
                   >
                     <span style={{ fontWeight: 600 }}>{e.providerName || EM}</span>{' '}
-                    <span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-2, #4F473C)' }}>
+                    <span style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
                       {e.email}
                     </span>
                     {e.contactName ? (
-                      <span style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+                      <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                         {' '}
                         · {e.contactName}
                       </span>
@@ -278,7 +250,7 @@ export function RecipientField({
               onClick={() => setAdding(true)}
               className="mt-2 inline-flex items-center gap-1.5"
               style={{
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: 600,
                 padding: '5px 10px',
                 borderRadius: 8,
@@ -298,13 +270,13 @@ export function RecipientField({
               className="mt-2 rounded-lg p-3"
               style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
             >
-              <p style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '0 0 8px' }}>
+              <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 8px' }}>
                 An address is added as a vendor contact, not as a one-off recipient — that is what
                 makes the guardrails and the round count apply to it.
               </p>
               <label
                 htmlFor="cmp-new-provider"
-                style={{ display: 'block', fontSize: 11, color: 'var(--ink-4, #665D50)' }}
+                style={{ display: 'block', fontSize: 12, color: 'var(--ink-4, #665D50)' }}
               >
                 Which vendor
               </label>
@@ -314,7 +286,7 @@ export function RecipientField({
                 onChange={(e) => setNewProvider(e.target.value)}
                 style={{
                   width: '100%',
-                  fontSize: 12.5,
+                  fontSize: 13,
                   padding: '6px 8px',
                   marginTop: 3,
                   borderRadius: 8,
@@ -332,7 +304,7 @@ export function RecipientField({
               </select>
               <label
                 htmlFor="cmp-new-name"
-                style={{ display: 'block', fontSize: 11, color: 'var(--ink-4, #665D50)', marginTop: 8 }}
+                style={{ display: 'block', fontSize: 12, color: 'var(--ink-4, #665D50)', marginTop: 8 }}
               >
                 Contact name
               </label>
@@ -343,7 +315,7 @@ export function RecipientField({
                 placeholder="Who this address belongs to"
                 style={{
                   width: '100%',
-                  fontSize: 12.5,
+                  fontSize: 13,
                   padding: '6px 8px',
                   marginTop: 3,
                   borderRadius: 8,
@@ -353,7 +325,7 @@ export function RecipientField({
                 }}
               />
               {addState.kind === 'failed' && (
-                <p role="alert" style={{ fontSize: 11.5, color: 'var(--alarm-deep, #8C3322)', margin: '8px 0 0' }}>
+                <p role="alert" style={{ fontSize: 12, color: 'var(--alarm-deep, #8C3322)', margin: '8px 0 0' }}>
                   The contact was NOT created ({addState.message}) — nothing was stored and no
                   letter may be addressed to it.
                 </p>
@@ -364,7 +336,7 @@ export function RecipientField({
                   onClick={addToBook}
                   disabled={!newProvider || addState.kind === 'saving'}
                   style={{
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: 600,
                     padding: '5px 11px',
                     borderRadius: 8,
@@ -384,7 +356,7 @@ export function RecipientField({
                     setAddState({ kind: 'idle' });
                   }}
                   style={{
-                    fontSize: 11.5,
+                    fontSize: 12,
                     padding: '5px 11px',
                     borderRadius: 8,
                     border: '1px solid var(--paper-2, #EAE4D8)',

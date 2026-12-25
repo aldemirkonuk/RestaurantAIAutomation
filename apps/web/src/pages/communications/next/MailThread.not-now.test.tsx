@@ -6,6 +6,9 @@
  * The rule (what waits, what ends it) is proved in SQL
  * (20290406104300_..._test.sql) and the routes in mail.not-now.spec.ts.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expectPhoneTarget } from './cx-target.testkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -120,6 +123,7 @@ describe('Not now on a thread', () => {
     ['monday_9', 'Monday 09:00'],
   ])('a manager puts a waiting thread off: %s', async (choice, label) => {
     mount();
+    fireEvent.click(await screen.findByTestId('thread-more'));
     fireEvent.click(await screen.findByTestId('thread-not-now-open'));
     expect(screen.getByText('09:00 house time')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: label }));
@@ -129,8 +133,32 @@ describe('Not now on a thread', () => {
     expect(api.delete).not.toHaveBeenCalled();
   });
 
+  it('More keeps the bar in place: the panel opens inside it and nothing makes it leave the screen', async () => {
+    mount();
+    const more = await screen.findByTestId('thread-more');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    const bar = more.closest('.cx-bar')!;
+    expect(bar.contains(screen.getByTestId('thread-not-now-open'))).toBe(true);
+    // jsdom has no layout: an open bar that is not sticky jumps to the foot of the thread.
+    const css = readFileSync(resolve(__dirname, 'communications.css'), 'utf8');
+    expect(css).not.toMatch(/\.cx-bar\[data-open\][^{]*\{[^}]*position/);
+    expect(css).toMatch(/\.cx-bar__more \{[^}]*max-height/);
+  });
+
+  it('a Not now that did not take says so in the bar', async () => {
+    api.post.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 500 } }));
+    mount();
+    fireEvent.click(await screen.findByTestId('thread-more'));
+    fireEvent.click(await screen.findByTestId('thread-not-now-open'));
+    fireEvent.click(screen.getByRole('button', { name: 'Tomorrow 09:00' }));
+    expect(screen.getByTestId('thread-bar-says').contains(await screen.findByTestId('not-now-failed'))).toBe(true);
+  });
+
   it('Escape with the choices open closes only the choices; the thread stays, and the next Escape goes back (r112 mail-r112-8)', async () => {
     mount();
+    fireEvent.click(await screen.findByTestId('thread-more'));
     fireEvent.click(await screen.findByTestId('thread-not-now-open'));
     expect(screen.getByTestId('thread-not-now-choices')).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: 'Escape' });
@@ -184,14 +212,16 @@ describe('Not now on a thread', () => {
 
   it('the buttons are 44 px tall on a phone (under 640 px)', async () => {
     mount();
+    fireEvent.click(await screen.findByTestId('thread-more'));
     fireEvent.click(await screen.findByTestId('thread-not-now-open'));
     for (const id of ['thread-not-now-open', 'thread-not-now-in_3_hours', 'thread-not-now-tomorrow_9', 'thread-not-now-monday_9'])
-      expect(screen.getByTestId(id).className).toContain('max-sm:min-h-[44px]');
+      expectPhoneTarget(screen.getByTestId(id));
   });
 
   it('a refusal is said in words', async () => {
     api.post.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 409 } }));
     mount();
+    fireEvent.click(await screen.findByTestId('thread-more'));
     fireEvent.click(await screen.findByTestId('thread-not-now-open'));
     fireEvent.click(screen.getByTestId('thread-not-now-tomorrow_9'));
     expect(await screen.findByTestId('not-now-failed')).toHaveTextContent("time zone isn't set");

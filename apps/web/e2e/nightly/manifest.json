@@ -180,13 +180,13 @@
       "legacy": "none",
       "source": "apps/web/src/pages/documents-reports/next",
       "empty": [
-        "Nothing needs you. The registers keep counting without you",
-        "The house has written no reports yet",
-        "nothing yet today"
+        "Nothing is filed yet",
+        "Nothing needs you.",
+        "The house has written no reports yet"
       ],
       "failed_read": [
         "The cross-file could not be checked",
-        "A register could not be refreshed",
+        "It could not be refreshed",
         "The registers could not be reached"
       ]
     },
@@ -454,10 +454,8 @@
         }
       ],
       "empty": [
-        "No reading yet",
-        "Awaiting a reading",
+        "No agent is running",
         "The orchestrator answered. It reports no running agents.",
-        "No agent matches this filter.",
         "No platform operation has been recorded."
       ],
       "failed_read": [

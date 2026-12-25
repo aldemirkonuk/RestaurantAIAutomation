@@ -50,6 +50,8 @@
  * tripped, in words, which is the house's own rule for a flag.
  */
 
+import './communications.css';
+import { Why } from '../../../components/mudavym/Why';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Panel, HoldToApprove } from '@/components/mudavym';
@@ -61,7 +63,6 @@ import {
   useDraftStanding,
 } from '@/hooks/queries/useDraftEmailQueries';
 import { SendStandingNote, holdAct } from '@/components/orders/SendStanding';
-import { MONO, SANS, SERIF } from './cm-format';
 import { useLetterSenderStanding } from './Compose/useComposeData';
 import { Check, ConnectLink, Recheck } from './LetterRequestsPanel';
 
@@ -145,27 +146,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** The sheet body's ink, named on each paragraph (COMMS-W36). */
 const INK2 = 'var(--ink-2, #4F473C)';
 
-const field: React.CSSProperties = {
-  width: '100%',
-  fontFamily: SANS,
-  fontSize: 12.5,
-  padding: '6px 8px',
-  borderRadius: 6,
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  background: 'var(--paper-0, #FAF7F1)',
-  color: 'var(--ink-1, #211C16)',
-};
 
-const legend: React.CSSProperties = {
-  display: 'block',
-  fontFamily: MONO,
-  fontSize: 9,
-  fontWeight: 600,
-  letterSpacing: '0.11em',
-  textTransform: 'uppercase',
-  color: 'var(--ink-4, #665D50)',
-  marginBottom: 3,
-};
 
 export interface DraftedReplyPanelProps {
   open: boolean;
@@ -382,33 +363,60 @@ export function DraftedReplyPanel({
           ? `This asks whether to send the house's drafted reply to ${reply.providerName ?? 'this vendor'}. Holding asks a manager to send your version. Leaving sends nothing and keeps the draft waiting.`
           : `This asks whether to send the house's drafted reply to ${reply.providerName ?? 'this vendor'}. Holding the seal sends the letter to them. Leaving sends nothing and keeps the draft waiting.`
       }
-      eyebrow={`Drafted · ${reply.orderNumber ?? 'this order'} · round ${reply.roundCount}`}
+      eyebrow={`${reply.orderNumber ?? 'this order'} · round ${reply.roundCount}`}
       title="The house's reply, drafted"
       closeLabel="Leave it waiting"
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
-            {/* Scoped to this letter (lane E audit D8): a house with the
-                autonomy switch on still auto-sends replies with no hold
-                (processScheduledAutoSends), so the claim cannot be made for
-                every letter this house sends — only for the one in this panel. */}
-            This letter reaches the vendor only after a person’s hold.
-          </span>
+        <div className="cx cx-tight" style={{ gap: 4 }} data-testid="draft-foot">
+          {asked && (
+            <p role="status" data-testid="draft-asked" style={{ margin: 0, fontSize: 14, color: INK2 }}>
+              {asked}
+            </p>
+          )}
+          {sent && (
+            <p role="status" data-testid="draft-sent" style={{ margin: 0, fontSize: 14, color: INK2 }}>
+              {sent}
+            </p>
+          )}
+          {failure && (
+            <p role="status" data-testid="draft-failure" style={{ margin: 0, fontSize: 14, color: INK2 }}>
+              {failure}
+            </p>
+          )}
+          {!sent && !asked && (act !== 'send' || !reply.providerEmail || noMailbox) && (
+            <p className="cx-small" data-testid="draft-blocked">
+              {!reply.providerEmail
+                ? 'No address is on file for this vendor, so there is nowhere to send it. Nothing can be held.'
+                : noMailbox
+                  ? 'Nothing can leave until the house has its own mailbox. The draft stays here, unsent.'
+                  : 'Nothing leaves the house from your hold. A manager reads your version and sends it with their own hold.'}
+            </p>
+          )}
+          {act === 'ask' ? (
+            <HoldToApprove
+              key={`ask-${attempt}`}
+              label="Hold to ask a manager to send it"
+              approvedLabel="Asked"
+              disabled={busy || empty || !reply.providerEmail || !!asked}
+              onApprove={ask}
+            />
+          ) : (
+            <HoldToApprove
+              key={attempt}
+              label={`Hold to send it to ${reply.providerName ?? 'the vendor'}`}
+              approvedLabel="Sent"
+              disabled={busy || empty || !reply.providerEmail || act !== 'send' || noMailbox}
+              onChallenge={mint}
+              onApprove={send}
+            />
+          )}
           <button
             type="button"
             onClick={() => void discard()}
             disabled={busy}
             data-testid="draft-discard"
-            style={{
-              fontFamily: SANS,
-              fontSize: 12,
-              padding: '6px 12px',
-              borderRadius: 3,
-              border: '1px solid var(--paper-2, #EAE4D8)',
-              background: 'transparent',
-              color: 'var(--ink-2, #4F473C)',
-              cursor: busy ? 'not-allowed' : 'pointer',
-            }}
+            className="cx-btn"
+            style={{ justifySelf: 'start' }}
           >
             Throw the draft away
           </button>
@@ -417,19 +425,19 @@ export function DraftedReplyPanel({
     >
       {/* COMMS-W36: each paragraph below names the body's ink itself; the
           account's dark theme gives a bare `p` its own pale colour. */}
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+      <div className="cx cx-sheet">
         <p style={{ margin: 0, color: INK2 }}>
-          <span style={{ fontFamily: SERIF, fontSize: 15, color: 'var(--ink-1, #211C16)' }}>
+          <span className="cx-h3">
             {reply.wineName ?? 'This order'}
           </span>{' '}
           — the house is {kindWords(reply.emailType)}.
         </p>
         {/* COMMS-W30: a long address wraps instead of running out of the sheet. */}
-        <p style={{ margin: '3px 0 0', fontSize: 11.5, color: 'var(--ink-4, #665D50)', overflowWrap: 'anywhere' }} data-testid="draft-to">
+        <p style={{ margin: '4px 0 0', fontSize: 13, color: INK2, overflowWrap: 'anywhere' }} data-testid="draft-to">
           To {reply.providerName ?? 'the vendor'}
           {reply.providerEmail ? ` · ${reply.providerEmail}` : ' · no address on file'}
         </p>
-        <p style={{ margin: '2px 0 0', fontSize: 11.5, color: 'var(--ink-4, #665D50)', overflowWrap: 'anywhere' }} data-testid="draft-subject">
+        <p style={{ margin: '4px 0 0', fontSize: 13, color: INK2, overflowWrap: 'anywhere' }} data-testid="draft-subject">
           Subject: {reply.subject}
         </p>
 
@@ -437,22 +445,17 @@ export function DraftedReplyPanel({
         {warnings.length > 0 && (
           <ul
             data-testid="draft-warnings"
-            style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}
+            style={{ listStyle: 'none', margin: '16px 0 0', padding: 0, display: 'grid', gap: 8 }}
           >
             {warnings.map((w) => (
               <li
                 key={`${w.code}-${w.message}`}
-                style={{
-                  borderLeft: '2px solid var(--seal-ring, rgba(26,94,107,.32))',
-                  paddingLeft: 8,
-                  marginTop: 4,
-                  fontSize: 11.5,
-                }}
+                className="cx-warn"
               >
                 {w.message}{' '}
-                <span style={{ fontFamily: MONO, fontSize: 9.5, color: 'var(--ink-4, #665D50)' }}>
+                <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                   rule {w.code}
-                  {w.severity ? ` · ${w.severity}` : ''}
+                  {w.severity && w.severity !== 'warning' ? ` · ${w.severity}` : ''}
                 </span>
               </li>
             ))}
@@ -460,18 +463,19 @@ export function DraftedReplyPanel({
         )}
 
         {/* ── the letter ───────────────────────────────────────────────── */}
-        <label style={{ ...legend, marginTop: 12 }} htmlFor="draft-body">
-          The letter {edited ? '· edited by you' : '· as Mudavym drafted it'}
+        <label className="cx-label" style={{ marginTop: 16 }} htmlFor="draft-body">
+          The letter {edited ? '· edited by you' : '· Mudavym\u2019s draft'}
         </label>
         <textarea
           id="draft-body"
           data-testid="draft-body"
           data-ink={edited ? 'person' : 'engine'}
+          className="cx-field"
           value={body}
           onChange={(e) => setBody(e.target.value)}
           style={{
-            ...field,
-            minHeight: 150,
+            minHeight: 'clamp(180px, 34vh, 320px)',
+            resize: 'vertical',
             lineHeight: 1.55,
             // Grey while they are the engine's words; ink once a person has
             // taken them. A draft never looks sent, and the hand that wrote it
@@ -480,19 +484,20 @@ export function DraftedReplyPanel({
           }}
         />
         {empty && (
-          <p role="status" data-testid="draft-empty" style={{ margin: '3px 0 0', fontSize: 11, color: INK2 }}>
+          <p role="status" data-testid="draft-empty" style={{ margin: '4px 0 0', fontSize: 13, color: INK2 }}>
             An empty letter cannot be sent.
           </p>
         )}
 
+        <Why label={cc.length > 0 ? `Copies and a note · ${cc.length} copied` : 'Copies and a note'}>
         {/* ── copies ───────────────────────────────────────────────────── */}
-        <label style={{ ...legend, marginTop: 12 }} htmlFor="draft-cc">
+        <label className="cx-label" htmlFor="draft-cc">
           Copy somebody
         </label>
         <div className="flex gap-2">
           <input
             id="draft-cc"
-            style={field}
+            className="cx-field"
             value={ccInput}
             data-testid="draft-cc-input"
             onChange={(e) => setCcInput(e.target.value)}
@@ -508,23 +513,13 @@ export function DraftedReplyPanel({
             type="button"
             onClick={() => addCc(ccInput)}
             data-testid="draft-cc-add"
-            style={{
-              fontFamily: SANS,
-              fontSize: 12,
-              padding: '6px 10px',
-              borderRadius: 3,
-              border: '1px solid var(--paper-2, #EAE4D8)',
-              background: 'transparent',
-              color: 'var(--ink-2, #4F473C)',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
+            className="cx-btn"
           >
             Add
           </button>
         </div>
         {ccProblem && (
-          <p role="status" data-testid="draft-cc-problem" style={{ margin: '3px 0 0', fontSize: 11, color: INK2 }}>
+          <p role="status" data-testid="draft-cc-problem" style={{ margin: '4px 0 0', fontSize: 13, color: INK2 }}>
             {ccProblem}
           </p>
         )}
@@ -536,16 +531,7 @@ export function DraftedReplyPanel({
                   type="button"
                   onClick={() => setCc((prev) => prev.filter((e) => e !== email))}
                   aria-label={`Stop copying ${email}`}
-                  style={{
-                    fontFamily: SANS,
-                    fontSize: 11,
-                    padding: '2px 7px',
-                    borderRadius: 3,
-                    border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                    background: 'transparent',
-                    color: 'var(--seal-deep, #14515C)',
-                    cursor: 'pointer',
-                  }}
+                  className="cx-chip"
                 >
                   {email} ✕
                 </button>
@@ -554,19 +540,20 @@ export function DraftedReplyPanel({
           </ul>
         )}
 
-        <label style={{ ...legend, marginTop: 12 }} htmlFor="draft-notes">
+        <label className="cx-label" style={{ marginTop: 16 }} htmlFor="draft-notes">
           A note for the book (optional)
         </label>
         <input
           id="draft-notes"
-          style={field}
+          className="cx-field"
           value={notes}
           data-testid="draft-notes"
           onChange={(e) => setNotes(e.target.value)}
         />
+        </Why>
 
-        {/* ── the seal: send, or ask a manager ───────────────────────────── */}
-        <div className="mt-4" data-testid="draft-seal">
+        {/* ── what the hold in the footer rests on ───────────────────────── */}
+        <div style={{ marginTop: 16 }} data-testid="draft-seal">
           {noMailbox && (
             <div
               data-testid="draft-readiness"
@@ -578,7 +565,7 @@ export function DraftedReplyPanel({
                 background: 'var(--paper-1, #F3EFE6)',
               }}
             >
-              <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
+              <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
                 Before it can leave
               </p>
               <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 4 }}>
@@ -599,24 +586,6 @@ export function DraftedReplyPanel({
               <Recheck mailbox={mailbox} />
             </div>
           )}
-          {act === 'ask' ? (
-            <HoldToApprove
-              key={`ask-${attempt}`}
-              label="Hold to ask a manager to send it"
-              approvedLabel="Asked"
-              disabled={busy || empty || !reply.providerEmail || !!asked}
-              onApprove={ask}
-            />
-          ) : (
-            <HoldToApprove
-              key={attempt}
-              label={`Hold to send it to ${reply.providerName ?? 'the vendor'}`}
-              approvedLabel="Sent"
-              disabled={busy || empty || !reply.providerEmail || act !== 'send' || noMailbox}
-              onChallenge={mint}
-              onApprove={send}
-            />
-          )}
           <SendStandingNote
             standing={sendOrAsk}
             request={request}
@@ -624,33 +593,15 @@ export function DraftedReplyPanel({
             error={standingQuery.isError ? getErrorMessage(standingQuery.error) : null}
             testId="draft-standing"
           />
-          <p style={{ margin: '5px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
-            {!reply.providerEmail
-              ? 'No address is on file for this vendor, so there is nowhere to send it. Nothing can be held.'
-              : noMailbox
-                ? 'Nothing can leave until the house has its own mailbox. The draft stays here, unsent.'
-                : act === 'ask'
-                ? 'Nothing leaves the house from your hold. A manager reads your version and sends it with their own hold.'
-                : 'The seal is minted when the hold begins, over this letter, this recipient and these copies. Change any of them after the hold and the send is refused rather than posted.'}
-          </p>
+          {act === 'send' && reply.providerEmail && !noMailbox ? (
+            <Why label="What the hold does">
+              {/* This letter only: a house that lets Mudavym send for it still sends others with no hold. */}
+              This letter reaches the vendor only after a person’s hold.{' '}
+              The seal is minted when the hold begins, over this letter, this recipient and these copies. Change any of them after the hold and
+              the send is refused rather than posted.
+            </Why>
+          ) : null}
         </div>
-
-        {asked && (
-          <p role="status" data-testid="draft-asked" style={{ margin: '10px 0 0', fontSize: 11.5, color: INK2 }}>
-            {asked}
-          </p>
-        )}
-
-        {sent && (
-          <p role="status" data-testid="draft-sent" style={{ margin: '10px 0 0', fontSize: 11.5, color: INK2 }}>
-            {sent}
-          </p>
-        )}
-        {failure && (
-          <p role="status" data-testid="draft-failure" style={{ margin: '10px 0 0', fontSize: 11.5, color: INK2 }}>
-            {failure}
-          </p>
-        )}
       </div>
     </Panel>
   );

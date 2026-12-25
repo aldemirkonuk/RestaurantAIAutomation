@@ -3,6 +3,7 @@
  * jsdom has no layout, so the spec pins the class that gives the floor, the same
  * way Check now's was pinned (b9867132d). Desktop carries no class and so does not change.
  */
+import { expectPhoneTarget } from './cx-target.testkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -129,9 +130,7 @@ describe('the thread acts on a phone', () => {
   it.each(['open-thread-reply', 'write-thread-reply', 'thread-no-reply'])('%s is at least 44 px tall under 640 px', async (id) => {
     mount();
     const act = await screen.findByTestId(id);
-    expect(act.className).toContain('max-sm:min-h-[44px]');
-    // Only under 640 px: nothing sets a floor at desktop width.
-    expect(act.className).not.toMatch(/(^|\s)min-h-/);
+    expectPhoneTarget(act);
   });
 });
 

@@ -33,11 +33,12 @@
  * on the same surface as the composer rather than in a settings page.
  */
 
+import './communications.css';
 import { useCallback, useMemo, useState } from 'react';
 import { FilePlus2, Quote } from 'lucide-react';
 import { Sheet } from '@/components/mudavym';
 import { apiClient } from '../../../services/api/client';
-import { MONO, SANS } from './cm-format';
+import { SANS } from './cm-format';
 import {
   categoryLabel,
   fmtDay,
@@ -210,15 +211,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
             {Array.from(byCategory, ([category, rows]) => (
               <section key={category} className="py-2">
                 <h3
-                  style={{
-                    fontFamily: MONO,
-                    fontSize: 9,
-                    fontWeight: 600,
-                    letterSpacing: '0.14em',
-                    textTransform: 'uppercase',
-                    color: 'var(--ink-4, #665D50)',
-                    margin: '0 0 6px',
-                  }}
+                  className="cx-label"
                 >
                   {categoryLabel(category)}
                 </h3>
@@ -247,14 +240,13 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
                           ...lockedLook,
                         }}
                       >
-                        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+                        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
                           {t.name}
                         </span>
                         <span
                           style={{
                             display: 'block',
-                            fontFamily: MONO,
-                            fontSize: 9.5,
+                            fontSize: 12,
                             color: 'var(--ink-4, #665D50)',
                             marginTop: 3,
                           }}
@@ -290,7 +282,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
             }}
             className="inline-flex items-center gap-1.5 self-start"
             style={{
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: 600,
               padding: '5px 11px',
               borderRadius: 8,
@@ -305,7 +297,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
             Write a new template
           </button>
           {unsaved && (
-            <span id="tpl-unsaved" data-testid="tpl-unsaved" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+            <span id="tpl-unsaved" data-testid="tpl-unsaved" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Save or discard the template below to start another.
             </span>
           )}
@@ -314,26 +306,18 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
         {/* ── start from an insight ──────────────────────────────────────── */}
         <div>
           <h3
-            style={{
-              fontFamily: MONO,
-              fontSize: 9,
-              fontWeight: 600,
-              letterSpacing: '0.14em',
-              textTransform: 'uppercase',
-              color: 'var(--ink-4, #665D50)',
-              margin: '0 0 6px',
-            }}
+            className="cx-label"
           >
             Start from something the house noticed
           </h3>
           {data.insightsFailed ? (
-            <p role="alert" style={{ margin: 0, fontSize: 11.5, color: 'var(--alarm-deep, #8C3322)' }}>
+            <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
               What the house noticed could not be read ({data.insightsError}).
             </p>
           ) : data.insights === null ? (
-            <p style={{ margin: 0, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>Reading…</p>
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>Reading…</p>
           ) : data.insights.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Nothing the house noticed is waiting to be written about.
             </p>
           ) : (
@@ -381,11 +365,11 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
             style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
           >
             {draft.from && (
-              <p style={{ margin: '0 0 8px', fontFamily: MONO, fontSize: 9.5, color: 'var(--seal-deep, #14515C)' }}>
+              <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--seal-deep, #14515C)' }}>
                 From something the house noticed · worked out {fmtDay(draft.from.computedAt)}
               </p>
             )}
-            <label htmlFor="tpl-name" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+            <label htmlFor="tpl-name" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Name
             </label>
             <input
@@ -396,7 +380,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
             />
             <label
               htmlFor="tpl-category"
-              style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', display: 'block', marginTop: 8 }}
+              style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', display: 'block', marginTop: 8 }}
             >
               Purpose
             </label>
@@ -414,7 +398,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
             </select>
             <label
               htmlFor="tpl-subject"
-              style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', display: 'block', marginTop: 8 }}
+              style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', display: 'block', marginTop: 8 }}
             >
               Subject
             </label>
@@ -426,7 +410,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
             />
             <label
               htmlFor="tpl-body"
-              style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', display: 'block', marginTop: 8 }}
+              style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', display: 'block', marginTop: 8 }}
             >
               The letter
             </label>
@@ -437,7 +421,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
               rows={8}
               style={{ ...fieldStyle, resize: 'vertical', lineHeight: 1.55 }}
             />
-            <p style={{ margin: '6px 0 0', fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}>
+            <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Write a field as {'{{name}}'}. A letter is never sent with a field left empty.
             </p>
             <div className="mt-3 flex items-center gap-2">
@@ -476,7 +460,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
                 Discard
               </button>
               {noLetter && (
-                <span id="tpl-no-letter" data-testid="tpl-no-letter" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+                <span id="tpl-no-letter" data-testid="tpl-no-letter" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                   Write the letter first.
                 </span>
               )}
@@ -490,7 +474,7 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
 
 const fieldStyle = {
   width: '100%',
-  fontSize: 12.5,
+  fontSize: 13,
   padding: '6px 9px',
   marginTop: 3,
   borderRadius: 8,

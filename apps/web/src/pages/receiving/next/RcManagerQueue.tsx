@@ -135,10 +135,8 @@ function UnverifiedStrip({ items, atFloor }: { items: UnverifiedDelivery[]; atFl
   const overdue = items.filter((i) => i.severity === 'overdue').length;
   return (
     <div className={`rcv-note${overdue > 0 ? ' rcv-note--warn' : ''}`}>
-      <p
-        title={`At least this many. The list is built from the newest ${SERVER_WINDOWS.UNVERIFIED} receipt events, so an older uncounted delivery falls outside it.`}
-      >
-        <strong>{fmtIntFloor(items.length, atFloor)}</strong> counted by case, not yet by bottle · oldest{' '}
+      <p>
+        <strong>{fmtIntFloor(items.length, atFloor)}</strong> not counted by bottle yet · oldest{' '}
         {items[0]?.ageHours ?? EM}h
       </p>
       {overdue > 0 && (
@@ -550,8 +548,7 @@ export function RcManagerQueue({
 
       {data.items.length > 0 && (
         <Why label="How these are counted">
-          Worst money first. A ≥ means at least: claims are linked {SERVER_WINDOWS.LINKED_CREDITS} at a time, and
-          uncounted deliveries come from the newest {SERVER_WINDOWS.UNVERIFIED} receipts. A zero is measured; a dash
+          Worst money first. A ≥ means at least: claims are linked {SERVER_WINDOWS.LINKED_CREDITS} at a time. A zero is measured; a dash
           is a figure nobody sent.
         </Why>
       )}

@@ -49,16 +49,13 @@ const TONE: Record<DoorStatus['tone'], string> = {
 };
 
 const LABEL: CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9.5,
+  fontSize: 12,
   fontWeight: 600,
-  letterSpacing: '0.14em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
   margin: '0 0 6px',
 };
 const CELL: CSSProperties = { fontSize: 12, color: 'var(--ink-2, #4F473C)', overflowWrap: 'anywhere' };
-const DT: CSSProperties = { fontSize: 11, color: 'var(--ink-4, #665D50)' };
+const DT: CSSProperties = { fontSize: 12, color: 'var(--ink-4, #665D50)' };
 
 function Door({
   name,
@@ -81,7 +78,7 @@ function Door({
       style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>{name}</span>
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>{name}</span>
         <span data-testid={`${testId}-status`} style={{ ...CELL, color: TONE[status.tone], fontWeight: 600 }}>
           {status.words}
         </span>
@@ -218,7 +215,7 @@ export function IntakeHealthSheet({
                   disabled={checkNow.isPending}
                   onClick={() => void runCheckNow()}
                   style={{
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: 600,
                     padding: '3px 10px',
                     borderRadius: 6,
@@ -232,12 +229,12 @@ export function IntakeHealthSheet({
                 </button>
               )}
               {cadence.line && (
-                <span data-testid="push-line" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', flexBasis: '100%' }}>
+                <span data-testid="push-line" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', flexBasis: '100%' }}>
                   {cadence.line}
                 </span>
               )}
               {checked && (
-                <span role="status" data-testid="check-now-result" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+                <span role="status" data-testid="check-now-result" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                   {checked}
                 </span>
               )}
@@ -268,7 +265,7 @@ export function IntakeHealthSheet({
                 disabled={readAgain.isPending}
                 onClick={() => void runReadAgain()}
                 style={{
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: 600,
                   padding: '3px 10px',
                   borderRadius: 6,
@@ -281,7 +278,7 @@ export function IntakeHealthSheet({
                 Read again
               </button>
               {offered && (
-                <span role="status" data-testid="read-again-result" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+                <span role="status" data-testid="read-again-result" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                   {offered}
                 </span>
               )}
@@ -322,7 +319,7 @@ export function IntakeHealthSheet({
                 type="button"
                 onClick={() => void copyAddress(address.address as string)}
                 style={{
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: 600,
                   padding: '3px 10px',
                   borderRadius: 6,
@@ -335,7 +332,7 @@ export function IntakeHealthSheet({
                 Copy
               </button>
               {copy !== 'idle' && (
-                <span role="status" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+                <span role="status" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                   {copy === 'copied' ? 'Copied.' : 'It could not be copied; select it and copy it by hand.'}
                 </span>
               )}

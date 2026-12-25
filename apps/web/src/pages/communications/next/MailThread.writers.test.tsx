@@ -87,7 +87,7 @@ describe('is writing a reply, in the thread', () => {
     const line = await screen.findByTestId('thread-writers');
     expect(line).toHaveTextContent('Mia is writing a reply.');
     expect(writingReads()[0]?.[1]).toEqual({ params: { key: 'gm:t1', with: 'vendor:p1' } });
-    expect(screen.queryByText(/Who is writing/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Who is writing' })).toBeNull();
     expect(api.post).not.toHaveBeenCalledWith('/mail/thread/writing', expect.anything());
   });
 

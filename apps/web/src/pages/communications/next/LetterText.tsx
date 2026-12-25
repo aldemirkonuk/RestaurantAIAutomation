@@ -13,9 +13,9 @@ import { quotedToggleWords, splitQuotedHistory } from './quoted-history';
 
 const WORDS: CSSProperties = {
   margin: 0,
-  fontSize: 12.5,
-  lineHeight: 1.5,
-  color: 'var(--ink-2, #4F473C)',
+  fontSize: 14,
+  lineHeight: 1.55,
+  color: 'var(--ink-1, #211C16)',
   whiteSpace: 'pre-wrap',
   overflowWrap: 'anywhere',
 };
@@ -26,14 +26,14 @@ const TOGGLE: CSSProperties = {
   border: 'none',
   padding: '2px 0',
   font: 'inherit',
-  fontSize: 11.5,
+  fontSize: 12,
   color: 'var(--ink-4, #665D50)',
   textDecoration: 'underline',
   textUnderlineOffset: 2,
   cursor: 'pointer',
 };
 
-const HOST_NOTE: CSSProperties = { color: 'var(--ink-4, #665D50)', fontSize: 11 };
+const HOST_NOTE: CSSProperties = { color: 'var(--ink-4, #665D50)', fontSize: 12 };
 
 /** The words a search found, marked in a letter (r115 mail-r115-4). The bar in MailThread steps through them. */
 export const HIT_MARK: CSSProperties = {
