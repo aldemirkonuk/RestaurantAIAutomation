@@ -53,7 +53,7 @@ export function useTourEngine(handlers: {
 
         const availableSteps = def.steps.filter((s) => {
           try {
-            return !!document.querySelector(s.element)
+            return !!document.querySelector(s.element) && (!s.open || !!document.querySelector(s.open))
           } catch {
             return false
           }
@@ -80,6 +80,15 @@ export function useTourEngine(handlers: {
         }))
 
         let completed = false
+
+        // The step's own tab first, then the ring: driver measures the element
+        // as it moves, and a closed tab's panel measures nothing.
+        const bringUp = async (index: number) => {
+          const control = availableSteps[index]?.open
+          if (!control) return
+          document.querySelector<HTMLElement>(control)?.click()
+          await new Promise((r) => setTimeout(r, 0))
+        }
 
         const restoreFocus = () => {
           // Defer past driver teardown so focus isn't stolen back to overlay.
@@ -122,7 +131,17 @@ export function useTourEngine(handlers: {
               restoreFocus()
               return
             }
-            drv.moveNext()
+            const next = (drv.getActiveIndex() ?? 0) + 1
+            void bringUp(next).then(() => {
+              if (drv.isActive()) drv.moveNext()
+            })
+          },
+          onPrevClick: (_el, _step, { driver: drv }) => {
+            const at = drv.getActiveIndex() ?? 0
+            if (at === 0) return
+            void bringUp(at - 1).then(() => {
+              if (drv.isActive()) drv.movePrevious()
+            })
           },
           onCloseClick: (_el, _step, { driver: drv }) => {
             if (!completed) {
@@ -157,6 +176,7 @@ export function useTourEngine(handlers: {
         })
 
         driverRef.current = d
+        await bringUp(0)
         d.drive()
       } catch (err) {
         console.warn('[guidance] Tour engine failed to start', err)

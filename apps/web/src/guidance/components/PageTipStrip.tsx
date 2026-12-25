@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { usePageGuidance } from '../usePageGuidance'
-import { useSetupNudgeShowing } from '../useSetupNudge'
-import { GuidanceStrip } from './GuidanceStrip'
+import { useSetupNudgeRead, useSetupNudgeShowing } from '../useSetupNudge'
+import { useThemeAsk } from '../themeAsk'
+import { GuidanceStrip, GuidanceStripSlot } from './GuidanceStrip'
 
 /**
  * The page tip ("Take tour"). It waits while the finish-setup nudge is up:
@@ -12,9 +13,15 @@ import { GuidanceStrip } from './GuidanceStrip'
  * put away, and only then is it counted and announced.
  */
 export function PageTipStrip({ className }: { className?: string }) {
-  const { showTip, tipDef, pageId, guidance } = usePageGuidance()
+  const { showTip, tipPending, tipDef, pageId, guidance } = usePageGuidance()
   const nudgeShowing = useSetupNudgeShowing()
-  const visible = showTip && !nudgeShowing && !!tipDef && !!pageId && !!guidance
+  // Until the setup reminder is known to be out of the way, a tip would only
+  // flash up and be replaced by it.
+  const nudge = useSetupNudgeRead()
+  const theme = useThemeAsk()
+  const themeDue = theme.due && !theme.wanted && !nudgeShowing && nudge === 'read'
+  const visible = !themeDue && showTip && !nudgeShowing && nudge === 'read' && !!tipDef && !!pageId && !!guidance
+  const held = !visible && !nudgeShowing && (nudge === 'expected' || showTip || tipPending)
 
   useEffect(() => {
     if (visible && pageId) guidance?.offerTip(pageId)
@@ -22,6 +29,22 @@ export function PageTipStrip({ className }: { className?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, pageId])
 
+  if (themeDue) {
+    return (
+      <GuidanceStrip
+        data-guidance="theme-ask"
+        ariaLabel="Your theme"
+        title="How should Mudavym look for you?"
+        line="Paper or charcoal?"
+        body="Everyone starts on Paper. Later saves nothing and asks again next time."
+        primaryLabel="Choose"
+        onPrimary={theme.choose}
+        onLater={theme.later}
+        bodyId="theme-ask-body"
+      />
+    )
+  }
+  if (held) return <GuidanceStripSlot />
   if (!visible || !tipDef || !pageId || !guidance) return null
 
   const bodyId = `page-tip-body-${pageId}`
@@ -33,6 +56,7 @@ export function PageTipStrip({ className }: { className?: string }) {
       bodyId={bodyId}
       className={className}
       title={tipDef.title}
+      line={tipDef.title}
       body={tipDef.body}
       primaryLabel="Take tour"
       onPrimary={() => guidance.completeTipViaTour(pageId)}

@@ -12,6 +12,8 @@ import { calendarTip, calendarTour } from '../content/calendar'
 
 export interface TourStep {
   element: string
+  /** A control that must be pressed for the element to show: a tab, say. Pressed as the step comes up. */
+  open?: string
   title: string
   description: string
 }

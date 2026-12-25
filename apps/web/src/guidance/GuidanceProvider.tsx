@@ -10,6 +10,7 @@ import {
 import { useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUserPreferences, type UserPreferences } from '../hooks/useUserPreferences'
+import { AuthContext } from '../contexts/AuthContext'
 import { useAuthStore } from '../stores'
 import { queryKeys } from '../lib/query-keys'
 import {
@@ -29,6 +30,8 @@ import { TIP_REGISTRY } from './tours/registry'
 interface GuidanceContextValue {
   state: GuidanceState
   tipVisibleFor: PageTourId | null
+  /** The page whose tip may still be due: the account has not answered and this browser has no record of it. */
+  tipPendingFor: PageTourId | null
   /** The tip strip says its tip is on screen (counted and announced once a session). */
   offerTip: (pageId: PageTourId) => void
   isTourRunning: boolean
@@ -241,10 +244,13 @@ export function GuidanceProvider({ children }: { children: ReactNode }) {
     [engineStart, patchPage],
   )
 
+  const auth = useContext(AuthContext)
+  // The house's own role once read; until then the account's, as the home page does.
+  const role = auth?.activeRole ?? auth?.user?.role ?? null
   const resolvePageId = useCallback(
     (pathname: string, search?: string): PageTourId | null =>
-      resolveGuidancePageId(pathname, search ?? location.search),
-    [location.search],
+      resolveGuidancePageId(pathname, search ?? location.search, role),
+    [location.search, role],
   )
 
   const tipVisibleFor = useMemo((): PageTourId | null => {
@@ -260,7 +266,7 @@ export function GuidanceProvider({ children }: { children: ReactNode }) {
     // pages* offered, only repeat nagging after explicit rejection.
     if (sessionRef.current.skips >= 2) return null
 
-    const pageId = resolveGuidancePageId(location.pathname, location.search)
+    const pageId = resolveGuidancePageId(location.pathname, location.search, role)
     if (!pageId) return null
 
     // Until the account has answered, `state` is the `{}` placeholder, so every
@@ -280,7 +286,15 @@ export function GuidanceProvider({ children }: { children: ReactNode }) {
     return pageId
     // sessionTick forces recompute after skip/offer mutations
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, tourRunning, location.pathname, location.search, sessionTick, isPlaceholderData])
+  }, [state, tourRunning, location.pathname, location.search, sessionTick, isPlaceholderData, role])
+
+  const tipPendingFor = useMemo((): PageTourId | null => {
+    if (!isPlaceholderData || tourRunning || sessionRef.current.skips >= 2) return null
+    const local = readLocalGuidance()
+    if (local?.global?.hide_all_tips) return null
+    const pageId = resolveGuidancePageId(location.pathname, location.search, role)
+    return pageId && !local?.pages?.[pageId] ? pageId : null
+  }, [isPlaceholderData, tourRunning, location.pathname, location.search, role])
 
   // A tip counts as offered (analytics, the live-region announcement, the
   // session's offered list) only when its strip is actually on screen: the
@@ -424,6 +438,7 @@ export function GuidanceProvider({ children }: { children: ReactNode }) {
   const value: GuidanceContextValue = {
     state,
     tipVisibleFor,
+    tipPendingFor,
     offerTip,
     isTourRunning: tourRunning,
     startTour,

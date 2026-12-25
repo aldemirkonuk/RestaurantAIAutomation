@@ -1,0 +1,22 @@
+/* The one strip above a page: the setup reminder or the page's tour. `line` is
+   one 44 px row and stands on every page; `full` says why, on the home page. */
+.mdv-gs { margin: 8px 16px 0; border: 1px solid rgb(150 64 78 / 0.12); border-radius: 12px; background: rgb(255 255 255 / 0.92); }
+.mdv-gs--slot { border-color: transparent; background: none; }
+.mdv-gs__row { display: flex; align-items: center; gap: 0 12px; min-height: 44px; padding: 0 4px 0 12px; }
+.mdv-gs--full .mdv-gs__row { align-items: flex-start; padding: 12px; }
+.mdv-gs__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--seal, #1a5e6b); }
+.mdv-gs--full .mdv-gs__dot { margin-top: 7px; }
+.mdv-gs__text { min-width: 0; font-size: 13px; line-height: 20px; }
+.mdv-gs__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.mdv-gs--line .mdv-gs__acts { flex: 1; flex-wrap: nowrap; }
+.mdv-gs__act { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.mdv-gs__act.mdv-guidance-primary { font-weight: 600; }
+.mdv-gs__act:focus-visible { outline: 2px solid var(--seal, #1a5e6b); outline-offset: 2px; border-radius: 4px; }
+.mdv-gs__x { width: 44px; height: 44px; margin-left: auto; }
+.mdv-gs--line .mdv-gs__act { min-height: 44px; }
+@media (max-width: 767px) {
+  .mdv-gs { margin: 8px 12px 0; }
+  .mdv-gs__row { gap: 0 8px; }
+  .mdv-gs__acts { gap: 0 12px; }
+  .mdv-gs__act { min-height: 44px; }
+}

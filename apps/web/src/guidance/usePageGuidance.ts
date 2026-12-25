@@ -18,6 +18,8 @@ export function usePageGuidance() {
     !!tipDef
 
   return {
+    /** The account has not said yet whether this page's tip was seen. */
+    tipPending: !!guidance && !!pageId && guidance.tipPendingFor === pageId,
     pageId,
     tipDef,
     showTip,
