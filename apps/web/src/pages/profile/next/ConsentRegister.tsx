@@ -129,7 +129,7 @@ function TextConsentRow() {
       <StatusLine tone="error">
         Whether you have agreed to be texted could not be read. This is an unread
         row, not a "no" — nothing is being claimed about what you agreed to.{' '}
-        <RetryLink onClick={() => void q.refetch()} />
+        <RetryLink onClick={() => q.refetch()} />
       </StatusLine>
     );
   }
@@ -339,15 +339,12 @@ export function ConsentRegister({ data }: { data: ProfileNextData }) {
                 <Btn
                   emphasis={c.given ? 'quiet' : 'seal'}
                   onClick={() => void set(s, !c.given)}
-                  disabled={busy === s.id}
+                  busy={busy === s.id}
+                  landed={msg?.tone === 'done'}
+                  busyLabel="Recording…"
+                  doneLabel="Recorded"
                 >
-                  {busy === s.id
-                    ? c.given
-                      ? 'Withdrawing…'
-                      : 'Agreeing…'
-                    : c.given
-                      ? 'Withdraw my agreement'
-                      : 'Agree'}
+                  {c.given ? 'Withdraw my agreement' : 'Agree'}
                 </Btn>
               ) : undefined
             }

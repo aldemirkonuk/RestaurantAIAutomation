@@ -40,7 +40,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient, getErrorMessage } from '../../../services/api/client';
-import { Action, Disclosure, Micro, Note, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
+import { Action, Disclosure, Micro, Note, Opening, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
 import { EM, SANS, fmtWhen } from './st-format';
 import type { SettingsNextData } from './useSettingsNextData';
 
@@ -228,7 +228,7 @@ export function TillTables({ data }: { data: SettingsNextData }) {
   const [draft, setDraft] = useState('');
 
   if (!restaurantId) return <Note role="status">No house is open, so no table is read.</Note>;
-  if (q.isPending) return <Note role="status">Opening the tables the till has named…</Note>;
+  if (q.isPending) return <Opening name="the tables the till has named" />;
   if (q.isError)
     return (
       <p role="alert" style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.55, color: 'var(--ink-2)', margin: '6px 0 0' }}>
@@ -284,7 +284,7 @@ export function TillTables({ data }: { data: SettingsNextData }) {
                     >
                       Rename
                     </Action>
-                    <Action tone="quiet" disabled={busy} onClick={() => void change(t, { hidden: !t.hidden_at })}>
+                    <Action tone="quiet" done={t.hidden_at ? 'Shown' : 'Hidden'} disabled={busy} run={() => change(t, { hidden: !t.hidden_at })}>
                       {t.hidden_at ? 'Show' : 'Hide'}
                     </Action>
                   </span>
@@ -311,7 +311,7 @@ export function TillTables({ data }: { data: SettingsNextData }) {
                     className="st-focus"
                     style={{ ...fieldStyle, maxWidth: 200 }}
                   />
-                  <Action type="submit" disabled={busy || draft.trim() === ''}>{busy ? 'Saving…' : 'Save'}</Action>
+                  <Action type="submit" state={busy ? 'busy' : failed?.key === `table:${t.id}` ? 'failed' : 'idle'} disabled={draft.trim() === ''}>Save</Action>
                   <Action tone="quiet" onClick={() => setRenaming(null)}>Cancel</Action>
                 </form>
               )}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sheet } from '@/components/mudavym';
+import { Arriving, Sheet, SkeletonRows } from '@/components/mudavym';
+import { Watched } from '@/components/house/Watched';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { FoldRow, ListGroup, StateMark } from '@/components/settings/HouseList';
 import { useAuth } from '@/contexts/AuthContext';
@@ -224,7 +225,8 @@ export default function AdminDesk() {
   return <main className="mudavym hl-page" data-ground="charcoal">
     <div className="hl-page__in">
       <PageHead title="Operations desk" status={status}
-        action={<button type="button" className="hl-btn" aria-busy={refreshing || undefined} onClick={() => setRevision(value => value + 1)} disabled={initialLoading || refreshing || sending}>{refreshing ? 'Reading…' : 'Read again'}</button>} />
+        action={<Watched className="hl-btn" busy={refreshing} landed={![access, agents, providers, ready, mailWatch, receipts].some(read => read.error)} busyLabel="Reading again…" doneLabel="Read"
+          onClick={() => setRevision(value => value + 1)} disabled={initialLoading || sending}>{awaiting(agents) && canRead ? 'Reading…' : 'Read again'}</Watched>} />
       {access.error && access.value && <p role="status" className="ad-notice">Platform permission could not be re-verified this time. Showing the last confirmed grant.</p>}
       {access.error && !access.value && <p role="alert" className="ad-notice">Platform permission could not be verified. Operator controls are unavailable.</p>}
       {outcome && <p role="status" className="ad-notice" data-tone="said">{outcome}</p>}
@@ -236,7 +238,7 @@ export default function AdminDesk() {
           about={<p>These services work across every house on Mudavym. {operator ? 'Your platform grant permits restart and stop: open an agent to use them.' : 'Platform operators handle restarts and stops.'}</p>}>
           {agents.error && agents.value && <p className="ad-stale" role="status">The re-read failed, showing the last reading.</p>}
           {agents.error && !agents.value && <p role="alert">Agent health is unavailable. {agents.error}</p>}
-          {awaiting(agents) && <p role="status">Reading the agent register…</p>}
+          {awaiting(agents) && <Arriving ready={false} label="Reading the agent register…" shape={<SkeletonRows rows={4} rowHeight={53} />}>{null}</Arriving>}
           {agents.value && all.length === 0 && <p role="status">The orchestrator answered. It reports no running agents.</p>}
           {attention.map(agentRow)}
           {healthy.length > 0 && (
@@ -266,7 +268,7 @@ export default function AdminDesk() {
             {mailWatch.value && <p className="ad-say">Read {stamp(mailWatch.asOf)}.</p>}
           </FoldRow>
           {mailWatch.error && <p role="alert">{mailWatch.value ? 'Gmail watch re-read failed, showing the last reading.' : `The Gmail watch status could not be read. ${mailWatch.error}`}</p>}
-          {awaiting(providers) && <p role="status">Reading provider configuration…</p>}
+          {awaiting(providers) && <Arriving ready={false} label="Reading provider configuration…" shape={<SkeletonRows rows={5} rowHeight={53} />}>{null}</Arriving>}
           {providers.error && <p role="alert">{providers.value ? 'Provider re-read failed, showing the last reading.' : `Provider configuration is unavailable. ${providers.error}`}</p>}
           {providers.value?.providers.filter(provider => provider.id !== 'supabase').map(provider => (
             <FoldRow key={provider.id} label={provider.name} value={provider.status} tone={provider.configured ? 'plain' : 'warn'}>

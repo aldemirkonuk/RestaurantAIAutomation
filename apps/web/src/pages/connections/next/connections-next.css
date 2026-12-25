@@ -49,7 +49,7 @@
 .mudavym .cx-form > .hl-btn, .mudavym .cx-servers > .hl-btn { justify-self: start; }
 .mudavym .cx-field { display: grid; gap: 4px; max-width: 440px; }
 .mudavym .cx-field label, .mudavym .cx-pc-ceremony label { color: var(--ink-2); font-size: 13px; font-weight: 500; line-height: 1.5; }
-.mudavym .cx-field input, .mudavym .cx-field select, .mudavym .cx-field textarea, .mudavym .cx-pc-ceremony input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--paper-2); border-radius: 10px; background: var(--paper-0); color: var(--ink-1); font: inherit; font-size: 15px; transition: border-color 160ms var(--ease-house); }
+.mudavym .cx-field input, .mudavym .cx-field select, .mudavym .cx-field textarea, .mudavym .cx-pc-ceremony input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--paper-2); border-radius: 10px; background: var(--paper-0); color: var(--ink-1); font: inherit; font-size: 15px; transition: border-color var(--dur-hover) var(--ease-house); }
 .mudavym .cx-field input:hover:not(:disabled), .mudavym .cx-field select:hover:not(:disabled), .mudavym .cx-field textarea:hover:not(:disabled) { border-color: var(--ink-3); }
 .mudavym .cx-field input:focus-visible, .mudavym .cx-field select:focus-visible, .mudavym .cx-field textarea:focus-visible, .mudavym .cx-pc-ceremony input:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
 .mudavym .cx-field :disabled { color: var(--ink-4); background: var(--paper-1); }

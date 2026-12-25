@@ -24,6 +24,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { Arriving, SkeletonRows } from '../../../components/mudavym';
+import { useSettled } from '../../../components/house/useSettled';
 import { PageHead } from '../../../components/mudavym/PageHead';
 import { FoldRow, LinkRow, ListGroup, NoMatch, SearchField, matches, type RowTone } from '../../../components/settings/HouseList';
 import { useArrive } from '../../../lib/mudavym/pageMotion';
@@ -184,6 +186,11 @@ export default function HelpNext({ ground }: HelpNextProps) {
   };
 
   const arrive = useArrive<HTMLDivElement>();
+  const settled = useSettled(
+    data.service.kind !== 'checking' &&
+      ![data.mcp, data.oauth, data.pos, data.mail, data.oneTap, data.ordersPending, data.askAi, data.producers, data.reminders]
+        .some((r) => r.status === 'loading'),
+  );
   const [query, setQuery] = useState('');
   const [allFaq, setAllFaq] = useState(false);
   const [allNext, setAllNext] = useState(false);
@@ -215,13 +222,19 @@ export default function HelpNext({ ground }: HelpNextProps) {
               <div className="hl-group__head">
                 <h2 id="hp-nextup-h">What to do next</h2>
                 <span>
-                  {nextUp.length === 0
+                  {!settled
+                    ? null
+                    : nextUp.length === 0
                     ? 'Everything reads clear right now.'
                     : `${nextUp.length} thing${nextUp.length === 1 ? '' : 's'} worth a look.`}
                 </span>
               </div>
-              {nextUp.length > 0 && (
+              {!settled ? (
                 <div className="hl-panel">
+                  <Arriving ready={false} label="Reading what needs you…" shape={<SkeletonRows rows={3} rowHeight={53} />}>{null}</Arriving>
+                </div>
+              ) : nextUp.length > 0 && (
+                <div className="hl-panel mdv-handed">
                   {(allNext ? nextUp : nextUp.slice(0, 2)).map((e) => (
                     <FoldRow key={e.id} label={e.title}>
                       <p className="hp-say">{e.body}</p>

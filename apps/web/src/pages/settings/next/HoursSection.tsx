@@ -80,6 +80,7 @@ function DaySheet({
 }) {
   const [draft, setDraft] = useState<OperatingHours>(initial ? cloneWeek(initial) : cloneWeek(EMPTY_WEEK));
   const [saving, setSaving] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [errors, setErrors] = useState<string[] | null>(null);
 
   const setDay = (day: Weekday, ranges: { open: string; close: string }[]) => {
@@ -100,21 +101,23 @@ function DaySheet({
       // back around the loop per mistake, so all of them render, in the
       // validator's own words.
       setErrors(fromServer ?? [(e as Error)?.message || 'Operating hours could not be saved']);
+      throw e;
     } finally {
       setSaving(false);
     }
   };
 
   const clear = async () => {
-    setSaving(true);
+    setClearing(true);
     setErrors(null);
     try {
       const res = await restaurantsApi.putOperatingHours(restaurantId, null);
       onSaved(res.operatingHours, res.timezone);
     } catch (e) {
       setErrors([(e as Error)?.message || 'Could not record the hours as unknown']);
+      throw e;
     } finally {
-      setSaving(false);
+      setClearing(false);
     }
   };
 
@@ -179,8 +182,8 @@ function DaySheet({
         })}
 
         <div className="st-hours__acts">
-          <Action onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save hours'}</Action>
-          <Action tone="quiet" onClick={() => void clear()} disabled={saving}>Record the hours as unknown instead</Action>
+          <Action run={save} disabled={clearing}>Save hours</Action>
+          <Action tone="quiet" busy="Recording…" done="Recorded" run={clear} disabled={saving}>Record the hours as unknown instead</Action>
         </div>
       </div>
     </Sheet>
@@ -197,7 +200,7 @@ export function HoursSection({ data }: { data: SettingsNextData }) {
 
   return (
     <>
-    <Register remote={hours} name="this house's operating hours">
+    <Register remote={hours} name="this house's operating hours" rows={4}>
       {(reg) => {
         const known = reg.operatingHours !== null;
         return (

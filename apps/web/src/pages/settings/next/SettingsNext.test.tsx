@@ -1256,6 +1256,29 @@ describe('SettingsNext — approval thresholds', () => {
     expect(screen.getByText(/set by Deniz Aksoy · 3 days ago/i)).toBeInTheDocument();
   });
 
+  const ceiling = () => screen.getByText(/^over .*15,000/).textContent;
+
+  it('says no currency is recorded only when the read answered with none', () => {
+    mount('/settings?tab=thresholds');
+    expect(ceiling()).toContain('over 15,000, no currency recorded, — an owner must sign');
+  });
+
+  it.each([
+    ['failed', remote(null, 'error')],
+    ['was refused', remote(null, 'denied')],
+    ['answered that the row could not be read', remote(currencyRegister({ readable: false, reason: 'HTTP 500' }))],
+  ])('says the currency could not be read when that read %s', (_how, houseCurrency) => {
+    mock.current = base({ houseCurrency });
+    mount('/settings?tab=thresholds');
+    expect(ceiling()).toContain('over 15,000, currency could not be read, — an owner must sign');
+  });
+
+  it.each(['idle', 'loading'] as const)('claims nothing about the currency while its read is %s', (status) => {
+    mock.current = base({ houseCurrency: remote(null, status) });
+    mount('/settings?tab=thresholds');
+    expect(ceiling()).toContain('over 15,000 — an owner must sign');
+  });
+
   it('distinguishes a house that set no rule from one that chose "anyone, any amount"', () => {
     mock.current = base({
       thresholds: remote(thresholdsRegister({ thresholds: [], policyEmpty: true })),

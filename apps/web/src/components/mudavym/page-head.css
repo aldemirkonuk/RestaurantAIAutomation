@@ -1,0 +1,6 @@
+/* The main action is written first and drawn last, at the edge it lines up with.
+   On a phone the acts wrap into their own rows, so there the two orders are one.
+   No wrapper: rooms size the acts as direct children of the row. */
+@media (min-width: 768px) {
+  .mdv-head__acts[data-main='first'] > :first-child { order: 1; }
+}

@@ -65,7 +65,6 @@ function Body({
   writer: SettingsNextData['writer'];
   reload: () => void;
 }) {
-  const busy = writer.busy === 'mail-reading';
   const dataTerms = useDataTerms(isOwner);
   const [showAcceptSheet, setShowAcceptSheet] = useState(false);
 
@@ -88,12 +87,12 @@ function Body({
     // reaches the gateway's 409, printed through SaveFailure below as it
     // always was.
     if (!dataTerms.data || dataTerms.data.current) {
-      void save(true);
-      return;
+      return save(true);
     }
     // Known, specifically, not to be accepted: open the terms instead of
     // spending a request only to be told to.
     setShowAcceptSheet(true);
+    return null;
   }
 
   return (
@@ -116,10 +115,12 @@ function Body({
         provenance={{ kept: 'restaurant', when: reg.statedAt, whenUnknown: NO_DATE, verb: 'set' }}
         control={
           <Action
-            disabled={!isOwner || busy}
-            onClick={() => (on ? void save(false) : onTurnOnClick())}
+            busy="Recording…"
+            done="Recorded"
+            disabled={!isOwner}
+            run={() => (on ? save(false) : onTurnOnClick())}
           >
-            {busy ? 'Recording…' : on ? 'Turn off' : 'Turn on'}
+            {on ? 'Turn off' : 'Turn on'}
           </Action>
         }
       >

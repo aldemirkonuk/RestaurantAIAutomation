@@ -10,7 +10,7 @@
   border: 1px solid var(--paper-2); border-radius: 12px;
   background: var(--paper-1); color: var(--ink-1);
   font: inherit; font-size: 16px; font-weight: 600; text-decoration: none; cursor: pointer;
-  transition: transform 100ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms, background-color 160ms;
+  transition: transform var(--dur-press) var(--ease-house), border-color var(--dur-hover) var(--ease-house), background-color var(--dur-hover) var(--ease-house);
 }
 .sh-action:hover { border-color: var(--seal-ring); }
 .sh-action:active { transform: scale(0.98); background: var(--seal-tint); }
@@ -19,7 +19,6 @@
 
 .sh-low { margin-top: 32px; }
 .sh-list { margin: 8px 0 0; padding: 0; list-style: none; }
-.sh-skel { height: 56px; margin-top: 8px; }
 
 .sh-row { position: relative; overflow: hidden; border-bottom: 1px solid var(--paper-2); }
 .sh-row__back { position: absolute; inset: 0; display: flex; align-items: center; padding-left: 16px; background: var(--seal-tint); color: var(--seal); font-size: 14px; font-weight: 600; opacity: 0; }

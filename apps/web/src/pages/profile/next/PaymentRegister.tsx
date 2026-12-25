@@ -370,8 +370,8 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
             }
             controls={
               provider.connected && data.isManagerOrOwner ? (
-                <Btn onClick={() => void reconcile()} disabled={syncing}>
-                  {syncing ? 'Reconciling…' : 'Reconcile now'}
+                <Btn onClick={() => void reconcile()} busy={syncing} landed={syncMsg?.tone === 'done'} busyLabel="Reconciling…" doneLabel="Reconciled">
+                  Reconcile now
                 </Btn>
               ) : undefined
             }
@@ -601,9 +601,13 @@ export function PaymentRegister({ data }: { data: ProfileNextData }) {
               <Btn
                 emphasis="seal"
                 onClick={() => void saveBilling()}
-                disabled={!locReadable || savingBilling}
+                disabled={!locReadable}
+                busy={savingBilling}
+                landed={billingMsg?.tone === 'done'}
+                busyLabel="Saving…"
+                doneLabel="Saved"
               >
-                {savingBilling ? 'Saving…' : 'Save billing contact'}
+                Save billing contact
               </Btn>
             </div>
             {billingMsg && <StatusLine tone={billingMsg.tone}>{billingMsg.text}</StatusLine>}

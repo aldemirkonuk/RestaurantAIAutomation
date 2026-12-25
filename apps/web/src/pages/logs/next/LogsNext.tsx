@@ -31,12 +31,13 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
-import { localToday } from '@/components/mudavym';
+import { Answer } from '@/components/house/Answer';
+import { Figure, SkeletonRows, localToday } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { Why } from '@/components/mudavym/Why';
 import { useAuth } from '@/contexts/AuthContext';
-import { animate, ink, settle, springs, tally, turn, useReducedMotion } from '@/lib/mudavym/motion';
+import { animate, ink, settle, turn } from '@/lib/mudavym/motion';
 import { useMudavymDesign } from '@/lib/mudavym/useMudavymDesign';
 import { noteCloseReportLine, useNoteCloseReport } from '@/pages/dashboard/next/note-close-experiment';
 import { EventSheet } from './EventSheet';
@@ -64,60 +65,17 @@ import {
 } from './lg-format';
 import { LOGS_SERVER_WINDOWS, useLogsNextData, type LogsNextData } from './useLogsNextData';
 
-/* ── figures arrive on the tally spring; an unknown never counts ────────── */
-
-function tallyAt(t: number): number {
-  const s = springs.tally.samples;
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-  const pos = t * (s.length - 1);
-  const i = Math.floor(pos);
-  return s[i] + (s[Math.min(i + 1, s.length - 1)] - s[i]) * (pos - i);
-}
+/* ── figures ────────────────────────────────────────────────────────────── */
 
 function Tally({ value, floor, pending }: { value: number | null; floor: boolean; pending?: boolean }) {
-  const reduced = useReducedMotion();
-  const [shown, setShown] = useState<number | null>(value);
-  const from = useRef<number | null>(null);
-  const raf = useRef(0);
-
-  useEffect(() => {
-    cancelAnimationFrame(raf.current);
-    if (value === null) {
-      from.current = null;
-      setShown(null);
-      return;
-    }
-    const start = from.current ?? 0;
-    from.current = value;
-    if (reduced || start === value) {
-      setShown(value);
-      return;
-    }
-    const t0 = performance.now();
-    const step = (now: number) => {
-      const p = tallyAt((now - t0) / tally.ms);
-      setShown(start + (value - start) * p);
-      if (p < 1) raf.current = requestAnimationFrame(step);
-      else setShown(value);
-    };
-    raf.current = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf.current);
-  }, [value, reduced]);
-
-  // A REGISTER STILL BEING ASKED IS NOT A REGISTER THAT ANSWERED NOTHING, and
-  // this page's own MOTIONS.md says so in as many words: "A skeleton means 'the
-  // first page is in flight'; a dash means 'asked, and there is no answer'.
-  // They are never the same element." Every cell used to print the dash while
-  // the first page was in flight, which made the two the same element for the
-  // whole of the load. The bar is static — a pulse would assert progress the
-  // page cannot measure.
+  // A register still being asked is not a register that answered nothing: the
+  // bar means "in flight", the dash means "asked, and there is no answer".
   if (pending) return <span className="lg-figure lg-figure--wait" aria-hidden />;
-  if (shown === null) return <span className="lg-figure">{EM}</span>;
+  if (value === null) return <span className="lg-figure">{EM}</span>;
   return (
     <span className="lg-figure">
       {floor ? <span className="lg-figure__floor">{GE} </span> : null}
-      {String(Math.round(shown))}
+      <Figure value={value} />
     </span>
   );
 }
@@ -152,7 +110,7 @@ const PAGE_CSS = `
 .mudavym .lg-eyebrow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mudavym .lg-figure { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mudavym .lg-figure__floor { font-weight: 400; color: var(--ink-4); }
-.mudavym .lg-figure--wait { width: 20px; height: 12px; border-radius: 4px; background: var(--paper-2); }
+.mudavym .lg-figure--wait { width: 20px; height: 20px; border-radius: 4px; background: var(--paper-2); }
 
 .mudavym .lg-find { padding: 16px 0 0; display: grid; gap: 16px; }
 @media (min-width: 768px) { .mudavym .lg-find { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }
@@ -181,7 +139,13 @@ const PAGE_CSS = `
 .mudavym .lg-band p + p { margin-top: 4px; }
 .mudavym .lg-band strong { font-weight: 600; color: var(--ink-1); }
 .mudavym .lg-band__raw { word-break: break-word; }
-.mudavym .lg-skel { height: 12px; border-radius: 4px; background: var(--paper-2); margin: 32px 0; }
+/* Two lines on a phone whatever it comes to say, so the list below stays put. */
+.mudavym .lg-hint--read { min-height: 18px; }
+@media (max-width: 767px) {
+  .mudavym .lg-hint--read { min-height: 36px; }
+  /* The band just above has named them. */
+  .mudavym .lg-hint__again { display: none; }
+}
 
 .mudavym .lg-ledger { display: block; margin-top: 24px; }
 /* The day stays on screen while its rows are: a time below it needs its date. */
@@ -267,10 +231,8 @@ function Loading({ threadOn }: { threadOn: boolean }) {
   return (
     <div role="status">
       <span className="sr-only">{threadOn ? 'Reading every register for this thread.' : 'Reading six registers.'}</span>
-      <div aria-hidden>
-        {[62, 48, 71, 55, 66, 44].map((w) => (
-          <div key={w} className="lg-skel" style={{ width: `${w}%` }} />
-        ))}
+      <div className="mdv-sk" aria-hidden>
+        <SkeletonRows rows={12} rowHeight={52} />
       </div>
     </div>
   );
@@ -304,9 +266,9 @@ function Unreadable({ data }: { data: LogsNextData }) {
           {f?.status ? ` (${f.status})` : ''}
         </p>
       </div>
-      <button type="button" className="lg-btn lg-btn--seal lg-ink" onClick={data.refetch}>
+      <Answer leaves run={data.refetch} why={null} busy="Reading…" failed="It could not be read this time either" className="lg-btn lg-btn--seal lg-ink">
         Try again
-      </button>
+      </Answer>
     </div>
   );
 }
@@ -348,7 +310,7 @@ function RegisterStrip({ data, active, onToggle, threadOn, jumped }: StripProps)
   const skipped = data.sourcesQueried === null ? [] : sources.filter((s) => !data.sourcesQueried!.some((q) => q === s));
 
   return (
-    <div>
+    <div className={loading ? undefined : 'mdv-handed'}>
       <ul className="lg-strip" aria-label="Registers">
         {sources.map((s) => {
           const failed = data.failedSources?.includes(s as never) ?? false;
@@ -401,14 +363,14 @@ function RegisterStrip({ data, active, onToggle, threadOn, jumped }: StripProps)
           dropped silently and only the banner said who. The two absences get
           different words here because they are different facts. */}
       {!requestFailed && readCount !== null ? (
-        <p className="lg-hint">
+        <p className="lg-hint lg-hint--read">
           Read {readCount} of {sources.length} registers
-          {failedList.length > 0 ? ` · could not be read: ${listSources(failedList)}` : ''}
+          {failedList.length > 0 ? <span className="lg-hint__again"> · could not be read: {listSources(failedList)}</span> : null}
           {skipped.length > 0 ? ` · not read: ${listSources(skipped)}` : ''}
           {active ? ` · showing ${nameOf(active)} only` : ''}
         </p>
       ) : (
-        <p className="lg-hint">{active ? `Showing ${nameOf(active)} only` : ' '}</p>
+        <p className="lg-hint lg-hint--read">{active ? `Showing ${nameOf(active)} only` : ' '}</p>
       )}
     </div>
   );
@@ -512,9 +474,9 @@ function WindowFoot({ data, shown, threadOn, from }: FootProps) {
         {shown !== loaded ? <p>{shown} of them match the register you chose.</p> : null}
       </div>
       {data.hasMore === true && !data.stalled ? (
-        <button type="button" className="lg-btn lg-ink" aria-busy={data.readingMore} onClick={data.readMore} disabled={data.readingMore}>
-          {data.readingMore ? 'Reading older entries…' : 'Read older entries'}
-        </button>
+        <Answer run={data.readMore} busy="Reading older entries…" done="Read" failed="Older entries could not be read" className="lg-btn lg-ink">
+          Read older entries
+        </Answer>
       ) : null}
     </div>
   );
@@ -888,9 +850,9 @@ export default function LogsNext({ ground }: LogsNextProps) {
                   {listSources(data.failedSources!)}. Every count is a floor.
                 </p>
               </div>
-              <button type="button" className="lg-btn lg-ink" onClick={data.refetch}>
+              <Answer run={data.refetch} why={null} busy="Reading…" done="Read" failed="Still not every register" className="lg-btn lg-ink">
                 Read again
-              </button>
+              </Answer>
             </div>
           ) : null}
 
@@ -974,6 +936,7 @@ export default function LogsNext({ ground }: LogsNextProps) {
 
           {/* ── The registers ──────────────────────────────────────────── */}
           <RegisterStrip
+            key={data.state === 'loading' ? 'asked' : 'answered'}
             data={data}
             active={activeSource}
             onToggle={(s) => setActiveSource((cur) => (cur === s ? null : s))}
@@ -990,7 +953,7 @@ export default function LogsNext({ ground }: LogsNextProps) {
           ) : null}
 
           {/* ── The ledger ─────────────────────────────────────────────── */}
-          <main className="lg-ledger" ref={ledgerRef} key={correlationId ?? '__feed'} aria-label={correlationId ? 'One thread' : 'The feed'}>
+          <main className="lg-ledger" ref={ledgerRef} key={`${data.state === 'loading' ? 'asked' : 'answered'}:${correlationId ?? '__feed'}`} aria-label={correlationId ? 'One thread' : 'The feed'}>
             {data.state === 'loading' ? <Loading threadOn={!!correlationId} /> : null}
             {data.state === 'unreadable' ? <Unreadable data={data} /> : null}
 
@@ -1104,7 +1067,7 @@ export default function LogsNext({ ground }: LogsNextProps) {
             ) : null}
           </main>
 
-          <footer className="lg-page-foot">
+          <footer className="lg-page-foot" hidden={data.state === 'loading'}>
             <Why label="How to read this page">
               <p>
                 Every entry is a row one of the house’s registers wrote: the till, the agents, the stock ledger, the

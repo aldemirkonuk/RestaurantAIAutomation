@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import type { RefObject } from 'react'
 import { updateOnboardingProgress, type OnboardingProgress } from '../../services/api/menus'
+import { AuthContext } from '../../contexts/AuthContext'
 import { cn } from '../../lib/utils'
 import { useGuidanceOptional } from '../GuidanceProvider'
 import { PAGE_TOUR_IDS, PAGE_TOUR_ROUTES, type PageTourId } from '../types'
@@ -52,13 +53,15 @@ export function LearnPanel({
   const navigate = useNavigate()
   const location = useLocation()
   const guidance = useGuidanceOptional()
+  const role = useContext(AuthContext)?.activeRole
 
   // Modal-scoped tours (e.g. `orders-create`) have no independently
   // navigable route, so they can't be replayed from this generic list.
   const replayableTourIds = PAGE_TOUR_IDS.filter((id) => id in PAGE_TOUR_ROUTES)
 
   const startPageTour = (id: PageTourId) => {
-    const route = PAGE_TOUR_ROUTES[id]
+    // The dashboard's tour is the desk's; a person on the floor reaches it one address along.
+    const route = id === 'dashboard' && role === 'staff' ? '/?view=day' : PAGE_TOUR_ROUTES[id]
     const isAlreadyThere =
       !route ||
       route === location.pathname ||

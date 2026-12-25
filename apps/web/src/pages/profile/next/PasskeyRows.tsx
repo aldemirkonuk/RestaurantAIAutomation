@@ -161,7 +161,7 @@ export function PasskeyRows() {
         subtitle="Your passkeys could not be read."
         state="unknown"
         reason={`The list did not load — ${why}. This is not the same as having none.`}
-        controls={<RetryLink onClick={() => void q.refetch()} />}
+        controls={<RetryLink onClick={() => q.refetch()} />}
       />
     );
   }
@@ -208,8 +208,9 @@ export function PasskeyRows() {
               Add a passkey
             </Btn>
             {live.length > 0 && readout.eligible && supported && (
-              <Btn disabled={busy} onClick={() => { setMsg(null); check.mutate(); }}>
-                {check.isPending ? 'Waiting for your device…' : 'Check a passkey'}
+              <Btn disabled={busy} busy={check.isPending} landed={check.isSuccess} busyLabel="Waiting for your device…" doneLabel="It answered"
+                onClick={() => { setMsg(null); check.mutate(); }}>
+                Check a passkey
               </Btn>
             )}
           </>
@@ -255,7 +256,8 @@ export function PasskeyRows() {
                 {add.isPending ? 'Waiting for your device…' : sendCode.isPending ? 'Emailing a code…' : 'Continue on this device'}
               </Btn>
               {stepUp && (
-                <Btn disabled={busy} onClick={() => { setMsg(null); sendCode.mutate(); }}>
+                <Btn disabled={busy} busy={sendCode.isPending} landed={sendCode.isSuccess} busyLabel="Emailing a code…" doneLabel="Sent"
+                  onClick={() => { setMsg(null); sendCode.mutate(); }}>
                   Send a new code
                 </Btn>
               )}
@@ -278,8 +280,8 @@ export function PasskeyRows() {
           controls={
             p.revokedAt ? undefined : confirming === p.id ? (
               <>
-                <Btn emphasis="seal" disabled={remove.isPending} onClick={() => remove.mutate(p.id)}>
-                  {remove.isPending ? 'Removing…' : 'Yes, remove it'}
+                <Btn emphasis="seal" busy={remove.isPending} landed={remove.isSuccess} busyLabel="Removing…" doneLabel="Removed" onClick={() => remove.mutate(p.id)}>
+                  Yes, remove it
                 </Btn>
                 <Btn disabled={remove.isPending} onClick={() => setConfirming(null)}>
                   Keep it

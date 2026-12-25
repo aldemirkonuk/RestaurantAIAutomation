@@ -142,8 +142,9 @@ export default function ProfileNext({ ground }: ProfileNextProps) {
               tone="quiet"
               lead={`Removes you from ${activeBranch?.name ?? 'the active restaurant'}. Your account survives; access does not, until someone invites you back.`}
             >
-              <Btn onClick={() => void leave()} disabled={leaving || !data.activeRestaurantId} busy={leaving}>
-                {leaving ? 'Leaving…' : leaveArmed ? 'Click again to leave' : 'Leave restaurant'}
+              <Btn onClick={() => void leave()} disabled={!data.activeRestaurantId} busy={leaving} landed={exitMsg?.tone === 'done'}
+                busyLabel="Leaving…" doneLabel="You have left">
+                {leaveArmed ? 'Click again to leave' : 'Leave restaurant'}
               </Btn>
             </Card>
             <Card

@@ -88,7 +88,7 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
   const { notif, saveNotif, writer } = data;
 
   return (
-    <Register remote={notif} name="your notification preferences">
+    <Register remote={notif} name="your notification preferences" rows={8}>
       {(p) => {
         const kept = { kept: 'account' as const, when: p.updatedAt ?? null, whenUnknown: PROVENANCE_UNKNOWN.neverWritten };
         const low = p.lowStock ?? {

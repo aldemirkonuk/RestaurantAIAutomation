@@ -5,9 +5,11 @@
 
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Arriving, Figure, SkeletonRows } from '@/components/mudavym';
 import { useCalendarEvents } from '@/hooks/queries/useCalendarQueries';
 import type { CalendarEvent } from '@/services/api/calendar';
 import type { InventoryItem } from '@/services/api/types';
+import { useReflow } from '@/lib/mudavym/pageMotion';
 import { formatNumber } from '@/lib/utils';
 import type { ActivityItem } from './useDashboardNextData';
 import { DASH, dateIn, eventKindWords, localDateStr, parseDateStr, timeAgo } from './format';
@@ -22,11 +24,12 @@ function EmptyLine({ children }: { children: ReactNode }) {
   return <p className="dn-note pt-4">{children}</p>;
 }
 
-function Loading() {
+function Loading({ rows, rowHeight = 49 }: { rows: number; rowHeight?: number }) {
   return (
-    <div className="space-y-2 pt-4">
-      <div className="dn-skel h-8" aria-hidden />
-      <div className="dn-skel h-8" aria-hidden />
+    <div className="dn-list">
+      <Arriving ready={false} shape={<SkeletonRows rows={rows} rowHeight={rowHeight} />}>
+        {null}
+      </Arriving>
     </div>
   );
 }
@@ -55,7 +58,7 @@ export function WeekAhead({
 
   return (
     <Panel title="This week">
-      {query.isLoading && <Loading />}
+      {query.isLoading && <Loading rows={4} />}
       {query.isError && (
         <EmptyLine>
           {DASH} The calendar couldn’t be reached just now.
@@ -66,7 +69,7 @@ export function WeekAhead({
         <EmptyLine>Nothing on the calendar this week.</EmptyLine>
       )}
       {!query.isLoading && events.length > 0 && (
-        <ul className="dn-list">
+        <ul className="dn-list mdv-handed">
           {events.slice(0, 6).map((ev) => (
             <li key={ev.id} className="dn-line">
               {/* DASH-W32: the kind in words, never a code. */}
@@ -139,10 +142,11 @@ export function LowStockPanel({
   const sorted = shortestFirst(items);
   const [all, setAll] = useState(false);
   const shown = all ? sorted : sorted.slice(0, 5);
+  const listRef = useReflow<HTMLUListElement>(shown.map((i) => i.id).join(','));
 
   return (
     <Panel title="Running low">
-      {items === undefined && <Loading />}
+      {items === undefined && <Loading rows={5} />}
       {items === null && (
         <EmptyLine>
           {DASH} Stock levels couldn’t be reached just now.
@@ -153,7 +157,7 @@ export function LowStockPanel({
         <EmptyLine>Nothing is running low.</EmptyLine>
       )}
       {items != null && sorted.length > 0 && (
-        <ul className="dn-list">
+        <ul ref={listRef} className="dn-list mdv-handed">
           {shown.map((it) => {
             const row = (
               <>
@@ -165,14 +169,14 @@ export function LowStockPanel({
                 </span>
                 <span className="dn-line__num">
                   <span className={it.stock === 0 ? 'font-semibold text-seal' : 'font-semibold'}>
-                    {it.stock == null ? DASH : formatNumber(it.stock)}
+                    <Figure value={it.stock} format={formatNumber} empty={DASH} />
                   </span>
                   <small> / min {it.min == null ? DASH : formatNumber(it.min)}</small>
                 </span>
               </>
             );
             return (
-              <li key={it.id}>
+              <li key={it.id} data-key={it.id}>
                 {it.name ? (
                   <Link to={`/inventory?wine=${encodeURIComponent(it.name)}`} className="dn-line">
                     {row}
@@ -204,7 +208,7 @@ export function LowStockPanel({
 export function ActivityPanel({ items }: { items: ActivityItem[] | null | undefined }) {
   return (
     <Panel title="Lately">
-      {items === undefined && <Loading />}
+      {items === undefined && <Loading rows={6} rowHeight={57} />}
       {items === null && (
         <EmptyLine>{DASH} Activity couldn’t be reached just now.</EmptyLine>
       )}
@@ -212,7 +216,7 @@ export function ActivityPanel({ items }: { items: ActivityItem[] | null | undefi
         <EmptyLine>Quiet. Activity lands here as the day moves.</EmptyLine>
       )}
       {items != null && items.length > 0 && (
-        <ul className="dn-list">
+        <ul className="dn-list mdv-handed">
           {items.slice(0, 8).map((a) => {
             const row = (
               <>

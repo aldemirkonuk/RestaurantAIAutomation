@@ -59,7 +59,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Hand, Lock, PenLine, Undo2, UserRound } from 'lucide-react';
-import { HoldToApprove } from '@/components/mudavym';
+import { ActButton, Arriving, HoldToApprove, SkeletonRows, useAct } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { Why } from '@/components/mudavym/Why';
 import { useReflow } from '@/lib/mudavym/pageMotion';
@@ -175,7 +175,7 @@ export interface OneTapDesk {
   register: Register;
   /** The last thing that did not happen, in words. Cleared on the next try. */
   failureNote: string | null;
-  refresh: () => void;
+  refresh: () => Promise<void>;
   /**
    * Mint the seal for a real act, at the moment the hold begins. Resolves null
    * when the gateway would not issue one — and null is what stops the write.
@@ -410,7 +410,7 @@ export function useOneTapActions(restaurantId: string | null): OneTapDesk {
   return {
     register,
     failureNote,
-    refresh: () => void read(),
+    refresh: read,
     mintSeal,
     execute,
     cancel,
@@ -475,7 +475,7 @@ export function ActionCard({
   // Bumped after a refusal so the die remounts at rest rather than staying sealed.
   const [attempt, setAttempt] = useState(0);
   const [outcome, setOutcome] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
+  const [booking, setBooking] = useState(false);
   const [more, setMore] = useState(false);
 
   const disposition = dispositionOf(action.actionType);
@@ -522,21 +522,19 @@ export function ActionCard({
   );
 
   /** Closing the note, for either arm. One path, so the two cannot diverge. */
-  const closeTheNote = useCallback(() => {
-    setRunning(true);
-    void onExecute(action.id)
-      .then(() => {
-        settled.current = true;
-        if (exposedAt.current !== null)
-          recordNoteCloseEvent({
-            event: 'completed',
-            actionId: action.id,
-            durationMs: Date.now() - exposedAt.current,
-          });
-      })
-      .catch(() => undefined)
-      .finally(() => setRunning(false));
-  }, [action.id, onExecute]);
+  const closing = useAct(async () => {
+    await onExecute(action.id);
+    settled.current = true;
+    if (exposedAt.current !== null)
+      recordNoteCloseEvent({
+        event: 'completed',
+        actionId: action.id,
+        durationMs: Date.now() - exposedAt.current,
+      });
+  });
+  const closeTheNote = () => void closing.go();
+  const ruling = useAct(() => onCancel(action.id));
+  const running = booking || closing.state === 'busy';
 
   /** What this card's "done" is, said before it is pressed rather than after. */
   const promise =
@@ -582,7 +580,7 @@ export function ActionCard({
                   disabled={running}
                   onChallenge={() => onMintSeal(action.id)}
                   onApprove={(challenge) => {
-                    setRunning(true);
+                    setBooking(true);
                     setOutcome(null);
                     void onExecute(action.id, challenge)
                       .then((updated) => {
@@ -594,7 +592,7 @@ export function ActionCard({
                         // order that is still waiting.
                         setAttempt((a) => a + 1);
                       })
-                      .finally(() => setRunning(false));
+                      .finally(() => setBooking(false));
                   }}
                 />
               </div>
@@ -604,17 +602,19 @@ export function ActionCard({
                 Both arms run `closeTheNote` — one write, one recorded outcome, so
                 the two arms cannot come to mean different things. */}
             {isNote && drawnArm === 'plain' && (
-              <button
-                type="button"
-                disabled={running}
-                aria-busy={running}
+              <ActButton
+                tone="none"
+                state={closing.state}
+                busyLabel="Saving…"
                 data-note-arm="plain"
                 onClick={closeTheNote}
                 className="dn-btn dn-btn--soft"
               >
-                <Check size={16} strokeWidth={1.75} aria-hidden />
-                {running ? 'Saving…' : 'Mark it done'}
-              </button>
+                <span className="dn-btn__in">
+                  <Check size={16} strokeWidth={1.75} aria-hidden />
+                  Mark it done
+                </span>
+              </ActButton>
             )}
             {isNote && drawnArm === 'die' && (
               <div className="min-w-[180px] flex-1" data-note-arm="die">
@@ -672,14 +672,18 @@ export function ActionCard({
                   Change it
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => void onCancel(action.id).catch(() => undefined)}
+              <ActButton
+                tone="none"
+                state={ruling.state}
+                doneLabel="Ruled out"
+                onClick={() => void ruling.go()}
                 className="dn-btn"
               >
-                <Undo2 size={16} strokeWidth={1.75} aria-hidden />
-                Undo — rule it out
-              </button>
+                <span className="dn-btn__in">
+                  <Undo2 size={16} strokeWidth={1.75} aria-hidden />
+                  Undo — rule it out
+                </span>
+              </ActButton>
             </div>
           </Collapse>
 
@@ -809,9 +813,10 @@ export function OneTapPanel({ restaurantId, active = true, onCount }: OneTapPane
   return (
     <section aria-label="One-tap actions">
       {desk.register.state === 'loading' && (
-        <div className="space-y-2 pt-4">
-          <div className="dn-skel h-11" aria-hidden />
-          <div className="dn-skel h-11" aria-hidden />
+        <div className="dn-list">
+          <Arriving ready={false} label="Reading the tasks…" shape={<SkeletonRows rows={2} rowHeight={116} />}>
+            {null}
+          </Arriving>
         </div>
       )}
 

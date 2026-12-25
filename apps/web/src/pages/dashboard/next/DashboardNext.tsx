@@ -24,8 +24,9 @@ import { useArrive } from '@/lib/mudavym/pageMotion';
 import { useMudavymDesign } from '@/lib/mudavym/useMudavymDesign';
 import { houseZoneOf, useDashboardSpine } from './useDashboardNextData';
 import { DASH, hourIn } from './format';
-import KpiRow, { type TodaySales } from './KpiRow';
-import SalesCalendar from './SalesCalendar';
+import KpiRow from './KpiRow';
+import SalesCalendar, { type TodaySales } from './SalesCalendar';
+import { useHouseMoney } from './useHouseMoney';
 import WaitingOnYou from './WaitingOnYou';
 import OneTapPanel from './OneTapPanel';
 import StaffHome from './StaffHome';
@@ -106,6 +107,8 @@ function Desk({ ground }: DashboardNextProps) {
   const roleSeesAmounts = activeRole === 'owner' || activeRole === 'manager';
   const seesAmounts = statsAmounts !== 'withheld' && roleSeesAmounts;
 
+  const money = useHouseMoney(activeRestaurantId);
+
   const now = useMemo(() => new Date(), []);
   const zone = houseZoneOf(spine.stats);
   const greeting = greetingFor(now, zone);
@@ -165,7 +168,7 @@ function Desk({ ground }: DashboardNextProps) {
   const [todaySales, setTodaySales] = useState<TodaySales | null | undefined>(undefined);
   const onToday = useCallback((s: TodaySales | null) => {
     // A failed read replaces the figure, but never invents the line for a house already known to have no sales to say.
-    setTodaySales((was) => (s?.figure === null && was === null ? null : s));
+    setTodaySales((was) => (s && s.amount === null && !s.words && was === null ? null : s));
   }, []);
   const shellOn = useMudavymDesign('shell');
   const arrive = useArrive<HTMLDivElement>();
@@ -184,6 +187,9 @@ function Desk({ ground }: DashboardNextProps) {
       <Link to="/inventory" className="dn-btn dn-btn--main mdv-press">
         Restock {lowStockCount} {lowStockCount === 1 ? 'item' : 'items'}
       </Link>
+    ) : pendingCount === undefined || lowStockCount === undefined ? (
+      // The button's own place, kept while what it will say is read.
+      <span className="dn-btn dn-btn--wait" aria-hidden="true" />
     ) : null;
 
   // `min-h-screen`, not `min-h-full`: <main> has no resolved height, so a
@@ -253,7 +259,7 @@ function Desk({ ground }: DashboardNextProps) {
 
           <section className="dn-card" aria-label="Today">
             <h2 className="dn-h2">Today</h2>
-            <KpiRow stats={spine.stats} seesAmounts={seesAmounts} todaySales={seesAmounts ? todaySales : null} />
+            <KpiRow stats={spine.stats} seesAmounts={seesAmounts} todaySales={seesAmounts ? todaySales : activeRole ? null : undefined} money={money} />
             {shellOn && (
               <Why label="Hour by hour">
                 <DayLine />
@@ -266,6 +272,7 @@ function Desk({ ground }: DashboardNextProps) {
               restaurantId={activeRestaurantId}
               zone={zone}
               seesAmounts={seesAmounts}
+              money={money}
               alerts={spine.alerts}
               activity={spine.activity}
               onToday={onToday}

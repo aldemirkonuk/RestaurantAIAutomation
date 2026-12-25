@@ -97,8 +97,9 @@ export interface LogsNextData {
   stalled: boolean;
   readingMore: boolean;
   pagesRead: number;
-  readMore: () => void;
-  refetch: () => void;
+  /** Both reject when the read did not land, for the control that was pressed. */
+  readMore: () => Promise<void>;
+  refetch: () => Promise<void>;
 }
 
 /** One row once, whichever page it arrived on — the inclusive cursor re-reads the boundary. */
@@ -184,11 +185,16 @@ export function useLogsNextData(correlationId: string | null, from: string | nul
     last.hasMore === true &&
     (typeof last.nextCursor !== 'string' || last.nextCursor === lastParam);
 
-  const readMore = useCallback(() => {
-    if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage();
+  const readMore = useCallback(async () => {
+    if (!q.hasNextPage || q.isFetchingNextPage) return;
+    const r = await q.fetchNextPage();
+    if (r.isFetchNextPageError) throw new Error(getErrorMessage(r.error));
   }, [q]);
-  const refetch = useCallback(() => {
-    void q.refetch();
+  const refetch = useCallback(async () => {
+    const r = await q.refetch();
+    if (r.isError) throw new Error(getErrorMessage(r.error));
+    // The timeline answers 200 with the registers it could not read named.
+    if (r.data?.pages.some((p) => p.failedSources?.length)) throw new Error('');
   }, [q]);
 
   if (!rid) {

@@ -293,7 +293,7 @@ html .mudavym.mdv-endpaper .mdv-ep-leaf :is(input, textarea, select):focus-visib
   color: var(--ink-1);
   font-weight: 600;
   font-size: 15px;
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--dur-hover) var(--ease-house), border-color var(--dur-hover) var(--ease-house);
 }
 .mdv-ep-act-quiet:hover {
   background: var(--seal-tint);
@@ -660,7 +660,7 @@ html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code[class*='border-red'] {
   transform: scaleX(0.5);
   transform-origin: left;
   /* transform, never width (DD-r102-6): the settle token, motion.ts. */
-  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-settle) var(--ease-house);
 }
 .mdv-spread-progress__fill--full {
   transform: scaleX(1);
@@ -697,7 +697,7 @@ html .mudavym.mdv-endpaper .mdv-spread :is(input:not([type]), input[type='text']
   width: 100%;
   min-height: 52px;
   justify-content: center;
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-hover) var(--ease-house), opacity var(--dur-hover) var(--ease-house);
 }
 .mdv-spread .mdv-btn:active:not(:disabled),
 .mdv-spread button[type='submit']:active:not(:disabled) {
@@ -716,15 +716,15 @@ html .mudavym.mdv-endpaper .mdv-spread :is(input:not([type]), input[type='text']
 }
 .mdv-spread > *,
 .mdv-spread-stack > * {
-  animation: mdv-spread-rise 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mdv-spread-rise var(--dur-pill) var(--ease-house) both;
 }
 .mdv-spread > :nth-child(2),
-.mdv-spread-stack > :nth-child(1) { animation-delay: 50ms; }
+.mdv-spread-stack > :nth-child(1) { animation-delay: 25ms; }
 .mdv-spread > :nth-child(3),
-.mdv-spread-stack > :nth-child(2) { animation-delay: 100ms; }
+.mdv-spread-stack > :nth-child(2) { animation-delay: 50ms; }
 .mdv-spread > :nth-child(4),
-.mdv-spread-stack > :nth-child(3) { animation-delay: 150ms; }
-.mdv-spread-stack > :nth-child(n + 4) { animation-delay: 200ms; }
+.mdv-spread-stack > :nth-child(3) { animation-delay: 75ms; }
+.mdv-spread-stack > :nth-child(n + 4) { animation-delay: 100ms; }
 @media (prefers-reduced-motion: reduce) {
   .mdv-spread > *,
   .mdv-spread-stack > * {

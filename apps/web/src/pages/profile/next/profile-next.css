@@ -4,7 +4,7 @@
 .pf-say { color: var(--ink-2); overflow-wrap: anywhere; }
 .pf-say:not(:last-child) { margin-bottom: 4px; }
 .hl-fold__body > .pf-note:not(:last-child) { margin-bottom: 16px; }
-.pf-said { margin: 16px 0 0; max-width: 65ch; padding: 12px 16px; border-radius: 10px; background: var(--seal-tint); color: var(--seal-deep); font-size: 14px; line-height: 1.5; animation: pf-said 180ms var(--ease-house); }
+.pf-said { margin: 16px 0 0; max-width: 65ch; padding: 12px 16px; border-radius: 10px; background: var(--seal-tint); color: var(--seal-deep); font-size: 14px; line-height: 1.5; animation: pf-said var(--dur-hover) var(--ease-house); }
 .pf-said[data-tone='error'] { background: var(--loss-tint); color: var(--ink-1); }
 .hl-panel > .pf-said { margin: 0; border-radius: 0; max-width: none; }
 @keyframes pf-said { from { opacity: 0; transform: translateY(-4px); } }
@@ -19,7 +19,7 @@
 .pf-gap + .pf-gap { margin: 16px 0 0; }
 .pf-field { margin: 0 0 16px; max-width: 420px; }
 .pf-field label, .pf-label { display: block; margin: 0 0 4px; color: var(--ink-2); font-size: 14px; }
-.pf-field input, .pf-field select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--paper-2); border-radius: 10px; background: var(--paper-1); color: var(--ink-1); font: inherit; font-size: 15px; transition: border-color 140ms var(--ease-house); }
+.pf-field input, .pf-field select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--paper-2); border-radius: 10px; background: var(--paper-1); color: var(--ink-1); font: inherit; font-size: 15px; transition: border-color var(--dur-hover) var(--ease-house); }
 .pf-field input:hover:not(:disabled):not([readonly]), .pf-field select:hover:not(:disabled) { border-color: var(--ink-3); }
 .pf-field input:focus-visible, .pf-field select:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
 .pf-field input:disabled, .pf-field input[readonly], .pf-field select:disabled { background: var(--paper-2); color: var(--ink-4); }
@@ -28,7 +28,7 @@
 .pf-facts dt { color: var(--ink-4); }
 .pf-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .pf-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
-.pf-pick button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--paper-2); border-radius: 10px; background: transparent; color: var(--ink-2); font: inherit; font-size: 14px; text-transform: capitalize; cursor: pointer; transition: background-color 140ms var(--ease-house), border-color 140ms, color 140ms, scale 140ms; }
+.pf-pick button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--paper-2); border-radius: 10px; background: transparent; color: var(--ink-2); font: inherit; font-size: 14px; text-transform: capitalize; cursor: pointer; transition: background-color var(--dur-hover) var(--ease-house), border-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house), scale var(--dur-hover) var(--ease-house); }
 .pf-pick button:hover { border-color: var(--seal); color: var(--ink-1); }
 .pf-pick button:active { scale: 0.98; }
 .pf-pick button[aria-pressed='true'] { border-color: var(--seal); background: var(--seal-tint); color: var(--seal-deep); font-weight: 600; }

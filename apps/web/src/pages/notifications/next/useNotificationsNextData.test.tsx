@@ -128,6 +128,47 @@ describe('markAllRead — tenant scope', () => {
   });
 });
 
+describe('a write claims nothing until the register answered', () => {
+  const status = (r: { current: ReturnType<typeof useNotificationsNextData> }) =>
+    r.current.book.register.state === 'ready' ? r.current.book.register.rows[0].status : null;
+
+  it('keeps the line open while the answer is out, then rules it off', async () => {
+    serve(1);
+    const { result } = renderHook(() => useNotificationsNextData());
+    await waitFor(() => expect(result.current.book.register.state).toBe('ready'));
+    let answer!: (v: unknown) => void;
+    api.patch.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    let settled!: Promise<void>;
+    act(() => {
+      settled = result.current.markRead('n-rest-A-0');
+    });
+    expect(status(result)).toBe('unread');
+    // The re-read after the write is not what moves it.
+    api.get.mockReturnValue(new Promise(() => undefined));
+    await act(async () => {
+      answer({ data: {} });
+      await settled;
+    });
+    expect(status(result)).toBe('read');
+  });
+
+  it('rejects with the reason, says it on the page, and leaves the line alone', async () => {
+    serve(1);
+    const { result } = renderHook(() => useNotificationsNextData());
+    await waitFor(() => expect(result.current.book.register.state).toBe('ready'));
+    api.delete.mockRejectedValueOnce(new Error('the kitchen is offline'));
+    let said = '';
+    await act(async () => {
+      await result.current.remove('n-rest-A-0').catch((e: Error) => {
+        said = e.message;
+      });
+    });
+    expect(said).toMatch(/kitchen is offline.*Nothing changed/);
+    expect(result.current.failureNote).toBe(said);
+    expect(status(result)).toBe('unread');
+  });
+});
+
 describe('hasMore — the “Read further back” signal', () => {
   it('retires once the last page has actually been read', async () => {
     serve(250); // three pages of 100
@@ -264,7 +305,7 @@ describe('useNotificationsNextData — the register does the narrowing', () => {
     const { result } = renderHook(() => useNotificationsNextData());
     await waitFor(() => expect(result.current.book.register.state).toBe('ready'));
 
-    act(() => result.current.readFurtherBack());
+    await act(() => result.current.readFurtherBack());
     await waitFor(() => expect(result.current.book.pages).toBe(2));
 
     act(() => result.current.setFilters({ type: 'report', status: null, day: null }));

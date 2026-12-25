@@ -1,8 +1,8 @@
 /**
  * SalesCalendar — the headline of the page (founder: "an important thing for
  * me"). A TradeZella-style month grid where each day carries its own result,
- * and clicking a day opens everything that happened on it (DayDetail, inside
- * the settle 0fr→1fr expansion).
+ * and clicking a day opens everything that happened on it (DayDetail, in a
+ * Collapse).
  *
  * Honesty rules encoded here (ADR 0290):
  *  - Days are the HOUSE's days. "Today" and "future" come from the gateway's
@@ -31,6 +31,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { Collapse } from '@/components/mudavym/Collapse';
 import { animate, settle } from '@/lib/mudavym';
 import type { ActivityItem, AlertItem } from './useDashboardNextData';
 import {
@@ -43,7 +44,8 @@ import {
   type MonthLedger,
   type MonthLedgerState,
 } from './useDashboardNextData';
-import { DASH, dateIn, figure, longDay, money, monthName } from './format';
+import { DASH, dateIn, figure, longDay, monthName } from './format';
+import { moneyIn, type HouseMoney } from './useHouseMoney';
 import DayDetail from './DayDetail';
 import { TryAgain } from './TryAgain';
 
@@ -87,9 +89,13 @@ export interface SalesCalendarProps {
    * their shade measures deliveries; no dollar figure is drawn.
    */
   seesAmounts?: boolean;
-  /** Today's net sales in words, each time today's month answers: a null figure when that read failed, null when none may be said. */
-  onToday?: (sales: { figure: string | null; note: string | null } | null) => void;
+  /** The house's money; without it amounts carry no sign. */
+  money?: HouseMoney;
+  /** Today's net sales, each time today's month answers; null when none may be said. */
+  onToday?: (sales: TodaySales | null) => void;
 }
+
+const UNSIGNED = moneyIn(null);
 
 const MONO_FIG = { fontWeight: 600, fontVariantNumeric: 'tabular-nums' } as const;
 
@@ -152,35 +158,36 @@ function cellFigure(
   salesShown: boolean,
   zoneUnset: boolean,
   seesAmounts: boolean,
+  money: HouseMoney,
 ): string {
   if (!day || zoneUnset) return DASH;
   if (salesShown) {
     if (day.checks == null) return DASH;
     if (day.checks === 0) return '·';
-    return day.net_sales == null ? NOT_RECORDED : money(day.net_sales, 'compact');
+    return day.net_sales == null ? NOT_RECORDED : money.short(day.net_sales);
   }
   if (!seesAmounts) {
     if (day.order_count == null) return DASH;
     return day.order_count > 0 ? '' : '·';
   }
   if (day.procurement_spend == null) return DASH;
-  return day.procurement_spend > 0 ? money(day.procurement_spend, 'compact') : '·';
+  return day.procurement_spend > 0 ? money.short(day.procurement_spend) : '·';
 }
 
 /** A day's net sales in words, for its label (count and say, netsales F1). */
-function salesSaid(day: DayLedger): string {
+function salesSaid(day: DayLedger, money: HouseMoney): string {
   if (day.checks == null) return 'net sales unknown';
   if (day.checks === 0) return 'no sales';
   if (day.net_sales == null) return `net sales ${NOT_RECORDED}`;
   const from = fromChecks(day.net_checks, day.checks);
-  return `net sales ${money(day.net_sales)}${from ? ` ${from}` : ''}`;
+  return `net sales ${money.full(day.net_sales)}${from ? ` ${from}` : ''}`;
 }
 
 /**
  * The month's net sales in words: the figure, then how much of the month it
  * covers. "not recorded" when the counted days' checks carried no subtotal.
  */
-function monthSalesSaid(ledger: MonthLedger | null): { figure: string; from: string[] } {
+function monthSalesSaid(ledger: MonthLedger | null, money: HouseMoney): { figure: string; from: string[] } {
   if (!ledger) return { figure: DASH, from: [] };
   if (
     ledger.monthlyNetSales == null &&
@@ -195,22 +202,29 @@ function monthSalesSaid(ledger: MonthLedger | null): { figure: string; from: str
     fromDays(ledger.monthlyDaysCounted, ledger.monthlyDaysBegun),
     fromChecks(ledger.monthlyNetChecks, ledger.monthlyChecks),
   ].filter((x): x is string => x !== null);
-  return { figure: money(ledger.monthlyNetSales), from };
+  return { figure: money.full(ledger.monthlyNetSales), from };
 }
 
-/** Today's net sales as its month said them: undefined while read, a null figure when the read failed, null when none may be said. */
-function todaySalesSaid(
-  month: MonthLedgerState,
-  clockToday: string,
-): { figure: string | null; note: string | null } | null | undefined {
+/** Today's net sales: `amount` is the figure, null when it was not read; `words` stands in for a figure nobody recorded. */
+export interface TodaySales {
+  amount: number | null;
+  words?: string;
+  note: string | null;
+}
+
+/** Undefined while today's month is read, null when no sales may be said. */
+function todaySalesSaid(month: MonthLedgerState, clockToday: string): TodaySales | null | undefined {
   if (month.state === 'loading') return undefined;
-  if (month.state === 'unknown') return { figure: null, note: null };
+  if (month.state === 'unknown') return { amount: null, note: null };
   const l = month.ledger;
-  const row = l.daily.find((d) => d.date === (l.today ?? clockToday));
+  const today = l.today ?? clockToday;
+  // A ledger of another month says nothing about today, not even that it sold nothing.
+  if (today.slice(0, 7) !== `${l.year}-${String(l.month).padStart(2, '0')}`) return undefined;
+  const row = l.daily.find((d) => d.date === today);
   if (!row || l.zoneUnset || l.amounts === 'withheld' || l.sales !== 'shown') return null;
-  if (row.checks == null) return { figure: null, note: null };
-  if (row.checks > 0 && row.net_sales == null) return { figure: NOT_RECORDED, note: checksSaid(row) };
-  return { figure: money(row.net_sales), note: checksSaid(row) };
+  if (row.checks == null) return { amount: null, note: null };
+  if (row.checks > 0 && row.net_sales == null) return { amount: null, words: NOT_RECORDED, note: checksSaid(row) };
+  return { amount: row.net_sales, note: checksSaid(row) };
 }
 
 function checksSaid(day: DayLedger): string | null {
@@ -228,20 +242,20 @@ function checksSaid(day: DayLedger): string | null {
 function cellLabel(
   dateStr: string,
   day: DayLedger | undefined,
-  o: { salesShown: boolean; zoneUnset: boolean; seesAmounts: boolean; isToday: boolean },
+  o: { salesShown: boolean; zoneUnset: boolean; seesAmounts: boolean; isToday: boolean; money: HouseMoney },
 ): string {
   const head = `${longDay(dateStr)}${o.isToday ? ', today' : ''}`;
   if (!day) return head;
   const parts: string[] = [];
   if (o.zoneUnset) parts.push('figures unknown, the house time zone is not set');
   else {
-    if (o.salesShown) parts.push(salesSaid(day));
+    if (o.salesShown) parts.push(salesSaid(day, o.money));
     if (o.seesAmounts) {
       parts.push(
         day.procurement_spend == null
           ? 'paid to vendors unknown'
           : day.procurement_spend > 0
-            ? `${money(day.procurement_spend)} paid to vendors`
+            ? `${o.money.full(day.procurement_spend)} paid to vendors`
             : 'no deliveries',
       );
     } else {
@@ -258,7 +272,7 @@ function cellLabel(
   return `${head}: ${parts.join(', ')}`;
 }
 
-export function SalesCalendar({ restaurantId, alerts, activity, zone = null, seesAmounts: mayShow = true, onToday }: SalesCalendarProps) {
+export function SalesCalendar({ restaurantId, alerts, activity, zone = null, seesAmounts: mayShow = true, money = UNSIGNED, onToday }: SalesCalendarProps) {
   const now = new Date();
   // DASH-W20: the clock's today is the house's (the stats' zone) — it picks the
   // month the address leaves out. ADR 0290: once the month answers, its own
@@ -319,14 +333,12 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
   const salesShown = seesAmounts && ledger?.sales === 'shown';
   const zoneUnset = ledger?.zoneUnset === true;
   // undefined = still being read: what was said stands until this read answers.
-  const sales = mayShow ? todaySalesSaid(todaysMonth, clockToday) : null;
-  const said = sales !== undefined;
-  const todayFigure = sales?.figure;
-  const todayNote = sales?.note ?? null;
+  const sales = mayShow ? todaySalesSaid(todaysMonth, clockToday) : undefined;
+  const saidKey = sales === undefined ? undefined : JSON.stringify(sales);
   useEffect(() => {
-    if (said) onToday?.(todayFigure === undefined ? null : { figure: todayFigure, note: todayNote });
-  }, [said, todayFigure, todayNote, onToday]);
-  const monthSales = monthSalesSaid(ledger);
+    if (saidKey !== undefined) onToday?.(JSON.parse(saidKey) as TodaySales | null);
+  }, [saidKey, onToday]);
+  const monthSales = monthSalesSaid(ledger, money);
   const headline = (d: DayLedger | undefined): number | null =>
     d ? (salesShown ? d.net_sales : seesAmounts ? d.procurement_spend : d.order_count) : null;
   const maxHead = useMemo(
@@ -344,12 +356,12 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
         Math.max(
           0,
           ...daily.map((d) => {
-            const f = cellFigure(d, salesShown, zoneUnset, seesAmounts);
+            const f = cellFigure(d, salesShown, zoneUnset, seesAmounts, money);
             return f === NOT_RECORDED ? 0 : f.length;
           }),
         ),
       ),
-    [daily, salesShown, zoneUnset, seesAmounts],
+    [daily, salesShown, zoneUnset, seesAmounts, money],
   );
 
   // Monday-first leading blanks.
@@ -357,6 +369,16 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
   const daysInMonth = new Date(cursor.year, cursor.month, 0).getDate();
 
   const selectedDay = selected ? daily.find((d) => d.date === selected) ?? null : null;
+  // The day being put away stays drawn while its panel folds.
+  const [leaving, setLeaving] = useState<DayLedger | null>(null);
+  useEffect(() => {
+    if (selectedDay) {
+      setLeaving(selectedDay);
+      return;
+    }
+    const t = setTimeout(() => setLeaving(null), 300);
+    return () => clearTimeout(t);
+  }, [selectedDay]);
 
   /* Staggered arrival — once per month load, on the real cells. */
   useEffect(() => {
@@ -429,7 +451,7 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
           <>
             paid to vendors{' '}
             <span className="text-inkm-1" style={MONO_FIG}>
-              {money(ledger?.monthlySpend)}
+              {money.full(ledger?.monthlySpend)}
             </span>
             {' · '}
           </>
@@ -475,7 +497,7 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
           const isToday = houseToday !== null && dateStr === todayStr;
           const head = zoneUnset ? null : headline(day);
           const heat = head != null && head > 0 ? 0.05 + 0.17 * (head / maxHead) : 0;
-          const fig = cellFigure(day, salesShown, zoneUnset, seesAmounts);
+          const fig = cellFigure(day, salesShown, zoneUnset, seesAmounts, money);
           // Count and say: a figure short of its day's checks says so here.
           const from = salesShown && !zoneUnset && day ? fromChecks(day.net_checks, day.checks) : null;
           return (
@@ -494,7 +516,7 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
               // holds — and says which day is open and which is today.
               aria-pressed={selected === dateStr}
               aria-current={isToday ? 'date' : undefined}
-              aria-label={cellLabel(dateStr, day, { salesShown, zoneUnset, seesAmounts, isToday })}
+              aria-label={cellLabel(dateStr, day, { salesShown, zoneUnset, seesAmounts, isToday, money })}
               // color-mix keeps the heat on the seal TOKEN, so both grounds
               // (İznik on paper, lifted teal on charcoal) resolve correctly;
               // browsers without color-mix quietly keep the paper-1 ground.
@@ -513,7 +535,7 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
                   </span>
                 )}
               </span>
-              {month.state === 'loading' && !isFuture ? (
+              {(month.state === 'loading' || (money.read === 'reading' && fig === '…')) && !isFuture ? (
                 <span className="dn-skel h-3 w-8" aria-hidden />
               ) : (
                 <span
@@ -548,30 +570,28 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
         </p>
       )}
 
-      {/* settle 0fr→1fr — the founder's favourite — around the day panel */}
-      <div className="dn-expand" data-open={!!selectedDay}>
-        <div>
-          <DayDetail
-            day={selectedDay}
-            daily={daily}
-            zone={ledger?.timezone}
-            sales={seesAmounts ? ledger?.sales : undefined}
-            today={todayStr}
-            dayOrders={dayOrders}
-            seesAmounts={seesAmounts}
-            alerts={alerts}
-            activity={activity}
-            onScrub={(d) => show(cursor, d)}
-            onClose={() => {
-              const closing = selected;
-              show(cursor, null);
-              // DASH-W34: hand focus back to the square that opened the panel,
-              // so a keyboard isn't sent back to the top of the page.
-              if (closing) gridRef.current?.querySelector<HTMLButtonElement>(`[data-date="${closing}"]`)?.focus();
-            }}
-          />
-        </div>
-      </div>
+      <Collapse open={!!selectedDay}>
+        <DayDetail
+          money={money}
+          day={selectedDay ?? leaving}
+          daily={daily}
+          zone={ledger?.timezone}
+          sales={seesAmounts ? ledger?.sales : undefined}
+          today={todayStr}
+          dayOrders={dayOrders}
+          seesAmounts={seesAmounts}
+          alerts={alerts}
+          activity={activity}
+          onScrub={(d) => show(cursor, d)}
+          onClose={() => {
+            const closing = selected;
+            show(cursor, null);
+            // DASH-W34: hand focus back to the square that opened the panel,
+            // so a keyboard isn't sent back to the top of the page.
+            if (closing) gridRef.current?.querySelector<HTMLButtonElement>(`[data-date="${closing}"]`)?.focus();
+          }}
+        />
+      </Collapse>
     </section>
   );
 }

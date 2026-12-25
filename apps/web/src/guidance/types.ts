@@ -144,7 +144,14 @@ export const PAGE_TOUR_ROUTES: Partial<Record<PageTourId, string>> = {
 export function resolveGuidancePageId(
   pathname: string,
   search?: string,
+  role?: string | null,
 ): PageTourId | null {
+  // The home of a person on the floor is three buttons and a short list: there
+  // is nothing on it to tour. The desk they reach at /?view=day has one.
+  if (pathname === '/' && role === 'staff') {
+    const at = new URLSearchParams(search ?? '')
+    if (at.get('view') !== 'day' && !at.has('day') && !at.has('month')) return null
+  }
   if (pathname === '/settings') {
     const tab = new URLSearchParams(search ?? '').get('tab')
     return tab === 'services' ? 'settings-services' : null

@@ -22,18 +22,21 @@ export const dashboardTour: TourDefinition = {
     },
     {
       element: 'section[aria-label="Waiting on you"]',
+      open: '[data-testid="dn-tab-orders"]',
       title: 'Approve what waits on you',
       description:
         'Orders waiting for your approval. Open one and hold to approve it.',
     },
     {
       element: 'section[aria-label="Running low"]',
+      open: '[data-testid="dn-tab-low"]',
       title: 'See what is running low',
       description:
         'Wines below their minimum, the furthest below first. The Inventory link opens the inventory page, not a list of only these.',
     },
     {
       element: '[data-testid="one-tap-open-sheet"]',
+      open: '[data-testid="dn-tab-tasks"]',
       title: 'Leave yourself a one-tap action',
       description:
         'Write down a piece of work, and it waits here until someone marks it done or rules it out.',

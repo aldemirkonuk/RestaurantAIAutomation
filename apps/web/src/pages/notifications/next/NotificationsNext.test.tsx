@@ -13,7 +13,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { Notification } from '@/services/api/notifications';
 
@@ -315,11 +315,12 @@ describe('NotificationsNext — the day-book', () => {
       </MemoryRouter>,
     );
     const items = within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('listitem', { hidden: true });
-    expect(screen.getByRole('status').textContent).toMatch(/^Done\. 3 wines dropped below par/);
+    const place = () => screen.getAllByRole('status').find((el) => /^Done\. /.test(el.textContent ?? ''))!;
+    expect(place().textContent).toMatch(/^Done\. 3 wines dropped below par/);
     // It sits where the line was: above the one that was below it.
     expect(items.length).toBeGreaterThan(0);
     expect(
-      screen.getByRole('status').compareDocumentPosition(screen.getByText('Chablis is below par')) &
+      place().compareDocumentPosition(screen.getByText('Chablis is below par')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
@@ -981,6 +982,29 @@ describe('NotificationsNext — the held low-stock queue (founder, 2026-09-26, r
       heldHeading.compareDocumentPosition(needsHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByText(/1 wine is below par and nobody has been told yet/)).toBeInTheDocument();
+  });
+
+  it('shows the open lines when the held read hangs', () => {
+    vi.useFakeTimers();
+    try {
+      mockData.current = base([row({})]);
+      mockHeld.current = { state: 'loading', refresh: vi.fn() };
+      draw();
+      expect(screen.queryByRole('button', { name: /3 wines dropped below par/ })).toBeNull();
+      act(() => void vi.advanceTimersByTime(2500));
+      expect(screen.getByRole('button', { name: /3 wines dropped below par/ })).toBeInTheDocument();
+      expect(screen.getByText('Reading the low-stock wines held for the digest.')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the main button’s place while the book is read, out of reach', () => {
+    const b = base([]);
+    mockData.current = { ...b, book: { ...b.book, register: { state: 'loading' } } };
+    draw();
+    expect(screen.queryByRole('button', { name: 'Start with the first' })).toBeNull();
+    expect(screen.getByText('Start with the first')).not.toBeVisible();
   });
 
   it('"Read it now" re-reads the held queue as well as the book', () => {

@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRestaurantSettingsStore } from '@/stores';
 import { confirmPourSize, getTargetMargin, type TargetMarginReadout } from '@/services/api/pricing';
-import { Action, Choice, Note, Row, SaveFailure, fieldStyle } from './SectionKit';
+import { Action, Choice, Note, Opening, Row, SaveFailure, fieldStyle } from './SectionKit';
 import { PROVENANCE_UNKNOWN } from './st-format';
 import { readPourInput } from './TargetMarginSection';
 
@@ -55,7 +55,7 @@ function HousePour() {
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
 
-  if (load.status === 'loading') return <Note>Reading the house's pour…</Note>;
+  if (load.status === 'loading') return <Opening name="the house’s pour" rows={1} rowHeight={112} />;
   if (load.status === 'error' || !load.reg.readable) {
     const reason = load.status === 'error' ? load.message : load.reg.reason ?? 'no reason was given';
     return (
@@ -77,6 +77,7 @@ function HousePour() {
       setPour(next.pour.ml === null ? '' : String(next.pour.ml));
     } catch (err) {
       setFailed({ message: messageOf(err) });
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -102,8 +103,8 @@ function HousePour() {
             style={{ ...fieldStyle, width: 76, textAlign: 'right' }}
           />
           <span className="st-caption">ml</span>
-          <Action disabled={busy || !read.canConfirm} onClick={() => void confirm()}>
-            {busy ? 'Confirming…' : 'Confirm'}
+          <Action busy="Confirming…" done="Confirmed" disabled={!read.canConfirm} run={confirm}>
+            Confirm
           </Action>
         </span>
       }

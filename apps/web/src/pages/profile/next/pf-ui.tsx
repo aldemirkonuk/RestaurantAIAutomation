@@ -18,6 +18,8 @@
  * shape for every element on the page".
  */
 
+import { Answer } from '../../../components/house/Answer';
+import { Watched } from '../../../components/house/Watched';
 import { type ReactNode } from 'react';
 import { FoldRow, ListGroup, type RowTone } from '../../../components/settings/HouseList';
 import { EM } from './pf-format';
@@ -58,8 +60,9 @@ export function Card({ id, title, value, tone, lead, defaultOpen, children }: {
   );
 }
 
-export function RetryLink({ onClick }: { onClick: () => void }) {
-  return <button type="button" className="pf-link" onClick={onClick}>Try again</button>;
+/** Goes away when the read lands; still here means it did not. */
+export function RetryLink({ onClick }: { onClick: () => unknown }) {
+  return <Answer leaves why={null} className="pf-link" run={onClick} busy="Reading…" done="Read">Try again</Answer>;
 }
 
 const STATE_WORD: Record<ConnectionState, string> = {
@@ -99,10 +102,20 @@ export function ConnectionRow({ id, title, value, subtitle, state, reason, contr
   );
 }
 
-export function Btn({ children, onClick, disabled, busy, emphasis = 'quiet', title, type = 'button', 'aria-label': ariaLabel }: {
+/** With `landed` it answers on itself: busy, then what came of it. */
+export function Btn({ children, onClick, disabled, busy, landed, busyLabel, doneLabel, emphasis = 'quiet', title, type = 'button', 'aria-label': ariaLabel }: {
   children: ReactNode; onClick?: () => void; disabled?: boolean; busy?: boolean; emphasis?: 'quiet' | 'seal';
+  landed?: boolean | null; busyLabel?: string; doneLabel?: string;
   title?: string; type?: 'button' | 'submit'; 'aria-label'?: string;
 }) {
+  if (landed !== undefined) {
+    return (
+      <Watched type={type} className="hl-btn" data-tone={emphasis === 'seal' ? undefined : 'quiet'} busy={busy ?? false} landed={landed}
+        busyLabel={busyLabel} doneLabel={doneLabel} onClick={onClick} disabled={disabled} title={title} aria-label={ariaLabel}>
+        {children}
+      </Watched>
+    );
+  }
   return (
     <button type={type} className="hl-btn" data-tone={emphasis === 'seal' ? undefined : 'quiet'}
       onClick={onClick} disabled={disabled} aria-busy={busy || undefined} title={title} aria-label={ariaLabel}>

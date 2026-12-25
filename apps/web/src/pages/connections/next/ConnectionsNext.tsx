@@ -108,6 +108,8 @@ import {
   type RowPermission,
 } from './AttachmentRow';
 import { PageHead } from '../../../components/mudavym/PageHead';
+import { Arriving, SkeletonRows } from '../../../components/mudavym';
+import { useSettled } from '../../../components/house/useSettled';
 import { Why } from '../../../components/mudavym/Why';
 import { byProvider, LinkRow, ListGroup, NoMatch, ProviderGroup, SearchField } from '../../../components/settings/HouseList';
 import type { MailSetupView } from '../../communications/next/useMailSetup';
@@ -281,10 +283,15 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState('');
+  const settled = useSettled(
+    Boolean(d.restaurantId) && ![d.pos, d.sender, d.mailSetup, d.textSenders, d.ical, d.provider, d.payments, d.mcp, d.houseGrants, d.mailArchive, d.catalog, d.mailReader]
+      .some((r) => r.loading),
+  );
 
   /**
    * Bring the fragment's register into view once its register has answered.
    *
+   * Waits for `settled` too: the registers are not in the page before it.
    * Depends on the four register reads rather than on mount alone: a `#payment`
    * arriving while the payment register is still loading would scroll to a
    * skeleton and then be left behind when the real rows pushed the page down.
@@ -295,7 +302,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
   const anchorReady =
     !d.pos.loading && !d.payments.loading && !d.mcp.loading && !d.houseGrants.loading;
   useEffect(() => {
-    if (!hash || !anchorReady) return;
+    if (!hash || !settled || !anchorReady) return;
     if (!(REGISTER_ANCHORS as readonly string[]).includes(hash)) return;
     const el = document.getElementById(hash);
     if (!el?.scrollIntoView) return;
@@ -303,7 +310,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-  }, [hash, anchorReady]);
+  }, [hash, settled, anchorReady]);
 
   /* The reader's own calendar link (ADR 0111, 2026-09-21). The address is on
      the answer to the LATEST act that made a secret, and only there — the
@@ -462,6 +469,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
         <IntegrationReturnNotice />
         <PageHead title="Connections" status={standing(d.tally)} />
 
+        <Arriving ready={settled} label="Reading what is connected…" shape={<SkeletonRows rows={10} rowHeight={67} />}>
         {!query && mailLost ? (
           <div className="hl-next" data-tone="warn" role="status" data-testid="mail-reconnect-banner">
             <p className="hl-next__say">
@@ -710,19 +718,19 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                         // No seal ring on this (audit, 2026-09-04): its weight
                         // is carried by `stopNote` below, in words.
                         label: 'Get a new link',
-                        busy: d.regenerateFeed.isPending,
+                        busy: d.regenerateFeed.isPending, landed: d.regenerateFeed.isSuccess, busyLabel: 'Making it…', doneLabel: 'New link made',
                         onClick: () => d.regenerateFeed.mutate(),
                       },
                       {
                         label: 'Stop my link',
-                        busy: d.revokeFeed.isPending,
+                        busy: d.revokeFeed.isPending, landed: d.revokeFeed.isSuccess, busyLabel: 'Stopping…', doneLabel: 'Stopped',
                         onClick: () => d.revokeFeed.mutate(),
                       },
                     ]
                   : [
                       {
                         label: 'Connect my calendar',
-                        busy: d.createFeed.isPending,
+                        busy: d.createFeed.isPending, landed: d.createFeed.isSuccess, busyLabel: 'Connecting…', doneLabel: 'Connected',
                         onClick: () => d.createFeed.mutate(),
                       },
                     ]
@@ -1057,13 +1065,13 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                   controls={[
                     {
                       label: s.consent.given ? 'Withdraw consent' : 'Consent',
-                      busy: d.setConsent.isPending,
+                      busy: d.setConsent.isPending, key: 'setConsent', landed: d.setConsent.isSuccess, busyLabel: 'Recording…', doneLabel: 'Recorded',
                       onClick: () =>
                         d.setConsent.mutate({ id: s.id, given: !s.consent.given }),
                     },
                     {
                       label: 'Check again',
-                      busy: d.probeServer.isPending,
+                      busy: d.probeServer.isPending, landed: d.probeServer.isSuccess, busyLabel: 'Asking it…', doneLabel: 'Asked',
                       onClick: () => d.probeServer.mutate(s.id),
                     },
                     // A HOLD, not a click (audit, 2026-09-04). The first build
@@ -1205,7 +1213,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                       label: g.houseAccess.revoked
                         ? 'Use it again'
                         : 'Stop the house using it',
-                      busy: d.setHouseGrantAccess.isPending,
+                      busy: d.setHouseGrantAccess.isPending, key: 'setHouseGrantAccess', landed: d.setHouseGrantAccess.isSuccess, busyLabel: 'Recording…', doneLabel: 'Recorded',
                       onClick: () =>
                         d.setHouseGrantAccess.mutate({
                           connectionId: g.connectionId,
@@ -1400,6 +1408,8 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
             <div className="cx-nomatch"><NoMatch query={query} what="connection" onClear={() => setQuery('')} /></div>
           </div>
         </RowQuery.Provider>
+
+        </Arriving>
 
         <div className="hl-after">
           <Why label="What is counted here">

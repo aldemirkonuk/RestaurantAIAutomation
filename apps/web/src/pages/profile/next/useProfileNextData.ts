@@ -984,13 +984,13 @@ export function useProfileNextData() {
     hasPassword,
     linked,
     credentialCount,
-    refetchMe: () => void meQ.refetch(),
+    refetchMe: () => meQ.refetch(),
 
     /* read 2 */
     locationState: readState(locationQ, locationEnabled),
     locationError: locationQ.isError ? apiMessage(locationQ.error) : null,
     location: locationQ.data ?? null,
-    refetchLocation: () => void locationQ.refetch(),
+    refetchLocation: () => locationQ.refetch(),
 
     /* read 5 — model context */
     // Idle means "no house"; before the houses are read it is only unread.
@@ -1003,10 +1003,7 @@ export function useProfileNextData() {
      * different sentences and the register prints different ones.
      */
     mcpRuntime: mcpRuntimeQ.data ?? null,
-    refetchMcp: () => {
-      void mcpQ.refetch();
-      void mcpRuntimeQ.refetch();
-    },
+    refetchMcp: () => Promise.all([mcpQ.refetch(), mcpRuntimeQ.refetch()]),
 
     /* read 6 — payment */
     paymentsState: readState(paymentsQ, !!uid && !!rid && !connectionsRouted),
@@ -1018,7 +1015,7 @@ export function useProfileNextData() {
      * are different sentences and the page prints different ones.
      */
     paymentProvider: paymentsQ.data?.provider ?? null,
-    refetchPayments: () => void paymentsQ.refetch(),
+    refetchPayments: () => paymentsQ.refetch(),
     /**
      * The BROWSER's half of the Stripe credential, read here rather than asked
      * of the gateway. `VITE_STRIPE_PUBLISHABLE_KEY` is baked into this bundle
@@ -1038,10 +1035,7 @@ export function useProfileNextData() {
     workspace,
     connectionsUnreadable,
     connectedWorkspaceCount,
-    refetchWorkspace: () => {
-      void catalogQ.refetch();
-      void connectionsQ.refetch();
-    },
+    refetchWorkspace: () => Promise.all([catalogQ.refetch(), connectionsQ.refetch()]),
 
     /* writes */
     saveAccount,

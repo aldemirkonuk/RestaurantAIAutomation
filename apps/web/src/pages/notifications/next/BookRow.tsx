@@ -8,6 +8,7 @@
 import { useState, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { Archive, ArrowRight, Check, CornerUpLeft, Sunrise, Trash2 } from 'lucide-react';
+import { Answer } from '@/components/house/Answer';
 import { Collapse } from '@/components/mudavym/Collapse';
 import type { Notification } from '@/services/api/notifications';
 import type { FoldFreshness } from './nt-book';
@@ -43,10 +44,11 @@ export interface BookRowProps {
   /** Keyboard cursor — j/k move it, and the line shows where it is. */
   selected?: boolean;
   rowRef?: Ref<HTMLLIElement>;
-  onRuleOff?: () => void;
-  onReopen?: () => void;
-  onArchive?: () => void;
-  onDelete?: () => void;
+  /** These four go to the register: they settle when it answered, and reject when it refused. */
+  onRuleOff?: () => unknown;
+  onReopen?: () => unknown;
+  onArchive?: () => unknown;
+  onDelete?: () => unknown;
   /** Put the line down for `ms`; it wakes on its own. Per browser. */
   onSnooze?: (ms: number) => void;
   /** Bring a sleeping line back now. */
@@ -196,16 +198,16 @@ export function BookRow({
               </Link>
             )}
             {onRuleOff && (
-              <button type="button" onClick={onRuleOff} className="nt-btn mdv-press">
+              <Answer run={onRuleOff} busy="Marking…" className="nt-btn mdv-press">
                 <Check size={16} strokeWidth={1.75} aria-hidden />
                 Mark done
-              </button>
+              </Answer>
             )}
             {onReopen && (
-              <button type="button" onClick={onReopen} className="nt-btn mdv-press">
+              <Answer run={onReopen} busy="Reopening…" done="Open again" className="nt-btn mdv-press">
                 <CornerUpLeft size={16} strokeWidth={1.75} aria-hidden />
                 Reopen
-              </button>
+              </Answer>
             )}
             {onWake && (
               <button type="button" onClick={onWake} className="nt-btn mdv-press">
@@ -239,16 +241,16 @@ export function BookRow({
             )}
             <div className="nt-acts pb-1">
               {onArchive && (
-                <button type="button" onClick={onArchive} className="nt-btn mdv-press">
+                <Answer run={onArchive} busy="Archiving…" done="Archived" className="nt-btn mdv-press">
                   <Archive size={16} strokeWidth={1.75} aria-hidden />
                   Archive
-                </button>
+                </Answer>
               )}
               {onDelete && (
-                <button type="button" onClick={onDelete} className="nt-btn mdv-press">
+                <Answer run={onDelete} busy="Deleting…" done="Deleted" className="nt-btn mdv-press">
                   <Trash2 size={16} strokeWidth={1.75} aria-hidden />
                   Delete
-                </button>
+                </Answer>
               )}
             </div>
           </Collapse>

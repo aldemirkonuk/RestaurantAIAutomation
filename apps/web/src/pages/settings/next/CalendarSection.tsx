@@ -55,10 +55,11 @@ export function CalendarSection({ data }: { data: SettingsNextData }) {
                 consequence={`Makes an address only you use. It needs no login, so anyone holding it sees what you see. ${SHOWN_ONCE}`}
                 control={
                   <Action
-                    disabled={writer.busy === 'ical-create'}
-                    onClick={() => void createIcal()}
+                    busy="Connecting…"
+                    done="Connected"
+                    run={createIcal}
                   >
-                    {writer.busy === 'ical-create' ? 'Connecting…' : 'Connect my calendar'}
+                    Connect my calendar
                   </Action>
                 }
               />
@@ -112,7 +113,7 @@ export function CalendarSection({ data }: { data: SettingsNextData }) {
                   confirmLabel="Yes, make a new link"
                   busy={writer.busy === 'ical'}
                   consequence="Your current address stops at once."
-                  onConfirm={() => void regenerateIcal()}
+                  onConfirm={regenerateIcal}
                 />
               }
             />
@@ -126,7 +127,7 @@ export function CalendarSection({ data }: { data: SettingsNextData }) {
                   confirmLabel="Yes, stop my link"
                   busy={writer.busy === 'ical-revoke'}
                   consequence="Your current address stops at once."
-                  onConfirm={() => void revokeIcal()}
+                  onConfirm={revokeIcal}
                 />
               }
             />

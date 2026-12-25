@@ -10,6 +10,7 @@ import type { IntegrationId } from '../../../services/api/integrations';
 
 /** The linked accounts that open this one. */
 export function SignInRows({ data }: { data: ProfileNextData }) {
+  const [asking, setAsking] = useState<'google' | 'microsoft' | null>(null);
   const [signInMsg, setSignInMsg] = useState<{ tone: 'error' | 'done'; text: string } | null>(null);
   const linked = data.linked;
   const lastCredential = data.credentialCount !== null && data.credentialCount <= 1;
@@ -17,10 +18,13 @@ export function SignInRows({ data }: { data: ProfileNextData }) {
   const unlink = async (provider: 'google' | 'microsoft', label: string) => {
     setSignInMsg(null);
     try {
+      setAsking(provider);
       await data.unlinkProvider(provider);
       setSignInMsg({ tone: 'done', text: `${label} unlinked.` });
     } catch (e) {
       setSignInMsg({ tone: 'error', text: `${label} could not be unlinked — ${String((e as Error).message)}` });
+    } finally {
+      setAsking(null);
     }
   };
 
@@ -45,6 +49,7 @@ export function SignInRows({ data }: { data: ProfileNextData }) {
         controls={
           linked === null ? null : linked.google ? (
             <Btn
+              busy={asking === 'google'} landed={signInMsg?.tone === 'done'} busyLabel="Unlinking…" doneLabel="Unlinked"
               onClick={() => void unlink('google', 'Google')}
               disabled={lastCredential}
               title={lastCredential ? 'Set a password first' : undefined}
@@ -83,7 +88,8 @@ export function SignInRows({ data }: { data: ProfileNextData }) {
         }
         controls={
           linked?.microsoft ? (
-            <Btn onClick={() => void unlink('microsoft', 'Microsoft')} disabled={lastCredential}>
+            <Btn onClick={() => void unlink('microsoft', 'Microsoft')} disabled={lastCredential}
+              busy={asking === 'microsoft'} landed={signInMsg?.tone === 'done'} busyLabel="Unlinking…" doneLabel="Unlinked">
               Unlink
             </Btn>
           ) : (
@@ -98,15 +104,19 @@ export function SignInRows({ data }: { data: ProfileNextData }) {
 
 /** The workspaces this person let Mudavym write to. */
 export function ConnectionsRegister({ data }: { data: ProfileNextData }) {
+  const [leaving, setLeaving] = useState<IntegrationId | null>(null);
   const [workMsg, setWorkMsg] = useState<{ tone: 'error' | 'done'; text: string } | null>(null);
 
   const disconnect = async (id: IntegrationId, label: string) => {
     setWorkMsg(null);
+    setLeaving(id);
     try {
       await data.disconnectWorkspace(id);
       setWorkMsg({ tone: 'done', text: `${label} disconnected. The grant was revoked at the provider first.` });
     } catch (e) {
       setWorkMsg({ tone: 'error', text: `${label} could not be disconnected — ${String((e as Error).message)}` });
+    } finally {
+      setLeaving(null);
     }
   };
 
@@ -147,7 +157,10 @@ export function ConnectionsRegister({ data }: { data: ProfileNextData }) {
               reason={w.blockedReason}
               controls={
                 w.state === 'connected' ? (
-                  <Btn onClick={() => void disconnect(w.id, w.label)}>Disconnect</Btn>
+                  <Btn onClick={() => void disconnect(w.id, w.label)} busy={leaving === w.id} landed={workMsg?.tone === 'done'}
+                    busyLabel="Disconnecting…" doneLabel="Disconnected">
+                    Disconnect
+                  </Btn>
                 ) : w.state === 'available' ? (
                   <Link
                     to={`/authorize/${w.id}?returnPath=/profile`}

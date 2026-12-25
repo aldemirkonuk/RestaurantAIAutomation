@@ -28,6 +28,7 @@
  * because that is the one refusal a person can fix in five minutes.
  */
 
+import { Watched } from '../../../components/house/Watched';
 import { useEffect, useRef, useState } from 'react';
 import { ListGroup } from '../../../components/settings/HouseList';
 import { Why } from '../../../components/mudavym/Why';
@@ -748,16 +749,17 @@ function PriceCodeRegister({
                         disabled={!canManage || withdrawing}
                         onChange={(e) => setReason(e.target.value)}
                       />{' '}
-                      <button
-                        type="button"
+                      <Watched
                         className="hl-btn" data-tone="quiet"
-                        disabled={!canManage || withdrawing}
+                        busy={withdrawing}
+                        landed={withdrawNote?.tone === 'done'}
+                        busyLabel="Withdrawing…"
+                        doneLabel="Withdrawn"
+                        disabled={!canManage}
                         onClick={() => void confirmWithdrawal(m.id)}
                       >
-                        {withdrawing
-                          ? `Withdrawing ${m.priceCode}…`
-                          : `Withdraw ${m.priceCode}`}
-                      </button>{' '}
+                        {`Withdraw ${m.priceCode}`}
+                      </Watched>{' '}
                       <button
                         type="button"
                         className="hl-btn" data-tone="quiet"
@@ -906,14 +908,17 @@ function PriceCodeRegister({
             onChange={(e) => setEvidence(e.target.value)}
           />
         </div>
-        <button
-          type="button"
+        <Watched
           className="hl-btn" data-tone="quiet"
-          disabled={!canManage || sending}
+          busy={sending}
+          landed={formNote?.tone === 'done'}
+          busyLabel="Stating…"
+          doneLabel="Stated"
+          disabled={!canManage}
           onClick={() => void submit()}
         >
-          {sending ? 'Stating…' : 'State what this code means'}
-        </button>
+          State what this code means
+        </Watched>
         {formNote ? (
           <p
             className={

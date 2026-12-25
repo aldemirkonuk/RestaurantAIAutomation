@@ -49,7 +49,7 @@
  * kitchen is thrown away because someone walked past it.
  */
 
-import { useMemo, useRef, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties, type FormEvent } from 'react';
 import {
   Bell,
   BookOpen,
@@ -63,7 +63,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { Sheet } from '@/components/mudavym';
+import { ActButton, Sheet, useAct } from '@/components/mudavym';
 import type { OneTapAction, Register } from './OneTapPanel';
 
 /**
@@ -189,14 +189,23 @@ export function OneTapSheet({
       : 'Where it is done has to start with / for a page in this house, or with https:// for somewhere outside it. Nothing is saved until it does.';
   }, [draft.actionUrl]);
 
-  const canSave = draft.title.trim() !== '' && !urlProblem && !busy;
+  const complete = draft.title.trim() !== '' && !urlProblem;
+  const saving = useAct(() => onSave(draft, editing?.id ?? null));
+  const removing = useAct((id: string) => onRemove(id));
+  const { reset: forgetSave } = saving;
+  const { reset: forgetRemove } = removing;
+  useEffect(() => {
+    if (open) return;
+    forgetSave();
+    forgetRemove();
+  }, [open, forgetSave, forgetRemove]);
 
   const set = (patch: Partial<OneTapDraft>) => onDraft({ ...draft, ...patch });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!canSave) return;
-    void onSave(draft, editing?.id ?? null).catch(() => undefined);
+    if (!complete || busy) return;
+    void saving.go();
   };
 
   const field: CSSProperties = {
@@ -250,29 +259,32 @@ export function OneTapSheet({
           </span>
           <div className="flex items-center gap-2">
             {editing && (
-              <button
-                type="button"
-                disabled={busy}
+              <ActButton
+                tone="none"
+                state={removing.state}
+                disabled={busy && removing.state !== 'busy'}
+                busyLabel="Removing…"
+                doneLabel="Removed"
                 data-testid="one-tap-remove"
-                onClick={() => void onRemove(editing.id).catch(() => undefined)}
+                onClick={() => void removing.go(editing.id)}
                 className="dn-btn mdv-press"
               >
                 Remove this task
-              </button>
+              </ActButton>
             )}
-            <button
+            <ActButton
+              tone="none"
               type="submit"
               form="one-tap-form"
-              disabled={!canSave}
+              state={saving.state}
+              disabled={!complete || (busy && saving.state !== 'busy')}
+              busyLabel="Saving…"
+              doneLabel="Saved"
               data-testid="one-tap-save"
               className="dn-btn dn-btn--main mdv-press"
             >
-              {busy
-                ? 'Saving…'
-                : editing
-                  ? 'Save the change'
-                  : 'Add this task'}
-            </button>
+              {editing ? 'Save the change' : 'Add this task'}
+            </ActButton>
           </div>
         </div>
       }

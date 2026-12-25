@@ -32,6 +32,7 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, RotateCw, TriangleAlert } from 'lucide-react';
+import { Answer } from '@/components/house/Answer';
 import { Collapse } from '@/components/mudavym/Collapse';
 import type { HeldLowStockCrossing } from '@/services/api/notifications';
 import { stampOf, timeAgo } from './nt-format';
@@ -77,7 +78,7 @@ function HeldLine({ h }: { h: HeldLowStockCrossing }) {
 }
 
 export interface HeldBandProps {
-  held: HeldVM & { refresh: () => void };
+  held: HeldVM & { refresh: () => unknown };
 }
 
 export function HeldBand({ held }: HeldBandProps) {
@@ -107,10 +108,10 @@ export function HeldBand({ held }: HeldBandProps) {
               : `The held low-stock wines could not be read (${held.failure.message}). This is not a claim that none are waiting.`}
           </span>
           {!held.failure.forbidden && (
-            <button type="button" onClick={held.refresh} className="nt-btn">
+            <Answer leaves run={held.refresh} why={null} busy="Reading…" failed="Still not read" className="nt-btn">
               <RotateCw size={16} strokeWidth={1.75} aria-hidden />
               Try again
-            </button>
+            </Answer>
           )}
         </div>
       )}
