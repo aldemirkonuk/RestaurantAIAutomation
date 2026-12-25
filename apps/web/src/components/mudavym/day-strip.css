@@ -95,7 +95,7 @@
 
 .mdv-ds-quiet {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -147,7 +147,7 @@
 
 .mdv-ds-wd {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 8.5px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   color: var(--ink-4);
 }

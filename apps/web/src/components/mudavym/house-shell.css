@@ -119,7 +119,7 @@
   display: block;
   padding: 12px 10px 5px;
   font-family: var(--mdv-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -221,7 +221,7 @@
   writing-mode: vertical-rl;
   transform: rotate(180deg);
   font-family: var(--mdv-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-4);
@@ -274,7 +274,7 @@
 .mdv-counter__eyebrow {
   margin: 0;
   font-family: var(--mdv-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -284,7 +284,7 @@
 .mdv-counter__read {
   margin-left: auto;
   font-family: var(--mdv-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-4);
   text-align: right;
 }
@@ -354,7 +354,7 @@
   width: 58px;
   padding-top: 3px;
   font-family: var(--mdv-mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -389,7 +389,7 @@
   flex: none;
   padding-top: 3px;
   font-family: var(--mdv-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-4);
   white-space: nowrap;
 }
@@ -472,7 +472,7 @@
 
 .mdv-counter__saideb {
   font-family: var(--mdv-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-4);
@@ -507,7 +507,7 @@
   min-height: 53px;
   border-top: 1px solid var(--paper-2);
   font-family: var(--mdv-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-4);
 }
 
@@ -528,7 +528,7 @@
 
 /* Tucked: ~52 px, each verb with its mark. */
 .mdv-counter--strip {
-  width: 52px;
+  width: 64px;
   align-items: center;
   padding-top: 10px;
 }
@@ -570,12 +570,10 @@
   background: var(--paper-1);
 }
 
+/* The rail is 64px wide: sentence case at 11px fits where spaced capitals did not. */
 .mdv-counter__stripword {
-  font-family: var(--mdv-mono);
-  font-size: 8.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .mdv-counter__stripn {
@@ -743,7 +741,7 @@
 
 .mdv-actsheet__facts dt {
   font-family: var(--mdv-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-4);
@@ -799,7 +797,7 @@
 .mdv-errscreen__eyebrow {
   margin: 12px 0 8px;
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;

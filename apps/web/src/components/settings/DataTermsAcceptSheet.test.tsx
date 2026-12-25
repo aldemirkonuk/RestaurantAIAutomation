@@ -200,4 +200,15 @@ describe('dismissability', () => {
     fireEvent.click(screen.getByRole('button', { name: /put it down/i }));
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('opens at the top of the terms, not on the privacy link that ends them', () => {
+    render(
+      <MemoryRouter>
+        <DataTermsAcceptSheet readout={readout()} dismissable={false} />
+      </MemoryRouter>,
+    );
+    const start = document.activeElement as HTMLElement;
+    expect(start.tagName).toBe('DIV');
+    expect(start.textContent).toContain('Where this house’s data goes');
+  });
 });

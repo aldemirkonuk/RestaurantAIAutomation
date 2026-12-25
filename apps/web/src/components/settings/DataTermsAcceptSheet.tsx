@@ -52,7 +52,7 @@
  *     exactly as a 409 from the gateway already would have.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Panel, HoldToApprove } from '../mudavym';
 import {
@@ -65,7 +65,6 @@ import { useInvalidateDataTerms } from '../../hooks/queries/useDataTerms';
 
 const SANS = "'DM Sans', system-ui, sans-serif";
 const SERIF = "'Fraunces', Georgia, serif";
-const MONO = "'JetBrains Mono', monospace";
 
 function spokenMessage(error: unknown): string {
   const m = (error as { message?: string })?.message;
@@ -123,6 +122,9 @@ export function DataTermsAcceptSheet({
   const invalidate = useInvalidateDataTerms();
   const [refusal, setRefusal] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // The first thing focus could land on is the privacy link, which is the LAST
+  // line: the sheet opened scrolled to its end, past everything being accepted.
+  const startRef = useRef<HTMLDivElement>(null);
 
   const facts = readout.statements.filter((s) => s.kind === 'fact');
   const terms = readout.statements.filter((s) => s.kind === 'term');
@@ -172,6 +174,7 @@ export function DataTermsAcceptSheet({
       // scrim says so instead of offering "Put it down" and doing nothing.
       closeLabel={dismissable ? 'Put it down' : 'These terms stay open until you accept them'}
       scrim
+      initialFocusRef={startRef}
       // Only a sheet that can be put down may say reading asks nothing yet. The
       // sign-in sheet has no way out but Hold to accept (ADR 0207 §19, the
       // founder's "must accept to continue"), so it says that instead (r109).
@@ -199,21 +202,25 @@ export function DataTermsAcceptSheet({
               onApprove={onApprove}
               onChallenge={onChallenge}
             />
-            <span style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+            <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4, #665D50)' }}>
               version {readout.version}
             </span>
           </div>
           {refusal && (
-            <p role="alert" style={{ margin: 0, fontFamily: SANS, fontSize: 11.5, color: 'var(--alarm, #A33A2B)' }}>
+            <p role="alert" style={{ margin: 0, fontFamily: SANS, fontSize: 13, color: 'var(--alarm, #A33A2B)' }}>
               {refusal}
             </p>
           )}
         </div>
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: SANS, fontSize: 12.5, lineHeight: 1.55 }}>
+      <div
+        ref={startRef}
+        tabIndex={-1}
+        style={{ display: 'flex', flexDirection: 'column', gap: 24, padding: '16px 16px 20px', outline: 'none', fontFamily: SANS, fontSize: 14, lineHeight: 1.55 }}
+      >
         {readout.acceptance && (
-          <p style={{ margin: 0, fontFamily: MONO, fontSize: 10, letterSpacing: '0.06em', color: 'var(--ink-4, #665D50)' }}>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-4, #665D50)' }}>
             {reaccepting
               ? `Last accepted version ${readout.acceptance.version} by ${readout.acceptance.acceptedBy.name ?? 'a former owner'} on ${readout.acceptance.acceptedAt.slice(0, 10)}.`
               : `Accepted (version ${readout.acceptance.version}) by ${readout.acceptance.acceptedBy.name ?? 'a former owner'} on ${readout.acceptance.acceptedAt.slice(0, 10)}.`}
@@ -222,7 +229,7 @@ export function DataTermsAcceptSheet({
 
         {changed.length > 0 && (
           <div>
-            <p style={{ margin: '0 0 4px', fontFamily: SERIF, fontSize: 13.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+            <p style={{ margin: '0 0 4px', fontFamily: SERIF, fontSize: 16, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
               What changed since version {readout.acceptance?.version ?? '—'}
             </p>
             <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -234,7 +241,7 @@ export function DataTermsAcceptSheet({
         )}
 
         <div>
-          <p style={{ margin: '0 0 6px', fontFamily: SERIF, fontSize: 13.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+          <p style={{ margin: '0 0 6px', fontFamily: SERIF, fontSize: 16, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
             Where this house’s data goes
           </p>
           <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -246,12 +253,12 @@ export function DataTermsAcceptSheet({
 
         {readout.subprocessors.length > 0 && (
           <div>
-            <p style={{ margin: '0 0 6px', fontFamily: SERIF, fontSize: 13.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+            <p style={{ margin: '0 0 6px', fontFamily: SERIF, fontSize: 16, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
               Who receives it
             </p>
             <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
               {readout.subprocessors.map((sp) => (
-                <li key={sp.host} style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
+                <li key={sp.host} style={{ color: 'var(--ink-2, #4F473C)' }}>
                   <strong style={{ color: 'var(--ink-1, #211C16)' }}>{sp.name}</strong> — {sp.what}
                   {sp.masked ? ' (masked first)' : ''} · {sp.when}
                 </li>
@@ -262,7 +269,7 @@ export function DataTermsAcceptSheet({
 
         {terms.length > 0 && (
           <div>
-            <p style={{ margin: '0 0 6px', fontFamily: SERIF, fontSize: 13.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+            <p style={{ margin: '0 0 6px', fontFamily: SERIF, fontSize: 16, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
               What Mudavym does and does not promise
             </p>
             <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -273,7 +280,7 @@ export function DataTermsAcceptSheet({
           </div>
         )}
 
-        <p style={{ margin: 0, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-4, #665D50)' }}>
           The full picture of what Mudavym collects is on the{' '}
           <Link to="/privacy" style={{ color: 'var(--seal-deep, #14515C)' }}>
             privacy page

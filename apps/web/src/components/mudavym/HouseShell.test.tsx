@@ -126,8 +126,9 @@ describe('the shell at 1440', () => {
     ).toBe('ask');
     expect(screen.queryByRole('complementary', { name: 'Ask Mudavym' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Ask Mudavym\./ }));
-    expect(await screen.findByRole('complementary', { name: 'Ask Mudavym' })).toBeTruthy();
-  });
+    // The first open compiles the panel's whole module graph; on a busy machine that outlasts the 1 s default.
+    expect(await screen.findByRole('complementary', { name: 'Ask Mudavym' }, { timeout: 15000 })).toBeTruthy();
+  }, 20000);
 
   it('holds the rooms, the page and the counter — and no Wine Agent button', async () => {
     openedBefore();

@@ -12,8 +12,10 @@ import { chromium } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { newHouse } from './fixtures/_new-house.mjs'
 import { shared } from './fixtures/_shared.mjs'
 import { compare, hardFailures } from './limits.mjs'
+import { readSpacing } from './spacing.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const arg = (name, fallback) => {
@@ -26,7 +28,8 @@ const only = arg('pages', '').split(',').filter(Boolean)
 const against = arg('against', '')
 mkdirSync(out, { recursive: true })
 
-const HOUSE = '00000000-0000-0000-0000-000000000001'
+// Must be a real v4 id: the app reads any other as "no restaurant is active" and draws an empty page.
+const HOUSE = '6f1c2b1e-3a5d-4c7e-9b21-0d4e5f6a7b8c'
 const USER = { userId: 'e2e-test-user-001', email: 'dev@wineops.test', name: 'Deniz Kaya', role: 'owner', restaurantId: HOUSE, emailVerified: true }
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, phone: { width: 375, height: 812 } }
 
@@ -37,15 +40,16 @@ for (const f of files) {
   if (only.length && !only.includes(name)) continue
   fixtures.push({ name, ...(await import(pathToFileURL(join(here, 'fixtures', f)).href)).default })
 }
-const missing = only.filter((p) => !fixtures.some((f) => f.name === p))
+for (const fx of newHouse) if (!only.length || only.includes(fx.name) || only.includes('new')) fixtures.push(fx)
+const missing = only.filter((p) => p !== 'new' && !fixtures.some((f) => f.name === p))
 if (missing.length || !fixtures.length) {
   console.error(`No fixture for: ${missing.join(', ') || '(none found)'}`)
   process.exit(2)
 }
 
 /** Runs in the page. Counts only what a person can see. */
-function readPage() {
-  const root = document.querySelector('main') ?? document.querySelector('#root')
+function readPage(selector) {
+  const root = (selector && document.querySelector(selector)) ?? document.querySelector('main') ?? document.querySelector('#root')
   const vh = innerHeight
   const seen = (el) => {
     const r = el.getBoundingClientRect()
@@ -150,7 +154,7 @@ async function visit(browser, fx, vpName) {
     if (req.method() === 'GET') unhandled.add(`GET ${path}`)
     return json(req.method() === 'GET' ? { items: [] } : {})
   })
-  const result = { page: fx.name, viewport: vpName, route: fx.route }
+  const result = { page: fx.name, viewport: vpName, route: fx.route, legal: fx.legal }
   try {
     await page.goto(base + fx.route, { waitUntil: 'domcontentloaded', timeout: 45000 })
     await page.waitForSelector(fx.ready ?? 'main', { timeout: 30000 })
@@ -162,7 +166,8 @@ async function visit(browser, fx, vpName) {
       return performance.now() - w.__at > 500
     }, null, { polling: 100, timeout: 15000 })
     await fx.act?.(page)
-    Object.assign(result, await page.evaluate(readPage))
+    Object.assign(result, await page.evaluate(readPage, fx.root))
+    result.spacing = await page.evaluate(readSpacing, fx.root)
     result.landed = new URL(page.url()).pathname
     if (result.landed !== fx.route.split('?')[0] && !fx.redirects) result.failed = `ended on ${result.landed}`
     await page.screenshot({ path: join(out, `${fx.name}.${vpName}.png`) })
@@ -198,5 +203,6 @@ for (const r of results) {
   const problems = [...hardFailures(r), ...(against ? compare(prev, r) : [])]
   if (problems.length) bad++
   console.log(r.page.padEnd(20), r.viewport.padEnd(7), String(r.words).padStart(5), String(r.foldWords).padStart(4), String(r.longText).padStart(4), `${r.controls}/${r.foldControls}`.padStart(8), String(r.smallTargets).padStart(5), String(r.lowContrast).padStart(5), String(r.fontSizes).padStart(5), String(r.screens).padStart(6), problems.length ? ` FAIL ${problems.join('; ')}` : ' ok')
+  for (const f of r.spacing) console.log(`   ${f.kind.padEnd(8)} ${f.at}${f.n > 1 ? ` x${f.n}` : ''}  ${f.detail}  "${f.text}"`)
 }
 process.exit(unmeasured ? 2 : bad ? 1 : 0)

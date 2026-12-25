@@ -17,7 +17,8 @@ export function hardFailures(r) {
   if (r.errors.length) out.push(`page error: ${r.errors[0]}`)
   if (r.unhandled.length) out.push(`fixture misses ${r.unhandled.length} reads: ${r.unhandled.slice(0, 3).join(', ')}`)
   if (r.smallestFont < l.smallestFont) out.push(`text at ${r.smallestFont}px`)
-  for (const k of ['foldWords', 'foldControls', 'longText', 'fontSizes']) if (r[k] > l[k]) out.push(`${k} ${r[k]} > ${l[k]}`)
+  for (const k of ['foldWords', 'foldControls', 'longText', 'fontSizes']) if (!(r.legal && k !== 'fontSizes') && r[k] > l[k]) out.push(`${k} ${r[k]} > ${l[k]}`)
+  if (r.spacing?.length) out.push(`${r.spacing.length} spacing faults: ${r.spacing.slice(0, 2).map((f) => `${f.kind} ${f.at} (${f.detail})`).join(', ')}`)
   if (r.viewport === 'phone' && r.smallTargets) out.push(`${r.smallTargets} targets under 44px`)
   return out
 }

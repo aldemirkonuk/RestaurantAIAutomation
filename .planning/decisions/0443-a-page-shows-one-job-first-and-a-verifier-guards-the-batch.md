@@ -53,3 +53,16 @@ Seen on the calendar, before: the page is named in the header, by a second wordm
 | Date | Who | What |
 |---|---|---|
 | 2026-12-25 | Session | Written with the first batch |
+
+## Addendum, 2026-12-25: spacing is measured, on real answers
+
+- `apps/web/e2e/ux/spacing.mjs` finds six faults by geometry: text against the side of its box, texts
+  painted over each other, words cut off, uneven gaps, boxes almost touching, and a heading nearer to
+  the section before it than to its own. Any of them fails the page. `spacing.check.mjs` proves each
+  one is caught and that a well-spaced page is not accused.
+- The page checker used a restaurant id the app rejects, so it had been measuring pages that said "No
+  restaurant is active". It now uses a valid id. Numbers taken before this are void.
+- `fixtures/_house.json` is what the live gateway answered for a restaurant opened a minute earlier
+  (names and addresses replaced, long lists cut to 12). `--pages new` measures all 25 rooms on it.
+- Found on the live site the same day: the gateway's Anthropic key is refused (`401 invalid x-api-key`),
+  so Ask and photo reading answer nothing there until the key is replaced in Railway.

@@ -193,23 +193,19 @@
   gap: 12px;
 }
 
-/* The contract, in the eyebrow's voice but sentence case and readable: this is
+/* The contract, in the body's own face at a reading size (ADR 0443): this is
    the one line the reader must be able to READ, not scan. It is the same string
    the screen reader gets from `aria-describedby`, never a second wording. */
 .mdv-ovl__contract {
   margin: 0;
-  font-family: var(--mdv-mono);
-  font-size: 11px;
-  line-height: 1.55;
-  letter-spacing: 0.005em;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--ink-2);
-  border-left: 2px solid var(--seal-ring);
-  padding-left: 9px;
 }
 .mdv-ovl__eyebrow {
   display: block;
   font-family: var(--mdv-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -272,7 +268,7 @@
   flex-wrap: wrap;
   gap: 0 4px;
   font-family: var(--mdv-mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
 }
 .mdv-ovl__spine-part {
@@ -315,7 +311,7 @@
   color: var(--ink-4);
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  font-size: 9px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -458,7 +454,7 @@
 .mdv-sect {
   display: block;
   font-family: var(--mdv-mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -523,7 +519,7 @@
 .mdv-kbd {
   flex: none;
   font-family: var(--mdv-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--ink-4);
   background: var(--paper-1);
@@ -627,7 +623,7 @@
   align-items: center;
   gap: 6px;
   font-family: var(--mdv-mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -686,7 +682,7 @@
 }
 .mdv-hint__badge {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -716,7 +712,7 @@
 .mdv-label {
   display: block;
   font-family: var(--mdv-mono);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -842,7 +838,7 @@ html .mdv-ovl .mdv-input::placeholder {
 .mdv-stub__eyebrow {
   display: block;
   font-family: var(--mdv-mono, 'JetBrains Mono', ui-monospace, monospace);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -901,7 +897,7 @@ html .mdv-ovl .mdv-input::placeholder {
 .mdv-bound__head {
   display: block;
   font-family: var(--mdv-mono, 'JetBrains Mono', ui-monospace, monospace);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -938,7 +934,7 @@ html .mdv-ovl .mdv-input::placeholder {
 .mdv-denied__head {
   display: block;
   font-family: var(--mdv-mono, 'JetBrains Mono', ui-monospace, monospace);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.13em;
   text-transform: uppercase;
