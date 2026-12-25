@@ -68,9 +68,9 @@ describe('DishesPage: a said line is for the last thing done', () => {
     for (const label of ['Price', 'Dish name', 'Section']) {
       fireEvent.change(within(panel).getByLabelText('Price'), { target: { value: label === 'Price' ? '950,50' : '951' } });
       fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
-      expect(await within(panel).findByRole('status')).toHaveTextContent('Saved.');
+      expect(await within(panel).findByText('Saved.')).toHaveAttribute('role', 'status');
       fireEvent.change(within(panel).getByLabelText(label), { target: { value: label === 'Price' ? '960' : 'Changed again' } });
-      expect(within(panel).queryByRole('status')).toBeNull();
+      expect(within(panel).queryByText('Saved.')).toBeNull();
       fireEvent.change(within(panel).getByLabelText('Price'), { target: { value: '900' } });
     }
   });

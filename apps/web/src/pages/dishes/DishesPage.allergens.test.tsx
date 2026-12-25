@@ -3,11 +3,11 @@
  * staff answer "which dishes have nuts" from the list, and a dish that does
  * not say is never hidden as free.
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { ALLERGEN_KEYS } from '../cellar/next/recipe/ListAllergens';
+import { ALLERGEN_KEYS, allergenLine } from '../cellar/next/recipe/ListAllergens';
 
 const RID = '11111111-1111-4111-8111-111111111111';
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -99,5 +99,30 @@ describe('/dishes allergens', () => {
     fireEvent.change(screen.getByLabelText(/Check an allergen/), { target: { value: 'fish' } });
     expect(screen.getByTestId(`dish-row-${B}`)).toBeInTheDocument();
     list[1] = row(B, 'Grilled fish', { readable: true, status: { ...free, fish: 'contains' }, unstatedBy: [] });
+  });
+});
+
+describe('a dish card on a phone says its allergens in one line', () => {
+  const original = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+
+  it('every card has the line, "not known" and an unread one included', async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('767'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+    list[1] = row(B, 'Grilled fish', { readable: false });
+    mount();
+    expect(await screen.findByText('Contains gluten, tree nuts')).toBe(screen.getByTestId(`allergens-${A}`));
+    expect(screen.getByTestId(`allergens-${B}`).textContent).toBe('Allergens could not be read');
+    expect(screen.getByTestId(`allergens-${C}`).textContent).toBe('Allergens not known');
+    expect(screen.getByTestId(`allergens-${D}`).textContent).toBe('Allergens not known');
+  });
+
+  it('never calls a dish free, or its list whole, while a line says nothing', () => {
+    const says = (status: Record<string, string>, unstatedBy: string[] = []) => allergenLine({ readable: true, status, unstatedBy } as never);
+    expect(says(free)).toBe('Free of all 14 allergens');
+    expect(says({ ...free, milk: 'contains', eggs: 'may_contain' })).toBe('Contains milk; May contain eggs');
+    expect(says({ ...free, milk: 'contains', fish: 'not_stated' }, ['Stock'])).toBe('Contains milk; the rest not known');
+    expect(allergenLine(null)).toBe('Allergens not known');
   });
 });

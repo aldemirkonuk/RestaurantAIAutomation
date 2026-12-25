@@ -10,6 +10,7 @@
  * here in words. A failed write says nothing was changed.
  */
 import { useState } from 'react';
+import { ActButton, useAct } from '../../components/mudavym';
 import type { TakeMenuPricesAnswer } from '../../services/api/recipes';
 import { reason } from '../cellar/next/recipe/useRecipe';
 
@@ -39,11 +40,9 @@ export default function TakeMenuPrices({
   onShowing: (v: boolean) => void;
   onUse: (ids: string[]) => Promise<TakeMenuPricesAnswer>;
 }) {
-  const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string; left: string[] } | null>(null);
 
-  const use = async () => {
-    setBusy(true);
+  const act = useAct(async () => {
     setSaid(null);
     try {
       const out = await onUse(items.map((i) => i.id));
@@ -56,12 +55,13 @@ export default function TakeMenuPrices({
             : 'No price was changed.',
         left: out.skipped.map((s) => `${s.name} was left as it was: ${s.why}`),
       });
+      return out.changed.length > 0;
     } catch (e) {
       setSaid({ ok: false, text: `Nothing was changed: ${reason(e)}`, left: [] });
-    } finally {
-      setBusy(false);
+      throw e;
     }
-  };
+  });
+  const busy = act.state === 'busy';
 
   const result = said ? (
     <div data-testid="take-menu-prices-said" role={said.ok ? 'status' : 'alert'} style={{ marginTop: 8 }}>
@@ -112,9 +112,9 @@ export default function TakeMenuPrices({
             Nothing changes until you use the menu’s prices. A dish the menu names with several prices is left to you, and said.
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="cl-btn cl-focus" disabled={busy} onClick={() => void use()}>
-              {busy ? 'Setting…' : 'Use the menu’s prices'}
-            </button>
+            <ActButton tone="none" className="cl-btn cl-focus" state={act.state} busyLabel="Setting…" doneLabel="Set" onClick={() => void act.go()}>
+              Use the menu’s prices
+            </ActButton>
             <button type="button" className="cl-btn cl-focus" disabled={busy} onClick={() => onShowing(false)}>
               Keep my prices
             </button>

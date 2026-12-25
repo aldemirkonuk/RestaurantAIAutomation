@@ -20,6 +20,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ActButton, useAct } from '../../components/mudavym';
 import { useAuth } from '../../contexts/AuthContext';
 import { getErrorStatus } from '../../services/api/client';
 import { dishesApi, type MenuDishesAdded } from '../../services/api/recipes';
@@ -100,6 +101,26 @@ export default function MenuDishesOffer({
     onSettled: () => qc.invalidateQueries({ queryKey: dishesKey(rid) }),
   });
 
+  const items = offer.isError ? [] : (offer.data?.dishes ?? []);
+  const names = items.map((d) => d.name);
+  const unpriced = items.filter((d) => d.pricesDiffer).map((d) => d.name);
+
+  const act = useAct(async () => {
+    setSaid(null);
+    try {
+      const out = await add.mutateAsync(names.slice(0, PER_RUN));
+      setSaid({ text: addedWords(out), alert: out.notAdded.length > 0 });
+      return out.added.length > 0 && out.notAdded.length === 0;
+    } catch (e) {
+      setSaid(
+        getErrorStatus(e) == null
+          ? { text: 'We could not tell whether the menu’s dishes were added: no answer came back. Your list is read again below.', alert: true }
+          : { text: `Nothing was added: ${reason(e)}`, alert: true },
+      );
+      throw e;
+    }
+  });
+
   // The offer's own line is known only when the menu read lands, and the form
   // (or the drink table's controls) sits under it: its room is held, one line
   // of the class it takes, until then, so what is below does not drop when it
@@ -107,24 +128,6 @@ export default function MenuDishesOffer({
   if (offer.isPending && !said) {
     return <p className="cl-said cl-offer-room" aria-hidden="true" data-testid="menu-dishes-offer-room" />;
   }
-
-  const items = offer.isError ? [] : (offer.data?.dishes ?? []);
-  const names = items.map((d) => d.name);
-  const unpriced = items.filter((d) => d.pricesDiffer).map((d) => d.name);
-
-  const run = async () => {
-    setSaid(null);
-    try {
-      const out = await add.mutateAsync(names.slice(0, PER_RUN));
-      setSaid({ text: addedWords(out), alert: out.notAdded.length > 0 });
-    } catch (e) {
-      setSaid(
-        getErrorStatus(e) == null
-          ? { text: 'We could not tell whether the menu’s dishes were added: no answer came back. Your list is read again below.', alert: true }
-          : { text: `Nothing was added: ${reason(e)}`, alert: true },
-      );
-    }
-  };
 
   return (
     <div data-testid="menu-dishes-offer">
@@ -156,9 +159,9 @@ export default function MenuDishesOffer({
               ? ` ${someNames(unpriced)} ${unpriced.length === 1 ? 'comes' : 'come'} with no price, because the menu gives ${unpriced.length === 1 ? 'it' : 'them'} two.`
               : ''}
           </p>
-          <button type="button" className="cl-btn cl-focus" disabled={add.isPending} onClick={() => void run()}>
-            {add.isPending ? 'Adding…' : items.length === 1 ? 'Add this dish from the menu' : `Add the menu’s ${dishes(items.length)}`}
-          </button>
+          <ActButton tone="none" className="cl-btn cl-focus" state={act.state} busyLabel="Adding…" doneLabel="Added" onClick={() => void act.go()}>
+            {items.length === 1 ? 'Add this dish from the menu' : `Add the menu’s ${dishes(items.length)}`}
+          </ActButton>
         </div>
       ) : null}
       {said ? (

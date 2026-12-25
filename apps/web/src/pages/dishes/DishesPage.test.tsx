@@ -253,7 +253,7 @@ describe('DishesPage', () => {
     fireEvent.change(within(panel).getByLabelText('Price'), { target: { value: '950,50' } });
     fireEvent.click(save);
     await waitFor(() => expect(h.patch).toHaveBeenCalledWith(`/recipes/${RID}/dishes/${A}`, { price: 950.5 }));
-    expect(await within(panel).findByRole('status')).toHaveTextContent('Saved.');
+    expect(await within(panel).findByText('Saved.')).toHaveAttribute('role', 'status');
   });
 
   it('a blank price clears it, and says so before the save', async () => {

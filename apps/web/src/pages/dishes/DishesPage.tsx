@@ -46,6 +46,7 @@
  * so are the dishes the current menu prints no line of, which can be taken
  * off the list together (TakeOffMenu).
  */
+import { useOneMoved } from '../inventory/next/useOneMoved';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -64,7 +65,9 @@ import { PageHead } from '../../components/mudavym/PageHead';
 import { Why } from '../../components/mudavym/Why';
 import MenuDishesOffer, { useMenuDishesOffer } from './MenuDishesOffer';
 import { dishMatches, sectionsOf } from './fold';
-import { AllergenCell, AllergenCheck, keptFor } from '../cellar/next/recipe/ListAllergens';
+import { ActButton, Arriving, SkeletonRows, useAct } from '@/components/mudavym';
+import { useIsPhone } from '../../hooks/useIsPhone';
+import { AllergenCell, AllergenCheck, allergenLine, keptFor } from '../cellar/next/recipe/ListAllergens';
 import AllergenChartButton from '../cellar/next/recipe/AllergenChart';
 import { CostWaits, NoRecipeYet } from '../cellar/next/recipe/ListCostWaits';
 import UseMenuPrice, { menuPriceOffer } from '../cellar/next/recipe/UseMenuPrice';
@@ -178,10 +181,9 @@ function AddDish({ onAdded, sections, main }: { onAdded: (id: string) => void; s
   const read = readPrice(price);
   const priceNum = read.price ?? undefined;
   const priceBad = read.bad;
-  const blocked = name.trim() === '' || priceBad || create.isPending;
+  const blocked = name.trim() === '' || priceBad;
 
-  const submit = async () => {
-    if (blocked) return;
+  const act = useAct(async () => {
     setSaid(null);
     setAdded(null);
     try {
@@ -197,8 +199,9 @@ function AddDish({ onAdded, sections, main }: { onAdded: (id: string) => void; s
       onAdded(made.id);
     } catch (e) {
       setSaid(`Nothing was written: ${reason(e)}`);
+      throw e;
     }
-  };
+  });
 
   return (
     <form
@@ -207,7 +210,7 @@ function AddDish({ onAdded, sections, main }: { onAdded: (id: string) => void; s
       aria-label="Add a dish"
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        if (!blocked) void act.go();
       }}
     >
       <label htmlFor={`${id}-name`}>
@@ -238,9 +241,9 @@ function AddDish({ onAdded, sections, main }: { onAdded: (id: string) => void; s
           {PRICE_UNREAD}
         </p>
       ) : null}
-      <button type="submit" className="cl-btn cl-focus" data-main={main} disabled={blocked}>
-        {create.isPending ? 'Adding…' : 'Add dish'}
-      </button>
+      <ActButton type="submit" tone="none" className="cl-btn cl-focus" data-main={main} state={act.state} busyLabel="Adding…" doneLabel="Added" disabled={blocked && act.state === 'idle'}>
+        Add dish
+      </ActButton>
       {said ? (
         <p className="cl-note ds-form__wide" role="alert">
           {said}
@@ -289,28 +292,28 @@ function DishDetails({
   if (sectionT !== (dish.section ?? null)) change.section = sectionT;
   if (!read.bad && read.price !== dish.price) change.price = read.price;
   const changed = Object.keys(change).length > 0;
-  const blocked = nameT === '' || read.bad || !changed || update.isPending;
+  const blocked = nameT === '' || read.bad || !changed;
 
-  const save = async () => {
-    if (blocked) return;
+  const save = useAct(async () => {
     setSaid(null);
     try {
       await update.mutateAsync(change);
       setSaid('Saved.');
     } catch (e) {
       setSaid(`Nothing was changed: ${reason(e)}`);
+      throw e;
     }
-  };
-  const takeOff = async () => {
+  });
+  const takeOff = useAct(async () => {
     setSaid(null);
     try {
       await remove.mutateAsync();
       onRemoved();
     } catch (e) {
-      setAsking(false);
       setSaid(`It is still on your list: ${reason(e)}`);
+      throw e;
     }
-  };
+  });
 
   return (
     <form
@@ -319,7 +322,7 @@ function DishDetails({
       aria-label={`Change ${dish.name}`}
       onSubmit={(e) => {
         e.preventDefault();
-        void save();
+        if (!blocked) void save.go();
       }}
     >
       <label htmlFor={`${id}-name`}>
@@ -344,9 +347,9 @@ function DishDetails({
           onChange={(e) => { setPrice(e.target.value); setSaid(null); }}
         />
       </label>
-      <button type="submit" className="cl-btn cl-focus" disabled={blocked}>
-        {update.isPending ? 'Saving…' : 'Save changes'}
-      </button>
+      <ActButton type="submit" tone="none" className="cl-btn cl-focus" state={save.state} busyLabel="Saving…" doneLabel="Saved" disabled={blocked && save.state === 'idle'}>
+        Save changes
+      </ActButton>
       {read.bad ? (
         <p className="cl-note ds-form__wide">{PRICE_UNREAD}</p>
       ) : price.trim() === '' && dish.price != null ? (
@@ -372,9 +375,9 @@ function DishDetails({
         {asking ? (
           <>
             <span className="cl-said">Take {dish.name} off your list? Its recipe history is kept.</span>
-            <button type="button" className="cl-btn cl-focus" disabled={remove.isPending} onClick={() => void takeOff()}>
+            <ActButton tone="none" className="cl-btn cl-focus" state={takeOff.state} busyLabel="Taking off…" doneLabel="Off" onClick={() => void takeOff.go()}>
               Yes, take it off
-            </button>
+            </ActButton>
             <button type="button" className="cl-btn cl-focus" onClick={() => setAsking(false)}>
               Keep it
             </button>
@@ -424,12 +427,9 @@ function TakeOffMenu({
   onShowing: (v: boolean) => void;
   onTakeOff: (ids: string[]) => Promise<TakeOffMenuAnswer>;
 }) {
-  const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string; left: string[] } | null>(null);
 
-  const takeOff = async () => {
-    if (busy) return;
-    setBusy(true);
+  const act = useAct(async () => {
     setSaid(null);
     try {
       const out = await onTakeOff(items.map((i) => i.id));
@@ -439,12 +439,13 @@ function TakeOffMenu({
         text: out.removed.length > 0 ? `${dishCount(out.removed.length)} ${out.removed.length === 1 ? 'is' : 'are'} off your list.` : 'No dish was taken off.',
         left: out.skipped.map((s) => `${s.name} was left on the list: ${s.why}`),
       });
+      return out.removed.length > 0;
     } catch (e) {
       setSaid({ ok: false, text: `Nothing was taken off: ${reason(e)}`, left: [] });
-    } finally {
-      setBusy(false);
+      throw e;
     }
-  };
+  });
+  const busy = act.state === 'busy';
 
   const result = said ? (
     <div data-testid="take-off-menu-said" role={said.ok ? 'status' : 'alert'} style={{ marginTop: 8 }}>
@@ -491,9 +492,9 @@ function TakeOffMenu({
             The current menu has no line of these names. Nothing comes off until you take them off. A dish taken off keeps its recipe’s saved versions. If a dish is on the menu under another name, keep it and rename it.
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="cl-btn cl-focus" disabled={busy} onClick={() => void takeOff()}>
-              {busy ? 'Taking off…' : `Take ${items.length === 1 ? 'it' : 'them'} off the list`}
-            </button>
+            <ActButton tone="none" className="cl-btn cl-focus" state={act.state} busyLabel="Taking off…" doneLabel="Off" onClick={() => void act.go()}>
+              {`Take ${items.length === 1 ? 'it' : 'them'} off the list`}
+            </ActButton>
             <button type="button" className="cl-btn cl-focus" disabled={busy} onClick={() => onShowing(false)}>
               Keep them
             </button>
@@ -532,6 +533,7 @@ export default function DishesPage() {
   const takeOff = useTakeOffMenu();
   const [onlyOff, setOnlyOff] = useState(false);
   const fig = (id: string) => figures.byId?.get(id);
+  const phone = useIsPhone();
   const figState: FiguresState = figures.loading ? 'reading' : !figures.byId || figures.costsUnread ? 'unread' : 'read';
   const searched = all.filter((d) => dishMatches(d, query));
   const byAllergen = searched.filter((d) => keptFor(fig(d.id)?.allergens, allergen));
@@ -558,6 +560,7 @@ export default function DishesPage() {
   const filtered = canEdit && onlyBare ? byAllergen.filter((d) => bareIds.includes(d.id)) : byAllergen;
   const byDiffering = onlyDiffering && takeable.length > 0 ? filtered.filter((d) => takeIds.has(d.id)) : filtered;
   const rows = onlyOff && offMenu.length > 0 ? byDiffering.filter((d) => offIds.has(d.id)) : byDiffering;
+  const body = useOneMoved<HTMLTableSectionElement>(rows.map((d) => d.id));
   const openId = rows.some((d) => d.id === asked) ? asked : null;
   // Whether a dish was open on the render before this one: a dish opened from none settles open;
   // one opened while another was open takes its place with no second settle (the cocktail leaf's way).
@@ -735,7 +738,13 @@ export default function DishesPage() {
           </p>
         ) : null}
 
-        {dishes.loading || empty ? null : !dishes.data ? (
+        {dishes.loading ? (
+          <div className="ds-list" style={{ marginTop: 24 }} data-testid="dishes-held">
+            <Arriving ready={false} label="Reading the list" shape={<SkeletonRows rows={8} rowHeight={64} />}>
+              {null}
+            </Arriving>
+          </div>
+        ) : empty ? null : !dishes.data ? (
           <div className="ds-ask" style={{ marginTop: 24, gap: 16 }} data-testid="dishes-unread">
             <p className="cl-said" role="alert">
               The dishes could not be read ({dishes.error ?? 'no reason given'}). They are unread, not absent.
@@ -794,7 +803,7 @@ export default function DishesPage() {
               No dish matches “{query.trim()}”. {all.length} {all.length === 1 ? 'dish is' : 'dishes are'} on your list.
             </p>
           ) : null}
-          <div className="ds-list" data-allergens={allergen || !say ? 'shown' : 'opened'}>
+          <div className="ds-list">
             <table className="cl-table ds-table">
               <thead>
                 <tr>
@@ -807,13 +816,14 @@ export default function DishesPage() {
                   <th scope="col">Allergens</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={body}>
                 {rows.map((d) => {
                   const f = fig(d.id);
                   const c = say ? cells(d, f, figState, say, sayPct, tax) : null;
                   return [
                     <tr
                       key={d.id}
+                      data-key={d.id}
                       data-row
                       data-testid={`dish-row-${d.id}`}
                       data-selected={d.id === openId}
@@ -845,7 +855,11 @@ export default function DishesPage() {
                       ) : null}
                       {c ? <td className="ds-num" data-label="costs">{c.cost}</td> : null}
                       {c ? <td className="ds-num ds-share">{c.share}</td> : null}
-                      <AllergenCell id={d.id} a={f?.allergens} />
+                      <AllergenCell
+                        id={d.id}
+                        a={f?.allergens}
+                        line={!phone || d.id === openId ? undefined : figures.byId ? allergenLine(f?.allergens) : figures.loading ? '' : 'Allergens could not be read'}
+                      />
                     </tr>,
                     d.id === openId ? (
                       <DishLeafRow key={`${d.id}-leaf`} id={d.id} cols={cols} settle={!wasOpen && d.id !== fromLink}>
