@@ -266,31 +266,31 @@ export default function HouseContents() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
-      <header className="h-14 border-b border-[#211f1b]/15 bg-white px-5 flex items-center justify-between">
+    <div className="min-h-screen bg-paper-0 text-inkm-1">
+      <header className="h-14 border-b border-[#211f1b]/15 bg-paper-0 px-5 flex items-center justify-between">
         <Link className="inline-flex min-h-11 min-w-11 items-center" to="/" aria-label="Mudavym, the desk">
           <BrandMark size={24} alt="" />
         </Link>
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6d685f]">The house</span>
+        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-inkm-4">The house</span>
       </header>
       <main className="mx-auto max-w-2xl px-5 py-12 sm:py-16">
-        <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#1a5e6b]">The house is open</p>
-        <h1 className="mt-3 font-serif text-5xl">Your house.</h1>
-        <p className="mt-4 text-[#6d685f]">One thing at a time. The rest can wait.</p>
+        <p className="font-mono text-xs uppercase tracking-[0.16em] text-seal">The house is open</p>
+        <h1 className="text-inkm-1 mt-3 font-serif text-5xl">Your house.</h1>
+        <p className="mt-4 text-inkm-4">One thing at a time. The rest can wait.</p>
 
         {standingNow.kind === 'failed' ? (
-          <p className="mt-8 font-serif text-xl text-[#6d685f]" role="status" data-testid="house-standing">
+          <p className="mt-8 font-serif text-xl text-inkm-4" role="status" data-testid="house-standing">
             We could not read all of your house just now.{' '}
             <button
               type="button"
               onClick={lookAgain}
-              className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4"
+              className="inline-flex min-h-11 items-center font-sans text-sm text-seal underline underline-offset-4"
             >
               Look again
             </button>
           </p>
         ) : standingNow.kind === 'reading' ? (
-          <p className="mt-8 font-serif text-xl text-[#b7b2a8]" role="status" data-testid="house-standing">
+          <p className="mt-8 font-serif text-xl text-inkm-4 opacity-70" role="status" data-testid="house-standing">
             Looking at your house…
           </p>
         ) : (
@@ -307,7 +307,7 @@ export default function HouseContents() {
               {[1, 2, 3].map((gap) => (
                 <span
                   key={gap}
-                  className="absolute inset-y-0 w-1 -translate-x-1/2 bg-[#fbfaf7]"
+                  className="absolute inset-y-0 w-1 -translate-x-1/2 bg-paper-0"
                   style={{ left: `${(gap * 100) / HOUSE_ROWS}%` }}
                 />
               ))}
@@ -319,7 +319,7 @@ export default function HouseContents() {
 
         <div className="mt-12 divide-y divide-[#211f1b]/15 border-y border-[#211f1b]/15">
           <div className="py-6">
-            <p className="text-xs uppercase tracking-wider text-[#6d685f]">Menu</p>
+            <p className="text-xs uppercase tracking-wider text-inkm-4">Menu</p>
             {menuReading ? (
               <MenuReadingLine note={menuReading} />
             ) : proof ? (
@@ -331,22 +331,22 @@ export default function HouseContents() {
                 {standing && proofSaid(standing)}
               </button>
             ) : menuStanding === null ? (
-              <p className="mt-2 font-serif text-2xl text-[#b7b2a8]" role="status">
+              <p className="mt-2 font-serif text-2xl text-inkm-4 opacity-70" role="status">
                 Looking at your menu…
               </p>
             ) : menuStanding === 'unread' ? (
               <>
-                <p className="mt-2 font-serif text-2xl text-[#6d685f]" data-testid="house-menu-unread">
+                <p className="mt-2 font-serif text-2xl text-inkm-4" data-testid="house-menu-unread">
                   We could not see where your menu stands just now.{' '}
                   <button
                     type="button"
                     onClick={lookAgain}
-                    className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4"
+                    className="inline-flex min-h-11 items-center font-sans text-sm text-seal underline underline-offset-4"
                   >
                     Look again
                   </button>
                 </p>
-                <p className="mt-1 text-sm text-[#6d685f]">
+                <p className="mt-1 text-sm text-inkm-4">
                   Or{' '}
                   <Link to="/menu" className="inline-flex min-h-11 items-center underline underline-offset-4">
                     open Menu
@@ -365,11 +365,11 @@ export default function HouseContents() {
               <>
                 <p className="mt-2 font-serif text-2xl">
                   Your menu is read, but it is not the current menu yet.{' '}
-                  <Link to="/menu" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+                  <Link to="/menu" className="inline-flex min-h-11 items-center font-sans text-sm text-seal underline underline-offset-4">
                     Choose it on Menu
                   </Link>
                 </p>
-                <p className="mt-1 text-sm text-[#6d685f]">Stock and prices come only from the current menu.</p>
+                <p className="mt-1 text-sm text-inkm-4">Stock and prices come only from the current menu.</p>
               </>
             ) : menuStanding === 'read' ? (
               // An older gateway names no current menu: said as before.
@@ -380,9 +380,9 @@ export default function HouseContents() {
                 </Link>
               </p>
             ) : (
-              <p className="mt-2 font-serif text-2xl text-[#6d685f]">
+              <p className="mt-2 font-serif text-2xl text-inkm-4">
                 No menu read yet.{' '}
-                <Link to="/get-started" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+                <Link to="/get-started" className="inline-flex min-h-11 items-center font-sans text-sm text-seal underline underline-offset-4">
                   Read your menu
                 </Link>
               </p>
@@ -393,7 +393,7 @@ export default function HouseContents() {
           {canSkip && (
             <p className="py-6 font-serif text-2xl" data-testid="house-sheet-row">
               Already keep a list?{' '}
-              <Link to="/house/sheet" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+              <Link to="/house/sheet" className="inline-flex min-h-11 items-center font-sans text-sm text-seal underline underline-offset-4">
                 Bring the sheet
               </Link>
             </p>
@@ -403,12 +403,12 @@ export default function HouseContents() {
             <div className="py-6">
               <p className="font-serif text-2xl">{savedAs?.name ?? supplier.trim()} is saved as your vendor.</p>
               {savedAs?.email && (
-                <p className="mt-1 text-sm text-[#6d685f]" data-testid="house-vendor-email-on-file">
+                <p className="mt-1 text-sm text-inkm-4" data-testid="house-vendor-email-on-file">
                   Orders can go to {savedAs.email} by mail.
                 </p>
               )}
               {!savedAs?.email && (
-                <p className="mt-1 text-sm text-[#6d685f]">
+                <p className="mt-1 text-sm text-inkm-4">
                   With no email, orders cannot go to them by mail.{' '}
                   <Link to="/vendors" className="inline-flex min-h-11 items-center underline underline-offset-4">
                     Add it on Vendors
@@ -418,7 +418,7 @@ export default function HouseContents() {
             </div>
           ) : vendorRead === 'reading' ? (
             <p
-              className="py-6 font-serif text-2xl text-[#b7b2a8]"
+              className="py-6 font-serif text-2xl text-inkm-4 opacity-70"
               role="status"
               data-testid="house-vendor-reading"
             >
@@ -439,7 +439,7 @@ export default function HouseContents() {
                 void saveSupplier()
               }}
             >
-              <p className="text-xs uppercase tracking-wider text-[#1a5e6b]">Optional</p>
+              <p className="text-xs uppercase tracking-wider text-seal">Optional</p>
               <div className="relative mt-2">
                 <label className="block">
                   {/* "Vendor", as the sidebar, the setup checklist and /vendors say it (r28 gap 13). */}
@@ -476,7 +476,7 @@ export default function HouseContents() {
                   <p
                     role="status"
                     data-testid="house-vendor-match-failed"
-                    className="pointer-events-none absolute left-0 right-0 top-full z-10 flex min-h-11 items-center border border-[#211f1b]/15 bg-white px-3 py-2 text-base text-[#6d685f] shadow-sm"
+                    className="pointer-events-none absolute left-0 right-0 top-full z-10 flex min-h-11 items-center border border-[#211f1b]/15 bg-paper-0 px-3 py-2 text-base text-inkm-4 shadow-sm"
                   >
                     We could not check the catalogue. Type it as your own.
                   </p>
@@ -486,7 +486,7 @@ export default function HouseContents() {
                     id="house-vendor-matches"
                     role="listbox"
                     aria-label="Vendors we already know"
-                    className="absolute left-0 right-0 top-full z-10 border border-[#211f1b]/15 bg-white shadow-sm motion-safe:animate-popover-in"
+                    className="absolute left-0 right-0 top-full z-10 border border-[#211f1b]/15 bg-paper-0 shadow-sm motion-safe:animate-popover-in"
                   >
                     {matches.map((row) => (
                       <li key={row.id} role="option" aria-selected={false}>
@@ -496,7 +496,7 @@ export default function HouseContents() {
                           className="block min-h-11 w-full px-3 py-2 text-left"
                         >
                           <span className="block text-base">{row.name}</span>
-                          {row.city && <span className="block text-sm text-[#6d685f]">{row.city}</span>}
+                          {row.city && <span className="block text-sm text-inkm-4">{row.city}</span>}
                         </button>
                       </li>
                     ))}
@@ -504,7 +504,7 @@ export default function HouseContents() {
                       <button
                         type="button"
                         onClick={() => setListOpen(false)}
-                        className="block min-h-11 w-full border-t border-[#211f1b]/10 px-3 py-2 text-left text-base text-[#1a5e6b]"
+                        className="block min-h-11 w-full border-t border-[#211f1b]/10 px-3 py-2 text-left text-base text-seal"
                       >
                         Add {supplier.trim()} as my own
                       </button>
@@ -513,7 +513,7 @@ export default function HouseContents() {
                 )}
               </div>
               <label className="mt-4 block">
-                <span className="text-sm text-[#6d685f]">Their email, if you have it: orders go there, and their replies come back here.</span>
+                <span className="text-sm text-inkm-4">Their email, if you have it: orders go there, and their replies come back here.</span>
                 <input
                   aria-label="Vendor email"
                   type="email"
@@ -553,12 +553,12 @@ export default function HouseContents() {
               house's costs, so it is not said here as "not required". The
               drop (DD-r108-10) sends the paper to Receipts; the link stays. */}
           <div className="py-6 font-serif text-2xl">
-            <span className="block text-xs uppercase tracking-[0.12em] text-[#1a5e6b]">Next · for your costs</span>
+            <span className="block text-xs uppercase tracking-[0.12em] text-seal">Next · for your costs</span>
             {paper === 'sent' ? (
               <>
                 <p className="mt-2" role="status">
                   Your last invoice is on Receipts.{' '}
-                  <Link to="/receipts" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+                  <Link to="/receipts" className="inline-flex min-h-11 items-center font-sans text-sm text-seal underline underline-offset-4">
                     See it on Receipts
                   </Link>
                 </p>
@@ -586,11 +586,11 @@ export default function HouseContents() {
                 )}
               </>
             ) : paper === 'sending' ? (
-              <p className="mt-2 text-[#6d685f]" role="status">Sending your last invoice…</p>
+              <p className="mt-2 text-inkm-4" role="status">Sending your last invoice…</p>
             ) : paper === 'skipped' ? (
-              <p className="mt-2 text-[#6d685f]" data-testid="house-paper-skipped">Skipped for now.</p>
+              <p className="mt-2 text-inkm-4" data-testid="house-paper-skipped">Skipped for now.</p>
             ) : paper === 'skip-unrecorded' ? (
-              <p className="mt-2 text-[#6d685f]" role="alert">
+              <p className="mt-2 text-inkm-4" role="alert">
                 Skipped here, but the house could not note the skip just now.
               </p>
             ) : (
@@ -626,7 +626,7 @@ export default function HouseContents() {
                   <button
                     type="button"
                     onClick={() => void skipPaper()}
-                    className="mt-2 min-h-[44px] font-sans text-sm text-[#6d685f] underline underline-offset-4"
+                    className="mt-2 min-h-[44px] font-sans text-sm text-inkm-4 underline underline-offset-4"
                   >
                     Skip for now
                   </button>
@@ -634,7 +634,7 @@ export default function HouseContents() {
               </div>
             )}
             {(paper === 'ask' || paper === 'sent') && (
-              <span className="mt-2 block font-sans text-sm text-[#6d685f]">
+              <span className="mt-2 block font-sans text-sm text-inkm-4">
                 It is not read into the house&apos;s registers yet.
               </span>
             )}
@@ -646,10 +646,10 @@ export default function HouseContents() {
               .
             </span>
             {moneyUnset && (
-              <span className="mt-2 block font-sans text-sm text-[#6d685f]" data-testid="house-money-unset">
+              <span className="mt-2 block font-sans text-sm text-inkm-4" data-testid="house-money-unset">
                 The house’s money is not set yet. An invoice that names none, and comes with no order, waits for it
                 before its costs go on.{' '}
-                <Link to="/settings?tab=currency" className="inline-flex min-h-11 items-center text-[#1a5e6b] underline underline-offset-4">
+                <Link to="/settings?tab=currency" className="inline-flex min-h-11 items-center text-seal underline underline-offset-4">
                   Set the money in Settings
                 </Link>
               </span>
@@ -659,7 +659,7 @@ export default function HouseContents() {
           {hoursUnsaved && (
             <p className="py-6 font-serif text-2xl" role="status" data-testid="house-hours-unsaved">
               Your opening hours from Google were not saved.{' '}
-              <Link to="/settings?tab=hours" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+              <Link to="/settings?tab=hours" className="inline-flex min-h-11 items-center font-sans text-sm text-seal underline underline-offset-4">
                 Set them in Settings
               </Link>
             </p>
@@ -682,7 +682,7 @@ export default function HouseContents() {
 
           <KeepOnPhone />
 
-          <p className="py-6 font-serif text-2xl text-[#b7b2a8]">
+          <p className="py-6 font-serif text-2xl text-inkm-4 opacity-70">
             <span className="block text-xs uppercase tracking-[0.12em]">Later · not required</span>
             <span className="mt-2 block">Which drinks the house pours: wine, beer, spirits, cocktails.</span>
             <button
@@ -712,7 +712,7 @@ export default function HouseContents() {
           to="/"
           data-testid="house-go-to-desk"
           className={`mt-10 inline-flex min-h-11 items-center px-5 py-2.5 ${
-            houseIsSet ? 'bg-[#1a5e6b] text-white' : 'border border-[#211f1b]/25 text-[#211f1b]'
+            houseIsSet ? 'bg-[#1a5e6b] text-white' : 'border border-[#211f1b]/25 text-inkm-1'
           }`}
         >
           Go to the desk

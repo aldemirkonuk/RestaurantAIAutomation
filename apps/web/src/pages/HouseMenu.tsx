@@ -159,9 +159,9 @@ function InviteYourPeople() {
 
   if (!mayInvite || invited !== false) return null
   return (
-    <p className="mt-6 text-sm text-[#6d685f]">
+    <p className="mt-6 text-sm text-inkm-4">
       Next:{' '}
-      <Link to="/settings?tab=team&invite=1" className="inline-flex min-h-[44px] items-center text-[#1a5e6b] underline">
+      <Link to="/settings?tab=team&invite=1" className="inline-flex min-h-[44px] items-center text-seal underline">
         Invite your people
       </Link>
     </p>
@@ -208,13 +208,13 @@ export default function HouseMenu() {
 
   if (proof.itemsExtracted === 0 && items.length === 0) {
     return (
-      <div className="min-h-screen bg-[#fbfaf7] px-6 py-16 text-[#211f1b]">
+      <div className="min-h-screen bg-paper-0 px-6 py-16 text-inkm-1">
         <div className="mx-auto max-w-2xl">
           <BrandMark size={24} alt="Mudavym" />
-          <h1 className="mt-8 font-serif text-4xl">We couldn&apos;t read this file.</h1>
-          <p className="mt-4 text-[#6d685f]">Nothing was set. Try a clearer photo or a PDF of the drinks list.</p>
-          <MenuReadNotes notes={proof.notes} className="mt-4 text-sm text-[#6d685f]" />
-          <button onClick={() => navigate('/get-started')} className="mt-6 text-[#1a5e6b] underline">
+          <h1 className="text-inkm-1 mt-8 font-serif text-4xl">We couldn&apos;t read this file.</h1>
+          <p className="mt-4 text-inkm-4">Nothing was set. Try a clearer photo or a PDF of the drinks list.</p>
+          <MenuReadNotes notes={proof.notes} className="mt-4 text-sm text-inkm-4" />
+          <button onClick={() => navigate('/get-started')} className="mt-6 text-seal underline">
             Try another menu
           </button>
         </div>
@@ -287,28 +287,28 @@ export default function HouseMenu() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
-      <header className="h-14 border-b border-[#211f1b]/15 bg-white px-5 flex items-center justify-between">
+    <div className="min-h-screen bg-paper-0 text-inkm-1">
+      <header className="h-14 border-b border-[#211f1b]/15 bg-paper-0 px-5 flex items-center justify-between">
         <BrandMark size={24} alt="Mudavym" />
         <span className="font-mono text-[11px] uppercase tracking-[0.18em]">The first proof</span>
       </header>
       <main className={`mx-auto px-5 py-12 sm:py-16 ${showOriginal && sourceImage ? 'grid max-w-6xl gap-10 lg:grid-cols-2' : 'max-w-4xl'}`}>
         <div>
-        <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#1a5e6b]">House menu · first proof</p>
+        <p className="font-mono text-xs uppercase tracking-[0.16em] text-seal">House menu · first proof</p>
         {drinkItems.length === 0 && kitchen.length > 0 ? (
           <>
             {/* r28 gap 6, this page's half: "set by Mudavym" over sections
                 with no drink in them, when every line read was a dish. */}
-            <h1 className="mt-3 font-serif text-5xl">Your dishes, read by Mudavym.</h1>
-            <p className="mt-4 max-w-2xl text-[#6d685f]">
+            <h1 className="text-inkm-1 mt-3 font-serif text-5xl">Your dishes, read by Mudavym.</h1>
+            <p className="mt-4 max-w-2xl text-inkm-4">
               Every line read is a dish. They are kept on your menu as read. This page sets out drinks, and no
               drink was read.
             </p>
           </>
         ) : (
           <>
-            <h1 className="mt-3 font-serif text-5xl">Your menu, set by Mudavym.</h1>
-            <p className="mt-4 max-w-2xl text-[#6d685f]">
+            <h1 className="text-inkm-1 mt-3 font-serif text-5xl">Your menu, set by Mudavym.</h1>
+            <p className="mt-4 max-w-2xl text-inkm-4">
               It&apos;s a first proof. Lines in ink are set; a line in pencil is worth a second look. Tap it to
               see what was read and choose its section.
             </p>
@@ -318,7 +318,7 @@ export default function HouseMenu() {
           <button
             type="button"
             onClick={() => setShowOriginal((value) => !value)}
-            className="mt-4 text-sm text-[#1a5e6b] underline underline-offset-4"
+            className="mt-4 text-sm text-seal underline underline-offset-4"
           >
             {showOriginal ? 'Hide original' : 'Show my original'}
           </button>
@@ -336,7 +336,7 @@ export default function HouseMenu() {
           )}
         </div>
         {proof.warnings?.length ? (
-          <ul data-testid="first-proof-warnings" className="mt-4 space-y-1 text-sm text-[#6d685f]">
+          <ul data-testid="first-proof-warnings" className="mt-4 space-y-1 text-sm text-inkm-4">
             {proof.warnings.map((w, i) => (
               <li key={i}>{readWarningSentence(w)}</li>
             ))}
@@ -345,26 +345,26 @@ export default function HouseMenu() {
         {/* Walk 2026-11-12: "set" and "pencilled" were never explained, and
             nothing said a line could be opened. ADR 0213 F6 keeps the ink /
             pencil words; this key says what each mark means and what to do. */}
-        <ul aria-label="What the marks mean" className="mt-4 space-y-1 text-sm text-[#6d685f]">
+        <ul aria-label="What the marks mean" className="mt-4 space-y-1 text-sm text-inkm-4">
           {inkByRead && (
-            <li><span aria-hidden className="inline-block w-5 font-serif text-[#1a5e6b]">·</span>{typed ? 'In ink: set as you typed it.' : 'In ink: set as read.'}</li>
+            <li><span aria-hidden className="inline-block w-5 font-serif text-seal">·</span>{typed ? 'In ink: set as you typed it.' : 'In ink: set as read.'}</li>
           )}
           {inkByHand && (
-            <li><span aria-hidden className="inline-block w-5 font-serif text-[#1a5e6b]">·</span>In ink: set by you.</li>
+            <li><span aria-hidden className="inline-block w-5 font-serif text-seal">·</span>In ink: set by you.</li>
           )}
           {drinkItems.some((item) => markFor(item) === 'pencil') && (
-            <li><span aria-hidden className="inline-block w-5 font-serif text-[#1a5e6b]">⌁</span>In pencil: worth a second look. Tap the line to check it.</li>
+            <li><span aria-hidden className="inline-block w-5 font-serif text-seal">⌁</span>In pencil: worth a second look. Tap the line to check it.</li>
           )}
           {drinkItems.some((item) => markFor(item) === 'ring') && (
-            <li><span aria-hidden className="inline-block w-5 font-serif text-[#1a5e6b]">○</span>No section yet: tap the line to choose one.</li>
+            <li><span aria-hidden className="inline-block w-5 font-serif text-seal">○</span>No section yet: tap the line to choose one.</li>
           )}
         </ul>
-        <MenuReadNotes notes={proof.notes} className="mt-4 text-sm text-[#6d685f]" />
+        <MenuReadNotes notes={proof.notes} className="mt-4 text-sm text-inkm-4" />
 
         <div className="mt-12 space-y-12">
           {grouped.map(([category, rows]) => (
             <section key={category}>
-              <h2 className="border-b border-[#211f1b]/30 pb-2 font-serif text-3xl">{sectionName(category)}</h2>
+              <h2 className="text-inkm-1 border-b border-[#211f1b]/30 pb-2 font-serif text-3xl">{sectionName(category)}</h2>
               <div>
                 {rows.map((item) => {
                   const expanded = open === item.menuItemId
@@ -373,7 +373,7 @@ export default function HouseMenu() {
                   const markSpan = (
                     <span
                       aria-label={mark === 'ink' ? 'In ink' : mark === 'ring' ? 'No section yet' : 'In pencil'}
-                      className="font-serif text-xl text-[#1a5e6b]"
+                      className="font-serif text-xl text-seal"
                     >
                       {mark === 'ink' ? '·' : mark === 'ring' ? '○' : '⌁'}
                     </span>
@@ -393,15 +393,15 @@ export default function HouseMenu() {
                           type="button"
                           aria-expanded={expanded}
                           onClick={() => setOpen(expanded ? null : item.menuItemId)}
-                          className="grid w-full grid-cols-[24px_1fr_auto] items-start gap-3 py-5 text-left hover:bg-white"
+                          className="grid w-full grid-cols-[24px_1fr_auto] items-start gap-3 py-5 text-left hover:bg-paper-1"
                         >
                           {markSpan}
                           <span>
                             {nameSpan}
-                            <span className="mt-1 block text-xs italic text-[#6d685f]">
+                            <span className="mt-1 block text-xs italic text-inkm-4">
                               {mark === 'ring' ? 'No section yet' : 'Worth a second look'}
                             </span>
-                            <span className="mt-1 block text-xs text-[#1a5e6b] underline underline-offset-4">
+                            <span className="mt-1 block text-xs text-seal underline underline-offset-4">
                               {expanded ? 'Close' : mark === 'ring' ? 'Choose its section' : 'Check this line'}
                             </span>
                           </span>
@@ -415,9 +415,9 @@ export default function HouseMenu() {
                         </div>
                       )}
                       {expanded && (
-                        <div className="mb-5 ml-9 grid gap-5 border-l border-dashed border-[#1a5e6b] bg-white p-5 sm:grid-cols-2">
+                        <div className="mb-5 ml-9 grid gap-5 border-l border-dashed border-[#1a5e6b] bg-paper-1 p-5 sm:grid-cols-2">
                           <div>
-                            <p className="text-xs uppercase tracking-wider text-[#6d685f]">From the original</p>
+                            <p className="text-xs uppercase tracking-wider text-inkm-4">From the original</p>
                             {(() => {
                               const crop = lineSourceCrop(item, sourceImage)
                               if (crop) {
@@ -430,7 +430,7 @@ export default function HouseMenu() {
                                 )
                               }
                               return (
-                                <p className="mt-2 text-sm text-[#6d685f]">
+                                <p className="mt-2 text-sm text-inkm-4">
                                   {sourceImage
                                     ? 'No crop of this line — the reading did not return a box.'
                                     : proof.source?.kept === false && !proof.source.failure
@@ -444,14 +444,14 @@ export default function HouseMenu() {
                             <blockquote className="mt-2 font-serif text-lg">
                               {item.rawText || item.name}
                             </blockquote>
-                            <p className="mt-3 text-sm text-[#6d685f]">
+                            <p className="mt-3 text-sm text-inkm-4">
                               {item.category
                                 ? `Read into ${sectionName(item.category)} from this line.`
                                 : 'We could not tell which section this belongs in.'}
                             </p>
                           </div>
                           <div>
-                            <p className="text-xs uppercase tracking-wider text-[#6d685f]">Choose its section</p>
+                            <p className="text-xs uppercase tracking-wider text-inkm-4">Choose its section</p>
                             <div className="mt-3 flex flex-wrap gap-2">
                               {sectionOrder.map((choice) => (
                                 <button
@@ -484,10 +484,10 @@ export default function HouseMenu() {
             says what is and is not done with it. */}
         {kitchen.length > 0 && (
           <section className="mt-12" aria-labelledby="house-menu-dishes">
-            <h2 id="house-menu-dishes" className="border-b border-[#211f1b]/20 pb-3 font-serif text-3xl">
+            <h2 id="house-menu-dishes" className="text-inkm-1 border-b border-[#211f1b]/20 pb-3 font-serif text-3xl">
               Dishes
             </h2>
-            <p className="mt-3 max-w-2xl text-sm text-[#6d685f]">
+            <p className="mt-3 max-w-2xl text-sm text-inkm-4">
               {kitchen.length} {kitchen.length === 1 ? 'dish' : 'dishes'} kept on your menu as read, apart from
               the drinks. A dish is not carried to stock or prices yet.
             </p>
@@ -505,13 +505,13 @@ export default function HouseMenu() {
           </section>
         )}
         {absent.length > 0 && (
-          <div className="mt-12 border-t border-[#211f1b]/20 pt-6 text-sm text-[#6d685f]">
+          <div className="mt-12 border-t border-[#211f1b]/20 pt-6 text-sm text-inkm-4">
             <p>
               Not on this menu: {absent.slice(0, 4).map(sectionName).join(', ')}. Pour any of these?{' '}
               <button type="button" onClick={() => {
                 setAdding((value) => !value)
                 setAddSection(absent[0] ?? '')
-              }} className="text-[#1a5e6b] underline">
+              }} className="text-seal underline">
                 Add it.
               </button>
             </p>
@@ -559,7 +559,7 @@ export default function HouseMenu() {
         </div>
         {showOriginal && sourceImage && (
           <aside className="border-l border-[#211f1b]/15 pl-6">
-            <p className="text-xs uppercase tracking-wider text-[#6d685f]">Your original</p>
+            <p className="text-xs uppercase tracking-wider text-inkm-4">Your original</p>
             <img src={sourceImage} alt="Your original menu" className="mt-4 w-full" />
           </aside>
         )}
