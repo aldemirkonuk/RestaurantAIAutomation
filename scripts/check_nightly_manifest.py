@@ -452,9 +452,9 @@ def self_test() -> int:
     )
     mutate(
         "a public page whose switch claim is wrong",
-        edit_manifest(lambda m: m["public_pages"][0].__setitem__("switch", "none")),
+        edit_manifest(lambda m: m["public_pages"][0].__setitem__("switch", "public")),
         1,
-        "[4] public login: manifest says switch 'none'",
+        "[4] public login: manifest says switch 'public'",
     )
     mutate(
         "a testid nothing renders",

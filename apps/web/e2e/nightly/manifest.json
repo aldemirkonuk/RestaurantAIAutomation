@@ -266,7 +266,9 @@
       "legacy": "none",
       "source": "apps/web/src/pages/promotions/next",
       "empty": [
-        "No offers are on the table right now."
+        "When a vendor writes with an offer, it is graded and listed here.",
+        "Nothing on your menu is on offer right now.",
+        "Nothing you stock is on offer right now."
       ],
       "failed_read": [
         "The offers could not be read."
@@ -482,12 +484,11 @@
       "legacy": "none",
       "source": "apps/web/src/pages/vendor-prices/next",
       "empty": [
-        "Search for a bottle above to open its price register.",
-        "Newest below the earlier mean: none in the"
+        "No bottle is cheaper than usual right now"
       ],
       "failed_read": [
-        "Newest below the earlier mean: could not be read",
-        "The register could not be read"
+        "Which bottles got cheaper could not be read",
+        "The prices could not be read"
       ]
     },
     {
@@ -529,14 +530,14 @@
       "slug": "login",
       "route": "/login",
       "file": "apps/web/src/pages/Login.tsx",
-      "switch": "public"
+      "switch": "none"
     },
     {
       "slug": "register",
       "route": "/register?type=new",
       "file": "apps/web/src/pages/Register.tsx",
-      "switch": "public",
-      "$comment": "Bare /register is the marketing landing (RegisterDoor, App.tsx), which wears the house design whatever the switch says; the form this entry tests opens with ?type=new. Changed 2026-12-19: the bare route read as 2 Mudavym roots with the switch forced off."
+      "switch": "none",
+      "$comment": "Bare /register is the marketing landing (RegisterDoor, App.tsx), the form this entry tests opens with ?type=new. Since #1839 both wear the house design whatever the switch says."
     },
     {
       "slug": "forgot_password",

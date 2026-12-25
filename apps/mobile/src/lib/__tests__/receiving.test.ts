@@ -173,9 +173,9 @@ describe("what is said before recording", () => {
     expect(lines({ accepted: 60, invoiceQty: 60 })).not.toContain("Credit due from the vendor.");
   });
   it("repeats a price that could not be compared", () => {
-    const typed = { accepted: 60, priceText: "100", currency: "USD" };
+    const typed = { accepted: 60, priceText: "100", currency: "EUR" };
     expect(lines(typed)).toContain(
-      "Billed in USD, agreed TRY 100.00. Nothing here converts them.",
+      "Billed in EUR, agreed TRY 100.00. Nothing here converts them.",
     );
     expect(lines(typed, order({ priceUom: null })).join()).toMatch(/not available here/);
   });
@@ -221,11 +221,11 @@ describe("the paper", () => {
       text: "Agreed: TRY 100.00 a bottle. Billed: TRY 10.00 more.",
       tone: "danger",
     });
-    expect(say({ priceText: "100", currency: "USD" })).toEqual({
-      text: "Billed in USD, agreed TRY 100.00. Nothing here converts them.",
+    expect(say({ priceText: "100", currency: "EUR" })).toEqual({
+      text: "Billed in EUR, agreed TRY 100.00. Nothing here converts them.",
       tone: "danger",
     });
-    expect(say({ priceText: "100", currency: "USD" }, order({ currency: null })).text).toMatch(
+    expect(say({ priceText: "100", currency: "EUR" }, order({ currency: null })).text).toMatch(
       /states no currency/,
     );
     for (const priceText of ["", "100"])
