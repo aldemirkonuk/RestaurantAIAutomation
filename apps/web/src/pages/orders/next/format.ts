@@ -12,28 +12,39 @@ export function num(v: unknown): number | null {
   return null;
 }
 
-const money = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-export function fmtMoney(v: number | null | undefined): string {
-  const n = num(v);
-  return n === null ? EM : money.format(n);
+/*
+ * Every figure is in the currency its order states. `undefined` = the caller has
+ * no reading at all, and keeps the old dollar form; `null` = the order was read
+ * and names no currency, so the number stands alone rather than claiming one.
+ */
+const forms = new Map<string, Intl.NumberFormat>();
+function form(currency: string | null | undefined, digits: number): Intl.NumberFormat {
+  const key = `${currency}:${digits}`;
+  let f = forms.get(key);
+  if (!f) {
+    const at = { minimumFractionDigits: digits, maximumFractionDigits: digits };
+    if (currency === undefined) {
+      f = new Intl.NumberFormat('en-US', { ...at, style: 'currency', currency: 'USD' });
+    } else if (currency !== null && /^[A-Z]{3}$/.test(currency)) {
+      f = new Intl.NumberFormat('en-US', { ...at, style: 'currency', currency, currencyDisplay: 'narrowSymbol' });
+    } else {
+      f = new Intl.NumberFormat('en-US', at);
+    }
+    forms.set(key, f);
+  }
+  return f;
 }
 
-/** Whole-dollar form for the month figure ($12,480). Unknown stays a dash. */
-const moneyWhole = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  maximumFractionDigits: 0,
-});
-
-export function fmtMoneyWhole(v: number | null | undefined): string {
+export function fmtMoney(v: number | null | undefined, currency?: string | null): string {
   const n = num(v);
-  return n === null ? EM : moneyWhole.format(n);
+  if (n === null) return EM;
+  return form(currency, currency !== undefined && Number.isInteger(n) ? 0 : 2).format(n);
+}
+
+/** Whole form for the month figure (₺12,480). Unknown stays a dash. */
+export function fmtMoneyWhole(v: number | null | undefined, currency?: string | null): string {
+  const n = num(v);
+  return n === null ? EM : form(currency, 0).format(n);
 }
 
 export function fmtInt(v: number | null | undefined): string {

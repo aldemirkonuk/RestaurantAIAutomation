@@ -122,6 +122,8 @@ export interface OrderRowVM {
    * 0119 exists to end.
    */
   unitPrice: number | null;
+  /** The money the order is in. `null` = it names none; absent = the route did not say. */
+  currency?: string | null;
   /** Bottles (or kegs/litres, when the unit is opaque) the order comes to. */
   bottlesTotal: number | null;
   /** The unit the order's QUANTITY is counted in. Independent of the price's. */
@@ -176,6 +178,10 @@ export interface MonthFigure {
   lastMonth: number | null;
   /** Orders inside this month whose value is unknown — stated, not silently zeroed. */
   unpricedThisMonth: number;
+  /** The money both figures are in: the one most of the priced orders state. */
+  currency?: string | null;
+  /** Priced orders in another currency, or in none. Two currencies are never added up. */
+  otherCurrency?: number;
 }
 
 /**
@@ -290,6 +296,7 @@ export function toRow(o: OrderWire, providerNameById: Map<string, string>): Orde
   const listedTotal = num(o.totalCost);
   const bottlesTotal = num(o.bottlesTotal);
   const unitType = readUnitType(o.unitType);
+  const currency = 'currency' in o ? (o.currency ?? null) : undefined;
   const priceUnit = readPriceUnitFromWire(o);
   const fees = readFeesFromWire(o);
 
@@ -331,6 +338,7 @@ export function toRow(o: OrderWire, providerNameById: Map<string, string>): Orde
           // ADR 0119 phase 2 — rather than a total built on three assumed
           // zeroes.
           fees: fees.read ? fees.fees : undefined,
+          currency,
         })
       : null;
   const computedTotal = agreement && agreement.ok ? agreement.total : null;
@@ -378,6 +386,7 @@ export function toRow(o: OrderWire, providerNameById: Map<string, string>): Orde
       null,
     quantity,
     unitPrice,
+    currency,
     bottlesTotal,
     unitType,
     priceUnit,
@@ -469,10 +478,15 @@ export function useOrdersNextData(): OrdersNextData {
       };
       const lastRef = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const active = rows.filter((r) => r.stage !== 'cancelled');
-      const sumKnown = (rs: OrderRowVM[]) =>
-        rs.reduce((s, r) => s + (r.total ?? 0), 0);
       const thisRows = active.filter((r) => inMonth(r.requestedAt, now));
       const lastRows = active.filter((r) => inMonth(r.requestedAt, lastRef));
+      const priced = [...thisRows, ...lastRows].filter((r) => r.total !== null);
+      const uses = new Map<string | null | undefined, number>();
+      priced.forEach((r) => uses.set(r.currency, (uses.get(r.currency) ?? 0) + 1));
+      month.currency = [...uses].sort((a, b) => b[1] - a[1])[0]?.[0];
+      month.otherCurrency = priced.filter((r) => r.currency !== month.currency).length;
+      const sumKnown = (rs: OrderRowVM[]) =>
+        rs.reduce((sum, r) => sum + (r.currency === month.currency ? (r.total ?? 0) : 0), 0);
       month.thisMonth = sumKnown(thisRows);
       month.lastMonth = sumKnown(lastRows);
       month.unpricedThisMonth = thisRows.filter((r) => r.total === null).length;
