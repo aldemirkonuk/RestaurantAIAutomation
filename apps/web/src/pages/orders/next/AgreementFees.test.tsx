@@ -95,7 +95,7 @@ function mountSheet() {
 
 /** Five cases of twelve at $420 per case — $2,100 of goods. */
 function fillCaseAgreement() {
-  fireEvent.change(screen.getByLabelText('Wine'), { target: { value: 'inv-1' } });
+  fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'inv-1' } });
   fireEvent.change(screen.getByLabelText('Vendor'), { target: { value: 'prov-1' } });
   fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '5' } });
   fireEvent.change(screen.getByLabelText('Order unit'), { target: { value: 'case' } });

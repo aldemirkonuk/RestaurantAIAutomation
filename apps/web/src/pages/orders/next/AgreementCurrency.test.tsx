@@ -99,7 +99,7 @@ function mount() {
 }
 
 function fillBottleOrder() {
-  fireEvent.change(screen.getByLabelText('Wine'), { target: { value: 'inv-1' } });
+  fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'inv-1' } });
   fireEvent.change(screen.getByLabelText('Vendor'), { target: { value: 'prov-1' } });
   fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '6' } });
   fireEvent.change(screen.getByLabelText('Order unit'), { target: { value: 'bottle' } });

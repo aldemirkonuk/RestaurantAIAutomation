@@ -180,9 +180,9 @@ function hold(el: HTMLElement) {
 }
 
 beforeEach(() => {
-  approveMock.mutate.mockReset();
+  approveMock.mutateAsync.mockReset();
   approveMock.isPending = false;
-  cancelMock.mutate.mockReset();
+  cancelMock.mutateAsync.mockReset();
   cancelMock.isPending = false;
   mintMock.mockReset();
   mintMock.mockResolvedValue('seal-token');
@@ -405,7 +405,7 @@ describe('reject', () => {
         REJECT_NEEDS_A_REASON.slice(0, 40),
       ),
     );
-    expect(cancelMock.mutate).not.toHaveBeenCalled();
+    expect(cancelMock.mutateAsync).not.toHaveBeenCalled();
     // ADR 0125: a missing reason stops the gesture at the MINT, so no seal is
     // spent and none is even asked for.
     expect(cancelMintMock).not.toHaveBeenCalled();
@@ -418,9 +418,9 @@ describe('reject', () => {
       target: { value: 'Price is 18% over what we last paid.' },
     });
     hold(rejectDie());
-    await waitFor(() => expect(cancelMock.mutate).toHaveBeenCalled());
+    await waitFor(() => expect(cancelMock.mutateAsync).toHaveBeenCalled());
     expect(cancelMintMock).toHaveBeenCalledWith('o-1');
-    expect(cancelMock.mutate).toHaveBeenCalledWith(
+    expect(cancelMock.mutateAsync).toHaveBeenCalledWith(
       {
         orderId: 'o-1',
         // ADR 0207 round 4 — the picker's default (house_decision) travels
@@ -429,7 +429,6 @@ describe('reject', () => {
         reason: 'Price is 18% over what we last paid.',
         challenge: 'cancel-seal-token',
       },
-      expect.anything(),
     );
   });
 
@@ -442,7 +441,7 @@ describe('reject', () => {
     });
     hold(rejectDie());
     await waitFor(() => expect(cancelMintMock).toHaveBeenCalled());
-    expect(cancelMock.mutate).not.toHaveBeenCalled();
+    expect(cancelMock.mutateAsync).not.toHaveBeenCalled();
   });
 
   it('states what the hold on a rejection proves', () => {
@@ -458,12 +457,23 @@ describe('confirm', () => {
   it('mints when the hold begins and carries the token onto the write', async () => {
     mount();
     hold(confirmDie());
-    await waitFor(() => expect(approveMock.mutate).toHaveBeenCalled());
+    await waitFor(() => expect(approveMock.mutateAsync).toHaveBeenCalled());
     expect(mintMock).toHaveBeenCalledWith('o-1');
-    expect(approveMock.mutate).toHaveBeenCalledWith(
+    expect(approveMock.mutateAsync).toHaveBeenCalledWith(
       { orderId: 'o-1', challenge: 'seal-token' },
-      expect.anything(),
     );
+  });
+
+  it('claims nothing until the gateway answers, and says why when it refuses', async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    approveMock.mutateAsync.mockReturnValue(new Promise((_, no) => { refuse = no; }));
+    mount();
+    hold(confirmDie());
+    await waitFor(() => expect(approveMock.mutateAsync).toHaveBeenCalled());
+    expect(screen.queryByText('Confirmed')).not.toBeInTheDocument();
+    refuse(new Error('gone'));
+    expect(await screen.findByTestId('confirm-error')).toHaveTextContent('still pending, nothing approved');
+    expect(screen.queryByText('Confirmed')).not.toBeInTheDocument();
   });
 
   it('approves nothing at all when the seal cannot be minted', async () => {
@@ -471,7 +481,7 @@ describe('confirm', () => {
     mount();
     hold(confirmDie());
     await waitFor(() => expect(mintMock).toHaveBeenCalled());
-    expect(approveMock.mutate).not.toHaveBeenCalled();
+    expect(approveMock.mutateAsync).not.toHaveBeenCalled();
   });
 
   it('is disabled, never hidden, when this house’s rules hold the order', () => {

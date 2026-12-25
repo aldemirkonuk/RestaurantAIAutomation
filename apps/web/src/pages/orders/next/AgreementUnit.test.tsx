@@ -85,7 +85,7 @@ function mount() {
 
 /** Fill everything except the price unit. */
 function fillCaseOrder(opts: { price?: string } = {}) {
-  fireEvent.change(screen.getByLabelText('Wine'), { target: { value: 'inv-1' } });
+  fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'inv-1' } });
   fireEvent.change(screen.getByLabelText('Vendor'), { target: { value: 'prov-1' } });
   fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '5' } });
   fireEvent.change(screen.getByLabelText('Order unit'), { target: { value: 'case' } });
@@ -195,7 +195,7 @@ describe('the refusals are said on the page, before the save', () => {
 
   it('refuses a price unit the order cannot be counted in', () => {
     mount();
-    fireEvent.change(screen.getByLabelText('Wine'), { target: { value: 'inv-1' } });
+    fireEvent.change(screen.getByLabelText('Item'), { target: { value: 'inv-1' } });
     fireEvent.change(screen.getByLabelText('Vendor'), { target: { value: 'prov-1' } });
     fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText('Order unit'), { target: { value: 'keg' } });

@@ -22,12 +22,14 @@ const net = vi.hoisted(() => ({
   posts: [] as string[],
   /** While set, the orders read is refused with this. */
   ordersDown: false,
+  lettersDown: false,
 }));
 
 vi.mock('@/services/api/client', async (importOriginal) => {
   const get = async (url: string) => {
     if (url === '/procurement/orders' && net.ordersDown) throw new Error('down');
     if (url === '/procurement/orders') return { data: { orders: net.orders.map((o) => ({ ...o })) } };
+    if (url === '/procurement/conversations/active' && net.lettersDown) throw new Error('down');
     if (url === '/procurement/conversations/active') return { data: net.letters };
     if (url === '/procurement/order-approval-gate') return { data: { readable: true, orders: [], policyNote: '' } };
     if (url.endsWith('/draft')) {
@@ -120,6 +122,7 @@ beforeEach(() => {
   net.waiting.clear();
   net.posts = [];
   net.ordersDown = false;
+  net.lettersDown = false;
 });
 
 describe('an approval, answered', () => {
@@ -180,7 +183,11 @@ describe('a delivery, answered', () => {
     fireEvent.click(row('s1').getByRole('button', { name: 'Mark delivered' }));
     await waitFor(() => expect(net.waiting.size).toBe(1));
     stage(/ordered/i);
-    expect(row('s1').getByRole('button', { name: 'Recording…' })).toBeDisabled();
+    const busy = row('s1').getByRole('button', { name: 'Mark delivered' });
+    expect(busy).toHaveAttribute('aria-busy', 'true');
+    const sent = net.posts.length;
+    fireEvent.click(busy);
+    expect(net.posts).toHaveLength(sent);
     await settle(() => {
       net.orders = [order('s1', 'DELIVERED')];
       ([...net.waiting.values()][0] as Answer).ok();
@@ -244,7 +251,7 @@ describe('a letter in hand', () => {
     expect(within(card('p1')).getByRole('textbox')).toHaveValue('MY NEW WORDS');
   });
 
-  it('shows a send that was not confirmed, whatever was opened meanwhile', async () => {
+  const refused = async () => {
     await open();
     await waitFor(() => card('p1'));
     fireEvent.click(within(card('p1')).getByRole('button', { name: /Item p1/ }));
@@ -257,6 +264,37 @@ describe('a letter in hand', () => {
     const warning = within(card('p1')).getByRole('alert');
     expect(warning).toHaveTextContent(/Send not confirmed .* Check the conversation before trying again/);
     expect(warning).toBeVisible();
+    return warning;
+  };
+
+  it('shows a send that was not confirmed, whatever was opened meanwhile', async () => {
+    await refused();
+  });
+
+  it('lets go of a send that was not confirmed once a person has read it', async () => {
+    await refused();
+    fireEvent.click(within(card('p1')).getByRole('button', { name: /Item p1/ }));
+    expect(card('p1')).toHaveTextContent('Not confirmed. Open to read why');
+    stage(/approved/i);
+    expect(card('p1')).toBeVisible();
+    fireEvent.click(within(card('p1')).getByRole('button', { name: /Item p1/ }));
+    fireEvent.click(within(card('p1')).getByRole('button', { name: 'I have read this' }));
+    expect(within(card('p1')).queryByRole('alert')).not.toBeInTheDocument();
+    expect(card('p1')).not.toBeVisible();
+    stage(/approved/i);
+    expect(card('p1')).not.toHaveTextContent('Not confirmed');
+  });
+
+  it('says the letters could not be read on every stage, not only on Pending', async () => {
+    net.lettersDown = true;
+    await open();
+    stage(/approved/i);
+    expect(await screen.findByText(/whether drafts exist is unknown, not zero/)).toBeVisible();
+    net.lettersDown = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Read the letters again' }));
+    await waitFor(() => expect(screen.queryByText(/whether drafts exist is unknown/)).not.toBeInTheDocument());
+    // Nothing is held and nothing failed, so the letters step back with their own stage.
+    expect(card('p1')).not.toBeVisible();
   });
 });
 

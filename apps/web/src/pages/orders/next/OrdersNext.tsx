@@ -25,6 +25,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ActButton, Figure, SkeletonRows, useAct } from '@/components/mudavym';
 import { PageHead } from '@/components/mudavym/PageHead';
 import { AgreementSheet } from './AgreementSheet';
 import { BulkApproveBar } from './BulkApproveBar';
@@ -36,7 +37,6 @@ import { RecurrenceSheet } from './RecurrenceSheet';
 import { ReceiptSheet } from './ReceiptSheet';
 import { ResponsesSheet } from './ResponsesSheet';
 import { StageSpine, type SpineStation } from './StageSpine';
-import { Tally } from './Tally';
 import { EM, fmtMoneyWhole, fmtReadTime } from './format';
 import { emptyStationSentence } from './recurrence';
 import { STAGES, useOrdersNextData, type OrderRowVM, type Stage } from './useOrdersNextData';
@@ -59,12 +59,15 @@ const STATION_TITLE: Record<SpineStation, string> = {
   recurring: 'Repeating',
 };
 
+const GROUP_TITLE = { pending: 'To approve', moving: 'Not here yet', delivered: 'Delivered' } as const;
+
 /** One list of orders: its name, its count, and the first few of its rows. */
 function Group({
   title,
   rows,
   first,
   mustShow,
+  alone = false,
   tools,
   said,
   empty,
@@ -76,6 +79,8 @@ function Group({
   first: number;
   /** An opened order is never left behind "Show all". */
   mustShow: string | null;
+  /** Draw only `mustShow`; the count still says how many there are. */
+  alone?: boolean;
   tools?: ReactNode;
   /** What was just done here. */
   said?: string | null;
@@ -84,13 +89,13 @@ function Group({
 }) {
   const [all, setAll] = useState(false);
   const cut = !all && rows.length > first && !rows.slice(first).some((r) => r.id === mustShow);
-  const shown = cut ? rows.slice(0, first) : rows;
+  const shown = alone ? rows.filter((r) => r.id === mustShow) : cut ? rows.slice(0, first) : rows;
   const list = useReflow<HTMLDivElement>(shown.map((r) => r.id).join());
   return (
     <section aria-label={title} className="od-part">
       <div className="od-part__head">
         <h2>
-          {title} <span className="od-num">{rows.length}</span>
+          {title} <Figure value={rows.length} className="od-num" />
         </h2>
       </div>
       <div role="status">{said ? <p className="od-said">{said}</p> : null}</div>
@@ -107,7 +112,7 @@ function Group({
           ))}
         </div>
       )}
-      {(shown.length < rows.length || tools) && (
+      {!alone && (shown.length < rows.length || tools) && (
         <div className="od-acts od-more">
           {shown.length < rows.length && (
             <button type="button" className="od-btn" onClick={() => setAll(true)}>
@@ -123,6 +128,9 @@ function Group({
 
 export default function OrdersNext() {
   const data = useOrdersNextData();
+  const again = useAct(() => data.refetch());
+  /** After a write: a re-read that fails is said by the page's own notice. */
+  const reread = () => void Promise.resolve(data.refetch()).catch(() => undefined);
   const { activeRestaurantId, user } = useAuth();
   /* Read here as well as inside the sheet so the guard can fire BEFORE the
      composer opens — the legacy desk's `openCreateOrderFlow` rule
@@ -163,6 +171,7 @@ export default function OrdersNext() {
    * since the person has moved on from that one order.
    */
   const selectStation = (next: SpineStation | null) => {
+    setAlone(false);
     setStation(next);
     setSearchParams(
       (prev) => {
@@ -176,7 +185,13 @@ export default function OrdersNext() {
       { replace: true },
     );
   };
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(targetOrderId);
+  /**
+   * Somebody sent here to one order sees that order and its letter, not the
+   * whole book under them. Closing it, choosing a stage, settling it or asking
+   * for the rest brings the lists back.
+   */
+  const [alone, setAlone] = useState(Boolean(targetOrderId));
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulkRunning, setBulkRunning] = useState(false);
   const [selecting, setSelecting] = useState(false);
@@ -268,6 +283,7 @@ export default function OrdersNext() {
   useEffect(() => {
     if (!targetOrderId || !targetRow) return;
     if (handledTargetRef.current === targetOrderId) return;
+    if (handledTargetRef.current !== null) setAlone(true);
     handledTargetRef.current = targetOrderId;
     if (targetRow.recurring) setStation('recurring');
     else if (station !== null && station !== targetRow.stage) setStation(null);
@@ -315,6 +331,8 @@ export default function OrdersNext() {
   const bookEmpty = data.hasData && !data.isError && !data.rows.some((r) => r.stage !== 'cancelled');
   const view = useArrive<HTMLDivElement>(data.hasData);
   const moving = groups.moving.length;
+  const lone = (Object.keys(groups) as (keyof typeof groups)[]).find((g) => groups[g].some((r) => r.id === targetRow?.id));
+  const focus = alone && station === null ? lone : undefined;
 
   const status = unread
     ? 'The orders could not be read.'
@@ -339,7 +357,10 @@ export default function OrdersNext() {
     <LedgerRow
       row={row}
       expanded={expandedId === row.id}
-      onToggle={() => setExpandedId((cur) => (cur === row.id ? null : row.id))}
+      onToggle={() => {
+        setAlone(false);
+        setExpandedId((cur) => (cur === row.id ? null : row.id));
+      }}
       selecting={selecting}
       selected={selected.has(row.id)}
       onSelectChange={(next) => setRowSelected(row.id, next)}
@@ -359,13 +380,14 @@ export default function OrdersNext() {
       acting={acting.has(row.id)}
       refusal={refusals.get(row.id)?.at === row.stage ? refusals.get(row.id)?.words : null}
       onRefused={(words) => setRefusals((prev) => new Map(prev).set(row.id, { words, at: row.stage }))}
-      onDone={(what) =>
+      onDone={(what) => {
+        setAlone(false);
         setSaid(
           what === 'approved'
             ? { where: 'pending', text: `Approved: ${row.wineName ?? 'the order'}. It is under “Not here yet” now.` }
             : { where: 'moving', text: `Delivered: ${row.wineName ?? 'the order'}. Its receipt is under “Delivered”.` },
-        )
-      }
+        );
+      }}
     />
   );
 
@@ -409,6 +431,7 @@ export default function OrdersNext() {
       focusOrderId={expandedId}
       hideWhenEmpty={bookEmpty}
       away={station !== null && station !== 'pending'}
+      alone={focus !== undefined}
       currencyOf={(orderId) => data.rows.find((r) => r.id === orderId)?.currency}
       onOpenResponses={(orderId) =>
         data.rows.some((r) => r.id === orderId) ? () => setResponsesFor(orderId) : undefined
@@ -453,7 +476,10 @@ export default function OrdersNext() {
         <AgreementSheet
           open={writing}
           onClose={() => setWriting(false)}
-          onSaved={() => data.refetch()}
+          onSaved={() => {
+            reread();
+            setSaid({ where: 'pending', text: 'Written down. It waits here to be approved.' });
+          }}
         />
 
         {/* The manual entry (fork F5, 2026-09-05). Several lines placed
@@ -464,7 +490,7 @@ export default function OrdersNext() {
           open={ordering}
           onClose={() => setOrdering(false)}
           onNoVendors={() => setVendorGuard('refused')}
-          onPlaced={() => data.refetch()}
+          onPlaced={reread}
         />
 
         {/* The guard travels with it: caught before the composer opens, and
@@ -525,9 +551,16 @@ export default function OrdersNext() {
                 </>
               )}
             </span>
-            <button type="button" className="od-btn" onClick={data.refetch}>
+            <ActButton
+              tone="none"
+              className="od-btn"
+              state={again.state}
+              doneLabel="Read"
+              failedLabel="Still not readable"
+              onClick={() => void again.go()}
+            >
               Try again
-            </button>
+            </ActButton>
           </div>
         )}
 
@@ -555,13 +588,11 @@ export default function OrdersNext() {
               a retry that swapped the whole grid for a skeleton threw away the
               words a person was typing. Only the list waits. */}
           {waiting ? (
-            <div className="od-list" aria-hidden="true">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="od-row od-wait">
-                  <span />
-                  <span />
-                </div>
-              ))}
+            <div className="od-part od-wait" aria-hidden="true">
+              <div className="od-part__head">
+                <span className="mdv-skel__line" />
+              </div>
+              <SkeletonRows rows={5} />
             </div>
           ) : bookEmpty && station === null ? (
             <section className="od-empty">
@@ -608,9 +639,25 @@ export default function OrdersNext() {
             >
               {drawRow}
             </Group>
+          ) : focus ? (
+            <div>
+              <Group
+                title={GROUP_TITLE[focus]}
+                rows={groups[focus]}
+                first={1}
+                mustShow={targetRow?.id ?? null}
+                alone
+                empty=""
+              >
+                {drawRow}
+              </Group>
+              <button type="button" className="od-btn od-more" onClick={() => setAlone(false)}>
+                Show every order
+              </button>
+            </div>
           ) : (
             <Group
-              title="To approve"
+              title={GROUP_TITLE.pending}
               rows={groups.pending}
               first={5}
               mustShow={expandedId}
@@ -622,10 +669,10 @@ export default function OrdersNext() {
             </Group>
           )}
           {letters}
-          {station === null && !waiting && !bookEmpty && !unread && (
+          {station === null && !focus && !waiting && !bookEmpty && !unread && (
             <>
               <Group
-                title="Not here yet"
+                title={GROUP_TITLE.moving}
                 rows={groups.moving}
                 first={5}
                 mustShow={expandedId}
@@ -634,7 +681,7 @@ export default function OrdersNext() {
               >
                 {drawRow}
               </Group>
-              <Group title="Delivered" rows={groups.delivered} first={3} mustShow={expandedId} empty="Nothing has arrived yet.">
+              <Group title={GROUP_TITLE.delivered} rows={groups.delivered} first={3} mustShow={expandedId} empty="Nothing has arrived yet.">
                 {drawRow}
               </Group>
             </>
@@ -642,7 +689,7 @@ export default function OrdersNext() {
         </div>
         {bulk}
 
-        {(!bookEmpty || (data.cancelledCount ?? 0) > 0) && (
+        {!waiting && (!bookEmpty || (data.cancelledCount ?? 0) > 0) && (
           <section aria-label="This month" className="od-month">
             <dl className="od-facts">
               {!bookEmpty && (
@@ -650,7 +697,7 @@ export default function OrdersNext() {
                   <div>
                     <dt>{monthName.format(now)} so far</dt>
                     <dd>
-                      <Tally value={data.month.thisMonth} format={(n) => fmtMoneyWhole(n, data.month.currency)} />
+                      <Figure value={data.month.thisMonth} empty={EM} format={(n) => fmtMoneyWhole(n, data.month.currency)} />
                     </dd>
                   </div>
                   <div>

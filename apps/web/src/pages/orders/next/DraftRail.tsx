@@ -19,9 +19,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getErrorMessage, getErrorStatus } from "@/services/api/client";
-import { HoldToApprove } from "@/components/mudavym";
+import { ActButton, Figure, HoldToApprove, useAct } from "@/components/mudavym";
 import { Why } from "@/components/mudavym/Why";
-import { turn, useReducedMotion } from "@/lib/mudavym/motion";
+import { settle, useReducedMotion } from "@/lib/mudavym/motion";
 import { useReflow } from "@/lib/mudavym/pageMotion";
 import { useQueryClient } from "@tanstack/react-query";
 import { unfilledSlots } from "./unfilledSlots";
@@ -40,7 +40,7 @@ import {
   type ActiveConversationDto,
   type OrderConversationDto,
 } from "@/hooks/queries/useDraftEmailQueries";
-import { SendStandingNote, holdAct } from "@/components/orders/SendStanding";
+import { SendStandingNote, holdAct, requestWords } from "@/components/orders/SendStanding";
 import { EM, fmtCountdown, fmtDate, fmtMoney, num } from "./format";
 import "./orders.css";
 
@@ -49,12 +49,12 @@ import "./orders.css";
 function CountdownBar({
   until,
   onCancel,
-  cancelling,
 }: {
   until: string;
-  onCancel: () => void;
-  cancelling: boolean;
+  /** Rejects when the send was not called off. */
+  onCancel: () => Promise<unknown>;
 }) {
+  const call = useAct(onCancel);
   const reduced = useReducedMotion();
   const barRef = useRef<HTMLDivElement | null>(null);
   const [remaining, setRemaining] = useState(
@@ -108,16 +108,16 @@ function CountdownBar({
         </span>
         {!closed && (
           // The cancel gets STRONGER as time runs out, never weaker.
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={cancelling}
-            aria-busy={cancelling}
+          <ActButton
+            tone="none"
+            state={call.state}
+            doneLabel="Cancelled"
+            onClick={() => void call.go()}
             className="od-btn"
             data-main={urgent || undefined}
           >
-            {cancelling ? "Cancelling…" : "Cancel auto-send"}
-          </button>
+            Cancel auto-send
+          </ActButton>
         )}
       </div>
       <div aria-hidden className="od-clock__track">
@@ -190,6 +190,10 @@ function DraftDetail({
   // WHO (founder, 2026-09-21): does this viewer's hold send, or ask a manager?
   const standing = useDraftStanding(draft.orderId);
   const act = holdAct(standing.data?.sendOrAsk);
+  const request = standing.data?.draft?.send_request ?? draft.sendRequest ?? null;
+  // The card's head already says who asked and that it waits. A request whose
+  // words have changed since is a warning, and is never folded.
+  const settledRequest = request !== null && request.current && act === "send";
   const queryClient = useQueryClient();
   const [asked, setAsked] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -215,6 +219,26 @@ function DraftDetail({
   const [editing, setEditing] = useState(false);
   const [words, setWords] = useState("");
   const saveShut = editDraft.isPending || !words.trim() || words === (draft.draftContent ?? "");
+  const save = useAct(async () => {
+    setActionError(null);
+    try {
+      await editDraft.mutateAsync({ orderId: draft.orderId, content: words });
+    } catch (err) {
+      setActionError(`The words were not saved (${getErrorMessage(err)}). The letter is as it was.`);
+      throw err;
+    }
+    setEditing(false);
+    await queryClient.invalidateQueries({ queryKey: activeConversationKeys.all });
+  });
+  const discard = useAct(async () => {
+    setActionError(null);
+    try {
+      await discardDraft.mutateAsync(draft.orderId);
+    } catch (err) {
+      fail("discarded")(err);
+      throw err;
+    }
+  });
   const contentRef = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
 
@@ -228,8 +252,6 @@ function DraftDetail({
     return () => tellRef.current(null);
   }, [held]);
 
-  // "show the working" reveal — the draft text turns in like a page, slower
-  // than settle on purpose (turn token).
   useEffect(() => {
     const el = contentRef.current;
     if (!el || reduced) return;
@@ -238,7 +260,7 @@ function DraftDetail({
         { opacity: 0, transform: "translateY(4px)" },
         { opacity: 1, transform: "translateY(0)" },
       ],
-      { duration: turn.ms, easing: turn.easing, fill: "both" },
+      { duration: settle.ms, easing: settle.easing, fill: "both" },
     );
     return () => anim.cancel();
   }, [reduced]);
@@ -276,12 +298,14 @@ function DraftDetail({
       {scheduled?.scheduledSendAt && (
         <CountdownBar
           until={scheduled.scheduledSendAt}
-          cancelling={cancelSend.isPending}
-          onCancel={() => {
+          onCancel={async () => {
             setActionError(null);
-            cancelSend.mutate(draft.orderId, {
-              onError: fail("cancelled"),
-            });
+            try {
+              await cancelSend.mutateAsync(draft.orderId);
+            } catch (error) {
+              fail("cancelled")(error);
+              throw error;
+            }
           }}
         />
       )}
@@ -311,29 +335,17 @@ function DraftDetail({
       {editing && (
         <div className="od-act">
           <div className="od-acts">
-            <button
-              type="button"
+            <ActButton
+              tone="none"
+              state={save.state}
+              doneLabel="Saved"
               disabled={saveShut}
-              aria-busy={editDraft.isPending}
               className="od-btn"
               data-main
-              onClick={() => {
-                setActionError(null);
-                editDraft.mutate(
-                  { orderId: draft.orderId, content: words },
-                  {
-                    onSuccess: async () => {
-                      setEditing(false);
-                      await queryClient.invalidateQueries({ queryKey: activeConversationKeys.all });
-                    },
-                    onError: (err) =>
-                      setActionError(`The words were not saved (${getErrorMessage(err)}). The letter is as it was.`),
-                  },
-                );
-              }}
+              onClick={() => void save.go()}
             >
-              {editDraft.isPending ? "Saving…" : "Save the words"}
-            </button>
+              Save the words
+            </ActButton>
             <button
               type="button"
               disabled={editDraft.isPending}
@@ -434,49 +446,69 @@ function DraftDetail({
         )}
         <SendStandingNote
           standing={standing.data?.sendOrAsk}
-          request={standing.data?.draft?.send_request ?? draft.sendRequest ?? null}
+          request={settledRequest ? null : request}
           loading={standing.isPending}
           error={standing.isError ? getErrorMessage(standing.error) : null}
           testId="rail-standing"
         />
+        {settledRequest && request && <Why label={`Asked by ${request.requestedByName ?? "a colleague"}`}>{requestWords(request, act)}</Why>}
         {asked && <p role="status">{asked}</p>}
-        {actionError && <p role="alert" className="od-said-line">{actionError}</p>}
+        {actionError && (
+          <div className="od-refusal">
+            <p role="alert" className="od-said-line">{actionError}</p>
+            {/* What went wrong stays until a person says they have read it: it
+                pins the card, and nothing else would ever let it go. */}
+            <button
+              type="button"
+              className="od-btn"
+              data-bare
+              onClick={(e) => {
+                e.currentTarget.closest(".od-card")?.querySelector<HTMLElement>(".od-row__btn")?.focus();
+                setActionError(null);
+              }}
+            >
+              I have read this
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="od-acts">
         {!editing && (
-          <button
-            type="button"
+          /* The save's own tick lands here: its button left with the box. */
+          <ActButton
+            tone="none"
+            state={save.state === "failed" ? "idle" : save.state}
+            doneLabel="Saved"
             className="od-btn"
             onClick={() => {
               setActionError(null);
+              save.reset();
               setWords(draft.draftContent ?? "");
               setEditing(true);
             }}
             disabled={approveDraft.isPending || discardDraft.isPending}
           >
             Edit the words
-          </button>
+          </ActButton>
         )}
         {!editing && onOpenResponses && (
           <button type="button" data-testid="draft-open-responses" onClick={onOpenResponses} className="od-btn">
             Vendor&rsquo;s answers
           </button>
         )}
-        <button
-          type="button"
-          disabled={discardDraft.isPending || approveDraft.isPending || editing}
-          aria-busy={discardDraft.isPending}
-          onClick={() => {
-            setActionError(null);
-            discardDraft.mutate(draft.orderId, { onError: fail("discarded") });
-          }}
+        <ActButton
+          tone="none"
+          state={discard.state}
+          doneLabel="Discarded"
+          disabled={approveDraft.isPending || editing}
+          onClick={() => void discard.go()}
           data-testid="draft-discard"
           className="od-btn"
           data-bare
         >
-          {discardDraft.isPending ? "Discarding…" : "Discard the draft"}
-        </button>
+          Discard the draft
+        </ActButton>
       </div>
 
       {/* the thread it belongs to — sent rows carry their proof, drafts do not */}
@@ -550,11 +582,10 @@ function DraftCard({
       >
         <span className="od-row__who">
           <span className="od-row__name">{draft.wineName ?? draft.orderNumber ?? EM}</span>
-          <span className="od-row__meta">
-            {draft.providerName ?? EM}
-          </span>
+          {/* Beside its own open order the letter does not say the order again. */}
+          <span className="od-row__meta" data-again={(focused && expanded) || undefined}>{draft.providerName ?? EM}</span>
           {draft.sendRequest && (
-            <span className="od-row__meta od-warn">
+            <span className="od-row__meta od-warn" data-again={(focused && expanded && draft.sendRequest.current) || undefined}>
               {draft.sendRequest.current
                 ? `asked by ${draft.sendRequest.requestedByName ?? "a colleague"}, waiting for a manager`
                 : "asked for, since changed"}
@@ -567,7 +598,7 @@ function DraftCard({
           {/* Never multiplied: the letter does not say what unit its price is
               in, and per bottle × cases is wrong by the pack (ADR 0119). */}
           <b>{qty !== null ? `${qty} × ${fmtMoney(price, currency)}` : EM}</b>
-          <small>{fmtDate(draft.createdAt)}</small>
+          <small data-again={(focused && expanded) || undefined}>{fmtDate(draft.createdAt)}</small>
         </span>
         <span aria-hidden className="od-row__chev" data-open={expanded} />
       </button>
@@ -598,6 +629,7 @@ export function DraftRail({
   focusOrderId = null,
   hideWhenEmpty = false,
   away = false,
+  alone = false,
   currencyOf,
   onOpenResponses,
 }: {
@@ -605,6 +637,8 @@ export function DraftRail({
   hideWhenEmpty?: boolean;
   /** The page shows another list: only a letter that still holds something stays in view. */
   away?: boolean;
+  /** The page shows one order: its own letter, and any that still holds something. */
+  alone?: boolean;
   /** The order opened on the ledger; its letter is opened and marked (ORD-W8). */
   focusOrderId?: string | null;
   /** The currency an order is in; the letter itself carries none. */
@@ -613,6 +647,10 @@ export function DraftRail({
   onOpenResponses?: (orderId: string) => (() => void) | undefined;
 } = {}) {
   const drafts = useActiveConversations();
+  const again = useAct(async () => {
+    const read = await drafts.refetch();
+    if (read.isError) throw read.error;
+  });
   const list = drafts.data ?? [];
   const [all, setAll] = useState(false);
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
@@ -628,7 +666,7 @@ export function DraftRail({
   // An opened order brings its own letter forward, wherever it stands in the list.
   const anyFocus = list.some(isFocus);
   const shown = list.filter(
-    (d, i) => held.has(d.id) || (!away && (all || (anyFocus ? isFocus(d) : i < FIRST))),
+    (d, i) => held.has(d.id) || (alone ? isFocus(d) : !away && (all || (anyFocus ? isFocus(d) : i < FIRST))),
   );
   const cards = useReflow<HTMLDivElement>(shown.map((d) => d.id).join());
   // Data absent means UNKNOWN (fetching, retrying, or no restaurant context
@@ -641,22 +679,45 @@ export function DraftRail({
     <section
       aria-label="Drafted orders awaiting approval"
       className="od-part od-letters"
-      hidden={away && shown.length === 0}
+      hidden={(away || (alone && known)) && shown.length === 0 && !drafts.isError}
     >
       <div className="od-part__head">
         <h2>
-          Letters to send <span className="od-num">{known ? list.length : EM} waiting</span>
+          Letters to send{" "}
+          <span className="od-num">
+            <Figure value={known ? list.length : null} empty={EM} /> waiting
+          </span>
         </h2>
       </div>
       {drafts.isError && (
-        <p role="alert">
-          {known
-            ? "The letters could not be read again. These are from the last read and may be out of date."
-            : "The gateway could not be reached — whether drafts exist is unknown, not zero."}
-        </p>
+        <div className="od-refusal">
+          <p role="alert" className="od-said-line">
+            {!known
+              ? "The gateway could not be reached — whether drafts exist is unknown, not zero."
+              : shown.length === 0
+                ? "The letters could not be read again, so this count is from the last read."
+                : "The letters could not be read again. These are from the last read and may be out of date."}
+          </p>
+          <ActButton
+            tone="none"
+            className="od-btn"
+            state={again.state}
+            doneLabel="Read"
+            failedLabel="Still not readable"
+            onClick={() => void again.go()}
+          >
+            Read the letters again
+          </ActButton>
+        </div>
       )}
       {drafts.isError && !known ? null : !known ? (
-        <p className="od-quiet">Reading the house’s drafts…</p>
+        <div aria-busy="true">
+          <span className="sr-only" role="status">Reading the house’s drafts…</span>
+          <div className="od-cards mdv-sk" aria-hidden="true">
+            <div className="od-wait--letter" />
+            <div className="od-wait--letter" />
+          </div>
+        </div>
       ) : list.length === 0 ? (
         <p className="od-quiet">No drafts waiting.</p>
       ) : (
@@ -679,7 +740,7 @@ export function DraftRail({
               );
             })}
           </div>
-          {!away && shown.length < list.length && (
+          {!away && !alone && shown.length < list.length && (
             <button type="button" className="od-btn od-more" onClick={() => setAll(true)}>
               Show all {list.length} letters
             </button>
@@ -689,10 +750,12 @@ export function DraftRail({
       {/* One sentence true for every role (ORD-W16): staff cannot approve a
           send — their hold asks a manager. Each card's SendStandingNote says
           what THIS reader may do. */}
-      <Why label="Who sends these?">
-        When the house writes to a vendor, it stages the letter here first.
-        Nothing here reaches a vendor until someone who may send it approves it.
-      </Why>
+      {(known || drafts.isError) && (
+        <Why label="Who sends these?">
+          When the house writes to a vendor, it stages the letter here first.
+          Nothing here reaches a vendor until someone who may send it approves it.
+        </Why>
+      )}
     </section>
   );
 }

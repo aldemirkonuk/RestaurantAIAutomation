@@ -21,7 +21,7 @@
  */
 
 import { useState } from 'react';
-import { HoldToApprove } from '@/components/mudavym';
+import { ActButton, HoldToApprove } from '@/components/mudavym';
 import { Why } from '@/components/mudavym/Why';
 import { useApproveOrder, useMarkOrderDelivered } from '@/hooks/queries/useOrderQueries';
 import { alreadyDeliveredRefusal, alreadyDeliveredWords } from '@/services/api/orders';
@@ -219,6 +219,7 @@ export function LedgerRow({
       setApproveError(words);
       onRefused?.(words);
       setAttempt((a) => a + 1);
+      throw err;
     } finally {
       onActing?.(false);
     }
@@ -251,6 +252,21 @@ export function LedgerRow({
   const under = standing(row, isPendingStage && heldForApproval && approval ? approval : null);
   const worked = row.agreement?.ok ? row.agreement : null;
   const fees = describeFees(row.fees.fees, row.currency);
+
+  const later = (
+    <>
+      {onOpenReceipt && (
+        <button type="button" data-testid="open-receipt" onClick={onOpenReceipt} className="od-btn">
+          Open the receipt
+        </button>
+      )}
+      {onOpenRecurrence && (
+        <button type="button" data-testid="open-recurrence" onClick={onOpenRecurrence} className="od-btn">
+          {row.recurring ? 'The repeating rule' : 'Make this repeat'}
+        </button>
+      )}
+    </>
+  );
 
   return (
     <div className="od-row" data-open={expanded}>
@@ -330,11 +346,9 @@ export function LedgerRow({
           {opened && <div className="od-row__body">
             {isPendingStage && (
               <div className="od-act">
-                <span>
-                  {heldForApproval
-                    ? `Waiting on ${approval?.requiredRole === 'owner' ? 'an owner' : 'a manager'}`
-                    : `Approve · ${row.providerName ?? 'vendor'}`}
-                </span>
+                {heldForApproval && (
+                  <span>Waiting on {approval?.requiredRole === 'owner' ? 'an owner' : 'a manager'}</span>
+                )}
                 {heldForApproval && approval?.sentence && <p role="status">{approval.sentence}</p>}
                 {/* DISABLED, never hidden: a control that is visibly shut with
                     the rule beside it teaches who to ask. */}
@@ -343,7 +357,7 @@ export function LedgerRow({
                   label={`Hold to approve · ${money(row.total)}`}
                   approvedLabel="Approved"
                   disabled={bulkRunning || acting || approve.isPending || heldForApproval}
-                  onApprove={(challenge) => void onApprove(challenge)}
+                  onApprove={onApprove}
                   onChallenge={onChallenge}
                 />
                 {(approveError ?? refusal) && <p role="alert" className="od-said-line">{approveError ?? refusal}</p>}
@@ -369,16 +383,16 @@ export function LedgerRow({
             {row.stage === 'ordered' && (
               <div className="od-act">
                 <span>At the door?</span>
-                <button
-                  type="button"
+                <ActButton
+                  tone="none"
+                  state={acting || deliver.isPending ? 'busy' : deliverError ? 'failed' : 'idle'}
+                  failedLabel="Not recorded"
                   onClick={() => void onDeliver()}
-                  disabled={acting || deliver.isPending}
-                  aria-busy={acting || deliver.isPending}
                   className="od-btn"
                   data-main
                 >
-                  {acting || deliver.isPending ? 'Recording…' : 'Mark delivered'}
-                </button>
+                  Mark delivered
+                </ActButton>
                 {(deliverError ?? refusal) && <p role="alert" className="od-said-line">{deliverError ?? refusal}</p>}
               </div>
             )}
@@ -411,26 +425,6 @@ export function LedgerRow({
                   <dd>{fees}</dd>
                 </div>
               )}
-              <div>
-                <dt>Asked</dt>
-                <dd>{fmtDate(row.requestedAt)}</dd>
-              </div>
-              {row.approvedAt && (
-                <div>
-                  <dt>Approved</dt>
-                  <dd>{fmtDate(row.approvedAt)}</dd>
-                </div>
-              )}
-              {row.deliveredAt && (
-                <div>
-                  <dt>Delivered</dt>
-                  <dd>{fmtDate(row.deliveredAt)}</dd>
-                </div>
-              )}
-              <div>
-                <dt>Order no.</dt>
-                <dd>{row.orderNumber ?? row.id.slice(0, 8)}</dd>
-              </div>
             </dl>
             {row.notes && <p>{row.notes}</p>}
             {row.currency === null && row.total !== null && (
@@ -458,8 +452,31 @@ export function LedgerRow({
                 </Why>
               </div>
             ) : null}
+            <Why label="The rest of this order">
+              <dl className="od-facts">
+                <div>
+                  <dt>Order no.</dt>
+                  <dd>{row.orderNumber ?? row.id.slice(0, 8)}</dd>
+                </div>
+                <div>
+                  <dt>Asked</dt>
+                  <dd>{fmtDate(row.requestedAt)}</dd>
+                </div>
+                {row.approvedAt && (
+                  <div>
+                    <dt>Approved</dt>
+                    <dd>{fmtDate(row.approvedAt)}</dd>
+                  </div>
+                )}
+                {row.deliveredAt && (
+                  <div>
+                    <dt>Delivered</dt>
+                    <dd>{fmtDate(row.deliveredAt)}</dd>
+                  </div>
+                )}
+              </dl>
             {!(row.agreement && !row.agreement.ok) && (
-              <Why label="How the total is worked out">
+              <div className="od-next">
                 {worked ? (
                   <p className="od-num">
                     <span data-testid="row-working">{worked.working}</span> = <b>{money(worked.total)}</b>
@@ -486,8 +503,10 @@ export function LedgerRow({
                     ordinary.
                   </p>
                 )}
-              </Why>
+              </div>
             )}
+            {row.stage === 'pending' && <div className="od-acts od-next">{later}</div>}
+            </Why>
             {!row.fees.read && (
               <Why label="Deposits and freight were not read">
                 <p data-testid="fees-unread">{ROW_FEES_NOT_READ}</p>
@@ -501,16 +520,9 @@ export function LedgerRow({
                   Vendor&rsquo;s answers
                 </button>
               )}
-              {onOpenReceipt && (
-                <button type="button" data-testid="open-receipt" onClick={onOpenReceipt} className="od-btn">
-                  Open the receipt
-                </button>
-              )}
-              {onOpenRecurrence && (
-                <button type="button" data-testid="open-recurrence" onClick={onOpenRecurrence} className="od-btn">
-                  {row.recurring ? 'The repeating rule' : 'Make this repeat'}
-                </button>
-              )}
+              {/* A receipt and a repeat are a later day's questions: on an order
+                  still to approve they wait in the fold above. */}
+              {row.stage !== 'pending' && later}
             </div>
           </div>}
         </div>

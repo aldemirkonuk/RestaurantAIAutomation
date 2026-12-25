@@ -177,6 +177,34 @@ describe('a path id in the book', () => {
   });
 });
 
+describe('sent here to one order', () => {
+  const book = () =>
+    ordersData({
+      rows: [row({ id: 'o-1', stage: 'pending' }), row({ id: 'o-2', stage: 'pending' }), row({ id: 'o-3', stage: 'ordered' })],
+      counts: { pending: 2, approved: 0, ordered: 1, delivered: 0 },
+    });
+
+  it('shows that order alone, still counted among the rest', async () => {
+    state.current = book();
+    harness('/orders/o-1');
+    await screen.findByTestId('order-row-o-1');
+    expect(screen.queryByTestId('order-row-o-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('order-row-o-3')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /To approve\s*2/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['asking for the rest', () => fireEvent.click(screen.getByRole('button', { name: 'Show every order' }))],
+    ['closing it', () => fireEvent.click(screen.getByTestId('row-click'))],
+  ])('brings the lists back on %s', async (_, leave) => {
+    state.current = book();
+    harness('/orders/o-1');
+    await screen.findByTestId('order-row-o-1');
+    leave();
+    for (const id of ['o-1', 'o-2', 'o-3']) expect(screen.getByTestId(`order-row-${id}`)).toBeInTheDocument();
+  });
+});
+
 describe('a recurring order asked for by path id', () => {
   it('selects the Recurring station, which the default view excludes', async () => {
     state.current = ordersData({
