@@ -34,6 +34,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { openRows } from '@/components/settings/houseListTestKit';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 const mock = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
@@ -149,6 +150,10 @@ vi.mock('@/lib/mudavym/useMudavymDesign', () => ({
 }));
 
 import SettingsNext from './SettingsNext';
+import { sectionsFor } from './st-format';
+
+/** Every setting that has its own row with the connections page off. */
+const IDS = sectionsFor(false).map((s) => s.id);
 
 function remote(data: unknown, status = 'ok') {
   return { status, data, error: status === 'error' ? 'gateway unreachable' : null, reload: vi.fn(), set: vi.fn() };
@@ -450,12 +455,14 @@ function Where() {
 }
 
 function mount(url = '/settings') {
-  return render(
+  const view = render(
     <MemoryRouter initialEntries={[url]}>
       <SettingsNext />
       <Where />
     </MemoryRouter>,
   );
+  openRows();
+  return view;
 }
 
 // jsdom carries no layout engine and does not implement `scrollIntoView` at
@@ -489,36 +496,29 @@ beforeEach(() => {
 });
 
 describe('SettingsNext — the editorial spine', () => {
-  it('opens on a contents page naming every register and where each is kept', () => {
+  it('opens on a list with one link per setting, and mounts none of them', () => {
     mount();
-    const nav = screen.getByRole('navigation', { name: /settings registers/i });
-    // Sketch 109A (2026-09-17): sixteen numbered register BUTTONS became seven
-    // interview-group LINKS — the page no longer swaps a panel, so there is
-    // nothing left to "open" from the nav; everything below is already
-    // rendered, and the nav only jumps to it. The seven fixed interview
-    // headings, in their I–VII order:
-    expect(within(nav).getAllByRole('link')).toHaveLength(7);
-    for (const heading of ['The house', 'What it carries', 'How it buys', 'What it may do on its own', 'Who is here', 'Yours', 'The record']) {
-      expect(within(nav).getByText(heading)).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Settings' });
+    for (const id of IDS) {
+      expect(within(nav).getByTestId(`st-row-${id}`)).toHaveAttribute('href', `/settings?tab=${id}`);
     }
-    // Every one of the sixteen registers is still on the page, each under its
-    // own heading — the legacy ten under their legacy names, plus cellar, plus
-    // the three the fourth pass added, plus Currency (2026-09-05) and Carrying
-    // cost (2026-09-06).
-    for (const title of ['Team', 'Services & permissions', 'Email sign-off', 'Notifications', 'Locations & chains', 'Measurement & recipes', 'Map', 'Features', 'Point of sale', 'Calendar subscription', 'Cellar registers', 'Vendor terms', 'Approval thresholds', 'What changed here', 'Reporting currency', 'What holding stock costs', 'Time zone', 'How vendor mail is read']) {
-      expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
-    }
-    // Graft B and the digest sender get their own home too, not folded into
-    // an existing register.
-    expect(screen.getByRole('heading', { name: 'When is it open?' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Questions and training' })).toBeInTheDocument();
-    expect(screen.getByText('Should it mail a recommendations digest?')).toBeInTheDocument();
-    expect(screen.getByText(/fourteen kept for this restaurant, three on your account, one in this browser only/i)).toBeInTheDocument();
-    // The standing honesty statement, now that SIX registers DO record an
-    // author: it names which six — Currency joined them 2026-09-05, Time zone
-    // and Mail reading 2026-09-21 (ADR 0207) — and admits the other eight still do not.
-    expect(screen.getByText(/Six of these registers now record/i)).toBeInTheDocument();
-    expect(screen.getByText(/other eight write through services this pass did not touch/i)).toBeInTheDocument();
+    expect(screen.queryByTestId(/^st-section-/)).not.toBeInTheDocument();
+    // Where each value is kept, and who recorded it, is still said; it is behind one tap.
+    expect(screen.getByText(/\w+ kept for this restaurant, three on your account, one in this browser only/i)).toBeInTheDocument();
+    expect(screen.getByText(/also record who changed them/i)).toBeInTheDocument();
+    expect(screen.getByText(/The others are not\s+recorded there yet/i)).toBeInTheDocument();
+  });
+
+  it('finds a setting by a word in it, and says so when nothing matches', () => {
+    mount();
+    const search = screen.getByRole('searchbox', { name: 'Find a setting' });
+    fireEvent.change(search, { target: { value: 'currency' } });
+    expect(screen.getByTestId('st-row-currency')).toBeInTheDocument();
+    expect(screen.queryByTestId('st-row-team')).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: 'zzzz' } });
+    expect(screen.getByText('No setting matches “zzzz”.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.getByTestId('st-row-team')).toBeInTheDocument();
   });
 
   /**
@@ -548,46 +548,59 @@ describe('SettingsNext — the editorial spine', () => {
     expect(tally).toHaveTextContent('Stated so far: 6 of 9 certainty-stamped settings — computed here.');
   });
 
-  it('honours a ?tab= deep link by scrolling to that register once, and again on a contents click', () => {
-    mount('/settings?tab=measurement');
-    // Every register is already rendered — the deep link's whole job now is
-    // to scroll the reader to the right one, once, on first paint.
-    expect(screen.getByTestId('st-section-measurement')).toBeInTheDocument();
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
-    const scrolledTo = (Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mock.instances[0] as HTMLElement;
-    expect(scrolledTo.id).toBe('st-section-measurement');
-    expect(screen.getByTestId('where')).toHaveTextContent('/settings?tab=measurement');
-    // The URL is never rewritten by scrolling — there is no "open register"
-    // for it to name any more.
-    fireEvent.click(within(screen.getByRole('navigation', { name: /settings registers/i })).getByText('What it carries'));
-    expect(screen.getByTestId('where')).toHaveTextContent('/settings?tab=measurement');
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(2);
+  it('opens every ?tab= deep link on that one setting, with a way back', () => {
+    for (const id of IDS) {
+      const view = mount(`/settings?tab=${id}`);
+      expect(screen.getByTestId(`st-section-${id}`)).toBeInTheDocument();
+      expect(screen.getAllByTestId(/^st-section-/)).toHaveLength(1);
+      expect(screen.getByTestId('where')).toHaveTextContent(`/settings?tab=${id}`);
+      expect(screen.getByRole('link', { name: 'All settings' })).toHaveAttribute('href', '/settings');
+      view.unmount();
+    }
   });
 
-  // Regression for the confirm pass's R item (2026-09-18): Hours and Digest
-  // each has a real `st-section-<id>` DOM id (graft B's day sheet, the digest
-  // sender) but neither `'hours'` nor `'digest'` was ever added to
-  // `SECTION_IDS`, so `isSectionId` refused both tabs and the effect above
-  // returned before it ever called `getElementById` — confirmed by reverting
-  // the `SECTION_IDS`/`TAB_TO_ANCHOR` entries locally and watching both cases
-  // below fail with "Unable to find an element by: [data-testid="st-section-hours"]"
-  // (jsdom never rendering it) is not the failure mode; scrollIntoView simply
-  // stayed uncalled, which is the same silent shape as the 900-second token
-  // trap this repo has already been burned by once.
-  it('honours a ?tab=hours deep link the same way — graft B lives under "The house"', () => {
-    mount('/settings?tab=hours');
+  it('opens an old #st-section- anchor as the setting it named', () => {
+    mount('/settings#st-section-hours');
     expect(screen.getByTestId('st-section-hours')).toBeInTheDocument();
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
-    const scrolledTo = (Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mock.instances[0] as HTMLElement;
-    expect(scrolledTo.id).toBe('st-section-hours');
+    expect(screen.getByTestId('where')).toHaveTextContent('/settings?tab=hours');
   });
 
-  it('honours a ?tab=digest deep link the same way — the digest sender lives under "own"', () => {
-    mount('/settings?tab=digest');
-    expect(screen.getByTestId('st-section-digest')).toBeInTheDocument();
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
-    const scrolledTo = (Element.prototype.scrollIntoView as ReturnType<typeof vi.fn>).mock.instances[0] as HTMLElement;
-    expect(scrolledTo.id).toBe('st-section-digest');
+  it('says a read that answered but could not see the value was not read, on the closed row', () => {
+    mock.current = base({ houseCurrency: remote(currencyRegister({ readable: false, reason: 'HTTP 500' })) });
+    mount();
+    expect(screen.getByTestId('st-row-currency')).toHaveTextContent(/Could not be read/);
+    expect(screen.getByTestId('st-row-currency')).not.toHaveTextContent(/Not set/);
+    expect(screen.queryByTestId('st-next')).not.toHaveTextContent(/currency/i);
+  });
+
+  it('still counts the locations when only the chains read failed or was refused', () => {
+    const locations = [{ id: 'b1', name: 'Kaya' }, { id: 'b2', name: 'Moda' }];
+    mock.current = base({ locations, chains: remote(null, 'error') });
+    const { unmount } = mount();
+    expect(screen.getByTestId('st-row-locations')).toHaveTextContent('2 locations · chains could not be read');
+    unmount();
+    mock.current = base({ locations, chains: remote(null, 'denied') });
+    mount();
+    expect(screen.getByTestId('st-row-locations')).toHaveTextContent('2 locations · chains not yours to see');
+  });
+
+  it('never counts unread invites as none', () => {
+    const settled = { houseCurrency: remote(currencyRegister({ code: 'TRY' })), hours: remote({ restaurantId: 'r1', timezone: null, operatingHours: { mon: [] }, updatedAt: null }) };
+    const members = [{ userId: 'u1', name: 'Deniz', role: 'owner' }];
+    mock.current = base({ ...settled, team: remote({ members, invites: [], invitesDenied: false }) });
+    const { unmount } = mount();
+    expect(screen.getByTestId('st-next')).toHaveTextContent('Invite your people');
+    unmount();
+    mock.current = base({ ...settled, team: remote({ members, invites: null, invitesDenied: true }) });
+    mount();
+    expect(screen.getByTestId('st-row-team')).toHaveTextContent('1 person · invites not shown to you');
+    expect(screen.queryByTestId('st-next')).not.toBeInTheDocument();
+  });
+
+  it('puts you back on the row you came from', () => {
+    mount('/settings?tab=currency');
+    fireEvent.click(screen.getByRole('link', { name: 'All settings' }));
+    expect(screen.getByTestId('st-row-currency')).toHaveFocus();
   });
 
   it('carries the mudavym token scope on its own root, and takes a forced ground', () => {
@@ -605,7 +618,7 @@ describe('SettingsNext — the editorial spine', () => {
     mock.current = base({ role: 'staff' });
     mount();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ask a manager');
-    expect(screen.queryByRole('navigation', { name: /settings registers/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Settings' })).not.toBeInTheDocument();
   });
 });
 
@@ -620,7 +633,7 @@ describe('SettingsNext — features', () => {
   it('renders one control per ACTIVE flag the gateway returned, grouped as the redesign', () => {
     mock.current = base({ flags: remote(flags) });
     mount('/settings?tab=features');
-    expect(screen.getByText(/Mudavym redesign · 2 pages/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'New page designs · 2' }));
     expect(screen.getByRole('switch', { name: /Calendar — Mudavym design/i })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('switch', { name: /Calendar — Mudavym design/i }));
     expect(saveFlag).toHaveBeenCalledWith('mudavym_design_calendar', false);
@@ -664,6 +677,7 @@ describe('SettingsNext — features', () => {
     });
     mount('/settings?tab=features');
 
+    fireEvent.click(screen.getByRole('button', { name: 'New page designs · 2' }));
     // Scoped to the Features register: every OTHER register is on screen too
     // now (the interview renders all sixteen together), and several of them —
     // Notifications' doors, for one — are gated by account ownership, not by
@@ -850,7 +864,7 @@ describe('SettingsNext — provenance and unknowns', () => {
     expect(screen.getByText(/issued · 3 days ago/i)).toBeInTheDocument();
     // "granted" is not "changed", and the row says where a change WOULD be filed.
     expect(screen.getByText(/no column records a later change to this access/i)).toBeInTheDocument();
-    expect(screen.getByText(/in the settings record at the foot of this page/)).toBeInTheDocument();
+    expect(screen.getByText(/before\s+and after, under What changed here/)).toBeInTheDocument();
     // In house words: no table or action name on screen.
     expect(screen.queryByText(/member_role_changed|system_audit_log/)).toBeNull();
   });
@@ -916,7 +930,7 @@ describe('SettingsNext — provenance and unknowns', () => {
     const regenerateIcal = vi.fn();
     mock.current = base({ regenerateIcal });
     mount('/settings?tab=calendar');
-    fireEvent.click(screen.getByRole('button', { name: /^Get a new link$/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Get a new link$/ }).at(-1)!);
     expect(regenerateIcal).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Yes, make a new link/i }));
     expect(regenerateIcal).toHaveBeenCalled();
@@ -926,7 +940,7 @@ describe('SettingsNext — provenance and unknowns', () => {
     const revokeIcal = vi.fn();
     mock.current = base({ revokeIcal });
     mount('/settings?tab=calendar');
-    fireEvent.click(screen.getByRole('button', { name: /^Stop my link$/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Stop my link$/ }).at(-1)!);
     expect(revokeIcal).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Yes, stop my link/i }));
     expect(revokeIcal).toHaveBeenCalled();
@@ -974,12 +988,12 @@ describe('SettingsNext — provenance and unknowns', () => {
       },
     };
     mount('/settings?tab=cellar');
-    expect(screen.getByRole('heading', { level: 3, name: 'Cellar registers' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Drinks you carry' })).toBeInTheDocument();
     expect(screen.getByTestId('registers-control')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: /Wines register/i })).toHaveAttribute('aria-checked', 'true');
     // Settings supplies the settings-shaped facts around it, and does not
     // invent a date the readout does not carry.
-    expect(screen.getByText(/the readout carries no date for each answer/i)).toBeInTheDocument();
+    expect(screen.getByText(/No date is kept for each answer/i)).toBeInTheDocument();
   });
 
   it('says a failed cellar readout in words, never as seven registers switched off', () => {
@@ -1041,7 +1055,7 @@ describe('SettingsNext — provenance and unknowns', () => {
 describe('SettingsNext — vendor terms', () => {
   it('renders an unknown lead time as an em dash with the reason beside it', () => {
     mount('/settings?tab=vendor-terms');
-    expect(screen.getByRole('heading', { level: 3, name: 'Vendor terms' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Vendor terms' })).toBeInTheDocument();
     // ADR 0116 dropped the column default, so the gateway no longer emits the
     // "indistinguishable from the default" reason at all — an unknown lead time
     // now says why the INFERENCE could not run. The em dash and the reason
@@ -1068,7 +1082,7 @@ describe('SettingsNext — vendor terms', () => {
     // vendor accepted, so the smallest proves the floor is at most that.
     expect(screen.getByText(/≤/)).toBeInTheDocument();
     expect(
-      screen.getByText(/every order in the books is one the vendor\s+accepted/i),
+      screen.getByText(/smallest order the vendor accepted, so the floor is at most that/i),
     ).toBeInTheDocument();
   });
 
@@ -1076,6 +1090,30 @@ describe('SettingsNext — vendor terms', () => {
     mount('/settings?tab=vendor-terms');
     expect(screen.getByText('inferred · 214 · high')).toBeInTheDocument();
     expect(screen.getByText('inferred · 96 · high')).toBeInTheDocument();
+  });
+
+  it('marks the closed row of a vendor whose orders contradict what was stated, and only that one', () => {
+    const [vendor] = vendorTermsRegister().vendors;
+    const clash = 'the last 40 deliveries landed on Wednesday';
+    mock.current = base({
+      vendorTerms: remote(vendorTermsRegister({
+        vendors: [
+          vendor,
+          { ...vendor, providerId: 'p2', providerName: 'Ege Balık', deliveryWeekdays: { value: [2, 5], source: 'stated', contradiction: clash } },
+        ],
+      })),
+    });
+    const { unmount } = mount('/settings?tab=vendor-terms');
+    const row = (name: RegExp) => screen.getByRole('button', { name });
+    expect(row(/Ege Balık/)).toHaveTextContent('Closes 14:00, the day before · orders disagree');
+    expect(row(/Ege Balık/).querySelector('.hl-state')).toHaveAttribute('data-tone', 'warn');
+    expect(row(/Anadolu/)).not.toHaveTextContent(/disagree/);
+    expect(row(/Anadolu/).querySelector('.hl-state')).toHaveAttribute('data-tone', 'plain');
+    expect(screen.getByText(clash)).toBeInTheDocument();
+    unmount();
+    mount();
+    expect(screen.getByTestId('st-row-vendor-terms')).toHaveTextContent('2 of 2 vendors stated · orders disagree with 1');
+    expect(screen.getByTestId('st-row-vendor-terms').querySelector('.hl-state')).toHaveAttribute('data-tone', 'warn');
   });
 
   it('says the stated-terms book could not be READ rather than showing nothing stated', () => {
@@ -1223,8 +1261,8 @@ describe('SettingsNext — approval thresholds', () => {
       thresholds: remote(thresholdsRegister({ thresholds: [], policyEmpty: true })),
     });
     mount('/settings?tab=thresholds');
-    expect(screen.getByText(/has set no rule at all/i)).toBeInTheDocument();
-    expect(screen.getByText(/different from having\s+chosen/i)).toBeInTheDocument();
+    expect(screen.getByText(/No rule is set/i)).toBeInTheDocument();
+    expect(screen.getByText(/not the same as choosing/i)).toBeInTheDocument();
   });
 
   it('refuses to set a rule with no number, rather than writing one that cannot fire', () => {
@@ -1258,7 +1296,7 @@ describe('SettingsNext — approval thresholds', () => {
 describe('SettingsNext — the settings record', () => {
   it('ends a line at a person, and shows what the value was before', () => {
     mount('/settings?tab=ledger');
-    expect(screen.getByRole('heading', { level: 3, name: 'What changed here' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'What changed here' })).toBeInTheDocument();
     expect(screen.getByText('Feature: enable_ai_autonomous_send')).toBeInTheDocument();
     expect(screen.getByText('Deniz Aksoy')).toBeInTheDocument();
     expect(screen.getByText('off')).toBeInTheDocument();
@@ -1271,7 +1309,7 @@ describe('SettingsNext — the settings record', () => {
     });
     mount('/settings?tab=ledger');
     expect(screen.getByText(/2026-09-03/)).toBeInTheDocument();
-    expect(screen.getByText(/left no row anywhere and cannot be recovered/i)).toBeInTheDocument();
+    expect(screen.getByText(/left no row and\s+cannot be recovered/i)).toBeInTheDocument();
     expect(screen.getByText(/it is empty, not unreadable/i)).toBeInTheDocument();
   });
 
@@ -1292,7 +1330,7 @@ describe('SettingsNext — the settings record', () => {
     const section = screen.getByTestId('st-section-ledger');
     expect(within(section).getByText(/A change made in one of these eight is not logged here yet/i)).toBeInTheDocument();
     for (const label of ['Email sign-off', 'Locations & chains', 'Cellar registers']) {
-      expect(within(section).getByText(label)).toBeInTheDocument();
+      expect(within(section).getByText(new RegExp(`^${label}, `))).toBeInTheDocument();
     }
   });
 });
@@ -1313,43 +1351,24 @@ describe('the collapse — four connection tabs become one line', () => {
     design.connections = true;
   });
 
-  it('drops exactly the four connection registers and keeps the other twelve', () => {
+  it('drops exactly the four connection settings, keeps the rest, and links to where they went', () => {
     mount();
-    // Sketch 109A: there is no more per-register nav to count — every
-    // register renders directly on the page (or does not), each under its own
-    // `data-section` id. The collapse now shows up there instead.
+    const nav = screen.getByRole('navigation', { name: 'Settings' });
     for (const gone of ['services', 'email', 'pos', 'calendar']) {
-      expect(screen.queryByTestId(`st-section-${gone}`)).not.toBeInTheDocument();
+      expect(within(nav).queryByTestId(`st-row-${gone}`)).not.toBeInTheDocument();
     }
-    for (const kept of [
-      'team', 'notifications', 'locations', 'measurement', 'map', 'features',
-      'cellar', 'vendor-terms', 'thresholds', 'ledger', 'currency', 'carrying-cost',
-    ]) {
-      expect(screen.getByTestId(`st-section-${kept}`)).toBeInTheDocument();
+    for (const { id } of sectionsFor(true)) {
+      expect(within(nav).getByTestId(`st-row-${id}`)).toBeInTheDocument();
     }
+    expect(within(nav).getByRole('link', { name: /^Connections/ })).toHaveAttribute('href', '/connections');
   });
 
-  it('counts the registers actually on the page, not the id set', () => {
+  it('finds the connections row by the four words people used for it', () => {
     mount();
-    // Twelve tabs plus the one line out. The tally beside it counts the same
-    // twelve, and drops a clause whose count reached zero rather than printing
-    // "none". The numbers moved by one on 2026-09-05 when the Currency register
-    // was added, by one again on 2026-09-06 with Carrying cost, and by two on
-    // 2026-09-21 with Time zone and Mail reading (ADR 0207); they are derived,
-    // so this line is the only place that says so.
-    expect(screen.getByText(/^Fourteen registers — /)).toBeInTheDocument();
-    expect(screen.queryByText(/^18 registers/)).not.toBeInTheDocument();
-  });
-
-  it('offers one line out, naming the four registers it replaces', () => {
-    mount();
-    const nav = screen.getByRole('navigation', { name: /settings registers/i });
-    const link = within(nav).getByRole('link', { name: /Connections — what acts for this house/ });
-    expect(link).toHaveAttribute('href', '/connections');
-    expect(
-      within(nav).getByText(/Services, POS, Email and Calendar were four registers here/),
-    ).toBeInTheDocument();
-    expect(within(nav).getByText(/Managers and owners only\./)).toBeInTheDocument();
+    for (const word of ['POS', 'email', 'calendar', 'services']) {
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Find a setting' }), { target: { value: word } });
+      expect(screen.getByRole('link', { name: /^Connections/ })).toBeInTheDocument();
+    }
   });
 
   it('sends every one of the four `?tab=` deep links to its own register, not to the top', () => {
@@ -1376,16 +1395,14 @@ describe('the collapse — four connection tabs become one line', () => {
 
   it('keeps the four tabs when the route does not exist', () => {
     design.connections = false;
-    mount('/settings?tab=pos');
-    for (const id of [
-      'team', 'services', 'email', 'notifications', 'locations', 'measurement',
-      'map', 'features', 'pos', 'calendar', 'cellar', 'vendor-terms',
-      'thresholds', 'ledger', 'currency', 'carrying-cost',
-    ]) {
-      expect(screen.getByTestId(`st-section-${id}`)).toBeInTheDocument();
-    }
+    const view = mount('/settings?tab=pos');
+    expect(screen.getByTestId('st-section-pos')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/settings?tab=pos');
-    const nav = screen.getByRole('navigation', { name: /settings registers/i });
-    expect(within(nav).queryByRole('link', { name: /Connections/ })).not.toBeInTheDocument();
+    view.unmount();
+    mount();
+    for (const id of ['services', 'pos', 'email', 'calendar']) {
+      expect(screen.getByTestId(`st-row-${id}`)).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('link', { name: /^Connections/ })).not.toBeInTheDocument();
   });
 });

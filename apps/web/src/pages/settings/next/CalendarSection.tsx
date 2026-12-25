@@ -26,7 +26,7 @@
 
 import { useState } from 'react';
 import { Action, ConfirmAction, Disclosure, Micro, Note, Register, Row, SaveFailure } from './SectionKit';
-import { MONO, SANS } from './st-format';
+import { SANS } from './st-format';
 import type { SettingsNextData } from './useSettingsNextData';
 import { ON_LEAVING, SHOWN_ONCE } from '@/components/calendar-link/calendar-link-copy';
 
@@ -94,12 +94,12 @@ export function CalendarSection({ data }: { data: SettingsNextData }) {
               }
             >
               {icalIssued && (
-                <p data-secret="credential" style={{ fontFamily: MONO, fontSize: 11, wordBreak: 'break-all', color: 'var(--ink-2)',
+                <p data-secret="credential" style={{ fontFamily: SANS, fontSize: 13, wordBreak: 'break-all', color: 'var(--ink-2)',
                   background: 'var(--paper-1)', border: '1px solid var(--paper-2)', borderRadius: 8, padding: '7px 9px', margin: '9px 0 0' }}>
                   {icalIssued}
                 </p>
               )}
-              {copied && <p role="status" style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>{copied}</p>}
+              {copied && <p role="status" style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)', margin: '5px 0 0' }}>{copied}</p>}
             </Row>
 
             <Row
@@ -139,7 +139,7 @@ export function CalendarSection({ data }: { data: SettingsNextData }) {
               subscription, so the steps below are what <em>should</em> work, not what has been seen to.
             </Note>
             <Disclosure summary="The steps, as far as they are known" open={howOpen} onToggle={() => setHowOpen((o) => !o)}>
-              <ul style={{ fontFamily: SANS, fontSize: 12, lineHeight: 1.7, color: 'var(--ink-2)', margin: 0, paddingLeft: 18 }}>
+              <ul style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.7, color: 'var(--ink-2)', margin: 0, paddingLeft: 18 }}>
                 <li><strong>Outlook</strong> — Add calendar → Subscribe from web → paste the address.</li>
                 <li><strong>Apple Calendar</strong> — File → New Calendar Subscription → paste the address.</li>
                 <li><strong>Google Calendar</strong> — Other calendars (+) → From URL → paste the address.</li>

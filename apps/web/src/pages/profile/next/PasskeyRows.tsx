@@ -147,7 +147,8 @@ export function PasskeyRows() {
   });
 
   if (q.isPending) {
-    return <ConnectionRow title="Passkeys" subtitle="Reading your passkeys…" state="unknown" />;
+    return <ConnectionRow id="pf-passkeys"
+        title="Passkeys" subtitle="Reading your passkeys…" state="unknown" />;
   }
 
   const readout = q.data;
@@ -155,6 +156,7 @@ export function PasskeyRows() {
     const why = q.isError ? getErrorMessage(q.error) : (readout?.reason ?? 'no reason was given');
     return (
       <ConnectionRow
+        id="pf-passkeys"
         title="Passkeys"
         subtitle="Your passkeys could not be read."
         state="unknown"
@@ -177,13 +179,21 @@ export function PasskeyRows() {
   return (
     <>
       <ConnectionRow
+        id="pf-passkeys"
         title="Passkeys"
         subtitle={
           live.length === 0
-            ? 'Sign in with Face ID, Touch ID or your device’s PIN instead of a password.'
+            ? 'No passkey has been added to this account. Sign in with Face ID, Touch ID or your device’s PIN instead of a password.'
             : `${live.length === 1 ? 'One passkey' : `${live.length} passkeys`} on this account.`
         }
         state={live.length > 0 ? 'connected' : 'available'}
+        value={live.length > 0 ? `${live.length} added` : 'None'}
+        detail={
+          <Note>
+            A passkey signs you in on mudavym.com: choose “Sign in with a passkey” on the sign-in page. It does not
+            approve anything yet. Lost the device? Sign in with your email or password and remove it here.
+          </Note>
+        }
         reason={addReason}
         controls={
           <>
@@ -205,22 +215,9 @@ export function PasskeyRows() {
           </>
         }
       />
-      <Note>
-        A passkey signs you in on mudavym.com: choose “Sign in with a passkey” on the sign-in page. It does not approve
-        anything yet — the manager passcode it will stand beside, at the moment an order is sealed, is not built.
-        Lost the device? Sign in with your email or password and remove it here.
-      </Note>
 
-      <Collapse open={adding} unmountWhenClosed>
-        <div
-          style={{
-            border: '1px solid var(--paper-2)',
-            background: 'var(--paper-1)',
-            borderRadius: 12,
-            padding: '12px 14px',
-            margin: '8px 0',
-          }}
-        >
+      <Collapse open={adding} unmountWhenClosed className="hl-flat">
+        <div className="hl-fold__body">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -253,7 +250,7 @@ export function PasskeyRows() {
                 }
               />
             )}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div className="pf-acts">
               <Btn type="submit" emphasis="seal" disabled={busy || (stepUp !== null && code.replace(/\s+/g, '').length !== 6)}>
                 {add.isPending ? 'Waiting for your device…' : sendCode.isPending ? 'Emailing a code…' : 'Continue on this device'}
               </Btn>
@@ -276,6 +273,7 @@ export function PasskeyRows() {
           title={p.nickname ?? 'Unnamed passkey'}
           subtitle={passkeySubtitle(p)}
           state={p.revokedAt ? 'unavailable' : 'connected'}
+          value={p.revokedAt ? 'Passkey, removed' : 'Passkey'}
           reason={p.revokedAt ? 'Removed. It can no longer be used, and it stays listed so the record is whole.' : null}
           controls={
             p.revokedAt ? undefined : confirming === p.id ? (
@@ -295,11 +293,6 @@ export function PasskeyRows() {
           }
         />
       ))}
-      {readout.passkeys.length === 0 && (
-        <p style={{ margin: '4px 0 8px', fontSize: 12, color: 'var(--ink-4)' }}>
-          No passkey has been added to this account.
-        </p>
-      )}
 
       {msg && <StatusLine tone={msg.tone}>{msg.text}</StatusLine>}
     </>

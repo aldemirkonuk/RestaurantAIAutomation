@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { renderRows } from '@/components/settings/houseListTestKit';
 import { MeasurementSection } from './MeasurementSection'
 
 /**
@@ -33,7 +34,7 @@ beforeEach(() => {
 describe('MeasurementSection', () => {
   it('shows the server pour and who confirmed it', async () => {
     getTargetMargin.mockResolvedValue(reg({ confirmed: true, ml: 125, confirmedAt: '2026-11-01T10:00:00Z', name: 'Ayla' }))
-    render(<MeasurementSection />)
+    renderRows(<MeasurementSection />)
     expect(await screen.findByLabelText('House glass pour in millilitres')).toHaveValue(125)
     expect(screen.getByText(/takes 125 ml from the bottle/)).toBeInTheDocument()
     expect(screen.getByText(/confirmed by · Ayla/i)).toBeInTheDocument()
@@ -42,9 +43,9 @@ describe('MeasurementSection', () => {
   it('saving the house pour sends a request and writes no browser key for it', async () => {
     getTargetMargin.mockResolvedValue(reg({ confirmed: false, ml: null, confirmedAt: null }))
     confirmPourSize.mockResolvedValue(reg({ confirmed: true, ml: 25, confirmedAt: '2026-11-07T10:00:00Z', name: 'Ayla' }))
-    render(<MeasurementSection />)
+    renderRows(<MeasurementSection />)
     const input = await screen.findByLabelText('House glass pour in millilitres')
-    expect(screen.getByText(/Not confirmed/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Not confirmed/).length).toBeGreaterThan(0)
     fireEvent.change(input, { target: { value: '25' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(confirmPourSize).toHaveBeenCalledWith(25))
@@ -55,7 +56,7 @@ describe('MeasurementSection', () => {
 
   it('renders no "Enable recipes" switch and no recipe yield unit', async () => {
     getTargetMargin.mockResolvedValue(reg({ confirmed: false, ml: null, confirmedAt: null }))
-    render(<MeasurementSection />)
+    renderRows(<MeasurementSection />)
     await screen.findByLabelText('House glass pour in millilitres')
     expect(screen.queryByText(/Enable recipes/i)).toBeNull()
     expect(screen.queryByText(/Recipe yield unit/i)).toBeNull()
@@ -64,7 +65,7 @@ describe('MeasurementSection', () => {
 
   it('says a failed read in words, never as an unconfirmed pour', async () => {
     getTargetMargin.mockRejectedValue(new Error('network down'))
-    render(<MeasurementSection />)
+    renderRows(<MeasurementSection />)
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not be read — network down/)
     expect(screen.queryByText(/Not confirmed/)).toBeNull()
   })

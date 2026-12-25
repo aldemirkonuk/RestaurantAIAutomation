@@ -35,8 +35,8 @@ import {
   type HoldCeremony,
 } from '@/pages/cellar/next/useCellarNextData';
 import '@/pages/cellar/next/cellar-next.css';
-import { Choice, Note, Rule, SaveFailure, Toggle } from './SectionKit';
-import { MONO, SANS } from './st-format';
+import { FoldRow, type RowTone } from '@/components/settings/HouseList';
+import { About, Choice, Note, SaveFailure, Toggle } from './SectionKit';
 
 // FIXED 2026-09-19 (cellar re-verification, blocking): `auto` used to read
 // "Click sends it" — the exact no-hold design ADR 0160 sec110 item 6's
@@ -108,28 +108,29 @@ function CellarSettingsControls() {
   // actually answered.
   const readFailed = !settings.loading && !s.readable;
 
+  const stands = (say: string): { value: string; tone: RowTone } => (
+    settings.loading ? { value: 'Loading…', tone: 'quiet' }
+      : readFailed ? { value: 'Could not be read', tone: 'bad' }
+        : { value: say, tone: 'plain' }
+  );
+  const shown = GAZETTEER_MEASURE_IDS.filter((id) => s.gazetteerMeasures.includes(id)).length;
+
   return (
     <>
-      <Rule />
-      <p style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1)', margin: '14px 0 4px' }}>
-        Sending an order
-      </p>
+      <FoldRow label="Sending an order" {...stands(CEREMONY_LABEL[s.holdCeremony])}>
       {readFailed ? (
-        <p role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.55, margin: '0 0 10px' }}>
+        <p role="alert" className="st-failed">
           This house's cellar settings could not be read{s.readError ? ` — ${s.readError}` : ''}. The
           controls below are disabled rather than showing a guessed value.
         </p>
       ) : (
         <Note>
-          Hold-to-order stays the default — a real commitment gets a real gesture. Pick a lighter
-          ceremony here if this house wants one; every order still goes to the vendor either way.
+          Hold is the default. Either way, every order still goes to the vendor.
         </Note>
       )}
       {readFailed || !canChangeCeremony ? null : (
         <Note>
-          Only an owner, a manager, or an admin of this house can change this — "auto" still holds
-          before it sends, but is a standing decision to skip the are-you-sure on every order from
-          now on.
+          &ldquo;Sends immediately&rdquo; still holds first, but skips the are-you-sure on every order from now on.
         </Note>
       )}
       <Choice<HoldCeremony>
@@ -141,7 +142,7 @@ function CellarSettingsControls() {
       />
       {!settings.loading && !readFailed && !canChangeCeremony ? (
         <p
-          style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4)', margin: '4px 0 0' }}
+          className="st-caption"
           data-testid="cellar-ceremony-readonly"
         >
           {role ? `Signed in as ${role} at this house — ` : 'This session holds no role at this house — '}
@@ -152,38 +153,46 @@ function CellarSettingsControls() {
         failed={settings.save.isError ? { message: settings.save.error instanceof Error ? settings.save.error.message : 'no reason given' } : null}
         what="The ceremony on the cellar page did not change."
       />
+      </FoldRow>
 
-      <Rule />
-      <p style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1)', margin: '14px 0 4px' }}>
-        "In the building tonight"
-      </p>
+      <FoldRow label="In the building tonight" {...stands(`${shown} of ${GAZETTEER_MEASURE_IDS.length} shown`)}>
       <Note>
-        Which measures the cellar overview shows, and in what order they were turned on. Unchecked
-        means not drawn — never drawn as zero.
+        What the cellar overview shows. Off means not drawn, never drawn as zero.
       </Note>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="st-checks">
         {GAZETTEER_MEASURE_IDS.map((id) => (
           <label
             key={id}
-            style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2)' }}
           >
+            {MEASURE_LABEL[id]}
             <Toggle
               checked={s.gazetteerMeasures.includes(id)}
               disabled={settings.loading || readFailed || settings.save.isPending}
               label={MEASURE_LABEL[id]}
               onChange={(next) => toggleMeasure(id, next)}
             />
-            {MEASURE_LABEL[id]}
           </label>
         ))}
       </div>
       {readFailed ? null : !settings.loading && !s.gazetteerMeasuresConfigured ? (
-        <p style={{ fontFamily: SANS, fontSize: 11, color: 'var(--ink-4)', margin: '8px 0 0' }}>
+        <p className="st-caption">
           Never configured — the cellar page is showing its own default four.
         </p>
       ) : null}
+      </FoldRow>
     </>
   );
+}
+
+function registersStand(registers: ReturnType<typeof useCellarRegisters>): { value: string; tone: RowTone } {
+  if (registers.loading) return { value: 'Loading…', tone: 'quiet' };
+  if (registers.error || !registers.data) return { value: 'Could not be read', tone: 'bad' };
+  const rows = registers.data.registers;
+  const kept = rows.filter((r) => r.carried);
+  const look = rows.filter((r) => r.needsEvidence || (!r.carried && (r.strandedItems ?? 0) > 0)).length;
+  const said = kept.length ? `${kept.length} of ${rows.length} kept` : 'Nothing chosen yet';
+  if (look) return { value: `${said} · ${look} to look at`, tone: 'warn' };
+  return { value: said, tone: kept.length ? 'plain' : 'quiet' };
 }
 
 export function CellarSection() {
@@ -191,35 +200,30 @@ export function CellarSection() {
 
   return (
     <>
-      <Note>
-        A house that pours no spirits should not be shown a spirits register — drawing one says the programme exists,
-        and then says it is empty. This is where the house says which of the seven it carries; the cellar reads the
-        answer and draws only those.
-      </Note>
-
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.55, color: 'var(--ink-4)', margin: '0 0 4px' }}>
-        <span style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-          kept · this restaurant — changed · — the readout carries no date for each answer
-        </span>
-      </p>
-
-      <CellarRegistersControl
+      <div className="hl-panel st-panel">
+      <FoldRow label="Lists you keep" {...registersStand(registers)}>
+      <div className="st-registers"><CellarRegistersControl
         readout={registers.data}
         loading={registers.loading}
         error={registers.error}
         saving={registers.save.isPending}
         saveError={registers.save.error instanceof Error ? registers.save.error.message : null}
         onChange={(rows, source) => registers.save.mutateAsync({ registers: rows, source })}
-      />
-
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.55, color: 'var(--ink-4)', margin: '14px 0 0' }}>
-        Whiskey is kept separate from spirits, and soft drinks from non-alcoholic, because a whiskey bar is a different
-        house from a cocktail bar that stocks bourbon. An <em>inferred</em> register is never written down: a guess that
-        is stored is indistinguishable from an answer a week later, so only a person’s own statement becomes a row —
-        which is why a line can read “the books suggest this” and still have no answer behind it.
-      </p>
-
+      /></div>
+      </FoldRow>
       <CellarSettingsControls />
+      </div>
+
+      <About label="How these are used">
+        <p>
+          The cellar draws only the lists you keep, so a house that pours no spirits is never shown an empty spirits
+          list. Whiskey is kept separate from spirits, and soft drinks from non-alcoholic.
+        </p>
+        <p>
+          An <em>inferred</em> answer is never written down: only a person’s own statement becomes a row, which is why a
+          line can read “the books suggest this” and still have no answer behind it. No date is kept for each answer.
+        </p>
+      </About>
     </>
   );
 }

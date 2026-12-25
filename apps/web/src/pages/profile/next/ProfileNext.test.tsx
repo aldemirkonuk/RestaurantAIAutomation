@@ -27,6 +27,7 @@
 
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { openRows } from '@/components/settings/houseListTestKit';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -366,30 +367,25 @@ function draw() {
   // A fresh client per render: the text-consent row is a real query and a
   // shared cache would leak one test's answer into the next.
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
         <ProfileNext />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  openRows();
+  return view;
 }
 
-/**
- * The card-shaped block a row title sits in.
- *
- * Matches on every element carrying the text and keeps the ones inside a
- * `.pf-row`, because a word like "Plan" legitimately appears twice on this page
- * — once as a standing fact and once as a row — and the test should name the row
- * rather than force the page to rename the fact.
- */
+/** The row whose own label is `title`; the same word may also stand inside another row. */
 function rowFor(title: string | RegExp): HTMLElement {
-  const rows = screen
+  const own = screen
     .getAllByText(title)
-    .map((el) => el.closest('div.pf-row'))
-    .filter((el): el is HTMLElement => el !== null);
-  expect(rows.length).toBeGreaterThan(0);
-  return rows[0];
+    .map((el) => el.closest('.hl-row__label')?.closest<HTMLElement>('div.hl-fold') ?? null)
+    .find((el): el is HTMLElement => el !== null);
+  expect(own).toBeTruthy();
+  return own as HTMLElement;
 }
 
 beforeEach(() => {
@@ -399,36 +395,40 @@ beforeEach(() => {
 });
 
 describe('ProfileNext — the ledger', () => {
-  it('opens on the account, in the product’s own voice, tallying only registers that answered', () => {
+  it('opens on who you are, where, and how you get in', () => {
     draw();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Aldemir Konuk');
-    expect(
-      screen.getByText(
-        /Two ways in, one workspace connected, one model-context server declared, nothing on file that can bill you\./,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Owner · Ada Lokantası · Two ways to sign in')).toBeInTheDocument();
   });
 
-  it('carries seven registers, with the founder’s three asks as first-class ones', () => {
+  it('carries every group, with the founder’s three asks as first-class ones', () => {
     draw();
-    for (const register of [
-      'Who you are',
-      'What protects this account',
-      'What is connected to you',
+    for (const group of [
+      'You',
+      'Signing in',
+      'Connected to you',
       'Model context',
       'How the house pays',
       'The house',
-      'Ruled off',
+      'Leaving',
     ]) {
-      expect(screen.getByRole('heading', { name: register })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: group })).toBeInTheDocument();
     }
+    expect(screen.getByText('1 connected')).toBeInTheDocument();
   });
 
-  it('omits a register’s clause from the opening line rather than counting it as zero', () => {
-    mockData.current = base({ mcpState: 'error', mcpError: 'boom', mcpServers: [] });
+  it('says the account record was not read rather than counting ways in as zero', () => {
+    mockData.current = base({ meState: 'error', meError: 'boom', credentialCount: null });
     draw();
-    expect(screen.queryByText(/model-context server declared/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Two ways in, one workspace connected, nothing on file that can bill you\./)).toBeInTheDocument();
+    expect(screen.getByText(/Your account record could not be read/)).toBeInTheDocument();
+    expect(screen.queryByText(/ways? to sign in/)).not.toBeInTheDocument();
+  });
+
+  it('offers a second way in, in one press, to someone who has only one', () => {
+    mockData.current = base({ credentialCount: 1, linked: { google: false, microsoft: false } });
+    draw();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }));
+    expect(screen.queryByText('Add a second way to sign in')).not.toBeInTheDocument();
   });
 });
 
@@ -436,7 +436,7 @@ describe('ProfileNext — linked accounts (real)', () => {
   it('shows the live Google link with a working unlink, and Microsoft honestly unconnectable', () => {
     draw();
     const google = rowFor('Google');
-    expect(within(google).getByText('Connected')).toBeInTheDocument();
+    expect(within(google).getByText('Linked')).toBeInTheDocument();
     expect(within(google).getByRole('button', { name: 'Unlink' })).toBeEnabled();
 
     const microsoft = rowFor('Microsoft');
@@ -458,8 +458,7 @@ describe('ProfileNext — security', () => {
     draw();
     const row = rowFor('This browser');
     expect(within(row).getAllByText(/Chrome on macOS/).length).toBeGreaterThan(0);
-    expect(within(row).getByRole('button', { name: 'Sign out of this browser' })).toBeEnabled();
-    fireEvent.click(within(row).getByRole('button', { name: 'Sign out of this browser' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out of this browser' }));
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 
@@ -473,22 +472,15 @@ describe('ProfileNext — security', () => {
     expect(within(row).getByText(/holding no readable token/)).toBeInTheDocument();
   });
 
-  it('renders every missing protection as Not built with a reason, and never as a toggle', () => {
+  it('says what is not possible yet, with the reason, and never as a toggle', () => {
     draw();
-    for (const [title, control] of [
-      ['Other devices', 'Sign out everywhere'],
-      ['Two-factor authentication', 'Turn on two-factor'],
-      ['API tokens', 'Create a token'],
-    ] as const) {
-      const row = rowFor(title);
-      expect(within(row).getByText('Not built')).toBeInTheDocument();
-      expect(within(row).getByRole('button', { name: control })).toBeDisabled();
-    }
+    const row = rowFor('Not possible yet');
     // the specific claims, so a reworded reason cannot silently become vaguer
-    expect(rowFor('Other devices').textContent).toMatch(/keeps no session register/);
-    expect(rowFor('Two-factor authentication').textContent).toMatch(/No second factor exists in the gateway/);
-    expect(rowFor('API tokens').textContent).toMatch(/issues no personal API tokens/);
-    // and there is no checkbox or switch anywhere that could pretend to arm one
+    expect(row.textContent).toMatch(/keeps no session register/);
+    expect(row.textContent).toMatch(/No second factor exists in the gateway/);
+    expect(row.textContent).toMatch(/issues no personal API tokens/);
+    // and nothing in it could pretend to arm one
+    expect(within(row).getAllByRole('button')).toHaveLength(1);
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
@@ -504,10 +496,10 @@ describe('ProfileNext — security', () => {
     expect(screen.getByText(/A passkey signs you in on mudavym.com/)).toBeInTheDocument();
   });
 
-  it('keeps the password form reachable from the sign-in rail’s Change password', () => {
+  it('keeps the password form in the Password row', () => {
     draw();
     expect(screen.getByLabelText('New password')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Change password' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Update password' })).toBeDisabled();
   });
 
   it('says the gateway\'s own reason when a first password needs a recent sign-in (R11-08)', async () => {
@@ -539,7 +531,6 @@ describe('ProfileNext — the model-context register (built this pass)', () => {
     expect(within(row).getByText('—')).toBeInTheDocument();
     expect(within(row).getByText(/has never been checked/)).toBeInTheDocument();
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Scopes, tools and dates' }));
     expect(within(row).getByText('inventory:read')).toBeInTheDocument();
     expect(within(row).getByText(/it has never been called/)).toBeInTheDocument();
     expect(within(row).getByText(/it has never answered/)).toBeInTheDocument();
@@ -563,7 +554,6 @@ describe('ProfileNext — the model-context register (built this pass)', () => {
     expect(within(row).getByText('Connected')).toBeInTheDocument();
     expect(within(row).getByText('Connected. 2 tools listed.')).toBeInTheDocument();
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Scopes, tools and dates' }));
     expect(within(row).getByText(/Toast bridge 3\.1\.0/)).toBeInTheDocument();
     expect(within(row).getByText('stock_on_hand')).toBeInTheDocument();
     expect(within(row).getByText('open_orders')).toBeInTheDocument();
@@ -573,7 +563,6 @@ describe('ProfileNext — the model-context register (built this pass)', () => {
     mockData.current = base({ mcpServers: [MCP_PROBED] });
     draw();
     const row = rowFor('House POS bridge');
-    fireEvent.click(within(row).getByRole('button', { name: 'Scopes, tools and dates' }));
     expect(within(row).getByText(/commitment guardrail \(ADR 0013\)/)).toBeInTheDocument();
     // And there is no control that would call one.
     expect(within(row).queryByRole('button', { name: /stock_on_hand/ })).not.toBeInTheDocument();
@@ -606,7 +595,6 @@ describe('ProfileNext — the model-context register (built this pass)', () => {
     expect(within(row).getByText('Unavailable')).toBeInTheDocument();
     expect(within(row).getByText(/nothing answered within/)).toBeInTheDocument();
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Scopes, tools and dates' }));
     // The call happened; the answer did not. Two columns, two sentences.
     expect(within(row).queryByText(/it has never been called/)).not.toBeInTheDocument();
     expect(within(row).getByText(/it has never answered/)).toBeInTheDocument();
@@ -644,7 +632,6 @@ describe('ProfileNext — the model-context register (built this pass)', () => {
   it('disables the credential field, with the deployment’s reason, when no key is configured', () => {
     draw();
     const row = rowFor('House POS bridge');
-    fireEvent.click(within(row).getByRole('button', { name: 'Scopes, tools and dates' }));
     expect(within(row).getByLabelText('Credential')).toBeDisabled();
     expect(
       within(row).getAllByText(/MCP_CONNECTION_SECRET_KEY is not set/).length,
@@ -661,7 +648,6 @@ describe('ProfileNext — the model-context register (built this pass)', () => {
     });
     draw();
     const row = rowFor('House POS bridge');
-    fireEvent.click(within(row).getByRole('button', { name: 'Scopes, tools and dates' }));
     fireEvent.change(within(row).getByLabelText('Credential'), {
       target: { value: 'the-house-token' },
     });
@@ -677,7 +663,6 @@ describe('ProfileNext — the model-context register (built this pass)', () => {
     mockData.current = base({ mcpRuntime: null });
     draw();
     const row = rowFor('House POS bridge');
-    fireEvent.click(within(row).getByRole('button', { name: 'Scopes, tools and dates' }));
     expect(within(row).getByLabelText('Credential')).toBeDisabled();
     expect(
       within(row).getAllByText(/did not report whether it can store a credential/).length,
@@ -969,9 +954,6 @@ describe('ProfileNext — the payment register (the provider path)', () => {
     const empty = rowFor('No payment method on file');
     expect(within(empty).getByText('Provider not connected')).toBeInTheDocument();
     expect(within(empty).queryByText('Not built')).not.toBeInTheDocument();
-    // and the four rows that genuinely have no code behind them still do, so
-    // the two states stay visually distinguishable on one page
-    expect(within(rowFor('Two-factor authentication')).getByText('Not built')).toBeInTheDocument();
     expect(within(empty).getByText(/it is not unbuilt/)).toBeInTheDocument();
   });
 
@@ -1026,7 +1008,6 @@ describe('ProfileNext — the provider row is the honesty seam', () => {
     expect(
       within(row).queryByText(/no signed delivery has ever arrived/),
     ).not.toBeInTheDocument();
-    fireEvent.click(within(row).getByRole('button', { name: 'Show the three secrets' }));
     expect(
       within(row).getByText(/payment_method\.attached/),
     ).toBeInTheDocument();
@@ -1036,7 +1017,6 @@ describe('ProfileNext — the provider row is the honesty seam', () => {
     mockData.current = base({ paymentProvider: CONNECTED_PROVIDER });
     draw();
     const row = rowFor('Stripe');
-    fireEvent.click(within(row).getByRole('button', { name: 'Show the three secrets' }));
 
     expect(within(row).getByText('STRIPE_SECRET_KEY')).toBeInTheDocument();
     expect(within(row).getByText('STRIPE_WEBHOOK_SECRET')).toBeInTheDocument();
@@ -1328,6 +1308,7 @@ describe('ProfileNext — honesty states', () => {
       ],
     });
     draw();
+    openRows();
     const google = screen.getByRole('region', { name: 'Google' });
     expect(within(google).getByRole('heading', { name: 'Google' })).toBeInTheDocument();
     for (const [id, label] of [
@@ -1412,28 +1393,21 @@ describe('the collapse — /profile becomes personal', () => {
       expect(screen.queryByRole('heading', { name: gone })).not.toBeInTheDocument();
     }
     for (const kept of [
-      'Who you are',
-      'What protects this account',
-      'What is connected to you',
+      'You',
+      'Signing in',
+      'Connected to you',
       'What may act as you',
-      'Ruled off',
+      'Leaving',
     ]) {
       expect(screen.getByRole('heading', { name: kept })).toBeInTheDocument();
     }
   });
 
-  it('renumbers the exit so the ledger has no gap where three registers were', () => {
-    collapsed();
-    draw();
-    expect(screen.getByText('Register V')).toBeInTheDocument();
-    expect(screen.queryByText('Register VI')).not.toBeInTheDocument();
-    expect(screen.queryByText('Register VII')).not.toBeInTheDocument();
-  });
-
   it('names each register that left and where it went, for a manager', () => {
     collapsed();
     draw();
-    expect(screen.getByText(/Three registers left this page\./)).toBeInTheDocument();
+    expect(screen.getByText('Payment, servers and the restaurant record')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Who decides this' }));
     // Two links carry the word, and they must NOT point at the same place: the
     // consent register sends a reader to the servers, the moved-registers line
     // sends them to the cards. A single anchor for both would land whoever came
@@ -1469,18 +1443,11 @@ describe('the collapse — /profile becomes personal', () => {
     expect(screen.queryByRole('link', { name: 'Connections' })).not.toBeInTheDocument();
   });
 
-  it('counts what may act as YOU in the opening line, not what the house declared', () => {
-    // `paymentsState: 'idle'` and `locationState: 'idle'` are what
-    // `useProfileNextData` itself produces once the flag is on — both reads are
-    // disabled, so `readState` returns `idle` — and the standing line drops a
-    // clause whose register did not answer rather than counting it as zero.
+  it('says what may act as YOU on the row itself, not what the house declared', () => {
     collapsed({ paymentsState: 'idle', locationState: 'idle' });
     draw();
-    expect(screen.getByText(/one server may act as you/)).toBeInTheDocument();
+    expect(within(rowFor('House POS bridge')).getByText('You agreed')).toBeInTheDocument();
     expect(screen.queryByText(/model-context server declared/)).not.toBeInTheDocument();
-    // The payment read is disabled with the flag on, so its clause is absent
-    // rather than a confident "nothing on file".
-    expect(screen.queryByText(/nothing on file that can bill you/)).not.toBeInTheDocument();
   });
 
   it('offers the reader their own consent, and sends only their own withdrawal', () => {
@@ -1511,7 +1478,7 @@ describe('the collapse — /profile becomes personal', () => {
     collapsed({ mcpServers: [] });
     draw();
     expect(
-      screen.getByText(/has declared no model-context server.*reporting nothing, not the/s),
+      screen.getByText(/has declared no model-context server, so there is nothing for you to agree to/),
     ).toBeInTheDocument();
   });
 });

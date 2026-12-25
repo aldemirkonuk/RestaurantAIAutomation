@@ -33,8 +33,9 @@ import { useDataTermsSignInBusy } from '@/hooks/queries/useDataTerms';
 import { INVITE_PARAM } from '@/lib/opensInviteSheet';
 import { TeamLaborSettings } from '@/components/team/TeamLaborSettings';
 import { TeamGoalsSettings } from '@/components/team/TeamGoalsSettings';
-import { ConfirmAction, Disclosure, Micro, Note, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
-import { EM, PROVENANCE_UNKNOWN, SANS, fmtExpiry } from './st-format';
+import { FoldRow, NoMatch, SearchField, matches } from '@/components/settings/HouseList';
+import { About, ConfirmAction, Disclosure, Micro, Note, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
+import { EM, PROVENANCE_UNKNOWN, fmtExpiry } from './st-format';
 import type { SettingsNextData } from './useSettingsNextData';
 
 const ROLE_MEANS: Record<string, string> = {
@@ -62,6 +63,7 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
   // dismissed, so the invite intent waits under it and the sheet opens once the
   // terms are no longer busy (DD-r108-13). The terms are never skipped.
   const termsBusy = useDataTermsSignInBusy();
+  const [query, setQuery] = useState('');
   const [labourOpen, setLabourOpen] = useState(false);
   const inviteAnchor = useRef<HTMLButtonElement>(null);
 
@@ -71,15 +73,10 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
 
   return (
     <>
-      <Note>
-        Your role here is <strong>{role ?? EM}</strong> — {role ? ROLE_MEANS[role] ?? 'its powers are not described here.' : 'the gateway has not said which, so nothing is claimed about what you may change.'}
-      </Note>
 
       {canManage && (
-        <div style={{ margin: '0 0 6px' }}>
-          <button ref={inviteAnchor} type="button" onClick={() => setInviting(true)} className="st-ink st-focus"
-            style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, padding: '6px 13px', borderRadius: 8,
-              border: '1px solid var(--seal-ring)', background: 'var(--seal-tint)', color: 'var(--seal-deep)', cursor: 'pointer' }}>
+        <div className="st-acts">
+          <button ref={inviteAnchor} type="button" onClick={() => setInviting(true)} className="hl-btn" data-tone="main">
             Invite someone
           </button>
         </div>
@@ -88,7 +85,7 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
       <Register remote={team} name="the team roster">
         {(reg) => (
           <>
-            <div style={{ margin: '14px 0 0' }}><Micro tone="seal">Members · {reg.members.length}</Micro></div>
+            {reg.members.length > 8 ? <SearchField value={query} onChange={setQuery} label="Find a person" /> : null}
             {reg.members.length === 0 && (
               <Note role="status">
                 The roster came back empty. That is either a branch with nobody on it <em>or</em> a read that failed:
@@ -96,20 +93,20 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
                 page cannot tell them apart. You are signed in, so at least your own access exists.
               </Note>
             )}
-            {reg.members.map((m) => {
+            <div className="hl-panel st-panel">
+            {reg.members.filter((m) => matches(query, m.users?.name, m.users?.email, m.role)).map((m) => {
               const name = m.users?.name?.trim() || m.users?.email || 'Team member';
               const isSelf = m.user_id === userId;
               return (
+                <FoldRow key={m.user_id} label={`${name}${isSelf ? ' (you)' : ''}`} value={m.role.charAt(0).toUpperCase() + m.role.slice(1)}>
                 <Row
-                  key={m.user_id}
-                  label={`${name}${isSelf ? ' (you)' : ''}`}
-                  consequence={
+                  label={isSelf ? 'Your access' : 'Their access'}
+                  say={
                     <>
                       {m.users?.email ?? <span>{EM} no email on the record</span>}
-                      <span aria-hidden> · </span>
-                      {ROLE_MEANS[m.role] ?? `role “${m.role}” — this page holds no description of it.`}
                     </>
                   }
+                  consequence={ROLE_MEANS[m.role] ?? `role “${m.role}” — this page holds no description of it.`}
                   provenance={{
                     kept: 'restaurant',
                     verb: 'granted',
@@ -148,19 +145,23 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
                     </span>
                   }
                 />
+                </FoldRow>
               );
             })}
+            </div>
+            {reg.members.length > 0 && reg.members.every((m) => !matches(query, m.users?.name, m.users?.email, m.role))
+              ? <NoMatch query={query} what="person" onClear={() => setQuery('')} /> : null}
             {reg.members.length > 0 && (
-              <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '8px 0 0' }}>
-                “Granted” is when the access row was written, not when the role last changed —{' '}
-                {PROVENANCE_UNKNOWN.memberChange}. A role change <em>is</em> filed, with who made it and the role before
-                and after, in the settings record at the foot of this page.
-              </p>
+              <About label="About the dates">
+                <p>
+                  “Granted” is when the access row was written, not when the role last changed —{' '}
+                  {PROVENANCE_UNKNOWN.memberChange}. A role change <em>is</em> filed, with who made it and the role before
+                  and after, under What changed here.
+                </p>
+              </About>
             )}
 
-            <div style={{ margin: '18px 0 0' }}>
-              <Micro tone="seal">Pending invites{reg.invites ? ` · ${reg.invites.length}` : ''}</Micro>
-            </div>
+            <Micro tone="seal">Pending invites{reg.invites ? ` · ${reg.invites.length}` : ''}</Micro>
             {reg.invitesDenied && (
               <Note role="status">
                 The invite book was not opened for your role. That is a refusal, not an empty book — there may be invites
@@ -172,7 +173,7 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
               <Row
                 key={inv.id}
                 label={inv.code}
-                consequence={`Joins as ${inv.role}. ${fmtExpiry(inv.expires_at)}.`}
+                say={`Joins as ${inv.role} · ${fmtExpiry(inv.expires_at)}`}
                 provenance={{
                   kept: 'restaurant',
                   verb: 'issued',
@@ -191,14 +192,14 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
               />
             ))}
 
+            <About label="What each role may do">
+              <p>Your role here is <strong>{role ?? EM}</strong> — {role ? ROLE_MEANS[role] ?? 'its powers are not described here.' : 'the gateway has not said which, so nothing is claimed about what you may change.'}</p>
+              {Object.entries(ROLE_MEANS).map(([r, means]) => <p key={r}><strong>{r.charAt(0).toUpperCase() + r.slice(1)}</strong> {means}</p>)}
+            </About>
             <SaveFailure failed={writer.failed} what="The roster above is still the server’s." />
 
             {canManage && (
               <Disclosure summary="Labour & goals" open={labourOpen} onToggle={() => setLabourOpen((o) => !o)}>
-                <Note>
-                  These two panels are the shipping ones, not yet in the Mudavym hand — they are here so the settings stay
-                  reachable while the redesign is behind its flag.
-                </Note>
                 <TeamLaborSettings />
                 <TeamGoalsSettings />
               </Disclosure>

@@ -38,8 +38,7 @@
  *      each answer — it only keeps the questions out of any training use.
  */
 
-import { Note, Register, Row, SaveFailure, Toggle } from './SectionKit';
-import { MONO, SANS } from './st-format';
+import { About, Note, Register, Row, SaveFailure, Toggle } from './SectionKit';
 import type { HouseAskTrainingRegister, SettingsNextData } from './useSettingsNextData';
 
 const NO_DATE = 'nobody has changed it, so the default is in force';
@@ -77,14 +76,11 @@ function AskTrainingBody({
   const allowed = !reg.optedOut;
   return (
     <>
-      <Note>
-        When someone asks Mudavym a question, the question and the answer are kept so the answer can be checked later.
-        Unless the owner turns this off, the questions may also be used to make Mudavym better. If we ever export
-        them, that export carries no question text at all.
-      </Note>
+      
 
       <Row
         label="Use this house’s questions to improve Mudavym"
+        say={allowed ? 'On. No training has started yet.' : 'Off. Asking and answering work as before.'}
         consequence={
           allowed ? (
             <>On. The questions may be used to improve Mudavym, except any asked while this was off. No training has started yet.</>
@@ -106,17 +102,17 @@ function AskTrainingBody({
         }
       >
         {reg.statedBy?.name && (
-          <p style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)', margin: '6px 0 0' }}>
+          <p className="st-caption">
             set by · {reg.statedBy.name}
           </p>
         )}
         {!isOwner && (
-          <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
+          <p className="st-caption">
             Only the house’s owner can change this.
           </p>
         )}
         {reg.audited === false && (
-          <p role="alert" style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-1)', margin: '5px 0 0' }}>
+          <p role="alert" className="st-failed">
             The choice was saved, but the change was not written to the trail — {reg.auditReason ?? 'no reason was given'}.
             &ldquo;What changed here&rdquo; will not show it.
           </p>
@@ -127,6 +123,11 @@ function AskTrainingBody({
         failed={writer.failed?.key === 'ask-training' ? writer.failed : null}
         what="Nothing was changed; the switch shows what is saved."
       />
+      <About label="What is kept">
+        <p>When someone asks Mudavym a question, the question and the answer are kept so the answer can be checked later.
+        Unless the owner turns this off, the questions may also be used to make Mudavym better. If we ever export
+        them, that export carries no question text at all.</p>
+      </About>
     </>
   );
 }

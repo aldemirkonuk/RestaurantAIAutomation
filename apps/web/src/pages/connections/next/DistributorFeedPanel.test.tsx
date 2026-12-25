@@ -16,7 +16,8 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { renderRows } from '@/components/settings/houseListTestKit';
 import { DistributorFeedPanel } from './DistributorFeedPanel';
 import type {
   CatalogueAdmissionVM,
@@ -162,13 +163,13 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('the register itself', () => {
   it('says it is reading rather than showing an empty list', () => {
-    render(<DistributorFeedPanel />);
+    renderRows(<DistributorFeedPanel />);
     expect(screen.getByText(/Reading the distributor register/i)).toBeInTheDocument();
     expect(screen.queryByText(/Southern Glazer/)).not.toBeInTheDocument();
   });
 
   it('NAMES a failed read and carries the gateway’s own sentence', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(null, { error: 'connection reset by peer' })}
       />,
@@ -181,7 +182,7 @@ describe('the register itself', () => {
   });
 
   it('prints the gateway’s silence when the house has no jurisdiction', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg({
           ...catalogue,
@@ -197,7 +198,7 @@ describe('the register itself', () => {
   });
 
   it('prints each distributor’s robots rule and terms clause verbatim, with the day', () => {
-    render(<DistributorFeedPanel distributors={reg(catalogue)} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} />);
     expect(
       screen.getByText(/shop\.sgproof\.com\/robots\.txt publishes 'Visit-time: 0400-0845'\./),
     ).toBeInTheDocument();
@@ -205,29 +206,27 @@ describe('the register itself', () => {
   });
 
   it('says the SG Proof portal’s OWN terms are unread — it does not borrow the corporate site’s', () => {
-    render(<DistributorFeedPanel distributors={reg(catalogue)} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} />);
     expect(screen.getByText(new RegExp('OWN terms of use have not been read'))).toBeInTheDocument();
   });
 
   it('a distributor with no terms read says so rather than showing nothing', () => {
-    render(<DistributorFeedPanel distributors={reg(catalogue)} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} />);
     expect(
       screen.getByText(/an unread term is not a permissive one/i),
     ).toBeInTheDocument();
   });
 
   it('offers no connect control anywhere, and says why not', () => {
-    render(<DistributorFeedPanel distributors={reg(catalogue)} />);
-    expect(screen.queryByRole('button', { name: /connect/i })).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/No distributor connection is offered, and that is the answer/i),
-    ).toBeInTheDocument();
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} />);
+    expect(screen.queryByRole('button', { name: /^connect/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Why no distributor connection is offered' })).toBeInTheDocument();
   });
 });
 
 describe('the two ways in', () => {
   it('draws both, and neither of them holds a login', () => {
-    render(<DistributorFeedPanel distributors={reg(catalogue)} letter={reg(letter)} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} letter={reg(letter)} />);
     expect(screen.getByText('Hand over a file you already have')).toBeInTheDocument();
     expect(
       screen.getByText('Ask your Sales Consultant for an invoice feed'),
@@ -236,7 +235,7 @@ describe('the two ways in', () => {
   });
 
   it('says this product never sends the letter', () => {
-    render(<DistributorFeedPanel distributors={reg(catalogue)} letter={reg(letter)} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} letter={reg(letter)} />);
     expect(screen.getByText(/This product never sends it/i)).toBeInTheDocument();
     expect(
       screen.getByText(/cannot send this letter: no address and no schedule/i),
@@ -245,7 +244,7 @@ describe('the two ways in', () => {
   });
 
   it('cannot offer the download when the letter could not be read, and names the failure', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         letter={reg(null, { error: 'the letter route answered 503' })}
@@ -260,7 +259,7 @@ describe('the two ways in', () => {
     const createObjectURL = vi.fn(() => 'blob:x');
     const revokeObjectURL = vi.fn();
     Object.assign(URL, { createObjectURL, revokeObjectURL });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} letter={reg(letter)} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} letter={reg(letter)} />);
     fireEvent.click(screen.getByRole('button', { name: 'Download the letter' }));
     expect(createObjectURL).toHaveBeenCalledTimes(1);
   });
@@ -277,7 +276,7 @@ describe('handing over a file', () => {
       document: { docType: 'price_list' },
       catalog: admission(),
     });
-    render(
+    renderRows(
       <DistributorFeedPanel distributors={reg(catalogue)} letter={reg(letter)} upload={up} />,
     );
     fireEvent.change(screen.getByTestId('cx-df-file'), {
@@ -301,7 +300,7 @@ describe('handing over a file', () => {
         lines: [],
       }),
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByTestId('cx-df-file'), {
       target: { files: [file()] },
     });
@@ -327,7 +326,7 @@ describe('handing over a file', () => {
         sentence: 'Nothing was priced.',
       }),
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByTestId('cx-df-file'), {
       target: { files: [file()] },
     });
@@ -351,7 +350,7 @@ describe('handing over a file', () => {
         sentence: '8 lines read. 1 could not be written.',
       }),
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByTestId('cx-df-file'), {
       target: { files: [file()] },
     });
@@ -368,7 +367,7 @@ describe('handing over a file', () => {
       duplicate: false,
       document: { docType: 'invoice' },
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByTestId('cx-df-file'), {
       target: { files: [file('invoice.edi')] },
     });
@@ -387,7 +386,7 @@ describe('handing over a file', () => {
       duplicateOf: { documentId: 'doc-1', docNumber: 'SYN-0042' },
       document: { docType: 'invoice' },
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByTestId('cx-df-file'), {
       target: { files: [file('invoice.edi')] },
     });
@@ -405,7 +404,7 @@ describe('handing over a file', () => {
       duplicate: true,
       document: { docType: 'invoice' },
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByTestId('cx-df-file'), {
       target: { files: [file('invoice.edi')] },
     });
@@ -418,7 +417,7 @@ describe('handing over a file', () => {
     const up = uploader(null, {
       response: { data: { message: 'Document is empty' } },
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByTestId('cx-df-file'), {
       target: { files: [file()] },
     });
@@ -428,7 +427,7 @@ describe('handing over a file', () => {
   });
 
   it('lets a person name the sender, and defaults to naming none', () => {
-    render(<DistributorFeedPanel distributors={reg(catalogue)} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} />);
     const select = screen.getByLabelText(
       /Sender, for a price catalogue/i,
     ) as HTMLSelectElement;
@@ -447,7 +446,7 @@ describe('handing over a file', () => {
       document: { docType: 'price_list' },
       catalog: admission(),
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByLabelText(/Sender, for a price catalogue/i), {
       target: { value: 'rndc-il' },
     });
@@ -469,7 +468,7 @@ describe('the declared currency', () => {
     new File(['ISA*00*~ST*832*0001~'], name, { type: 'text/plain' });
 
   it('has no default, and offers none', () => {
-    render(<DistributorFeedPanel distributors={reg(catalogue)} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} />);
     const input = screen.getByLabelText(
       /Currency, if the file states none/i,
     ) as HTMLInputElement;
@@ -479,9 +478,9 @@ describe('the declared currency', () => {
   });
 
   it('says an 832 with no CUR is the common case, and that there is no default', () => {
-    render(<DistributorFeedPanel distributors={reg(catalogue)} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} />);
     expect(
-      screen.getByText(/states no currency is the common case, not the broken one/i),
+      screen.getByText(/often carries no currency at all/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/refused whole rather than read as dollars/i)).toBeInTheDocument();
   });
@@ -493,7 +492,7 @@ describe('the declared currency', () => {
       document: { docType: 'price_list' },
       catalog: admission(),
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByLabelText(/Currency, if the file states none/i), {
       target: { value: 'try' },
     });
@@ -513,7 +512,7 @@ describe('the declared currency', () => {
       document: { docType: 'price_list' },
       catalog: admission(),
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByTestId('cx-df-file'), {
       target: { files: [file()] },
     });
@@ -523,7 +522,7 @@ describe('the declared currency', () => {
 
   it('refuses a half-typed code and sends nothing at all', async () => {
     const up = uploader({ documentId: 'doc-1', duplicate: false, document: {} });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByLabelText(/Currency, if the file states none/i), {
       target: { value: 'TR' },
     });
@@ -562,7 +561,7 @@ describe('the declared currency', () => {
           'Nothing was priced. the file states EUR and the declaration says USD; nothing was read.',
       }),
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByLabelText(/Currency, if the file states none/i), {
       target: { value: 'USD' },
     });
@@ -583,7 +582,7 @@ describe('the declared currency', () => {
   });
 
   it('says on the page what a disagreement will do, before anything is uploaded', () => {
-    render(<DistributorFeedPanel distributors={reg(catalogue)} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} />);
     expect(
       screen.getByText(/the file is refused whole and the answer names both/i),
     ).toBeInTheDocument();
@@ -672,7 +671,7 @@ const sgws = () => within(screen.getByTestId(`cx-df-codes-${KEY}`));
 
 describe('the price-code register — what it shows', () => {
   it('names each live statement, its evidence, and who stated it when', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(codes())}
@@ -687,7 +686,7 @@ describe('the price-code register — what it shows', () => {
   });
 
   it('keeps a withdrawn statement, with its reason, rather than dropping it', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(
@@ -727,7 +726,7 @@ describe('the price-code register — what it shows', () => {
    * ever asked who did it.
    */
   it('says a pre-2026-09-06 withdrawal holds no name, instead of printing an id', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(
@@ -757,7 +756,7 @@ describe('the price-code register — what it shows', () => {
   });
 
   it('a failed read of the list is a FAILURE with its reason, never an empty register', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(
@@ -782,7 +781,7 @@ describe('the price-code register — what it shows', () => {
   });
 
   it("carries the GATEWAY's own sentence when the gateway itself could not read the table", () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(
@@ -802,7 +801,7 @@ describe('the price-code register — what it shows', () => {
   });
 
   it('says it is reading rather than drawing an empty register', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(null, { loading: true })}
@@ -820,7 +819,7 @@ describe('the price-code form — its three refusals', () => {
     fireEvent.change(sgws().getByLabelText(label), { target: { value } });
 
   const mount = (dec = declarer()) => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(codes())}
@@ -916,7 +915,7 @@ describe('the price-code form — its three refusals', () => {
 
 describe('the withdrawal ceremony', () => {
   const mount = (w = withdrawer()) => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(codes())}
@@ -1005,7 +1004,7 @@ describe('the withdrawal ceremony', () => {
 
 describe('who may state a price code', () => {
   it('DISABLES the form and the withdrawal for staff, and never hides them', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(codes())}
@@ -1031,7 +1030,7 @@ describe('who may state a price code', () => {
   });
 
   it('a manager gets the same controls live', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(codes())}
@@ -1054,7 +1053,7 @@ describe('who may state a price code', () => {
    * truth about who may state a price.
    */
   it('refuses by DEFAULT when the prop is omitted, rather than reading absence as permission', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(codes())}
@@ -1090,7 +1089,7 @@ describe('who may state a price code', () => {
  */
 describe('the register\u2019s three failure states, each with its own sentence', () => {
   it('names a failed price-code QUERY and refuses to call any code unmapped on it', () => {
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(null, { error: 'the price-code query never resolved' })}
@@ -1114,7 +1113,7 @@ describe('the register\u2019s three failure states, each with its own sentence',
   });
 
   it('keeps the three apart: the query, this browser, and the gateway', () => {
-    const { unmount } = render(
+    const { unmount } = renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(null, { error: 'the price-code query never resolved' })}
@@ -1126,7 +1125,7 @@ describe('the register\u2019s three failure states, each with its own sentence',
     ).toBeInTheDocument();
     unmount();
 
-    const second = render(
+    const second = renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(
@@ -1138,7 +1137,7 @@ describe('the register\u2019s three failure states, each with its own sentence',
     expect(sgws().getByText(/the request never landed/)).toBeInTheDocument();
     second.unmount();
 
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(
@@ -1163,7 +1162,7 @@ describe('the report walks a manager to the form', () => {
       document: { docType: 'price_list' },
       catalog: admission({ admitted: 0, unmappedCodes: ['MSR'], lines: [] }),
     });
-    render(
+    renderRows(
       <DistributorFeedPanel
         distributors={reg(catalogue)}
         priceCodes={reg(codes())}
@@ -1195,7 +1194,7 @@ describe('the report walks a manager to the form', () => {
         lines: [],
       }),
     });
-    render(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
+    renderRows(<DistributorFeedPanel distributors={reg(catalogue)} upload={up} />);
     fireEvent.change(screen.getByTestId('cx-df-file'), {
       target: { files: [file()] },
     });

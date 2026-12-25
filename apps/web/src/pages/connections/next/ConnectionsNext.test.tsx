@@ -21,6 +21,7 @@
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { openRows } from '@/components/settings/houseListTestKit';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 /**
@@ -30,7 +31,9 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
  * wrapper rather than each call site adding its own.
  */
 function render(ui: ReactElement) {
-  return rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
+  const view = rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
+  openRows();
+  return view;
 }
 
 const mockData = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
@@ -599,7 +602,7 @@ describe('mail reconnect banner (founder Q8)', () => {
 describe('the ledger sentence', () => {
   it('says nothing can spend only when it MEASURED zero', () => {
     render(<ConnectionsNext />);
-    expect(screen.getByText(/nothing here can spend money today/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/nothing here can spend money today/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/none may call a tool/i)).toBeInTheDocument();
   });
 
@@ -613,9 +616,7 @@ describe('the ledger sentence', () => {
     // The whole point. A failed read must not produce the most reassuring
     // sentence on the page.
     expect(screen.queryByText(/nothing here can spend money today/i)).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/whether anything here can spend is unknown/i),
-    ).toBeInTheDocument();
+    expect(screen.getAllByText(/whether anything here can spend is unknown/i).length).toBeGreaterThan(0);
   });
 
   it('renders an unread count as an em dash, never as zero', () => {
@@ -663,6 +664,16 @@ describe('a register that could not be read', () => {
 
     expect(screen.getByText(/could not be read, so this is silence rather than zero/i)).toBeInTheDocument();
     expect(screen.queryByText('0 checks')).not.toBeInTheDocument();
+    expect(screen.queryByText(/No sale has arrived here/)).not.toBeInTheDocument();
+  });
+
+  it('sends a house whose till has said nothing to the one next thing', () => {
+    const d = base();
+    d.pos = reg({ unavailable: false, totalChecks: 0, sources: [], windowDays: 30 });
+    mockData.current = d;
+    render(<ConnectionsNext />);
+
+    expect(screen.getByRole('link', { name: /Bring in a day.s sales/ })).toHaveAttribute('href', '/connections#day-import');
   });
 });
 
@@ -786,8 +797,8 @@ describe('no operator internals in front of a restaurant user', () => {
         <Where />
       </>,
     );
-    const google = screen.getByRole('region', { name: 'Google' });
-    const [send, read] = within(google).getAllByRole('button', { name: 'Connect yours' });
+    const more = document.getElementById('more')!;
+    const [send, read] = within(more).getAllByRole('button', { name: 'Connect yours' });
     expect(read).toBeDisabled();
     expect(send).toBeEnabled();
     fireEvent.click(send);
@@ -860,7 +871,7 @@ describe('the one row, four columns and no fifth', () => {
     mockData.current = d;
     render(<ConnectionsNext />);
 
-    const row = screen.getByText('My calendar link').closest('.cx-row') as HTMLElement;
+    const row = screen.getByText('My calendar link').closest('.hl-fold') as HTMLElement;
     expect(within(row).getByText(/^not connected$/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Get a new link' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Stop my link' })).not.toBeInTheDocument();
@@ -1270,7 +1281,7 @@ describe('house declares, each person consents', () => {
     mockData.current = d;
     const { container } = render(<ConnectionsNext />);
 
-    const rows = container.querySelectorAll('.cx-row.is-nested');
+    const rows = container.querySelectorAll('[id^="server-"]');
     expect(rows.length).toBe(1);
     expect(within(rows[0] as HTMLElement).getAllByText(/never called/i).length).toBeGreaterThan(0);
   });
@@ -1303,7 +1314,7 @@ describe('a manager may see, not approve', () => {
     // (2026-09-21, ADR 0111 §5 bracket) — a page-wide `/^revoke/i` query would
     // collide with it and no longer test what this case is about, which is
     // Selin Kara's personal grant specifically.
-    const grantRow = screen.getByText(/selin kara's/i).closest('.cx-row') as HTMLElement;
+    const grantRow = screen.getByText(/selin kara's/i).closest('.hl-fold') as HTMLElement;
     expect(within(grantRow).queryByRole('button', { name: /^revoke/i })).not.toBeInTheDocument();
     expect(within(grantRow).queryByRole('button', { name: /approve/i })).not.toBeInTheDocument();
     expect(
@@ -1338,11 +1349,10 @@ describe('a manager may see, not approve', () => {
     const { container } = render(<ConnectionsNext />);
 
     expect(screen.getByText('Microsoft Excel')).toBeInTheDocument();
-    expect(screen.getByText(/must not look smaller than one they have/i)).toBeInTheDocument();
-    // Same component, so the same four columns.
-    const rows = Array.from(container.querySelectorAll('.cx-row'));
+    // Same component, so the same three facts and a note on stopping it.
+    const rows = Array.from(container.querySelectorAll('.hl-fold'));
     const excel = rows.find((r) => r.textContent?.includes('Microsoft Excel'));
-    expect(excel?.querySelectorAll('.cx-col-h').length).toBe(2);
+    expect(excel?.querySelectorAll('.cx-facts dt').length).toBe(3);
     expect(excel?.querySelector('.cx-ctl-note')).toBeTruthy();
   });
 
@@ -1392,7 +1402,7 @@ describe('a manager may see, not approve', () => {
     mockData.current = d;
     const { container } = render(<ConnectionsNext />);
 
-    const rows = Array.from(container.querySelectorAll('.cx-row'));
+    const rows = Array.from(container.querySelectorAll('.hl-fold'));
     const scopeOf = (title: string) =>
       rows.find((r) => r.textContent?.includes(title))?.querySelector('.cx-scope')?.textContent ??
       '';
@@ -1426,7 +1436,7 @@ describe('a manager may see, not approve', () => {
     mockData.current = d;
     const { container } = render(<ConnectionsNext />);
 
-    const row = Array.from(container.querySelectorAll('.cx-row')).find((r) =>
+    const row = Array.from(container.querySelectorAll('.hl-fold')).find((r) =>
       r.textContent?.includes('Gmail — sending only'),
     );
     const scope = row?.querySelector('.cx-scope');
@@ -1467,7 +1477,7 @@ describe('a manager may see, not approve', () => {
     mockData.current = d;
     const { container } = render(<ConnectionsNext />);
 
-    const row = Array.from(container.querySelectorAll('.cx-row')).find((r) =>
+    const row = Array.from(container.querySelectorAll('.hl-fold')).find((r) =>
       r.textContent?.includes("Selin Kara's"),
     );
     const scope = row?.querySelector('.cx-scope')?.textContent ?? '';
@@ -1478,14 +1488,16 @@ describe('a manager may see, not approve', () => {
 });
 
 describe('the sender identity', () => {
-  const show = () =>
+  const show = () => {
     rtlRender(
       <MemoryRouter initialEntries={['/connections']}>
         <ConnectionsNext />
         <Where />
       </MemoryRouter>,
     );
-  const row = () => screen.getByText('Sender identity').closest('.cx-row') as HTMLElement;
+    openRows();
+  };
+  const row = () => screen.getByText('Sender identity').closest('.hl-fold') as HTMLElement;
 
   it('with no mailbox of its own, says the address is shared, and leads to choosing the house’s own', () => {
     show();
@@ -1533,6 +1545,33 @@ describe('the sender identity', () => {
     expect(screen.getByText('Which mailbox this house sends from could not be read.')).toBeInTheDocument();
     expect(screen.queryByText(/shared, not yours/i)).toBeNull();
     expect(screen.queryByText(/status code|503/)).toBeNull();
+  });
+
+  it('keeps /connections#sender landing on the row when the choice could not be read, and asks for a look', () => {
+    mockData.current.mailSetup = reg(null, { error: 'Request failed with status code 503' });
+    const { container } = render(<ConnectionsNext />);
+    expect(container.querySelectorAll('#sender')).toHaveLength(1);
+    const needs = screen.getByRole('region', { name: 'Needs a look' });
+    expect(within(needs).getByRole('link', { name: /Which mailbox this house sends from/ })).toHaveAttribute('href', '/connections#sender');
+  });
+
+  it('lists every failed read under "Needs a look", each pointing at a row that exists', () => {
+    for (const k of ['pos', 'sender', 'textSenders', 'ical', 'provider', 'payments', 'mcp', 'houseGrants', 'catalog'] as const) {
+      const d = base();
+      (d as unknown as Record<string, unknown>)[k] = reg(null, { error: 'Request failed with status code 503' });
+      mockData.current = d;
+      const { container, unmount } = render(<ConnectionsNext />);
+      const links = within(screen.getByRole('region', { name: 'Needs a look' })).getAllByRole('link');
+      expect(links, k).toHaveLength(1);
+      expect(container.querySelector(links[0].getAttribute('href')!.replace('/connections', '')), k).not.toBeNull();
+      unmount();
+    }
+    const d = base();
+    d.mailArchive = reg(null, { error: 'Request failed with status code 503' });
+    mockData.current = d;
+    const { container } = render(<ConnectionsNext />);
+    expect(within(screen.getByRole('region', { name: 'Needs a look' })).getAllByRole('link')).toHaveLength(1);
+    expect(container.querySelector('#mail-archive')).not.toBeNull();
   });
 
   it('a person who may not change it is told who can', () => {
@@ -1638,6 +1677,7 @@ describe('the collapse — anchors and the acts that moved', () => {
     mockData.current = d;
     render(<ConnectionsNext />);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke a server · 1' }));
     expect(screen.getByRole('button', { name: 'Hold to revoke Toast bridge' })).toBeInTheDocument();
     // A revoked row keeps its place in the register and gains no second revoke.
     expect(screen.queryByRole('button', { name: 'Hold to revoke Square bridge' })).not.toBeInTheDocument();
@@ -1832,7 +1872,7 @@ describe('the card panel is on this page, and is sealed at the door', () => {
     const { unmount } = render(<ConnectionsNext />);
     expect(screen.getAllByRole('button', { name: 'Add a card' })).toHaveLength(1);
     expect(
-      screen.getByRole('button', { name: 'Add a card' }).closest('.cx-row'),
+      screen.getByRole('button', { name: 'Add a card' }).closest('.hl-fold'),
     ).not.toBeNull();
     unmount();
 
@@ -1845,8 +1885,8 @@ describe('the card panel is on this page, and is sealed at the door', () => {
     render(<ConnectionsNext />);
     expect(screen.getAllByRole('button', { name: 'Add a card' })).toHaveLength(1);
     expect(
-      screen.getByRole('button', { name: 'Add a card' }).closest('.cx-add'),
-    ).not.toBeNull();
+      screen.getByRole('button', { name: 'Add a card' }).closest('.hl-fold'),
+    ).toBeNull();
   });
 });
 
@@ -1946,7 +1986,7 @@ describe('the payment register acts, and every act is held', () => {
     // On ONE row, and the row it was refused for.
     expect(alerts.length).toBe(1);
     expect(alerts[0].textContent).toContain('already been spent');
-    const refusedRow = alerts[0].closest('.cx-row') as HTMLElement;
+    const refusedRow = alerts[0].closest('.hl-fold') as HTMLElement;
     expect(within(refusedRow).getByText(/ending 1881/)).toBeInTheDocument();
   });
 
@@ -2040,7 +2080,7 @@ describe('ConnectionsNext — the house sends in its own name', () => {
     mockData.current = d;
     render(<ConnectionsNext />);
 
-    expect(screen.getByText(/The text senders/)).toBeInTheDocument();
+    expect(screen.getAllByText(/The text senders/).length).toBeGreaterThan(0);
     expect(screen.getByText(/connection reset/)).toBeInTheDocument();
     // And it must NOT have fallen through to the "none" row, which would tell a
     // manager an outage is a fact about their restaurant.
@@ -2098,7 +2138,7 @@ describe('ConnectionsNext — the house sends in its own name', () => {
     const hold = screen.getByRole('button', { name: 'Hold to stop WhatsApp Business' });
     expect(hold).toBeDisabled();
     expect(
-      screen.getByText(/Stopping it needs a reason typed below, then the hold to confirm\./),
+      screen.getByText(/Stopping it needs a reason, then the hold to confirm\./),
     ).toBeInTheDocument();
 
     // Enter does nothing while disabled — no challenge, no arm.
@@ -2286,9 +2326,7 @@ describe("the house's own copy of its vendor mail", () => {
     mockData.current = d;
     render(<ConnectionsNext />);
 
-    expect(
-      screen.getByText(/This house's own copy of its vendor mail/),
-    ).toBeInTheDocument();
+    expect(screen.getAllByText(/This house's own copy of its vendor mail/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/connection reset/).length).toBeGreaterThan(0);
     // It must NOT have fallen through to "Never asked", which would tell a
     // manager an outage is a fact about their restaurant.
@@ -2348,7 +2386,7 @@ describe("the till register: Import a day's sales", () => {
     const input = screen.getByLabelText("Import a day's sales") as HTMLInputElement;
     expect(input.type).toBe('file');
     expect(input.accept).toContain('.csv');
-    expect(input.style.minHeight).toBe('44px');
+    expect(input).toHaveClass('cx-file');
     expect(status().getAttribute('aria-live')).toBe('polite');
     // Under the till register: after the #till anchor, before the payment provider.
     const till = document.getElementById('till')!;
@@ -2429,10 +2467,10 @@ describe("the till register: Import a day's sales", () => {
 describe('the page says how it reads in the owner\'s words (r58 N-04)', () => {
   it('folds the page note behind a disclosure and keeps developer talk out of it', () => {
     render(<ConnectionsNext />);
-    const note = document.querySelector('details.cx-foot') as HTMLDetailsElement | null;
-    expect(note).not.toBeNull();
-    expect(note?.open).toBe(false);
-    expect(note?.querySelector('summary')?.textContent).toBe('How this page reads');
+    const button = screen.getByRole('button', { name: 'What is counted here' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    const note = document.getElementById(button.getAttribute('aria-controls')!);
+    expect(note?.textContent).toContain('A dash means not known, never zero.');
     expect(note?.textContent).not.toMatch(/row component|em dash|a save could write back/i);
   });
 });

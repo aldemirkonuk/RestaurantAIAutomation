@@ -89,21 +89,8 @@ export const PROVENANCE_UNKNOWN = {
 /* ── The registers, in the order the page reads them ─────────────────────── */
 
 /**
- * The first ten are the legacy `?tab=` set, in the legacy order, so every
- * bookmark and every link in the product still lands where it did
- * (`pages/Settings.tsx:66`). `cellar` was added at the end rather than
- * inserted, for the same reason, and the fourth pass's three follow it.
- *
- * THIS ARRAY IS THE ID SET, NOT THE READING ORDER (changed 2026-09-03, and
- * true in a new way since sketch 109A, 2026-09-17: the page is no longer
- * tab-panels swapped by this order at all — it is one continuous interview in
- * `INTERVIEW_GROUPS`' fixed I–VII order below. `SECTION_IDS` survives as the
- * bookmark surface: `TAB_TO_ANCHOR` maps every one of these ids to the
- * interview anchor it now scrolls to, so no existing `?tab=` link breaks).
- * `group`/`order` below are the OLD five-group taxonomy (`GroupId`) this
- * spec was built under; kept on `SectionSpec` only because `keptTally` and a
- * couple of internal callers still read `kind`, not because anything renders
- * five groups any more — the visible grouping is `INTERVIEW_GROUPS`.
+ * Every `?tab=` id that has ever been linked or bookmarked. The reading order
+ * is `SETTINGS_GROUP_ORDER`; ids are only ever added here.
  */
 export const SECTION_IDS = [
   'team', 'services', 'email', 'notifications', 'locations',
@@ -113,12 +100,6 @@ export const SECTION_IDS = [
   // position is not its identity, but a bookmark is, and `?tab=` is the id.
   'currency',
   'carrying-cost',
-  // 'hours', 'digest', and 'ask-training' render outside `SECTIONS`/
-  // `group.members` — each is a special-cased block in `SettingsNext.tsx`
-  // keyed on `group.id`, with its own real `st-section-<id>` DOM id — so they
-  // were never added to SECTIONS even though that DOM id is exactly what the
-  // deep-link effect looks up. They do NOT belong in `SECTIONS` — only here
-  // and in `TAB_TO_ANCHOR`.
   'hours',
   'digest',
   'ask-training',
@@ -126,11 +107,12 @@ export const SECTION_IDS = [
   // whether Jev reads its vendor mail. Appended, never inserted.
   'time-zone',
   'mail-reading',
+  // Three pages link to it (`/settings?tab=target-margin`).
+  'target-margin',
 ] as const;
 
 export type SectionId = (typeof SECTION_IDS)[number];
 
-export type GroupId = 'house' | 'buying' | 'autonomy' | 'yours' | 'record';
 
 export interface SectionSpec {
   id: SectionId;
@@ -142,47 +124,43 @@ export interface SectionSpec {
   description: string;
   /** Where this register's settings are kept. */
   kind: Kept;
-  /** Which heading it reads under in the contents column. */
-  group: GroupId;
-  /** Position within that group. */
-  order: number;
 }
 
 export const SECTIONS: SectionSpec[] = [
-  { id: 'team', label: 'Team', title: 'Team', kind: 'restaurant', group: 'house', order: 1,
+  { id: 'team', label: 'Team', title: 'Team', kind: 'restaurant',
     description: 'Who can reach this restaurant, and what each of them may change.' },
-  { id: 'services', label: 'Services', title: 'Services & permissions', kind: 'account', group: 'yours', order: 1,
+  { id: 'services', label: 'Services', title: 'Services & permissions', kind: 'account',
     description: 'What the product is allowed to do with your data, and which apps you have connected.' },
-  { id: 'email', label: 'Email', title: 'Email sign-off', kind: 'restaurant', group: 'house', order: 3,
+  { id: 'email', label: 'Email', title: 'Email sign-off', kind: 'restaurant',
     description: 'The name every vendor email is signed with.' },
-  { id: 'notifications', label: 'Notifications', title: 'Notifications', kind: 'account', group: 'autonomy', order: 2,
+  { id: 'notifications', label: 'Notifications', title: 'Notifications', kind: 'account',
     description: 'Which alerts leave the building, and through which door.' },
-  { id: 'locations', label: 'Locations', title: 'Locations & chains', kind: 'restaurant', group: 'house', order: 2,
+  { id: 'locations', label: 'Locations', title: 'Locations', kind: 'restaurant',
     description: 'The branches on this account and how they group.' },
-  { id: 'measurement', label: 'Measurement', title: 'Measurement & recipes', kind: 'browser', group: 'yours', order: 3,
+  { id: 'measurement', label: 'Measurement', title: 'Units and glass pour', kind: 'browser',
     description: 'Units, the default glass pour, and whether recipes are tracked.' },
-  { id: 'map', label: 'Map', title: 'Map', kind: 'account', group: 'yours', order: 2,
+  { id: 'map', label: 'Map', title: 'Vendor map', kind: 'account',
     description: 'How wide vendor discovery frames you when it opens.' },
-  { id: 'features', label: 'Features', title: 'Features', kind: 'restaurant', group: 'autonomy', order: 1,
+  { id: 'features', label: 'Features', title: 'Features', kind: 'restaurant',
     description: 'The switches that change what the system does on its own.' },
-  { id: 'pos', label: 'POS', title: 'Point of sale', kind: 'restaurant', group: 'buying', order: 3,
+  { id: 'pos', label: 'POS', title: 'Point of sale', kind: 'restaurant',
     description: 'The till connection and what it has actually sent.' },
-  { id: 'calendar', label: 'Calendar', title: 'Calendar subscription', kind: 'restaurant', group: 'house', order: 4,
+  { id: 'calendar', label: 'Calendar', title: 'Calendar subscription', kind: 'restaurant',
     description: 'The feed another calendar can read.' },
-  { id: 'cellar', label: 'Cellar', title: 'Cellar registers', kind: 'restaurant', group: 'buying', order: 4,
+  { id: 'cellar', label: 'Cellar', title: 'Drinks you carry', kind: 'restaurant',
     description: 'Which drinks registers this house actually carries.' },
-  { id: 'vendor-terms', label: 'Vendor terms', title: 'Vendor terms', kind: 'restaurant', group: 'buying', order: 1,
+  { id: 'vendor-terms', label: 'Vendor terms', title: 'Vendor terms', kind: 'restaurant',
     description: 'When each vendor closes for the day, which days they deliver, and what they will not go below.' },
-  { id: 'thresholds', label: 'Approval thresholds', title: 'Approval thresholds', kind: 'restaurant', group: 'buying', order: 2,
+  { id: 'thresholds', label: 'Approval thresholds', title: 'Approval limits', kind: 'restaurant',
     description: 'Who may seal an order, above what amount, and in which circumstances a second signature is wanted.' },
-  { id: 'ledger', label: 'What changed here', title: 'What changed here', kind: 'restaurant', group: 'record', order: 1,
+  { id: 'ledger', label: 'What changed here', title: 'What changed here', kind: 'restaurant',
     description: 'Every setting change on this restaurant, who made it, and what it was before.' },
   // Its own register rather than a line inside Locations, because it is not a
   // fact about a branch: it decides what every money figure in the product
   // MEANS. Eleven of the fourteen production houses hold NULL here as of
   // 2026-09-05 and print "currency not recorded" everywhere (ADR 0117 Q25), and
   // until this register there was no control anywhere that could change it.
-  { id: 'currency', label: 'Currency', title: 'Reporting currency', kind: 'restaurant', group: 'house', order: 5,
+  { id: 'currency', label: 'Currency', title: 'Currency', kind: 'restaurant',
     description: 'The money this house states its own totals in. Nothing is ever converted.' },
   // Its own register for the same reason the currency has one: it is a fact
   // about the HOUSE that decides whether a money figure may be printed at all.
@@ -191,126 +169,53 @@ export const SECTIONS: SectionSpec[] = [
   // FAO months, the whole gain from buying ahead on a commodity alert is spent
   // by a carrying cost of about one percent a month, and nothing in this
   // product had ever asked a house for that number.
-  { id: 'carrying-cost', label: 'Carrying cost', title: 'What holding stock costs', kind: 'restaurant', group: 'house', order: 6,
+  { id: 'carrying-cost', label: 'Carrying cost', title: 'Cost of holding stock', kind: 'restaurant',
     description: 'What a month of holding stock costs this house, as a percent of its value. Until it is stated, no alert here prints a saving.' },
   // The house's consent for its /ask questions (ADR 0145, founder 2026-09-21,
   // "Same as the wine pool (Recommended)": an owner opt-out per house). Under
   // The house because it is the house's answer, given by its owner.
   // The founder, 2026-09-21: "Add it to Settings". Its own register because
   // it decides where midnight falls for every on-time verdict (ADR 0207).
-  { id: 'time-zone', label: 'Time zone', title: 'Time zone', kind: 'restaurant', group: 'house', order: 7,
+  { id: 'time-zone', label: 'Time zone', title: 'Time zone', kind: 'restaurant',
     description: 'The clock this house keeps. A delivery is on time when it lands before midnight at the end of its expected day, on this clock.' },
   // The founder, 2026-09-21: "this feature can also be disabled", and the mail
   // leaves "Only with names removed". Off by default (ADR 0207).
-  { id: 'mail-reading', label: 'Mail reading', title: 'How vendor mail is read', kind: 'restaurant', group: 'autonomy', order: 3,
+  { id: 'mail-reading', label: 'Mail reading', title: 'Vendor mail reading', kind: 'restaurant',
     description: 'Whether Jev reads this house’s vendor mail, with names removed first, to put one word on each message.' },
+  { id: 'hours', label: 'Opening hours', title: 'Opening hours', kind: 'restaurant',
+    description: 'The days and times you serve. Everything that asks whether you are open reads this.' },
+  { id: 'digest', label: 'Digest', title: 'Daily suggestions email', kind: 'restaurant',
+    description: 'A morning email with what is worth doing, to one address.' },
+  { id: 'ask-training', label: 'Questions and training', title: 'Questions and training', kind: 'restaurant',
+    description: 'Whether the questions this house asks may be used to improve Mudavym.' },
+  { id: 'target-margin', label: 'Target margin', title: 'Target margin', kind: 'restaurant',
+    description: 'The margin you need on a bottle and on a glass. Price advice works towards it and never changes a price itself.' },
 ];
 
-/* ── Sketch 109A — the interview, organised by certainty ──────────────────
- *
- * The founder's locked pick (ADR 0160, 2026-09-17): "A, the interview, with
- * two grafts" — C's *read by* line under every answer, and B's day sheet as
- * the hours editor. Direction A replaces the old five intent groups (house /
- * buying / autonomy / yours / record, above — kept only because `SectionSpec`
- * still carries `group`/`order` for `KEPT_NOTE` and a few internal callers)
- * with SEVEN groups in the sketch's fixed interview order (I–VII), all shown
- * on one continuously scrolling page rather than one register at a time. A
- * heading is a label; which register renders under it is decided in
- * `SettingsNext.tsx`, not derived here — the mapping is not 1:1 with the old
- * five groups (features/notifications split across "What it may do on its
- * own" and "Yours"; services/pos/email/calendar collapse to one pointer row
- * when `/connections` is live, per the existing COLLAPSED_SECTIONS rule).
- */
-export type InterviewGroupId = 'house' | 'carries' | 'buys' | 'own' | 'who' | 'yours' | 'record';
+export type SettingsGroupId = 'house' | 'buys' | 'own' | 'yours' | 'record';
 
-export interface InterviewGroupSpec {
-  id: InterviewGroupId;
-  /** I–VII, as the sketch prints it. */
-  roman: string;
-  title: string;
-  hint: string;
-  /** Anchor id, matching `direction-a.html`'s own (`a-house`, `a-carries`, …). */
-  anchor: string;
-}
+/** The list on /settings, top to bottom: what a new house needs first is first. */
+export const SETTINGS_GROUP_ORDER: readonly SettingsGroupId[] = ['house', 'buys', 'own', 'yours', 'record'];
 
-/**
- * Text only — `roman` and `anchor` are both mechanical functions of `id` and
- * position (see `INTERVIEW_GROUPS` below), not independent facts, so a
- * literal here never asserts a value the source doesn't already carry.
- * `check_no_seeded_defaults.py` rule S1 reads a module-level array of
- * `id`-bearing objects with a third key outside its descriptor vocabulary as
- * a table of rows; `roman`/`anchor` are exactly that kind of derived key, so
- * they are computed, not hand-carried per entry.
- */
-const INTERVIEW_GROUP_TEXT: ReadonlyArray<Pick<InterviewGroupSpec, 'id' | 'title' | 'hint'>> = [
-  { id: 'house', title: 'The house',
-    hint: 'Kept on the restaurant. Everyone who works here gets the same answer.' },
-  { id: 'carries', title: 'What it carries',
-    hint: 'Which of the seven drinks registers this house keeps.' },
-  { id: 'buys', title: 'How it buys',
-    hint: "What each vendor told the house, and what the house's own orders can support." },
-  { id: 'own', title: 'What it may do on its own',
-    hint: 'The mandates the house has given the system.' },
-  { id: 'who', title: 'Who is here',
-    hint: 'Who can reach this house, and what each may change.' },
-  { id: 'yours', title: 'Yours',
-    hint: 'Kept on your account or in this browser. Nobody else here sees these.' },
-  { id: 'record', title: 'The record',
-    hint: 'A log, not a question — not counted in the tally.' },
-];
-
-/** I, II, III, … — the sketch's fixed interview order, from position alone. */
-function romanForPosition(position: number): string {
-  const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'] as const;
-  return NUMERALS[position] ?? String(position + 1);
-}
-
-export const INTERVIEW_GROUPS: InterviewGroupSpec[] = INTERVIEW_GROUP_TEXT.map((g, i) => ({
-  ...g,
-  roman: romanForPosition(i),
-  anchor: `a-${g.id}`,
-}));
-
-export function interviewGroup(id: InterviewGroupId): InterviewGroupSpec {
-  return INTERVIEW_GROUPS.find((g) => g.id === id) as InterviewGroupSpec;
-}
-
-/**
- * Every existing `?tab=` bookmark still has to land somewhere true. The page
- * no longer swaps panels, so a deep link now scrolls to the interview group
- * that carries that register, rather than opening it alone — `st-format.ts`
- * remains the one place a register's position is declared.
- */
-export const TAB_TO_ANCHOR: Record<SectionId, string> = {
-  team: 'a-who',
-  services: 'a-house',
-  email: 'a-house',
-  notifications: 'a-yours',
-  locations: 'a-house',
-  measurement: 'a-yours',
-  map: 'a-yours',
-  features: 'a-own',
-  pos: 'a-house',
-  calendar: 'a-house',
-  cellar: 'a-carries',
-  'vendor-terms': 'a-buys',
-  thresholds: 'a-buys',
-  ledger: 'a-record',
-  currency: 'a-house',
-  'carrying-cost': 'a-house',
-  // Matches where `SettingsNext.tsx` actually mounts each special-cased block:
-  // `id="st-section-hours"` / `id="st-section-ask-training"` inside `group.id === 'house'`, `id="st-section-digest"`
-  // inside `group.id === 'own'`. Not consulted by the deep-link scroll effect
-  // itself (that only needs `isSectionId` + the DOM id), but `Record<SectionId,
-  // string>` requires every key once 'hours'/'digest'/'ask-training' join `SectionId`.
-  hours: 'a-house',
-  digest: 'a-own',
-  'ask-training': 'a-house',
-  // ADR 0207: the house's clock is a fact about the house; whether Jev reads
-  // its vendor mail is a mandate the house gives the system.
-  'time-zone': 'a-house',
-  'mail-reading': 'a-own',
+export const SETTINGS_GROUPS: Record<SettingsGroupId, { title: string; members: SectionId[] }> = {
+  house: { title: 'Your restaurant',
+    members: ['team', 'hours', 'currency', 'time-zone', 'locations', 'email', 'calendar', 'services', 'pos'] },
+  buys: { title: 'Buying and prices',
+    members: ['thresholds', 'vendor-terms', 'target-margin', 'carrying-cost', 'cellar'] },
+  own: { title: 'What Mudavym may do',
+    members: ['features', 'mail-reading', 'digest', 'ask-training'] },
+  yours: { title: 'Just for you', members: ['notifications', 'measurement', 'map'] },
+  record: { title: 'The record', members: ['ledger'] },
 };
+
+/** `/settings#a-<group>`; two older groups were folded into these. */
+export function groupForHash(hash: string): SettingsGroupId | null {
+  const id = hash.replace(/^#a-/, '');
+  if (id === 'who') return 'house';
+  if (id === 'carries') return 'buys';
+  return SETTINGS_GROUP_ORDER.find((g) => g === id) ?? null;
+}
+
 
 /* ── THE COLLAPSE (founder, 2026-09-04) ──────────────────────────────────
  *

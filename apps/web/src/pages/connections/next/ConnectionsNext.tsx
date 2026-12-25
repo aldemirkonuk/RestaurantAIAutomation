@@ -84,7 +84,7 @@ import { IntegrationReturnNotice } from '../../authorize-integration/Integration
  */
 
 import { useEffect, useId, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 // The one write this page makes to a text sender: a manager ending the house's
 // use of it (ADR 0114 — the attachment is the house's, and a manager may stop
 // it). Declaring one is still disabled and still carries the server's reason.
@@ -92,19 +92,6 @@ import { revokeTextSender } from '../../../services/api/textSenders';
 import { getErrorMessage } from '../../../services/api/client';
 import { subscribeAddress, type MyCalendarLink } from '../../../services/api/calendar';
 import { ON_LEAVING, SHOWN_ONCE } from '../../../components/calendar-link/calendar-link-copy';
-import {
-  CalendarDays,
-  CreditCard,
-  Cpu,
-  Globe,
-  Link2,
-  Mail,
-  MessageCircle,
-  MessageSquare,
-  Network,
-  Smartphone,
-  Store,
-} from 'lucide-react';
 import {
   useConnectionsNextData,
   type McpAnnotationsVM,
@@ -114,11 +101,15 @@ import {
 import {
   AttachmentRow,
   LoadingRegister,
+  RowQuery,
   UnreadRegister,
   type AttachmentRowProps,
   type RowChip,
   type RowPermission,
 } from './AttachmentRow';
+import { PageHead } from '../../../components/mudavym/PageHead';
+import { Why } from '../../../components/mudavym/Why';
+import { byProvider, LinkRow, ListGroup, NoMatch, ProviderGroup, SearchField } from '../../../components/settings/HouseList';
 import type { MailSetupView } from '../../communications/next/useMailSetup';
 import { grantHolds, wouldAskFor } from './cx-permissions';
 import { HouseServerControls } from './HouseServerControls';
@@ -142,7 +133,6 @@ import {
 } from './cx-format';
 import './connections-next.css';
 
-const ICON = { width: 15, height: 15, strokeWidth: 1.8 } as const;
 
 export interface ConnectionsNextProps {
   /** Both grounds ship (ADR 0042); the page owns `data-ground`, not the gate. */
@@ -170,6 +160,7 @@ export const REGISTER_ANCHORS = [
   'attached',
   'till',
   'sender',
+  'text',
   'feed',
   'servers',
   'payment',
@@ -289,6 +280,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
   const d = useConnectionsNextData();
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
+  const [query, setQuery] = useState('');
 
   /**
    * Bring the fragment's register into view once its register has answered.
@@ -416,159 +408,112 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
     return parts;
   }, [d.tally]);
 
+  const mailLost = d.mailReader.data?.enabled === true && d.mailReader.data.granted === false;
+  const needs = useMemo(() => {
+    const rows: Array<{ label: string; say: string; to: string }> = [];
+    const unread = (r: { error: string | null; refused: boolean }, label: string, to: string) => {
+      if (r.error && !r.refused) rows.push({ label, say: 'Could not be read', to: `/connections#${to}` });
+    };
+    unread(d.pos, 'Point of sale', 'till');
+    unread(d.sender, 'Sender identity', 'sender');
+    // One sender row is drawn, so its two reads never make two lines here.
+    if (!d.sender.error && !d.mailSetup.loading && !d.mailSetup.refused
+      && (d.mailSetup.error || !d.mailSetup.data || d.mailSetup.data.senders.failed)) {
+      rows.push({ label: 'Which mailbox this house sends from', say: 'Could not be read', to: '/connections#sender' });
+    }
+    unread(d.textSenders, 'Text messages', 'text');
+    unread(d.ical, 'My calendar link', 'feed');
+    unread(d.provider, 'Payment provider', 'payment-provider');
+    unread(d.payments, 'Cards on file', 'payment');
+    unread(d.mcp, 'Servers', 'servers');
+    unread(d.houseGrants, 'People’s own accounts', 'grants');
+    unread(d.mailArchive, 'The house’s own copy of its vendor mail', 'mail-archive');
+    unread(d.catalog, 'What else can be connected', 'catalogue');
+    for (const s of d.mcp.data ?? []) {
+      const n = s.toolGrants.filter((g) => g.needsReconsentAt).length;
+      if (n && s.status !== 'revoked') {
+        rows.push({ label: s.name, say: `${n} tool${n === 1 ? '' : 's'} paused until you agree again`, to: `/connections#server-${s.id}` });
+      }
+    }
+    return rows;
+  }, [d.pos, d.sender, d.mailSetup, d.textSenders, d.ical, d.provider, d.payments, d.mcp, d.houseGrants, d.mailArchive, d.catalog]);
+
   if (!d.isManager) {
     return (
-      <div className="mudavym cx" data-ground={ground}>
-      <IntegrationReturnNotice />
-        <div className="cx-refused" role="status">
-          <h1>This page is for managers and owners.</h1>
-          <p>
-            What acts for this house — the till, the payment provider, the
-            address its letters leave from, the model-context servers — is a
-            manager&rsquo;s register, and your account is recorded as{' '}
-            <strong>{d.role ?? 'a member'}</strong> here.
-          </p>
-          <p>
-            This is not only a hidden page: the two registers that would matter
-            most are refused at the server for your role as well, so nothing
-            about them reaches this browser.{' '}
-            <a href="/profile">Your own profile</a> holds what is attached to
-            you.
-          </p>
+      <div className="mudavym hl-page cx" data-ground={ground}>
+        <div className="hl-page__in">
+          <IntegrationReturnNotice />
+          <div role="status">
+            <PageHead title="Connections" status="This page is for managers and owners." />
+            <p className="cx-row-why">
+              Your account is recorded as <strong>{d.role ?? 'a member'}</strong> here. What acts for this house is a
+              manager&rsquo;s to see. It is refused at the server too, not only hidden here.
+            </p>
+            <p className="hp-go"><a className="hl-btn" href="/profile">What is attached to you</a></p>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mudavym cx" data-ground={ground}>
-      {/* A manager can return here from the SAME /authorize consent flow a
-       * non-manager does (KL audit J9/D9) — the outcome notice was rendered
-       * only in the refusal branch above, so a manager's own grant landed
-       * with no visible result. */}
-      <IntegrationReturnNotice />
-      <div className="cx-wrap">
-        <div className="cx-eyebrow">Mudavym</div>
-        <h1 className="cx-title">
-          Connections<span className="cx-dot">.</span>
-        </h1>
-        <p className="cx-lede">What acts for this house.</p>
-        <div className="cx-rule" />
+    <div className="mudavym hl-page cx" data-ground={ground}>
+      <div className="hl-page__in">
+        <IntegrationReturnNotice />
+        <PageHead title="Connections" status={standing(d.tally)}>
+          <SearchField value={query} onChange={setQuery} label="Find a connection" />
+        </PageHead>
 
-        {/* Persistent reconnect banner — ADR 0149 row 53 (closes ADR 0160 §111
-            Open item 5 / PAGE-GAP Q8): routine tone, on this page, stays until a
-            live grant returns. Shown only when Settings has mail reading ON and
-            no live grant backs it. Phone push is separate (MailGrantAbsentProducer). */}
-        {d.mailReader.data?.enabled === true &&
-        d.mailReader.data.granted === false ? (
-          <div className="cx-mail-banner" role="status" data-testid="mail-reconnect-banner">
-            <p>
-              Mail connection needs to be reconnected — vendor replies will not
-              reach this house until someone reconnects Gmail read access.
+        {!query && mailLost ? (
+          <div className="hl-next" data-tone="warn" role="status" data-testid="mail-reconnect-banner">
+            <p className="hl-next__say">
+              <strong>Mail connection needs to be reconnected</strong>
+              <span>Vendor replies will not reach this house until someone reconnects Gmail read access.</span>
             </p>
-            <a
-              className="cx-mail-banner-action"
-              href={`/authorize/gmail_read?returnPath=${encodeURIComponent('/connections')}`}
-            >
+            <a className="hl-btn" data-tone="main" href={`/authorize/gmail_read?returnPath=${encodeURIComponent('/connections')}`}>
               Reconnect
             </a>
           </div>
         ) : null}
+        {!query && needs.length > 0 ? (
+          <ListGroup title="Needs a look">
+            {needs.map((n) => <LinkRow key={n.label} to={n.to} label={n.label} value={n.say} tone="warn" />)}
+          </ListGroup>
+        ) : null}
 
-        {/* ══ THE LEDGER SENTENCE ═══════════════════════════════════════ */}
-        <div className="cx-ledger">
-          <p className="cx-ledger-line">
-            {ledger.length ? (
-              <>
-                {ledger.join(', ')}.{' '}
-                {d.tally.canSpend === null ? (
-                  <>
-                    <b>Whether anything here can spend is unknown</b> — the
-                    payment register did not answer.
-                  </>
-                ) : d.tally.canSpend === 0 ? (
-                  <>
-                    <b>Nothing here can spend money today.</b>
-                  </>
-                ) : (
-                  <>
-                    <b>
-                      {spelled(d.tally.canSpend)} can spend the house&rsquo;s
-                      money.
-                    </b>
-                  </>
-                )}{' '}
-                {d.tally.mayCallATool === null ? (
-                  <>The model-context register did not answer, so what may call a tool is unknown.</>
-                ) : d.tally.mayCallATool === 0 ? (
-                  <>
-                    <b>None may call a tool.</b>
-                  </>
-                ) : (
-                  <>
-                    <b>
-                      {spelled(d.tally.mayCallATool)} tool
-                      {d.tally.mayCallATool === 1 ? ' is' : 's are'} granted
-                    </b>
-                    , {spelledLower(d.tally.mayWrite)} of them able to change
-                    something outside this app.
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <b>This ledger could not be counted.</b> The registers below say
-                which of them answered and which did not — an unread register is
-                not an empty one.
-              </>
-            )}
-          </p>
-          <p className="cx-ledger-note">
-            Every row below says whose it is, what it may do, what it last did,
-            and how to stop it. A row you cannot stop from here says who can.
-            Nothing is listed twice, and nothing that acts is missing — a
-            connection with no row is a defect, not a feature.
-          </p>
-          <div className="cx-tally">
-            <Tally n={d.tally.house} k="the house's own" />
-            <Tally n={d.tally.persons} k="a person's" />
-            <Tally n={d.tally.publicToAnyone} k="public to anyone" />
-            <Tally n={d.tally.canSpend} k="can spend today" seal />
-            <Tally n={d.tally.mayCallATool} k="may call a tool" seal />
-            <Tally n={d.tally.mayWrite} k="may write outside" seal />
-            <Tally n={d.tally.houseHasLetGoOf} k="the house let go of" />
-          </div>
-        </div>
+        {!query && needs.length === 0 && !mailLost && d.pos.data && !d.pos.data.unavailable && d.pos.data.totalChecks === 0 ? (
+          <Link className="hl-next hl-next--link" to="/connections#day-import">
+            <span className="hl-next__say">
+              <strong>Bring in a day&rsquo;s sales</strong>
+              <span>No sale has arrived here in 30 days. A file from your till is enough to start.</span>
+            </span>
+            <span className="hl-chev" aria-hidden="true" />
+          </Link>
+        ) : null}
 
-        {/* ══ REGISTER I ════════════════════════════════════════════════ */}
-        <section className="cx-sec" id="attached">
-          <div className="cx-sec-h">
-            <span className="cx-sec-n">Register I</span>
-            <h2>What the house has attached</h2>
-          </div>
-          <p className="cx-sec-d">
-            Attachments this restaurant is answerable for. They belong to the
-            house and survive the person who connected them — deleting an
-            account clears the name on the row and leaves the attachment standing.
-          </p>
-          <p className="cx-sec-k">
-            kept for this restaurant · managers and owners may change · read by
-            everyone who works here
-          </p>
-
-          {/* — the till — (`/settings?tab=pos` lands here) */}
-          <span id="till" aria-hidden />
+        <RowQuery.Provider value={query}>
+          <div className="cx-list" data-searching={query.trim() !== ''}>
+            <ListGroup
+              id="attached"
+              title="This restaurant"
+              aboutLabel="Who may change these"
+              about={
+                <p>
+                  They belong to the house and survive the person who connected them. Managers and owners may change
+                  them; everyone who works here may read them.
+                </p>
+              }
+            >
           {d.pos.loading ? (
-            <LoadingRegister name="the till" />
+            <LoadingRegister id="till" name="the till" />
           ) : d.pos.error ? (
-            <UnreadRegister
+            <UnreadRegister id="till"
               name="The point-of-sale bridge"
               detail={d.pos.error}
               refused={d.pos.refused}
             />
           ) : (
-            <AttachmentRow
-              icon={<Store {...ICON} />}
+            <AttachmentRow id="till"
               title="Point of sale"
               owner="the house's"
               chips={posChips(d.pos.data)}
@@ -612,74 +557,10 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
             <DayImportRow restaurantId={d.restaurantId} onImported={d.refetchPos} />
           ) : null}
 
-          {/* — the payment provider — */}
-          {d.provider.loading ? (
-            <LoadingRegister name="the payment provider" />
-          ) : d.provider.error ? (
-            <UnreadRegister
-              name="The payment provider"
-              detail={d.provider.error}
-              refused={d.provider.refused}
-            />
-          ) : (
-            <AttachmentRow
-              icon={<CreditCard {...ICON} />}
-              title="Payment provider"
-              owner="the house's"
-              chips={[
-                d.provider.data?.connected
-                  ? { label: d.provider.data.mode ?? 'Connected', tone: 'on' as const }
-                  : { label: 'Not switched on', tone: 'warn' as const },
-              ]}
-              why={
-                <>
-                  Cards on file for this house are held by Stripe, not by
-                  Mudavym.{' '}
-                  {d.provider.data?.connected ? null : (
-                    <>
-                      Until card payments are switched on, <em>no card can be
-                      recorded</em> — which is why the register below is empty
-                      for a stated reason rather than because nobody added a
-                      card.
-                    </>
-                  )}
-                </>
-              }
-              permissionsLabel={d.provider.data?.connected ? 'May do' : 'Will do, once keyed'}
-              permissions={[
-                { text: 'Hold a card for this restaurant', can: true },
-                { text: 'Detach one at the provider', can: true },
-                { text: 'May not charge — pricing is undecided', can: false },
-              ]}
-              lastLabel="Last update from Stripe"
-              last={
-                d.provider.data?.webhookLastReceivedAt
-                  ? when(d.provider.data.webhookLastReceivedAt)
-                  : null
-              }
-              lastDetail={
-                d.provider.data?.webhookLastReceivedAt
-                  ? 'The last change Stripe reported for this house.'
-                  : 'Stripe has not reported a change yet. That is not the same as healthy.'
-              }
-              controls={[
-                { label: 'Connect', disabled: !d.provider.data?.connected },
-              ]}
-              stopNote={plainReason(
-                d.provider.data?.reason,
-                d.provider.data?.connected
-                  ? 'Removing a card below removes it at Stripe too.'
-                  : 'Card payments are not switched on yet.',
-              )}
-            />
-          )}
-
-          {/* — the sender identity — (`/settings?tab=email` lands here) */}
-          <span id="sender" aria-hidden />
           {d.sender.loading || d.mailSetup.loading ? (
-            <LoadingRegister name="the sender identity" />
+            <LoadingRegister id="sender" name="the sender identity" />
           ) : d.sender.error ? (
-            <UnreadRegister
+            <UnreadRegister id="sender"
               name="The sender identity"
               detail={d.sender.error}
               refused={d.sender.refused}
@@ -687,7 +568,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
           ) : d.mailSetup.error || !d.mailSetup.data || d.mailSetup.data.senders.failed ? (
             // Which mailbox a vendor sees is the point of this row, so a choice
             // that could not be read is said, never guessed as "shared".
-            <UnreadRegister
+            <UnreadRegister id="sender"
               name="Which mailbox this house sends from"
               // The gateway's own failure text can be a status code; the
               // house is told what failed, in words (ADR 0020).
@@ -702,8 +583,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
               refused={d.mailSetup.refused}
             />
           ) : (
-            <AttachmentRow
-              icon={<Mail {...ICON} />}
+            <AttachmentRow id="sender"
               title="Sender identity"
               {...senderIdentityCopy(
                 d.mailSetup.data,
@@ -726,11 +606,10 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
               different registrars, different fees and — in Türkiye — different
               CAPABILITIES: an alphanumeric SMS sender there cannot receive a
               reply at all. One row would have to average that away. */}
-          <span id="text" aria-hidden />
           {d.textSenders.loading ? (
-            <LoadingRegister name="the text senders" />
+            <LoadingRegister id="text" name="the text senders" />
           ) : d.textSenders.error ? (
-            <UnreadRegister
+            <UnreadRegister id="text"
               name="The text senders"
               detail={d.textSenders.error}
               refused={d.textSenders.refused}
@@ -738,6 +617,7 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
           ) : (
             <>
               <TextSenderRow
+                id="text"
                 channel="whatsapp"
                 vm={d.textSenders.data}
                 onStopped={d.reloadTextSenders}
@@ -751,18 +631,16 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
           )}
 
           {/* — the reader's own calendar link — (`/settings?tab=calendar` lands here) */}
-          <span id="feed" aria-hidden />
           {d.ical.loading ? (
-            <LoadingRegister name="your calendar link" />
+            <LoadingRegister id="feed" name="your calendar link" />
           ) : d.ical.error ? (
-            <UnreadRegister
+            <UnreadRegister id="feed"
               name="Your calendar link"
               detail={d.ical.error}
               refused={d.ical.refused}
             />
           ) : (
-            <AttachmentRow
-              icon={<CalendarDays {...ICON} />}
+            <AttachmentRow id="feed"
               title="My calendar link"
               owner="yours alone — anyone holding the address can read it"
               chips={[
@@ -856,31 +734,231 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
             />
           )}
 
-          {/* — the public page that does not exist — */}
-          <AttachmentRow
-            icon={<Globe {...ICON} />}
-            title="Public page for this house"
-            owner="nobody's"
-            chips={[{ label: 'None exists', tone: 'off' }]}
-            why={
-              <>
-                The public catalogue page in this product belongs to a{' '}
-                <em>vendor</em>, not to a restaurant. This house therefore
-                publishes nothing, and the row is here so that fact is stated
-                rather than left to be assumed either way.
-              </>
-            }
-            permissionsLabel="Would show"
-            permissions={[{ text: 'Nothing — there is no such page', can: false }]}
-            lastLabel="Last published"
-            last={null}
-            lastDetail="No page has ever existed for a restaurant."
-            controls={[{ label: 'Publish a page', disabled: true }]}
-            stopNote="Nothing to stop. Restaurants cannot publish a page yet."
-          />
+            </ListGroup>
 
-          {/* — model-context servers — (`/profile`'s Register IV lands here) */}
-          <span id="servers" aria-hidden />
+            <ListGroup
+              id="payment"
+              title="How it pays"
+              aboutLabel="How cards are kept"
+              about={
+                <p>
+                  Every field is a copy of the provider&rsquo;s answer; the provider stays the system of record. Only
+                  managers and owners may read or change this. Every change is held, and its seal works once.
+                </p>
+              }
+            >
+          {d.provider.loading ? (
+            <LoadingRegister name="the payment provider" />
+          ) : d.provider.error ? (
+            <UnreadRegister id="payment-provider"
+              name="The payment provider"
+              detail={d.provider.error}
+              refused={d.provider.refused}
+            />
+          ) : (
+            <AttachmentRow
+              title="Payment provider"
+              owner="the house's"
+              chips={[
+                d.provider.data?.connected
+                  ? { label: d.provider.data.mode === 'live' ? 'Live' : d.provider.data.mode === 'test' ? 'Test mode' : 'Connected', tone: 'on' as const }
+                  : { label: 'Not switched on', tone: 'warn' as const },
+              ]}
+              why={
+                <>
+                  Cards on file for this house are held by Stripe, not by
+                  Mudavym.{' '}
+                  {d.provider.data?.connected ? null : (
+                    <>
+                      Until card payments are switched on, <em>no card can be
+                      recorded</em> — which is why the register below is empty
+                      for a stated reason rather than because nobody added a
+                      card.
+                    </>
+                  )}
+                </>
+              }
+              permissionsLabel={d.provider.data?.connected ? 'May do' : 'Will do, once keyed'}
+              permissions={[
+                { text: 'Hold a card for this restaurant', can: true },
+                { text: 'Detach one at the provider', can: true },
+                { text: 'May not charge — pricing is undecided', can: false },
+              ]}
+              lastLabel="Last update from Stripe"
+              last={
+                d.provider.data?.webhookLastReceivedAt
+                  ? when(d.provider.data.webhookLastReceivedAt)
+                  : null
+              }
+              lastDetail={
+                d.provider.data?.webhookLastReceivedAt
+                  ? 'The last change Stripe reported for this house.'
+                  : 'Stripe has not reported a change yet. That is not the same as healthy.'
+              }
+              controls={[
+                { label: 'Connect', disabled: !d.provider.data?.connected },
+              ]}
+              stopNote={plainReason(
+                d.provider.data?.reason,
+                d.provider.data?.connected
+                  ? 'Removing a card below removes it at Stripe too.'
+                  : 'Card payments are not switched on yet.',
+              )}
+            />
+          )}
+
+          {d.payments.loading ? (
+            <LoadingRegister name="the payment register" />
+          ) : d.payments.error ? (
+            <UnreadRegister
+              name="The payment register"
+              detail={d.payments.error}
+              refused={d.payments.refused}
+            />
+          ) : (d.payments.data?.methods.length ?? 0) === 0 ? (
+            <AttachmentRow
+              title="No payment method on file"
+              owner="the house's"
+              chips={[
+                d.payments.data?.provider.connected
+                  ? { label: 'None added', tone: 'off' }
+                  : { label: 'Provider not connected', tone: 'warn' },
+              ]}
+              why={
+                d.payments.data?.provider.connected ? (
+                  <>Nobody has added one. The provider is connected, so one could be.</>
+                ) : (
+                  <>
+                    Not &ldquo;you have no cards&rdquo;.{' '}
+                    <em>No card could exist</em> — card payments have never
+                    been switched on for this house.
+                  </>
+                )
+              }
+              permissionsLabel="Will hold"
+              permissions={[
+                { text: 'Brand, last four, printable expiry', can: true },
+                { text: "The provider's own reference", can: true },
+                { text: 'Never a card number, CVC or address', can: false },
+              ]}
+              lastLabel="Last reconciled"
+              last={null}
+              lastDetail="Nothing has ever been synced."
+              // THE PANEL ARRIVED, 2026-09-05. Until this pass the control was
+              // disabled unconditionally, because the Stripe Elements panel had
+              // stayed on `/profile`. It is now the shared
+              // `components/mudavym/StripeCardPanel`, opened below this
+              // register. What still disables the control is a missing
+              // credential — and the stop note prints WHICH one, in the
+              // gateway's own words wherever the gateway sent them.
+              controls={[
+                {
+                  label: 'Add a card',
+                  disabled: !canAddCard,
+                  onClick: () => setAddOpen(true),
+                },
+              ]}
+              stopNote={
+                addCardReason ??
+                'Card payments are on, so the card fields open below this register. The number is typed into Stripe’s own fields and never reaches this page.'
+              }
+            />
+          ) : (
+            (d.payments.data?.methods ?? []).map((m) => (
+              <AttachmentRow
+                key={m.id}
+                title={`${m.brand ?? DASH} ending ${m.last4 ?? DASH}`}
+                owner="the house's"
+                chips={m.isDefault ? [{ label: 'Charged first', tone: 'on' }] : []}
+                subtitle={`expires ${expiry(m.expMonth, m.expYear)}`}
+                why={
+                  <>
+                    An instrument on file for this restaurant. It is the
+                    provider&rsquo;s record; what is stored here is a reference
+                    and four digits, <em>never a card number</em>.
+                  </>
+                }
+                permissions={[
+                  { text: 'Be charged for this restaurant', can: true },
+                  { text: 'Cannot be charged today — pricing is undecided', can: false },
+                ]}
+                lastLabel="Last reconciled"
+                last={null}
+                lastDetail="The register records no reconcile timestamp per instrument."
+                // BOTH ACTS ARE HELD, NOT CLICKED (founder, 2026-09-04; ADR
+                // 0110's addendum). The gateway redeems a one-time seal on each
+                // of these writes, so a button here would not be a lighter
+                // ceremony — it would be a control that always fails. The
+                // gesture mints the seal for its own act when it BEGINS, and
+                // the write carries the token back to be spent exactly once.
+                //
+                // "Charge this first" appears only while a provider is
+                // connected: preferring an instrument is a fact about the
+                // Stripe customer, and there is no customer to state it to
+                // otherwise. Removal is offered either way, because a row can
+                // outlive the credential that created it.
+                controls={[
+                  ...(m.isDefault || !d.payments.data?.provider.connected
+                    ? []
+                    : [
+                        {
+                          label: 'Charge this first',
+                          busy: d.setDefaultPayment.isPending,
+                          hold: {
+                            onChallenge: () =>
+                              d.paymentSeal({ act: 'set_default' as const, methodId: m.id }),
+                            onApprove: (challenge?: string | null) =>
+                              d.setDefaultPayment.mutate({ methodId: m.id, challenge }),
+                          },
+                        },
+                      ]),
+                  {
+                    label: 'Remove',
+                    busy: d.removePayment.isPending,
+                    hold: {
+                      onChallenge: () =>
+                        d.paymentSeal({ act: 'remove' as const, methodId: m.id }),
+                      onApprove: (challenge?: string | null) =>
+                        d.removePayment.mutate({ methodId: m.id, challenge }),
+                    },
+                  },
+                ]}
+                alert={paymentAlert(m.id)}
+                stopNote="Removal detaches the instrument at the provider first, then drops the row here — dropping the row alone would leave a live card the next reconcile faithfully restores. Adding one is below this register, in the provider’s own card fields."
+              />
+            ))
+          )}
+
+          {/* One Add button at a time: in the empty row while nothing is on file, here once something is. */}
+          {!d.payments.loading && !d.payments.error && (
+            <div className="cx-ctl">
+              {addOpen && canAddCard && publishable ? (
+                <StripeCardPanel
+                  client={d}
+                  publishableKey={publishable}
+                  onClose={() => setAddOpen(false)}
+                />
+              ) : methods.length > 0 ? (
+                <>
+                  <button
+                    type="button"
+                    className="hl-btn"
+                    disabled={!canAddCard}
+                    onClick={() => setAddOpen(true)}
+                  >
+                    Add a card
+                  </button>
+                  <p className="cx-ctl-note">
+                    {addCardReason ??
+                      'The number is typed into Stripe’s own fields and never reaches this page.'}
+                  </p>
+                </>
+              ) : null}
+            </div>
+          )}
+            </ListGroup>
+
+            <ListGroup id="servers" title="Servers that can act here">
           {d.mcp.loading ? (
             <LoadingRegister name="the model-context register" />
           ) : d.mcp.error ? (
@@ -892,7 +970,6 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
           ) : (
             <>
               <AttachmentRow
-                icon={<Network {...ICON} />}
                 title={`Model-context servers · ${count(d.mcp.data?.length ?? 0)} declared`}
                 owner="the house's"
                 chips={mcpChips(d.mcp.data)}
@@ -933,23 +1010,10 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                 stopNote="Declaring one and revoking one are below, on this page. Both are refused by the gateway for anyone who is not a manager or an owner."
               />
 
-              {/* THE COLLAPSE, 2026-09-04. Declare and revoke arrived here when
-                  `/profile` lost this register: both are gated by
-                  `assertCanManageRestaurant` at the gateway, so both are the
-                  house's, and a move that left them behind would have deleted
-                  them. See `HouseServerControls`. */}
-              <HouseServerControls
-                servers={d.mcp.data ?? []}
-                runtime={d.mcpRuntime.data ?? null}
-                canManage={d.isManager}
-                onChanged={d.refetchMcp}
-              />
-
               {(d.mcp.data ?? []).map((s) => (
                 <AttachmentRow
                   key={s.id}
-                  nested
-                  icon={<Cpu {...ICON} />}
+                  id={`server-${s.id}`}
                   title={s.name}
                   owner={
                     s.declaredBy
@@ -976,19 +1040,6 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                           name, so it will not run a tool for you.
                         </>
                       )}
-                      {/* One line per suspended grant, naming the tool and what
-                          the server changed. The gate refuses these calls right
-                          now, and a row that showed only a chip would leave the
-                          manager guessing which tool and why. */}
-                      {s.toolGrants
-                        .filter((g) => g.needsReconsentAt)
-                        .map((g) => (
-                          <span key={g.toolName} className="cx-reconsent">
-                            Needs re-consent — {g.toolName}:{' '}
-                            {g.needsReconsentReason ??
-                              'its declaration changed and the change was not recorded.'}
-                          </span>
-                        ))}
                     </>
                   }
                   permissionsLabel="Tools it lists · what it may do"
@@ -1054,238 +1105,49 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                   stopNote={
                     s.status === 'revoked'
                       ? 'Revoked. It is kept so the register can show what was once trusted.'
-                      : 'Withdrawing your consent stops it acting as you and touches nobody else. Revoking the attachment itself is a manager act, and it is on this page, above.'
+                      : 'Withdrawing your consent stops it acting as you and touches nobody else. Revoking the attachment itself is a manager act, and it is on this page, below the list.'
                   }
-                />
+                >
+                      {/* One line per suspended grant, naming the tool and what
+                          the server changed. The gate refuses these calls right
+                          now, and a row that showed only a chip would leave the
+                          manager guessing which tool and why. */}
+                      {s.toolGrants
+                        .filter((g) => g.needsReconsentAt)
+                        .map((g) => (
+                          <p key={g.toolName} className="cx-reconsent">
+                            Needs re-consent — {g.toolName}:{' '}
+                            {g.needsReconsentReason ??
+                              'its declaration changed and the change was not recorded.'}
+                          </p>
+                        ))}
+                </AttachmentRow>
               ))}
+
+              <HouseServerControls
+                servers={d.mcp.data ?? []}
+                runtime={d.mcpRuntime.data ?? null}
+                canManage={d.isManager}
+                onChanged={d.refetchMcp}
+              />
             </>
           )}
-        </section>
+            </ListGroup>
 
-        {/*
-          Licensed distributors (ADR 0126, batch 56).
-
-          NOT a fifth register, deliberately. The four registers answer "what
-          acts for this house"; this answers "what your distributors will send
-          you", and every row on it is something that CANNOT be attached —
-          which would make "Register V" a register of nothing. It sits after
-          Register I because the two ways in are both things the house does,
-          and before Register II because neither costs money.
-        */}
-        <DistributorFeedPanel
-          distributors={d.distributors}
-          letter={d.feedLetter}
-          upload={d.uploadDistributorFile}
-          priceCodes={d.priceCodes}
-          declareCode={d.declarePriceCode}
-          withdrawCode={d.withdrawPriceCode}
-          canManage={d.isManager}
-          sessionName={d.sessionName}
-        />
-
-        {/* ══ REGISTER II ═══════════════════════════════════════════════ */}
-        <section className="cx-sec" id="payment">
-          <div className="cx-sec-h">
-            <span className="cx-sec-n">Register II</span>
-            <h2>What the house pays with</h2>
-          </div>
-          <p className="cx-sec-d">
-            Instruments on file for this restaurant. Every field is a copy of
-            the provider&rsquo;s answer — the provider stays the system of
-            record.
-          </p>
-          <p className="cx-sec-k">
-            kept for this restaurant · managers and owners may read and change ·
-            the read is role-gated at the server · every change is held, and the
-            seal is redeemed once
-          </p>
-
-          {d.payments.loading ? (
-            <LoadingRegister name="the payment register" />
-          ) : d.payments.error ? (
-            <UnreadRegister
-              name="The payment register"
-              detail={d.payments.error}
-              refused={d.payments.refused}
-            />
-          ) : (d.payments.data?.methods.length ?? 0) === 0 ? (
-            <AttachmentRow
-              icon={<CreditCard {...ICON} />}
-              title="No payment method on file"
-              owner="the house's"
-              chips={[
-                d.payments.data?.provider.connected
-                  ? { label: 'None added', tone: 'off' }
-                  : { label: 'Provider not connected', tone: 'warn' },
-              ]}
-              why={
-                d.payments.data?.provider.connected ? (
-                  <>Nobody has added one. The provider is connected, so one could be.</>
-                ) : (
-                  <>
-                    Not &ldquo;you have no cards&rdquo;.{' '}
-                    <em>No card could exist</em> — card payments have never
-                    been switched on for this house.
-                  </>
-                )
+            <ListGroup
+              id="grants"
+              title="People’s own accounts"
+              aboutLabel="Who may stop one"
+              about={
+                <p>
+                  These belong to a person, not to this restaurant; they are here because they act here. A manager may
+                  see them and stop the house using one, never approve one, and never take somebody&rsquo;s own
+                  credential away.
+                </p>
               }
-              permissionsLabel="Will hold"
-              permissions={[
-                { text: 'Brand, last four, printable expiry', can: true },
-                { text: "The provider's own reference", can: true },
-                { text: 'Never a card number, CVC or address', can: false },
-              ]}
-              lastLabel="Last reconciled"
-              last={null}
-              lastDetail="Nothing has ever been synced."
-              // THE PANEL ARRIVED, 2026-09-05. Until this pass the control was
-              // disabled unconditionally, because the Stripe Elements panel had
-              // stayed on `/profile`. It is now the shared
-              // `components/mudavym/StripeCardPanel`, opened below this
-              // register. What still disables the control is a missing
-              // credential — and the stop note prints WHICH one, in the
-              // gateway's own words wherever the gateway sent them.
-              controls={[
-                {
-                  label: 'Add a card',
-                  disabled: !canAddCard,
-                  onClick: () => setAddOpen(true),
-                },
-              ]}
-              stopNote={
-                addCardReason ??
-                'Card payments are on, so the card fields open below this register. The number is typed into Stripe’s own fields and never reaches this page.'
-              }
-            />
-          ) : (
-            (d.payments.data?.methods ?? []).map((m) => (
-              <AttachmentRow
-                key={m.id}
-                icon={<CreditCard {...ICON} />}
-                title={`${m.brand ?? DASH} ending ${m.last4 ?? DASH}`}
-                owner="the house's"
-                chips={m.isDefault ? [{ label: 'Charged first', tone: 'on' }] : []}
-                subtitle={`expires ${expiry(m.expMonth, m.expYear)}`}
-                why={
-                  <>
-                    An instrument on file for this restaurant. It is the
-                    provider&rsquo;s record; what is stored here is a reference
-                    and four digits, <em>never a card number</em>.
-                  </>
-                }
-                permissions={[
-                  { text: 'Be charged for this restaurant', can: true },
-                  { text: 'Cannot be charged today — pricing is undecided', can: false },
-                ]}
-                lastLabel="Last reconciled"
-                last={null}
-                lastDetail="The register records no reconcile timestamp per instrument."
-                // BOTH ACTS ARE HELD, NOT CLICKED (founder, 2026-09-04; ADR
-                // 0110's addendum). The gateway redeems a one-time seal on each
-                // of these writes, so a button here would not be a lighter
-                // ceremony — it would be a control that always fails. The
-                // gesture mints the seal for its own act when it BEGINS, and
-                // the write carries the token back to be spent exactly once.
-                //
-                // "Charge this first" appears only while a provider is
-                // connected: preferring an instrument is a fact about the
-                // Stripe customer, and there is no customer to state it to
-                // otherwise. Removal is offered either way, because a row can
-                // outlive the credential that created it.
-                controls={[
-                  ...(m.isDefault || !d.payments.data?.provider.connected
-                    ? []
-                    : [
-                        {
-                          label: 'Charge this first',
-                          busy: d.setDefaultPayment.isPending,
-                          hold: {
-                            onChallenge: () =>
-                              d.paymentSeal({ act: 'set_default' as const, methodId: m.id }),
-                            onApprove: (challenge?: string | null) =>
-                              d.setDefaultPayment.mutate({ methodId: m.id, challenge }),
-                          },
-                        },
-                      ]),
-                  {
-                    label: 'Remove',
-                    busy: d.removePayment.isPending,
-                    hold: {
-                      onChallenge: () =>
-                        d.paymentSeal({ act: 'remove' as const, methodId: m.id }),
-                      onApprove: (challenge?: string | null) =>
-                        d.removePayment.mutate({ methodId: m.id, challenge }),
-                    },
-                  },
-                ]}
-                alert={paymentAlert(m.id)}
-                stopNote="Removal detaches the instrument at the provider first, then drops the row here — dropping the row alone would leave a live card the next reconcile faithfully restores. Adding one is below this register, in the provider’s own card fields."
-              />
-            ))
-          )}
-
-          {/* ── ADDING ONE ──────────────────────────────────────────────
-              The panel is the same component `/profile` mounts, so there is one
-              card form in the product and not two that drift.
-
-              WHERE THE BUTTON IS. Exactly one place at a time: in the empty
-              row's control column when nothing is on file — the four columns
-              are that row's whole subject — and here once instruments exist,
-              where an action bar under a list belongs. Two buttons offering the
-              same act would make a reader wonder which one is the real one.
-
-              WHEN IT CANNOT OPEN. The control is disabled and the reason is the
-              gateway's own sentence (`addCardReason`) — never an empty box, and
-              never a form to type a brand and four digits into by hand: a row
-              typed by a person looks chargeable and is not. On THIS deployment
-              `STRIPE_SECRET_KEY` is unset, so that is the state you will see. */}
-          {!d.payments.loading && !d.payments.error && (
-            <div className="cx-add">
-              {addOpen && canAddCard && publishable ? (
-                <StripeCardPanel
-                  client={d}
-                  publishableKey={publishable}
-                  onClose={() => setAddOpen(false)}
-                />
-              ) : methods.length > 0 ? (
-                <>
-                  <button
-                    type="button"
-                    className="cx-btn is-seal"
-                    disabled={!canAddCard}
-                    onClick={() => setAddOpen(true)}
-                  >
-                    Add a card
-                  </button>
-                  <p className="cx-ctl-note">
-                    {addCardReason ??
-                      'The number is typed into Stripe’s own fields and never reaches this page.'}
-                  </p>
-                </>
-              ) : null}
-            </div>
-          )}
-        </section>
-
-        {/* ══ REGISTER III ══════════════════════════════════════════════ */}
-        <section className="cx-sec" id="grants">
-          <div className="cx-sec-h">
-            <span className="cx-sec-n">Register III</span>
-            <h2>Personal grants that act inside this house</h2>
-          </div>
-          <p className="cx-sec-d">
-            These belong to a person, not to this restaurant. They are listed
-            here because they act here. A manager may <em>see</em> them and may
-            stop the house using one — never approve one, and never take
-            somebody&rsquo;s own credential away.
-          </p>
-          <p className="cx-sec-k">
-            kept on a person&rsquo;s account · the house may let go of one ·
-            only its owner can revoke it
-          </p>
-
+            >
           {d.houseGrants.loading ? (
-            <LoadingRegister name="the personal grants" />
+            <LoadingRegister name="people’s own accounts" />
           ) : d.houseGrants.error ? (
             <UnreadRegister
               name="The personal grants recorded against this house"
@@ -1297,7 +1159,6 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
               {(d.houseGrants.data?.grants ?? []).map((g) => (
                 <AttachmentRow
                   key={g.connectionId}
-                  icon={<Link2 {...ICON} />}
                   title={`${g.label} · ${g.account ?? DASH}`}
                   owner={`${personName(g.ownerName)}'s`}
                   chips={[
@@ -1371,14 +1232,13 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
               {d.mailArchive.loading ? (
                 <LoadingRegister name="the house's mail archive" />
               ) : d.mailArchive.error ? (
-                <UnreadRegister
+                <UnreadRegister id="mail-archive"
                   name="This house's own copy of its vendor mail"
                   detail={d.mailArchive.error}
                   refused={d.mailArchive.refused}
                 />
               ) : d.mailArchive.data ? (
                 <AttachmentRow
-                  icon={<Link2 {...ICON} />}
                   title="The house's own copy of its vendor mail"
                   owner={
                     d.mailArchive.data.owner.name
@@ -1444,41 +1304,55 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                     belonging to people who work here carry no recorded
                     restaurant.
                   </b>{' '}
-                  They were made before a house was recorded on them, so they are
-                  on nobody&rsquo;s house page and they still work. Counted here
-                  rather than dropped, because a list that quietly omits them is
-                  incomplete in exactly the way this page exists to prevent.
+                  They were made before a house was recorded on them, so no house page shows them, and they still work.
                 </div>
               ) : null}
 
-              {/* The catalogue — the SAME route the other three surfaces read. */}
-              {byProvider(
-                (d.catalog.data ?? []).filter(
+            </>
+          )}
+            </ListGroup>
+
+            <ListGroup id="more" title="Not connected">
+              {d.catalog.error ? (
+                <UnreadRegister id="catalogue" name="What else can be connected" detail={d.catalog.error} refused={d.catalog.refused} />
+              ) : null}
+          <AttachmentRow
+            title="Public page for this house"
+            owner="nobody's"
+            chips={[{ label: 'None exists', tone: 'off' }]}
+            why={
+              <>
+                The public catalogue page in this product belongs to a{' '}
+                <em>vendor</em>, not to a restaurant. This house therefore
+                publishes nothing, and the row is here so that fact is stated
+                rather than left to be assumed either way.
+              </>
+            }
+            permissionsLabel="Would show"
+            permissions={[{ text: 'Nothing — there is no such page', can: false }]}
+            lastLabel="Last published"
+            last={null}
+            lastDetail="No page has ever existed for a restaurant."
+            controls={[{ label: 'Publish a page', disabled: true }]}
+            stopNote="Nothing to stop. Restaurants cannot publish a page yet."
+          />
+              {/* Without the grants, "not connected" would be a guess. */}
+              {!d.houseGrants.data ? null : byProvider((d.catalog.data ?? []).filter(
                   (c) =>
                     !(d.houseGrants.data?.grants ?? []).some(
                       (g) => g.integrationId === c.id,
                     ),
-                ),
-              ).map(([provider, rows]) => (
-                <section key={provider} aria-label={provider}>
-                  <h3 className="cx-col-h">{provider}</h3>
-                {rows.map((c) => (
+                )).map(([provider, rows]) => (
+                <ProviderGroup key={provider} name={provider}>
+                  {rows.map((c) => (
                   <AttachmentRow
                     key={c.id}
-                    icon={<Smartphone {...ICON} />}
                     title={c.label}
                     owner="would be a person's"
                     chips={[{ label: 'Not connected', tone: 'off' }]}
                     why={
                       <>
-                        {c.description} Drawn at the same weight as the live rows
-                        above on purpose —{' '}
-                        <em>
-                          an attachment nobody has made must not look smaller
-                          than one they have
-                        </em>
-                        , or the page starts flattering itself.
-                      </>
+                        {c.description}</>
                     }
                     permissionsLabel="Would ask for"
                     permissions={wouldAskFor(c)}
@@ -1506,40 +1380,102 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
                         : plainReason(c.unavailableReason, 'This connection is not available yet.')
                     }
                   />
-                ))}
-                </section>
+                  ))}
+                </ProviderGroup>
               ))}
-            </>
-          )}
-        </section>
+            </ListGroup>
 
-        {/* [OVERRULED 2026-09-22 by the founder after the preview review —
-            "remove technical secrets / webhooks / terms". Register IV ("Set
-            once for every house on this deployment": the token-encryption keys
-            and the model-provider key, by name) is no longer drawn for a
-            restaurant user. The rule as it stood: "Keys nobody in this
-            restaurant can change, listed because they act here anyway. A page
-            that shows only what a house controls is not a list of what acts on
-            its behalf."] */}
+        <DistributorFeedPanel
+          distributors={d.distributors}
+          letter={d.feedLetter}
+          upload={d.uploadDistributorFile}
+          priceCodes={d.priceCodes}
+          declareCode={d.declarePriceCode}
+          withdrawCode={d.withdrawPriceCode}
+          canManage={d.isManager}
+          sessionName={d.sessionName}
+        />
+            <div className="cx-nomatch"><NoMatch query={query} what="connection" onClear={() => setQuery('')} /></div>
+          </div>
+        </RowQuery.Provider>
 
-        <details className="cx-foot">
-          <summary>How this page reads</summary>
-          <p>
-            <b>Every line is drawn the same way.</b> A connection that works and
-            one that is not set up get the same room, so an empty one never looks
-            fuller than it is. What tells them apart is the tag, whether the
-            button is live, and the sentence under it.
+        <div className="hl-after">
+          <Why label="What is counted here">
+          <p className="cx-ledger-line">
+            {ledger.length ? (
+              <>
+                {ledger.join(', ')}.{' '}
+                {d.tally.canSpend === null ? (
+                  <>
+                    <b>Whether anything here can spend is unknown</b> — the
+                    payment register did not answer.
+                  </>
+                ) : d.tally.canSpend === 0 ? (
+                  <>
+                    <b>Nothing here can spend money today.</b>
+                  </>
+                ) : (
+                  <>
+                    <b>
+                      {spelled(d.tally.canSpend)} can spend the house&rsquo;s
+                      money.
+                    </b>
+                  </>
+                )}{' '}
+                {d.tally.mayCallATool === null ? (
+                  <>The model-context register did not answer, so what may call a tool is unknown.</>
+                ) : d.tally.mayCallATool === 0 ? (
+                  <>
+                    <b>None may call a tool.</b>
+                  </>
+                ) : (
+                  <>
+                    <b>
+                      {spelled(d.tally.mayCallATool)} tool
+                      {d.tally.mayCallATool === 1 ? ' is' : 's are'} granted
+                    </b>
+                    , {spelledLower(d.tally.mayWrite)} of them able to change
+                    something outside this app.
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <b>This ledger could not be counted.</b> The registers below say
+                which of them answered and which did not — an unread register is
+                not an empty one.
+              </>
+            )}
           </p>
-          <p>
-            <b>Four things on every line.</b> Whose it is, what it may do, what it
-            last did, and how to stop it. When a line cannot be stopped from
-            here, it says who can. A dash means not known, never zero.
-          </p>
-        </details>
+          <div className="cx-tally">
+            <Tally n={d.tally.house} k="the house's own" />
+            <Tally n={d.tally.persons} k="a person's" />
+            <Tally n={d.tally.publicToAnyone} k="public to anyone" />
+            <Tally n={d.tally.canSpend} k="can spend today" seal />
+            <Tally n={d.tally.mayCallATool} k="may call a tool" seal />
+            <Tally n={d.tally.mayWrite} k="may write outside" seal />
+            <Tally n={d.tally.houseHasLetGoOf} k="the house let go of" />
+          </div>
+            <p>
+              A dash means not known, never zero. A connection that is not set up gets the same row as one that works, so
+              an empty one never looks fuller than it is.
+            </p>
+          </Why>
+        </div>
       </div>
     </div>
   );
 }
+
+/** The one line under the title: what here can spend or act, or that it is unknown. */
+function standing(t: { canSpend: number | null; mayCallATool: number | null }): string {
+  const spend = t.canSpend === null ? 'Whether anything here can spend is unknown'
+    : t.canSpend === 0 ? 'Nothing here can spend money today' : `${count(t.canSpend)} card${t.canSpend === 1 ? '' : 's'} can spend the house’s money`;
+  const tools = t.mayCallATool === null ? 'what may call a tool is unknown'
+    : t.mayCallATool === 0 ? 'no tool may be called' : `${count(t.mayCallATool)} tool${t.mayCallATool === 1 ? '' : 's'} granted`;
+  return `${spend} · ${tools}`;
+}
+
 
 /* ── small pieces ──────────────────────────────────────────────────────── */
 
@@ -1576,10 +1512,12 @@ const STATE_WORDS: Record<
 };
 
 function TextSenderRow({
+  id,
   channel,
   vm,
   onStopped,
 }: {
+  id?: string;
   channel: 'whatsapp' | 'sms';
   vm: import('./useConnectionsNextData').TextSendersVM | null;
   /**
@@ -1640,9 +1578,8 @@ function TextSenderRow({
     .map((m) => m.marketLabel);
 
   return (
-    <>
     <AttachmentRow
-      icon={channel === 'whatsapp' ? <MessageCircle {...ICON} /> : <MessageSquare {...ICON} />}
+      id={id}
       title={senderLabel}
       owner={sender ? "the house's" : "nobody's"}
       chips={chips}
@@ -1761,22 +1698,13 @@ function TextSenderRow({
         stopError
           ? `This sender was NOT stopped, so the house can still send through it: ${stopError}`
           : canStop && !stopReasonGiven
-            ? `${transportWords} Stopping it needs a reason typed below, then the hold to confirm.`
+            ? `${transportWords} Stopping it needs a reason, then the hold to confirm.`
             : transportWords
       }
-    />
-    {/* The typed reason the hold above requires. A plain sibling block, not a
-        fifth AttachmentRow column — that row draws "whose it is · what it may
-        do · what it last did · how to stop it" and no fifth thing
-        (`AttachmentRow.tsx` header), the same reason `HouseServerControls.tsx`
-        keeps its own inline form fields outside that component rather than
-        inside it. */}
-    {canStop ? (
-      <div className="cx-row is-nested">
-        <div style={{ width: '100%' }}>
-          <label htmlFor={stopReasonId} className="cx-col-h">
-            Reason for stopping {senderLabel}
-          </label>
+    >
+      {canStop ? (
+        <div className="cx-field">
+          <label htmlFor={stopReasonId}>Reason for stopping {senderLabel}</label>
           <textarea
             id={stopReasonId}
             data-testid={`text-sender-stop-reason-${channel}`}
@@ -1784,37 +1712,12 @@ function TextSenderRow({
             value={stopReason}
             onChange={(e) => setStopReason(e.target.value)}
             disabled={stopping}
-            placeholder="Say why — it is written onto the record and is the only account anyone will have of it."
-            style={{
-              width: '100%',
-              maxWidth: 520,
-              marginTop: 4,
-              fontFamily: 'inherit',
-              fontSize: 12.5,
-              padding: '7px 9px',
-              borderRadius: 4,
-              border: '1px solid var(--paper-2)',
-              background: 'var(--paper-0)',
-              color: 'var(--ink-1)',
-              resize: 'vertical',
-            }}
+            placeholder="Say why. It is written onto the record."
           />
         </div>
-      </div>
-    ) : null}
-    </>
+      ) : null}
+    </AttachmentRow>
   );
-}
-
-/** One heading per provider; each service keeps its own row and its own grant. */
-function byProvider<T extends { providerLabel: string }>(rows: T[]): [string, T[]][] {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const list = groups.get(row.providerLabel);
-    if (list) list.push(row);
-    else groups.set(row.providerLabel, [row]);
-  }
-  return [...groups];
 }
 
 function Tally({ n, k, seal }: { n: number | null; k: string; seal?: boolean }) {

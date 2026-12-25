@@ -29,8 +29,9 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Building2, FileUp, Gavel } from 'lucide-react';
-import { AttachmentRow } from './AttachmentRow';
+import { ListGroup } from '../../../components/settings/HouseList';
+import { Why } from '../../../components/mudavym/Why';
+import { AttachmentRow, LoadingRegister } from './AttachmentRow';
 import { readError } from './cx-format';
 import type {
   CatalogueAdmissionVM,
@@ -41,7 +42,6 @@ import type {
   PriceCodeWriteVM,
 } from './useConnectionsNextData';
 
-const ICON = { width: 15, height: 15, strokeWidth: 1.8 } as const;
 
 interface Register<T> {
   data: T | null;
@@ -248,25 +248,20 @@ export function DistributorFeedPanel({
   };
 
   return (
-    <section className="cx-sec" id="distributors">
-      <div className="cx-sec-h">
-        <span className="cx-sec-n">Licensed distributors</span>
-        <h2>What your distributors will and will not send you</h2>
-      </div>
-      <p className="cx-sec-d">
-        The price your licence pays is not published anywhere. Every distributor
-        below was read on the day named beside it — its robots rule and its terms
-        of use in their own words — and none of them offers a price feed a house
-        can connect. There are two ways in, and neither of them holds your
-        distributor login.
-      </p>
-      <p className="cx-sec-k">
-        measured, not assumed · nothing here reaches a distributor · no
-        credential is stored
-      </p>
-
+    <ListGroup
+      id="distributors"
+      title="Licensed distributors"
+      aboutLabel="How prices reach you"
+      about={
+        <p>
+          The price your licence pays is not published anywhere. Each distributor&rsquo;s robots rule and terms were
+          read on the day shown in its row, and none offers a price feed a house can connect. There are two ways in,
+          and neither holds your distributor login. Nothing here reaches a distributor, and no credential is stored.
+        </p>
+      }
+    >
       {!distributors || distributors.loading ? (
-        <p className="cx-loading">Reading the distributor register…</p>
+        <LoadingRegister name="the distributor register" />
       ) : distributors.error ? (
         <p className="cx-unread">
           <b>The distributor register could not be read.</b>{' '}
@@ -279,17 +274,16 @@ export function DistributorFeedPanel({
           {cat?.silence ? <p className="cx-unread">{cat.silence}</p> : null}
 
           {(cat?.distributors ?? []).map((d) => (
-            <div key={d.key}>
             <AttachmentRow
-              icon={<Building2 {...ICON} />}
+              key={d.key}
+              openWhen={prefill?.distributorKey === d.key ? prefill : null}
               title={d.distributor}
               owner="the house's"
               chips={[
                 { label: 'Not connectable', tone: 'off' },
                 {
                   label: VERDICT_WORDS[d.automatedAccess.verdict] ?? 'Unread',
-                  tone:
-                    d.automatedAccess.verdict === 'forbidden' ? 'warn' : 'plain',
+                  tone: 'plain',
                 },
               ]}
               subtitle={d.portal ? `${d.portal.name} · ${d.portal.url}` : null}
@@ -314,7 +308,7 @@ export function DistributorFeedPanel({
                 )
               }
               stopNote="There is nothing to stop: no connection to this distributor exists, no credential is held, and no request has ever been sent."
-            />
+            >
             <PriceCodeRegister
               distributorKey={d.key}
               distributorName={d.distributor}
@@ -327,21 +321,19 @@ export function DistributorFeedPanel({
               withdrawCode={withdrawCode}
               prefill={prefill?.distributorKey === d.key ? prefill : null}
             />
-            </div>
+            </AttachmentRow>
           ))}
 
           {cat?.connection && !cat.connection.offerable ? (
-            <p className="cx-callout">
-              <b>No distributor connection is offered, and that is the answer.</b>{' '}
-              {cat.connection.notOfferableBecause}
-            </p>
+            <div>
+              <Why label="Why no distributor connection is offered"><p>{cat.connection.notOfferableBecause}</p></Why>
+            </div>
           ) : null}
         </>
       )}
 
       {/* ── way in 1: hand over a file you already have ─────────────────── */}
       <AttachmentRow
-        icon={<FileUp {...ICON} />}
         title="Hand over a file you already have"
         owner="the house's"
         chips={[{ label: 'Live', tone: 'on' }]}
@@ -384,10 +376,10 @@ export function DistributorFeedPanel({
         ]}
         alert={uploadError}
         stopNote="Uploading stores a document and, for a catalogue, prices only the lines your own statements admit. It writes no stock, no cost and no order."
-      />
-
-      <div className="cx-add">
-        <label htmlFor="cx-df-sender">Sender, for a price catalogue</label>{' '}
+      >
+      <div className="cx-form">
+        <div className="cx-field">
+        <label htmlFor="cx-df-sender">Sender, for a price catalogue</label>
         <select
           id="cx-df-sender"
           value={sender}
@@ -400,13 +392,15 @@ export function DistributorFeedPanel({
             </option>
           ))}
         </select>
+        </div>
+        <div className="cx-field">
         {/* The declared currency, beside the sender and never above it: it
             means nothing without a catalogue, and it is read only when the
             file itself states no CUR. No default, and no placeholder that
             could be mistaken for one. */}
-        <label htmlFor="cx-df-currency" className="cx-add-second">
+        <label htmlFor="cx-df-currency">
           Currency, if the file states none
-        </label>{' '}
+        </label>
         <input
           id="cx-df-currency"
           data-testid="cx-df-currency"
@@ -418,18 +412,17 @@ export function DistributorFeedPanel({
           value={currency}
           onChange={(e) => setCurrency(e.target.value.toUpperCase())}
         />
-        <p className="cx-ctl-note">
-          An EDI 832 carries its currency in a <b>CUR</b> segment, and the
-          published MSSS sample carries none at all &mdash; so a catalogue that
-          states no currency is the common case, not the broken one. Three
-          letters here answer it. There is deliberately <b>no default</b>: a
-          file with no CUR and nothing declared is refused whole rather than
-          read as dollars, because a house buying in lira would then have its
-          prices filed as a currency nobody stated. If the file <i>does</i>{' '}
-          state a currency and it disagrees with what you type here, the file is
-          refused whole and the answer names both: one of the two is wrong and
-          nothing here can tell which, so neither is allowed to win quietly.
-        </p>
+        </div>
+        <Why label="Why the currency is asked">
+          <p>
+            A catalogue often carries no currency at all; three letters here answer it. There is deliberately{' '}
+            <b>no default</b>: a file that states none, with nothing declared, is refused whole rather than read as
+            dollars.
+          </p>
+          <p>
+            If the file states one that disagrees with yours, the file is refused whole and the answer names both.
+          </p>
+        </Why>
         <input
           ref={fileRef}
           type="file"
@@ -442,7 +435,7 @@ export function DistributorFeedPanel({
         />
       </div>
 
-      {nonCatalogue ? <p className="cx-ledger-note">{nonCatalogue}</p> : null}
+      {nonCatalogue ? <p className="cx-said" role="status">{nonCatalogue}</p> : null}
       {report ? (
         <AdmissionReport
           report={report}
@@ -458,10 +451,10 @@ export function DistributorFeedPanel({
           }
         />
       ) : null}
+      </AttachmentRow>
 
       {/* ── way in 2: the letter ────────────────────────────────────────── */}
       <AttachmentRow
-        icon={<Gavel {...ICON} />}
         title="Ask your Sales Consultant for an invoice feed"
         owner="the house's"
         chips={[{ label: 'A letter you sign', tone: 'plain' }]}
@@ -499,7 +492,7 @@ export function DistributorFeedPanel({
         alert={letter?.error ?? null}
         stopNote="Nothing is sent by downloading it. It is a text file to print on your letterhead, complete and sign."
       />
-    </section>
+    </ListGroup>
   );
 }
 
@@ -566,6 +559,9 @@ function PriceCodeRegister({
     setCode(prefill.code);
     setFormNote(null);
     codeRef.current?.focus();
+    // Its row may still be opening, and a closed row refuses focus.
+    const later = window.setTimeout(() => codeRef.current?.focus(), 60);
+    return () => window.clearTimeout(later);
   }, [prefill]);
 
   const rows = statements?.rows ?? [];
@@ -686,9 +682,7 @@ function PriceCodeRegister({
 
   return (
     <div className="cx-codes" data-testid={`cx-df-codes-${distributorKey}`}>
-      <span className="cx-col-h">
-        What {distributorName}&rsquo;s price codes mean here
-      </span>
+      <h3 className="cx-sub">What {distributorName}&rsquo;s price codes mean here</h3>
 
       {loading ? (
         <p className="cx-loading">
@@ -756,7 +750,7 @@ function PriceCodeRegister({
                       />{' '}
                       <button
                         type="button"
-                        className="cx-btn"
+                        className="hl-btn" data-tone="quiet"
                         disabled={!canManage || withdrawing}
                         onClick={() => void confirmWithdrawal(m.id)}
                       >
@@ -766,7 +760,7 @@ function PriceCodeRegister({
                       </button>{' '}
                       <button
                         type="button"
-                        className="cx-linkbtn"
+                        className="hl-btn" data-tone="quiet"
                         disabled={withdrawing}
                         onClick={() => {
                           setWithdrawingId(null);
@@ -786,7 +780,7 @@ function PriceCodeRegister({
                   ) : (
                     <button
                       type="button"
-                      className="cx-linkbtn"
+                      className="hl-btn" data-tone="quiet"
                       disabled={!canManage}
                       onClick={() => {
                         setWithdrawingId(m.id);
@@ -865,9 +859,9 @@ function PriceCodeRegister({
         </p>
       ) : null}
 
-      <div className="cx-pc-form">
-        <div>
-          <label htmlFor={id('field')}>Code field</label>{' '}
+      <div className="cx-pc-form cx-form">
+        <div className="cx-field">
+          <label htmlFor={id('field')}>Code field</label>
           <select id={id('field')} defaultValue="edi_832_ctp02" disabled>
             <option value="edi_832_ctp02">
               EDI 832 &middot; CTP02 price identifier
@@ -878,8 +872,8 @@ function PriceCodeRegister({
             migration, not a field.
           </p>
         </div>
-        <div>
-          <label htmlFor={id('code')}>Code</label>{' '}
+        <div className="cx-field">
+          <label htmlFor={id('code')}>Code</label>
           <input
             id={id('code')}
             ref={codeRef}
@@ -891,8 +885,8 @@ function PriceCodeRegister({
             onChange={(e) => setCode(e.target.value.toUpperCase())}
           />
         </div>
-        <div>
-          <label htmlFor={id('basis')}>What it means here</label>{' '}
+        <div className="cx-field">
+          <label htmlFor={id('basis')}>What it means here</label>
           <input
             id={id('basis')}
             type="text"
@@ -902,8 +896,8 @@ function PriceCodeRegister({
             onChange={(e) => setBasis(e.target.value)}
           />
         </div>
-        <div>
-          <label htmlFor={id('evidence')}>How you know</label>{' '}
+        <div className="cx-field">
+          <label htmlFor={id('evidence')}>How you know</label>
           <textarea
             id={id('evidence')}
             rows={2}
@@ -912,21 +906,9 @@ function PriceCodeRegister({
             onChange={(e) => setEvidence(e.target.value)}
           />
         </div>
-        <p className="cx-ctl-note">
-          This statement is recorded against the name your session carries
-          {sessionName ? (
-            <>
-              , which this browser holds as <b>{sessionName}</b>
-            </>
-          ) : null}
-          . The name is taken from your sign-in and never sent from
-          this page, so nobody can sign a colleague&rsquo;s name to it; if your
-          session resolves no name at all the statement is refused rather than
-          written unsigned.
-        </p>
         <button
           type="button"
-          className="cx-btn"
+          className="hl-btn" data-tone="quiet"
           disabled={!canManage || sending}
           onClick={() => void submit()}
         >
@@ -942,11 +924,24 @@ function PriceCodeRegister({
             {formNote.text}
           </p>
         ) : null}
-        <span className="cx-ctl-note">
-          Stating a meaning writes no price. It lets the next catalogue you hand
-          over price the lines under that code, and every row it admits carries
-          this statement&rsquo;s id, your name and today&rsquo;s date.
-        </span>
+        <Why label="What is recorded">
+        <p>
+          This statement is recorded against the name your session carries
+          {sessionName ? (
+            <>
+              , which this browser holds as <b>{sessionName}</b>
+            </>
+          ) : null}
+          . The name is taken from your sign-in and never sent from
+          this page, so nobody can sign a colleague&rsquo;s name to it; if your
+          session resolves no name at all the statement is refused rather than
+          written unsigned.
+        </p>
+          <p>
+            Stating a meaning writes no price. It lets the next catalogue you hand over price the lines under that
+            code, and every row it admits carries this statement, your name and today&rsquo;s date.
+          </p>
+        </Why>
       </div>
     </div>
   );
@@ -1003,7 +998,7 @@ function AdmissionReport({
                 <button
                   key={c}
                   type="button"
-                  className="cx-linkbtn"
+                  className="hl-btn" data-tone="quiet"
                   onClick={() => onStateCode(c)}
                 >
                   State what {c} means

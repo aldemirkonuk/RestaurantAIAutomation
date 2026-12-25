@@ -12,7 +12,8 @@
  * dedicated test file.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
+import { renderRows } from '@/components/settings/houseListTestKit';
 import { DigestRow } from './DigestRow';
 import type { SettingsNextData } from './useSettingsNextData';
 
@@ -47,7 +48,7 @@ function mount(over: Record<string, unknown> = {}) {
     digest: remote(digestData()),
     ...over,
   } as unknown as SettingsNextData;
-  render(<DigestRow data={data} />);
+  renderRows(<DigestRow data={data} />);
   return { saveDigest };
 }
 
@@ -56,7 +57,7 @@ const record = () => screen.getByRole('button', { name: /^record$/i });
 describe('a never-written house is unstated, not the service default dressed as an answer', () => {
   it('does not print the stored defaults as if they were chosen', () => {
     mount();
-    expect(screen.getByText(/The sender exists as of this pass/i)).toBeInTheDocument();
+    expect(screen.getByText('Off. Say when, how urgent, and to whom.')).toBeInTheDocument();
     expect(screen.queryByText(/07:00/)).not.toBeInTheDocument();
     // The urgency <select> always lists "this week or sooner" as a CHOICE —
     // that is not the bug. The bug would be it arriving pre-selected, as if

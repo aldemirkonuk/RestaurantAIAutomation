@@ -25,9 +25,8 @@
  * control that quietly disappears.
  */
 
-import { Check } from 'lucide-react';
 import { Panel } from '../../../components/mudavym/Sheet';
-import { MONO, SANS } from './hp-format';
+import './help-next.css';
 import { supportSubject, type EmailChannel } from './hp-support';
 
 export interface SupportPanelProps {
@@ -44,14 +43,6 @@ export interface SupportPanelProps {
   onCopy: () => void;
 }
 
-function Dt({ children }: { children: React.ReactNode }) {
-  return (
-    <dt style={{ fontFamily: MONO, fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-4)', margin: 0 }}>
-      {children}
-    </dt>
-  );
-}
-
 export function SupportPanel({ open, onClose, support, houseName, block, mailto, copied, onCopy }: SupportPanelProps) {
   // Sheet.tsx's OverlayRoot does not itself guard `open` — callers that have
   // no exit-animation content to preserve return null while closed, the same
@@ -65,68 +56,47 @@ export function SupportPanel({ open, onClose, support, houseName, block, mailto,
       onClose={onClose}
       label="Write to support with these readings"
       contract="Nothing is sent from this page. Closing it without acting writes nothing."
-      eyebrow="A question"
       title="Write to support with these readings?"
       closeLabel="Not now"
       footer={
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="hp-acts">
           {mailto && (
-            <a className="hp-btn hp-btn--seal hp-ink hp-focus" href={mailto} onClick={onClose}>
+            <a className="hl-btn" data-tone="main" href={mailto} onClick={onClose}>
               Open my mail
             </a>
           )}
-          <button type="button" className="hp-btn hp-ink hp-focus" onClick={onCopy}>
-            {copied ? (
-              <>
-                Copied <Check size={13} />
-              </>
-            ) : (
-              'Copy instead'
-            )}
+          <button type="button" className="hl-btn" data-tone="quiet" onClick={onCopy}>
+            {copied ? 'Copied' : 'Copy instead'}
           </button>
         </div>
       }
     >
       {support.state === 'configured' && (
         <>
-          <p style={{ fontFamily: SANS, fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-2)', margin: 0 }}>
+          <p className="hp-say">
             Your mail app opens with this in the body. Nothing is sent by this page; the message is yours to finish.
           </p>
-          <dl style={{ margin: '14px 0 0', fontFamily: SANS, fontSize: 13, color: 'var(--ink-1)' }}>
-            <Dt>To</Dt>
-            <dd style={{ margin: '2px 0 10px', fontFamily: MONO }}>{support.address}</dd>
-            <Dt>Subject</Dt>
-            <dd style={{ margin: '2px 0 0' }}>{supportSubject(houseName)}</dd>
+          <dl className="hp-to">
+            <dt>To</dt>
+            <dd>{support.address}</dd>
+            <dt>Subject</dt>
+            <dd>{supportSubject(houseName)}</dd>
           </dl>
         </>
       )}
       {support.state === 'unconfigured' && (
-        <p style={{ fontFamily: SANS, fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-2)', margin: 0 }}>
+        <p className="hp-say">
           No support address was configured for this build. There is no default one — copy the readings below and
           send them yourself.
         </p>
       )}
       {support.state === 'unusable' && (
-        <p style={{ fontFamily: SANS, fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-2)', margin: 0 }}>
+        <p className="hp-say">
           The configured address is not usable ({support.why}): {support.raw}. Copy the readings below and send
           them yourself.
         </p>
       )}
-      <pre
-        style={{
-          marginTop: 12,
-          padding: 12,
-          background: 'var(--paper-1)',
-          border: '1px solid var(--paper-2)',
-          borderRadius: 8,
-          fontFamily: MONO,
-          fontSize: 11.5,
-          lineHeight: 1.6,
-          color: 'var(--ink-2)',
-          whiteSpace: 'pre-wrap',
-          overflowX: 'auto',
-        }}
-      >
+      <pre className="hp-block">
         {block}
       </pre>
     </Panel>

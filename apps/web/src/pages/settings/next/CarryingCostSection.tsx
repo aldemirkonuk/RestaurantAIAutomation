@@ -37,8 +37,8 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Action, Note, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
-import { EM, MONO, SANS } from './st-format';
+import { About, Action, Note, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
+import { EM } from './st-format';
 import { carryingCostCert } from './certaintyTally';
 import type { HouseCarryingCostRegister, SettingsNextData } from './useSettingsNextData';
 
@@ -143,14 +143,13 @@ function CarryingCostBody({
 
   return (
     <>
-      <Note>
-        One number: what a month of holding stock costs this house, as a percent of the goods’ own value. It is the cash
-        tied up, the space, and the shrink that is not outright spoilage — three different costs, and only you know
-        which of them you counted.
-      </Note>
+      
 
       <Row
         label="What does a month of holding stock cost it?"
+        say={reg.percentPerMonth !== null
+          ? `${reg.percentPerMonth} percent a month`
+          : <>{EM} <strong>No saving is shown anywhere</strong> until this is set.</>}
         cert={carryingCostCert(reg)}
         consequence={
           reg.percentPerMonth !== null ? (
@@ -176,7 +175,7 @@ function CarryingCostBody({
           readBy: "every commodity alert's saving line",
         }}
         control={
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <span className="st-form">
             <label htmlFor="st-carrying-cost" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
               Carrying cost, percent a month
             </label>
@@ -192,9 +191,9 @@ function CarryingCostBody({
               disabled={!canManage || busy}
               onChange={(e) => setTyped(e.target.value)}
               className="st-ink st-focus"
-              style={{ ...fieldStyle, opacity: canManage ? 1 : 0.45, width: 110, textAlign: 'right' }}
+              style={{ ...fieldStyle, opacity: canManage ? 1 : 0.45, width: 96, textAlign: 'right' }}
             />
-            <span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-4)' }}>
+            <span className="st-caption">
               % a month
             </span>
             <Action disabled={!canManage || busy || !read.canRecord} onClick={() => void save(read.value as number, basis.trim() === '' ? null : basis.trim())}>
@@ -203,12 +202,12 @@ function CarryingCostBody({
           </span>
         }
       >
-        <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
+        <p className="st-caption">
           {read.sentence}
         </p>
-        <span style={{ display: 'block', marginTop: 8 }}>
-          <label htmlFor="st-carrying-basis" style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)' }}>
-            what you counted — optional
+        <div>
+          <label htmlFor="st-carrying-basis" className="st-field-label">
+            What you counted (optional)
           </label>
           <input
             id="st-carrying-basis"
@@ -219,27 +218,26 @@ function CarryingCostBody({
             disabled={!canManage || busy}
             onChange={(e) => setBasis(e.target.value)}
             className="st-ink st-focus"
-            style={{ ...fieldStyle, opacity: canManage ? 1 : 0.45, display: 'block', width: '100%', marginTop: 4 }}
+            style={{ ...fieldStyle, opacity: canManage ? 1 : 0.45, display: 'block', width: '100%' }}
           />
-        </span>
+        </div>
         {reg.statedBy?.name && (
-          <p style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)', margin: '6px 0 0' }}>
+          <p className="st-caption">
             typed by · {reg.statedBy.name}
           </p>
         )}
         {reg.basis && (
-          <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '3px 0 0' }}>
+          <p className="st-caption">
             Counted as: {reg.basis}
           </p>
         )}
         {!canManage && (
-          <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
-            Only managers and owners can state what holding stock costs this restaurant. The field is left legible so
-            you can read the rule you may not change, and the gateway refuses it independently of this page.
+          <p className="st-caption">
+            Only managers and owners can state what holding stock costs this restaurant.
           </p>
         )}
         {reg.audited === false && (
-          <p role="alert" style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-1)', margin: '5px 0 0' }}>
+          <p role="alert" className="st-failed">
             The carrying cost was recorded, but the change was not written to the trail —{' '}
             {reg.auditReason ?? 'no reason was given'}. &ldquo;What changed here&rdquo; will not show it.
           </p>
@@ -251,12 +249,17 @@ function CarryingCostBody({
         what="Nothing was recorded; the number on the row is unchanged."
       />
 
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '14px 0 0' }}>
+      <About label="What to count, and why it is asked">
+        <p>One number: what a month of holding stock costs this house, as a percent of the goods’ own value. It is the cash
+        tied up, the space, and the shrink that is not outright spoilage — three different costs, and only you know
+        which of them you counted.</p>
+        <p>
         Why this is asked at all: buying ahead of a price rise only pays if holding the goods costs less than the rise
         saves. Measured over 440 months of the FAO food price index, a commodity alert’s whole gain is spent by a
         carrying cost of about one percent a month — so the same alert is worth having at 0.5 and worth ignoring at 1.0,
         and no figure this product could invent would tell you which side you are on.
       </p>
+      </About>
     </>
   );
 }

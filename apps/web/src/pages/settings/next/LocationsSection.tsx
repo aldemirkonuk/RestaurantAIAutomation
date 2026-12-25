@@ -27,13 +27,14 @@
  */
 
 import { useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AddLocationDialog } from '@/components/locations/AddLocationDialog';
 import { CreateChainDialog } from '@/components/locations/CreateChainDialog';
 import { AssignToChainDialog } from '@/components/locations/AssignToChainDialog';
 import { EditLocationChainDialog } from '@/components/locations/EditLocationChainDialog';
 import type { RestaurantBranch } from '@/contexts/AuthContext';
-import { Action, Micro, Note, Register, Row } from './SectionKit';
-import { EM, SANS } from './st-format';
+import { About, Action, Micro, Note, Register, Row } from './SectionKit';
+import { EM } from './st-format';
 import { branchUpdatedAt, type SettingsNextData } from './useSettingsNextData';
 
 const NO_BRANCH_DATE =
@@ -41,7 +42,9 @@ const NO_BRANCH_DATE =
 
 export function LocationsSection({ data }: { data: SettingsNextData }) {
   const { chains, locations, restaurantId, isOwner, refreshBranches } = data;
-  const [adding, setAdding] = useState(false);
+  // The branch switcher's "add" link lands here (`&action=add`).
+  const [params] = useSearchParams();
+  const [adding, setAdding] = useState(params.get('action') === 'add');
   const [creatingChain, setCreatingChain] = useState(false);
   const [assigning, setAssigning] = useState<{ id: string; name: string } | null>(null);
   const [editing, setEditing] = useState<RestaurantBranch | null>(null);
@@ -52,16 +55,9 @@ export function LocationsSection({ data }: { data: SettingsNextData }) {
 
   return (
     <>
-      <Note>
-        The branches below come from your own session — the same list the header switches between. Chains are read
-        separately, and only an owner may create or rename one. Both records carry their own last-changed date, kept by
-        the database: a branch’s moves on any edit to it, a chain’s on a rename.
-      </Note>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '0 0 8px' }}>
-        <button ref={addAnchor} type="button" onClick={() => setAdding(true)} className="st-ink st-focus"
-          style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, padding: '6px 13px', borderRadius: 8,
-            border: '1px solid var(--seal-ring)', background: 'var(--seal-tint)', color: 'var(--seal-deep)', cursor: 'pointer' }}>
+      <div className="st-acts">
+        <button ref={addAnchor} type="button" onClick={() => setAdding(true)} className="hl-btn" data-tone="main">
           Add a location
         </button>
         {isOwner && <Action onClick={() => setCreatingChain(true)}>Create a chain</Action>}
@@ -78,7 +74,7 @@ export function LocationsSection({ data }: { data: SettingsNextData }) {
                 <Row
                   key={c.id}
                   label={c.name}
-                  consequence={count === 1 ? '1 branch in this chain.' : `${count} branches in this chain.`}
+                  say={count === 1 ? '1 branch in this chain.' : `${count} branches in this chain.`}
                   provenance={{
                     kept: 'restaurant',
                     when: c.updated_at ?? null,
@@ -92,13 +88,13 @@ export function LocationsSection({ data }: { data: SettingsNextData }) {
         )}
       </Register>
 
-      <div style={{ margin: '18px 0 0' }}><Micro tone="seal">Branches · {locations.length}</Micro></div>
+      <Micro tone="seal">Branches · {locations.length}</Micro>
       {locations.length === 0 && <Note role="status">Your session carries no branches.</Note>}
       {locations.map((b) => (
         <Row
           key={b.id}
           label={b.name}
-          consequence={
+          say={
             <>
               {b.city ?? <span>{EM} no city on the record</span>}
               <span aria-hidden> · </span>
@@ -111,12 +107,18 @@ export function LocationsSection({ data }: { data: SettingsNextData }) {
         />
       ))}
 
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '14px 0 0' }}>
-        A branch’s date moves for <em>any</em> change to it — a rename, a city, a chain assignment, and also a new
-        calendar feed token, which is a column on the same row. It says when the row was last written, not what was
-        written. Of the edits made here, only an owner’s change to the state or country is recorded with a name, in
-        the settings log; nothing records who renamed a branch, moved its city or changed its chain.
-      </p>
+      <About label="About these dates">
+        <p>
+          A branch’s date moves for <em>any</em> change to it — a rename, a city, a chain assignment, and also a new
+          calendar feed token, which is a column on the same row. It says when the row was last written, not what was
+          written. Of the edits made here, only an owner’s change to the state or country is recorded with a name, in
+          the settings log; nothing records who renamed a branch, moved its city or changed its chain.
+        </p>
+        <p>
+          The branches come from your own session, the same list the header switches between. Chains are read separately,
+          and only an owner may create or rename one.
+        </p>
+      </About>
 
       <AddLocationDialog
         open={adding}

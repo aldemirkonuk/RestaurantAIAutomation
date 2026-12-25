@@ -104,7 +104,7 @@ export function serviceSentence(s: ServiceState): string {
   if (s.kind === 'checking') return 'Asking the gateway whether it can serve requests.';
   if (s.kind === 'unreachable') return 'The gateway did not answer.';
   if (s.ready) return 'The service is up and can reach its database.';
-  if (s.httpStatus === 200) return 'The gateway answered 200 but did not say it was ready.';
+  if (s.httpStatus === 200) return 'The service answered, but did not say it was ready.';
   return 'The gateway is up but says it is not ready to serve.';
 }
 

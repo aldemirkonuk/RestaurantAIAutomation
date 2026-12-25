@@ -7,6 +7,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { renderRows } from '@/components/settings/houseListTestKit';
 import { MemoryRouter } from 'react-router-dom';
 import { TimeZoneSection, allZones, zonesOfCountry } from './TimeZoneSection';
 import { MailReadingSection } from './MailReadingSection';
@@ -72,15 +73,15 @@ function mountZone(over: Record<string, unknown> = {}) {
     houseTimeZone: remote(zoneReg()),
     ...over,
   } as unknown as SettingsNextData;
-  render(<TimeZoneSection data={data} />);
+  renderRows(<TimeZoneSection data={data} />);
   return { saveTimeZone };
 }
 
 describe('the Time zone register', () => {
   it('says no zone is recorded, and what that costs, without writing anything on open', () => {
     const { saveTimeZone } = mountZone();
-    expect(screen.getByText('not recorded')).toBeInTheDocument();
-    expect(screen.getByText(/Deliveries near midnight are listed, not counted/)).toBeInTheDocument();
+    expect(screen.getAllByText('not recorded').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Deliveries near midnight are listed, not counted/).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Record' })).toBeDisabled();
     expect(saveTimeZone).not.toHaveBeenCalled();
   });

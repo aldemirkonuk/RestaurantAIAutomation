@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { renderRows } from '@/components/settings/houseListTestKit';
 import { TargetMarginSection, readPourInput, readTargetInputs } from './TargetMarginSection'
 
 /**
@@ -81,15 +82,15 @@ describe('readPourInput — the pour, confirmed once', () => {
 describe('TargetMarginSection', () => {
   it('an unset house: fields empty, no default offered, and the cost of not setting it is said', async () => {
     getTargetMargin.mockResolvedValue(UNSET)
-    render(<TargetMarginSection canManage />)
-    expect(await screen.findByText(/No price advice is given anywhere\./)).toBeInTheDocument()
-    expect(screen.getByLabelText('bottle')).toHaveValue(null)
-    expect(screen.getByLabelText('glass')).toHaveValue(null)
-    expect(screen.getByLabelText('close enough')).toHaveValue(null)
+    renderRows(<TargetMarginSection canManage />)
+    expect(await screen.findAllByText(/No price advice is given anywhere/)).not.toHaveLength(0)
+    expect(screen.getByLabelText('Bottle')).toHaveValue(null)
+    expect(screen.getByLabelText('Glass')).toHaveValue(null)
+    expect(screen.getByLabelText('Close enough')).toHaveValue(null)
     expect(screen.getByRole('button', { name: 'Record' })).toBeDisabled()
     // The pour: not confirmed, so glasses wait -- and no 150 ml is offered.
-    expect(screen.getByText(/No glass is advised yet\./)).toBeInTheDocument()
-    expect(screen.getByLabelText('pour')).toHaveValue(null)
+    expect(screen.getAllByText(/No glass is advised yet\./).length).toBeGreaterThan(0)
+    expect(screen.getByLabelText('Pour')).toHaveValue(null)
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled()
   })
 
@@ -100,8 +101,8 @@ describe('TargetMarginSection', () => {
       pour: { confirmed: true, ml: 125, confirmedAt: '2026-09-21T10:00:00Z', confirmedBy: { userId: 'u', name: 'Ada' } },
       audited: true,
     })
-    render(<TargetMarginSection canManage />)
-    fireEvent.change(await screen.findByLabelText('pour'), { target: { value: '125' } })
+    renderRows(<TargetMarginSection canManage />)
+    fireEvent.change(await screen.findByLabelText('Pour'), { target: { value: '125' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(confirmPourSize).toHaveBeenCalledWith(125))
     expect(await screen.findByText(/confirmed by · Ada/)).toBeInTheDocument()
@@ -112,9 +113,9 @@ describe('TargetMarginSection', () => {
     getTargetMargin.mockResolvedValue(UNSET)
     setTargetMargin.mockResolvedValue({ ...UNSET, bottlePct: 65, bandPct: 2, statedAt: '2026-09-21T10:00:00Z', statedBy: { userId: 'u', name: 'Ada' }, audited: true })
     const onSaved = vi.fn()
-    render(<TargetMarginSection canManage onSaved={onSaved} />)
-    fireEvent.change(await screen.findByLabelText('bottle'), { target: { value: '65' } })
-    fireEvent.change(screen.getByLabelText('close enough'), { target: { value: '2' } })
+    renderRows(<TargetMarginSection canManage onSaved={onSaved} />)
+    fireEvent.change(await screen.findByLabelText('Bottle'), { target: { value: '65' } })
+    fireEvent.change(screen.getByLabelText('Close enough'), { target: { value: '2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Record' }))
     await waitFor(() => expect(setTargetMargin).toHaveBeenCalledWith({ bottlePct: 65, glassPct: null, bandPct: 2 }))
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
@@ -123,15 +124,15 @@ describe('TargetMarginSection', () => {
 
   it('a failed read is said, and is not "not set"', async () => {
     getTargetMargin.mockRejectedValue(new Error('timeout'))
-    render(<TargetMarginSection canManage />)
+    renderRows(<TargetMarginSection canManage />)
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not be read — timeout/)
     expect(screen.queryByText(/No price advice is given anywhere/)).not.toBeInTheDocument()
   })
 
   it('staff can read it but not change it', async () => {
     getTargetMargin.mockResolvedValue({ ...UNSET, bottlePct: 65, bandPct: 2 })
-    render(<TargetMarginSection canManage={false} />)
-    expect(await screen.findByLabelText('bottle')).toBeDisabled()
+    renderRows(<TargetMarginSection canManage={false} />)
+    expect(await screen.findByLabelText('Bottle')).toBeDisabled()
     expect(screen.getByText(/Only managers and owners can state the margin/)).toBeInTheDocument()
   })
 })

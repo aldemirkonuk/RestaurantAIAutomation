@@ -48,8 +48,8 @@
  */
 
 import { useState } from 'react';
-import { Action, Row } from './SectionKit';
-import { EM, SANS } from './st-format';
+import { Action, Row, fieldStyle } from './SectionKit';
+import { EM } from './st-format';
 import { digestCert } from './certaintyTally';
 import type { SettingsNextData } from './useSettingsNextData';
 
@@ -74,7 +74,7 @@ export function DigestRow({ data }: { data: SettingsNextData }) {
       <Row
         label="Should it mail a recommendations digest?"
         cert={cert}
-        consequence="Opening the digest register…"
+        say="Opening the digest register…"
       />
     );
   }
@@ -83,7 +83,7 @@ export function DigestRow({ data }: { data: SettingsNextData }) {
       <Row
         label="Should it mail a recommendations digest?"
         cert={cert}
-        consequence="Your role may not read this house's digest preference. Nothing below is claimed for it."
+        say="Your role may not read this house's digest preference. Nothing below is claimed for it."
       />
     );
   }
@@ -92,12 +92,10 @@ export function DigestRow({ data }: { data: SettingsNextData }) {
       <Row
         label="Should it mail a recommendations digest?"
         cert={cert}
-        consequence={
+        say={
           <>
             Could not be read — {digest.error ?? 'unknown error'}. Not the same as unstated: this is a failed read.{' '}
-            <button type="button" onClick={digest.reload} style={{ font: 'inherit', color: 'var(--seal-deep)', background: 'none', border: 0, cursor: 'pointer', textDecoration: 'underline' }}>
-              Try again
-            </button>
+            <Action onClick={digest.reload}>Try again</Action>
           </>
         }
       />
@@ -130,12 +128,12 @@ export function DigestRow({ data }: { data: SettingsNextData }) {
         // per house (analytics.controller.ts:1143-1178).
         readBy: 'the recommendations digest mail, which is not yet sent on a schedule for each house',
       }}
-      consequence={
+      say={
         answered
           ? `${reg.digestEnabled ? 'Yes' : 'Off'} · ${String(reg.digestHour).padStart(2, '0')}:00 · ${
               URGENCY_OPTIONS.find((o) => o.value === reg.digestMinUrgency)?.label ?? reg.digestMinUrgency
             } · to ${reg.recipientEmail ?? EM}`
-          : 'The sender exists as of this pass. Off until someone answers: the hour, the least urgency worth a mail, and to whom. A stored default is not an answer.'
+          : 'Off. Say when, how urgent, and to whom.'
       }
       control={
         canManage ? (
@@ -147,20 +145,20 @@ export function DigestRow({ data }: { data: SettingsNextData }) {
               {writer.busy === 'digest' ? 'Working…' : reg.digestEnabled ? 'Turn off' : 'Turn on'}
             </Action>
           ) : (
-            <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <span className="st-form">
               <input
                 aria-label="Digest hour (0-23)"
                 placeholder="hour"
                 inputMode="numeric"
                 value={hour}
                 onChange={(ev) => setHour(ev.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
-                style={{ fontFamily: SANS, fontSize: 12, padding: '5px 8px', borderRadius: 8, border: '1px solid var(--paper-2)', background: 'var(--paper-0)', color: 'var(--ink-1)', width: 56 }}
+                style={{ ...fieldStyle, width: 88 }}
               />
               <select
                 aria-label="Least urgency worth a mail"
                 value={urgency}
                 onChange={(ev) => setUrgency(ev.target.value as typeof urgency)}
-                style={{ fontFamily: SANS, fontSize: 12, padding: '5px 8px', borderRadius: 8, border: '1px solid var(--paper-2)', background: 'var(--paper-0)', color: 'var(--ink-1)' }}
+                style={fieldStyle}
               >
                 <option value="" disabled>Choose the least urgency…</option>
                 {URGENCY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -170,7 +168,7 @@ export function DigestRow({ data }: { data: SettingsNextData }) {
                 placeholder="to whom"
                 value={email}
                 onChange={(ev) => setEmail(ev.target.value)}
-                style={{ fontFamily: SANS, fontSize: 12, padding: '5px 8px', borderRadius: 8, border: '1px solid var(--paper-2)', background: 'var(--paper-0)', color: 'var(--ink-1)', width: 140 }}
+                style={{ ...fieldStyle, width: 220 }}
               />
               <Action onClick={record} disabled={!canRecord || writer.busy === 'digest'}>
                 {writer.busy === 'digest' ? 'Recording…' : 'Record'}
@@ -181,7 +179,7 @@ export function DigestRow({ data }: { data: SettingsNextData }) {
       }
     >
       {writer.failed?.key === 'digest' && (
-        <p role="alert" style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-1)', background: 'var(--paper-2)', borderRadius: 8, padding: '6px 9px', margin: '6px 0 0' }}>
+        <p role="alert" className="st-failed">
           That did not go through — {writer.failed.message}.
         </p>
       )}

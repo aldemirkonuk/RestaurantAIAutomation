@@ -49,8 +49,7 @@
  */
 
 import { useState } from 'react';
-import { Boxes } from 'lucide-react';
-import { EM, MONO, SANS, SERIF, fmtDay, fmtMoment, parseScopes } from './pf-format';
+import { EM, SANS, SERIF, fmtDay, fmtMoment, parseScopes } from './pf-format';
 import {
   Btn,
   Card,
@@ -59,8 +58,7 @@ import {
   Note,
   Register,
   RetryLink,
-  StatusLine,
-} from './pf-ui';
+  StatusLine } from './pf-ui';
 import type { McpServerVM, ProfileNextData } from './useProfileNextData';
 
 type ConnectionState = Parameters<typeof ConnectionRow>[0]['state'];
@@ -103,8 +101,8 @@ function Chips({ items, empty }: { items: string[]; empty: string }) {
         <li
           key={s}
           style={{
-            fontFamily: MONO,
-            fontSize: 10.5,
+            fontFamily: SANS,
+            fontSize: 13,
             padding: '2px 8px',
             borderRadius: 999,
             border: '1px solid var(--paper-2)',
@@ -128,7 +126,7 @@ function Dates({ rows }: { rows: [string, string][] }) {
         gridTemplateColumns: 'minmax(120px, max-content) 1fr',
         gap: '6px 12px',
         fontFamily: SANS,
-        fontSize: 12,
+        fontSize: 13,
         alignItems: 'baseline',
       }}
     >
@@ -223,7 +221,6 @@ function SecretControl({
 }
 
 export function McpRegister({ data }: { data: ProfileNextData }) {
-  const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -233,8 +230,6 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
   const [revoking, setRevoking] = useState<string | null>(null);
   const [probing, setProbing] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: 'error' | 'done'; text: string } | null>(null);
-
-  const toggle = (id: string) => setOpen((cur) => (cur === id ? null : id));
 
   const runtime = data.mcpRuntime;
   const canStoreSecret = runtime?.secretStorage.configured === true;
@@ -273,10 +268,7 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
     setProbing(server.id);
     try {
       await data.probeMcpServer(server.id);
-      // Deliberately no success sentence here: the ROW now carries the answer,
-      // and a cheerful "checked!" beside a row that says "unreachable" would be
-      // the page congratulating itself on a failure.
-      setOpen(server.id);
+      // No success sentence: the row itself now carries what answered, or that nothing did.
     } catch (e) {
       setMsg({
         tone: 'error',
@@ -311,17 +303,13 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
 
   return (
     <Register
-      eyebrow="Register IV"
-      icon={<Boxes size={13} aria-hidden />}
       title="Model context"
-      lead={
-        <Note>
+      about={<p>
           Servers the house agents may call — a POS bridge, a supplier catalogue, a server
           of your own. Declaring one records the grant; checking one shakes hands with it
           over the Model Context Protocol and writes down what answered. Tools can be
           listed here and not called: that is a decision, and it is stated below.
-        </Note>
-      }
+        </p>}
     >
       {data.mcpState === 'loading' && <Note>Reading the model-context register…</Note>}
 
@@ -354,7 +342,7 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
             key={s.id}
             title={s.name}
             subtitle={
-              <span style={{ fontFamily: MONO, fontSize: 11.5, wordBreak: 'break-all' }}>
+              <span style={{ fontFamily: SANS, fontSize: 13, wordBreak: 'break-all' }}>
                 {s.url}
               </span>
             }
@@ -378,8 +366,6 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
                 </>
               ) : undefined
             }
-            detailOpen={open === s.id}
-            onToggleDetail={() => toggle(s.id)}
             detailLabel="Scopes, tools and dates"
             detail={
               <div>
@@ -388,14 +374,14 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
                     style={{
                       margin: '0 0 10px',
                       fontFamily: SERIF,
-                      fontSize: 15.5,
+                      fontSize: 15,
                       color: 'var(--ink-1)',
                     }}
                   >
                     {p.serverName ?? 'An unnamed server'}
                     {p.serverVersion ? ` ${p.serverVersion}` : ''}
                     {p.protocolVersion ? (
-                      <span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-4)' }}>
+                      <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)' }}>
                         {'  '}
                         {p.protocolVersion}
                       </span>
@@ -407,7 +393,7 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
                   style={{
                     margin: '0 0 4px',
                     fontFamily: SANS,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: 700,
                     color: 'var(--ink-2)',
                   }}
@@ -423,7 +409,7 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
                   style={{
                     margin: '12px 0 4px',
                     fontFamily: SANS,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: 700,
                     color: 'var(--ink-2)',
                   }}
@@ -494,6 +480,7 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
           {adding ? (
             <Card
               title="Declare a server"
+              defaultOpen
               lead="Four fields, and only four. A raw config editor is what this idiom refuses — the operator is a restaurateur, not a developer."
             >
               <Field
@@ -533,7 +520,7 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
                       <>
                         {' '}
                         Not a valid scope, and will be dropped:{' '}
-                        <span style={{ fontFamily: MONO }}>{parsed.rejected.join(', ')}</span>.
+                        <span style={{ fontFamily: SANS }}>{parsed.rejected.join(', ')}</span>.
                       </>
                     )}
                   </Note>
@@ -581,7 +568,7 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
       {msg && <StatusLine tone={msg.tone}>{msg.text}</StatusLine>}
 
       {data.mcpState === 'ok' && servers.length > 0 && (
-        <p style={{ margin: '10px 0 0', fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4)' }}>
+        <p style={{ margin: '10px 0 0', fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)' }}>
           {live === 1 ? 'One server is live' : `${live} servers are live`} in this restaurant;
           revoked rows are kept above.{' '}
           {runtime

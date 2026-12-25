@@ -34,9 +34,10 @@
  * changed there".
  */
 
+import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Micro, Note, Register } from './SectionKit';
-import { EM, MONO, SANS, SERIF, fmtExact, fmtWhen } from './st-format';
+import { About, Action, Micro, Note, Register } from './SectionKit';
+import { EM, fmtExact, fmtWhen } from './st-format';
 import type { LedgerEntry, LedgerRegister, SettingsNextData } from './useSettingsNextData';
 
 /** Registers whose writes do NOT reach this log yet, and where they go instead. */
@@ -97,105 +98,61 @@ function Entry({ entry }: { entry: LedgerEntry }) {
   const grave = isGrave(entry);
   const fields = Object.entries(entry.fields);
   return (
-    <li
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'minmax(96px, auto) minmax(0, 1fr)',
-        gap: '2px 16px',
-        padding: '11px 12px 11px 10px',
-        borderTop: '1px solid var(--paper-2)',
-        background: grave ? 'var(--seal-tint)' : undefined,
-        borderRadius: grave ? 8 : undefined,
-      }}
-    >
-      <span
-        style={{
-          fontFamily: MONO, fontSize: 11, color: 'var(--ink-4)',
-          fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
-        }}
-        title={fmtExact(entry.occurredAt)}
-      >
+    <li data-grave={grave || undefined}>
+      <span className="st-ledger__when" title={fmtExact(entry.occurredAt)}>
         {entry.occurredAt ? fmtWhen(entry.occurredAt) : EM}
       </span>
-      <div style={{ minWidth: 0 }}>
-        <p style={{ fontFamily: SANS, fontSize: 13, fontWeight: 600, color: 'var(--ink-1)', margin: 0 }}>
-          {grave && (
-            <AlertTriangle
-              size={12}
-              aria-hidden
-              style={{ color: 'var(--seal-deep)', marginRight: 5, verticalAlign: '-1px' }}
-            />
-          )}
+      <div>
+        <p className="st-ledger__what">
+          {grave && <AlertTriangle size={14} aria-hidden />}
           {headline(entry)}
         </p>
-        <p style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2)', margin: '2px 0 0' }}>
+        {fields.length === 0 ? (
+          <p>{EM} the row carries no before-and-after, so what moved is not recorded.</p>
+        ) : (
+          <ul>
+            {fields.map(([key, change]) => (
+              <li key={key}>
+                <span>{fieldName(key)}</span> <s>{readable(change.from)}</s> <span aria-hidden>→</span>{' '}
+                <strong>{readable(change.to)}</strong>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p>
           {entry.actor.name ??
             entry.actor.email ??
             (entry.actor.userId
               ? 'an account that can no longer be named'
               : 'nobody was recorded')}
         </p>
-        {fields.length === 0 ? (
-          <p style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4)', margin: '3px 0 0' }}>
-            {EM} the row carries no before-and-after, so what moved is not recorded.
-          </p>
-        ) : (
-          <ul style={{ listStyle: 'none', margin: '4px 0 0', padding: 0, display: 'grid', gap: 2 }}>
-            {fields.map(([key, change]) => (
-              <li
-                key={key}
-                style={{
-                  fontFamily: MONO, fontSize: 11.5, color: 'var(--ink-2)',
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                <span style={{ color: 'var(--ink-4)' }}>{key}</span>{' '}
-                <span style={{ textDecoration: 'line-through', opacity: 0.7 }}>
-                  {readable(change.from)}
-                </span>{' '}
-                <span aria-hidden style={{ opacity: 0.5 }}>→</span>{' '}
-                <span style={{ color: 'var(--ink-1)', fontWeight: 600 }}>{readable(change.to)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
     </li>
   );
 }
 
+
+/** `orderCutoffTime` and `order_cutoff_time` both read "Order cutoff time". */
+function fieldName(key: string): string {
+  const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The newest changes, before anyone asks for the rest. */
+const FIRST = 6;
+
 export function LedgerSection({ data }: { data: SettingsNextData }) {
+  const [all, setAll] = useState(false);
   return (
     <Register<LedgerRegister> remote={data.ledger} name="the settings record">
       {(reg) => (
         <div>
           {!reg.readable ? (
-            <p
-              role="alert"
-              style={{
-                fontFamily: SANS, fontSize: 12.5, lineHeight: 1.55, color: 'var(--ink-1)',
-                background: 'var(--paper-2)', borderRadius: 8, padding: '9px 12px', margin: '0 0 12px',
-              }}
-            >
+            <p role="alert" className="st-failed">
               The record could not be read — {reg.reason}. Nothing below is
               claimed; this is not a house where nothing has changed.
             </p>
-          ) : (
-            <Note>
-              Every line here ends at a person. The register is written on the way
-              through — a change to a feature switch, a vendor&rsquo;s terms or an
-              approval rule files a row as it is saved — and nothing on this page
-              can edit or delete one, including the person who made it.
-            </Note>
-          )}
-
-          <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.55, color: 'var(--ink-4)', margin: '0 0 12px' }}>
-            Settings changes began being recorded on{' '}
-            <strong>{reg.recordingSince}</strong>. Anything changed before that
-            left no row anywhere and cannot be recovered — an empty list here is
-            not evidence that nobody changed anything.
-          </p>
-
+          ) : null}
           {reg.readable && (
             <Micro tone="seal">
               {reg.entries.length === 0
@@ -212,33 +169,30 @@ export function LedgerSection({ data }: { data: SettingsNextData }) {
               The log itself answered; it is empty, not unreadable.
             </Note>
           ) : (
-            <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0 }}>
-              {reg.entries.map((e) => (
+            <ul className="st-ledger">
+              {(all ? reg.entries : reg.entries.slice(0, FIRST)).map((e) => (
                 <Entry key={e.id} entry={e} />
               ))}
             </ul>
           )}
+          {!all && reg.entries.length > FIRST && (
+            <div className="st-acts"><Action onClick={() => setAll(true)}>Show all {reg.entries.length}</Action></div>
+          )}
 
-          <div style={{ borderTop: '1px solid var(--paper-2)', marginTop: 18, paddingTop: 12 }}>
-            <Micro>What this record does not yet cover</Micro>
-            <p style={{ fontFamily: SANS, fontSize: 12, lineHeight: 1.55, color: 'var(--ink-2)', margin: '5px 0 0', maxWidth: 720 }}>
-              A change made in one of these eight is not logged here yet, so a
-              quiet log does not mean nothing changed in them.
+          <About label="What this record covers">
+            <p>
+              Every line ends at a person, filed as the change is saved. Nothing on this page can edit or delete one,
+              including the person who made it.
             </p>
-            <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
-              {NOT_YET_FILED.map((r) => (
-                <li key={r.id} style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4)' }}>
-                  {r.label}{' '}
-                  <span style={{ fontSize: 11, opacity: 0.8 }}>{r.hint}</span>
-                </li>
-              ))}
+            <p>
+              Recording began on <strong>{reg.recordingSince}</strong>. Anything changed before that left no row and
+              cannot be recovered, so an empty list is not evidence that nobody changed anything.
+            </p>
+            <p>A change made in one of these eight is not logged here yet, so a quiet log does not mean nothing changed in them:</p>
+            <ul>
+              {NOT_YET_FILED.map((r) => <li key={r.id}>{r.label}, {r.hint}</li>)}
             </ul>
-          </div>
-
-          <p style={{ fontFamily: SERIF, fontStyle: 'italic', fontSize: 12.5, lineHeight: 1.6, color: 'var(--ink-2)', margin: '14px 0 0', maxWidth: 720 }}>
-            The provenance line under every setting on this page ends at a date.
-            This is the one that ends at a name.
-          </p>
+          </About>
         </div>
       )}
     </Register>

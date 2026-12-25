@@ -1,0 +1,21 @@
+/* Help. Same scale as house-list.css. */
+.hp-say { margin: 0 0 12px; max-width: 65ch; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+.hp-say:last-child { margin-bottom: 0; }
+.hp-fine { margin: 0 0 4px; color: var(--ink-4); font-size: 13px; font-variant-numeric: tabular-nums; }
+.hp-go { margin: 16px 0 0; }
+.hp-steps { margin: 0; padding: 0 0 0 20px; max-width: 65ch; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+.hp-steps li + li { margin: 8px 0 0; }
+.hp-readings { margin: 0; padding: 0; list-style: none; }
+.hp-readings li { padding: 12px 0; }
+.hp-readings li + li { border-top: 1px solid var(--paper-2); }
+.hp-readings strong { font-size: 14px; font-weight: 600; }
+.hp-readings li[data-tone='warn'] strong { color: var(--warn); }
+.hp-readings p { margin: 4px 0 0; max-width: 65ch; color: var(--ink-2); font-size: 14px; }
+.hp-readings .hp-go { margin-top: 12px; }
+.hp-more { color: var(--seal-deep); font-size: 14px; }
+.hp-sub { margin: 16px 0 8px; font-size: 14px; font-weight: 600; }
+.hp-block { margin: 12px 0 0; padding: 12px 16px; border-radius: 10px; background: var(--paper-1); color: var(--ink-2); font: inherit; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+.hp-to { margin: 16px 0 0; font-size: 14px; }
+.hp-to dt { color: var(--ink-4); font-size: 13px; }
+.hp-to dd { margin: 0 0 12px; }

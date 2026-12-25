@@ -19,6 +19,8 @@ export type ItemTone = 'ok' | 'attention' | 'unknown' | 'refused';
 export interface ReadinessItem {
   id: string;
   label: string;
+  /** The same thing as an act, for "What to do next". */
+  todo?: string;
   tone: ItemTone;
   detail: string;
   actionUrl?: string;
@@ -118,6 +120,7 @@ function mcpItem(f: Fetched<McpConnectionRaw[]>, now: Date): ReadinessItem {
     return {
       id,
       label,
+      todo: bad.length === 1 ? `Check the server “${worst.name}”` : `Check ${bad.length} servers`,
       tone: 'attention',
       detail: `${bad.length} of ${active.length} last answered ${worst.probe?.status} — "${worst.name}", ${fmtAgo(worst.lastProbeAt, now)}.`,
       actionUrl: '/connections',
@@ -208,6 +211,7 @@ function mailItem(f: Fetched<LetterSenderRaw>, now: Date): ReadinessItem {
     return {
       id,
       label,
+      todo: 'Reconnect mail reading',
       tone: 'attention',
       detail: 'On, and no live grant backs it — either none was connected, or the one that was has been revoked.',
       actionUrl: '/connections',
@@ -215,7 +219,7 @@ function mailItem(f: Fetched<LetterSenderRaw>, now: Date): ReadinessItem {
     };
   }
   if (r.lastError) {
-    return { id, label, tone: 'attention', detail: `Granted, but the last read failed: ${r.lastError}` };
+    return { id, label, todo: 'Check mail reading', tone: 'attention', detail: `Granted, but the last read failed: ${r.lastError}` };
   }
   return {
     id,
@@ -262,6 +266,7 @@ export function waitingItems(input: {
             : {
                 id: 'one-tap',
                 label: 'One-tap actions',
+                todo: `Act on ${oneTap.data.length} one-tap action${oneTap.data.length === 1 ? '' : 's'}`,
                 tone: 'attention',
                 detail: `${oneTap.data.length} pending — acted on from the Dashboard.`,
                 actionUrl: '/',
@@ -282,6 +287,7 @@ export function waitingItems(input: {
             : {
                 id: 'orders',
                 label: 'Orders awaiting approval',
+                todo: `Review ${orders.data.count} order${orders.data.count === 1 ? '' : 's'} awaiting approval`,
                 tone: 'attention',
                 detail: `${orders.data.count} pending.`,
                 actionUrl: '/orders',
@@ -302,6 +308,7 @@ export function waitingItems(input: {
             : {
                 id: 'ask-ai',
                 label: 'Ask AI proposals',
+                todo: 'Confirm or discard Ask AI proposals',
                 tone: 'attention',
                 detail: `${fmtFloor(ask.data.length, ASK_AI_CAP)} waiting on your confirm or discard.`,
               },
@@ -337,6 +344,7 @@ export function failedItems(
         items.push({
           id: `producer-${run.producer}`,
           label: `Notification job “${run.producer}”`,
+          todo: `Check the notification job “${run.producer}”`,
           tone: 'attention',
           detail: `${run.lastRun.failed} failed on its run ${fmtAgo(run.lastRun.started_at, now)}${run.lastRun.error ? ` — ${run.lastRun.error}` : ''}.`,
         });
@@ -356,6 +364,7 @@ export function failedItems(
       items.push({
         id: 'reminders',
         label: 'Calendar reminders',
+        todo: 'Check calendar reminders',
         tone: 'attention',
         detail: `${r.data.lastRun.failed} failed on its run ${fmtAgo(r.data.lastRun.startedAt, now)}${r.data.lastRun.error ? ` — ${r.data.lastRun.error}` : ''}.`,
       });
@@ -368,7 +377,7 @@ export function failedItems(
     allChecked = false;
     items.push({ id: 'mail-read', label: 'Mail reading', tone: 'unknown', detail: `Could not be read — ${m.message}` });
   } else if (m.status === 'ok' && m.data.reader.lastError) {
-    items.push({ id: 'mail', label: 'Mail reading', tone: 'attention', detail: m.data.reader.lastError });
+    items.push({ id: 'mail', label: 'Mail reading', todo: 'Check mail reading', tone: 'attention', detail: m.data.reader.lastError });
   }
 
   const mc = input.mcp;
@@ -381,6 +390,7 @@ export function failedItems(
       items.push({
         id: `mcp-${c.id}`,
         label: `Model-context server “${c.name}”`,
+        todo: `Check the server “${c.name}”`,
         tone: 'attention',
         detail: `Last answered ${c.probe?.status}, ${fmtAgo(c.lastProbeAt, now)}${c.probe?.detail ? ` — ${c.probe.detail}` : ''}.`,
       });

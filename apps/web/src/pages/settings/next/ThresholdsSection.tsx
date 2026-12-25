@@ -31,9 +31,9 @@
  */
 
 import { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
-import { Action, Choice, Note, Register, Row, SaveFailure, Toggle, fieldStyle } from './SectionKit';
-import { EM, MONO, SANS, SERIF } from './st-format';
+import { Link } from 'react-router-dom';
+import { About, Action, Choice, Note, Register, Row, SaveFailure, Toggle, fieldStyle } from './SectionKit';
+import { EM, SANS } from './st-format';
 import type {
   ApprovalRule,
   SettingsNextData,
@@ -89,7 +89,7 @@ function findRow(reg: ThresholdsRegister, rule: ApprovalRule): ThresholdRow | un
 function Retrospective({ reg, rule }: { reg: ThresholdsRegister; rule: ApprovalRule }) {
   if (!reg.retrospective.readable) {
     return (
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
+      <p style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
         {EM} the order ledger could not be read, so this cannot say how often the
         rule would have fired — {reg.retrospective.reason}.
       </p>
@@ -98,15 +98,15 @@ function Retrospective({ reg, rule }: { reg: ThresholdsRegister; rule: ApprovalR
   const count = reg.retrospective.counts.find((c) => c.rule === rule);
   if (!count || count.tested === 0) {
     return (
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
+      <p style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
         {EM} no order in the last {reg.retrospective.windowDays} days could be tested
         against this rule, so there is nothing to count.
       </p>
     );
   }
   return (
-    <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-2)', margin: '5px 0 0' }}>
-      <span style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: 'var(--seal-deep)', fontWeight: 600 }}>
+    <p style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-2)', margin: '5px 0 0' }}>
+      <span style={{ fontFamily: SANS, fontVariantNumeric: 'tabular-nums', color: 'var(--seal-deep)', fontWeight: 600 }}>
         {count.wouldHaveFired} of {count.tested}
       </span>{' '}
       orders in the last {reg.retrospective.windowDays} days would have waited for a
@@ -149,13 +149,12 @@ function RuleEditor({
   const numberMissing = needsNumber && numberText.trim() === '';
 
   return (
-    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginTop: 8 }}>
+    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
       {needsNumber && (
         <label style={{ display: 'block' }}>
           <span
             style={{
-              display: 'block', fontFamily: MONO, fontSize: 9, fontWeight: 600,
-              letterSpacing: '0.11em', textTransform: 'uppercase', color: 'var(--ink-4)', marginBottom: 3,
+              display: 'block', fontFamily: SANS, fontSize: 13, fontWeight: 600,   color: 'var(--ink-4)', marginBottom: 3,
             }}
           >
             {spec.hint}
@@ -197,15 +196,13 @@ function RuleEditor({
         {busy ? 'Recording…' : row ? 'Change it' : 'Set it'}
       </Action>
       {numberMissing && canManage && (
-        <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4)' }}>
+        <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)' }}>
           A rule with no number cannot fire, so it cannot be set.
         </span>
       )}
       {!canManage && (
-        <span style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', maxWidth: 340 }} role="status">
-          Only an owner or a manager of this restaurant may set a threshold. The
-          rule and the number are shown because a limit you cannot see is one you
-          cannot plan around.
+        <span style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-4)', maxWidth: 340 }} role="status">
+          Only an owner or a manager of this restaurant may set a threshold.
         </span>
       )}
     </div>
@@ -218,16 +215,7 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
       {(reg) => (
         <div>
           {/* The register's first sentence, rendered from the measurement. */}
-          <p
-            role="status"
-            style={{
-              display: 'flex', gap: 9, alignItems: 'flex-start',
-              fontFamily: SANS, fontSize: 12.5, lineHeight: 1.6, color: 'var(--ink-1)',
-              background: 'var(--seal-tint)', border: '1px solid var(--seal-ring)',
-              borderRadius: 10, padding: '10px 12px', margin: '0 0 14px', maxWidth: 760,
-            }}
-          >
-            <AlertTriangle size={15} aria-hidden style={{ color: 'var(--seal-deep)', flexShrink: 0, marginTop: 1 }} />
+          <p role="status" className="st-note">
             <span>
               {reg.enforcement.enforcedBy.length === 0 ? (
                 <>
@@ -235,9 +223,7 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
                       name code (approval-thresholds.service.ts ENFORCED_AT);
                       the page says it in the house's words (reports lane r3). */}
                   <strong>Nothing stops an order yet.</strong> These rules are
-                  recorded and read back, and nothing checks them before an
-                  order is sealed. Until something does, this register is the
-                  house&rsquo;s written policy, not a gate, and it is shown as one.
+                  recorded, and nothing checks them before an order is sealed.
                 </>
               ) : (
                 <>
@@ -245,10 +231,7 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
                       approveOrder → assertApprovalAllowed); the house reads
                       what they do. */}
                   <strong>Enforced.</strong> Every order is checked against
-                  these rules before it can be sealed. One sealed by someone
-                  the rule ranks too low is held for approval, with the rule
-                  and the number said in words, and the refusal is kept in the
-                  house&rsquo;s log.
+                  these rules before it can be sealed.
                 </>
               )}
             </span>
@@ -257,10 +240,7 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
           {!reg.readable && (
             <p
               role="alert"
-              style={{
-                fontFamily: SANS, fontSize: 12, lineHeight: 1.55, color: 'var(--ink-1)',
-                background: 'var(--paper-2)', borderRadius: 8, padding: '8px 11px', margin: '0 0 12px',
-              }}
+              className="st-failed"
             >
               The policy could not be read — {reg.reason}. This is not a house
               with no policy; it is a register we could not open.
@@ -269,10 +249,7 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
 
           {reg.readable && reg.policyEmpty && (
             <Note role="status">
-              This house has set no rule at all. That is different from having
-              chosen &ldquo;anyone, any amount&rdquo; — nobody has decided yet,
-              and nothing below is filled in with a number somebody would then
-              have to notice was never theirs.
+              No rule is set. That is not the same as choosing &ldquo;anyone, any amount&rdquo;: nobody has decided yet.
             </Note>
           )}
 
@@ -282,6 +259,11 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
               <Row
                 key={spec.id}
                 label={spec.label}
+                say={row
+                  ? row.enabled
+                    ? describe(spec.kind, row)
+                    : `${describe(spec.kind, row)} — switched off, and the number is kept`
+                  : `${EM} not set`}
                 consequence={spec.description}
                 provenance={
                   row
@@ -314,13 +296,6 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
                   ) : undefined
                 }
               >
-                <p style={{ fontFamily: MONO, fontSize: 13, color: 'var(--ink-1)', margin: '6px 0 0', fontVariantNumeric: 'tabular-nums' }}>
-                  {row
-                    ? row.enabled
-                      ? describe(spec.kind, row)
-                      : `${describe(spec.kind, row)} — switched off, and the number is kept`
-                    : `${EM} not set`}
-                </p>
                 <Retrospective reg={reg} rule={spec.id} />
                 <RuleEditor
                   spec={spec}
@@ -333,22 +308,23 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
             );
           })}
 
+          <SaveFailure
+            failed={data.writer.failed?.key.startsWith('threshold:') ? data.writer.failed : null}
+            what="Nothing was recorded; the rule stands as it was."
+          />
+          <About label="More about these limits">
+          <p>
+            An order sealed by someone a rule ranks too low is held for approval, with the rule and the number said in
+            words, and the refusal is kept in the house&rsquo;s log.
+          </p>
           <Row
             label="A per-vendor override"
             consequence="Would let one trusted vendor sit above the house ceiling, or one troublesome vendor below it. Ottimate calls this a vendor-based policy and lists it beside amount and role."
             control={
-              <span
-                style={{
-                  fontFamily: MONO, fontSize: 10, fontWeight: 600, letterSpacing: '0.1em',
-                  textTransform: 'uppercase', color: 'var(--ink-4)', border: '1px dashed var(--paper-2)',
-                  borderRadius: 999, padding: '3px 9px', whiteSpace: 'nowrap',
-                }}
-              >
-                no switch
-              </span>
+              <span className="st-fixed">no switch</span>
             }
           >
-            <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
+            <p style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
               {/* The rule set is closed by the database constraint
                   restaurant_approval_thresholds_rule_check. */}
               No switch: these are the only rules the house can record. A rule
@@ -357,22 +333,13 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
             </p>
           </Row>
 
-          <SaveFailure
-            failed={data.writer.failed?.key.startsWith('threshold:') ? data.writer.failed : null}
-            what="Nothing was recorded; the rule stands as it was."
-          />
 
-          <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.55, color: 'var(--ink-4)', margin: '14px 0 0', maxWidth: 720 }}>
-            {reg.retrospective.caveat}
+          <p>{reg.retrospective.caveat}</p>
+          <p>
+            Read this beside <Link to="/settings?tab=features">Features</Link>, which carries the switch that lets an AI
+            email a vendor with nobody reading it. Both are kept in What changed here.
           </p>
-
-          <p style={{ fontFamily: SERIF, fontStyle: 'italic', fontSize: 12.5, lineHeight: 1.6, color: 'var(--ink-2)', margin: '10px 0 0', maxWidth: 720 }}>
-            Read this register beside Features. That one already carries the
-            switch that lets an AI email a vendor with nobody reading it; this is
-            the same decision with a number attached — and both are why the
-            record below has to exist. A policy nobody can audit is a policy
-            nobody will trust enough to raise.
-          </p>
+          </About>
         </div>
       )}
     </Register>

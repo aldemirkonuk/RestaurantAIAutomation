@@ -10,7 +10,8 @@
  * described as that rather than as a fault.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { openRows, renderRows } from '@/components/settings/houseListTestKit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const api = vi.hoisted(() => ({
@@ -57,18 +58,22 @@ function readout(over: Record<string, unknown> = {}) {
 
 function draw() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(
+  return renderRows(
     <QueryClientProvider client={qc}>
       <PasskeyRows />
     </QueryClientProvider>,
   );
 }
 
+/** The row named `title`, opened: the list lands after the first paint, and rows start closed. */
 function row(title: string): HTMLElement {
-  const el = screen.getAllByText(title).map((e) => e.closest('div.pf-row')).find(Boolean);
+  openRows();
+  const el = screen.getAllByText(title).map((e) => e.closest('div.hl-fold')).find(Boolean);
   expect(el).toBeTruthy();
   return el as HTMLElement;
 }
+
+const inHeader = (name: string) => waitFor(() => within(row('Passkeys')).getByRole('button', { name }));
 
 beforeEach(() => {
   cleanup();
@@ -91,7 +96,7 @@ describe('PasskeyRows — the list', () => {
     api.getFails = true;
     draw();
     expect(await screen.findByText(/gateway down/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+    expect(within(row('Passkeys')).getByRole('button', { name: /try again/i })).toBeInTheDocument();
   });
 
   it('says plainly when none has been added, that a passkey signs you in, and that it approves nothing yet', async () => {
@@ -100,7 +105,7 @@ describe('PasskeyRows — the list', () => {
     expect(screen.getByText(/A passkey signs you in on mudavym.com/)).toBeInTheDocument();
     expect(screen.getByText(/does not approve anything yet/)).toBeInTheDocument();
     expect(screen.getByText(/Lost the device\? Sign in with your email or password and remove it here/)).toBeInTheDocument();
-    expect(within(row('Passkeys')).getByText('Not connected')).toBeInTheDocument();
+    expect(within(row('Passkeys')).getByText('None')).toBeInTheDocument();
   });
 
   it('keeps a removed passkey on the record, marked removed, with no control', async () => {
@@ -108,7 +113,7 @@ describe('PasskeyRows — the list', () => {
     draw();
     await screen.findByText('Old phone');
     const old = row('Old phone');
-    expect(within(old).getByText('Unavailable')).toBeInTheDocument();
+    expect(within(old).getByText('Passkey, removed')).toBeInTheDocument();
     expect(within(old).getByText(/stays listed so the record is whole/)).toBeInTheDocument();
     expect(within(old).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
     expect(within(row('Work laptop')).getByRole('button', { name: 'Remove' })).toBeEnabled();
@@ -131,13 +136,13 @@ describe('PasskeyRows — who may add one, in words', () => {
   it('a staff member may add one (ADR 0229, round 6) -- the gateway says eligible, nothing here narrows it', async () => {
     api.readout = readout({ eligible: true, eligibilityReason: null });
     draw();
-    expect(await screen.findByRole('button', { name: 'Add a passkey' })).toBeEnabled();
+    expect(await inHeader('Add a passkey')).toBeEnabled();
     expect(screen.queryByText(/owners and managers/)).toBeNull();
   });
 
   it('an account with no password (Google only) may add one -- nothing asks it to set a password', async () => {
     draw();
-    expect(await screen.findByRole('button', { name: 'Add a passkey' })).toBeEnabled();
+    expect(await inHeader('Add a passkey')).toBeEnabled();
     expect(screen.queryByText(/Set a password first/)).not.toBeInTheDocument();
   });
 
@@ -153,7 +158,7 @@ describe('PasskeyRows — adding, removing, checking', () => {
   it('on a recent sign-in, goes straight to the device -- no password, no code', async () => {
     api.addPasskey.mockResolvedValue({ passkey: LIVE, audited: true, auditReason: null, notified: true });
     draw();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }));
+    fireEvent.click(await inHeader('Add a passkey'));
     expect(screen.queryByLabelText('Your current password')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('The code we emailed you')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Name it (optional)'), { target: { value: 'Work laptop' } });
@@ -169,7 +174,7 @@ describe('PasskeyRows — adding, removing, checking', () => {
       .mockResolvedValueOnce({ passkey: LIVE, audited: true, auditReason: null, notified: true });
     api.sendStepUpCode.mockResolvedValue({ sent: true, sentTo: 'm•••@example.com', expiresInSeconds: 600 });
     draw();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }));
+    fireEvent.click(await inHeader('Add a passkey'));
     fireEvent.click(screen.getByRole('button', { name: 'Continue on this device' }));
 
     const field = await screen.findByLabelText('The code we emailed you');
@@ -193,7 +198,7 @@ describe('PasskeyRows — adding, removing, checking', () => {
       .mockResolvedValueOnce({ sent: true, sentTo: 'm•••@example.com', expiresInSeconds: 600 })
       .mockRejectedValueOnce(new Error('mail is down'));
     draw();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }));
+    fireEvent.click(await inHeader('Add a passkey'));
     fireEvent.click(screen.getByRole('button', { name: 'Continue on this device' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Send a new code' }));
     expect(await screen.findByText(/No code was sent — mail is down/)).toBeInTheDocument();
@@ -203,7 +208,7 @@ describe('PasskeyRows — adding, removing, checking', () => {
   it('says a change that was not written to the trail', async () => {
     api.addPasskey.mockResolvedValue({ passkey: LIVE, audited: false, auditReason: 'insert refused', notified: false });
     draw();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }));
+    fireEvent.click(await inHeader('Add a passkey'));
     fireEvent.click(screen.getByRole('button', { name: 'Continue on this device' }));
     expect(await screen.findByText(/not written to the trail — insert refused/)).toBeInTheDocument();
   });
@@ -211,7 +216,7 @@ describe('PasskeyRows — adding, removing, checking', () => {
   it('says when the email about a new passkey could not be sent (ADR 0229, round 6)', async () => {
     api.addPasskey.mockResolvedValue({ passkey: LIVE, audited: true, auditReason: null, notified: true, mailed: false });
     draw();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }));
+    fireEvent.click(await inHeader('Add a passkey'));
     fireEvent.click(screen.getByRole('button', { name: 'Continue on this device' }));
     expect(await screen.findByText(/email to your account about it could not be sent/)).toBeInTheDocument();
   });
@@ -219,7 +224,7 @@ describe('PasskeyRows — adding, removing, checking', () => {
   it('describes a closed device prompt as that, not as a fault', async () => {
     api.addPasskey.mockRejectedValue(Object.assign(new Error('The operation either timed out or was not allowed.'), { name: 'NotAllowedError' }));
     draw();
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }));
+    fireEvent.click(await inHeader('Add a passkey'));
     fireEvent.click(screen.getByRole('button', { name: 'Continue on this device' }));
     expect(await screen.findByText('Nothing was added — the device prompt was closed or timed out.')).toBeInTheDocument();
   });
@@ -240,7 +245,7 @@ describe('PasskeyRows — adding, removing, checking', () => {
     api.readout = readout({ passkeys: [LIVE] });
     api.checkPasskey.mockResolvedValue({ passkey: LIVE, audited: true, auditReason: null, notified: false });
     draw();
-    fireEvent.click(await screen.findByRole('button', { name: 'Check a passkey' }));
+    fireEvent.click(await inHeader('Check a passkey'));
     expect(await screen.findByText('Work laptop answered. Nothing was approved by it.')).toBeInTheDocument();
   });
 });

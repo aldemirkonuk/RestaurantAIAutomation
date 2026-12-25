@@ -41,8 +41,8 @@ import {
   currencyForCountry,
   currencyLabel,
 } from '@/lib/currency';
-import { Action, Note, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
-import { EM, MONO, SANS } from './st-format';
+import { About, Action, Note, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
+import { EM } from './st-format';
 import { currencyCert } from './certaintyTally';
 import type { HouseCurrencyRegister, SettingsNextData } from './useSettingsNextData';
 
@@ -107,14 +107,11 @@ function CurrencyBody({
 
   return (
     <>
-      <Note>
-        This is what this house REPORTS in. It is not the currency of any recorded price: each invoice keeps the
-        currency its vendor billed in, and nothing anywhere in this system converts — there is no exchange rate here,
-        and inventing one would be inventing the answer.
-      </Note>
+      
 
       <Row
         label="What money does it count in?"
+        say={reg.code ? currencyLabel(reg.code) : <>{EM} <strong>{CURRENCY_NOT_RECORDED}</strong>. Money shows without a currency until you choose.</>}
         cert={currencyCert(reg)}
         consequence={
           reg.code ? (
@@ -138,7 +135,7 @@ function CurrencyBody({
           readBy: 'every money figure the product prints',
         }}
         control={
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <span className="st-form">
             <label htmlFor="st-currency" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
               Currency
             </label>
@@ -169,22 +166,21 @@ function CurrencyBody({
           </span>
         }
       >
-        <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
+        <p className="st-caption">
           {statement}
         </p>
         {reg.statedBy?.name && (
-          <p style={{ fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4)', margin: '3px 0 0' }}>
+          <p className="st-caption">
             stated by · {reg.statedBy.name}
           </p>
         )}
         {!canManage && (
-          <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '5px 0 0' }}>
-            Only managers and owners can state the currency this restaurant reports in. The choice is left legible so
-            you can read the rule you may not change, and the gateway refuses it independently of this page.
+          <p className="st-caption">
+            Only managers and owners can state the currency this restaurant reports in.
           </p>
         )}
         {reg.audited === false && (
-          <p role="alert" style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-1)', margin: '5px 0 0' }}>
+          <p role="alert" className="st-failed">
             The currency was recorded, but the change was not written to the trail — {reg.auditReason ?? 'no reason was given'}.
             &ldquo;What changed here&rdquo; will not show it.
           </p>
@@ -196,11 +192,15 @@ function CurrencyBody({
         what="Nothing was recorded; the code on the row is unchanged."
       />
 
-      <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '14px 0 0' }}>
-        A house being created is asked this on the sign-up form, where the answer is defaulted from its address and
-        confirmed by a person. This register is the same question for a house that already exists — the eleven that
-        hold no currency today were never asked, because nothing ever asked: the column answered for them.
-      </p>
+      <About label="What this does and does not change">
+        <p>This is what this house REPORTS in. It is not the currency of any recorded price: each invoice keeps the
+        currency its vendor billed in, and nothing anywhere in this system converts — there is no exchange rate here,
+        and inventing one would be inventing the answer.</p>
+        <p>
+          A new restaurant is asked this when it signs up, defaulted from its address and confirmed by a person. This is
+          the same question for one that already exists.
+        </p>
+      </About>
     </>
   );
 }
