@@ -138,7 +138,7 @@ describe('WaitingFlag on a row', () => {
       }),
     ]);
     const words = [
-      screen.getByText('Focus on this').parentElement?.textContent ?? '',
+      screen.getByText('Focus on this:').parentElement?.textContent ?? '',
       screen.getByText(/Couldn’t check/).textContent ?? '',
     ].join(' ');
     expect(words).not.toMatch(/\d/);

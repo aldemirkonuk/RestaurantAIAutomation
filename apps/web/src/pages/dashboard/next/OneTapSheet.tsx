@@ -200,11 +200,13 @@ export function OneTapSheet({
   };
 
   const field: CSSProperties = {
-    fontSize: 12.5,
+    // 16px, so a phone does not zoom in on focus.
+    fontSize: 16,
     width: '100%',
+    minHeight: 44,
     marginTop: 4,
-    padding: '7px 9px',
-    borderRadius: 4,
+    padding: '8px 12px',
+    borderRadius: 8,
     border: '1px solid var(--paper-2)',
     background: 'var(--paper-0)',
     color: 'var(--ink-1)',
@@ -219,12 +221,12 @@ export function OneTapSheet({
   const standing = register.state === 'ready' ? register.rows.filter((a) => a.status === 'pending').length : 0;
   const railLine =
     register.state === 'ready'
-      ? `${standing} ${standing === 1 ? 'action stands' : 'actions stand'} on this rail, read just now.`
+      ? `${standing} ${standing === 1 ? 'task is' : 'tasks are'} open on this list, read just now.`
       : register.state === 'loading'
-        ? 'The rail is still being read, so how many actions stand on it is not known yet.'
+        ? 'The list is still being read, so how many tasks are open is not known yet.'
         : register.failure.forbidden
-          ? 'This account may not read the rail, so how many actions stand on it is unknown — this is not an empty rail.'
-          : 'The rail couldn’t be reached just now, so how many actions stand on it is unknown — this is not an empty rail.';
+          ? 'This account may not read the list, so how many tasks are open is not known. It is not an empty list.'
+          : 'The list couldn’t be reached just now, so how many tasks are open is not known. It is not an empty list.';
 
   return (
     <Sheet
@@ -235,17 +237,16 @@ export function OneTapSheet({
          thing the eye does. */
       label={
         editing
-          ? 'Change an action on the rail. Saving writes it to this house’s rail under your name. Leaving writes nothing and keeps your words.'
-          : 'Write a one-tap action of your own. Saving puts it on this house’s rail under your name. Leaving writes nothing and keeps your words.'
+          ? 'Change a task. Saving writes it to this house’s list under your name. Leaving writes nothing and keeps your words.'
+          : 'Write a task of your own. Saving puts it on this house’s list under your name. Leaving writes nothing and keeps your words.'
       }
-      eyebrow="The rail"
-      title={editing ? 'Change this action' : 'A one-tap action of your own'}
+      title={editing ? 'Change this task' : 'A task of your own'}
       closeLabel="Leave it"
       initialFocusRef={titleRef}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-[11px] text-inkm-4">
-            An action names what it will do before it does it.
+          <span className="text-[13px] text-inkm-4">
+            A task names what it will do before it does it.
           </span>
           <div className="flex items-center gap-2">
             {editing && (
@@ -254,9 +255,9 @@ export function OneTapSheet({
                 disabled={busy}
                 data-testid="one-tap-remove"
                 onClick={() => void onRemove(editing.id).catch(() => undefined)}
-                className="rounded border border-paper-2 px-2.5 py-1.5 text-[11.5px] text-inkm-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal"
+                className="dn-btn mdv-press"
               >
-                Take it off the rail
+                Remove this task
               </button>
             )}
             <button
@@ -264,20 +265,20 @@ export function OneTapSheet({
               form="one-tap-form"
               disabled={!canSave}
               data-testid="one-tap-save"
-              className="dn-ink rounded border border-seal-ring bg-seal-tint px-3 py-1.5 text-[11.5px] font-semibold text-seal disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal"
+              className="dn-btn dn-btn--main mdv-press"
             >
               {busy
-                ? 'Writing it down…'
+                ? 'Saving…'
                 : editing
                   ? 'Save the change'
-                  : 'Put it on the rail'}
+                  : 'Add this task'}
             </button>
           </div>
         </div>
       }
     >
-      <form id="one-tap-form" onSubmit={submit} className="flex flex-col gap-3.5">
-        <label className="block text-[11px] text-inkm-4">
+      <form id="one-tap-form" onSubmit={submit} className="flex flex-col gap-6">
+        <label className="block text-[13px] text-inkm-4">
           What it does
           <input
             ref={titleRef}
@@ -290,7 +291,7 @@ export function OneTapSheet({
           />
         </label>
 
-        <label className="block text-[11px] text-inkm-4">
+        <label className="block text-[13px] text-inkm-4">
           A line of context (optional)
           <input
             style={field}
@@ -301,7 +302,7 @@ export function OneTapSheet({
           />
         </label>
 
-        <label className="block text-[11px] text-inkm-4">
+        <label className="block text-[13px] text-inkm-4">
           Where it is done (optional)
           <input
             style={field}
@@ -313,14 +314,14 @@ export function OneTapSheet({
           />
         </label>
         {urlProblem && (
-          <p role="status" data-testid="one-tap-url-problem" className="-mt-2 text-[11px] text-inkm-2">
+          <p role="status" data-testid="one-tap-url-problem" className="-mt-2 text-[13px] text-inkm-2">
             {urlProblem}
           </p>
         )}
 
         <fieldset className="border-0 p-0">
-          <legend className="text-[11px] text-inkm-4">How much it presses</legend>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <legend className="text-[13px] text-inkm-4">How much it presses</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
             {PRESSES.map((p) => {
               const on = draft.priority === p.value;
               return (
@@ -329,7 +330,7 @@ export function OneTapSheet({
                   type="button"
                   aria-pressed={on}
                   onClick={() => set({ priority: p.value })}
-                  className={`rounded border px-2 py-1 text-[11px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal ${
+                  className={`mdv-press min-h-11 rounded-lg border px-3 text-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal ${
                     on
                       ? 'border-seal-ring bg-seal-tint font-semibold text-seal'
                       : 'border-paper-2 text-inkm-2'
@@ -343,8 +344,8 @@ export function OneTapSheet({
         </fieldset>
 
         <fieldset className="border-0 p-0">
-          <legend className="text-[11px] text-inkm-4">The mark it wears</legend>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <legend className="text-[13px] text-inkm-4">The mark it wears</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
             {ONE_TAP_MARKS.map((m) => {
               const on = draft.mark === m.name;
               const Icon = m.icon;
@@ -356,11 +357,11 @@ export function OneTapSheet({
                   aria-label={m.label}
                   title={m.label}
                   onClick={() => set({ mark: m.name })}
-                  className={`rounded border p-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal ${
+                  className={`mdv-press inline-flex h-11 w-11 items-center justify-center rounded-lg border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal ${
                     on ? 'border-seal-ring bg-seal-tint text-seal' : 'border-paper-2 text-inkm-2'
                   }`}
                 >
-                  <Icon size={14} strokeWidth={1.75} aria-hidden />
+                  <Icon size={18} strokeWidth={1.75} aria-hidden />
                 </button>
               );
             })}
@@ -372,13 +373,13 @@ export function OneTapSheet({
             pretending: `one_tap_actions` carries no trigger, and nothing reads
             this table on a threshold or a clock. ADR 0083. */}
         <fieldset className="border-0 p-0">
-          <legend className="text-[11px] text-inkm-4">Runs</legend>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <legend className="text-[13px] text-inkm-4">Runs</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
             <span
               data-testid="one-tap-trigger-tap"
-              className="inline-flex items-center gap-1.5 rounded border border-seal-ring bg-seal-tint px-2 py-1 text-[11px] font-semibold text-seal"
+              className="inline-flex items-center gap-2 min-h-11 rounded-lg border border-seal-ring bg-seal-tint px-3 text-[14px] font-semibold text-seal"
             >
-              <Hand size={11} strokeWidth={1.75} aria-hidden />
+              <Hand size={14} strokeWidth={1.75} aria-hidden />
               When I tap it
             </span>
             {['On a threshold', 'On a schedule'].map((label) => (
@@ -387,27 +388,27 @@ export function OneTapSheet({
                 type="button"
                 disabled
                 aria-disabled="true"
-                className="inline-flex cursor-not-allowed items-center gap-1.5 rounded border border-paper-2 px-2 py-1 text-[11px] text-inkm-4 opacity-60"
+                className="inline-flex cursor-not-allowed items-center gap-2 min-h-11 rounded-lg border border-paper-2 px-3 text-[14px] text-inkm-4"
               >
-                <Lock size={11} strokeWidth={1.75} aria-hidden />
+                <Lock size={14} strokeWidth={1.75} aria-hidden />
                 {label}
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[11px] text-inkm-4" data-testid="one-tap-trigger-note">
+          <p className="mt-2 text-[13px] text-inkm-4" data-testid="one-tap-trigger-note">
             {/* DASH-W28 (P5): the same fact without our internals. */}
-            An action on this rail runs when a person taps it. Running on a threshold or on a
+            A task here runs when a person taps it. Running on a threshold or on a
             schedule isn’t built yet, so those two are shut rather than saved and ignored.
           </p>
         </fieldset>
 
-        <p className="border-t border-paper-2 pt-2.5 text-[11px] text-inkm-4">
-          {railLine} An action you write is recorded against your name. Putting it on the rail
+        <p className="border-t border-paper-2 pt-2.5 text-[13px] text-inkm-4">
+          {railLine} A task you write is recorded against your name. Adding it
           sends nothing and orders nothing; anything it leads to still needs its own seal.
         </p>
 
         {failureNote && (
-          <p role="status" data-testid="one-tap-failure" className="text-[11.5px] text-inkm-2">
+          <p role="status" data-testid="one-tap-failure" className="text-[13px] text-inkm-2">
             {failureNote}
           </p>
         )}

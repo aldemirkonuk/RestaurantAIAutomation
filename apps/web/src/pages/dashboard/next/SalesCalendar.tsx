@@ -26,9 +26,7 @@
  *  - When the endpoint is unreachable the grid keeps its day numbers and the
  *    figures are skeletons/em dashes — never fabricated zeros.
  *
- * Motion: cells arrive staggered on each month's first paint (ent-01
- * lineage: clip wipe + 6px rise on the settle curve, decaying interval).
- * All of it collapses under prefers-reduced-motion via lib/mudavym.animate.
+ * Motion: a month's days settle in once, in reading order. All of it collapses under prefers-reduced-motion via lib/mudavym.animate.
  */
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -45,7 +43,6 @@ import {
   type MonthLedger,
 } from './useDashboardNextData';
 import { DASH, dateIn, figure, longDay, money, monthName } from './format';
-import { SERIF } from './fonts';
 import DayDetail from './DayDetail';
 import { TryAgain } from './TryAgain';
 
@@ -89,44 +86,40 @@ export interface SalesCalendarProps {
    * their shade measures deliveries; no dollar figure is drawn.
    */
   seesAmounts?: boolean;
+  /** Today's net sales in words, each time a month holding today answers; null when none may be said. */
+  onToday?: (sales: { figure: string; note: string | null } | null) => void;
 }
 
-const MONO_FIG = { fontFamily: "'JetBrains Mono', ui-monospace, monospace", fontVariantNumeric: 'tabular-nums' } as const;
+const MONO_FIG = { fontWeight: 600, fontVariantNumeric: 'tabular-nums' } as const;
 
 /*
  * A cell sizes what it holds by its OWN width, never the viewport's (ADR 0290
- * §9). Inside the app shell the rooms rail (232 px) and the open counter
- * (320 px from a 1280 px window) leave a cell 36.9 px wide at 1280 px —
- * narrower than on a phone — so `dashboard-next.css`'s 720 px breakpoint
- * never sees it, and a 12 px "$4.2K" drew as "$4.2". So the cell is a size
- * container; its side padding narrows from 7 px to 3 px with it (a grid
- * item's percentage padding reads its own track), and its figure and words
- * are sized in `cqi`, hundredths of the cell's inner width.
+ * §9): with the rooms rail and the counter open a cell at a 1280 px window is
+ * narrower than on a phone. The cell is a size container, its side padding
+ * narrows with it, and its figure is sized in `cqi`, hundredths of its inner
+ * width. Nothing goes under 11 px: a figure that would is not drawn at all
+ * (`@container` in dashboard-next.css) and the square keeps its shade.
  */
-export const CELL_SIDE = 'clamp(3px, calc(25% - 6px), 7px)';
+export const CELL_SIDE = 'clamp(5px, 9%, 8px)';
 const CELL_BOX = { containerType: 'inline-size', paddingLeft: CELL_SIDE, paddingRight: CELL_SIDE } as const;
 
-/** JetBrains Mono advances 0.6 em a character; the cell sets -0.01 em. */
-const MONO_ADVANCE_EM = 0.59;
+/** The widest digit-and-letter advance of the text face at 600, in em. */
+const FIG_ADVANCE_EM = 0.62;
 
 /**
  * The cell headline's size: 12 px where it fits, else the size at which the
- * month's longest headline exactly fills the cell's inner width. One size for
- * the whole month, so a figure's size never stands in for its magnitude.
+ * month's longest headline exactly fills the cell's inner width, never under
+ * 11 px. One size for the whole month, so a figure's size never stands in for
+ * its magnitude.
  */
 export function cellFigureSize(longest: number): string {
   if (longest <= 1) return '12px';
-  const cqi = Math.floor((100 / (MONO_ADVANCE_EM * longest)) * 100) / 100;
-  return `min(12px, ${cqi}cqi)`;
+  const cqi = Math.floor((100 / (FIG_ADVANCE_EM * longest)) * 100) / 100;
+  return `max(11px, min(12px, ${cqi}cqi))`;
 }
 
-/**
- * The cell's words ("from N of M checks", "not recorded", "N orders"): 9 px
- * where the longest of their words fits, else the size at which "checks"
- * (3.45 em in the text face) fills the cell. They wrap between words, and a
- * word wider than the cell still breaks rather than run off its edge.
- */
-export const CELL_WORDS_SIZE = 'min(9px, 28.5cqi)';
+/** The cell's words ("from N of M checks", "not recorded", "N orders"). */
+export const CELL_WORDS_SIZE = '11px';
 
 /**
  * A size, carried as `--dn-cell-size` and read back as the font size: the
@@ -139,18 +132,13 @@ function cellSized(size: string): CSSProperties {
 
 const CELL_WORDS: CSSProperties = {
   ...cellSized(CELL_WORDS_SIZE),
-  lineHeight: 1.15,
+  lineHeight: '14px',
   overflowWrap: 'anywhere',
 };
-// "recorded" breaks inside the word ("record" / "ed") in every cell measured up
-// to 49.4 px wide and reads whole from 59.7 px. The founder kept his words
-// over a shorter cell form (ADR 0290 §9).
 const NOT_RECORDED_FIG: CSSProperties = {
   ...CELL_WORDS,
-  fontFamily: 'inherit',
-  fontStyle: 'italic',
   fontWeight: 400,
-  color: 'var(--ink-4, #665D50)',
+  color: 'var(--ink-2)',
 };
 
 /**
@@ -247,7 +235,7 @@ function cellLabel(
   return `${head}: ${parts.join(', ')}`;
 }
 
-export function SalesCalendar({ restaurantId, alerts, activity, zone = null, seesAmounts: mayShow = true }: SalesCalendarProps) {
+export function SalesCalendar({ restaurantId, alerts, activity, zone = null, seesAmounts: mayShow = true, onToday }: SalesCalendarProps) {
   const now = new Date();
   // DASH-W20: the clock's today is the house's (the stats' zone) — it picks the
   // month the address leaves out. ADR 0290: once the month answers, its own
@@ -302,6 +290,22 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
   // gates sales and amounts on the same roles (owner, manager).
   const salesShown = seesAmounts && ledger?.sales === 'shown';
   const zoneUnset = ledger?.zoneUnset === true;
+  const todayRow = daily.find((d) => d.date === todayStr);
+  const todayFigure =
+    ledger && todayRow
+      ? !salesShown || zoneUnset
+        ? null
+        : todayRow.checks != null && todayRow.checks > 0 && todayRow.net_sales == null
+          ? NOT_RECORDED
+          : money(todayRow.checks == null ? null : todayRow.net_sales)
+      : undefined;
+  const todayNote = todayRow
+    ? (fromChecks(todayRow.net_checks, todayRow.checks) ??
+      (todayRow.checks ? `${todayRow.checks} ${todayRow.checks === 1 ? 'check' : 'checks'}` : null))
+    : null;
+  useEffect(() => {
+    if (todayFigure !== undefined) onToday?.(todayFigure === null ? null : { figure: todayFigure, note: todayNote });
+  }, [todayFigure, todayNote, onToday]);
   const monthSales = monthSalesSaid(ledger);
   const headline = (d: DayLedger | undefined): number | null =>
     d ? (salesShown ? d.net_sales : seesAmounts ? d.procurement_spend : d.order_count) : null;
@@ -339,15 +343,15 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
     if (month.state !== 'ready' || !gridRef.current) return;
     const cells = gridRef.current.querySelectorAll<HTMLElement>('.dn-cell:not([data-blank="true"])');
     let delay = 0;
-    let gap = 16;
+    let gap = 12;
     cells.forEach((cell) => {
       animate(
         cell,
         [
-          { opacity: 0, transform: 'translateY(6px)', clipPath: 'inset(0 100% 0 0)' },
-          { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0 0)' },
+          { opacity: 0, transform: 'translateY(6px)' },
+          { opacity: 1, transform: 'none' },
         ],
-        { easing: settle.easing, ms: 420 },
+        { easing: settle.easing, ms: 320 },
         { delay },
       );
       delay += gap;
@@ -364,72 +368,64 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
 
   return (
     <section
-      className="rounded-lg border border-paper-2 bg-paper-0"
+      className="dn-card"
       aria-label={salesShown ? 'Sales calendar — net sales per day' : seesAmounts ? 'Month calendar — paid to vendors per day' : 'Month calendar — deliveries per day'}
     >
-      {/* header */}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-4 sm:px-5">
-        <div className="flex items-baseline gap-3">
-          <h2 className="text-[22px] font-medium text-inkm-1" style={{ fontFamily: SERIF }}>
-            {monthName(cursor.month)}{' '}
-            <span className="text-inkm-4">{cursor.year}</span>
-          </h2>
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={() => nav(-1)} aria-label="Previous month"
-              className="dn-ink rounded px-2 py-0.5 text-inkm-4 hover:bg-paper-1 hover:text-inkm-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal">
-              ‹
+      <div className="dn-cardhead">
+        <h2 className="dn-h2">
+          {monthName(cursor.month)} <span className="font-normal text-inkm-4">{cursor.year}</span>
+        </h2>
+        <div className="flex items-center gap-2">
+          {!isCurrentMonth && (
+            <button type="button" onClick={() => show(null, null)} className="dn-btn">
+              Today
             </button>
-            {!isCurrentMonth && (
-              <button type="button"
-                onClick={() => show(null, null)}
-                className="dn-ink rounded px-2 py-0.5 text-[11px] uppercase tracking-[0.1em] text-inkm-4 hover:bg-paper-1 hover:text-inkm-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal">
-                Today
-              </button>
-            )}
-            <button type="button" onClick={() => nav(1)} aria-label="Next month"
-              className="dn-ink rounded px-2 py-0.5 text-inkm-4 hover:bg-paper-1 hover:text-inkm-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal">
-              ›
-            </button>
-          </div>
+          )}
+          <button type="button" onClick={() => nav(-1)} aria-label="Previous month" className="dn-icon">
+            ‹
+          </button>
+          <button type="button" onClick={() => nav(1)} aria-label="Next month" className="dn-icon">
+            ›
+          </button>
         </div>
-        <p className="text-[12px] text-inkm-4" data-testid="dn-month-totals">
-          {salesShown && (
-            <>
-              net sales{' '}
-              <span className="text-inkm-1" style={monthSales.figure === NOT_RECORDED ? undefined : MONO_FIG}>
-                {monthSales.figure}
-              </span>
-              {monthSales.from.map((f) => (
-                <span key={f} data-testid="dn-month-from">
-                  {' · '}
-                  {f}
-                </span>
-              ))}
-              {' · '}
-            </>
-          )}
-          {seesAmounts && (
-            <>
-              paid to vendors{' '}
-              <span className="text-inkm-1" style={MONO_FIG}>
-                {money(ledger?.monthlySpend)}
-              </span>
-              {' · '}
-            </>
-          )}
-          <span className="text-inkm-1" style={MONO_FIG}>
-            {figure(ledger?.monthlyBottles)}
-          </span>{' '}
-          {month.state === 'ready' && month.ledger.monthlyBottles === 1 ? 'bottle' : 'bottles'} in
-        </p>
       </div>
+      <p className="dn-note" data-testid="dn-month-totals">
+        {salesShown && (
+          <>
+            net sales{' '}
+            <span className="text-inkm-1" style={monthSales.figure === NOT_RECORDED ? undefined : MONO_FIG}>
+              {monthSales.figure}
+            </span>
+            {monthSales.from.map((f) => (
+              <span key={f} data-testid="dn-month-from">
+                {' · '}
+                {f}
+              </span>
+            ))}
+            {' · '}
+          </>
+        )}
+        {seesAmounts && (
+          <>
+            paid to vendors{' '}
+            <span className="text-inkm-1" style={MONO_FIG}>
+              {money(ledger?.monthlySpend)}
+            </span>
+            {' · '}
+          </>
+        )}
+        <span className="text-inkm-1" style={MONO_FIG}>
+          {figure(ledger?.monthlyBottles)}
+        </span>{' '}
+        {month.state === 'ready' && month.ledger.monthlyBottles === 1 ? 'bottle' : 'bottles'} in
+      </p>
 
       {zoneUnset && (
-        <p className="px-4 pt-2 text-[12px] italic text-inkm-4 sm:px-5" data-testid="dn-zone-unset">
+        <p className="dn-note mt-2" data-testid="dn-zone-unset">
           {DASH} This house’s time zone isn’t set, so no day’s figures can be filed yet.{' '}
           <Link
             to="/settings?tab=time-zone"
-            className="not-italic text-inkm-1 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal"
+            className="text-inkm-1 underline underline-offset-2"
           >
             Set the time zone
           </Link>
@@ -437,16 +433,16 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
       )}
 
       {/* weekday header */}
-      <div className="dn-cal-grid px-4 pt-3 sm:px-5" aria-hidden>
+      <div className="dn-cal-grid mt-4" aria-hidden>
         {WEEKDAYS.map((w) => (
-          <p key={w} className="pb-1 text-center text-[10px] font-semibold uppercase tracking-[0.12em] text-inkm-4">
+          <p key={w} className="dn-weekday">
             {w}
           </p>
         ))}
       </div>
 
       {/* the grid */}
-      <div ref={gridRef} className="dn-cal-grid px-4 pb-4 sm:px-5">
+      <div ref={gridRef} className="dn-cal-grid mt-2">
         {Array.from({ length: firstWeekday }, (_, i) => (
           <div key={`b${i}`} className="dn-cell" data-blank="true" aria-hidden />
         ))}
@@ -458,7 +454,7 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
           // No today mark when the house has no zone (ADR 0290).
           const isToday = houseToday !== null && dateStr === todayStr;
           const head = zoneUnset ? null : headline(day);
-          const heat = head != null && head > 0 ? 0.06 + 0.3 * (head / maxHead) : 0;
+          const heat = head != null && head > 0 ? 0.05 + 0.17 * (head / maxHead) : 0;
           const fig = cellFigure(day, salesShown, zoneUnset, seesAmounts);
           // Count and say: a figure short of its day's checks says so here.
           const from = salesShown && !zoneUnset && day ? fromChecks(day.net_checks, day.checks) : null;
@@ -502,11 +498,17 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
               ) : (
                 <span
                   className="dn-cell-fig"
+                  data-wide={!isFuture && fig.length > 2}
                   // "not recorded" is words, not a figure: the text face, the
                   // cell's word size, free to wrap inside a narrow cell.
                   style={!isFuture && fig === NOT_RECORDED ? NOT_RECORDED_FIG : cellSized(figSize)}
                 >
                   {isFuture ? '' : fig}
+                </span>
+              )}
+              {!isFuture && fig === NOT_RECORDED && (
+                <span className="dn-cell-narrow" aria-hidden>
+                  {DASH}
                 </span>
               )}
               {!isFuture && month.state !== 'loading' && from && (
@@ -520,7 +522,7 @@ export function SalesCalendar({ restaurantId, alerts, activity, zone = null, see
       </div>
 
       {month.state === 'unknown' && (
-        <p className="px-4 pb-4 text-[12px] italic text-inkm-4 sm:px-5">
+        <p className="dn-note mt-2">
           {DASH} This month’s ledger couldn’t be reached. The days keep their places.
           <TryAgain onRetry={refetchMonth} />
         </p>

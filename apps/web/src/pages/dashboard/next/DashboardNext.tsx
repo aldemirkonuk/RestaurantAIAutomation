@@ -1,41 +1,34 @@
 /**
- * DashboardNext — the Mudavym redesign of `/` (ADR 0044), built from the
- * founder's 2026-08-29 verdicts:
+ * `/`: what needs me now, and how is today going (ADR 0044, ADR 0443).
  *
- *  - the TradeZella-style SALES CALENDAR is the headline (SalesCalendar):
- *    a month grid where each day carries its own result and clicking a day
- *    opens everything that happened on it;
- *  - the serif "Good evening" opening (Fraunces speaks);
- *  - the "Waiting on you" approvals queue;
- *  - honest empty states everywhere, em dash for every unknown, and figures
- *    that are labelled as what they are (vendor spend, never "revenue").
+ * Two homes behind one address. Staff get StaffHome: count, receive, ask, and
+ * the bottles running low. Everyone else gets the desk: the queue that waits on
+ * a person first, today's figures beside it, then the month (SalesCalendar).
+ * Staff reach the same desk at `/?view=day`, without money, and a link that
+ * names a day or a month opens the desk for them too.
  *
- * Live for every house since ADR 0149 row 36 (2026-09-17, "16 locked
- * pages"): `dashboard` is in `LIVE_PAGES`, so `useMudavymDesign` resolves this
- * page in code and `mudavym_design_dashboard` is no longer read (the QA
- * `localStorage["mudavym.design.dashboard"]` override still forces legacy on
- * one browser, for comparison). The root here carries the `.mudavym` token
- * scope itself, so the page stands alone in tests and sandboxes (PageGate
- * adds no second scope).
+ * A role the page does not know yet gets the desk without money (DASH-G5).
  *
- * The ground is Warm Charcoal in EVERY app theme (founder, 2026-09-12): the
- * `.mudavym` scope paints the decided ground and the light/dark toggle does
- * not reach into it. The page does NOT follow the user's theme; the rest of
- * the app still does.
+ * The root carries the `.mudavym` scope itself, so the page stands alone in
+ * tests and sandboxes. The ground does not follow the app's theme toggle.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useState, useMemo, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { Wordmark } from '@/components/mudavym';
 import { DayLine } from '@/components/mudavym/DayLine';
-import { animate, settle } from '@/lib/mudavym';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { SlidingPill } from '@/components/mudavym/SlidingPill';
+import { Why } from '@/components/mudavym/Why';
+import { useArrive } from '@/lib/mudavym/pageMotion';
+import { useMudavymDesign } from '@/lib/mudavym/useMudavymDesign';
 import { houseZoneOf, useDashboardSpine } from './useDashboardNextData';
-import { hourIn } from './format';
-import { SERIF } from './fonts';
-import KpiRow from './KpiRow';
+import { DASH, hourIn } from './format';
+import KpiRow, { type TodaySales } from './KpiRow';
 import SalesCalendar from './SalesCalendar';
 import WaitingOnYou from './WaitingOnYou';
 import OneTapPanel from './OneTapPanel';
+import StaffHome from './StaffHome';
 import { ActivityPanel, LowStockPanel, WeekAhead } from './RailPanels';
 import { TryAgain } from './TryAgain';
 import './dashboard-next.css';
@@ -47,7 +40,7 @@ import './dashboard-next.css';
  * DASH-W25 (P5): the greeting only. It used to add where the house stood in
  * its service ("before service" at 16:00–23:00), guessed from the hour alone —
  * so a house open 12:00–23:00 read "before service" mid-shift. The day line
- * below states the house's real hours; the opening no longer guesses them.
+ * states the house's real hours; the opening no longer guesses them.
  */
 function greetingFor(now: Date, zone: string | null): string {
   const h = hourIn(now, zone);
@@ -67,7 +60,32 @@ export interface DashboardNextProps {
   ground?: 'charcoal';
 }
 
-export default function DashboardNext({ ground }: DashboardNextProps) {
+type Tab = 'orders' | 'tasks' | 'low';
+
+/** A read count for a tab: an em dash where it could not be read, nothing while it is on its way. A string, so a zero is not dimmed under contrast. */
+const tabCount = (n: number | null | undefined) => (n === null ? DASH : n === undefined ? undefined : String(n));
+
+/**
+ * A tab's panel. The ones behind stay mounted, so a half-made decision is still
+ * there on the way back; they are shut with `visibility`, not `display`, so
+ * their rows keep their places and nothing flies in when one is reopened.
+ */
+function TabPanel({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <div role="tabpanel" style={on ? { position: 'relative' } : { position: 'relative', height: 0, overflow: 'hidden', visibility: 'hidden' }}>
+      {children}
+    </div>
+  );
+}
+
+export default function DashboardNext(props: DashboardNextProps) {
+  const { activeRole } = useAuth();
+  const [params] = useSearchParams();
+  const wantsDay = params.get('view') === 'day' || params.has('day') || params.has('month');
+  return activeRole === 'staff' && !wantsDay ? <StaffHome /> : <Desk {...props} />;
+}
+
+function Desk({ ground }: DashboardNextProps) {
   const { user, activeRestaurantId, activeRole } = useAuth();
   const spine = useDashboardSpine(activeRestaurantId);
   // DASH-W22 (founder, 2026-10-01, "A: hide amounts for staff"): staff see
@@ -81,20 +99,6 @@ export default function DashboardNext({ ground }: DashboardNextProps) {
   const statsAmounts = (spine.stats as { amounts?: string } | null | undefined)?.amounts;
   const roleSeesAmounts = activeRole === 'owner' || activeRole === 'manager';
   const seesAmounts = statsAmounts !== 'withheld' && roleSeesAmounts;
-  const headRef = useRef<HTMLElement | null>(null);
-
-  // One quiet entrance for the opening line — settle, 6px, once.
-  useEffect(() => {
-    if (!headRef.current) return;
-    animate(
-      headRef.current,
-      [
-        { opacity: 0, transform: 'translateY(6px)' },
-        { opacity: 1, transform: 'none' },
-      ],
-      { easing: settle.easing, ms: 420 },
-    );
-  }, []);
 
   const now = useMemo(() => new Date(), []);
   const zone = houseZoneOf(spine.stats);
@@ -111,23 +115,23 @@ export default function DashboardNext({ ground }: DashboardNextProps) {
   let standing: string;
   const unread: string[] = [];
   if (pendingCount === undefined || lowStockCount === undefined) {
-    standing = 'Taking the room’s temperature…';
+    standing = 'Reading today…';
   } else if (pendingCount === null && lowStockCount === null) {
     standing = 'The house’s figures couldn’t be reached just now.';
     if (spine.stats === null) unread.push('the totals');
   } else {
     const parts: string[] = [];
     if (pendingCount != null && pendingCount > 0)
-      parts.push(`${pendingCount} ${pendingCount === 1 ? 'approval' : 'approvals'}`);
+      parts.push(`${pendingCount} ${pendingCount === 1 ? 'order' : 'orders'} to approve`);
     if (lowStockCount != null && lowStockCount > 0)
-      parts.push(`${lowStockCount} low-stock ${lowStockCount === 1 ? 'item' : 'items'}`);
+      parts.push(`${lowStockCount} ${lowStockCount === 1 ? 'item' : 'items'} running low`);
     if (pendingCount === null) unread.push('the approvals');
     if (lowStockCount === null) unread.push('stock levels');
     if (spine.stats === null) unread.push('the totals');
     // "Nothing is waiting on you" is only true when both halves answered.
     standing =
       parts.length > 0
-        ? `${parts.join(' and ')} ${parts.length > 1 || pendingCount! > 1 || (lowStockCount ?? 0) > 1 ? 'are' : 'is'} waiting on you.`
+        ? `${parts.join(' and ')}.`
         : pendingCount === null
           ? 'No item is running low.'
           : lowStockCount === null
@@ -140,121 +144,151 @@ export default function DashboardNext({ ground }: DashboardNextProps) {
   }
   const canRetry = pendingCount === null || lowStockCount === null || spine.stats === null;
 
-  let dateLine: string;
-  try {
-    dateLine = now.toLocaleDateString('en-US', {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric',
-      timeZone: zone ?? undefined,
-    });
-  } catch {
-    dateLine = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-  }
+  const [tasks, setTasks] = useState<number | null | undefined>(undefined);
+  const [picked, setPicked] = useState<Tab | null>(null);
+  // The first list with something in it, until all three have answered or a
+  // person picks: a list that empties under your hand does not swap itself away.
+  const first: Tab =
+    pendingCount !== 0 ? 'orders' : tasks ? 'tasks' : lowStockCount ? 'low' : 'orders';
+  const settled = pendingCount !== undefined && lowStockCount !== undefined && tasks !== undefined;
+  useEffect(() => {
+    if (settled) setPicked((p) => p ?? first);
+  }, [settled, first]);
+  const tab = picked ?? first;
 
-  // `min-h-screen`, NOT `min-h-full`. DashboardLayout's <main> is itself
-  // `min-h-screen` with no resolved height on the chain above it
-  // (components/layout/DashboardLayout.tsx:85), so a percentage minimum
-  // resolves against a content-sized parent: measured, this child came out at
-  // 18.5px against a 563px viewport, leaving the light app shell showing below
-  // a charcoal band — a seam across the first page a manager lands on. Every
-  // other Next page states the viewport minimum directly; this one now matches.
+  const [todaySales, setTodaySales] = useState<TodaySales | null>(null);
+  const onToday = useCallback((s: TodaySales | null) => {
+    setTodaySales((was) => (was?.figure === s?.figure && was?.note === s?.note ? was : s));
+  }, []);
+  const shellOn = useMudavymDesign('shell');
+  const arrive = useArrive<HTMLDivElement>();
+
+  const isNew = spine.stats?.totalWines === 0 && !pendingCount && !lowStockCount;
+  const action =
+    isNew && roleSeesAmounts ? (
+      <Link to={activeRole === 'manager' ? '/menu' : '/get-started'} className="dn-btn dn-btn--main mdv-press">
+        Read your menu
+      </Link>
+    ) : pendingCount ? (
+      <Link to="/orders?station=pending" className="dn-btn dn-btn--main mdv-press">
+        {pendingCount === 1 ? 'Review the order' : `Review ${pendingCount} orders`}
+      </Link>
+    ) : lowStockCount ? (
+      <Link to="/inventory" className="dn-btn dn-btn--main mdv-press">
+        Restock {lowStockCount} {lowStockCount === 1 ? 'item' : 'items'}
+      </Link>
+    ) : null;
+
+  // `min-h-screen`, not `min-h-full`: <main> has no resolved height, so a
+  // percentage minimum leaves the app shell's ground showing under the page.
   return (
     <div
       className="mudavym min-h-screen bg-paper-0 text-inkm-1"
       data-ground={ground}
       style={{ fontFamily: '"Plus Jakarta Sans", "DM Sans", system-ui, sans-serif' }}
     >
-      <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 lg:py-8">
-        {/* ── the opening — Fraunces speaks ─────────────────────────────── */}
-        <header ref={headRef} className="mb-6">
-          <p className="text-[11px] uppercase tracking-[0.14em] text-inkm-4">
-            {dateLine}
-          </p>
-          <h1
-            className="mt-1 text-[32px] font-normal leading-tight text-inkm-1 sm:text-[38px]"
-            style={{ fontFamily: SERIF, fontWeight: 420 }}
-          >
-            {greeting}
-            {firstName ? `, ${firstName}` : ''}
-            <span className="text-seal">.</span>
-          </h1>
-          <p className="mt-1 text-[15px] text-inkm-2" style={{ fontFamily: SERIF, fontStyle: 'italic' }}>
-            {standing}
-            {canRetry && <TryAgain onRetry={spine.refetch} />}
-          </p>
-        </header>
-
-        {/* ── the day line (sketch 119 §E) ──────────────────────────────── */}
-        {/* A PAGE element, self-gated by the shell flag — renders nothing
-            when the shell is off. The page's own first line, above the KPI
-            row, per the founder's 2026-09-21 pick. */}
-        <DayLine />
-
-        {/* ── the KPI row ───────────────────────────────────────────────── */}
-        <KpiRow
-          stats={spine.stats}
-          pendingCount={pendingCount}
-          lowStockCount={lowStockCount}
-          seesAmounts={seesAmounts}
+      <div className="dn-page">
+        <PageHead
+          title={
+            <>
+              {greeting}
+              {firstName ? `, ${firstName}` : ''}
+              <span className="text-seal">.</span>
+            </>
+          }
+          status={
+            <>
+              {standing}
+              {canRetry && <TryAgain onRetry={spine.refetch} />}
+            </>
+          }
+          action={action}
+          more={
+            activeRole === 'staff' ? (
+              <Link to="/" className="dn-btn">
+                Back to your home
+              </Link>
+            ) : null
+          }
         />
 
-        {/* ── headline + rail ───────────────────────────────────────────── */}
-        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <SalesCalendar
-            restaurantId={activeRestaurantId}
-            zone={zone}
-            seesAmounts={seesAmounts}
-            alerts={spine.alerts}
-            activity={spine.activity}
-          />
-          <div className="space-y-4">
-            <WaitingOnYou
-              pending={spine.pending}
-              onChanged={spine.refetch}
-              restaurantId={activeRestaurantId}
-              seesAmounts={seesAmounts}
-            />
-            {/* Directly under the approvals queue, by the founder's decision of
-                2026-09-03: an action the house raised is a cousin of an order
-                waiting to be sealed, and belongs beside it rather than inside
-                the day-book at /notifications. */}
-            <OneTapPanel restaurantId={activeRestaurantId} />
-            <WeekAhead restaurantId={activeRestaurantId} zone={zone} />
-            <LowStockPanel items={spine.lowStock} onRetry={spine.refetch} />
-            <ActivityPanel items={spine.activity} />
+        <div ref={arrive} className="dn-grid">
+          <div className="dn-card">
+            <h2 className="dn-h2">Needs you</h2>
+            <div className="mt-2">
+              <SlidingPill<Tab>
+                role="tablist"
+                ariaLabel="What needs you"
+                value={tab}
+                onChange={setPicked}
+                options={[
+                  { value: 'orders', label: 'Orders', count: tabCount(pendingCount), testId: 'dn-tab-orders' },
+                  { value: 'tasks', label: 'Tasks', count: tabCount(tasks), testId: 'dn-tab-tasks' },
+                  { value: 'low', label: 'Running low', count: tabCount(lowStockCount), testId: 'dn-tab-low' },
+                ]}
+              />
+            </div>
+            <TabPanel on={tab === 'orders'}>
+              <WaitingOnYou
+                pending={spine.pending}
+                onChanged={spine.refetch}
+                restaurantId={activeRestaurantId}
+                seesAmounts={seesAmounts}
+              />
+            </TabPanel>
+            <TabPanel on={tab === 'tasks'}>
+              <OneTapPanel restaurantId={activeRestaurantId} active={tab === 'tasks'} onCount={setTasks} />
+            </TabPanel>
+            <TabPanel on={tab === 'low'}>
+              <LowStockPanel items={spine.lowStock} onRetry={spine.refetch} />
+            </TabPanel>
           </div>
-        </div>
 
-        {/* ── the signature ─────────────────────────────────────────────── */}
-        <footer className="mt-10 border-t border-paper-2 pt-4">
-          <div className="flex items-baseline justify-between">
-            <Wordmark size={14} />
-            {/* Sales arrived on the calendar (ADR 0290), so the old blanket
-                line — every figure is procurement — stopped being true. What
-                stays true: vendor money is money out, and net sales add up the
-                subtotal each register check carries. The basis of that
-                subtotal is the adapter's, not ours: generic/CSV pass it
-                through, Square maps net_amounts.total_money, Toast `amount`,
-                Clover writes null (pos-adapters.ts). So "before tax and
-                surcharge" is said only as far as the register sends it so.
-                A check that carries no subtotal is counted, never filled
-                from its total (netsales F1, "Count and say"). */}
-            {/* Only where money is drawn; a staff page carries counts (DASH-W22). */}
+          <section className="dn-card" aria-label="Today">
+            <h2 className="dn-h2">Today</h2>
+            <KpiRow stats={spine.stats} seesAmounts={seesAmounts} todaySales={todaySales} />
+            {shellOn && (
+              <Why label="Hour by hour">
+                <DayLine />
+              </Why>
+            )}
+          </section>
+
+          <div className="dn-wide">
+            <SalesCalendar
+              restaurantId={activeRestaurantId}
+              zone={zone}
+              seesAmounts={seesAmounts}
+              alerts={spine.alerts}
+              activity={spine.activity}
+              onToday={onToday}
+            />
+            {/* Vendor money is money out, and net sales add up the subtotal each
+                register check carries (ADR 0290). The basis of that subtotal is
+                the register's, so "before tax and surcharge" is said only as far
+                as it sends it so. Only where money is drawn (DASH-W22). */}
             {seesAmounts && (
-              <p className="text-[11px] text-inkm-4" data-testid="dn-figures-note">
-                Paid to vendors is money out, not sales. Net sales add up the subtotals register checks
-                carry, voided checks left out — before tax and surcharge when the register sends it that
-                way. A check that carries none is counted, never guessed.
-              </p>
+              <Why label="How these figures are counted">
+                <span data-testid="dn-figures-note">
+                  Paid to vendors is money out, not sales. Net sales add up the subtotals register checks
+                  carry, voided checks left out — before tax and surcharge when the register sends it that
+                  way. A check that carries none is counted, never guessed.
+                </span>
+              </Why>
             )}
           </div>
-          {/* The note-control experiment's standing count used to sit here
-              (ADR 0127 option 8, :120-121). It is a count for the founder, not a line a manager
-              needs before service, so it moves to /logs, the operator page
-              (founder, 2026-10-01, DASH-W5). `noteCloseReportLine` is unchanged
-              for that page to use. */}
-        </footer>
+
+          <div className="dn-wide dn-pair">
+            <div>
+              <h2 className="dn-h2">This week</h2>
+              <WeekAhead restaurantId={activeRestaurantId} zone={zone} />
+            </div>
+            <div>
+              <h2 className="dn-h2">Lately</h2>
+              <ActivityPanel items={spine.activity} />
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

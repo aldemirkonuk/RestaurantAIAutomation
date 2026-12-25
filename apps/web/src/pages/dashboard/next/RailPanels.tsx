@@ -1,11 +1,9 @@
 /**
- * The rail beside the calendar: the week ahead, what's running low, and the
- * recent-activity tape. Every panel carries the honest empty state the
- * founder asked for — "Nothing on the calendar this week." is his exact
- * liked line — and the em-dash rule for unreachable data.
+ * The desk's three quiet lists: the week ahead, what is running low, and what
+ * happened lately. Each says a failed read in words and never draws it empty.
  */
 
-import { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useCalendarEvents } from '@/hooks/queries/useCalendarQueries';
 import type { CalendarEvent } from '@/services/api/calendar';
@@ -15,22 +13,22 @@ import type { ActivityItem } from './useDashboardNextData';
 import { DASH, dateIn, eventKindWords, localDateStr, parseDateStr, timeAgo } from './format';
 import { TryAgain } from './TryAgain';
 
-const MONO = "'JetBrains Mono', ui-monospace, monospace";
-
-function Panel({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return (
-    <section className="rounded-lg border border-paper-2 bg-paper-0 p-4" aria-label={title}>
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-inkm-1">{title}</h2>
-        {action}
-      </div>
-      <div className="mt-3">{children}</div>
-    </section>
-  );
+/** One tab's worth: the tab names it, so the panel says its name only to a screen reader. */
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return <section aria-label={title}>{children}</section>;
 }
 
 function EmptyLine({ children }: { children: ReactNode }) {
-  return <p className="text-[12px] italic text-inkm-4">{children}</p>;
+  return <p className="dn-note pt-4">{children}</p>;
+}
+
+function Loading() {
+  return (
+    <div className="space-y-2 pt-4">
+      <div className="dn-skel h-8" aria-hidden />
+      <div className="dn-skel h-8" aria-hidden />
+    </div>
+  );
 }
 
 /* ── This week ──────────────────────────────────────────────────────────── */
@@ -56,23 +54,8 @@ export function WeekAhead({
     .sort((a, b) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? '')));
 
   return (
-    <Panel
-      title="This week"
-      action={
-        <Link
-          to="/calendar"
-          className="text-[11px] uppercase tracking-[0.1em] text-inkm-4 underline-offset-2 hover:text-inkm-1 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal"
-        >
-          Calendar
-        </Link>
-      }
-    >
-      {query.isLoading && (
-        <div className="space-y-2">
-          <div className="dn-skel h-8" aria-hidden />
-          <div className="dn-skel h-8 w-4/5" aria-hidden />
-        </div>
-      )}
+    <Panel title="This week">
+      {query.isLoading && <Loading />}
       {query.isError && (
         <EmptyLine>
           {DASH} The calendar couldn’t be reached just now.
@@ -83,25 +66,29 @@ export function WeekAhead({
         <EmptyLine>Nothing on the calendar this week.</EmptyLine>
       )}
       {!query.isLoading && events.length > 0 && (
-        <ul className="space-y-1.5">
+        <ul className="dn-list">
           {events.slice(0, 6).map((ev) => (
-            <li key={ev.id} className="flex items-baseline justify-between gap-3 text-[13px]">
-              {/* DASH-W31/W32: two lines at most; the kind in words, never a code. */}
-              <span className="min-w-0 line-clamp-2 leading-snug text-inkm-1">
-                {ev.title}
-                {eventKindWords(ev.type) ? <span className="text-inkm-4"> · {eventKindWords(ev.type)}</span> : null}
+            <li key={ev.id} className="dn-line">
+              {/* DASH-W32: the kind in words, never a code. */}
+              <span className="min-w-0">
+                <span className="dn-line__name">
+                  {ev.title}
+                  {eventKindWords(ev.type) ? <span className="text-inkm-4"> · {eventKindWords(ev.type)}</span> : null}
+                </span>
               </span>
-              <span className="shrink-0 text-[11px] text-inkm-4" style={{ fontFamily: MONO }}>
-                {parseDateStr(ev.date).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' })}
-                {ev.allDay || !ev.startTime ? '' : ` ${ev.startTime.slice(0, 5)}`}
+              <span className="dn-line__num">
+                <small>
+                  {parseDateStr(ev.date).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' })}
+                  {ev.allDay || !ev.startTime ? '' : ` ${ev.startTime.slice(0, 5)}`}
+                </small>
               </span>
             </li>
           ))}
-          {events.length > 6 && (
-            <li className="text-[11px] text-inkm-4">and {events.length - 6} more this week</li>
-          )}
         </ul>
       )}
+      <Link to="/calendar" className="dn-link">
+        {events.length > 6 ? `${events.length - 6} more on the calendar` : 'Open the calendar'}
+      </Link>
     </Panel>
   );
 }
@@ -124,7 +111,7 @@ interface RawLowStockFields {
   vintage?: number | null;
 }
 
-function lowStockView(it: InventoryItem) {
+export function lowStockView(it: InventoryItem) {
   const raw = it as InventoryItem & RawLowStockFields;
   return {
     id: it.id,
@@ -135,6 +122,12 @@ function lowStockView(it: InventoryItem) {
   };
 }
 
+export function shortestFirst(items: InventoryItem[] | null | undefined) {
+  return (items ?? [])
+    .map(lowStockView)
+    .sort((a, b) => (a.stock ?? 0) - (a.min ?? 0) - ((b.stock ?? 0) - (b.min ?? 0)));
+}
+
 export function LowStockPanel({
   items,
   onRetry,
@@ -143,28 +136,13 @@ export function LowStockPanel({
   /** DASH-W19: reads the list again after a failed read. */
   onRetry?: () => unknown;
 }) {
-  const sorted = (items ?? [])
-    .map(lowStockView)
-    .sort((a, b) => (a.stock ?? 0) - (a.min ?? 0) - ((b.stock ?? 0) - (b.min ?? 0)));
+  const sorted = shortestFirst(items);
+  const [all, setAll] = useState(false);
+  const shown = all ? sorted : sorted.slice(0, 5);
 
   return (
-    <Panel
-      title="Running low"
-      action={
-        <Link
-          to="/inventory"
-          className="text-[11px] uppercase tracking-[0.1em] text-inkm-4 underline-offset-2 hover:text-inkm-1 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal"
-        >
-          Inventory
-        </Link>
-      }
-    >
-      {items === undefined && (
-        <div className="space-y-2">
-          <div className="dn-skel h-6" aria-hidden />
-          <div className="dn-skel h-6 w-4/5" aria-hidden />
-        </div>
-      )}
+    <Panel title="Running low">
+      {items === undefined && <Loading />}
       {items === null && (
         <EmptyLine>
           {DASH} Stock levels couldn’t be reached just now.
@@ -172,42 +150,51 @@ export function LowStockPanel({
         </EmptyLine>
       )}
       {items != null && items.length === 0 && (
-        <EmptyLine>Nothing is running low. The cellar holds.</EmptyLine>
+        <EmptyLine>Nothing is running low.</EmptyLine>
       )}
       {items != null && sorted.length > 0 && (
-        <ul className="space-y-1.5">
-          {sorted.slice(0, 6).map((it) => (
-            <li key={it.id} className="flex items-baseline justify-between gap-3 text-[13px]">
-              {it.name ? (
-                <Link
-                  to={`/inventory?wine=${encodeURIComponent(it.name)}`}
-                  className="min-w-0 line-clamp-2 leading-snug text-inkm-1 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal"
-                >
-                  {it.name}
-                  {it.vintage ? <span className="text-inkm-4"> {it.vintage}</span> : null}
-                </Link>
-              ) : (
-                <span className="min-w-0 line-clamp-2 leading-snug text-inkm-1">
-                  Unnamed item
-                  {it.vintage ? <span className="text-inkm-4"> {it.vintage}</span> : null}
+        <ul className="dn-list">
+          {shown.map((it) => {
+            const row = (
+              <>
+                <span className="min-w-0">
+                  <span className="dn-line__name">
+                    {it.name ?? 'Unnamed item'}
+                    {it.vintage ? <span className="text-inkm-4"> {it.vintage}</span> : null}
+                  </span>
                 </span>
-              )}
-              <span
-                className="shrink-0 text-[12px]"
-                style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}
-              >
-                <span className={it.stock === 0 ? 'text-seal font-semibold' : 'text-inkm-1'}>
-                  {it.stock == null ? DASH : formatNumber(it.stock)}
+                <span className="dn-line__num">
+                  <span className={it.stock === 0 ? 'font-semibold text-seal' : 'font-semibold'}>
+                    {it.stock == null ? DASH : formatNumber(it.stock)}
+                  </span>
+                  <small> / min {it.min == null ? DASH : formatNumber(it.min)}</small>
                 </span>
-                <span className="text-inkm-4"> / min {it.min == null ? DASH : formatNumber(it.min)}</span>
-              </span>
-            </li>
-          ))}
-          {sorted.length > 6 && (
-            <li className="text-[11px] text-inkm-4">and {sorted.length - 6} more below minimum</li>
-          )}
+              </>
+            );
+            return (
+              <li key={it.id}>
+                {it.name ? (
+                  <Link to={`/inventory?wine=${encodeURIComponent(it.name)}`} className="dn-line">
+                    {row}
+                  </Link>
+                ) : (
+                  <div className="dn-line">{row}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
+      <div className="flex flex-wrap gap-x-6">
+        {sorted.length > 5 && (
+          <button type="button" className="dn-link" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+            {all ? 'Show fewer' : `Show all ${sorted.length}`}
+          </button>
+        )}
+        <Link to="/inventory" className="dn-link">
+          Open inventory
+        </Link>
+      </div>
     </Panel>
   );
 }
@@ -217,12 +204,7 @@ export function LowStockPanel({
 export function ActivityPanel({ items }: { items: ActivityItem[] | null | undefined }) {
   return (
     <Panel title="Lately">
-      {items === undefined && (
-        <div className="space-y-2">
-          <div className="dn-skel h-6" aria-hidden />
-          <div className="dn-skel h-6 w-3/4" aria-hidden />
-        </div>
-      )}
+      {items === undefined && <Loading />}
       {items === null && (
         <EmptyLine>{DASH} Activity couldn’t be reached just now.</EmptyLine>
       )}
@@ -230,28 +212,31 @@ export function ActivityPanel({ items }: { items: ActivityItem[] | null | undefi
         <EmptyLine>Quiet. Activity lands here as the day moves.</EmptyLine>
       )}
       {items != null && items.length > 0 && (
-        <ul className="space-y-1.5">
-          {items.slice(0, 8).map((a) => (
-            <li key={a.id} className="flex items-baseline justify-between gap-3 text-[13px]">
-              {a.entityType === 'procurement_order' && a.entityId ? (
-                <Link
-                  to={`/orders?order=${a.entityId}`}
-                  className="min-w-0 line-clamp-2 leading-snug text-inkm-2 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal"
-                >
-                  <span className="text-inkm-1">{a.title}</span>
-                  {a.description ? ` — ${a.description}` : ''}
-                </Link>
-              ) : (
-                <span className="min-w-0 line-clamp-2 leading-snug text-inkm-2">
-                  <span className="text-inkm-1">{a.title}</span>
-                  {a.description ? ` — ${a.description}` : ''}
+        <ul className="dn-list">
+          {items.slice(0, 8).map((a) => {
+            const row = (
+              <>
+                <span className="min-w-0">
+                  <span className="dn-line__name">{a.title}</span>
+                  {a.description && <span className="dn-line__sub">{a.description}</span>}
                 </span>
-              )}
-              <span className="shrink-0 text-[11px] text-inkm-4" style={{ fontFamily: MONO }}>
-                {timeAgo(a.timestamp)}
-              </span>
-            </li>
-          ))}
+                <span className="dn-line__num">
+                  <small>{timeAgo(a.timestamp)}</small>
+                </span>
+              </>
+            );
+            return (
+              <li key={a.id}>
+                {a.entityType === 'procurement_order' && a.entityId ? (
+                  <Link to={`/orders?order=${a.entityId}`} className="dn-line">
+                    {row}
+                  </Link>
+                ) : (
+                  <div className="dn-line">{row}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </Panel>

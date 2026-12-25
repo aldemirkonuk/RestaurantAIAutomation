@@ -60,6 +60,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Hand, Lock, PenLine, Undo2, UserRound } from 'lucide-react';
 import { HoldToApprove } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { Why } from '@/components/mudavym/Why';
+import { useReflow } from '@/lib/mudavym/pageMotion';
 import { apiClient, getErrorMessage } from '@/services/api/client';
 import { alreadyDeliveredRefusal, alreadyDeliveredWords } from '@/services/api/orders';
 import { DELIVERY_WITHOUT_ORDER, dispositionOf } from './one-tap-acts';
@@ -79,7 +82,6 @@ import OneTapSheet, {
   type OneTapDraft,
 } from './OneTapSheet';
 
-const MONO = "'JetBrains Mono', ui-monospace, monospace";
 const DASHED = '1.5px dashed var(--seal-ring)';
 
 /* ── shapes ──────────────────────────────────────────────────────────────── */
@@ -377,7 +379,7 @@ export function useOneTapActions(restaurantId: string | null): OneTapDesk {
         const failure = failureOf(err);
         setFailureNote(
           failure.forbidden
-            ? 'This account may not change actions on this rail. The action is unchanged.'
+            ? 'This account may not change tasks here. The task is unchanged.'
             : notDone('The change', failure, 'The action is unchanged.'),
         );
         throw err;
@@ -396,8 +398,8 @@ export function useOneTapActions(restaurantId: string | null): OneTapDesk {
         const failure = failureOf(err);
         setFailureNote(
           failure.forbidden
-            ? 'This account may not take actions off this rail. It is still there.'
-            : notDone('Taking it off the rail', failure, 'It is still there.'),
+            ? 'This account may not remove tasks here. It is still there.'
+            : notDone('Removing it', failure, 'It is still there.'),
         );
         throw err;
       }
@@ -420,23 +422,10 @@ export function useOneTapActions(restaurantId: string | null): OneTapDesk {
 
 /* ── the card ────────────────────────────────────────────────────────────── */
 
-function CalmChip({ children, icon: Icon }: { children: string; icon: typeof Hand }) {
+function Author({ children, icon: Icon }: { children: string; icon: typeof Hand }) {
   return (
-    <span
-      className="inline-flex items-center gap-1.5"
-      style={{
-        fontFamily: MONO,
-        fontSize: 8.5,
-        fontWeight: 600,
-        letterSpacing: '0.14em',
-        textTransform: 'uppercase',
-        color: 'var(--seal-deep)',
-        border: DASHED,
-        borderRadius: 3,
-        padding: '2px 6px',
-      }}
-    >
-      <Icon size={10} strokeWidth={1.75} aria-hidden />
+    <span className="inline-flex items-center gap-2">
+      <Icon size={14} strokeWidth={1.75} aria-hidden />
       {children}
     </span>
   );
@@ -487,6 +476,7 @@ export function ActionCard({
   const [attempt, setAttempt] = useState(0);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [more, setMore] = useState(false);
 
   const disposition = dispositionOf(action.actionType);
   const sealable = disposition.kind === 'workflow' && !!action.relatedOrderId;
@@ -566,165 +556,171 @@ export function ActionCard({
           ? 'Marking it done records the decision against your name. Nothing else moves.'
           : null;
 
+  const Mark = markFor(action.icon);
   return (
     <li
-      className="rounded-md px-3 py-2.5"
-      style={{
-        border: byHouse ? DASHED : '1px solid var(--paper-2)',
-        background: 'var(--paper-1)',
-      }}
+      data-key={action.id}
+      className={byHouse ? 'my-2 rounded-lg px-3 py-3' : 'py-3'}
+      style={byHouse ? { border: DASHED } : undefined}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <CalmChip icon={byHouse ? Hand : UserRound}>
-          {byHouse ? 'Raised by the house · not done' : 'Raised by a person here'}
-        </CalmChip>
-        <span style={{ fontFamily: MONO, fontSize: 10.5 }} className="text-inkm-4">
-          {timeAgo(action.createdAt)}
-        </span>
-      </div>
-      <p className="mt-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-inkm-1">
-        {/* The mark the writer chose. Never nothing: `markFor` falls back to the
-            gateway's own default rather than leaving a hole where a glyph was. */}
-        {(() => {
-          const Mark = markFor(action.icon);
-          return <Mark size={13} strokeWidth={1.75} aria-hidden />;
-        })()}
-        {action.title}
-      </p>
-      {action.description && (
-        <p className="mt-0.5 text-[11.5px] text-inkm-4">{action.description}</p>
-      )}
-      {promise && <p className="mt-1 text-[11px] text-inkm-4">{promise}</p>}
-      {blocked && (
-        <p className="mt-1 text-[11px] text-inkm-2">{blocked}</p>
-      )}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {action.actionUrl && (
-          <Link
-            to={action.actionUrl.startsWith('/') ? action.actionUrl : `/${action.actionUrl}`}
-            className="dn-ink inline-flex items-center gap-1.5 rounded border border-seal-ring px-2 py-1 text-[11px] text-seal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal"
-          >
-            Go and do it
-            <ArrowRight size={12} strokeWidth={1.75} aria-hidden />
-          </Link>
-        )}
-        {onEdit && (
-          <button
-            type="button"
-            onClick={() => onEdit(action)}
-            data-testid="one-tap-edit"
-            className="dn-ink inline-flex items-center gap-1.5 rounded border border-paper-2 px-2 py-1 text-[11px] text-inkm-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal"
-          >
-            <PenLine size={12} strokeWidth={1.75} aria-hidden />
-            Change it
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => void onCancel(action.id).catch(() => undefined)}
-          className="dn-ink inline-flex items-center gap-1.5 rounded border border-paper-2 px-2 py-1 text-[11px] text-inkm-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal"
-        >
-          <Undo2 size={12} strokeWidth={1.75} aria-hidden />
-          Undo — rule it out
-        </button>
+      <div className="flex items-start gap-3">
+        {/* The mark the writer chose; `markFor` falls back rather than blanking. */}
+        <Mark size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-inkm-4" />
+        <div className="min-w-0 flex-1">
+          <p className="dn-line__name">{action.title}</p>
+          {action.description && <p className="dn-line__sub">{action.description}</p>}
+          {sealable && promise && <p className="dn-note mt-2">{promise}</p>}
+          {blocked && <p className="dn-note mt-2 text-inkm-2">{blocked}</p>}
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {/* The one act that really happens gets the wax. */}
+            {sealable && (
+              <div className="min-w-[180px] flex-1">
+                <HoldToApprove
+                  key={attempt}
+                  label="Hold to confirm the delivery"
+                  approvedLabel="Booked in"
+                  disabled={running}
+                  onChallenge={() => onMintSeal(action.id)}
+                  onApprove={(challenge) => {
+                    setRunning(true);
+                    setOutcome(null);
+                    void onExecute(action.id, challenge)
+                      .then((updated) => {
+                        setOutcome(deliveryWords(updated?.executionResult));
+                      })
+                      .catch(() => {
+                        // The desk's failureNote carries the gateway's sentence; the
+                        // die returns to rest so it never reads "Booked in" over an
+                        // order that is still waiting.
+                        setAttempt((a) => a + 1);
+                      })
+                      .finally(() => setRunning(false));
+                  }}
+                />
+              </div>
+            )}
 
-        {/* The one act that really happens gets the wax. */}
-        {sealable && (
-          <div className="min-w-[180px] flex-1">
-            <HoldToApprove
-              key={attempt}
-              label="Hold to confirm the delivery"
-              approvedLabel="Booked in"
-              disabled={running}
-              onChallenge={() => onMintSeal(action.id)}
-              onApprove={(challenge) => {
-                setRunning(true);
-                setOutcome(null);
-                void onExecute(action.id, challenge)
-                  .then((updated) => {
-                    setOutcome(deliveryWords(updated?.executionResult));
-                  })
-                  .catch(() => {
-                    // The desk's failureNote carries the gateway's sentence; the
-                    // die returns to rest so it never reads "Booked in" over an
-                    // order that is still waiting.
-                    setAttempt((a) => a + 1);
-                  })
-                  .finally(() => setRunning(false));
-              }}
-            />
+            {/* The note's closing control, tried both ways (the founder, 2026-09-05).
+                Both arms run `closeTheNote` — one write, one recorded outcome, so
+                the two arms cannot come to mean different things. */}
+            {isNote && drawnArm === 'plain' && (
+              <button
+                type="button"
+                disabled={running}
+                aria-busy={running}
+                data-note-arm="plain"
+                onClick={closeTheNote}
+                className="dn-btn dn-btn--soft"
+              >
+                <Check size={16} strokeWidth={1.75} aria-hidden />
+                {running ? 'Saving…' : 'Mark it done'}
+              </button>
+            )}
+            {isNote && drawnArm === 'die' && (
+              <div className="min-w-[180px] flex-1" data-note-arm="die">
+                {/* No `onChallenge`: there is no seal to mint for a row that
+                    only records a decision. */}
+                <HoldToApprove
+                  label="Hold to write it down"
+                  approvedLabel="Written down"
+                  disabled={running}
+                  onApprove={closeTheNote}
+                />
+              </div>
+            )}
+            {isNote && drawnArm === null && <p className="dn-note">Reading…</p>}
+
+            {/* Nothing to press. Disabled, and the sentence above says why. */}
+            {blocked && (
+              <button type="button" disabled aria-disabled="true" title={blocked} className="dn-btn">
+                <Lock size={16} strokeWidth={1.75} aria-hidden />
+                Not built yet
+              </button>
+            )}
+            {action.actionUrl && (
+              <Link
+                to={action.actionUrl.startsWith('/') ? action.actionUrl : `/${action.actionUrl}`}
+                className="dn-btn"
+              >
+                Go and do it
+                <ArrowRight size={16} strokeWidth={1.75} aria-hidden />
+              </Link>
+            )}
+            <button
+              type="button"
+              className="dn-link"
+              aria-expanded={more}
+              aria-label={`More about ${action.title}`}
+              onClick={() => setMore((v) => !v)}
+            >
+              {more ? 'Less' : 'More'}
+            </button>
           </div>
-        )}
 
-        {/* The note's closing control, tried both ways (the founder, 2026-09-05).
-            Both arms run `closeTheNote` — one write, one recorded outcome, so
-            the two arms cannot come to mean different things. */}
-        {isNote && drawnArm === 'plain' && (
-          <button
-            type="button"
-            disabled={running}
-            data-note-arm="plain"
-            onClick={closeTheNote}
-            className="dn-ink inline-flex items-center gap-1.5 rounded border border-seal-ring bg-seal-tint px-2 py-1 text-[11px] font-semibold text-seal disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal"
-          >
-            <Check size={12} strokeWidth={1.75} aria-hidden />
-            {running ? 'Writing it down…' : 'Mark it done'}
-          </button>
-        )}
-        {isNote && drawnArm === 'die' && (
-          <div className="min-w-[180px] flex-1" data-note-arm="die">
-            {/* No `onChallenge`. That is the difference between this and the
-                delivery card above it: there is no seal to mint for a row that
-                only records a decision, and passing one would be a ceremony
-                over nothing. */}
-            <HoldToApprove
-              label="Hold to write it down"
-              approvedLabel="Written down"
-              disabled={running}
-              onApprove={closeTheNote}
-            />
-          </div>
-        )}
-        {isNote && drawnArm === null && (
-          <p className="text-[11px] italic text-inkm-4">Reading…</p>
-        )}
+          <Collapse open={more}>
+            {!sealable && promise && <p className="dn-note mt-2">{promise}</p>}
+            <p className="dn-note mt-2 flex flex-wrap items-center gap-x-4">
+              <Author icon={byHouse ? Hand : UserRound}>
+                {byHouse ? 'Raised by the house · not done' : 'Raised by a person here'}
+              </Author>
+              <span>{timeAgo(action.createdAt)}</span>
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 pb-1">
+              {onEdit && (
+                <button type="button" onClick={() => onEdit(action)} data-testid="one-tap-edit" className="dn-btn">
+                  <PenLine size={16} strokeWidth={1.75} aria-hidden />
+                  Change it
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void onCancel(action.id).catch(() => undefined)}
+                className="dn-btn"
+              >
+                <Undo2 size={16} strokeWidth={1.75} aria-hidden />
+                Undo — rule it out
+              </button>
+            </div>
+          </Collapse>
 
-        {/* Nothing to press. Disabled, and the sentence above says why. */}
-        {blocked && (
-          <button
-            type="button"
-            disabled
-            aria-disabled="true"
-            title={blocked}
-            className="inline-flex cursor-not-allowed items-center gap-1.5 rounded border border-paper-2 px-2 py-1 text-[11px] text-inkm-4 opacity-60"
-          >
-            <Lock size={12} strokeWidth={1.75} aria-hidden />
-            Not built yet
-          </button>
-        )}
+          {/* A failed read is never dressed as an assignment: the control is the
+              plain one (the product as built) and nothing on the card is counted
+              (`measurable` above). */}
+          {outcome && (
+            <p role="status" className="dn-note mt-2 text-inkm-2">
+              {outcome}
+            </p>
+          )}
+        </div>
       </div>
-      {/* A failed read is never dressed as an assignment: the control is the
-          plain one (the product as built) and nothing on the card is counted
-          (`measurable` above). DASH-W24 (P5): the card no longer narrates the
-          experiment to the house — that standing line lives on /logs
-          (`noteCloseReportLine`, DASH-W5). */}
-      {outcome && (
-        <p role="status" className="mt-1.5 text-[11.5px] text-inkm-2">
-          {outcome}
-        </p>
-      )}
     </li>
   );
 }
 
 /* ── the panel ───────────────────────────────────────────────────────────── */
 
+/** Cards drawn before "Show all". */
+const FIRST = 3;
+
 export interface OneTapPanelProps {
   restaurantId: string | null;
+  /**
+   * False while the panel sits behind another tab. Its cards are not mounted
+   * until it is first shown: a mounted card records an exposure in the note
+   * experiment, and nobody has seen it yet.
+   */
+  active?: boolean;
+  /** How many stand: undefined reading, null unreadable. */
+  onCount?: (n: number | null | undefined) => void;
 }
 
-export function OneTapPanel({ restaurantId }: OneTapPanelProps) {
+export function OneTapPanel({ restaurantId, active = true, onCount }: OneTapPanelProps) {
   const desk = useOneTapActions(restaurantId);
+  const [seen, setSeen] = useState(active);
+  useEffect(() => {
+    if (active) setSeen(true);
+  }, [active]);
+  const [all, setAll] = useState(false);
   /* Read ONCE for the panel rather than per card: two cards in one house are
      one house, and a per-card read would ask the same question five times and
      could answer it differently if one of them failed. */
@@ -741,6 +737,14 @@ export function OneTapPanel({ restaurantId }: OneTapPanelProps) {
   const pending = rows.filter((a) => a.status === 'pending');
   const byHouse = pending.filter((a) => !a.userId);
   const byPeople = pending.filter((a) => !!a.userId);
+
+  const standing = [...byHouse, ...byPeople];
+  const shown = all ? standing : standing.slice(0, FIRST);
+  const listRef = useReflow<HTMLUListElement>(shown.map((a) => a.id).join(','));
+
+  const count =
+    desk.register.state === 'ready' ? pending.length : desk.register.state === 'unreadable' ? null : undefined;
+  useEffect(() => onCount?.(count), [count, onCount]);
 
   const openNew = () => {
     setEditing(null);
@@ -803,125 +807,102 @@ export function OneTapPanel({ restaurantId }: OneTapPanelProps) {
   const stubHeld = !editing && draftHasWords(draft);
 
   return (
-    <section
-      className="rounded-lg border border-paper-2 bg-paper-0 p-4"
-      aria-label="One-tap actions"
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="inline-flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-[0.12em] text-inkm-1">
-          <Hand size={13} strokeWidth={1.75} aria-hidden />
-          One-tap actions
-        </h2>
-        <span className="text-[11px] uppercase tracking-[0.1em] text-inkm-4" style={{ fontFamily: MONO }}>
-          {desk.register.state === 'ready' ? pending.length : '—'}
-        </span>
-      </div>
+    <section aria-label="One-tap actions">
+      {desk.register.state === 'loading' && (
+        <div className="space-y-2 pt-4">
+          <div className="dn-skel h-11" aria-hidden />
+          <div className="dn-skel h-11" aria-hidden />
+        </div>
+      )}
 
-      <div className="mt-3">
-        {desk.register.state === 'loading' && (
-          <div className="space-y-2">
-            <div className="dn-skel h-9" aria-hidden />
-            <div className="dn-skel h-9 w-4/5" aria-hidden />
-          </div>
-        )}
+      {desk.register.state === 'unreadable' && (
+        <p role="status" className="dn-note pt-4">
+          {desk.register.failure.forbidden ? (
+            'This account may not read the one-tap desk; an owner or manager can. Nothing is listed because nothing could be read.'
+          ) : (
+            <>
+              The one-tap desk couldn’t be reached just now. Nothing is listed because nothing could be
+              read — this is not an empty desk.
+              <TryAgain onRetry={desk.refresh} />
+            </>
+          )}
+        </p>
+      )}
 
-        {desk.register.state === 'unreadable' && (
-          <p role="status" className="text-[12px] text-inkm-2">
-            {desk.register.failure.forbidden ? (
-              'This account may not read the one-tap desk; an owner or manager can. Nothing is listed because nothing could be read.'
-            ) : (
-              <>
-                The one-tap desk couldn’t be reached just now. Nothing is listed because nothing could be
-                read — this is not an empty desk.
-                <TryAgain onRetry={desk.refresh} />
-              </>
-            )}
-          </p>
-        )}
+      {desk.register.state === 'ready' && pending.length === 0 && (
+        <p className="dn-note pt-4">Nothing standing. Write yourself a task, or let the house raise one.</p>
+      )}
 
-        {desk.register.state === 'ready' && pending.length === 0 && (
-          <p className="text-[12px] italic text-inkm-4">
-            Nothing standing. Actions the house raises for itself land here, dashed and unsent,
-            until a person decides.
-          </p>
-        )}
+      {seen && shown.length > 0 && (
+        <ul ref={listRef} className="dn-list">
+          {shown.map((a) => (
+            <ActionCard
+              key={a.id}
+              action={a}
+              byHouse={!a.userId}
+              noteArm={noteArm}
+              onMintSeal={desk.mintSeal}
+              onExecute={desk.execute}
+              onCancel={desk.cancel}
+              onEdit={a.userId ? openEdit : undefined}
+            />
+          ))}
+        </ul>
+      )}
 
-        {pending.length > 0 && (
-          <ul className="space-y-2">
-            {byHouse.map((a) => (
-              <ActionCard
-                key={a.id}
-                action={a}
-                byHouse
-                noteArm={noteArm}
-                onMintSeal={desk.mintSeal}
-                onExecute={desk.execute}
-                onCancel={desk.cancel}
-              />
-            ))}
-            {byPeople.map((a) => (
-              <ActionCard
-                key={a.id}
-                action={a}
-                byHouse={false}
-                noteArm={noteArm}
-                onMintSeal={desk.mintSeal}
-                onExecute={desk.execute}
-                onCancel={desk.cancel}
-                onEdit={openEdit}
-              />
-            ))}
-          </ul>
-        )}
+      {desk.failureNote && (
+        <p role="status" className="dn-note mt-2 text-inkm-2">
+          {desk.failureNote}
+        </p>
+      )}
 
-        {desk.failureNote && (
-          <p role="status" className="mt-2 text-[11.5px] text-inkm-2">
-            {desk.failureNote}
-          </p>
-        )}
-
+      <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2">
         <button
           type="button"
           onClick={openNew}
           aria-haspopup="dialog"
           aria-expanded={open}
           data-testid="one-tap-open-sheet"
-          className="dn-ink mt-3 inline-flex items-center gap-1.5 rounded border border-seal-ring px-2 py-1 text-[11px] text-seal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal"
+          className="dn-btn"
         >
-          <PenLine size={12} strokeWidth={1.75} aria-hidden />
+          <PenLine size={16} strokeWidth={1.75} aria-hidden />
           Write a new one
         </button>
-        {/* The stub. Torn off, not thrown away — the words are still here. */}
-        {stubHeld && (
-          <p data-testid="one-tap-stub" className="mt-1.5 text-[11px] italic text-inkm-4">
-            Held here, unwritten: “{draft.title.trim() || draft.description.trim() || draft.actionUrl.trim()}”
-          </p>
+        {standing.length > FIRST && (
+          <button type="button" className="dn-link" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+            {all ? 'Show fewer' : `Show all ${standing.length}`}
+          </button>
         )}
-
-        <OneTapSheet
-          open={open}
-          onClose={leave}
-          draft={draft}
-          onDraft={setDraft}
-          editing={editing}
-          onSave={save}
-          onRemove={remove}
-          busy={saving}
-          failureNote={desk.failureNote}
-          register={desk.register}
-        />
-
-        <p className="mt-3 border-t border-paper-2 pt-2 text-[11px] text-inkm-4">
-          {/* DASH-W24 (P5): the same facts in the house's words — no seal
-              mechanics, and the note-control experiment is not narrated to the
-              house it is measuring (ADR 0127). */}
-          One act on this desk is real: confirming a delivery books the stock against the order it
-          names, and it is the only control here that moves stock. A written action is recorded
-          against your name and nothing else moves. Any other kind of action shows what it would
-          do but can’t be carried out from here yet — no control here sends a mail or places an
-          order.
-        </p>
       </div>
+      {/* The stub. Torn off, not thrown away — the words are still here. */}
+      {stubHeld && (
+        <p data-testid="one-tap-stub" className="dn-note mt-2">
+          Held here, unwritten: “{draft.title.trim() || draft.description.trim() || draft.actionUrl.trim()}”
+        </p>
+      )}
+
+      <OneTapSheet
+        open={open}
+        onClose={leave}
+        draft={draft}
+        onDraft={setDraft}
+        editing={editing}
+        onSave={save}
+        onRemove={remove}
+        busy={saving}
+        failureNote={desk.failureNote}
+        register={desk.register}
+      />
+
+      <Why label="What a task here can do">
+        {/* DASH-W24 (P5): the note-control experiment is not narrated to the
+            house it is measuring (ADR 0127). */}
+        One act on this desk is real: confirming a delivery books the stock against the order it
+        names, and it is the only control here that moves stock. A written action is recorded
+        against your name and nothing else moves. Any other kind of action shows what it would
+        do but can’t be carried out from here yet — no control here sends a mail or places an
+        order.
+      </Why>
     </section>
   );
 }

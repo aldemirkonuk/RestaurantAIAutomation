@@ -52,16 +52,14 @@ export function WaitingFlag({ priority }: { priority?: PendingOrderPriority }) {
   return (
     <>
       {reasons.length > 0 && (
-        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="inline-flex items-center gap-1 rounded border border-seal-ring bg-seal-tint px-1.5 font-semibold text-seal">
-            <Flag size={10} strokeWidth={1.75} aria-hidden />
-            Focus on this
-          </span>
-          <span className="text-inkm-2">{reasons.map((r) => FLAG_WORDS[r]).join(' · ')}</span>
+        <span className="mt-1 flex items-start gap-2 text-[13px] leading-5 text-seal">
+          <Flag size={14} strokeWidth={1.75} aria-hidden className="mt-[3px] shrink-0" />
+          <span className="sr-only">Focus on this:</span>
+          <span>{reasons.map((r) => FLAG_WORDS[r]).join(' · ')}</span>
         </span>
       )}
       {unknown.length > 0 && (
-        <span className="mt-0.5 block text-[11px] italic text-inkm-4">
+        <span className="dn-line__sub">
           Couldn’t check {list(unknown.map((r) => UNCHECKED_WORDS[r]))} just now.
         </span>
       )}

@@ -27,9 +27,6 @@ import {
   type MonthSales,
 } from './useDashboardNextData';
 import { DASH, dateIn, eventKindWords, eventTime, figure, longDay, money, orderMoney, quantityWords, timeAgo } from './format';
-import { SERIF } from './fonts';
-
-const MONO = "'JetBrains Mono', ui-monospace, monospace";
 
 /* ── the tape ───────────────────────────────────────────────────────────── */
 
@@ -118,14 +115,14 @@ function DayTape({ daily, selected, value, onScrub }: TapeProps) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-inkm-4">{title}</p>
-      <div className="mt-2 space-y-1.5">{children}</div>
+      <p className="text-[13px] font-semibold text-inkm-1">{title}</p>
+      <div className="mt-2 space-y-2">{children}</div>
     </div>
   );
 }
 
 function EmptyLine({ children }: { children: ReactNode }) {
-  return <p className="text-[12px] italic text-inkm-4">{children}</p>;
+  return <p className="dn-note">{children}</p>;
 }
 
 function MiniFig({ label, value, note }: { label: string; value: string; note?: string | null }) {
@@ -136,15 +133,15 @@ function MiniFig({ label, value, note }: { label: string; value: string; note?: 
       <p
         className={
           words
-            ? 'text-[14px] italic leading-tight text-inkm-4'
-            : 'text-[19px] font-medium leading-tight text-inkm-1'
+            ? 'text-[14px] leading-6 text-inkm-4'
+            : 'text-[18px] font-semibold leading-6 text-inkm-1'
         }
-        style={words ? undefined : { fontFamily: MONO, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.015em' }}
+        style={words ? undefined : { fontVariantNumeric: 'tabular-nums' }}
       >
         {value}
       </p>
-      <p className="text-[10px] uppercase tracking-[0.1em] text-inkm-4">{label}</p>
-      {note && <p className="text-[11px] text-inkm-4">{note}</p>}
+      <p className="dn-note">{label}</p>
+      {note && <p className="dn-note">{note}</p>}
     </div>
   );
 }
@@ -242,11 +239,11 @@ export function DayDetail({
       {day.events.map((ev, i) => (
         <div key={ev.id ?? i} className="dn-row flex items-baseline justify-between gap-3 px-3 py-2">
           {/* DASH-W30/W32: wraps instead of cutting; the kind in words, never a code. */}
-          <span className="min-w-0 break-words leading-snug text-[13px] text-inkm-1">
+          <span className="min-w-0 break-words text-[14px] leading-5 text-inkm-1">
             {ev.title ?? 'Untitled event'}
             {eventKindWords(ev.event_type) ? <span className="text-inkm-4"> · {eventKindWords(ev.event_type)}</span> : null}
           </span>
-          <span className="shrink-0 text-[12px] text-inkm-4" style={{ fontFamily: MONO }}>
+          <span className="shrink-0 text-[13px] text-inkm-4" data-num>
             {eventTime(ev.event_time) ?? 'all day'}
           </span>
         </div>
@@ -256,15 +253,15 @@ export function DayDetail({
 
   if (isFuture) {
     return (
-      <div className="border-t border-paper-2 px-4 pb-4 pt-3 sm:px-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-[20px] font-medium text-inkm-1" style={{ fontFamily: SERIF }}>
+      <div className="mt-4 border-t border-paper-2 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="dn-h2">
             {longDay(day.date)}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="dn-ink rounded px-2 py-1 text-[11px] uppercase tracking-[0.1em] text-inkm-4 hover:text-inkm-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal"
+            className="dn-btn"
           >
             Close
           </button>
@@ -278,15 +275,15 @@ export function DayDetail({
   const noZoneLine = 'Filed by the house’s time zone, which isn’t set.';
 
   return (
-    <div className="border-t border-paper-2 px-4 pb-4 pt-3 sm:px-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[20px] font-medium text-inkm-1" style={{ fontFamily: SERIF }}>
+    <div className="mt-4 border-t border-paper-2 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="dn-h2">
           {longDay(day.date)}
         </h3>
         <button
           type="button"
           onClick={onClose}
-          className="dn-ink rounded px-2 py-1 text-[11px] uppercase tracking-[0.1em] text-inkm-4 hover:text-inkm-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal"
+          className="dn-btn"
         >
           Close
         </button>
@@ -324,7 +321,7 @@ export function DayDetail({
         <MiniFig label="On the calendar" value={formatNumber(day.events.length)} />
       </div>
       {sales === 'no-register' && (
-        <p className="mt-2 text-[12px] italic text-inkm-4" data-testid="dn-no-register">
+        <p className="dn-note mt-2" data-testid="dn-no-register">
           No register connected — net sales show once a register sends its first check.
         </p>
       )}
@@ -384,13 +381,13 @@ export function DayDetail({
                   vendor; in a narrow column the figures drop to their own line
                   rather than squeezing the name to a letter a line.
                 */}
-                <span className="min-w-0 break-words leading-snug text-[13px] text-inkm-1">
+                <span className="min-w-0 break-words text-[14px] leading-5 text-inkm-1">
                   {o.wineName ?? 'Unnamed item'}
                   <span className="text-inkm-4"> · {vendorLine(o)}</span>
                 </span>
                 <span
-                  className="ml-auto shrink-0 text-[12px] text-inkm-2"
-                  style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}
+                  className="ml-auto shrink-0 text-[13px] text-inkm-2"
+                  data-num
                 >
                   {quantityWords(o.quantity, o.unitType)}
                   {seesAmounts && (
@@ -454,7 +451,7 @@ export function DayDetail({
                 <span className="text-inkm-1">{a.title}</span>
                 {a.description ? ` — ${a.description}` : ''}
               </span>
-              <span className="shrink-0 text-[11px] text-inkm-4" style={{ fontFamily: MONO }}>
+              <span className="shrink-0 text-[13px] text-inkm-4" data-num>
                 {timeAgo(a.timestamp)}
               </span>
             </div>
