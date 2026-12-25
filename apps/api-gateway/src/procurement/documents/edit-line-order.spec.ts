@@ -229,8 +229,12 @@ describe("editLine and a quantity nobody read", () => {
     await edit(h, { unitPrice: 40 });
     const read = harness({});
     await edit(read, { qty: 0 });
-    for (const x of [h, read])
-      expect(x.writes.find((w) => w.key === "doc.tie")?.value).not.toHaveProperty("extracted");
+    for (const x of [h, read]) {
+      // As sent: JSON leaves an undefined column out of the request.
+      const sent = JSON.parse(JSON.stringify(x.writes.find((w) => w.key === "doc.tie")?.value));
+      expect(sent).toHaveProperty("ties_out");
+      expect(sent).not.toHaveProperty("extracted");
+    }
   });
 
   it("a paper verified meanwhile keeps its reading as it was", async () => {
