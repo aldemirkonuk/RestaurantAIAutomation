@@ -11,9 +11,9 @@ nowhere else.
 
 | id | token | curve · ms | fires |
 |---|---|---|---|
-| `cn-open` | `settle` | HOUSE `cubic-bezier(.16,1,.3,1)` · 420ms | the opening block (wordmark, period line, standing sentence) on mount, once — opacity + 6px rise |
 | `cn-turn` | `turn` | `cubic-bezier(.32,.72,0,1)` · 420ms | the view stage when the magnification changes (Month ↔ Week ↔ Day ↔ Agenda) — "show the working": the same book, a page turned. Opacity + 8px rise |
-| `cn-day-settle` | `settle` | HOUSE · 320ms | the day ledger opening under the month grid — CSS `grid-template-rows: 0fr → 1fr` (`.cn-expand`). This is the row-expand the founder singled out by name on board 053 |
+| `cn-lines` | `settle` | HOUSE · 420ms, 36ms apart, 8 at most | the lines of "This week" and of an opened day arriving once (`useArrive`). Changing the day changes the panel beside the grid, so the lines arrive and the grid stays still |
+| `cn-fold` | `Collapse` | HOUSE · 280ms | the rest of the week behind "N more", the phone's search and filter, and "About this calendar" |
 | `cn-sheet-tuck` | `tuck` | HOUSE · 300ms, spring 380/32 shape | the event sheet arriving from the right, 28px + fade. **Since 2026-09-04 this is the house primitive's own `tuck`** (`components/mudavym/Sheet.tsx`, ADR 0112), run through `animate()`; the page's `@keyframes cn-sheet-in` is retired. Same curve, same distance — an object that moved under a hand |
 | `cn-drag` | **none, deliberately** | live `pointermove`, un-eased | a block dragged or resized in the Week/Day grid. Easing between 15-minute snaps would draw a time the operator never chose, so the block tracks the finger exactly and the ghost clock reads the snapped value |
 | `cn-drop-tuck` | `tuck` | spring 380/32 `linear(…)` · 300ms | the same block settling into its committed `top`/`height` after the pointer lifts. Suppressed (`transition: none`) for as long as the finger is down |
@@ -31,8 +31,8 @@ nowhere else.
 - **Nothing tallies.** There is no `tally` on this page. The standing line's
   counts are counts of record, not live figures, and an unknown (`—`) must never
   animate — a moving number reads as a measurement being taken.
-- **The day ledger does not close with a ceremony.** Deselecting collapses on
-  the same `settle`; leaving is not an event.
+- **The day ledger does not close with a ceremony.** Closing it puts "This
+  week" back in the same place; leaving is not an event.
 - **Ruling off is drawn, not animated.** The double rule appears with the data.
   A delivery arriving is a fact the gateway already recorded, not something this
   page performs — animating it would claim the page did it.
@@ -40,7 +40,7 @@ nowhere else.
 - **`prefers-reduced-motion`**: every WAAPI motion above collapses to its end
   state through `animate()`'s reduced-motion branch, and every CSS motion is
   disabled by the `@media (prefers-reduced-motion: reduce)` block at the foot of
-  `calendar-next.css` (`.cn-expand`, `.cn-ink`, `.cn-cell`, `.cn-block`); the
+  `calendar-next.css` (`.cn-ink`, `.cn-cell`, `.cn-block`); the
   sheet's arrival is skipped by the primitive itself rather than by a CSS
   override. The changes still happen; they stop travelling. `HoldToApprove`
   additionally swaps its timed hold for a two-step confirm.

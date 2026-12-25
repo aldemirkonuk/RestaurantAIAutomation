@@ -27,10 +27,12 @@ import {
   fromMinutes,
   longDay,
   parseDayKey,
+  short,
   snapMinutes,
   startOfWeek,
   toMinutes,
 } from './cal-format';
+import type { MovePatch } from './MonthLedger';
 import { isDelivery, type CalEvent, type CalendarData } from './useCalendarNextData';
 
 const HOUR_PX = 44;
@@ -54,6 +56,8 @@ export interface TimeGridProps {
   days: 1 | 7;
   onOpenEvent: (e: CalEvent) => void;
   onCreateAt: (day: string, hour: number) => void;
+  /** A block was dropped elsewhere or stretched; the page says so and follows it. */
+  onMove: (event: CalEvent, patch: MovePatch) => void;
 }
 
 /** Where an event sits on the hour ruler, or null when it has no recorded time. */
@@ -66,7 +70,7 @@ export function placed(e: CalEvent): { start: number; end: number } | null {
   return { start, end };
 }
 
-export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt }: TimeGridProps) {
+export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt, onMove }: TimeGridProps) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const originRef = useRef<{ x: number; y: number; colWidth: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -92,21 +96,18 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt }
       if (finished.mode === 'resize') {
         const end = Math.min(END_MIN, Math.max(p.start + 15, p.end + finished.dMin));
         if (end === p.end) return;
-        data.update.mutate({ id: event.seriesId, patch: { eventTimeEnd: fromMinutes(end) } });
+        onMove(event, { eventTimeEnd: fromMinutes(end) });
         return;
       }
       const start = Math.min(END_MIN - 15, Math.max(START_MIN, p.start + finished.dMin));
       const end = Math.min(END_MIN, start + (p.end - p.start));
-      data.update.mutate({
-        id: event.seriesId,
-        patch: {
-          eventDate: dayKey(addDays(parseDayKey(event.date), finished.dDay)),
-          eventTime: fromMinutes(start),
-          eventTimeEnd: fromMinutes(end),
-        },
+      onMove(event, {
+        eventDate: dayKey(addDays(parseDayKey(event.date), finished.dDay)),
+        eventTime: fromMinutes(start),
+        eventTimeEnd: fromMinutes(end),
       });
     },
-    [data],
+    [data, onMove],
   );
   const commitRef = useRef(commit);
   commitRef.current = commit;
@@ -192,8 +193,10 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt }
                         : `${e.title} — no time recorded`
                   }
                 >
-                  {!e.allDay && !e.continuesFrom && <span className="cn-ribbon-time">{EM}</span>}
-                  {e.title}
+                  <span className="cn-ribbon-text">
+                    {!e.allDay && !e.continuesFrom && <span className="cn-ribbon-time">{EM}</span>}{' '}
+                    {short(e.title)}
+                  </span>
                 </button>
               ))}
           </div>
@@ -255,7 +258,7 @@ export default function TimeGrid({ data, cursor, days, onOpenEvent, onCreateAt }
                     className="cn-block-open"
                     onClick={() => onOpenEvent(e)}
                   >
-                    <span className="cn-ribbon-time">{d ? fromMinutes(start) : clock(e.startTime)}</span>
+                    <span className="cn-ribbon-time">{d ? fromMinutes(start) : clock(e.startTime)}</span>{' '}
                     <span style={{ fontWeight: 600 }}>{e.title}</span>
                   </button>
                   {!e.isOccurrence && (

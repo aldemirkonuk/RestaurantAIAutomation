@@ -36,6 +36,7 @@ import {
   Cloud,
   CloudSun,
   Sun,
+  Users,
   Wind,
 } from 'lucide-react';
 import { EM, takings, type HouseCurrency } from './cal-format';
@@ -157,12 +158,29 @@ export function SkyMark({ reading }: SkyMarkProps) {
 export function DayRecordMark({
   day,
   refused = false,
+  brief = false,
 }: {
   day: ReconciledDay;
   refused?: boolean;
+  /** The month cell: the figure and its unit; the opened day says the rest. */
+  brief?: boolean;
 }) {
   const record = day.recorded;
   const advance = day.forecastInAdvance;
+
+  // An unread or shut day keeps its words in the cell: a bare dash there could be read as a quiet night.
+  if (brief && !refused && !record?.excluded) {
+    const covers = record?.covers ?? null;
+    return (
+      <span
+        className="cn-record"
+        title={covers === null ? `Covers not recorded. ${day.line}` : `Covers, recorded. ${day.line}`}
+      >
+        <Users size={13} aria-hidden />
+        <span className="cn-record-figure">{covers ?? EM}</span>
+      </span>
+    );
+  }
 
   return (
     <span

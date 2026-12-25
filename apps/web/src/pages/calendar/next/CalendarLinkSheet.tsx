@@ -141,7 +141,7 @@ export default function CalendarLinkSheet({
               </p>
             )}
 
-            <p style={{ fontSize: 13.5, lineHeight: 1.55, margin: '0 0 12px' }}>{link.scope}</p>
+            <p style={{ fontSize: 14, lineHeight: 1.5, margin: '0 0 12px' }}>{link.scope}</p>
             <p className="cn-quiet">Your link is yours alone. {ON_LEAVING}</p>
 
             {!link.connected && (

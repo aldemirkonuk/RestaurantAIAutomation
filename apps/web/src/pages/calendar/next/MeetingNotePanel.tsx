@@ -286,7 +286,7 @@ export function MeetingNotePanel({ open, event, data, onClose, onSaved }: Meetin
       closeLabel="Later"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="cn-quiet" style={{ fontSize: 11.5 }}>
+          <span className="cn-quiet">
             The note is saved against this day, on its own — the entry itself is untouched.
           </span>
           <span style={{ display: 'inline-flex', gap: 6 }}>
