@@ -268,8 +268,8 @@ export function DoorSeal({
         aria-live="polite"
         style={{
           minHeight: 20,
-          marginTop: 6,
-          fontSize: 12.5,
+          marginTop: 8,
+          fontSize: 14,
           textAlign: 'center',
           color: 'var(--ink-4, #665D50)',
         }}

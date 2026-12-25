@@ -41,6 +41,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Camera, CloudOff, Loader2, X } from 'lucide-react';
 import { Seal } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
 import { animate, settle } from '@/lib/mudavym';
 import { receivingApi, type DoorFactTime } from '@/services/api/receiving';
 import { getOrder } from '@/services/api/orders';
@@ -113,7 +114,7 @@ function datedSentence(factTime: DoorFactTime | undefined): string | null {
 }
 
 /**
- * Page-scoped CSS: the settle expansion (+ its reduced-motion collapse), and
+ * Page-scoped CSS: how a control answers a thumb, and
  * the door's text inputs. The inputs need their own !important block because
  * styles/globals.css paints EVERY input white with gray-800 text (its own
  * !important "visibility fix") — which on the charcoal ground makes cream
@@ -121,8 +122,11 @@ function datedSentence(factTime: DoorFactTime | undefined): string | null {
  * later in the document, so it wins without touching the shared stylesheet.
  */
 const DOOR_CSS = `
-.door-settle-rows { transition: grid-template-rows 320ms cubic-bezier(0.16, 1, 0.3, 1); }
-@media (prefers-reduced-motion: reduce) { .door-settle-rows { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .door-press { transition: none; } .door-press:active { transform: none; } }
+.door-press { transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms cubic-bezier(0.16, 1, 0.3, 1), color 140ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1); }
+.door-press:hover { background-color: rgba(255, 255, 255, 0.1); }
+.door-press:active { transform: scale(0.97); }
+.door-press:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 .mudavym[data-ground="charcoal"] input.door-input {
   background-color: rgba(255, 255, 255, 0.06) !important;
   color: var(--ink-1) !important;
@@ -507,13 +511,13 @@ export default function DoorNext() {
       <style>{DOOR_CSS}</style>
 
       {/* ── chrome: only what a receiver needs to know about the app ─────── */}
-      <div ref={headRef} className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+      <div ref={headRef} className="flex items-center justify-between border-b border-white/10 px-4 py-2">
         <button
           type="button"
           onClick={() => navigate(-1)}
           aria-label="Cancel"
           data-ux-key="door:cancel"
-          className={`${TAP} flex items-center justify-center rounded-xl text-inkm-3`}
+          className={`${TAP} door-press flex items-center justify-center rounded-xl text-inkm-3`}
         >
           <X className="h-6 w-6" />
         </button>
@@ -540,7 +544,7 @@ export default function DoorNext() {
         <div
           role="alert"
           data-ux-key="door:dropped"
-          className="mx-4 mt-3 rounded-xl border border-rose-400/50 bg-rose-500/10 px-3 py-2 text-sm text-rose-300"
+          className="mx-4 mt-4 rounded-xl border border-rose-400/50 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
         >
           <p>
             {drops.length === 1
@@ -578,7 +582,7 @@ export default function DoorNext() {
               clearDroppedDoorReceipts(rid);
               setDrops([]);
             }}
-            className="mt-2 min-h-[44px] w-full rounded-lg bg-white/10 text-xs font-semibold active:bg-white/20"
+            className="door-press mt-3 min-h-[48px] w-full rounded-lg bg-white/10 text-sm font-semibold"
           >
             I have the paperwork
           </button>
@@ -591,7 +595,7 @@ export default function DoorNext() {
       {/* `failed` counts only receipts still waiting since the ADR 0241
           amendment: a refusal is `parked`, not failed, and said below. */}
       {lastFlush !== null && lastFlush.failed > 0 && (
-        <p data-ux-key="door:retrying" className="mx-4 mt-2 text-xs text-inkm-3">
+        <p data-ux-key="door:retrying" className="mx-4 mt-4 text-sm text-inkm-3">
           {lastFlush.failed} {lastFlush.failed === 1 ? 'report' : 'reports'} did not send yet —
           still on this phone, still trying.
         </p>
@@ -600,7 +604,7 @@ export default function DoorNext() {
       {/* Refused by the server and kept, not lost: quiet, because nothing is
           gone and nothing has to happen at the door. */}
       {notSent > 0 && (
-        <p data-ux-key="door:not-sent" className="mx-4 mt-2 text-xs text-inkm-3">
+        <p data-ux-key="door:not-sent" className="mx-4 mt-4 text-sm text-inkm-3">
           {/* Counts every parked receipt: most were refused by the server, but a
               very old one may name no one to send it as. So no cause is claimed
               here; the Receiving rail names each one's reason and offers only
@@ -617,7 +621,7 @@ export default function DoorNext() {
       {step === 'paper' && (
         <Panel
           title="Photograph the paper"
-          hint="Whatever the driver handed you. If it reads clean, it will count the boxes for you."
+          hint="If it reads clean, it counts the boxes for you."
         >
           <input
             ref={fileRef}
@@ -635,7 +639,7 @@ export default function DoorNext() {
             type="button"
             onClick={() => fileRef.current?.click()}
             data-ux-key="door:photo"
-            className="flex w-full flex-col items-center justify-center gap-3 rounded-3xl border border-seal-ring bg-seal-tint py-14 text-lg font-bold text-inkm-1 active:bg-white/10"
+            className="door-press flex w-full flex-col items-center justify-center gap-4 rounded-3xl border border-seal-ring bg-seal-tint py-16 text-base font-bold text-inkm-1"
           >
             <Camera className="h-10 w-10 text-seal" />
             Take photo
@@ -646,7 +650,7 @@ export default function DoorNext() {
             type="button"
             onClick={() => setStep('count')}
             data-ux-key="door:skip-photo"
-            className={`${TAP} mt-4 w-full text-sm text-inkm-3 underline`}
+            className={`${TAP} door-press mt-4 w-full rounded-2xl text-sm text-inkm-2 underline`}
           >
             No paper with this delivery
           </button>
@@ -654,11 +658,11 @@ export default function DoorNext() {
       )}
 
       {step === 'count' && (
-        <Panel title="How many boxes" hint="Count the boxes, not the bottles. Someone opens them later, at a desk.">
+        <Panel title="How many boxes" hint="Boxes, not bottles.">
           {/* what the photograph is doing / did — honest at every stage */}
           {(uploading || paperLine) && (
             <p
-              className={`mb-5 flex items-center gap-2 text-sm ${
+              className={`mb-6 flex items-center gap-2 text-sm ${
                 uploading ? 'text-inkm-3' : documentId ? 'text-seal' : 'text-amber-300'
               }`}
               aria-live="polite"
@@ -682,13 +686,8 @@ export default function DoorNext() {
           <DoorMatch match={match} orderUnreachable={orderState === 'unreachable'} />
 
           {/* visibly broken — moot when the whole delivery is refused */}
-          <div
-            className="door-settle-rows grid"
-            style={{ gridTemplateRows: outcome === 'refused' ? '0fr' : '1fr' }}
-            aria-hidden={outcome === 'refused'}
-          >
-            <div className="overflow-hidden">
-              <div className="mt-7">
+          <Collapse open={outcome !== 'refused'}>
+              <div className="pt-8">
                 <DoorCount
                   value={broken}
                   onChange={setBroken}
@@ -698,16 +697,15 @@ export default function DoorNext() {
                   compact
                 />
                 {broken > 0 && (
-                  <p className="mt-2 text-sm text-amber-300/90">
-                    Photograph the damage if you can. A manager sorts out what it is.
+                  <p className="mt-3 text-sm text-amber-300/90">
+                    Photograph the damage if you can.
                   </p>
                 )}
               </div>
-            </div>
-          </div>
+          </Collapse>
 
           {/* three outcomes, not two (point 3) */}
-          <div className="mt-7">
+          <div className="mt-8">
             <p className="mb-3 text-sm font-semibold text-inkm-2">How does it stand?</p>
             <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Outcome">
               {(['accepted', 'short', 'refused'] as const).map((o) => {
@@ -723,10 +721,10 @@ export default function DoorNext() {
                       if (o !== 'refused') setReason(null);
                     }}
                     data-ux-key={`door:outcome-${o}`}
-                    className={`${TAP} rounded-2xl border px-2 py-3 text-sm font-bold leading-tight transition-colors duration-150 ${
+                    className={`${TAP} door-press rounded-2xl border px-2 py-3 text-sm font-bold leading-tight ${
                       selected
                         ? 'border-seal bg-seal-tint text-inkm-1'
-                        : 'border-white/10 bg-white/5 text-inkm-3'
+                        : 'border-white/10 bg-white/5 text-inkm-2'
                     }`}
                   >
                     {OUTCOME_LABEL[o]}
@@ -735,7 +733,7 @@ export default function DoorNext() {
               })}
             </div>
             {outcomeChoice === null && suggested === 'short' && (
-              <p className="mt-2 text-xs text-inkm-3" aria-live="polite">
+              <p className="mt-3 text-sm text-inkm-3" aria-live="polite">
                 Suggested from the count —{' '}
                 {match?.deltaBoxes != null
                   ? `the boxes came up ${inWords(Math.abs(match.deltaBoxes))}`
@@ -746,14 +744,9 @@ export default function DoorNext() {
           </div>
 
           {/* the refusal's reason — the state that costs the most money */}
-          <div
-            className="door-settle-rows grid"
-            style={{ gridTemplateRows: outcome === 'refused' ? '1fr' : '0fr' }}
-            aria-hidden={outcome !== 'refused'}
-          >
-            <div className="overflow-hidden">
-              <div className="mt-4">
-                <p className="mb-2 text-sm font-semibold text-inkm-2">Refused because —</p>
+          <Collapse open={outcome === 'refused'}>
+              <div className="pt-6 [&_button]:outline-offset-[-2px]">
+                <p className="mb-3 text-sm font-semibold text-inkm-2">Refused because</p>
                 <div className="flex flex-wrap gap-2">
                   {REFUSAL_REASONS.map((r) => (
                     <button
@@ -761,10 +754,10 @@ export default function DoorNext() {
                       type="button"
                       onClick={() => setReason(r.id)}
                       data-ux-key={`door:reason-${r.id}`}
-                      className={`min-h-[48px] rounded-xl border px-4 text-sm font-semibold ${
+                      className={`min-h-[56px] door-press rounded-2xl border px-4 text-sm font-semibold ${
                         reason === r.id
                           ? 'border-seal bg-seal-tint text-inkm-1'
-                          : 'border-white/10 bg-white/5 text-inkm-3'
+                          : 'border-white/10 bg-white/5 text-inkm-2'
                       }`}
                     >
                       {r.label}
@@ -772,15 +765,14 @@ export default function DoorNext() {
                   ))}
                 </div>
               </div>
-            </div>
-          </div>
+          </Collapse>
 
           {/* the credit, already drafted, calm and unsent (point 4) */}
           <DoorCredit draft={draft} driverName={driverName} onDriverName={setDriverName} />
 
           {/* who signed (point 6) — initials, no ceremony */}
-          <label className="mt-7 block">
-            <span className="text-sm font-semibold text-inkm-2">Who signed — initials</span>
+          <label className="mt-8 block">
+            <span className="text-sm font-semibold text-inkm-2">Your initials</span>
             <input
               type="text"
               value={initials}
@@ -789,14 +781,14 @@ export default function DoorNext() {
               autoComplete="off"
               autoCapitalize="characters"
               enterKeyHint="done"
-              className="door-input mt-2 w-full min-h-[56px] rounded-2xl border border-white/10 px-4 text-center text-2xl font-bold tracking-[0.3em] placeholder:tracking-normal placeholder:text-base placeholder:font-normal focus:border-seal-ring focus:outline-none"
+              className="door-input mt-3 w-full min-h-[56px] rounded-2xl border border-white/10 px-4 text-center text-2xl font-bold tracking-[0.3em] placeholder:tracking-normal placeholder:font-normal focus:border-seal-ring focus:outline-none"
               style={{ fontFamily: SERIF }}
               data-ux-key="door:initials"
             />
           </label>
 
           {error && (
-            <p className="mt-5 text-sm text-rose-300" role="alert">
+            <p className="mt-6 text-sm text-rose-300" role="alert">
               {error}
             </p>
           )}
@@ -824,10 +816,9 @@ export default function DoorNext() {
               type="button"
               onClick={() => navigate('/receipts')}
               data-ux-key="door:handoff-receipts"
-              className={`${TAP} mt-4 w-full text-sm text-inkm-3 underline`}
+              className={`${TAP} door-press mt-4 w-full rounded-2xl text-sm text-inkm-2 underline`}
             >
-              {reading.lineCount} lines read from the paper — line-by-line happens in Receipts, not
-              here.
+              {reading.lineCount} lines on the paper: sort them in Receipts
             </button>
           )}
         </Panel>
@@ -837,7 +828,7 @@ export default function DoorNext() {
         <Panel title={queued ? 'Saved on this phone' : 'Recorded'}>
           <div className="flex flex-col items-center gap-4 py-8">
             <Seal size={80} pressed={!queued} title={queued ? 'Saved locally' : 'Recorded'} />
-            <p className="text-lg font-bold text-inkm-1" style={{ fontFamily: SERIF }}>
+            <p className="text-base font-bold text-inkm-1">
               {OUTCOME_LABEL[outcome]}
               {outcome === 'refused' && reason
                 ? ` — ${REFUSAL_REASONS.find((r) => r.id === reason)?.label.toLowerCase()}`
@@ -847,7 +838,7 @@ export default function DoorNext() {
               {queued
                 ? // True, and all they need: their next action is walking away.
                   'It will send itself when you are back inside. Nothing is lost.'
-                : 'Someone will count the bottles and check it against the invoice at a desk.'}
+                : 'The desk counts the bottles against the invoice next.'}
             </p>
             {/* Recorded is not the same as booked. The server says which, in
                 words, and the receiver reads the words rather than a seal that
@@ -855,7 +846,7 @@ export default function DoorNext() {
             {stockIssue !== null && (
               <p
                 role="alert"
-                className="max-w-xs rounded-xl border border-amber-400/50 bg-amber-500/10 px-3 py-2 text-center text-sm text-amber-200"
+                className="max-w-xs rounded-xl border border-amber-400/50 bg-amber-500/10 px-4 py-3 text-center text-sm text-amber-200"
               >
                 {stockIssue}
               </p>
@@ -869,7 +860,7 @@ export default function DoorNext() {
             )}
             {draft !== null && (
               <p className="max-w-xs text-center text-sm text-inkm-3">
-                The credit request rides with it — drafted, unsent. A manager approves it.
+                A credit request is drafted, not sent. A manager approves it.
               </p>
             )}
             {queued && pendingQueue > 0 && (
@@ -881,7 +872,7 @@ export default function DoorNext() {
               type="button"
               onClick={() => navigate('/orders')}
               data-ux-key="door:finish"
-              className={`${TAP} mt-3 rounded-2xl border border-seal-ring bg-seal-tint px-8 font-semibold text-inkm-1`}
+              className={`${TAP} door-press mt-4 rounded-2xl border border-seal-ring bg-seal-tint px-8 font-semibold text-inkm-1`}
             >
               Finish
             </button>
@@ -889,9 +880,9 @@ export default function DoorNext() {
               type="button"
               onClick={() => navigate('/receipts')}
               data-ux-key="door:handoff-receipts-done"
-              className={`${TAP} text-sm text-inkm-3 underline`}
+              className={`${TAP} door-press rounded-2xl px-4 text-sm text-inkm-2 underline`}
             >
-              Sort it line by line at a desk — Receipts
+              Sort it line by line in Receipts
             </button>
           </div>
         </Panel>
@@ -910,19 +901,18 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pb-10 pt-7">
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pb-12 pt-8">
       {/* Explicit ink colour — a global stylesheet sets h1 to gray-900, which
           on charcoal renders the heading invisible, outdoors, in daylight. */}
       <h1
-        className="text-[26px] leading-tight text-inkm-1"
+        className="text-2xl leading-tight text-inkm-1"
         style={{ fontFamily: SERIF, fontWeight: 480 }}
       >
         {title}
-        <span className="text-seal">.</span>
       </h1>
       {hint && <p className="mt-2 text-sm text-inkm-2">{hint}</p>}
-      <div className="mt-6 flex-1">{children}</div>
-    </div>
+      <div className="mt-8 flex-1">{children}</div>
+    </main>
   );
 }
 

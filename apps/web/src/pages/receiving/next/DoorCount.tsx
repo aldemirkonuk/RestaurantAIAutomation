@@ -75,9 +75,9 @@ export interface DoorCountProps {
 
 export function DoorCount({ value, onChange, label, tone = 'default', uxKey, compact }: DoorCountProps) {
   const btn =
-    'min-h-[56px] min-w-[56px] flex-1 rounded-2xl bg-white/10 active:bg-white/20 ' +
+    'door-press min-h-[56px] min-w-[56px] flex-1 rounded-2xl bg-white/10 ' +
     'flex items-center justify-center text-inkm-1 ' +
-    (compact ? 'h-14' : 'h-20');
+    (compact ? 'h-14' : 'h-24');
   return (
     <div data-ux-key={uxKey}>
       <p className="mb-3 text-sm font-semibold text-inkm-2">{label}</p>
