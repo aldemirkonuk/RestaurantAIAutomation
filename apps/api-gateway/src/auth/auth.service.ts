@@ -34,6 +34,12 @@ import {
   sessionVersionOf,
 } from "./session-version";
 import { cancelPendingInvitesFrom } from "./cancel-house-invites";
+import {
+  FamilyBinding,
+  RefreshFamilies,
+  familyIdOf,
+  tokenLifetimes,
+} from "./refresh-families";
 import { endedBySomeoneElse, markMembershipLeft } from "./membership-ended";
 import { LoginBackoff } from "./login-backoff";
 import { newResetToken, hashResetToken } from "./reset-token";
@@ -190,6 +196,13 @@ export interface JwtPayload {
    * read as version 0. See `session-version.ts`.
    */
   sv?: number;
+  /**
+   * The refresh family (one signed-in session) this pair belongs to, on both
+   * tokens; `jti` is on the refresh token only, and is good for one use
+   * (ADR 0406, `refresh-families.ts`). Absent on tokens signed before it.
+   */
+  fid?: string;
+  jti?: string;
   iat?: number;
   exp?: number;
 }
@@ -1079,13 +1092,26 @@ export class AuthService {
     // ordinary session, exactly as if the marker were absent.
     const devBypass = devBypassSession;
 
+    // Carried, never renewed: a refresh is not a sign-in (ADR 0229).
+    const authTime =
+      typeof payload.auth_time === "number" ? payload.auth_time : null;
+    // ADR 0406: this refresh token is used up here. Its session moves on to a
+    // new one; an id the session already moved past revokes it (reuse); a
+    // token signed before ADR 0406 is adopted into a session once.
+    const { fid, jti } = payload;
+    const bind =
+      typeof fid === "string" && typeof jti === "string"
+        ? () => this.refreshFamilies.rotate(payload.sub, fid, jti)
+        : () =>
+            this.refreshFamilies.adoptLegacy(payload.sub, refreshToken, authTime);
+
     const house = tokenHouse(payload);
     const tokens = await this.generateTokens(
       user,
       devBypass,
       house,
-      // Carried, never renewed: a refresh is not a sign-in (ADR 0229).
-      typeof payload.auth_time === "number" ? payload.auth_time : null,
+      authTime,
+      bind,
     );
     if (house && tokens.restaurantId !== house) {
       this.logger.log(
@@ -1105,10 +1131,9 @@ export class AuthService {
    * pairs. The refresh token this device holds is now refused too, until it
    * would have expired. It is checked against the refresh secret and must
    * belong to the person signing out, so a caller cannot use this route to
-   * end somebody else's session. What this does NOT end: refresh tokens
-   * minted earlier on the device (every refresh issues a new one) or copied
-   * off it, and open sockets -- ending those needs a server-side session
-   * record, which is the founder's call (see the PR).
+   * end somebody else's session. Refresh tokens minted earlier in the
+   * session, or copied off the device, end with the session's row (ADR 0406).
+   * What this does NOT end: a socket that is already open.
    */
   async logout(
     userId: string,
@@ -1140,7 +1165,24 @@ export class AuthService {
         );
       }
     }
+    // ADR 0406: logout ends every refresh token of this session too -- this
+    // one session, not the person's other devices (a session-version bump
+    // would end them all). The guard verified this token before here. Last,
+    // because it can refuse (503): the two tokens above are dead by then.
+    const familyId = this.familyIdOfAccessToken(accessToken);
+    if (familyId) {
+      await this.refreshFamilies.revoke(userId, familyId, "logout");
+    }
     this.logger.log(`User logged out: ${userId}`);
+  }
+
+  /** The refresh family a verified access token names (ADR 0406), or null. */
+  familyIdOfAccessToken(accessToken?: string): string | null {
+    return accessToken ? familyIdOf(this.jwtService.decode(accessToken)) : null;
+  }
+
+  private get refreshFamilies(): RefreshFamilies {
+    return new RefreshFamilies(this.databaseService.supabase, this.logger);
   }
 
   /**
@@ -1166,6 +1208,7 @@ export class AuthService {
     targetRestaurantId: string,
     devBypass = false,
     authTime: number | null = null,
+    familyId: string | null = null,
   ): Promise<TokenPair> {
     const { data: user, error: userErr } = await this.databaseService.supabase
       .from("users")
@@ -1186,11 +1229,16 @@ export class AuthService {
     }
 
     // A house switch is not a sign-in: the session's auth_time is carried.
+    // It stays the SAME session (ADR 0406): the new refresh token carries the
+    // session's current id, so a switch never forks a second live session
+    // out of a 15-minute access token. A token from before ADR 0406 names
+    // none, and starts one.
     const tokens = await this.generateTokens(
       user,
       devBypass && devBypassEnvEnabled(),
       targetRestaurantId,
       authTime,
+      familyId ? () => this.refreshFamilies.current(userId, familyId) : null,
     );
     if (tokens.restaurantId !== targetRestaurantId) {
       throw new ForbiddenException({
@@ -1547,6 +1595,8 @@ export class AuthService {
       if (Array.isArray(written) && written.length === 1) {
         const row = written[0];
         this.websocketGateway?.endStaleSessions(userId, sessionVersionOf(row));
+        // ADR 0406: every refresh family of the person ends with them.
+        await this.refreshFamilies.revokeAll(userId, "password");
         return row;
       }
       // Another change moved the version between the read and the write.
@@ -1565,12 +1615,19 @@ export class AuthService {
    * from an interactive sign-in, the carried value from refresh or a house
    * switch, and nothing otherwise. The default is null -- a new call site that
    * forgets it mints a session that is NOT recent, which fails closed.
+   *
+   * `bind` ties the pair to an existing refresh family (ADR 0406): a refresh
+   * rotates one, a house switch keeps one. Without it the pair starts a new
+   * session whose 30-day limit runs from `authTime` (or now). It runs after
+   * every read above it can fail, so a failed read never uses up a refresh
+   * token.
    */
   private async generateTokens(
     user: any,
     devBypass = false,
     house: string | null = null,
     authTime: number | null = null,
+    bind: (() => Promise<FamilyBinding>) | null = null,
   ): Promise<TokenPair> {
     // Fetch active studio roles for this user
     let studioRoles: string[] = [];
@@ -1637,15 +1694,22 @@ export class AuthService {
       sv: await this.sessionVersionFor(user),
     };
 
-    const accessToken = this.jwtService.sign(payload, {
-      secret: this.jwtSecret,
-      expiresIn: "15m",
-    });
+    // ADR 0406: the pair belongs to one session, and neither token outlives
+    // its 30-day limit.
+    const family = bind
+      ? await bind()
+      : await this.refreshFamilies.start(user.user_id, authTime);
+    const life = tokenLifetimes(family.absoluteExpiresAt);
 
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: this.jwtRefreshSecret,
-      expiresIn: "7d",
-    });
+    const accessToken = this.jwtService.sign(
+      { ...payload, fid: family.familyId },
+      { secret: this.jwtSecret, expiresIn: life.access },
+    );
+
+    const refreshToken = this.jwtService.sign(
+      { ...payload, fid: family.familyId, jti: family.jti },
+      { secret: this.jwtRefreshSecret, expiresIn: life.refresh },
+    );
 
     return {
       accessToken,

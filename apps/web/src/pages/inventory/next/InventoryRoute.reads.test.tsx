@@ -60,6 +60,7 @@ function answer(path: string): unknown {
   if (/\/inventory\/research$/.test(path)) return { items: [] };
   if (/\/pricing\/advice$/.test(path)) return { wines: [], target: { set: false }, locks: { readable: true } };
   if (/\/wines$/.test(path)) return ITEMS.map((i) => ({ id: i.wineId, name: i.wineName }));
+  if (/\/procurement\/documents\/count$/.test(path)) return { count: 0 };
   if (/\/procurement\/items-to-name$/.test(path)) return { viewer: { mayName: false, mayNameReason: null }, deliveries: [] };
   if (/\/analytics\/insights\//.test(path)) return { insights: [], source: 'stored' };
   if (/\/actions$/.test(path)) return { items: [] };

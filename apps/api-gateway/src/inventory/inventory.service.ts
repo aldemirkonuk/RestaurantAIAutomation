@@ -472,6 +472,27 @@ export class InventoryService {
   }
 
   /**
+   * The house's goods at 0 that nothing ever counted, received, sold or wrote
+   * off (inventory r36, gap 1). `stock_live` defaults to 0, so without this a
+   * title read in from a menu scan reads "Out" on day 1. `null` is a FAILED
+   * read, never "none": the caller then says nothing about any good, and the
+   * page keeps reading a 0 as out, as it did before.
+   */
+  private async fetchNeverMoved(restaurantId: string): Promise<Set<string> | null> {
+    try {
+      const { data, error } = await this.dbService
+        .getClient()
+        .rpc("inventory_never_moved", { p_restaurant_id: restaurantId });
+      if (error) throw error;
+      if (!Array.isArray(data)) throw new Error("inventory_never_moved did not return a list");
+      return new Set(data.map(String));
+    } catch (err: any) {
+      this.logger.warn(`fetchNeverMoved failed: ${err?.message}`);
+      return null;
+    }
+  }
+
+  /**
    * Columns of `restaurant_inventory` that no web or mobile surface reads
    * (re-checked by grep over apps/web/src and apps/mobile on 2026-11-25: zero
    * references to either spelling). The agents read these straight from the
@@ -535,7 +556,7 @@ export class InventoryService {
   ) {
     this.logger.log(`Fetching inventory for restaurant: ${restaurantId}`);
     const money = viewer === undefined || seesHouseAmounts(viewer.role);
-    const [data, rollup, locations, analytics, settled] = await Promise.all([
+    const [data, rollup, locations, analytics, settled, neverMoved] = await Promise.all([
       this.dbService.getRestaurantInventory(restaurantId),
       this.fetchLotRollup(restaurantId),
       this.fetchLocationBreakdown(restaurantId),
@@ -543,6 +564,7 @@ export class InventoryService {
       money
         ? this.fetchSettledMoves(restaurantId)
         : { map: new Map<string, SettledMove>(), ok: true, capped: false },
+      this.fetchNeverMoved(restaurantId),
     ]);
     return (data || []).map((row): Record<string, any> => {
       const mapped = this.mapInventoryItem(
@@ -562,6 +584,9 @@ export class InventoryService {
         // ignores it. `false` means the analytics join itself could not be
         // read for this batch — not that this row has no analytics row.
         analyticsReadable: analytics.ok,
+        // True: at 0, never counted, nothing ever booked to it. False: it has a
+        // count or a movement. Null: that could not be read, so say nothing.
+        neverMoved: neverMoved === null ? null : neverMoved.has(String(row.id)),
         // r104 g3: false = the settled-price read failed, so "no price move" is
         // unknown, not "none"; `settledCostsCapped` = only the newest rows were read.
         ...(money
