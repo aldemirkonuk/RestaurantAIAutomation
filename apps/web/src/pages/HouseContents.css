@@ -1,0 +1,170 @@
+/* The three house pages: /house, /house/count, /house/sheet. One size scale
+   (12, 14, 16, 20, 28) laid over the rows the onboarding components bring. */
+.house {
+  font-size: 16px;
+  line-height: 1.45;
+}
+.house main {
+  padding-block: 32px 64px;
+}
+.house h1 {
+  font-size: 28px;
+  line-height: 1.2;
+}
+.house .text-2xl,
+.house .text-xl {
+  font-size: 20px;
+  line-height: 1.35;
+}
+.house .text-lg {
+  font-size: 16px;
+}
+.house .text-xs.uppercase {
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.house main > .mt-12 {
+  margin-top: 32px;
+}
+.house input[type='file']::file-selector-button {
+  min-height: 44px;
+  margin-inline-end: 12px;
+  padding: 0 16px;
+  border: 1px solid rgb(33 31 27 / 0.25);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.house button:not(:disabled),
+.house a {
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.house button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.house :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid #1a5e6b;
+  outline-offset: 2px;
+}
+.house-main {
+  border-radius: 8px;
+}
+
+/* The count: everything a thumb needs sits under the number, above the keyboard. */
+.hc-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 14px;
+}
+.hc-top [data-testid='house-count-counter'] {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.hc-saved {
+  overflow: hidden;
+  color: #6d685f;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hc-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 96px;
+}
+.hc-name {
+  display: block;
+  font-size: 28px;
+  line-height: 1.2;
+}
+.hc-ask {
+  display: block;
+  margin-top: 4px;
+  color: #6d685f;
+  font-size: 14px;
+}
+.hc-step {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 64px;
+  gap: 8px;
+  margin-top: 16px;
+}
+.hc-step input {
+  width: 100%;
+  height: 64px;
+  border: 1px solid rgb(33 31 27 / 0.45);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 28px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.hc-step input::placeholder {
+  color: #6d685f;
+  font-size: 16px;
+  font-weight: 400;
+}
+.hc-step button {
+  height: 64px;
+  border: 1px solid rgb(33 31 27 / 0.2);
+  border-radius: 12px;
+  background: #f1ede5;
+  font-size: 28px;
+  line-height: 1;
+}
+.hc-step button:disabled {
+  opacity: 0.45;
+}
+.hc-refusal {
+  min-height: 24px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.hc-acts {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+.hc-acts button {
+  min-height: 56px;
+  padding: 0 20px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+.hc-acts .hc-next {
+  background: #1a5e6b;
+  color: #fff;
+  font-weight: 600;
+}
+.hc-acts .hc-next[aria-busy='true'] {
+  opacity: 0.6;
+}
+.hc-more {
+  margin-top: 24px;
+  padding-top: 8px;
+  border-top: 1px solid rgb(33 31 27 / 0.12);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hc-acts .hc-next:hover:not(:disabled),
+  .house-main:hover:not(:disabled) {
+    background: #134953;
+  }
+  .hc-step button:hover:not(:disabled) {
+    background: #e8e2d6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .house button:not(:disabled),
+  .house a {
+    transition: none;
+  }
+}

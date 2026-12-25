@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import './HouseContents.css'
 import { BrandMark } from '../components/brand/BrandMark'
 import { KeepOnPhone } from '../components/onboarding/KeepOnPhone'
 import { HouseCountRow } from '../components/onboarding/HouseCountRow'
@@ -266,20 +267,18 @@ export default function HouseContents() {
   }
 
   return (
-    <div className="min-h-screen bg-paper-0 text-inkm-1">
+    <div className="house min-h-screen bg-paper-0 text-inkm-1">
       <header className="h-14 border-b border-[#211f1b]/15 bg-paper-0 px-5 flex items-center justify-between">
         <Link className="inline-flex min-h-11 min-w-11 items-center" to="/" aria-label="Mudavym, the desk">
           <BrandMark size={24} alt="" />
         </Link>
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-inkm-4">The house</span>
       </header>
-      <main className="mx-auto max-w-2xl px-5 py-12 sm:py-16">
-        <p className="font-mono text-xs uppercase tracking-[0.16em] text-seal">The house is open</p>
-        <h1 className="text-inkm-1 mt-3 font-serif text-5xl">Your house.</h1>
-        <p className="mt-4 text-inkm-4">One thing at a time. The rest can wait.</p>
+      <main className="mx-auto max-w-2xl px-5">
+        <h1 className="text-inkm-1 font-serif">Your house</h1>
+        <p className="mt-1 text-sm text-inkm-4">The house is open</p>
 
         {standingNow.kind === 'failed' ? (
-          <p className="mt-8 font-serif text-xl text-inkm-4" role="status" data-testid="house-standing">
+          <p className="mt-6 font-serif text-xl text-inkm-4" role="status" data-testid="house-standing">
             We could not read all of your house just now.{' '}
             <button
               type="button"
@@ -290,15 +289,15 @@ export default function HouseContents() {
             </button>
           </p>
         ) : standingNow.kind === 'reading' ? (
-          <p className="mt-8 font-serif text-xl text-inkm-4 opacity-70" role="status" data-testid="house-standing">
+          <p className="mt-6 font-serif text-xl text-inkm-4 opacity-70" role="status" data-testid="house-standing">
             Looking at your house…
           </p>
         ) : (
-          <div className="mt-8" data-testid="house-standing">
+          <div className="mt-6" data-testid="house-standing">
             <p className="font-serif text-xl" role="status">
               {houseIsSet ? 'The house is set.' : `${standingNow.set} of ${HOUSE_ROWS} set`}
             </p>
-            <div className="relative mt-3 h-px bg-[#211f1b]/15" aria-hidden="true">
+            <div className="relative mt-3 h-1 bg-[#211f1b]/15" aria-hidden="true">
               <span
                 data-testid="house-standing-fill"
                 className="absolute inset-0 origin-left bg-[#1a5e6b] transition-transform duration-[240ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none rtl:origin-right"
@@ -537,7 +536,7 @@ export default function HouseContents() {
               <button
                 type="submit"
                 disabled={!supplier.trim() || email === null || saving}
-                className="inline-flex min-h-11 items-center mt-5 bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-40"
+                className="house-main inline-flex min-h-11 items-center mt-5 bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-40"
               >
                 {saving ? 'Adding…' : 'Add this vendor'}
               </button>
@@ -711,7 +710,7 @@ export default function HouseContents() {
         <Link
           to="/"
           data-testid="house-go-to-desk"
-          className={`mt-10 inline-flex min-h-11 items-center px-5 py-2.5 ${
+          className={`house-main mt-8 inline-flex min-h-11 items-center px-5 py-2.5 ${
             houseIsSet ? 'bg-[#1a5e6b] text-white' : 'border border-[#211f1b]/25 text-inkm-1'
           }`}
         >
