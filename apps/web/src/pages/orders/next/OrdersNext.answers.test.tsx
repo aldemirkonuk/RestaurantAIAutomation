@@ -141,7 +141,9 @@ describe('an approval, answered', () => {
     await open();
     const a = await approve();
     await settle(() => {});
-    expect(list('To approve').getByTestId('order-row-p1')).toHaveTextContent('Waiting for the gateway’s answer');
+    expect(list('To approve').getByTestId('order-row-p1')).toHaveTextContent('Confirming approval…');
+    // Nothing on the page may call it approved before the gateway has.
+    expect(list('To approve').getByTestId('order-row-p1')).not.toHaveTextContent('Approved');
     await accept(a);
     expect(list('To approve').getByText(/^Approved: Item p1/)).toBeInTheDocument();
     expect(list('Not here yet').getByTestId('order-row-p1')).toBeInTheDocument();

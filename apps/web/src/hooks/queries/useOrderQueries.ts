@@ -151,30 +151,13 @@ export function useApproveOrder() {
       const { orderId, challenge } = readApproveInput(input)
       return ordersApi.approveOrder(orderId, activeRestaurantId, challenge)
     },
-    onMutate: async (input) => {
+    // Money leaves on this word, so no row says "Approved" until the gateway
+    // has: a slow answer that ends in a refusal must never have read as a yes.
+    onSuccess: (_answer, input) => {
       const { orderId } = readApproveInput(input)
-      // Optimistic update
-      await queryClient.cancelQueries({ queryKey: queryKeys.orders.all })
-      const prevOrders = queryClient.getQueryData<Order[]>(
-        queryKeys.orders.list(activeRestaurantId ?? ''),
+      queryClient.setQueryData<Order[]>(queryKeys.orders.list(activeRestaurantId ?? ''), (orders) =>
+        orders?.map((o) => (o.id === orderId ? { ...o, status: 'APPROVED' as const } : o)),
       )
-      if (prevOrders) {
-        queryClient.setQueryData(
-          queryKeys.orders.list(activeRestaurantId ?? ''),
-          prevOrders.map((o) =>
-            o.id === orderId ? { ...o, status: 'approved' as OrderStatus } : o,
-          ),
-        )
-      }
-      return { prevOrders }
-    },
-    onError: (_err, _orderId, context) => {
-      if (context?.prevOrders) {
-        queryClient.setQueryData(
-          queryKeys.orders.list(activeRestaurantId ?? ''),
-          context.prevOrders,
-        )
-      }
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.orders.all })

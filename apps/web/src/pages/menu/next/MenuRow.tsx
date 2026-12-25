@@ -322,10 +322,13 @@ export function MenuRow({ line, currency, onDiscard, discarding, isNew = false, 
             )}
             {correct && correcting ? (
               <div className="menu-line__form">
+                {/* CorrectBox draws the input inside its label; the rule cannot see into it. */}
+                {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
                 <label className="menu-field menu-field--wide">
                   Name
                   <CorrectBox line={line} field="name" value={cdraft.name} onChange={(v) => setCdraft((d) => ({ ...d, name: v }))} onKeyDown={onCorrectKey} inputRef={firstCorrect} />
                 </label>
+                {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
                 <label className="menu-field">
                   Section
                   <CorrectBox line={line} field="category" value={cdraft.category} onChange={(v) => setCdraft((d) => ({ ...d, category: v }))} onKeyDown={onCorrectKey} />

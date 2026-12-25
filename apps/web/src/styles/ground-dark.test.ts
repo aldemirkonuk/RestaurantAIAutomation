@@ -122,7 +122,7 @@ describe('the focus ring rule', () => {
     expect(CSS).toMatch(/outline:\s*2px solid var\(--focus-ring\)/);
     expect(CSS).toMatch(/outline-offset:\s*3px/);
     for (const t of ['a', 'button', 'input', 'select', 'textarea']) {
-      expect(CSS).toMatch(new RegExp(`:is\\([^)]*\\b${t}\\b[^)]*\\)(?::not\\(\\[data-ground=\"paper\"\\] \\*\\))?:focus-visible`));
+      expect(CSS).toMatch(new RegExp(`:is\\([^)]*\\b${t}\\b[^)]*\\)(?::not\\(\\[data-ground="paper"\\] \\*\\))?:focus-visible`));
     }
   });
 });

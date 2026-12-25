@@ -440,7 +440,7 @@ export default function OrdersNext() {
   );
 
   return (
-    <div className="mudavym od">
+    <div className="od mudavym">
       <div className="od-wrap">
         <PageHead
           title="Orders"

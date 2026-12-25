@@ -228,6 +228,7 @@ export function RecordPriceForm({
           <legend style={{ ...labelStyle, padding: 0 }}>Where this came from</legend>
           <div style={{ display: 'grid', gap: 6 }}>
             {HAND_SOURCES.map((s) => (
+              // eslint-disable-next-line jsx-a11y/label-has-associated-control -- its words are two spans down
               <label
                 key={s.value}
                 htmlFor={`vp-source-${s.value}`}

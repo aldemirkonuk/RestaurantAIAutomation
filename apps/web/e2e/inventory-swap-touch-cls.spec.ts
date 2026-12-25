@@ -115,11 +115,6 @@ for (const width of [1440, 375]) {
   for (const reduced of [false, true]) {
     test(`the drawer holds still while its reads land, ${width} px, ${reduced ? 'reduced' : 'motion'}`, async ({ browser }) => {
       test.setTimeout(60000)
-      // KNOWN (r113 measured walk, 3 runs alike): at 1440 under reduced motion, four figure cards whose read
-      // FAILS move their sub line up 5 px (the value line drops from 18 px to the 14 px "could not be read",
-      // and the failure sentence wraps to two lines): CLS 0.0094. With motion the card's arrival hides it (0).
-      // test.fail() keeps this red-when-fixed: once the shift is gone, delete this line.
-      test.fail(width === 1440 && reduced, 'the failed-read value line is 5 px shorter than the reading one')
       const page = await open(browser, width, false, reduced)
       const name = page.getByRole('button', { name: /House Gin/ }).first()
       await name.waitFor({ timeout: 15000 })

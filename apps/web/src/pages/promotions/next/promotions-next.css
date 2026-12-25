@@ -34,6 +34,7 @@
 .pn-wait { --sk-row: 65px; }
 .pn-wait__hero { height: 180px; margin-bottom: 16px; border-radius: 16px; }
 .pn-scope--wait { height: 48px; border-radius: 999px; }
+.mdv-ovl[data-shape='popover'] .pn-refused { margin: 0; padding: 4px 16px 12px; }
 .pn-refused { flex-basis: 100%; font-size: 14px; color: var(--alarm); }
 .pn-btn.mdv-act { display: inline-grid; }
 
