@@ -223,6 +223,52 @@ export function snapshotLineGeometry(
 }
 
 /**
+ * The lines whose quantity nobody could read, by `line_no`, from the intake
+ * snapshot. `procurement_document_lines.qty` is NOT NULL, so such a line is
+ * stored as 0 and only the snapshot tells it from a count of none.
+ */
+export function snapshotUnreadQty(extracted: unknown): Set<number> {
+  const rows = asObject(extracted)?.lines;
+  const out = new Set<number>();
+  if (!Array.isArray(rows)) return out;
+  for (const r of rows) {
+    const row = asObject(r);
+    const lineNo = snapshotNum(row?.lineNo);
+    if (row?.unreadQty === true && lineNo !== null) out.add(lineNo);
+  }
+  return out;
+}
+
+/**
+ * The snapshot once a person has typed line `lineNo`'s quantity: no longer
+ * unread, and the reader's doubt about it is answered. Without this a typed 0
+ * looks exactly like a quantity nobody read. Null when there is nothing to
+ * change, so an ordinary edit leaves the snapshot alone.
+ */
+export function withQtyAnswered(extracted: unknown, lineNo: number): Record<string, unknown> | null {
+  if (!snapshotUnreadQty(extracted).has(lineNo)) return null;
+  const snap = asObject(extracted) as Record<string, unknown>;
+  const checks = snap.fieldChecks;
+  return {
+    ...snap,
+    lines: (snap.lines as unknown[]).map((r) => {
+      const row = asObject(r);
+      if (snapshotNum(row?.lineNo) !== lineNo) return r;
+      const { unreadQty: _answered, ...rest } = row as Record<string, unknown>;
+      return rest;
+    }),
+    ...(Array.isArray(checks)
+      ? {
+          fieldChecks: checks.filter((c) => {
+            const check = asObject(c);
+            return !(snapshotNum(check?.lineNo) === lineNo && check?.field === "qty");
+          }),
+        }
+      : {}),
+  };
+}
+
+/**
  * One stored document plus its line rows, as the parser would have produced it.
  *
  * `applyTieOut` recomputes computedLinesTotal / tieOutDelta / tiesOut from the
@@ -236,6 +282,7 @@ export function parsedFromDocumentRows(
   const snapshot = readSnapshot(document.extracted);
   const kinds = snapshotLineKinds(document.extracted);
   const geometry = snapshotLineGeometry(document.extracted);
+  const unread = snapshotUnreadQty(document.extracted);
 
   const lines: ParsedLine[] = lineRows.map((l) => ({
     lineNo: rowNum(l.line_no) ?? 0,
@@ -244,6 +291,8 @@ export function parsedFromDocumentRows(
     vintage: rowNum(l.vintage),
     formatMl: rowNum(l.format_ml),
     qty: rowNum(l.qty) ?? 0,
+    // Only while the stored figure is still the 0 nobody read.
+    ...(unread.has(rowNum(l.line_no) ?? 0) && !rowNum(l.qty) ? { unreadQty: true as const } : {}),
     uom: (normalizeUom(rowStr(l.uom)) ?? "bottle") as Uom,
     packSize: rowNum(l.pack_size) ?? 1,
     qtyBottles: rowNum(l.qty_bottles) ?? 0,

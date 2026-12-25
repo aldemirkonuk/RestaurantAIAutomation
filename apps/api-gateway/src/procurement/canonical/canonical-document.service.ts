@@ -4,7 +4,7 @@ import { DatabaseService } from "../../database/database.service";
 import { normalizeUom, Uom } from "../documents/document-types";
 import { ParsedDocument } from "../documents/parsed-document";
 import { parsedFromDocumentRows } from "./from-document-rows";
-import { canonicalFromParsedDocument } from "./from-parsed-document";
+import { bottlesOf, canonicalFromParsedDocument } from "./from-parsed-document";
 import {
   CanonicalDocument,
   FieldEnvelope,
@@ -375,7 +375,7 @@ export class CanonicalDocumentService {
       const line = parsed.lines[rl.lineIndex];
       if (!line) continue;
       rl.canonicalUom = normalizeUom(line.uom);
-      rl.qtyBottles = line.qtyBottles;
+      rl.qtyBottles = bottlesOf(line);
       rl.vintage = line.vintage ?? null;
     }
 

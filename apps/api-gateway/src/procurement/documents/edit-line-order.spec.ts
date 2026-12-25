@@ -204,3 +204,38 @@ describe("editLine keeps its error precedence", () => {
     expect(h.writes.map((w) => w.key)).toEqual(["line.restore"]);
   });
 });
+
+describe("editLine and a quantity nobody read", () => {
+  const extracted = {
+    lines: [{ lineNo: 1, qty: 0, unreadQty: true }],
+    fieldChecks: [{ lineNo: 1, field: "qty", why: "SYN" }],
+  };
+  const unread = {
+    doc: { id: "d1", status: "needs_review", total: 100, extracted },
+    before: { id: "l1", line_no: 1, qty: 0, qty_bottles: 0, pack_size: 1, uom: "bottle", unit_price: 50, line_total: 100 },
+  };
+
+  it("a typed 0 takes the unread mark off, so it is kept as a count of none", async () => {
+    const h = harness(unread);
+    await edit(h, { qty: 0 });
+    expect(h.writes.find((w) => w.key === "doc.tie")?.value).toMatchObject({
+      extracted: { lines: [{ lineNo: 1, qty: 0 }], fieldChecks: [] },
+    });
+    expect(JSON.stringify(h.writes)).not.toContain("unreadQty");
+  });
+
+  it("an edit of another field, or of a line that was read, leaves the reading alone", async () => {
+    const h = harness(unread);
+    await edit(h, { unitPrice: 40 });
+    const read = harness({});
+    await edit(read, { qty: 0 });
+    for (const x of [h, read])
+      expect(x.writes.find((w) => w.key === "doc.tie")?.value).not.toHaveProperty("extracted");
+  });
+
+  it("a paper verified meanwhile keeps its reading as it was", async () => {
+    const h = harness({ ...unread, statusNow: "verified" });
+    await expect(edit(h, { qty: 0 })).rejects.toThrow("NOT_EDITABLE:verified");
+    expect(h.writes.map((w) => w.key)).toEqual(["line.restore"]);
+  });
+});

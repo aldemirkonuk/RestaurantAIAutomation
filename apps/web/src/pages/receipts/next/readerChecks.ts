@@ -7,22 +7,13 @@
  * sends with the paper. Staff get the unread quantities but not the checks,
  * whose sentences may hold amounts.
  *
- * `extracted` is what the reader said and a correction never rewrites it, so a
- * mark goes once the stored figure differs from the reader's.
+ * `extracted` is what the reader said, so a mark goes once the stored figure
+ * differs from the reader's. Only one correction reaches it: a quantity typed
+ * over an unread one takes the `unreadQty` mark off, or a typed 0 would go on
+ * reading as "not read".
  */
 
-import type { ProcurementDocument, ProcurementDocumentLine } from '../../../services/api/documents';
-
-interface FieldCheck {
-  lineNo: number | null;
-  field: string;
-  why: string;
-}
-
-type Reading = {
-  fieldChecks?: FieldCheck[];
-  lines?: Array<{ lineNo: number; unreadQty?: true } & Record<string, unknown>>;
-};
+import type { DocumentReading, ProcurementDocument, ProcurementDocumentLine } from '../../../services/api/documents';
 
 /** The reader's field name for each column a person can correct. */
 const COLUMN: Record<string, 'qty' | 'pack_size' | 'unit_price' | 'line_total'> = {
@@ -32,9 +23,17 @@ const COLUMN: Record<string, 'qty' | 'pack_size' | 'unit_price' | 'line_total'> 
   lineTotal: 'line_total',
 };
 
-function readingOf(doc: ProcurementDocument): Reading | null {
-  const r = (doc as ProcurementDocument & { extracted?: unknown }).extracted;
-  return r && typeof r === 'object' ? (r as Reading) : null;
+/**
+ * The reading once a person has typed a line's quantity, as the gateway keeps
+ * it (`withQtyAnswered`): no longer unread, so a typed 0 is a count of none.
+ */
+export function withQtyAnswered(reading: DocumentReading | null | undefined, lineNo: number): typeof reading {
+  if (!reading?.lines?.some((l) => l.lineNo === lineNo && l.unreadQty)) return reading;
+  return {
+    ...reading,
+    lines: reading.lines.map((l) => (l.lineNo === lineNo ? { ...l, unreadQty: undefined } : l)),
+    fieldChecks: reading.fieldChecks?.filter((c) => !(c.lineNo === lineNo && c.field === 'qty')),
+  };
 }
 
 const num = (v: unknown): number | null => (v == null || v === '' ? null : Number(v));
@@ -52,7 +51,7 @@ export interface LineChecks {
 }
 
 export function lineChecks(doc: ProcurementDocument, line: ProcurementDocumentLine): LineChecks {
-  const reading = readingOf(doc);
+  const reading = doc.extracted;
   const read = reading?.lines?.find((l) => l.lineNo === line.line_no);
   const unreadQty = read?.unreadQty === true && Number(line.qty) === 0;
   const columns = new Set<string>();
@@ -72,5 +71,5 @@ export function lineChecks(doc: ProcurementDocument, line: ProcurementDocumentLi
 
 /** What the reader was unsure of on the paper as a whole: its date, its money. */
 export function paperChecks(doc: ProcurementDocument): string[] {
-  return (readingOf(doc)?.fieldChecks ?? []).filter((c) => c.lineNo === null).map((c) => c.why);
+  return (doc.extracted?.fieldChecks ?? []).filter((c) => c.lineNo === null).map((c) => c.why);
 }

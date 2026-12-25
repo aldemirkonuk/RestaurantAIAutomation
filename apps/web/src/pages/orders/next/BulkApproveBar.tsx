@@ -290,7 +290,7 @@ export function BulkApproveBar({ selectedRows, onClear, onApproved, onRunningCha
             {phase === 'done' && result
               ? result.refused > 0
                 ? `${result.refused} refused, still waiting and still chosen`
-                : 'Under “On its way” now'
+                : 'Under “Not here yet” now'
               : `${sum}${unpriced > 0 ? ` · ${unpriced} without a price` : ''}`}
           </span>
         </div>

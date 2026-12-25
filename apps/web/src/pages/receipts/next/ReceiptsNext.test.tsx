@@ -369,6 +369,35 @@ describe('what the reader could not read', () => {
     expect(screen.getByLabelText('Correction waiting to be sealed')).toHaveTextContent('Quantity: not read → 11');
     expect(screen.queryByRole('button', { name: /Undo quantity/ })).toBeNull();
   });
+
+  it('a typed 0 is kept as 0 once it is saved, not shown as unread', async () => {
+    const unread = { ...line, qty: 0, qty_bottles: 0 };
+    const extracted = {
+      lines: [{ lineNo: 1, qty: 0, packSize: 12, unitPrice: 18.4, lineTotal: 220.8, unreadQty: true }],
+      fieldChecks: [{ lineNo: 1, field: 'qty', why: 'SYNTHETIC the quantity could not be read' }],
+    };
+    api.detail = { document: { ...doc({}), extracted }, lines: [unread], links: [] };
+    api.editLine.mockResolvedValueOnce({ line: unread, tieOut: { computedLinesTotal: 220.8, tieOutDelta: null, tiesOut: null } });
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    const qty = screen.getByLabelText('Quantity, line 1') as HTMLInputElement;
+    fireEvent.change(qty, { target: { value: '0' } });
+    fireEvent.blur(qty);
+    await screen.findByText(/Nothing has been written yet/);
+    holdToApprove(/Hold to seal this correction/);
+    await waitFor(() => expect((screen.getByLabelText('Quantity, line 1') as HTMLInputElement).value).toBe('0'));
+    expect(screen.getByLabelText('Quantity, line 1')).not.toHaveAttribute('data-unsure');
+  });
+
+  it('a paper nothing was read from offers no confirm, says so, and keeps Read again', async () => {
+    api.queue = [unreadPaper()];
+    api.detail = { document: unreadPaper(), lines: [], links: [] };
+    render(<ReceiptsNext />, { wrapper });
+    fireEvent.click(await screen.findByText('Sender not read'));
+    expect(await screen.findByText('Nothing was read from this paper, so there is nothing to confirm yet.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read again' })).toBeInTheDocument();
+    expect(screen.queryByText(/Swipe up to confirm/)).toBeNull();
+  });
 });
 
 describe('ReceiptsNext', () => {

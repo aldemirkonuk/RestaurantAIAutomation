@@ -402,7 +402,11 @@ export const CORRECTABLE_PATHS: Record<string, CorrectablePath> = {
     read: lineEnv("quantity"),
     write: lineSet("quantity"),
     toParsed: parsedLine((l, v) => {
-      l.qty = asNumber(v) ?? 0;
+      // A figure answers an unread quantity, 0 included; a cleared one is unread.
+      const qty = asNumber(v);
+      l.qty = qty ?? 0;
+      if (qty === null) l.unreadQty = true;
+      else delete l.unreadQty;
       recomputeBottles(l);
     }),
   },

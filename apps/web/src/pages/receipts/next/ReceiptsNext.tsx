@@ -98,8 +98,8 @@ import {
   useWarmReceiptsCredits,
 } from './useReceiptsNextData';
 import { ReceiptsIntake } from './ReceiptsIntake';
-import { ReadAgain, isUnreadPaper } from './ReadAgain';
-import { lineChecks, paperChecks } from './readerChecks';
+import { ReadAgain, isUnreadPaper, nothingWasRead } from './ReadAgain';
+import { lineChecks, paperChecks, withQtyAnswered } from './readerChecks';
 import {
   atRiskWords,
   deliveryVerdict,
@@ -1497,6 +1497,7 @@ function DocView({
    */
   const splitOffered = canSeeCreditLedger(activeRole, user?.role);
   const [splitting, setSplitting] = useState<string | null>(null);
+  const nothingRead = nothingWasRead(shownDoc, lines?.length, splitOffered);
   const partsKey = ['receipts-next', 'parts', rid, doc.id];
   const partsQ = useQuery({
     queryKey: partsKey,
@@ -1569,7 +1570,14 @@ function DocView({
         detailKey,
         (cur: { document: ProcurementDocument; lines: ProcurementDocumentLine[]; links: unknown[] } | undefined) =>
           cur
-            ? { ...cur, lines: cur.lines.map((l) => (l.id === res.line.id ? { ...l, ...res.line } : l)) }
+            ? {
+                ...cur,
+                document:
+                  vars.field === 'qty'
+                    ? { ...cur.document, extracted: withQtyAnswered(cur.document.extracted, res.line.line_no) }
+                    : cur.document,
+                lines: cur.lines.map((l) => (l.id === res.line.id ? { ...l, ...res.line } : l)),
+              }
             : cur,
       );
       refreshSheet();
@@ -1793,7 +1801,9 @@ function DocView({
             <LinesWait count={doc.line_count} actions={editable && splitOffered} />
           ) : lines.length === 0 ? (
             <p style={{ fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
-              No lines were extracted from this document.
+              {nothingRead
+                ? 'Nothing was read from this paper, so there is nothing to confirm yet.'
+                : 'No lines were extracted from this document.'}
             </p>
           ) : (
             <div style={{ overflowX: 'auto' }}>
@@ -2200,7 +2210,8 @@ function DocView({
       {/* the ceremony — verify asserts the transcription, nothing more. A till
           report is not a bill and is never verified (r114 N-4): the server
           refuses it in words, so the handle is not offered. */}
-      {editable && doc.doc_type !== 'sales_report' && (
+      {/* Nor is it offered on a paper nothing was read from: there is no transcription to vouch for. */}
+      {editable && !nothingRead && doc.doc_type !== 'sales_report' && (
         <CardPart label="Confirm">
           <div className="mt-2">
             {/*

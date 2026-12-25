@@ -1,5 +1,5 @@
 /**
- * The page's lists: what waits for a person first, what is on its way next.
+ * The page's lists: what waits for a person first, what is not here yet next.
  *
  *   1. orders land in the list their stage names, and a long list shows its
  *      first rows until asked for all of them.
@@ -79,9 +79,9 @@ describe('the lists', () => {
     expect(list('To approve').getAllByTestId(/^order-row-p/)).toHaveLength(5);
     fireEvent.click(list('To approve').getByRole('button', { name: 'Show all 7' }));
     expect(list('To approve').getAllByTestId(/^order-row-p/)).toHaveLength(7);
-    expect(list('On its way').getAllByTestId(/^order-row-/)).toHaveLength(2);
+    expect(list('Not here yet').getAllByTestId(/^order-row-/)).toHaveLength(2);
     expect(list('Delivered').getAllByTestId(/^order-row-/)).toHaveLength(1);
-    expect(screen.getByText('7 to approve · 2 on the way')).toBeInTheDocument();
+    expect(screen.getByText('7 to approve · 2 not here yet')).toBeInTheDocument();
   });
 
   it('shows an opened order even when it stands past the first few', () => {
