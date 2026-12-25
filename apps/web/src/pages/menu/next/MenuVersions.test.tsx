@@ -4,6 +4,7 @@
  * read carries an optional cadence tag and date, and only an owner or manager
  * is offered the choice of the current menu.
  */
+import { openLines } from './openLines.testkit';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -599,11 +600,13 @@ describe('MenuVersions', () => {
     mockList.mockResolvedValue({ current: null, lastUsed: null, versions: [version({ menuId: 'm2' })] });
     const { unmount } = mount(false);
     const row = (await screen.findAllByTestId('menu-version-row'))[0];
+    await openLines(row);
     expect(row).toHaveTextContent('PDF kept');
     expect(screen.queryByRole('button', { name: 'Open PDF' })).not.toBeInTheDocument();
     unmount();
     mount(true);
-    expect(await screen.findByRole('button', { name: 'Open PDF' })).toBeInTheDocument();
+    await openLines();
+    expect(screen.getByRole('button', { name: 'Open PDF' })).toBeInTheDocument();
   });
 
   it('a read that kept a menu with missing pages says which, under its result', async () => {
@@ -877,8 +880,9 @@ describe('MenuVersions', () => {
     const listSaid = screen.getByTestId('menu-list-choice-said');
     expect(listSaid).toHaveTextContent(/^The menu read .* is now the current menu: 1 line/);
     expect(screen.queryByText(/^This is now the current menu/)).not.toBeInTheDocument();
+    // The house keeps menus, so its list stands above the read form.
     expect(
-      screen.getByTestId('menu-read-result').compareDocumentPosition(listSaid) & Node.DOCUMENT_POSITION_FOLLOWING,
+      listSaid.compareDocumentPosition(screen.getByTestId('menu-read-result')) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       screen.getByTestId('menu-versions-standing').compareDocumentPosition(listSaid) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1219,7 +1223,7 @@ describe('MenuVersions -- the row for a read is held from the click (r103 menu-7
     fireEvent.change(screen.getByLabelText('How often it changes'), { target: { value: 'monthly' } });
     fireEvent.change(screen.getByLabelText('Menu date'), { target: { value: '2026-10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Read this menu' }));
-    const held = (await screen.findByText('being read now')).closest('tr')!;
+    const held = (await screen.findByText('being read now')).closest('li')!;
     expect(held).toHaveTextContent('the 2026-10 menu (monthly)');
     expect(held).toHaveTextContent('sending the file');
     expect(held.textContent).not.toMatch(/read before menus were kept|no file/);
@@ -1347,15 +1351,14 @@ describe('a request that got no answer in time', () => {
   });
 });
 
-describe('MenuVersions — a narrow screen gets cards (r106 menu-3)', () => {
-  it('the kept menus are a card table whose Make current sits in an action cell', async () => {
+describe('MenuVersions — one row for every width (r106 menu-3)', () => {
+  it('each kept menu is a list row that holds its Make current, with nothing to scroll sideways to', async () => {
     mockList.mockResolvedValue({ versions: [version({ menuId: 'm-ok', current: false })], current: null, lastUsed: null, namesReadable: true, namesReason: null } as never);
     mount(true);
     const row = await screen.findByTestId('menu-version-row');
-    expect(row.closest('table')).toHaveClass('mdv-cards');
-    const acts = row.querySelectorAll('td.mdv-acts');
-    expect(acts.length).toBeGreaterThan(0);
-    expect(Array.from(acts).some((c) => /Make current/.test(c.textContent ?? ''))).toBe(true);
+    expect(row.closest('ul')).not.toBeNull();
+    expect(row.closest('table')).toBeNull();
+    expect(within(row).getByRole('button', { name: /^Make .* current$/ })).toHaveTextContent('Make current');
   });
 });
 
@@ -1375,7 +1378,8 @@ describe('MenuVersions — the source file opens on the click (r106 menu-7, DD-r
     const tab = { opener: 'x', location: { href: '' }, close: vi.fn() };
     const open = vi.spyOn(window, 'open').mockReturnValue(tab as never);
     mount(true);
-    fireEvent.click(await screen.findByRole('button', { name: 'Open PDF' }));
+    await openLines();
+    fireEvent.click(screen.getByRole('button', { name: 'Open PDF' }));
     // Before the link has come back: the tab is already open, and has no address yet.
     expect(open).toHaveBeenCalledTimes(1);
     expect(tab.location.href).toBe('');
@@ -1391,7 +1395,8 @@ describe('MenuVersions — the source file opens on the click (r106 menu-7, DD-r
     const tab = { opener: 'x', location: { href: '' }, close: vi.fn() };
     vi.spyOn(window, 'open').mockReturnValue(tab as never);
     mount(true);
-    fireEvent.click(await screen.findByRole('button', { name: 'Open PDF' }));
+    await openLines();
+    fireEvent.click(screen.getByRole('button', { name: 'Open PDF' }));
     await waitFor(() => expect(tab.close).toHaveBeenCalled());
     expect(await screen.findByText(/The file is not there/)).toBeInTheDocument();
   });
@@ -1400,7 +1405,8 @@ describe('MenuVersions — the source file opens on the click (r106 menu-7, DD-r
     listOne();
     vi.spyOn(window, 'open').mockReturnValue(null);
     mount(true);
-    fireEvent.click(await screen.findByRole('button', { name: 'Open PDF' }));
+    await openLines();
+    fireEvent.click(screen.getByRole('button', { name: 'Open PDF' }));
     expect(await screen.findByText(/blocked the new tab/)).toBeInTheDocument();
     expect(getMenuSourceUrl).not.toHaveBeenCalled();
   });

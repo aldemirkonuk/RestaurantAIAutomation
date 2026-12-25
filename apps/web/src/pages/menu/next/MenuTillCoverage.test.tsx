@@ -97,7 +97,7 @@ describe('MenuTillCoverage', () => {
     renderIt();
     const toggle = screen.getByRole('button', { name: /What the till says about this menu/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle.style.minHeight).toBe('44px');
+    expect(toggle).toHaveClass('menu-cue'); // 44 px: menu-touch-floor.test.ts
     expect(getTillCoverage).not.toHaveBeenCalled();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');

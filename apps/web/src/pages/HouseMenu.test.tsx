@@ -3,15 +3,20 @@
  * (ADR 0213 #17), one plain sentence each, under the reading count.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import HouseMenu, { proofPrice } from './HouseMenu'
 import { formatMoney } from '../lib/currency'
 import { settingsApi } from '../services/api/settings'
+import { reviewMenuItem } from '../services/api/menus'
 
 // The page mounts InviteYourPeople (r107 onb-g3), which reads the signed-in role; with no role it shows nothing.
 vi.mock('../contexts/AuthContext', () => ({ useAuth: () => ({ activeRole: null, user: null }) }))
 vi.mock('../services/api/settings', () => ({ settingsApi: { houseCurrency: vi.fn() } }))
+vi.mock('../services/api/menus', async () => ({
+  ...(await vi.importActual<typeof import('../services/api/menus')>('../services/api/menus')),
+  reviewMenuItem: vi.fn(),
+}))
 const houseCurrency = vi.mocked(settingsApi.houseCurrency)
 const lira = { restaurantId: 'r1', code: 'TRY', country: 'TR', readable: true, reason: null, statedAt: null }
 import { writeProof } from '../lib/firstProof'
@@ -111,5 +116,30 @@ describe("HouseMenu, the proof's prices", () => {
     const p = proofPrice({ byGlassPrice: null, bottlePrice: 62 }, { read: false, code: null })
     expect(p).toMatch(/^bottle 62[.,]00$/)
     expect(proofPrice({ byGlassPrice: 9, bottlePrice: null }, { read: true, code: 'TRY' })).toBe(`glass ${formatMoney(9, 'TRY')}`)
+  })
+})
+
+describe('HouseMenu, the "To check" filter', () => {
+  it('shows the whole menu again once the last line to check is placed', async () => {
+    vi.mocked(reviewMenuItem).mockResolvedValue({} as never)
+    const one = proof().items[0]
+    writeProof(
+      proof({
+        items: [
+          one,
+          { ...one, menuItemId: 'i2', name: 'Mystery', category: null, needsReview: true, matched: false },
+          { ...one, menuItemId: 'k1', name: 'Tiramisu', category: 'food', rawText: 'food Tiramisu' },
+        ],
+      }),
+    )
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'To check 1' }))
+    expect(screen.queryByText('Opus One')).not.toBeInTheDocument()
+    expect(screen.queryByText('Tiramisu')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Mystery/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^White/ }))
+    expect(await screen.findByText('Every drink is set.')).toBeInTheDocument()
+    for (const name of ['Opus One', 'Mystery', 'Tiramisu']) expect(screen.getByText(name)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /To check/ })).not.toBeInTheDocument()
   })
 })

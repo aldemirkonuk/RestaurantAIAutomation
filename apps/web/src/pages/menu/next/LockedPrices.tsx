@@ -17,7 +17,7 @@
  *   GET  /pricing/advice                  the house's wines, to choose a move target
  * The gateway refuses staff whatever this page offers.
  */
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   changeLockedPrice,
@@ -28,6 +28,8 @@ import {
   type LockMarker,
   type PriceLock,
 } from '../../../services/api/pricing';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { Why } from '@/components/mudavym/Why';
 import { useAuthStore } from '../../../stores';
 import { formatMoney } from '../../../lib/currency';
 import { formatHousePercent } from '../../../lib/house-number';
@@ -180,30 +182,48 @@ function LockRow({ l, canManage, onSaid }: { l: PriceLock; canManage: boolean; o
 
   const currency = useHouseCurrencyCode();
   const words = markerWords(l, currency);
+  const [open, setOpen] = useState(false);
+  const id = useId();
   return (
-    <li className="cl-said" style={{ padding: '10px 0', borderTop: '1px solid var(--paper-2)' }} data-testid="locked-price-row">
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <span>
-          <strong>{l.wine.name ?? 'A wine'}</strong>
-          {l.wine.vintage ? ` ${l.wine.vintage}` : ''} <span className="cl-dim">({l.kind})</span> locked at{' '}
-          <strong>{money(l.lockedPrice, currency)}</strong>
+    <li className="menu-line" data-testid="locked-price-row">
+      <button type="button" className="menu-line__sum" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+        <span className="menu-line__name">
+          <span className="menu-line__title">
+            {l.wine.name ?? 'A wine'}
+            {l.wine.vintage ? ` ${l.wine.vintage}` : ''}
+          </span>
+          <span className="menu-line__about">
+            {l.kind}, {l.ageDays} day{l.ageDays === 1 ? '' : 's'}
+          </span>
+          {words.length > 0 ? (
+            <span className="menu-line__chips">
+              <span className="menu-chip">Worth a look</span>
+            </span>
+          ) : null}
         </span>
-        <span className="cl-dim">
-          by {l.lockedBy.name ?? 'someone whose name could not be read'}, {l.ageDays} day{l.ageDays === 1 ? '' : 's'} ago
-        </span>
+        <span className="menu-line__price" data-sum="true">{money(l.lockedPrice, currency)}</span>
+        <span className="menu-chev" aria-hidden="true" />
+      </button>
+      <div id={id}>
+      <Collapse open={open} unmountWhenClosed>
+      <div className="menu-line__more">
+      <div className="menu-line__facts">
+        <p>
+          Locked by {l.lockedBy.name ?? 'someone whose name could not be read'}, {l.ageDays} day{l.ageDays === 1 ? '' : 's'} ago.
+        </p>
+        {l.note ? <p>“{l.note}”</p> : null}
+        {words.length > 0 ? (
+          <ul data-testid="locked-price-facts">
+            {words.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        ) : null}
       </div>
-      {l.note ? <span className="cl-note" style={{ display: 'block', marginTop: 2 }}>“{l.note}”</span> : null}
-      {words.length > 0 ? (
-        <ul style={{ margin: '4px 0 0', paddingLeft: 18 }} data-testid="locked-price-facts">
-          {words.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
-      ) : null}
       {canManage ? (
-        <div className="cl-row-controls" style={{ marginTop: 6 }}>
+        <div className="menu-acts">
           <button ref={changeButton} type="button" className="cl-btn cl-focus" disabled={busy} onClick={() => setMode(mode === 'change' ? 'none' : 'change')}>
-            Change and keep locked
+            Change price
           </button>
           {l.dormant === true ? (
             <button ref={moveButton} type="button" className="cl-btn cl-focus" disabled={busy} onClick={() => setMode(mode === 'move' ? 'none' : 'move')}>
@@ -222,25 +242,25 @@ function LockRow({ l, canManage, onSaid }: { l: PriceLock; canManage: boolean; o
         </div>
       ) : null}
       {mode === 'change' ? (
-        <form onSubmit={submitChange} onKeyDown={onFormKey} className="cl-row-controls" style={{ marginTop: 6 }}>
-          <label className="cl-said">
-            New {l.kind} price{' '}
+        <form onSubmit={submitChange} onKeyDown={onFormKey} className="menu-line__form">
+          <label className="menu-field">
+            New {l.kind} price
             <input ref={priceBox} className="cl-field" inputMode="decimal" enterKeyHint="done" aria-label={`New ${l.kind} price for ${l.wine.name ?? 'this wine'}`} value={price} onChange={(e) => setPrice(e.target.value)} />
           </label>
-          <button type="submit" className="cl-btn cl-ink cl-focus" disabled={busy}>
+          <button type="submit" className="cl-btn cl-focus" data-main="true" disabled={busy}>
             {change.isPending ? 'Saving…' : 'Save, keep locked'}
           </button>
         </form>
       ) : null}
       {mode === 'move' ? (
-        <form onSubmit={submitMove} onKeyDown={onFormKey} className="cl-row-controls" style={{ marginTop: 6 }}>
+        <form onSubmit={submitMove} onKeyDown={onFormKey} className="menu-line__form">
           {wines.isLoading ? (
             <span className="cl-note">Reading this house's wines…</span>
           ) : wines.isError ? (
             <span role="alert" className="cl-note">The house's wines could not be read ({reasonOf(wines.error)}).</span>
           ) : (
-            <label className="cl-said">
-              Move to{' '}
+            <label className="menu-field menu-field--wide">
+              Move to
               <select className="cl-field" aria-label="Wine the lock moves to" value={target} onChange={(e) => setTarget(e.target.value)}>
                 <option value="">Choose a wine</option>
                 {(wines.data?.wines ?? [])
@@ -253,25 +273,28 @@ function LockRow({ l, canManage, onSaid }: { l: PriceLock; canManage: boolean; o
               </select>
             </label>
           )}
-          <label className="cl-said">
-            at{' '}
+          <label className="menu-field">
+            At
             <input className="cl-field" inputMode="decimal" enterKeyHint="done" aria-label="Price the moved lock holds" value={price} onChange={(e) => setPrice(e.target.value)} />
           </label>
-          <button type="submit" className="cl-btn cl-ink cl-focus" disabled={busy || wines.isLoading}>
+          <button type="submit" className="cl-btn cl-focus" data-main="true" disabled={busy || wines.isLoading}>
             {move.isPending ? 'Moving…' : 'Move the lock'}
           </button>
         </form>
       ) : null}
       {formError ? (
-        <span role="alert" className="cl-note" style={{ display: 'block' }}>
+        <span role="alert" className="cl-said">
           {formError}
         </span>
       ) : null}
       {failed ? (
-        <span role="alert" className="cl-note" style={{ display: 'block' }}>
+        <span role="alert" className="cl-said">
           Nothing was changed: {reasonOf(failed)}.
         </span>
       ) : null}
+      </div>
+      </Collapse>
+      </div>
     </li>
   );
 }
@@ -279,10 +302,14 @@ function LockRow({ l, canManage, onSaid }: { l: PriceLock; canManage: boolean; o
 /** The loading line's height plus the 19 px the settled block adds at 375 (perf p1-6); held only below 600 px wide, as in MenuVersions. */
 const SETTLED_ROOM = 'clamp(0px, calc((600px - 100vw) * 1000), 42px)';
 
+export function usePriceLocks() {
+  const house = useAuthStore((s) => s.activeRestaurantId) ?? null;
+  return useQuery({ queryKey: ['pricing', 'locks', house], queryFn: listPriceLocks });
+}
+
 export function LockedPrices({ canManage }: { canManage: boolean }) {
   const [said, setSaid] = useState<string | null>(null);
-  const house = useAuthStore((s) => s.activeRestaurantId) ?? null;
-  const q = useQuery({ queryKey: ['pricing', 'locks', house], queryFn: listPriceLocks });
+  const q = usePriceLocks();
 
   let body: ReactNode;
   if (q.isLoading) {
@@ -318,16 +345,16 @@ export function LockedPrices({ canManage }: { canManage: boolean }) {
     const noMenu = q.data.currentMenus.length === 0;
     body = (
       <>
-        <p className="cl-standing" data-testid="locked-prices-standing">
-          {q.data.counts.open} price{q.data.counts.open === 1 ? '' : 's'} locked at this house
+        <p className="cl-said" data-testid="locked-prices-standing">
+          {q.data.counts.open} price{q.data.counts.open === 1 ? '' : 's'} locked
           {q.data.counts.toReview > 0 ? `, ${q.data.counts.toReview} worth a look` : ''}.
         </p>
         {!q.data.namesReadable ? <p className="cl-note">{q.data.namesReason}</p> : null}
         {!q.data.markersReadable ? <p className="cl-note">{q.data.markersReason}</p> : null}
         {onMenu.length > 0 ? (
-          <div style={{ marginTop: 10 }}>
-            <p className="cl-crumb">On the current menu</p>
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }} data-testid="locked-on-menu">
+          <div className="menu-group">
+            <h3 className="menu-group__name">On the current menu</h3>
+            <ul className="menu-lines" data-testid="locked-on-menu">
               {onMenu.map((l) => (
                 <LockRow key={l.lockId} l={l} canManage={canManage} onSaid={setSaid} />
               ))}
@@ -335,13 +362,9 @@ export function LockedPrices({ canManage }: { canManage: boolean }) {
           </div>
         ) : null}
         {off.length > 0 ? (
-          <div style={{ marginTop: 14 }}>
-            <p className="cl-crumb">{noMenu ? 'Locked (there is no current menu)' : 'Locked, not on the current menu'}</p>
-            <p className="cl-note" style={{ marginTop: 2 }}>
-              Kept, and held again if the same wine comes back on a menu. A renamed wine or a new vintage is a different
-              wine: move the lock to it by hand.
-            </p>
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }} data-testid="locked-off-menu">
+          <div className="menu-group">
+            <h3 className="menu-group__name">{noMenu ? 'Locked (there is no current menu)' : 'Locked, not on the current menu'}</h3>
+            <ul className="menu-lines" data-testid="locked-off-menu">
               {off.map((l) => (
                 <LockRow key={l.lockId} l={l} canManage={canManage} onSaid={setSaid} />
               ))}
@@ -349,13 +372,10 @@ export function LockedPrices({ canManage }: { canManage: boolean }) {
           </div>
         ) : null}
         {unknown.length > 0 ? (
-          <div style={{ marginTop: 14 }}>
-            <p className="cl-crumb">Locked (whether on the current menu could not be read)</p>
-            <p className="cl-note" style={{ marginTop: 2 }}>
-              These locks hold as they are. Whether each wine is on the current menu is not said, because it could not
-              be read.
-            </p>
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }} data-testid="locked-menu-unknown">
+          <div className="menu-group">
+            <h3 className="menu-group__name">Locked (whether on the current menu could not be read)</h3>
+            <p className="cl-said">These locks hold as they are.</p>
+            <ul className="menu-lines" data-testid="locked-menu-unknown">
               {unknown.map((l) => (
                 <LockRow key={l.lockId} l={l} canManage={canManage} onSaid={setSaid} />
               ))}
@@ -367,20 +387,24 @@ export function LockedPrices({ canManage }: { canManage: boolean }) {
   }
 
   return (
-    <section id="locked-prices" style={{ marginTop: 32 }} aria-labelledby="locked-prices-h">
-      <h2 id="locked-prices-h" className="cl-crumb">
-        Locked prices
-      </h2>
-      <p className="cl-note">
-        A locked price stays as it is at this house: no menu, correction or accepted advice changes it until an owner or a
-        manager does.{canManage ? '' : ' Only an owner or a manager changes or releases a lock.'}
-      </p>
-      <div style={{ marginTop: 10 }}>{body}</div>
+    <section id="locked-prices" className="menu-part" aria-labelledby="locked-prices-h">
+      <h2 id="locked-prices-h">Locked prices</h2>
+      {body}
       {said ? (
-        <p role="status" className="cl-said" style={{ marginTop: 10 }} data-testid="locked-prices-said">
+        <p role="status" className="cl-said menu-said mdv-settle" data-testid="locked-prices-said">
           {said}
         </p>
       ) : null}
+      <Why label="What a lock does">
+        <p>
+          A locked price stays as it is at this house: no menu, correction or accepted advice changes it until an owner or a
+          manager does.{canManage ? '' : ' Only an owner or a manager changes or releases a lock.'}
+        </p>
+        <p>
+          When its wine leaves the menu the lock is kept, and held again if the same wine comes back. A renamed wine or a
+          new vintage is a different wine: move the lock to it by hand.
+        </p>
+      </Why>
     </section>
   );
 }

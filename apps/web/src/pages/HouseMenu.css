@@ -1,0 +1,38 @@
+/* /house/menu, the first proof. Its rows, buttons and type are /menu's (menu-page.css). */
+.hm__top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 60px; background: var(--paper-0); padding: 0 16px; border-bottom: 1px solid var(--paper-2); }
+.hm__in { max-width: 880px; margin: 0 auto; padding: 24px 24px 32px; }
+.hm__in--two { max-width: 1240px; display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.hm__main { min-width: 0; }
+.hm__counts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; padding: 16px; border: 1px solid var(--paper-2); border-radius: 12px; background: var(--paper-1); }
+.hm__counts p { margin: 0; display: grid; gap: 4px; font-size: 13px; line-height: 1.3; color: var(--ink-2); }
+.hm__counts strong { font-family: 'Fraunces', Georgia, serif; font-size: 20px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink-1); }
+.hm__warn { list-style: none; margin: 16px 0 0; padding: 12px 16px; border: 1px solid var(--warn); border-radius: 12px; display: grid; gap: 4px; font-size: 14px; line-height: 1.5; color: var(--ink-1); }
+.hm__main > .menu-fold { margin-top: 8px; }
+.hm__key li { display: flex; }
+.hm__key { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.hm__mark { display: inline-block; flex: none; width: 16px; margin-right: 8px; font-family: 'Fraunces', Georgia, serif; color: var(--seal); text-align: center; }
+.hm__row .hm__mark { margin-right: 0; }
+.hm__notes { margin-top: 8px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.hm__only { margin-top: 16px; }
+.hm__section { margin-top: 32px; }
+.hm__list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--paper-2); border-radius: 12px; overflow: hidden; }
+.hm__line + .hm__line { border-top: 1px solid var(--paper-2); }
+.hm__row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; box-sizing: border-box; }
+.hm__cue { font-size: 13px; line-height: 1.4; color: var(--seal); text-decoration: underline; text-underline-offset: 3px; }
+.hm__price { flex: none; max-width: 50%; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.hm__open { display: grid; gap: 24px; grid-template-columns: 1fr 1fr; padding: 16px; background: var(--paper-1); }
+.hm__open > div { display: grid; gap: 8px; align-content: start; }
+.hm__open blockquote { margin: 0; font-size: 15px; line-height: 1.5; }
+.hm__crop { width: 100%; max-height: 192px; object-fit: cover; object-position: top; }
+.hm__alert { margin: 16px 0 0; font-size: 14px; color: var(--alarm); }
+.hm__dishes { margin: 0 0 12px; }
+.hm__link { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: var(--seal); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.hm__link:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; border-radius: 4px; }
+.hm__add { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; margin-top: 12px; }
+.hm__original img { width: 100%; }
+.hm__ask { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; }
+@media (max-width: 767px) {
+  .hm__in { padding: 16px 16px 32px; }
+  .hm__in--two, .hm__open { grid-template-columns: minmax(0, 1fr); }
+  .hm__ask { padding: 0 16px 48px; }
+}

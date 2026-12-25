@@ -25,6 +25,7 @@ import { houseDay } from './menu-clock';
 import { kitchenChangeWords } from './MenuPlan';
 import '../../../components/mudavym/drop-zone.css';
 import './menu-rows.css';
+import './menu-page.css';
 
 export function MenuChanges({
   menuId,
@@ -55,50 +56,48 @@ export function MenuChanges({
   // r113 menu-r113-4a: the room (44 px + 10 px gap) is held from first paint, so the
   // cue never pushes the table. Nothing animates but the chevron.
   return (
-    <div data-testid="menu-changes-room" style={{ minHeight: 44, marginTop: 10 }}>
+    <div data-testid="menu-changes-room" style={{ minHeight: 44 }}>
       {unread ? (
-        <p role="alert" className="cl-said" style={{ fontSize: 12, margin: 0 }} data-testid="menu-changes-error">
+        <p role="alert" className="cl-said" style={{ margin: 0 }} data-testid="menu-changes-error">
           What the current menu changed could not be read just now.
         </p>
       ) : since ? (
         <section data-testid="menu-changes">
           <button
             type="button"
-            className="cl-said mdv-fold__cue"
+            className="menu-cue"
             aria-expanded={open}
             aria-controls="menu-changes-body"
             onClick={() => {
               setEverOpened(true);
               setOpen((v) => !v);
             }}
-            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left', minHeight: 44 }}
           >
-            <span className="mdv-fold__chev" aria-hidden="true" />
             What changed since {day ?? 'the last menu'}
+            <span className="menu-chev" aria-hidden="true" />
           </button>
           {open ? (
-            <div id="menu-changes-body" style={{ margin: '4px 0 0', fontSize: 13 }}>
+            <div id="menu-changes-body" className="menu-changes">
+              {q.isError ? (
+                <p role="alert" className="cl-said" style={{ margin: 0 }} data-testid="menu-changes-error">
+                  What the current menu changed could not be read just now.
+                </p>
+              ) : q.isLoading || !q.data ? (
+                <p role="status" className="cl-said" style={{ margin: 0 }}>
+                  Reading what changed…
+                </p>
+              ) : (
+                <ul className="mdv-row menu-words" data-new="true" data-testid="menu-changes-list">
+                  {words.length === 0 ? <li>Nothing on the menu differs from the last one.</li> : words.map((w, i) => <li key={`${i}-${w}`}>{w}</li>)}
+                </ul>
+              )}
               <a
                 className="cl-btn cl-focus"
                 href="/menu/changes/print"
                 data-testid="menu-changes-print-link"
-                style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginBottom: 4 }}
               >
                 Print these changes
               </a>
-              {q.isError ? (
-                <p role="alert" className="cl-said" style={{ fontSize: 12, margin: 0 }} data-testid="menu-changes-error">
-                  What the current menu changed could not be read just now.
-                </p>
-              ) : q.isLoading || !q.data ? (
-                <p role="status" className="cl-said" style={{ fontSize: 12, margin: 0 }}>
-                  Reading what changed…
-                </p>
-              ) : (
-                <ul className="mdv-row" data-new="true" data-testid="menu-changes-list" style={{ margin: 0, paddingLeft: 18 }}>
-                  {words.length === 0 ? <li>Nothing on the menu differs from the last one.</li> : words.map((w, i) => <li key={`${i}-${w}`}>{w}</li>)}
-                </ul>
-              )}
             </div>
           ) : null}
         </section>

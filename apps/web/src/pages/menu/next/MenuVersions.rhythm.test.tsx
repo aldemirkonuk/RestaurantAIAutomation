@@ -49,25 +49,22 @@ beforeEach(() => {
 describe('the explanation folds', () => {
   it('is closed until asked, and opens by the cue', async () => {
     mount();
-    const cue = await screen.findByTestId('menu-how-cue');
-    expect(cue.textContent).toContain('How this works');
+    const cue = await screen.findByRole('button', { name: 'How this works' });
     expect(cue.getAttribute('aria-expanded')).toBe('false');
-    const body = document.getElementById('menu-how-this-works')!;
-    expect(body.getAttribute('data-open')).toBe('false');
-    expect(cue.getAttribute('aria-controls')).toBe('menu-how-this-works');
+    expect(document.getElementById(cue.getAttribute('aria-controls')!)!.querySelector('[inert]')).not.toBeNull();
     fireEvent.click(cue);
     expect(cue.getAttribute('aria-expanded')).toBe('true');
-    expect(body.getAttribute('data-open')).toBe('true');
-    expect(body.textContent).toContain('Every menu this house reads is kept');
-    expect(body.textContent).toContain('Several photos make one menu');
+    expect(document.getElementById(cue.getAttribute('aria-controls')!)!.querySelector('[inert]')).toBeNull();
+    expect(screen.getByText(/Every menu this house reads is kept/)).toBeInTheDocument();
+    expect(screen.getByText(/Several photos make one menu/)).toBeInTheDocument();
   });
 
   it('keeps no explanatory paragraph outside the fold above the zone', async () => {
     mount();
-    await screen.findByTestId('menu-how-cue');
+    await screen.findByRole('button', { name: 'How this works' });
     const form = screen.getByTestId('menu-read-form');
     const outside = Array.from(document.querySelectorAll('p.cl-note')).filter(
-      (p) => !p.closest('#menu-how-this-works') && !!(p.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING),
+      (p) => !p.closest('.mdv-why') && !!(p.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING),
     );
     expect(outside).toHaveLength(0);
   });

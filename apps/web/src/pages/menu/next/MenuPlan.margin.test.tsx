@@ -100,6 +100,14 @@ describe('the plan with margins', () => {
     expect(within(rows[1]).queryByTestId('menu-plan-below-target')).toBeNull();
   });
 
+  it('a manager sees how many land below target before Make it current, outside every closed fold', async () => {
+    mount(plan([line('1', 'Chianti', margin(60, 58)), line('2', 'Barolo', margin(62, 66, 'on_target')), line('3', 'Soave', margin(55, 60))]));
+    const also = await screen.findByTestId('menu-plan-also');
+    expect(also).toHaveTextContent('2 prices land below your target margin.');
+    expect(also.closest('details')).toBeNull();
+    expect(also.compareDocumentPosition(screen.getByRole('button', { name: 'Make it current' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('a manager is told the margin does not yet know whether a cost includes tax (DD-r109-25 F3)', async () => {
     mount(plan([line('1', 'Chianti', margin(60, 58))]));
     expect(await screen.findByTestId('menu-plan-margin-tax')).toHaveTextContent(
@@ -112,6 +120,7 @@ describe('the plan with margins', () => {
     await screen.findByTestId('menu-plan');
     expect(screen.queryByText('Margin now / at this menu')).toBeNull();
     expect(screen.queryByTestId('menu-plan-margin')).toBeNull();
+    expect(screen.queryByTestId('menu-plan-also')).toBeNull();
     expect(screen.getByTestId('menu-plan-sentence')).not.toHaveTextContent('target margin');
     expect(screen.queryByTestId('menu-plan-margin-tax')).toBeNull();
   });
@@ -120,6 +129,7 @@ describe('the plan with margins', () => {
   it('a staff page shows no margin even when the reply carries one', async () => {
     mount(plan([line('1', 'Chianti', margin(60, 58)), line('2', 'Barolo', margin(62, 71, 'lower'))]), false);
     const sheet = await screen.findByTestId('menu-plan');
+    expect(screen.queryByTestId('menu-plan-also')).toBeNull();
     expect(screen.queryByText('Margin now / at this menu')).toBeNull();
     expect(screen.queryByTestId('menu-plan-margin')).toBeNull();
     expect(screen.queryByTestId('menu-plan-margin-tax')).toBeNull();

@@ -22,7 +22,7 @@
  * Keep switch on each price (the founder, 2026-09-21: "add a section to that
  * where you can lock price"), then "Make it current".
  */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   MENU_CADENCES,
@@ -48,6 +48,8 @@ import {
   type PlanLine,
 } from '../../../services/api/menus';
 import { oneNounFor, type KindNoun } from './menu-line-kind';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { Why } from '@/components/mudavym/Why';
 import { useAuthStore } from '../../../stores';
 import { MenuPlan } from './MenuPlan';
 import { checkLinesFromPlan, menuReadChecks, showLineById, type CheckLine } from './menu-read-checks';
@@ -63,6 +65,7 @@ import { deviceClockNote, houseDay, houseMoment } from './menu-clock';
 import { versionsPollMs } from './menu-read-poll';
 import { isPhoto, pagesProblem, photoToJpegBase64, photosToPages, type PageTurn } from '../../../lib/menuPhotos';
 import './menu-settle.css';
+import './menu-page.css';
 import { MenuReadNotes } from '../../../components/onboarding/MenuReadNotes';
 
 const EM = '—';
@@ -483,7 +486,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
   const reviewing = result !== null && !reviewed && !isCurrent && !result.reopened && result.items.length > 0 && chosen === null;
 
   return (
-    <div id="menu-read-drop" style={{ border: '1px solid var(--paper-2)', borderRadius: 10, padding: 14, marginTop: 16 }} data-testid="menu-read-form">
+    <div id="menu-read-drop" className="menu-readbox" data-testid="menu-read-form">
       <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'stretch' }}>
         <DropZone
           files={files}
@@ -541,7 +544,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
             </div>
           </div>
         </div>
-        <button type="submit" className="cl-btn cl-focus cl-ink mdv-read__go" data-held={files.length > 0 ? 'true' : 'false'} disabled={read.isPending || files.length === 0 || !dateRead.ok || shape.problem !== null}>
+        <button type="submit" className="cl-btn cl-focus cl-ink mdv-read__go" data-main="true" data-held={files.length > 0 ? 'true' : 'false'} disabled={read.isPending || files.length === 0 || !dateRead.ok || shape.problem !== null}>
           {read.isPending ? 'Reading…' : files.length > 1 ? `Read these ${files.length} pages as one menu` : 'Read this menu'}
         </button>
       </form>
@@ -688,7 +691,8 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
  * read looks odd. It never changes a value. Each item jumps to its line at
  * once (no glide) and focuses it.
  */
-export function MenuReadChecks({ lines, onShow, testId = 'menu-read-checks' }: {
+export function MenuReadChecks({ lines, onShow, folded = false, testId = 'menu-read-checks' }: {
+  folded?: boolean;
   lines: CheckLine[];
   onShow: (lineId: string) => void;
   testId?: string;
@@ -696,21 +700,36 @@ export function MenuReadChecks({ lines, onShow, testId = 'menu-read-checks' }: {
   const currency = useHouseCurrencyCode();
   const found = menuReadChecks(lines, currency);
   if (found.length === 0) return null;
+  const list = (
+    <ul>
+      {found.map((f) => (
+        <li key={`${f.kind}:${f.lineId}`} data-testid="menu-read-check">
+          <span>{f.words}</span>
+          <button type="button" className="cl-btn cl-focus" onClick={() => onShow(f.lineId)}>
+            Show the line
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <section className="cl-note" style={{ marginTop: 12 }} aria-label="Worth a second look" data-testid={testId}>
-      <p className="cl-said" style={{ margin: 0 }}>
-        Worth a second look. Nothing here has been changed.
-      </p>
-      <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-        {found.map((f) => (
-          <li key={`${f.kind}:${f.lineId}`} data-testid="menu-read-check">
-            {f.words}{' '}
-            <button type="button" className="cl-btn cl-focus" onClick={() => onShow(f.lineId)}>
-              Show the line
-            </button>
-          </li>
-        ))}
-      </ul>
+    <section className="menu-checks" aria-label="Worth a second look" data-testid={testId}>
+      {folded ? (
+        <details className="menu-fold">
+          <summary className="cl-focus">
+            <span>
+              Worth a second look <span className="menu-count">{found.length}</span>
+            </span>
+          </summary>
+          <p>Nothing here has been changed.</p>
+          {list}
+        </details>
+      ) : (
+        <>
+          <p className="menu-line__title">Worth a second look. Nothing here has been changed.</p>
+          {list}
+        </>
+      )}
     </section>
   );
 }
@@ -719,7 +738,7 @@ export function MenuReadChecks({ lines, onShow, testId = 'menu-read-checks' }: {
 function PlanChecks({ menuId }: { menuId: string }) {
   const q = useQuery({ queryKey: ['menu', 'plan', menuId], queryFn: () => getMenuPlan(menuId) });
   if (!q.data) return null;
-  return <MenuReadChecks lines={checkLinesFromPlan(q.data.lines)} onShow={(id) => showLineById(`plan-line-${id}`)} />;
+  return <MenuReadChecks folded lines={checkLinesFromPlan(q.data.lines)} onShow={(id) => showLineById(`plan-line-${id}`)} />;
 }
 
 function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemoved, onStale, zone }: {
@@ -809,6 +828,8 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
   });
   const toCarry = v.current && left.data ? left.data.counts.change + left.data.counts.new_wine : 0;
   const readState = v.readState ?? 'done';
+  const [open, setOpen] = useState(false);
+  const id = useId();
   // A reload, or another device, has no page of its own waiting on the read: the server holds the count, so the row asks (r114 menu-6).
   const pagesQ = useQuery({
     queryKey: ['menu', 'read-pages', v.menuId],
@@ -830,88 +851,39 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
       ? `${v.menuId === lastUsedId ? 'last one used, ' : ''}used until ${day(v.retiredAt, zone)}`
       : 'kept, never current';
   return (
-    <tr data-testid="menu-version-row">
-      <td>{label}</td>
-      <td className="cl-dim">
-        {standing}
-        {readState === 'reading' && pages ? (
-          <span style={{ display: 'block' }} data-testid="menu-version-pages">{pagesReadWords(pages.pagesDone, pages.pagesTotal)}</span>
-        ) : null}
-        {readState === 'reading' && pagesQ.isError ? (
-          <span style={{ display: 'block' }} data-testid="menu-version-pages-failed">The page count could not be read just now.</span>
-        ) : null}
-      </td>
-      <td className="cl-dim">
-        {v.linesExtracted === null ? EM : `${v.linesExtracted} line${v.linesExtracted === 1 ? '' : 's'}`}
-        {v.extractedBy?.name ? `, read by ${v.extractedBy.name}` : ''}
-        <ReadWarnings warnings={v.readWarnings} testId="menu-version-warnings" />
-        {canManage && v.status === 'draft' && readState === 'done' && (rereadKept || hasMissedPages(v.readWarnings)) ? <MenuRereadPages menuId={v.menuId} /> : null}
-      </td>
-      <td className="cl-dim mdv-acts">
-        {v.source.kept && canManage ? (
-          <button type="button" className="cl-btn cl-focus" onClick={() => void openSource()}>
-            Open {v.source.mime === 'application/pdf' ? 'PDF' : v.source.mime?.startsWith('image/') ? 'photo' : 'file'}
-          </button>
-        ) : (
-          sourceWords(v)
-        )}
-        {linkError ? (
-          <span role="alert" style={{ display: 'block' }}>
-            {linkError}
+    <li className="menu-line" data-testid="menu-version-row" data-current={v.current ? 'true' : undefined}>
+      <div className="menu-kept">
+        <div className="menu-line__name">
+          <span className="menu-line__title">{label}</span>
+          <span className="menu-line__about">
+            <span>{standing}</span>
+            {v.menuId === READING_NOW ? `, ${sourceWords(v)}` : ''}
+            {v.linesExtracted === null ? '' : `, ${v.linesExtracted} line${v.linesExtracted === 1 ? '' : 's'}`}
           </span>
-        ) : null}
-        {canManage && v.sourceHost && readState !== 'reading' ? (
-          <button
-            type="button"
-            className="mdv-link mdv-link-again cl-focus"
-            disabled={checking}
-            onClick={() => void checkAgain()}
-            data-testid="menu-version-link-again"
-          >
-            {checking ? `Checking ${v.sourceHost}…` : `Check ${v.sourceHost} again`}
-          </button>
-        ) : null}
-        {checkSaid ? (
-          <span role="status" className="cl-note mdv-settle" style={{ display: 'block' }} data-testid="menu-version-link-again-said">
-            {checkSaid}
-          </span>
-        ) : null}
-        {checkError ? (
-          <span role="alert" className="cl-note" style={{ display: 'block' }} data-testid="menu-version-link-again-error">
-            {checkError}
-          </span>
-        ) : null}
-      </td>
-      <td className="mdv-acts">
-        {canManage && readState === 'done' && (!v.current || toCarry > 0) ? (
-          <button
-            type="button"
-            className="cl-btn cl-focus"
-            data-on={planning ? 'true' : 'false'}
-            onClick={() => onPlan(v.menuId)}
-            aria-label={
-              v.current ? `Finish carrying ${toCarry} ${toCarry === 1 ? 'price' : 'prices'} of ${label}` : `Make ${label} current`
-            }
-          >
-            {planning ? 'See below' : v.current ? `Finish carrying ${toCarry} ${toCarry === 1 ? 'price' : 'prices'}` : 'Make current'}
-          </button>
-        ) : null}
-        {/* r115 menu-g2: any member may see a kept menu as guests will, in a new tab (the list keeps its state). */}
-        {!v.current && readState === 'done' ? (
-          <a
-            href={`/menu/preview/${v.menuId}`}
-            target="_blank"
-            rel="noopener"
-            className="cl-btn cl-focus"
-            style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }}
-            aria-label={`See ${label} as guests will (opens a new tab)`}
-            data-testid="menu-version-preview"
-          >
-            See it as guests will
-          </a>
-        ) : null}
-        {readState === 'failed' && canManage ? (
-          <>
+          {readState === 'reading' && pages ? (
+            <span className="menu-line__about" data-testid="menu-version-pages">{pagesReadWords(pages.pagesDone, pages.pagesTotal)}</span>
+          ) : null}
+          {readState === 'reading' && pagesQ.isError ? (
+            <span className="menu-line__about" data-testid="menu-version-pages-failed">The page count could not be read just now.</span>
+          ) : null}
+          <ReadWarnings warnings={v.readWarnings} testId="menu-version-warnings" />
+        </div>
+        <div className="menu-acts">
+          {canManage && readState === 'done' && (!v.current || toCarry > 0) ? (
+            <button
+              type="button"
+              className="cl-btn cl-focus"
+              data-main={v.status === 'draft' && !planning ? 'true' : undefined}
+              data-on={planning ? 'true' : 'false'}
+              onClick={() => onPlan(v.menuId)}
+              aria-label={
+                v.current ? `Finish carrying ${toCarry} ${toCarry === 1 ? 'price' : 'prices'} of ${label}` : `Make ${label} current`
+              }
+            >
+              {planning ? 'See below' : v.current ? `Finish carrying ${toCarry} ${toCarry === 1 ? 'price' : 'prices'}` : 'Make current'}
+            </button>
+          ) : null}
+          {readState === 'failed' && canManage ? (
             <button
               type="button"
               className="cl-btn cl-focus"
@@ -922,54 +894,75 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
             >
               {removing ? 'Taking off…' : 'Take off the list'}
             </button>
-            {removeError ? (
-              <span role="alert" className="cl-note" style={{ display: 'block' }} data-testid="menu-version-remove-error">
-                {removeError}
-              </span>
-            ) : null}
-          </>
-        ) : null}
-        {v.current && canManage && left.isError ? (
-          <span role="alert" className="cl-dim" style={{ display: 'block' }}>
-            What is left to carry could not be read ({reasonOf(left.error)}).
-          </span>
-        ) : null}
-      </td>
-    </tr>
-  );
-}
-
-/**
- * The three sentences that explain the page (what is kept, what a read does
- * not change, which files work) fold under one line, so the drop zone is the
- * first thing under "Menus kept" (r61, critic round 2, item 7). Opens by grid
- * rows, 0fr to 1fr; the fold is closed until asked.
- */
-function HowThisWorks() {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="mdv-fold">
-      <button
-        type="button"
-        className="mdv-link mdv-fold__cue"
-        aria-expanded={open}
-        aria-controls="menu-how-this-works"
-        data-testid="menu-how-cue"
-        onClick={() => setOpen((o) => !o)}
-      >
-        How this works
-        <span className="mdv-fold__chev" aria-hidden />
-      </button>
-      <div id="menu-how-this-works" className="mdv-fold__body" data-open={open ? 'true' : 'false'}>
-        <div className="mdv-fold__inner">
-          <p className="cl-note">
-            Every menu this house reads is kept: the file and the lines it found. Reading one does not change the
-            current menu or any price; choosing it does.
-          </p>
-          <p className="cl-note">Several photos make one menu. A spreadsheet or CSV works too.</p>
+          ) : null}
         </div>
+        <button type="button" className="menu-kept__open cl-focus" aria-expanded={open} aria-controls={id} aria-label={`More about ${label}`} onClick={() => setOpen((o) => !o)}>
+          <span className="menu-chev" aria-hidden="true" />
+        </button>
       </div>
-    </div>
+      {removeError ? (
+        <p role="alert" className="cl-said" data-testid="menu-version-remove-error">
+          {removeError}
+        </p>
+      ) : null}
+      {v.current && canManage && left.isError ? (
+        <p role="alert" className="cl-said">
+          What is left to carry could not be read ({reasonOf(left.error)}).
+        </p>
+      ) : null}
+      {/* What a re-read did is said even with the row closed again. */}
+      {canManage && v.status === 'draft' && readState === 'done' && (rereadKept || hasMissedPages(v.readWarnings)) ? <MenuRereadPages menuId={v.menuId} /> : null}
+      <div id={id}>
+        <Collapse open={open} unmountWhenClosed>
+          <div className="menu-line__more">
+            <div className="menu-line__facts">
+              {v.extractedBy?.name ? <p>Read by {v.extractedBy.name}.</p> : null}
+              {v.source.kept && canManage ? null : <p>{sourceWords(v)}</p>}
+            </div>
+            <div className="menu-acts">
+              {v.source.kept && canManage ? (
+                <button type="button" className="cl-btn cl-focus" onClick={() => void openSource()}>
+                  Open {v.source.mime === 'application/pdf' ? 'PDF' : v.source.mime?.startsWith('image/') ? 'photo' : 'file'}
+                </button>
+              ) : null}
+              {/* r115 menu-g2: any member may see a kept menu as guests will, in a new tab (the list keeps its state). */}
+              {!v.current && readState === 'done' ? (
+                <a
+                  href={`/menu/preview/${v.menuId}`}
+                  target="_blank"
+                  rel="noopener"
+                  className="cl-btn cl-focus"
+                  aria-label={`See ${label} as guests will (opens a new tab)`}
+                  data-testid="menu-version-preview"
+                >
+                  See it as guests will
+                </a>
+              ) : null}
+              {canManage && v.sourceHost && readState !== 'reading' ? (
+                <button type="button" className="cl-btn cl-focus" disabled={checking} onClick={() => void checkAgain()} data-testid="menu-version-link-again">
+                  {checking ? `Checking ${v.sourceHost}…` : `Check ${v.sourceHost} again`}
+                </button>
+              ) : null}
+            </div>
+            {linkError ? (
+              <p role="alert" className="cl-said">
+                {linkError}
+              </p>
+            ) : null}
+            {checkSaid ? (
+              <p role="status" className="cl-said mdv-settle" data-testid="menu-version-link-again-said">
+                {checkSaid}
+              </p>
+            ) : null}
+            {checkError ? (
+              <p role="alert" className="cl-said" data-testid="menu-version-link-again-error">
+                {checkError}
+              </p>
+            ) : null}
+          </div>
+        </Collapse>
+      </div>
+    </li>
   );
 }
 
@@ -1078,31 +1071,22 @@ export function agoWords(days: number): string {
 }
 
 /**
- * The reminder to read a newer menu (menu r104 g1): one sentence under the
- * standing line, only when the current menu's own cadence says it is due, and
- * only to the people who can choose a menu. It scrolls to the drop zone; no
- * motion of its own (ADR 0112: reduced motion is no animation at all, so the
- * scroll is an instant jump).
+ * The reminder to read a newer menu (menu r104 g1): only when the current
+ * menu's own cadence says it is due, and only to the people who can choose one.
  */
-function DueSentence({ due }: { due: MenuVersionsReply['due'] }) {
+export function DueSentence({ due, onRead }: { due: MenuVersionsReply['due']; onRead: () => void }) {
   if (!due || due.state === 'ok') return null;
   return (
-    <p className="cl-said" role="status" style={{ marginTop: 6 }} data-testid="menu-due">
+    <div className="menu-next" role="status" data-testid="menu-due">
       {/* Due and overdue are told apart (DD-r108-17), in the words the due note in the bell uses. */}
-      This menu was made current {agoWords(due.daysSince)} and you keep it {CADENCE_WORD[due.cadence] ?? due.cadence}, so a
-      newer one is {due.state === 'overdue' ? 'overdue' : 'due'}.{' '}
-      <button
-        type="button"
-        className="cl-btn cl-focus"
-        data-testid="menu-due-go"
-        onClick={() => {
-          const el = document.getElementById('menu-read-drop');
-          if (el) el.scrollIntoView({ block: 'start' });
-        }}
-      >
-        Read the new one below.
+      <p className="cl-said">
+        This menu was made current {agoWords(due.daysSince)} and you keep it {CADENCE_WORD[due.cadence] ?? due.cadence}, so a
+        newer one is {due.state === 'overdue' ? 'overdue' : 'due'}.
+      </p>
+      <button type="button" className="cl-btn cl-focus" data-testid="menu-due-go" onClick={onRead}>
+        Read the new one
       </button>
-    </p>
+    </div>
   );
 }
 
@@ -1115,7 +1099,7 @@ function DueSentence({ due }: { due: MenuVersionsReply['due'] }) {
 const SETTLED_ROOM = 'clamp(0px, calc((600px - 100vw) * 1000), 82px)';
 
 /** The kept menus of the active house; the one read the list and the page's header both stand on. */
-function useKeptMenus() {
+export function useKeptMenus() {
   // The house is in the key: one house's versions never stand under
   // another's name (MENU-01).
   const house = useAuthStore((s) => s.activeRestaurantId) ?? null;
@@ -1234,31 +1218,15 @@ export function MenuVersions({ canManage, retryAbove }: { canManage: boolean; re
   const heldLabel = (v: MenuVersion) =>
     v.menuDate ? versionLabel(v, false, zone) : `the menu being read${v.cadence && v.cadence !== 'none' ? ` (${v.cadence})` : ''}`;
 
-  return (
-    <section style={{ marginTop: 32 }} aria-labelledby="menu-versions-h">
-      <h2 id="menu-versions-h" className="cl-crumb">
-        Menus kept
-      </h2>
-      <HowThisWorks />
-      <ReadMenuForm
-        canManage={canManage}
-        onRead={(menuId) => {
-          if (menuId) setHeld((h) => (h ? { ...h, id: menuId } : h));
-          refresh();
-        }}
-        currentMenuId={q.data ? (q.data.current?.menuId ?? null) : undefined}
-        zone={zone}
-        // Held from the click, inside the 500 ms that a person's own input is
-        // allowed to move the page, so it does not arrive seconds later and push
-        // the page down. It stays until the list has been read again after the read settles.
-        onReadStart={(about) => setHeld({ about, id: null })}
-        onReadEnd={() => void queryClient.invalidateQueries({ queryKey: ['menu'] }).then(() => setHeld(null))}
-        onChosen={() => {
-          // The list's own sentence was about an earlier choice.
-          setSaid(null);
-          setPlanFor(null);
-        }}
-      />
+  // A house with nothing kept is here to read its first menu: the form leads. The order is fixed at the
+  // first answer, so the form does not move under a person while their first read is on its way.
+  const order = useRef<boolean | null>(null);
+  if (order.current === null && q.data) order.current = kept.length === 0;
+  const first = order.current === true;
+
+  const list = (
+    <section key="list" className="menu-part" aria-labelledby="menu-versions-h">
+      <h2 id="menu-versions-h">Menus kept</h2>
       {q.isLoading ? (
         // Room for the settled block (p1 measured 324 -> 383 px at 375 wide)
         // so the sections below do not jump when the read answers.
@@ -1277,25 +1245,19 @@ export function MenuVersions({ canManage, retryAbove }: { canManage: boolean; re
         </>
       ) : (
         <>
-          <p className="cl-standing" style={{ marginTop: 12 }} data-testid="menu-versions-standing">
-            {q.data?.current ? `Current: ${nameOf(q.data.current)}.` : 'No menu is current yet.'}{' '}
-            {q.data?.lastUsed ? `Last one used: ${nameOf(q.data.lastUsed)}.` : 'No earlier menu has been used.'}
+          <p className="cl-said" data-testid="menu-versions-standing">
+            {rows.length === 0 ? (
+              'No menu has been read yet.'
+            ) : (
+              <>
+                {q.data?.current ? `Current: ${nameOf(q.data.current)}.` : 'No menu is current yet.'}{' '}
+                {q.data?.lastUsed ? `Last one used: ${nameOf(q.data.lastUsed)}.` : 'No earlier menu has been used.'}
+              </>
+            )}
           </p>
-          {canManage ? <DueSentence due={q.data?.due ?? null} /> : null}
           {q.data && rows.length > 0 ? (
             <>
-            <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10, marginTop: 10 }}>
-              <table className="cl-table mdv-cards" style={{ width: '100%' }}>
-                <thead>
-                  <tr>
-                    <th>Menu</th>
-                    <th>Standing</th>
-                    <th>Lines</th>
-                    <th>Source</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
+            <ul className="menu-lines" aria-label="Menus kept">
                   {rows.map((v) => (
                     <VersionRow
                       key={v.menuId}
@@ -1318,9 +1280,7 @@ export function MenuVersions({ canManage, retryAbove }: { canManage: boolean; re
                       }}
                     />
                   ))}
-                </tbody>
-              </table>
-            </div>
+            </ul>
             {(() => {
               // An older gateway sends no zone at all: its dates were never the house's, and nothing new is said.
               const clock = q.data.timezone === undefined ? null : deviceClockNote(zone, q.data.timezoneReason);
@@ -1334,7 +1294,7 @@ export function MenuVersions({ canManage, retryAbove }: { canManage: boolean; re
               <p className="cl-note">{q.data.namesReason ?? 'Who read or chose these menus could not be named.'}</p>
             ) : null}
             {planFor ? (
-              <>
+              <div className="menu-planbox">
               <PlanChecks key={`checks-${planFor}`} menuId={planFor} />
               <MenuPlan
                 key={planFor}
@@ -1348,7 +1308,7 @@ export function MenuVersions({ canManage, retryAbove }: { canManage: boolean; re
                   refresh();
                 }}
               />
-              </>
+              </div>
             ) : null}
             {/* Menu walk 2026-11-12: this sentence sat under the read form, right
                 below that form's line about a different read. It is about a
@@ -1362,17 +1322,49 @@ export function MenuVersions({ canManage, retryAbove }: { canManage: boolean; re
             {takenSaid}
             </>
           ) : (
-            <>
-            {takenSaid}
-            <p className="cl-said" style={{ marginTop: 10 }}>
-              No menu has been read yet.
-            </p>
-            </>
+            takenSaid
           )}
           {canManage ? <TakenOffFold off={q.data?.takenOff ?? []} zone={zone} onBack={refresh} /> : null}
         </>
       )}
     </section>
+  );
+  const form = (
+    <section key="form" className="menu-part" aria-label="Read a menu">
+      <h2 className="menu-readhead">{first ? 'Read your menu' : 'Read a new menu'}</h2>
+      <ReadMenuForm
+        canManage={canManage}
+        onRead={(menuId) => {
+          if (menuId) setHeld((h) => (h ? { ...h, id: menuId } : h));
+          refresh();
+        }}
+        currentMenuId={q.data ? (q.data.current?.menuId ?? null) : undefined}
+        zone={zone}
+        // Held from the click, inside the 500 ms that a person's own input is
+        // allowed to move the page, so it does not arrive seconds later and push
+        // the page down. It stays until the list has been read again after the read settles.
+        onReadStart={(about) => setHeld({ about, id: null })}
+        onReadEnd={() => void queryClient.invalidateQueries({ queryKey: ['menu'] }).then(() => setHeld(null))}
+        onChosen={() => {
+          // The list's own sentence was about an earlier choice.
+          setSaid(null);
+          setPlanFor(null);
+        }}
+      />
+    </section>
+  );
+
+  return (
+    <div className="menu-kept-view">
+      {first ? [form, list] : [list, form]}
+      <Why>
+        <p>
+          Every menu this house reads is kept: the file and the lines it found. Reading one does not change the
+          current menu or any price; choosing it does.
+        </p>
+        <p>Several photos make one menu. A spreadsheet or CSV works too.</p>
+      </Why>
+    </div>
   );
 }
 

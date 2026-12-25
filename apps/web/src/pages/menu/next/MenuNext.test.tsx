@@ -13,6 +13,7 @@
  *  - the no-active-menu, loading and read-error states.
  */
 
+import { lineButton, onLine, openLines, openMore } from './openLines.testkit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +21,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MenuNext from './MenuNext';
 import { housePriceNote } from './menu-price-note';
-import { getTillCoverage, getMenu, getMenuChanges, discardMenuItem, listDiscardedMenuLines, restoreMenuItem, addMenuItem, getTillPrices, getMenuSheet, listMenuVersions, reviewMenuItem, setMenuLineSoldOut, type ActiveMenu, type MenuLine, type TillPrices } from '../../../services/api/menus';
+import { getTillCoverage, getMenu, getMenuChanges, discardMenuItem, listDiscardedMenuLines, restoreMenuItem, addMenuItem, getTillPrices, getMenuSheet, listMenuVersions, reviewMenuItem, setMenuLineSoldOut, tillPricesIntoDraft, type ActiveMenu, type MenuLine, type TillPrices } from '../../../services/api/menus';
 import { tillWords } from './MenuNext';
 import { formatMoney } from '@/lib/currency';
 import { settingsApi, type HouseCurrency } from '../../../services/api/settings';
@@ -57,6 +58,8 @@ vi.mock('../../../services/api/menus', async () => {
     getTillPrices: vi.fn().mockResolvedValue({ menuId: null, currency: 'TRY', exponent: 2, since: '', checksRead: 0, said: null, reason: null, lines: [] }),
     // r113 menu-g1: the till coverage fold (MenuTillCoverage.tsx, its own test file).
     getTillCoverage: vi.fn(),
+    tillPricesIntoDraft: vi.fn(),
+    getMenuPlan: vi.fn().mockRejectedValue(new Error('not this file')),
     // The kept-menus panel (MenuVersions.tsx, its own test file) reads on
     // mount; here it answers "none kept" so this file tests the current menu.
     listMenuVersions: vi.fn().mockResolvedValue({ current: null, lastUsed: null, versions: [] }),
@@ -152,6 +155,7 @@ function mount() {
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/menu'); // the view stands in the address
   mockGetMenu.mockReset();
   mockDiscard.mockReset();
   mockRestoreLine.mockReset();
@@ -202,7 +206,7 @@ describe('MenuNext — reading', () => {
       ],
     });
     mount();
-    const standing = await screen.findByText(/on the 2026-11 menu \(monthly\)\./);
+    const standing = await screen.findByText(/on the 2026-11 menu \(monthly\)/);
     expect(standing).toBeInTheDocument();
     expect(screen.queryByText(/Menu from a spreadsheet/)).not.toBeInTheDocument();
   });
@@ -269,12 +273,14 @@ describe('MenuNext — a dish is not listed among the drinks (menu walk 2026-11-
     expect(drinks.map((r) => r.textContent)).toEqual([expect.stringContaining('Chianti')]);
     const kitchen = screen.getByTestId('menu-kitchen');
     expect(kitchen).toHaveTextContent('From the kitchen');
-    expect(kitchen).toHaveTextContent('carried nowhere');
+    // What a kitchen line does not do is one press away, in the sheet.
+    await openMore();
+    expect(screen.getByRole('dialog')).toHaveTextContent('A kitchen line stands on the menu and is carried nowhere');
     expect(screen.getAllByTestId('menu-kitchen-row').map((r) => r.textContent)).toEqual([
       expect.stringContaining('Tiramisu'),
     ]);
     const standing = screen.getByTestId('menu-standing');
-    expect(standing).toHaveTextContent('1 drink on the current menu, and 1 line from the kitchen, set apart below.');
+    expect(standing).toHaveTextContent('1 drink and 1 dish on the current menu, prices in TRY.');
     expect(standing).not.toHaveTextContent('Wine List');
   });
 
@@ -299,7 +305,7 @@ describe('MenuNext — a dish is not listed among the drinks (menu walk 2026-11-
       menu({ items: [line({ name: 'Soave', category: 'white', status: 'flagged', flag_reason: 'corrected', flag_field: 'category' })] }),
     );
     mount();
-    const chip = await screen.findByTestId('menu-line-status');
+    const chip = await onLine('menu-line-status');
     expect(chip).toHaveTextContent('set by hand: its section');
     expect(chip).toHaveAttribute('title', 'A manager set its section after the menu was read. Nothing more is needed.');
     expect(screen.getByTestId('menu-row')).not.toHaveTextContent(/flagged/i);
@@ -310,7 +316,7 @@ describe('MenuNext — a dish is not listed among the drinks (menu walk 2026-11-
     mount();
     await screen.findAllByTestId('menu-row');
     expect(screen.queryByTestId('menu-kitchen')).not.toBeInTheDocument();
-    expect(screen.getByTestId('menu-standing')).toHaveTextContent('1 drink on the current menu.');
+    expect(screen.getByTestId('menu-standing')).toHaveTextContent('1 drink on the current menu, prices in TRY.');
   });
 });
 
@@ -425,6 +431,7 @@ describe('MenuNext — the kept source beside the lines (r107 menu-8)', () => {
     mockGetMenu.mockResolvedValue(menu({ menuId: 'm1', items: [line({ name: 'Raki' })] }));
     keptVersions();
     mount();
+    await openMore();
     expect(await screen.findByRole('button', { name: 'Show the kept menu with the lines' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('region', { name: 'The kept menu' })).not.toBeInTheDocument();
   });
@@ -455,7 +462,7 @@ describe('MenuNext — discard', () => {
   it('names the line it discards, for a screen reader', async () => {
     mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Raki' })] }));
     mount();
-    expect(await screen.findByRole('button', { name: 'Discard Raki' })).toBeInTheDocument();
+    expect(await lineButton('Discard Raki')).toBeInTheDocument();
   });
 
   // r104 walk w-menu: the page's header said 3 lines while the kept list still said 4 for the same menu.
@@ -465,7 +472,7 @@ describe('MenuNext — discard', () => {
     mockVersions.mockResolvedValue({ current: null, lastUsed: null, versions: [] });
     mockVersions.mockClear();
     mount();
-    const discardRaki = await screen.findByRole('button', { name: 'Discard Raki' });
+    const discardRaki = await lineButton('Discard Raki');
     await waitFor(() => expect(mockVersions).toHaveBeenCalledTimes(1));
     fireEvent.click(discardRaki);
     await waitFor(() => expect(mockDiscard).toHaveBeenCalledWith('r1', 'l9'));
@@ -480,7 +487,7 @@ describe('MenuNext — discard', () => {
     mockDiscard.mockResolvedValue({ menuItemId: 'l9', status: 'discarded' });
     mockRestoreLine.mockResolvedValue({ menuItemId: 'l9', status: 'approved' });
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Raki' }));
+    fireEvent.click(await lineButton('Discard Raki'));
     const said = await screen.findByTestId('menu-off-list-said');
     expect(said).toHaveTextContent('Taken off the list.');
     expect(said).toHaveAttribute('role', 'status');
@@ -497,7 +504,7 @@ describe('MenuNext — discard', () => {
     mockDiscard.mockResolvedValue({ menuItemId: 'l9', status: 'discarded' });
     mockRestoreLine.mockRejectedValue({ response: { status: 409, data: { statusCode: 409, message: said } } });
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Raki' }));
+    fireEvent.click(await lineButton('Discard Raki'));
     fireEvent.click(await screen.findByRole('button', { name: 'Put Raki back' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(said);
   });
@@ -508,9 +515,9 @@ describe('MenuNext — discard', () => {
     let settle: (v: { menuItemId: string; status: 'approved' }) => void = () => {};
     mockRestoreLine.mockReturnValue(new Promise((r) => (settle = r)));
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Raki' }));
+    fireEvent.click(await lineButton('Discard Raki'));
     fireEvent.click(await screen.findByRole('button', { name: 'Put Raki back' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Efes' }));
+    fireEvent.click(await lineButton('Discard Efes'));
     await screen.findByRole('button', { name: /Put Efes back|Putting back/ });
     settle({ menuItemId: 'l9', status: 'approved' });
     await waitFor(() => expect(mockRestoreLine).toHaveBeenCalledWith('r1', 'l9'));
@@ -521,7 +528,7 @@ describe('MenuNext — discard', () => {
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'l9', name: 'Rose' })] }));
     mockDiscard.mockResolvedValue({ menuItemId: 'l9', status: 'discarded' });
     const view = mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Rose' }));
+    fireEvent.click(await lineButton('Discard Rose'));
     expect(await screen.findByRole('button', { name: 'Put Rose back' })).toBeInTheDocument();
     house = 'r2';
     view.rerender(
@@ -531,7 +538,7 @@ describe('MenuNext — discard', () => {
     );
     // The other house's menu has been read and shown; only then is the old way back checked.
     await waitFor(() => expect(mockGetMenu).toHaveBeenCalledWith('r2'));
-    await screen.findByRole('button', { name: 'Discard Rose' });
+    await lineButton('Discard Rose');
     expect(screen.queryByRole('button', { name: 'Put Rose back' })).not.toBeInTheDocument();
     expect(mockRestoreLine).not.toHaveBeenCalled();
   });
@@ -540,7 +547,7 @@ describe('MenuNext — discard', () => {
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'l9', name: 'Raki' })] }));
     mockDiscard.mockRejectedValue(new Error('no reason given'));
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Raki' }));
+    fireEvent.click(await lineButton('Discard Raki'));
     await waitFor(() => expect(mockDiscard).toHaveBeenCalledWith('r1', 'l9'));
     expect(await screen.findByRole('alert')).toHaveTextContent('not discarded');
   });
@@ -551,7 +558,7 @@ describe('MenuNext — discard', () => {
     mockDiscard.mockRejectedValueOnce({ response: { status: 500, data: { statusCode: 500, message: said } } });
     mockDiscard.mockResolvedValue({ menuItemId: 'l9', status: 'discarded' });
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Raki' }));
+    fireEvent.click(await lineButton('Discard Raki'));
     const err = await screen.findByTestId('menu-discard-error');
     expect(err).toHaveTextContent(said);
     expect(err).not.toHaveTextContent('Internal server error');
@@ -565,13 +572,13 @@ describe('MenuNext — discard', () => {
 // r102 menu-motion-4: a row dims while its discard is pending, goes at once on success,
 // and a line that turns up later inks in (DD-r103-7).
 describe('MenuNext — rows move, they do not jump (r102 menu-motion-4)', () => {
-  const rowOf = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+  const rowOf = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
 
   it('a pending discard takes the row off at once: it does not wait for the gateway (r110 menu-4)', async () => {
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Raki' }), line({ id: 'b', name: 'Tea' })] }));
     mockDiscard.mockReturnValue(new Promise(() => {}));
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Raki' }));
+    fireEvent.click(await lineButton('Discard Raki'));
     await waitFor(() => expect(screen.queryByText('Raki')).not.toBeInTheDocument());
     expect(screen.getByText('Tea')).toBeInTheDocument();
     expect(document.querySelector('[data-state="leaving"]')).toBeNull();
@@ -583,7 +590,7 @@ describe('MenuNext — rows move, they do not jump (r102 menu-motion-4)', () => 
     mockGetMenu.mockReturnValue(new Promise(() => {}));
     mockDiscard.mockResolvedValue(undefined as never);
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Raki' }));
+    fireEvent.click(await lineButton('Discard Raki'));
     await waitFor(() => expect(screen.queryByText('Raki')).not.toBeInTheDocument());
     expect(screen.getByText('Tea')).toBeInTheDocument();
     expect(document.querySelector('[data-state="leaving"]')).toBeNull();
@@ -596,7 +603,7 @@ describe('MenuNext — rows move, they do not jump (r102 menu-motion-4)', () => 
     mount();
     await screen.findByText('Raki');
     expect(rowOf('Raki')).not.toHaveAttribute('data-new');
-    fireEvent.click(screen.getByRole('button', { name: 'Discard Raki' }));
+    fireEvent.click(await lineButton('Discard Raki'));
     await screen.findByText('Salep');
     expect(rowOf('Salep')).toHaveAttribute('data-new', 'true');
     expect(rowOf('Tea')).not.toHaveAttribute('data-new');
@@ -625,14 +632,18 @@ describe('MenuNext — nothing below the menu is drawn until its read settles (D
     mockGetMenu.mockReturnValue(new Promise<ActiveMenu>((r) => (settle = r)));
     mount();
     expect(screen.getByText('Reading the menu…')).toBeInTheDocument();
-    expect(screen.getByText('Locked prices')).not.toBeVisible();
-    expect(screen.getByText('Menus kept')).not.toBeVisible();
-    expect(screen.getByText(/nothing here is a delete/)).not.toBeVisible();
+    const below = screen.getByTestId('menu-below');
+    expect(below).not.toBeVisible();
     settle(menu());
     await screen.findAllByTestId('menu-row');
-    expect(screen.getByText('Locked prices')).toBeVisible();
-    expect(screen.getByText('Menus kept')).toBeVisible();
-    expect(screen.getByText(/nothing here is a delete/)).toBeVisible();
+    expect(below).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: /^All menus/ }));
+    expect(screen.getByTestId('menu-versions-standing')).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: /^Locked prices/ }));
+    expect(screen.getByRole('heading', { name: 'Locked prices' })).toBeVisible();
+    expect(screen.getByTestId('menu-now')).not.toBeVisible();
+    await openMore();
+    expect(screen.getByText(/nothing here is a delete/)).toBeInTheDocument();
   });
 
   it('reads Menus kept once per load, from the start, though it is hidden until the menu settles', async () => {
@@ -656,7 +667,7 @@ describe('MenuNext — nothing below the menu is drawn until its read settles (D
     expect(await screen.findByTestId('menu-no-active')).toBeInTheDocument();
     expect(screen.queryByTestId('menu-no-active-reserve')).not.toBeInTheDocument();
     expect(document.querySelector('.mdv-reserve')).toBeNull();
-    expect(screen.getByText('Menus kept')).toBeVisible();
+    expect(screen.getByTestId('menu-below')).toBeVisible();
   });
 });
 
@@ -679,7 +690,10 @@ describe('MenuNext — a newer menu is due (menu r104 g1)', () => {
       const { unmount } = mount();
       const said = await screen.findByTestId('menu-due');
       expect(said).toHaveTextContent('This menu was made current 5 weeks ago and you keep it monthly, so a newer one is due.');
-      expect(screen.getByRole('button', { name: 'Read the new one below.' })).toBeInTheDocument();
+      fireEvent.click(within(screen.getByTestId('menu-due')).getByRole('button', { name: 'Read the new one' }));
+      expect(screen.getByLabelText('Menu to read')).toBeInTheDocument();
+      expect(screen.getByTestId('menu-view-menus')).toBeVisible();
+      window.history.replaceState(null, '', '/menu');
       unmount();
     }
   });
@@ -722,7 +736,8 @@ describe('MenuNext — the menu as a sheet (menu r104 g3)', () => {
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Download this menu as a sheet' }));
+    await openMore();
+    fireEvent.click(await screen.findByRole('button', { name: 'Download as a sheet' }));
     await waitFor(() => expect(click).toHaveBeenCalled());
     expect(getMenuSheet).toHaveBeenCalledWith('export');
     expect(create).toHaveBeenCalled();
@@ -737,7 +752,8 @@ describe('MenuNext — the menu as a sheet (menu r104 g3)', () => {
     Object.assign(URL, { createObjectURL: (b: Blob) => ((made = b), 'blob:x'), revokeObjectURL: vi.fn() });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Download this menu as a sheet' }));
+    await openMore();
+    fireEvent.click(await screen.findByRole('button', { name: 'Download as a sheet' }));
     await waitFor(() => expect(click).toHaveBeenCalled());
     const bytes = await new Promise<Uint8Array>((res) => {
       const fr = new FileReader();
@@ -754,7 +770,8 @@ describe('MenuNext — the menu as a sheet (menu r104 g3)', () => {
       response: { status: 403, data: JSON.stringify({ statusCode: 403, message: 'Only an owner or a manager can download the menu as a sheet.' }) },
     });
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Download this menu as a sheet' }));
+    await openMore();
+    fireEvent.click(await screen.findByRole('button', { name: 'Download as a sheet' }));
     expect(await screen.findByTestId('menu-export-error')).toHaveTextContent('Only an owner or a manager can download the menu as a sheet.');
   });
 
@@ -763,7 +780,7 @@ describe('MenuNext — the menu as a sheet (menu r104 g3)', () => {
     mockGetMenu.mockResolvedValue(menu());
     mount();
     await screen.findByTestId('menu-versions-standing');
-    expect(screen.queryByRole('button', { name: 'Download this menu as a sheet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download as a sheet' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('menu-sample')).not.toBeInTheDocument();
   });
 
@@ -771,7 +788,8 @@ describe('MenuNext — the menu as a sheet (menu r104 g3)', () => {
     mockGetMenu.mockResolvedValue(menu());
     vi.mocked(getMenuSheet).mockRejectedValue({ response: { data: { message: 'There is no current menu to download yet.' } } });
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Download this menu as a sheet' }));
+    await openMore();
+    fireEvent.click(await screen.findByRole('button', { name: 'Download as a sheet' }));
     expect(await screen.findByTestId('menu-export-error')).toHaveTextContent('There is no current menu to download yet.');
   });
 });
@@ -781,7 +799,7 @@ describe('MenuNext — a price changes on its line', () => {
   const chianti = () => line({ id: 'w1', name: 'Chianti', category: 'red', by_glass_price: 12, bottle_price: 48, inventory_item_id: 'inv-1', kitchen_line: false });
 
   async function openEditor(name: string) {
-    fireEvent.click(await screen.findByRole('button', { name: `Change the price of ${name}` }));
+    fireEvent.click(await lineButton(`Change the price of ${name}`));
   }
 
   it('a manager changes the bottle price; the menu is read again and the answer names the house price', async () => {
@@ -949,7 +967,7 @@ describe('MenuNext — a price changes on its line', () => {
     mount();
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Raki' } });
     expect(screen.queryByLabelText('Glass')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Bottle')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Bottle or price')).not.toBeInTheDocument();
     expect(screen.getByTestId('menu-add-unpriced').textContent).toMatch(/no price; an owner or a manager sets it/);
     fireEvent.click(screen.getByRole('button', { name: /Add to menu/ }));
     await waitFor(() => expect(mockAdd).toHaveBeenCalled());
@@ -963,7 +981,7 @@ describe('MenuNext — a price changes on its line', () => {
     mockAdd.mockResolvedValue({} as never);
     const view = mount();
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Raki' } });
-    fireEvent.change(screen.getByLabelText('Bottle'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('Bottle or price'), { target: { value: '30' } });
     role = 'staff';
     view.rerender(
       <QueryClientProvider client={new QueryClient()}>
@@ -1004,16 +1022,21 @@ describe('MenuNext — a price changes on its line', () => {
 
 // r106 menu-3 (walk r105 finding 2): at 375 px the lines table was 703 wide in a 341 box, with
 // Change price and Discard off-screen. Below 600 px each line is a stacked card, its actions 44 px.
-describe('MenuNext — a narrow screen gets cards, not a table to scroll (r106 menu-3)', () => {
-  it('marks the lines table and its action cell as cards, with the actions in one cell', async () => {
+describe('MenuNext — one row for every width, not a table to scroll (r106 menu-3)', () => {
+  it('a line is a list row that shows its price and opens to its actions', async () => {
     mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Raki' })] }));
     mount();
     const row = (await screen.findAllByTestId('menu-row'))[0];
-    expect(row.closest('table')).toHaveClass('mdv-cards');
-    const acts = row.querySelector('td.mdv-acts');
-    expect(acts).not.toBeNull();
-    expect(within(acts as HTMLElement).getByRole('button', { name: 'Discard Raki' })).toBeInTheDocument();
-    expect(row.querySelector('td[data-label="Bottle"]')).not.toBeNull();
+    expect(row.tagName).toBe('LI');
+    expect(row.closest('table')).toBeNull();
+    const opener = within(row).getByRole('button', { name: /^Raki/ });
+    expect(opener).toHaveAttribute('aria-expanded', 'false');
+    expect(within(row).queryByRole('button', { name: 'Discard Raki' })).toBeNull();
+    fireEvent.click(opener);
+    expect(opener).toHaveAttribute('aria-expanded', 'true');
+    expect(within(row).getByRole('button', { name: 'Discard Raki' })).toBeInTheDocument();
+    fireEvent.click(opener);
+    expect(opener).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('the narrow rule gives every action 44 px and adds no animation or transition', async () => {
@@ -1039,10 +1062,8 @@ describe('MenuNext — the menu reads in its printed order, under its own sectio
     );
     mount();
     await screen.findAllByTestId('menu-row');
-    const table = screen.getByRole('table', { name: 'Drinks on the current menu' });
-    const read = within(table)
-      .getAllByRole('row')
-      .map((r) => (r.getAttribute('data-testid') === 'menu-section-row' ? `# ${r.textContent}` : within(r).queryByText(/Syrah|Soave|Barbera|House pour/)?.textContent))
+    const read = [...screen.getByTestId('menu-now').querySelectorAll('[data-testid="menu-section-row"], [data-testid="menu-row"]')]
+      .map((r) => (r.getAttribute('data-testid') === 'menu-section-row' ? `# ${r.textContent}` : within(r as HTMLElement).queryByText(/Syrah|Soave|Barbera|House pour/)?.textContent))
       .filter(Boolean);
     expect(read).toEqual(['# Red', 'Syrah', 'Barbera', '# White', 'Soave', '# No section', 'House pour']);
   });
@@ -1054,8 +1075,8 @@ describe('MenuNext — the menu reads in its printed order, under its own sectio
     expect(screen.queryAllByTestId('menu-section-row')).toHaveLength(0);
   });
 
-  // r111 menu-r111-7 (walk F3): a sub-heading already says the section, so its column repeats it.
-  it('the kitchen table has no Section column under sub-headings, and keeps it for one section', async () => {
+  // r111 menu-r111-7 (walk F3): a heading already says the section, so a line under it does not repeat it.
+  it('kitchen lines stand under their section headings and do not repeat the section', async () => {
     mockGetMenu.mockResolvedValue(
       menu({
         items: [
@@ -1065,22 +1086,20 @@ describe('MenuNext — the menu reads in its printed order, under its own sectio
       }),
     );
     mount();
-    await screen.findAllByTestId('menu-kitchen-row');
-    const table = screen.getByRole('table', { name: 'Kitchen lines on the current menu' });
-    expect(within(table).queryByRole('columnheader', { name: 'Section' })).toBeNull();
-    expect(within(table).getAllByTestId('menu-section-row')).toHaveLength(2);
-    const cols = (table.querySelector('thead tr') as HTMLElement).children.length;
-    for (const r of within(table).getAllByTestId('menu-kitchen-row')) expect(r.children).toHaveLength(cols);
+    const rows = await screen.findAllByTestId('menu-kitchen-row');
+    const kitchen = screen.getByTestId('menu-kitchen');
+    expect(within(kitchen).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Mezeler', 'Mains']);
+    expect(rows[0]).not.toHaveTextContent('Mezeler');
   });
 
-  it('a kitchen table of one section keeps its Section column', async () => {
+  it('kitchen lines of one section say it on the line, with no heading for it', async () => {
     mockGetMenu.mockResolvedValue(
       menu({ items: [line({ id: 'k1', name: 'Haydari', category: 'Mezeler', kitchen_line: true }), line({ id: 'k2', name: 'Kebap', category: 'Mezeler', kitchen_line: true })] }),
     );
     mount();
-    await screen.findAllByTestId('menu-kitchen-row');
-    const table = screen.getByRole('table', { name: 'Kitchen lines on the current menu' });
-    expect(within(table).getByRole('columnheader', { name: 'Section' })).toBeInTheDocument();
+    const rows = await screen.findAllByTestId('menu-kitchen-row');
+    expect(within(screen.getByTestId('menu-kitchen')).queryByRole('heading', { level: 3 })).toBeNull();
+    expect(rows[0]).toHaveTextContent('Mezeler');
   });
 
   it('a manager can still correct the section of a line when its column is gone', async () => {
@@ -1094,6 +1113,7 @@ describe('MenuNext — the menu reads in its printed order, under its own sectio
     );
     mount();
     const rows = await screen.findAllByTestId('menu-kitchen-row');
+    await openLines(rows[0]);
     fireEvent.click(within(rows[0]).getByRole('button', { name: /^Correct/ }));
     expect(within(rows[0]).getByDisplayValue('Mezeler')).toBeInTheDocument();
   });
@@ -1115,7 +1135,7 @@ describe('MenuNext — the taken-off sentence is in view, and the controls are 4
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'l8', name: 'Efes' })] }));
     mockDiscard.mockResolvedValue({ menuItemId: 'l9', status: 'discarded' });
     mount();
-    const discard = await screen.findByRole('button', { name: 'Discard Raki' });
+    const discard = await lineButton('Discard Raki');
     expect(spy).not.toHaveBeenCalled();
     fireEvent.click(discard);
     const said = await screen.findByTestId('menu-off-list-said');
@@ -1124,12 +1144,10 @@ describe('MenuNext — the taken-off sentence is in view, and the controls are 4
     expect(spy).toHaveBeenCalledWith({ block: 'nearest', behavior: 'instant' });
   });
 
-  it('keeps the sentence clear of the sticky header and the phone bottom bar when it is jumped to (r108 walk: it landed under the 53 px header at 375)', () => {
-    const next = readFileSync('src/pages/menu/next/MenuNext.tsx', 'utf8');
-    const m = next.match(/scrollMarginTop: (\d+), scrollMarginBottom: (\d+) \}\}\s+data-testid="menu-off-list-said"/);
-    expect(m).not.toBeNull();
-    expect(Number(m![1])).toBeGreaterThanOrEqual(64);
-    expect(Number(m![2])).toBeGreaterThanOrEqual(64);
+  it('holds the sentence to the bottom of the screen, clear of the phone bar, so the way back is in reach from any line', () => {
+    const css = readFileSync('src/pages/menu/next/menu-page.css', 'utf8');
+    expect(css).toMatch(/\.menu-dock \{ position: sticky; bottom: 16px/);
+    expect(Number(css.slice(css.indexOf('@media (max-width: 767px)')).match(/\.menu-dock \{ bottom: (\d+)px/)![1])).toBeGreaterThanOrEqual(64);
   });
 
   it('puts the controls on the 44 px rule, and the rule is static', () => {
@@ -1148,14 +1166,14 @@ describe('MenuNext — the taken-off sentence is in view, and the controls are 4
 });
 
 describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g10)', () => {
-  it('the description in one line with its full text in the title, and the marks as printed', async () => {
+  it('the whole description and the marks as printed, once the line is open', async () => {
     const long = 'Red lentils, cumin and lemon, slow cooked the way the house has made it since the first winter';
     mockGetMenu.mockResolvedValue(menu({ items: [line({ description: long, printed_marks: ['V', 'GF'] })] }));
     mount();
-    const desc = await screen.findByTestId('menu-line-description');
+    const desc = await onLine('menu-line-description');
     expect(desc).toHaveTextContent(long);
-    expect(desc).toHaveAttribute('title', long);
-    expect(desc).toHaveClass('mdv-line-desc');
+    // The whole of it, never cut to one line with the rest in a hover title.
+    expect(desc).not.toHaveClass('mdv-line-desc');
     const marks = screen.getByTestId('menu-line-marks');
     expect(marks).toHaveAttribute('aria-label', 'Marks as printed on the menu: V, GF');
     expect(within(marks).getByText('as printed on the menu')).toBeInTheDocument();
@@ -1164,7 +1182,7 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
   it('a scanned line says its marks were read from the scan, not that the menu printed them', async () => {
     mockGetMenu.mockResolvedValue(menu({ items: [line({ source: 'scan', printed_marks: ['GF'] })] }));
     mount();
-    const marks = await screen.findByTestId('menu-line-marks');
+    const marks = await onLine('menu-line-marks');
     expect(marks).toHaveAttribute('aria-label', 'Marks as read from the scan, check them on the menu: GF');
     expect(within(marks).queryByText('as printed on the menu')).toBeNull();
   });
@@ -1177,12 +1195,11 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
     expect(screen.queryByTestId('menu-line-marks')).toBeNull();
   });
 
-  it('r111 menu-g3: the name in the second printed language sits under the name at 12 px; none when the menu prints one', async () => {
+  it('r111 menu-g3: the name in the second printed language sits under the name; none when the menu prints one', async () => {
     mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_name_alt: 'Lentil soup' })] }));
     mount();
-    const alt = await screen.findByTestId('menu-line-name-alt');
+    const alt = await onLine('menu-line-name-alt');
     expect(alt).toHaveTextContent('Lentil soup');
-    expect(alt).toHaveClass('mdv-line-desc');
     cleanup();
     mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_name_alt: null })] }));
     mount();
@@ -1190,12 +1207,11 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
     expect(screen.queryByTestId('menu-line-name-alt')).toBeNull();
   });
 
-  it('r113 menu-g2b: the options the menu prints sit under the line in one 12 px line; none when it prints none', async () => {
+  it('r113 menu-g2b: the options the menu prints sit under the line; none when it prints none', async () => {
     mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_options: [{ label: 'add cheddar', delta_minor: 4000, price_kind: 'add' }, { label: 'no onion', delta_minor: null, price_kind: null }] })] }));
     mount();
-    const said = await screen.findByTestId('menu-line-options');
+    const said = await onLine('menu-line-options');
     expect(said.textContent).toMatch(/^Options: add cheddar \+.*40.*, no onion$/);
-    expect(said).toHaveClass('mdv-line-desc');
     cleanup();
     mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_options: null })] }));
     mount();
@@ -1207,11 +1223,11 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
     const options = [{ label: 'extra glass', delta_minor: 900, price_kind: 'add' as const }];
     mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Chianti', bottle_price: null, by_glass_price: null, printed_sizes: null, printed_options: options })] }));
     mount();
-    expect((await screen.findByTestId('menu-line-options')).textContent).toBe('Options: extra glass');
+    expect((await onLine('menu-line-options')).textContent).toBe('Options: extra glass');
     cleanup();
     mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Barolo', printed_options: options })] }));
     mount();
-    expect((await screen.findByTestId('menu-line-options')).textContent).toMatch(/^Options: extra glass \+.*9/);
+    expect((await onLine('menu-line-options')).textContent).toMatch(/^Options: extra glass \+.*9/);
   });
 
   it('the description stays one line: menu-rows.css ellipsises it', () => {
@@ -1228,7 +1244,7 @@ describe('MenuNext — a current line lists every size it prints (r110 menu-r110
   it('each size with its label and price as printed, beside the glass and bottle the menu sets', async () => {
     mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Yeni Rakı', by_glass_price: 450, bottle_price: 1200, printed_sizes: SIZES })] }));
     mount();
-    const sizes = await screen.findByTestId('menu-line-sizes');
+    const sizes = await onLine('menu-line-sizes');
     expect(sizes.getAttribute('aria-label')).toMatch(/^Sizes as printed on the menu: 20 cl .*450.*, 35 cl .*700/);
     expect(sizes).toHaveTextContent(/Raise prices and the downloaded sheet leave these sizes as they are/);
     expect(sizes.closest('[data-testid="menu-row"]')).not.toBeNull();
@@ -1262,7 +1278,7 @@ describe('MenuNext — a discard is said at once, rolls back on failure, and can
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'l9', name: 'Raki' })] }));
     mockDiscard.mockReturnValue(new Promise(() => {}));
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Raki' }));
+    fireEvent.click(await lineButton('Discard Raki'));
     expect(await screen.findByTestId('menu-off-list-said')).toHaveTextContent('Taken off the list.');
     expect(mockDiscard).toHaveBeenCalledWith('r1', 'l9');
   });
@@ -1271,9 +1287,9 @@ describe('MenuNext — a discard is said at once, rolls back on failure, and can
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'l9', name: 'Raki' }), line({ id: 'l8', name: 'Efes' })] }));
     mockDiscard.mockRejectedValue(new Error('boom'));
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Raki' }));
+    fireEvent.click(await lineButton('Discard Raki'));
     expect(await screen.findByTestId('menu-discard-error')).toHaveTextContent('not discarded');
-    expect(screen.getByRole('button', { name: 'Discard Raki' })).toBeInTheDocument();
+    expect(await lineButton('Discard Raki')).toBeInTheDocument();
     expect(screen.queryByText('Taken off the list.', { exact: false })).not.toBeInTheDocument();
   });
 
@@ -1292,15 +1308,15 @@ describe('MenuNext — a discard is said at once, rolls back on failure, and can
         : new Promise((ok) => { okB = () => { server.delete('b'); ok({ menuItemId: 'b', status: 'discarded' }); }; }),
     );
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Aaa' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard Bbb' }));
+    fireEvent.click(await lineButton('Discard Aaa'));
+    fireEvent.click(await lineButton('Discard Bbb'));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard Bbb' })).not.toBeInTheDocument());
     okB();
     await waitFor(() => expect(mockGetMenu.mock.calls.length).toBeGreaterThan(1)).catch(() => {});
     failA({ response: { status: 500, data: { message: 'Aaa could not be discarded just now.' } } });
     const err = await screen.findByTestId('menu-discard-error');
     expect(err).toHaveTextContent('Aaa could not be discarded just now.');
-    expect(screen.getByRole('button', { name: 'Discard Aaa' })).toBeInTheDocument();
+    expect(await lineButton('Discard Aaa')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Discard Ccc' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Discard Bbb' })).not.toBeInTheDocument();
     expect(screen.getAllByTestId('menu-discard-error')).toHaveLength(1);
@@ -1312,9 +1328,10 @@ describe('MenuNext — a discard is said at once, rolls back on failure, and can
     listDiscarded.mockResolvedValue({ lines: [], truncated: false });
     mockRestoreLine.mockResolvedValue({ menuItemId: 'l9', status: 'approved' });
     mount();
+    await openMore();
     const fold = await screen.findByTestId('menu-discarded-fold');
     expect(fold).toHaveTextContent('Lines taken off the menu (1)');
-    expect(within(fold).getByText('Rose: taken off the menu.')).toBeInTheDocument();
+    expect(within(fold).getByText('Rose')).toBeInTheDocument();
     fireEvent.click(within(fold).getByRole('button', { name: 'Put Rose back' }));
     await waitFor(() => expect(mockRestoreLine).toHaveBeenCalledWith('r1', 'l9'));
     expect(await screen.findByTestId('menu-off-list-said')).toHaveTextContent('Rose is back on the menu.');
@@ -1325,6 +1342,7 @@ describe('MenuNext — a discard is said at once, rolls back on failure, and can
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'l8', name: 'Efes' })] }));
     listDiscarded.mockRejectedValue(new Error('boom'));
     mount();
+    await openMore();
     expect(await screen.findByTestId('menu-discarded-error')).toHaveTextContent('could not be read just now');
   });
 
@@ -1350,8 +1368,8 @@ describe('Print the menu (r110 menu-g3)', () => {
     mockGetMenu.mockResolvedValue(menu());
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     mount();
+    await openMore();
     const btn = await screen.findByRole('button', { name: 'Print the menu' });
-    expect(btn.style.minHeight).toBe('44px');
     fireEvent.click(btn);
     expect(open).toHaveBeenCalledWith('/menu/print', '_blank');
     open.mockRestore();
@@ -1390,28 +1408,28 @@ describe('MenuNext — "Sold out today" on a current line, for every role (r112 
       mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Lamb shank', sold_out_until: LATER })] }));
       mockSoldOut.mockResolvedValue({ menuItemId: 'a', soldOut: true, until: LATER, changed: true, said: 'Sold out until 05:00. Guests see it within a minute.' });
       mount();
-      const toggle = await screen.findByRole('button', { name: 'Mark Lamb shank sold out today' });
+      const toggle = await lineButton('Mark Lamb shank sold out today');
       expect(toggle).toHaveTextContent('Sold out today');
       expect(toggle).toHaveClass('mdv-sold-out');
       expect(toggle).toHaveAttribute('aria-pressed', 'false');
       fireEvent.click(toggle);
       await waitFor(() => expect(mockSoldOut).toHaveBeenCalledWith('r1', 'a', true));
       expect(await screen.findByTestId('menu-sold-out-note')).toHaveTextContent('Lamb shank: Sold out until 05:00. Guests see it within a minute.');
-      const back = await screen.findByRole('button', { name: 'Put Lamb shank back on today' });
+      const back = await lineButton('Put Lamb shank back on today');
       expect(back).toHaveAttribute('aria-pressed', 'true');
-      expect(back.closest('tr')).toHaveAttribute('data-sold-out', 'true');
+      expect(back.closest('li')).toHaveAttribute('data-sold-out', 'true');
     });
   }
 
-  it('a live mark dims the row and offers Back on; an ended mark is no mark', async () => {
+  it('a live mark strikes the name through and offers Back on; an ended mark is no mark', async () => {
     mockSoldOut.mockReset();
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Lamb shank', sold_out_until: LATER }), line({ id: 'b', name: 'Pilav', sold_out_until: ENDED })] }));
     mockSoldOut.mockResolvedValue({ menuItemId: 'a', soldOut: false, until: null, changed: true, said: 'Back on the menu. Guests see it within a minute.' });
     mount();
-    const back = await screen.findByRole('button', { name: 'Put Lamb shank back on today' });
-    expect(back.closest('tr')).toHaveAttribute('data-sold-out', 'true');
+    const back = await lineButton('Put Lamb shank back on today');
+    expect(back.closest('li')).toHaveAttribute('data-sold-out', 'true');
     const pilav = screen.getByRole('button', { name: 'Mark Pilav sold out today' });
-    expect(pilav.closest('tr')).not.toHaveAttribute('data-sold-out');
+    expect(pilav.closest('li')).not.toHaveAttribute('data-sold-out');
     fireEvent.click(back);
     await waitFor(() => expect(mockSoldOut).toHaveBeenCalledWith('r1', 'a', false));
   });
@@ -1421,16 +1439,17 @@ describe('MenuNext — "Sold out today" on a current line, for every role (r112 
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Lamb shank' })] }));
     mockSoldOut.mockRejectedValue(new Error('That line is on a menu that is not the current one'));
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Mark Lamb shank sold out today' }));
+    fireEvent.click(await lineButton('Mark Lamb shank sold out today'));
     const note = await screen.findByTestId('menu-sold-out-note');
     expect(note).toHaveAttribute('role', 'alert');
     expect(note).toHaveTextContent('Lamb shank was not changed');
   });
 
-  it('the dim is opacity 0.55 on the row transition (160 ms, house ink curve), none under reduced motion, and the toggle is 44 px', () => {
+  it('a sold-out line keeps its ink (the name is struck through, never dimmed below reading), and the toggle is 44 px', () => {
     const css = readFileSync(join(__dirname, 'menu-rows.css'), 'utf8');
     expect(css).toMatch(/\.mdv-row \{\s*transition: opacity 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
-    expect(css).toMatch(/\.mdv-row\[data-sold-out='true'\] \{\s*opacity: 0\.55;\s*\}/);
+    expect(css).not.toMatch(/data-sold-out/);
+    expect(readFileSync(join(__dirname, 'menu-page.css'), 'utf8')).toMatch(/\.menu-line\[data-sold-out='true'\] \.menu-line__title \{ text-decoration: line-through/);
     expect(css).toMatch(/\.mdv-sold-out \{\s*min-height: 44px;\s*min-width: 44px;/);
     const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).toMatch(/\.mdv-row \{\s*transition: none;/);
@@ -1452,9 +1471,8 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
     mockTill.mockResolvedValueOnce(till());
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 }), line({ id: 'b', name: 'Pilav' })] }));
     mount();
-    const said = await screen.findByTestId('menu-till-price');
+    const said = await onLine('menu-till-price');
     expect(said.textContent).toBe(`The till rang ${formatMoney(220, 'TRY')} on 14 of 15 sales since 19 Nov; the menu says ${formatMoney(210, 'TRY')}.`);
-    expect(said).toHaveClass('mdv-settle');
     expect(said.textContent).not.toMatch(/wrong/i);
     expect(screen.getAllByTestId('menu-till-price')).toHaveLength(1);
     expect(mockTill).toHaveBeenCalledWith('r1');
@@ -1473,7 +1491,7 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
     expect(screen.queryAllByTestId('menu-row')).toHaveLength(0);
     expect(screen.getByText('Reading the menu…')).toBeInTheDocument();
     release(till());
-    const said = await screen.findByTestId('menu-till-price');
+    const said = await onLine('menu-till-price');
     expect(screen.getAllByTestId('menu-row')).toHaveLength(1);
     expect(said).toBeInTheDocument();
   });
@@ -1527,9 +1545,9 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210, by_glass_price: null })] }));
     mockReview.mockResolvedValue({ menuItemId: 'a', fieldName: 'bottle_price', newValue: '220', priceSync: 'changed', priceSyncError: null, priceHeld: [] });
     mount();
-    await screen.findByTestId('menu-till-price');
+    await onLine('menu-till-price');
     expect(mockTill).toHaveBeenCalledTimes(1);
-    fireEvent.click(await screen.findByRole('button', { name: 'Change the price of Kuzu incik' }));
+    fireEvent.click(await lineButton('Change the price of Kuzu incik'));
     fireEvent.change(screen.getByLabelText('Bottle price of Kuzu incik'), { target: { value: '220' } });
     fireEvent.click(screen.getByTestId('menu-price-save'));
     await screen.findByTestId('menu-price-note');
@@ -1579,6 +1597,7 @@ describe('MenuNext — what the till says about this menu (r113 menu-g1)', () =>
     cover.mockResolvedValue(reply);
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Barolo' })] }));
     mount();
+    await openMore();
     const fold = await screen.findByRole('button', { name: /What the till says about this menu/ });
     expect(cover).not.toHaveBeenCalled();
     fireEvent.click(fold);
@@ -1613,15 +1632,29 @@ describe('MenuNext — the till prices into a new draft (r113 menu-g2)', () => {
     mockTill.mockResolvedValue(till());
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 }), line({ id: 'b', name: 'Pilav' })] }));
     mount();
-    await screen.findByTestId('menu-till-price');
+    await onLine('menu-till-price');
     const ticks = screen.getAllByTestId('menu-till-pick');
     expect(ticks).toHaveLength(1);
     expect(ticks[0]).not.toBeChecked();
-    const go = screen.getByRole('button', { name: 'Make a draft with these till prices' });
-    expect(go).toBeDisabled();
+    // With nothing ticked there is nothing to make: the button comes with the first tick.
+    expect(screen.queryByRole('button', { name: 'Make a draft with these till prices' })).toBeNull();
     fireEvent.click(ticks[0]);
     expect(ticks[0]).toBeChecked();
-    expect(go).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Make a draft with these till prices' })).toBeEnabled();
+  });
+
+  it('the draft that was made stays on the page, though making it empties the ticks', async () => {
+    role = 'owner';
+    mockTill.mockResolvedValue(till());
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 }), line({ id: 'b', name: 'Pilav' })] }));
+    vi.mocked(tillPricesIntoDraft).mockResolvedValue({ menuId: 'd1', name: 'Till prices', changed: [{}], skipped: [] } as never);
+    mount();
+    await onLine('menu-till-price');
+    fireEvent.click(screen.getByTestId('menu-till-pick'));
+    fireEvent.click(screen.getByTestId('menu-till-draft-go'));
+    const made = await screen.findByTestId('menu-till-draft-made');
+    expect(screen.getByTestId('menu-till-pick')).not.toBeChecked();
+    expect(made.closest('[hidden]')).toBeNull();
   });
 
   it('staff get no tick and no button', async () => {
@@ -1633,5 +1666,162 @@ describe('MenuNext — the till prices into a new draft (r113 menu-g2)', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.queryByTestId('menu-till-pick')).not.toBeInTheDocument();
     expect(screen.queryByTestId('menu-till-draft')).not.toBeInTheDocument();
+  });
+});
+
+describe('MenuNext — an answer about a line is never lost behind a filter or a fold', () => {
+  const two = (over: Partial<MenuLine> = {}) => [
+    line({ id: 'a', name: 'Aaa', by_glass_price: null, bottle_price: null, ...over }),
+    line({ id: 'b', name: 'Bbb' }),
+    line({ id: 'c', name: 'Ccc', by_glass_price: null, bottle_price: null }),
+  ];
+  const inFold = (el: Element) => el.closest('[aria-hidden="true"], [inert]');
+
+  it("a price set under 'No price' keeps its line and the alert that the house price did not move", async () => {
+    mockGetMenu.mockResolvedValueOnce(menu({ items: two() }));
+    mockGetMenu.mockResolvedValue(menu({ items: two({ by_glass_price: 90 }) }));
+    mockReview.mockResolvedValue({ menuItemId: 'a', fieldName: 'by_glass_price', newValue: '90', priceSync: 'failed', priceSyncError: 'the writer is down', priceHeld: [] });
+    mount();
+    fireEvent.click(await screen.findByTestId('menu-filter-price'));
+    expect(screen.getAllByTestId('menu-row')).toHaveLength(2);
+    fireEvent.click(await lineButton('Change the price of Aaa'));
+    fireEvent.change(screen.getByLabelText('Glass price of Aaa'), { target: { value: '90' } });
+    fireEvent.click(screen.getByTestId('menu-price-save'));
+    await waitFor(() => expect(screen.getByTestId('menu-filter-price')).toHaveTextContent('1'));
+    const note = screen.getByTestId('menu-price-note');
+    expect(note).toHaveAttribute('role', 'alert');
+    expect(note).toHaveTextContent('the writer is down');
+    expect(note.closest('li')).toHaveTextContent('Aaa');
+    // Closing the row, or picking another filter, does not put an alert away.
+    fireEvent.click(note.closest('li')!.querySelector('.menu-line__sum')!);
+    expect(inFold(screen.getByTestId('menu-price-note'))).toBeNull();
+    fireEvent.click(screen.getByTestId('menu-filter-all'));
+    expect(screen.getByTestId('menu-price-note')).toBeInTheDocument();
+  });
+
+  it("'Back on' under Sold out keeps its line until something else is looked for", async () => {
+    const LATER = '2999-01-01T02:00:00.000Z';
+    mockSoldOut.mockReset();
+    mockSoldOut.mockResolvedValue({ menuItemId: 'a', soldOut: false, until: null, changed: true, said: 'Back on the menu.' });
+    const both = [line({ id: 'a', name: 'Aaa', sold_out_until: LATER }), line({ id: 'b', name: 'Bbb', sold_out_until: LATER }), line({ id: 'c', name: 'Ccc' })];
+    mockGetMenu.mockResolvedValueOnce(menu({ items: both }));
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Aaa' }), both[1], both[2]] }));
+    mount();
+    fireEvent.click(await screen.findByTestId('menu-filter-soldout'));
+    fireEvent.click(await lineButton('Put Aaa back on today'));
+    await waitFor(() => expect(screen.getByTestId('menu-filter-soldout')).toHaveTextContent('1'));
+    expect(screen.getByTestId('menu-sold-out-note')).toHaveTextContent('Aaa: Back on the menu.');
+    fireEvent.click(screen.getByTestId('menu-filter-soldout'));
+    expect(screen.queryByTestId('menu-sold-out-note')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('menu-row')).toHaveLength(1);
+  });
+
+  it('a sold-out call that fails after its row was closed still says so', async () => {
+    let fail: (e: Error) => void = () => {};
+    mockSoldOut.mockReset();
+    mockSoldOut.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    mockGetMenu.mockResolvedValue(menu({ items: two() }));
+    mount();
+    const toggle = await lineButton('Mark Bbb sold out today');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle.closest('li')!.querySelector('.menu-line__sum')!);
+    fail(new Error('down'));
+    expect(inFold(await screen.findByTestId('menu-sold-out-note'))).toBeNull();
+  });
+
+  it('the first line added closes the panel, and the alert about its house price stays in view', async () => {
+    mockGetMenu.mockResolvedValueOnce(menu({ items: [] }));
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Barolo' })] }));
+    mockAdd.mockResolvedValue({ priceSync: 'failed', priceSyncError: 'x' } as never);
+    mount();
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Barolo' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add to menu/ }));
+    await screen.findAllByTestId('menu-row');
+    const note = screen.getByTestId('menu-add-price-note');
+    expect(note).toHaveTextContent('NOT updated (x)');
+    expect(inFold(screen.getByTestId('menu-add-form'))).not.toBeNull();
+    expect(inFold(note)).toBeNull();
+  });
+
+  it('says the till differs when every line does', async () => {
+    mockTill.mockResolvedValueOnce({
+      menuId: 'm1', currency: 'TRY', exponent: 2, since: '2026-11-19T00:00:00Z', checksRead: 15, said: null, reason: null,
+      lines: [{ menuItemId: 'l1', name: 'Turkish coffee', tillMinor: 9900, menuMinor: 6200, sales: 14, of: 15, firstSale: '2026-11-19T12:00:00Z', pairedBy: 'good' }],
+    });
+    mockGetMenu.mockResolvedValue(menu());
+    mount();
+    const till = await screen.findByTestId('menu-filter-till');
+    expect(till).toHaveTextContent('Till differs 1');
+    fireEvent.click(till);
+    expect(screen.getByTestId('menu-till-price')).toHaveTextContent('The till rang');
+    expect(screen.getByTestId('menu-till-pick')).not.toBeChecked();
+  });
+
+  it('a line that shows one price and left another blank is not called "No price"', async () => {
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', price_flag: 'blank_kept_last_known' }), line({ id: 'b', by_glass_price: null })] }));
+    mount();
+    const rows = await screen.findAllByTestId('menu-row');
+    expect(rows[0]).toHaveTextContent('A price is blank');
+    expect(rows[0]).not.toHaveTextContent('No price');
+    expect(rows[1]).toHaveTextContent('No price');
+  });
+});
+
+describe('MenuNext — finding a line, the menu that waits, and counts that could not be read', () => {
+  const many = Array.from({ length: 13 }, (_, i) => line({ id: `m${i}`, name: i === 3 ? 'Öküzgözü' : `Line ${i}`, by_glass_price: i < 2 ? null : 10 }));
+  const kept = (over: Record<string, unknown>) => ({
+    menuId: 'm2', name: 'Wine List', status: 'draft', current: false, cadence: 'monthly', menuDate: '2027-01', menuDatePrecision: 'month', sourceMethod: 'scan',
+    source: { kept: false, mime: null, bytes: null, failure: null }, linesExtracted: 3, readWarnings: null, readState: 'done', readFailure: null,
+    extractedAt: '2026-12-15T09:00:00Z', extractedBy: null, madeCurrentAt: null, madeCurrentBy: null, retiredAt: null, retiredBy: null, createdAt: null, ...over,
+  });
+  const versions = (extractedAt: string) =>
+    ({ current: kept({ menuId: 'm1', current: true, madeCurrentAt: '2026-12-02T08:00:00Z' }), lastUsed: null, timezone: 'UTC', versions: [kept({ extractedAt })] }) as never;
+  afterEach(() => {
+    mockVersions.mockReset();
+    mockVersions.mockResolvedValue({ current: null, lastUsed: null, versions: [] });
+  });
+
+  it('finds a line without its accents, and says so when none matches', async () => {
+    mockGetMenu.mockResolvedValue(menu({ items: many }));
+    mount();
+    const find = await screen.findByTestId('menu-find');
+    fireEvent.change(find, { target: { value: 'okuz' } });
+    expect(screen.getAllByTestId('menu-row')).toHaveLength(1);
+    expect(screen.getByTestId('menu-row')).toHaveTextContent('Öküzgözü');
+    fireEvent.change(find, { target: { value: 'zzz' } });
+    expect(screen.queryByTestId('menu-row')).not.toBeInTheDocument();
+    expect(screen.getByText('No line matches “zzz”.')).toBeInTheDocument();
+  });
+
+  it('a filter shows its own lines and counts them', async () => {
+    mockGetMenu.mockResolvedValue(menu({ items: many }));
+    mount();
+    const price = await screen.findByTestId('menu-filter-price');
+    expect(price).toHaveTextContent('No price 2');
+    fireEvent.click(price);
+    expect(price).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByTestId('menu-row')).toHaveLength(2);
+    expect(screen.queryByTestId('menu-filter-soldout')).not.toBeInTheDocument();
+  });
+
+  it('a menu read after the one in use waits to be looked at; an older one does not', async () => {
+    mockGetMenu.mockResolvedValue(menu());
+    mockVersions.mockResolvedValue(versions('2026-12-15T09:00:00Z'));
+    mount();
+    expect(await screen.findByTestId('menu-waiting')).toHaveTextContent('is read and not in use yet.');
+    cleanup();
+    mockVersions.mockResolvedValue(versions('2026-11-15T09:00:00Z'));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    await waitFor(() => expect(screen.getByRole('tab', { name: /All menus/ })).toHaveTextContent('1'));
+    expect(screen.queryByTestId('menu-waiting')).not.toBeInTheDocument();
+  });
+
+  it('kept menus that could not be read count as "?", never as none', async () => {
+    mockGetMenu.mockResolvedValue(menu());
+    mockVersions.mockRejectedValue(new Error('down'));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    await waitFor(() => expect(screen.getByRole('tab', { name: /All menus/ })).toHaveTextContent('?'));
   });
 });

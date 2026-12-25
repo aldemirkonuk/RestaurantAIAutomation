@@ -40,9 +40,8 @@ describe('MenuChanges', () => {
     renderIt();
     const room = screen.getByTestId('menu-changes-room');
     expect(room.style.minHeight).toBe('44px');
-    expect(room.style.marginTop).toBe('10px');
     const cue = screen.getByRole('button', { name: /What changed since 2026-11-28/ });
-    expect(cue.style.minHeight).toBe('44px');
+    expect(cue).toHaveClass('menu-cue'); // 44 px: menu-touch-floor.test.ts
     expect(getMenuChanges).not.toHaveBeenCalled();
   });
 
@@ -83,12 +82,11 @@ describe('MenuChanges', () => {
     vi.mocked(getMenuChanges).mockReset();
     renderIt();
     const cue = screen.getByRole('button', { name: /What changed since/ });
-    expect(cue.querySelector('.mdv-fold__chev')).not.toBeNull();
+    expect(cue.querySelector('.menu-chev')).not.toBeNull();
     expect(cue.textContent).not.toMatch(/[▸▾]/);
-    const css = readFileSync(join(__dirname, '../../../components/mudavym/drop-zone.css'), 'utf8');
-    expect(css).toMatch(/\.mdv-fold__chev\s*\{[^}]*transform: rotate\(45deg\)[^}]*transition: transform 220ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
-    expect(css).toMatch(/aria-expanded='true'\] \.mdv-fold__chev\s*\{\s*transform: rotate\(225deg\)/);
-    expect(css).toMatch(/prefers-reduced-motion: reduce\)[\s\S]*\.mdv-fold__chev,[\s\S]*transition: none/);
+    const css = readFileSync(join(__dirname, 'menu-page.css'), 'utf8');
+    expect(css).toMatch(/\[aria-expanded='true'\] > \.menu-chev \{ transform: /);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)[\s\S]*\.menu-chev[\s\S]*transition: none/);
   });
 
   it('r114 g3: inside the open fold, a 44 px "Print these changes" link goes to the print page; shut, there is none', async () => {
@@ -98,7 +96,7 @@ describe('MenuChanges', () => {
     fireEvent.click(screen.getByRole('button', { name: /What changed since/ }));
     const link = await screen.findByRole('link', { name: 'Print these changes' });
     expect(link).toHaveAttribute('href', '/menu/changes/print');
-    expect(link).toHaveStyle({ minHeight: '44px' });
+    expect(link).toHaveClass('cl-btn');
   });
 
   it('is read-only: the only control is the fold itself', async () => {

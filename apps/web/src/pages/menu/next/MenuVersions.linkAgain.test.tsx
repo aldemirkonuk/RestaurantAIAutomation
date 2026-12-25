@@ -6,6 +6,7 @@
  * on the page. The sentence settles (mdv-settle, none under reduced motion);
  * the button is a 44 px mdv-link.
  */
+import { openLines } from './openLines.testkit';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,24 +72,24 @@ describe('Check <host> again (r114 menu-g1)', () => {
   it('an owner or a manager sees it on a menu read from a link, by host only', async () => {
     mockList.mockResolvedValue(list([version(), version({ menuId: 'm2', current: false, status: 'draft', sourceHost: null, name: 'Sheet' })]));
     mount(true);
+    await openLines();
     const buttons = await screen.findAllByTestId('menu-version-link-again');
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toHaveTextContent('Check menu.example again');
-    expect(buttons[0]).toHaveClass('mdv-link');
-    expect(buttons[0]).toHaveClass('mdv-link-again');
+    expect(buttons[0]).toHaveClass('cl-btn'); // 44 px on a phone: menu-touch-floor.test.ts
   });
 
   it('staff never see it', async () => {
     mockList.mockResolvedValue(list([version()]));
     mount(false);
-    await screen.findAllByTestId('menu-version-row');
+    await openLines();
     expect(screen.queryByTestId('menu-version-link-again')).toBeNull();
   });
 
   it('a menu still being read offers no check', async () => {
     mockList.mockResolvedValue(list([version({ readState: 'reading', current: false, status: 'draft' })]));
     mount(true);
-    await screen.findAllByTestId('menu-version-row');
+    await openLines();
     expect(screen.queryByTestId('menu-version-link-again')).toBeNull();
   });
 
@@ -96,7 +97,8 @@ describe('Check <host> again (r114 menu-g1)', () => {
     mockList.mockResolvedValue(list([version()]));
     mockAgain.mockResolvedValue({ menuId: 'm1', current: true, reopened: { readAt: '2026-11-30T22:30:00Z' }, itemsExtracted: 12, submissionsCreated: 0, items: [], warnings: [] } as never);
     mount(true);
-    fireEvent.click(await screen.findByTestId('menu-version-link-again'));
+    await openLines();
+    fireEvent.click(screen.getByTestId('menu-version-link-again'));
     const said = await screen.findByTestId('menu-version-link-again-said');
     // 22:30 UTC on 30 Nov is 1 Dec in Istanbul: the house's day, not the device's.
     expect(said.textContent).toMatch(/^The page reads the same as when it was read on .*1.*\. Nothing new was kept\.$/);
@@ -111,7 +113,8 @@ describe('Check <host> again (r114 menu-g1)', () => {
     mockList.mockResolvedValue(list([version()]));
     mockAgain.mockResolvedValue({ menuId: 'm3', current: false, reading: true, itemsExtracted: 0, submissionsCreated: 0, items: [], warnings: [] } as never);
     mount(true);
-    fireEvent.click(await screen.findByTestId('menu-version-link-again'));
+    await openLines();
+    fireEvent.click(screen.getByTestId('menu-version-link-again'));
     expect(await screen.findByTestId('menu-version-link-again-said')).toHaveTextContent(/The page has changed\. It is being read as a new draft/);
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2));
   });
@@ -120,17 +123,15 @@ describe('Check <host> again (r114 menu-g1)', () => {
     mockList.mockResolvedValue(list([version()]));
     mockAgain.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 409, data: { message: 'This menu was not read from a link.' } } }));
     mount(true);
-    fireEvent.click(await screen.findByTestId('menu-version-link-again'));
+    await openLines();
+    fireEvent.click(screen.getByTestId('menu-version-link-again'));
     const err = await screen.findByTestId('menu-version-link-again-error');
     expect(err).toHaveTextContent('This menu was not read from a link.');
     expect(err).toHaveAttribute('role', 'alert');
   });
 
-  it('the tap is 44 px and has no motion of its own; the settle is none under reduced motion', () => {
+  it('its settle is none under reduced motion', () => {
     const css = readFileSync(join(__dirname, 'menu-settle.css'), 'utf8');
-    const rule = css.slice(css.indexOf('.mdv-link-again {'), css.indexOf('}', css.indexOf('.mdv-link-again {')));
-    expect(rule).toContain('min-height: 44px');
-    expect(rule).not.toMatch(/transition|animation/);
     expect(css.slice(css.indexOf('prefers-reduced-motion: reduce'))).toMatch(/\.mdv-settle \{\s*animation: none;/);
   });
 

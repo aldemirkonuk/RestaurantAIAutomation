@@ -3,6 +3,7 @@
  * guest's own sheet with a sticky note saying it is a preview; its foot never
  * says "current". The link opens a new tab from the review and from a kept row.
  */
+import { openLines } from './openLines.testkit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -60,7 +61,7 @@ describe('the guest preview page', () => {
     expect(note.getAttribute('role')).toBe('note');
     expect(note.textContent).toBe('A preview: guests still see the current menu until this one is made current.');
     expect(note.style.position).toBe('sticky');
-    expect(note.style.top).toBe('0px');
+    expect(note).toHaveClass('mdv-guest-note');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Meyhane A');
     expect(screen.getByTestId('menu-print-price').textContent).toBe(`Bottle ${formatMoney(100, 'TRY')}`);
   });
@@ -121,14 +122,13 @@ describe('the link that opens it', () => {
       namesReason: null,
     } as never);
     withQuery(<MenuVersions canManage={false} />);
-    await screen.findAllByTestId('menu-version-row');
+    await openLines();
     const links = screen.getAllByTestId('menu-version-preview');
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute('href')).toBe('/menu/preview/kept-1');
     expect(links[0].getAttribute('target')).toBe('_blank');
     expect(links[0].getAttribute('rel')).toBe('noopener');
     expect(links[0].textContent).toBe('See it as guests will');
-    expect(links[0].style.minHeight).toBe('44px');
   });
 
   it('the review footer carries it, opening a new tab, so the review keeps its state', () => {

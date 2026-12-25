@@ -17,6 +17,10 @@ import { formatMoney } from '../lib/currency'
 import { formatHouseNumber } from '../lib/house-number'
 import { MenuReadNotes } from '../components/onboarding/MenuReadNotes'
 import { SetupQuestion } from '../components/onboarding/SetupQuestion'
+import { PageHead } from '../components/mudavym/PageHead'
+import './menu/next/menu-page.css'
+import './menu/next/menu-settle.css'
+import './HouseMenu.css'
 
 const sectionOrder = [
   'wine',
@@ -159,9 +163,9 @@ function InviteYourPeople() {
 
   if (!mayInvite || invited !== false) return null
   return (
-    <p className="mt-6 text-sm text-inkm-4">
+    <p className="cl-said hm__section">
       Next:{' '}
-      <Link to="/settings?tab=team&invite=1" className="inline-flex min-h-[44px] items-center text-seal underline">
+      <Link to="/settings?tab=team&invite=1" className="inline-flex min-h-[44px] items-center hm__link">
         Invite your people
       </Link>
     </p>
@@ -175,6 +179,7 @@ export default function HouseMenu() {
   const [open, setOpen] = useState<string | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
   const [showOriginal, setShowOriginal] = useState(false)
+  const [onlyChecks, setOnlyChecks] = useState(false)
   const [adding, setAdding] = useState(false)
   const [addName, setAddName] = useState('')
   const [addSection, setAddSection] = useState('')
@@ -198,8 +203,8 @@ export default function HouseMenu() {
     }
     return [...map.entries()].sort(
       ([a], [b]) =>
-        (sectionOrder.indexOf(a) < 0 ? 99 : sectionOrder.indexOf(a)) -
-        (sectionOrder.indexOf(b) < 0 ? 99 : sectionOrder.indexOf(b)),
+        (a === 'needs a place' ? -1 : sectionOrder.indexOf(a) < 0 ? 99 : sectionOrder.indexOf(a)) -
+        (b === 'needs a place' ? -1 : sectionOrder.indexOf(b) < 0 ? 99 : sectionOrder.indexOf(b)),
     )
   }, [drinkItems])
 
@@ -208,16 +213,22 @@ export default function HouseMenu() {
 
   if (proof.itemsExtracted === 0 && items.length === 0) {
     return (
-      <div className="min-h-screen bg-paper-0 px-6 py-16 text-inkm-1">
-        <div className="mx-auto max-w-2xl">
+      <div className="mudavym menu-page hm min-h-screen">
+        <header className="hm__top">
           <BrandMark size={24} alt="Mudavym" />
-          <h1 className="text-inkm-1 mt-8 font-serif text-4xl">We couldn&apos;t read this file.</h1>
-          <p className="mt-4 text-inkm-4">Nothing was set. Try a clearer photo or a PDF of the drinks list.</p>
-          <MenuReadNotes notes={proof.notes} className="mt-4 text-sm text-inkm-4" />
-          <button onClick={() => navigate('/get-started')} className="mt-6 text-seal underline">
-            Try another menu
-          </button>
-        </div>
+        </header>
+        <main className="hm__in">
+          <PageHead
+            title="We couldn't read this file."
+            status="Nothing was set. Try a clearer photo or a PDF of the drinks list."
+            action={
+              <button type="button" className="cl-btn" data-main="true" onClick={() => navigate('/get-started')}>
+                Try another menu
+              </button>
+            }
+          />
+          <MenuReadNotes notes={proof.notes} className="hm__notes" />
+        </main>
       </div>
     )
   }
@@ -286,57 +297,52 @@ export default function HouseMenu() {
     }
   }
 
+  // What still needs a person comes first, then the menu in its own order.
+  // Placing the last line to check ends the filter: it would leave an empty menu and no way back.
+  const canFilter = pencilled > 0 && drinkItems.length > pencilled
+  const checking = onlyChecks && canFilter
+  const rows = checking
+    ? grouped.map(([c, list]) => [c, list.filter((item) => lineNeedsPencil(item))] as const).filter(([, list]) => list.length > 0)
+    : grouped
+  const allDishes = drinkItems.length === 0 && kitchen.length > 0
+
   return (
-    <div className="min-h-screen bg-paper-0 text-inkm-1">
-      <header className="h-14 border-b border-[#211f1b]/15 bg-paper-0 px-5 flex items-center justify-between">
+    <div className="mudavym menu-page hm min-h-screen">
+      <header className="hm__top">
         <BrandMark size={24} alt="Mudavym" />
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em]">The first proof</span>
+        <button type="button" className="cl-btn" data-main="true" onClick={() => navigate('/house')}>
+          Open the house
+        </button>
       </header>
-      <main className={`mx-auto px-5 py-12 sm:py-16 ${showOriginal && sourceImage ? 'grid max-w-6xl gap-10 lg:grid-cols-2' : 'max-w-4xl'}`}>
-        <div>
-        <p className="font-mono text-xs uppercase tracking-[0.16em] text-seal">House menu · first proof</p>
-        {drinkItems.length === 0 && kitchen.length > 0 ? (
-          <>
-            {/* r28 gap 6, this page's half: "set by Mudavym" over sections
-                with no drink in them, when every line read was a dish. */}
-            <h1 className="text-inkm-1 mt-3 font-serif text-5xl">Your dishes, read by Mudavym.</h1>
-            <p className="mt-4 max-w-2xl text-inkm-4">
-              Every line read is a dish. They are kept on your menu as read. This page sets out drinks, and no
-              drink was read.
-            </p>
-          </>
-        ) : (
-          <>
-            <h1 className="text-inkm-1 mt-3 font-serif text-5xl">Your menu, set by Mudavym.</h1>
-            <p className="mt-4 max-w-2xl text-inkm-4">
-              It&apos;s a first proof. Lines in ink are set; a line in pencil is worth a second look. Tap it to
-              see what was read and choose its section.
-            </p>
-          </>
-        )}
-        {sourceImage ? (
-          <button
-            type="button"
-            onClick={() => setShowOriginal((value) => !value)}
-            className="mt-4 text-sm text-seal underline underline-offset-4"
-          >
-            {showOriginal ? 'Hide original' : 'Show my original'}
-          </button>
-        ) : null}
-        <div
-          role="group"
-          aria-label="The reading count"
-          className={`mt-10 grid border-y border-[#211f1b]/20 py-5 ${kitchen.length > 0 ? 'grid-cols-2 gap-y-4 sm:grid-cols-4' : 'grid-cols-3'}`}
-        >
-          <p><strong className="block font-serif text-3xl">{items.length}</strong><span className="text-xs uppercase tracking-wider">read</span></p>
-          <p><strong className="block font-serif text-3xl">{drinkItems.length - pencilled}</strong><span className="text-xs uppercase tracking-wider">in ink</span></p>
-          <p><strong className="block font-serif text-3xl">{pencilled}</strong><span className="text-xs uppercase tracking-wider">in pencil</span></p>
+      <main className={`hm__in ${showOriginal && sourceImage ? 'hm__in--two' : ''}`}>
+        <div className="hm__main">
+        <PageHead
+          title={allDishes ? 'Your dishes, read by Mudavym.' : 'Your menu, set by Mudavym.'}
+          status={
+            allDishes
+              ? 'Every line read is a dish. They are kept on your menu as read. This page sets out drinks, and no drink was read.'
+              : pencilled > 0
+                ? `${pencilled} ${pencilled === 1 ? 'line needs' : 'lines need'} your eye.`
+                : 'Every drink is set.'
+          }
+          more={
+            sourceImage ? (
+              <button type="button" className="cl-btn" aria-pressed={showOriginal} onClick={() => setShowOriginal((value) => !value)}>
+                {showOriginal ? 'Hide original' : 'Show my original'}
+              </button>
+            ) : null
+          }
+        />
+        <div role="group" aria-label="The reading count" className="hm__counts">
+          <p><strong>{items.length}</strong><span>read</span></p>
+          <p><strong>{drinkItems.length - pencilled}</strong><span>in ink</span></p>
+          <p><strong>{pencilled}</strong><span>in pencil</span></p>
           {kitchen.length > 0 && (
-            <p><strong className="block font-serif text-3xl">{kitchen.length}</strong><span className="text-xs uppercase tracking-wider">{kitchen.length === 1 ? 'dish' : 'dishes'}</span></p>
+            <p><strong>{kitchen.length}</strong><span>{kitchen.length === 1 ? 'dish' : 'dishes'}</span></p>
           )}
         </div>
         {proof.warnings?.length ? (
-          <ul data-testid="first-proof-warnings" className="mt-4 space-y-1 text-sm text-inkm-4">
+          <ul data-testid="first-proof-warnings" className="hm__warn">
             {proof.warnings.map((w, i) => (
               <li key={i}>{readWarningSentence(w)}</li>
             ))}
@@ -345,46 +351,54 @@ export default function HouseMenu() {
         {/* Walk 2026-11-12: "set" and "pencilled" were never explained, and
             nothing said a line could be opened. ADR 0213 F6 keeps the ink /
             pencil words; this key says what each mark means and what to do. */}
-        <ul aria-label="What the marks mean" className="mt-4 space-y-1 text-sm text-inkm-4">
+        <details className="menu-fold">
+          <summary className="cl-focus">What ink and pencil mean</summary>
+        <ul aria-label="What the marks mean" className="hm__key">
           {inkByRead && (
-            <li><span aria-hidden className="inline-block w-5 font-serif text-seal">·</span>{typed ? 'In ink: set as you typed it.' : 'In ink: set as read.'}</li>
+            <li><span aria-hidden className="hm__mark">·</span>{typed ? 'In ink: set as you typed it.' : 'In ink: set as read.'}</li>
           )}
           {inkByHand && (
-            <li><span aria-hidden className="inline-block w-5 font-serif text-seal">·</span>In ink: set by you.</li>
+            <li><span aria-hidden className="hm__mark">·</span>In ink: set by you.</li>
           )}
           {drinkItems.some((item) => markFor(item) === 'pencil') && (
-            <li><span aria-hidden className="inline-block w-5 font-serif text-seal">⌁</span>In pencil: worth a second look. Tap the line to check it.</li>
+            <li><span aria-hidden className="hm__mark">⌁</span>In pencil: worth a second look. Tap the line to check it.</li>
           )}
           {drinkItems.some((item) => markFor(item) === 'ring') && (
-            <li><span aria-hidden className="inline-block w-5 font-serif text-seal">○</span>No section yet: tap the line to choose one.</li>
+            <li><span aria-hidden className="hm__mark">○</span>No section yet: tap the line to choose one.</li>
           )}
         </ul>
-        <MenuReadNotes notes={proof.notes} className="mt-4 text-sm text-inkm-4" />
+        </details>
+        <MenuReadNotes notes={proof.notes} className="hm__notes" />
 
-        <div className="mt-12 space-y-12">
-          {grouped.map(([category, rows]) => (
-            <section key={category}>
-              <h2 className="text-inkm-1 border-b border-[#211f1b]/30 pb-2 font-serif text-3xl">{sectionName(category)}</h2>
-              <div>
-                {rows.map((item) => {
+        {canFilter ? (
+          <button type="button" className="menu-filter hm__only" aria-pressed={checking} onClick={() => setOnlyChecks((v) => !v)}>
+            To check <span>{pencilled}</span>
+          </button>
+        ) : null}
+        <div>
+          {rows.map(([category, list]) => (
+            <section key={category} className="hm__section">
+              <h2>{sectionName(category)}</h2>
+              <div className="hm__list">
+                {list.map((item) => {
                   const expanded = open === item.menuItemId
                   const mark = markFor(item)
                   const opens = lineNeedsPencil(item)
                   const markSpan = (
                     <span
                       aria-label={mark === 'ink' ? 'In ink' : mark === 'ring' ? 'No section yet' : 'In pencil'}
-                      className="font-serif text-xl text-seal"
+                      className="hm__mark"
                     >
                       {mark === 'ink' ? '·' : mark === 'ring' ? '○' : '⌁'}
                     </span>
                   )
                   const nameSpan = (
-                    <strong className="block font-serif text-xl font-normal">
+                    <strong className="menu-line__title">
                       {[item.producer, item.name, item.vintage].filter(Boolean).join(' · ')}
                     </strong>
                   )
                   return (
-                    <article key={item.menuItemId} className="border-b border-[#211f1b]/15">
+                    <article key={item.menuItemId} className="hm__line">
                       {opens ? (
                         // Only a line worth a look opens, and it says so: a
                         // visible cue and aria-expanded (walk 2026-11-12:
@@ -393,31 +407,28 @@ export default function HouseMenu() {
                           type="button"
                           aria-expanded={expanded}
                           onClick={() => setOpen(expanded ? null : item.menuItemId)}
-                          className="grid w-full grid-cols-[24px_1fr_auto] items-start gap-3 py-5 text-left hover:bg-paper-1"
+                          className="menu-line__sum hm__row"
                         >
                           {markSpan}
-                          <span>
+                          <span className="menu-line__name">
                             {nameSpan}
-                            <span className="mt-1 block text-xs italic text-inkm-4">
-                              {mark === 'ring' ? 'No section yet' : 'Worth a second look'}
-                            </span>
-                            <span className="mt-1 block text-xs text-seal underline underline-offset-4">
+                            <span className="hm__cue">
                               {expanded ? 'Close' : mark === 'ring' ? 'Choose its section' : 'Check this line'}
                             </span>
                           </span>
-                          <span className="font-mono text-sm">{proofPrice(item, money)}</span>
+                          <span className="hm__price">{proofPrice(item, money)}</span>
                         </button>
                       ) : (
-                        <div className="grid w-full grid-cols-[24px_1fr_auto] items-start gap-3 py-5 text-left">
+                        <div className="hm__row">
                           {markSpan}
-                          <span>{nameSpan}</span>
-                          <span className="font-mono text-sm">{proofPrice(item, money)}</span>
+                          <span className="menu-line__name">{nameSpan}</span>
+                          <span className="hm__price">{proofPrice(item, money)}</span>
                         </div>
                       )}
                       {expanded && (
-                        <div className="mb-5 ml-9 grid gap-5 border-l border-dashed border-[#1a5e6b] bg-paper-1 p-5 sm:grid-cols-2">
+                        <div className="hm__open mdv-settle">
                           <div>
-                            <p className="text-xs uppercase tracking-wider text-inkm-4">From the original</p>
+                            <h3>From the original</h3>
                             {(() => {
                               const crop = lineSourceCrop(item, sourceImage)
                               if (crop) {
@@ -425,12 +436,12 @@ export default function HouseMenu() {
                                   <img
                                     src={crop.image}
                                     alt="Crop of this line from the original"
-                                    className="mt-2 max-h-48 w-full object-cover object-top"
+                                    className="hm__crop"
                                   />
                                 )
                               }
                               return (
-                                <p className="mt-2 text-sm text-inkm-4">
+                                <p className="cl-said">
                                   {sourceImage
                                     ? 'No crop of this line — the reading did not return a box.'
                                     : proof.source?.kept === false && !proof.source.failure
@@ -441,25 +452,25 @@ export default function HouseMenu() {
                                 </p>
                               )
                             })()}
-                            <blockquote className="mt-2 font-serif text-lg">
+                            <blockquote>
                               {item.rawText || item.name}
                             </blockquote>
-                            <p className="mt-3 text-sm text-inkm-4">
+                            <p className="cl-said">
                               {item.category
                                 ? `Read into ${sectionName(item.category)} from this line.`
                                 : 'We could not tell which section this belongs in.'}
                             </p>
                           </div>
                           <div>
-                            <p className="text-xs uppercase tracking-wider text-inkm-4">Choose its section</p>
-                            <div className="mt-3 flex flex-wrap gap-2">
+                            <h3>Choose its section</h3>
+                            <div className="menu-acts">
                               {sectionOrder.map((choice) => (
                                 <button
                                   key={choice}
                                   type="button"
                                   disabled={saving === item.menuItemId}
                                   onClick={() => place(item, choice)}
-                                  className="border border-dashed border-[#211f1b]/25 px-3 py-2 text-xs"
+                                  className="cl-btn"
                                 >
                                   {sectionName(choice)}
                                 </button>
@@ -476,95 +487,92 @@ export default function HouseMenu() {
           ))}
         </div>
         {placeError && (
-          <p role="alert" className="mt-6 text-sm text-red-700">{placeError}</p>
+          <p role="alert" className="hm__alert">{placeError}</p>
         )}
         {/* r28 gap 1, slice 2: a dish was counted, then hidden behind "set
             aside — not Mudavym's job yet", so a kitchen that read its menu
             saw none of it. Each dish is listed with its figure, and the page
             says what is and is not done with it. */}
-        {kitchen.length > 0 && (
-          <section className="mt-12" aria-labelledby="house-menu-dishes">
-            <h2 id="house-menu-dishes" className="text-inkm-1 border-b border-[#211f1b]/20 pb-3 font-serif text-3xl">
+        {kitchen.length > 0 && !checking && (
+          <section className="hm__section" aria-labelledby="house-menu-dishes">
+            <h2 id="house-menu-dishes">
               Dishes
             </h2>
-            <p className="mt-3 max-w-2xl text-sm text-inkm-4">
+            <p className="cl-said hm__dishes">
               {kitchen.length} {kitchen.length === 1 ? 'dish' : 'dishes'} kept on your menu as read, apart from
               the drinks. A dish is not carried to stock or prices yet.
             </p>
-            <ul>
+            <ul className="hm__list">
               {kitchen.map((item) => (
                 <li
                   key={item.menuItemId}
-                  className="grid grid-cols-[1fr_auto] items-baseline gap-3 border-b border-[#211f1b]/15 py-4"
+                  className="hm__line hm__row"
                 >
-                  <span className="font-serif text-xl">{item.name || item.rawText}</span>
-                  <span className="font-mono text-sm">{dishPrice(item, money)}</span>
+                  <span className="menu-line__name menu-line__title">{item.name || item.rawText}</span>
+                  <span className="hm__price">{dishPrice(item, money)}</span>
                 </li>
               ))}
             </ul>
           </section>
         )}
         {absent.length > 0 && (
-          <div className="mt-12 border-t border-[#211f1b]/20 pt-6 text-sm text-inkm-4">
-            <p>
+          <div className="hm__section">
+            <p className="cl-said">
               Not on this menu: {absent.slice(0, 4).map(sectionName).join(', ')}. Pour any of these?{' '}
               <button type="button" onClick={() => {
                 setAdding((value) => !value)
                 setAddSection(absent[0] ?? '')
-              }} className="text-seal underline">
+              }} className="hm__link">
                 Add it.
               </button>
             </p>
             {adding && (
               <form
-                className="mt-4 flex flex-wrap items-end gap-3"
+                className="hm__add mdv-settle"
                 onSubmit={(event) => {
                   event.preventDefault()
                   void addAbsent()
                 }}
               >
-                <label>
-                  <span className="block text-xs uppercase tracking-wider">Line</span>
+                <label className="menu-field">
+                  Line
                   <input
                     aria-label="New menu line"
                     value={addName}
                     onChange={(event) => setAddName(event.target.value)}
-                    className="mt-1 border-b border-[#211f1b]/25 bg-transparent pb-1 outline-none"
+                    className="cl-field"
                   />
                 </label>
-                <label>
-                  <span className="block text-xs uppercase tracking-wider">Section</span>
+                <label className="menu-field">
+                  Section
                   <select
                     aria-label="New line section"
                     value={addSection || absent[0]}
                     onChange={(event) => setAddSection(event.target.value)}
-                    className="mt-1 bg-transparent outline-none"
+                    className="cl-field"
                   >
                     {absent.map((section) => (
                       <option key={section} value={section}>{sectionName(section)}</option>
                     ))}
                   </select>
                 </label>
-                <button type="submit" disabled={!addName.trim() || saving === 'add'} className="bg-[#1a5e6b] px-3 py-1.5 text-white disabled:opacity-40">
+                <button type="submit" disabled={!addName.trim() || saving === 'add'} className="cl-btn" data-main="true">
                   {saving === 'add' ? 'Adding…' : 'Add this line'}
                 </button>
               </form>
             )}
           </div>
         )}
-        <button type="button" onClick={() => navigate('/house')} className="mt-10 bg-[#1a5e6b] px-6 py-3 text-white">
-          Open the house
-        </button>
         <InviteYourPeople />
         </div>
         {showOriginal && sourceImage && (
-          <aside className="border-l border-[#211f1b]/15 pl-6">
-            <p className="text-xs uppercase tracking-wider text-inkm-4">Your original</p>
-            <img src={sourceImage} alt="Your original menu" className="mt-4 w-full" />
+          <aside className="hm__original">
+            <h2>Your original</h2>
+            <img src={sourceImage} alt="Your original menu"  />
           </aside>
         )}
       </main>
-      <div className="mx-auto max-w-4xl px-5 pb-12">
+      <div className="hm__ask">
         <SetupQuestion step="house-menu" />
       </div>
     </div>

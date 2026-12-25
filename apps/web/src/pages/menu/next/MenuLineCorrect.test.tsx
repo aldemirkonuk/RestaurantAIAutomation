@@ -4,6 +4,7 @@
  * restores; a rename that also renames an inventory good says so before it
  * is saved; a move between drinks and the kitchen is refused in words.
  */
+import { openLines } from './openLines.testkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -61,7 +62,10 @@ function mount() {
     </QueryClientProvider>,
   );
 }
-const openCorrect = async (name = 'Chiant') => fireEvent.click(await screen.findByRole('button', { name: `Correct the name or section of ${name}` }));
+const openCorrect = async (name = 'Chiant') => {
+  await openLines();
+  fireEvent.click(screen.getByRole('button', { name: `Correct the name or section of ${name}` }));
+};
 
 beforeEach(() => {
   mockGetMenu.mockReset();
@@ -107,6 +111,7 @@ describe('Correct, beside Change price', () => {
     mockGetMenu.mockResolvedValue(menu([chiant()]));
     mount();
     await screen.findAllByTestId('menu-row');
+    await openLines();
     expect(screen.queryByTestId('menu-correct-open')).not.toBeInTheDocument();
   });
 
@@ -156,7 +161,7 @@ describe('Correct, beside Change price', () => {
     fireEvent.keyDown(box, { key: 'Escape' });
     expect(mockReview).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Correct the name or section of Chiant' })).toHaveFocus();
-    await openCorrect();
+    fireEvent.click(screen.getByRole('button', { name: 'Correct the name or section of Chiant' }));
     expect(screen.getByLabelText('Name of Chiant')).toHaveValue('Chiant');
   });
 

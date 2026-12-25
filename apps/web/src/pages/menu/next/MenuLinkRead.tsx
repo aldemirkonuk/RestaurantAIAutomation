@@ -54,6 +54,7 @@ export function MenuLinkRead({ reading, disabled, onRead, pages = null }: {
       </label>
       <input
         id={id}
+        className="cl-field cl-focus"
         type="url"
         inputMode="url"
         autoComplete="url"
@@ -68,11 +69,11 @@ export function MenuLinkRead({ reading, disabled, onRead, pages = null }: {
           <p role="status" className="cl-said" style={{ margin: 0 }} data-testid="menu-link-reading">
             Reading the menu from {target?.domain ?? 'the link'}…{pages ? ` ${pagesReadWords(pages.pagesDone, pages.pagesTotal)}.` : ''}
           </p>
-        ) : target ? (
-          <button type="submit" className="mdv-link" style={{ minHeight: 44 }} disabled={disabled}>
-            Read the menu from {target.domain}
+        ) : (
+          <button type="submit" className="cl-btn cl-focus" disabled={disabled || !target}>
+            {target ? `Read the menu from ${target.domain}` : 'Use this link'}
           </button>
-        ) : null}
+        )}
       </div>
     </form>
   );

@@ -47,4 +47,13 @@ describe('the 44 px floor on a phone (r110 menu-6)', () => {
     }
     expect(src).toMatch(/disabled:opacity-50 max-sm:min-h-\[44px\]/);
   });
+
+  it("the menu page's buttons, links, chips, fields and opening cues are 44 px", () => {
+    const css = read('src/pages/menu/next/menu-page.css');
+    for (const rule of [/\.menu-page \.cl-btn \{([^}]*)/, /\.menu-page \.mdv-link \{([^}]*)/, /\n\.menu-filter \{([^}]*)/, /\.menu-page \.mdv-touch-field \{([^}]*)/, /\.menu-page \.mdv-pill__opt \{([^}]*)/]) {
+      expect(css.match(rule)?.[1], String(rule)).toContain('min-height: 44px');
+    }
+    expect(css).toMatch(/\.menu-cue \{[^}]*min-height: 44px/);
+    expect(css).toMatch(/\.menu-line__sum \{[^}]*min-height: 56px/);
+  });
 });

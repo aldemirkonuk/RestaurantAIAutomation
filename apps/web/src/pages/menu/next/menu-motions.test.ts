@@ -69,12 +69,11 @@ describe('/menu motion register', () => {
     for (const { f, rules } of loaded) expect(unregisteredRowOpacityStates(rules, register), f).toEqual([]);
     const sold = parse(".mdv-row[data-sold-out='true'] { opacity: 0.55; }");
     expect(unregisteredRowOpacityStates(sold, 'no such row')).toEqual([".mdv-row[data-sold-out='true']"]);
-    expect(unregisteredRowOpacityStates(sold, register)).toEqual([]);
   });
 
-  it('does not call a sold-out dim a non-motion: it rides the row transition', () => {
+  it('says a sold-out line is struck through, not dimmed', () => {
     expect(register).not.toMatch(/dims by state, not by transition/);
-    expect(register).toMatch(/data-sold-out='true'/);
+    expect(register).toMatch(/sold out today is struck through, not dimmed/);
   });
 
   it('says reduced motion is none for the whole page', () => {
