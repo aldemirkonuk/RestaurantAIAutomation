@@ -186,6 +186,7 @@ export default function HelpNext({ ground }: HelpNextProps) {
   const arrive = useArrive<HTMLDivElement>();
   const [query, setQuery] = useState('');
   const [allFaq, setAllFaq] = useState(false);
+  const [allNext, setAllNext] = useState(false);
   const searching = query.trim() !== '';
 
   const faq = searching
@@ -221,12 +222,15 @@ export default function HelpNext({ ground }: HelpNextProps) {
               </div>
               {nextUp.length > 0 && (
                 <div className="hl-panel">
-                  {nextUp.map((e) => (
+                  {(allNext ? nextUp : nextUp.slice(0, 2)).map((e) => (
                     <FoldRow key={e.id} label={e.title}>
                       <p className="hp-say">{e.body}</p>
                       {e.actionUrl ? <Go to={e.actionUrl} label={e.actionLabel ?? 'Open'} /> : null}
                     </FoldRow>
                   ))}
+                  {!allNext && nextUp.length > 2 && (
+                    <button type="button" className="hl-row hp-more" onClick={() => setAllNext(true)}>Show all {nextUp.length}</button>
+                  )}
                 </div>
               )}
             </section>

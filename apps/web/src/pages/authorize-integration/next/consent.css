@@ -8,7 +8,7 @@
 .mdv-consent li { margin: 0; }
 .mdv-consent-scopes { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .mdv-consent-scopes h3 { margin: 0 0 4px; }
-.mdv-consent-scopes p { margin: 0 0 4px; color: var(--ink-2); }
+.mdv-consent-reason { margin: 0 0 4px; color: var(--ink-2); }
 .mdv-consent code { display: block; color: var(--ink-4); font-family: var(--mdv-mono); font-size: 13px; }
 .mdv-consent-facts { margin: 0; }
 .mdv-consent-facts > div { display: grid; grid-template-columns: 144px minmax(0, 1fr); gap: 4px 16px; padding: 12px 0; }

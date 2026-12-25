@@ -14,6 +14,13 @@ function Citations({ values }: { values: StatuteCitation[] }) {
   </li>)}</ul>
 }
 
+/** A long disclosure opens with its first sentence; the rest is one tap away and still part of what is sealed. */
+function Disclosure({ words }: { words: string }) {
+  const first = /^.*?[.](?=\s+[A-Z])/s.exec(words)?.[0]
+  if (!first || words.split(/\s+/).length <= 25) return <>{words}</>
+  return <>{first}<Why label="Read the rest"><p>{words.slice(first.length).trim()}</p></Why></>
+}
+
 export default function AuthorizeIntegrationNext() {
   const { integrationId } = useParams<{ integrationId: string }>()
   const [search] = useSearchParams()
@@ -41,7 +48,7 @@ export default function AuthorizeIntegrationNext() {
           {!doc.integration.available ? <p className="mdv-alert" role="status">{doc.integration.unavailableReason ?? 'This integration is unavailable on this deployment.'}</p> : <>
             <section><h2>What this permission allows</h2><ol className="mdv-consent-scopes">
               {doc.integration.scopes.map(scope => <li key={scope.scope}>
-                <h3>{scope.label}</h3><p>{scope.reason}</p><code>{scope.scope}</code>
+                <h3>{scope.label}</h3><div className="mdv-consent-reason"><Disclosure words={scope.reason} /></div><code>{scope.scope}</code>
               </li>)}
             </ol></section>
             <section><h2>What it does not ask for</h2><ul>{doc.integration.notRequested.map(value => <li key={value}>{value}</li>)}</ul></section>
@@ -52,7 +59,7 @@ export default function AuthorizeIntegrationNext() {
                 ['Where it lands', doc.integration.dataHandling?.landsIn],
                 ['Who can see it', doc.integration.dataHandling?.visibleTo],
                 ['How long it stays', doc.integration.dataHandling?.keptFor],
-              ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? 'The deployment did not supply this disclosure.'}</dd></div>)}
+              ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd><Disclosure words={value ?? 'The deployment did not supply this disclosure.'} /></dd></div>)}
               {doc.integration.dataHandling?.notices && <div data-testid="consent-notices"><dt>Delivery notices</dt><dd>{doc.integration.dataHandling.notices}</dd></div>}
             </dl></section>
             {doc.integration.mirrorsMail && <section><h2>The house’s copy of the mail</h2>

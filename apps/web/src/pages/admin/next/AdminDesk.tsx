@@ -249,7 +249,7 @@ export default function AdminDesk() {
         <ListGroup title="Services" aboutLabel="What these readings prove"
           about={<p>A configured key is not a successful model call, and this reading does not spend model credits.</p>}>
           <FoldRow label="Database" value={awaiting(ready) ? 'Reading…' : ready.value?.checks?.database ?? 'Unavailable'}
-            tone={awaiting(ready) ? 'quiet' : !ready.value ? 'bad' : ready.value.checks?.database === 'reachable' ? 'good' : 'warn'}>
+            tone={awaiting(ready) ? 'quiet' : !ready.value ? 'bad' : ready.value.checks?.database === 'unreachable' ? 'bad' : ready.value.checks?.database === 'not-probed' ? 'warn' : 'good'}>
             <p className="ad-say">A bounded read from the gateway to the database.</p>
             {ready.value && <dl className="ad-facts">
               <dt>Read</dt><dd>{stamp(ready.value.checkedAt)}</dd>
