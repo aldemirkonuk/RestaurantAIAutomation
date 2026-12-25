@@ -367,13 +367,56 @@ export function DraftedReplyPanel({
       title="The house's reply, drafted"
       closeLabel="Leave it waiting"
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="cx cx-tight" style={{ gap: 4 }} data-testid="draft-foot">
+          {asked && (
+            <p role="status" data-testid="draft-asked" style={{ margin: 0, fontSize: 14, color: INK2 }}>
+              {asked}
+            </p>
+          )}
+          {sent && (
+            <p role="status" data-testid="draft-sent" style={{ margin: 0, fontSize: 14, color: INK2 }}>
+              {sent}
+            </p>
+          )}
+          {failure && (
+            <p role="status" data-testid="draft-failure" style={{ margin: 0, fontSize: 14, color: INK2 }}>
+              {failure}
+            </p>
+          )}
+          {!sent && !asked && (act !== 'send' || !reply.providerEmail || noMailbox) && (
+            <p className="cx-small" data-testid="draft-blocked">
+              {!reply.providerEmail
+                ? 'No address is on file for this vendor, so there is nowhere to send it. Nothing can be held.'
+                : noMailbox
+                  ? 'Nothing can leave until the house has its own mailbox. The draft stays here, unsent.'
+                  : 'Nothing leaves the house from your hold. A manager reads your version and sends it with their own hold.'}
+            </p>
+          )}
+          {act === 'ask' ? (
+            <HoldToApprove
+              key={`ask-${attempt}`}
+              label="Hold to ask a manager to send it"
+              approvedLabel="Asked"
+              disabled={busy || empty || !reply.providerEmail || !!asked}
+              onApprove={ask}
+            />
+          ) : (
+            <HoldToApprove
+              key={attempt}
+              label={`Hold to send it to ${reply.providerName ?? 'the vendor'}`}
+              approvedLabel="Sent"
+              disabled={busy || empty || !reply.providerEmail || act !== 'send' || noMailbox}
+              onChallenge={mint}
+              onApprove={send}
+            />
+          )}
           <button
             type="button"
             onClick={() => void discard()}
             disabled={busy}
             data-testid="draft-discard"
             className="cx-btn"
+            style={{ justifySelf: 'start' }}
           >
             Throw the draft away
           </button>
@@ -412,7 +455,7 @@ export function DraftedReplyPanel({
                 {w.message}{' '}
                 <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                   rule {w.code}
-                  {w.severity ? ` · ${w.severity}` : ''}
+                  {w.severity && w.severity !== 'warning' ? ` · ${w.severity}` : ''}
                 </span>
               </li>
             ))}
@@ -421,7 +464,7 @@ export function DraftedReplyPanel({
 
         {/* ── the letter ───────────────────────────────────────────────── */}
         <label className="cx-label" style={{ marginTop: 16 }} htmlFor="draft-body">
-          The letter {edited ? '· edited by you' : '· as Mudavym drafted it'}
+          The letter {edited ? '· edited by you' : '· Mudavym\u2019s draft'}
         </label>
         <textarea
           id="draft-body"
@@ -509,7 +552,7 @@ export function DraftedReplyPanel({
         />
         </Why>
 
-        {/* ── the seal: send, or ask a manager ───────────────────────────── */}
+        {/* ── what the hold in the footer rests on ───────────────────────── */}
         <div style={{ marginTop: 16 }} data-testid="draft-seal">
           {noMailbox && (
             <div
@@ -543,24 +586,6 @@ export function DraftedReplyPanel({
               <Recheck mailbox={mailbox} />
             </div>
           )}
-          {act === 'ask' ? (
-            <HoldToApprove
-              key={`ask-${attempt}`}
-              label="Hold to ask a manager to send it"
-              approvedLabel="Asked"
-              disabled={busy || empty || !reply.providerEmail || !!asked}
-              onApprove={ask}
-            />
-          ) : (
-            <HoldToApprove
-              key={attempt}
-              label={`Hold to send it to ${reply.providerName ?? 'the vendor'}`}
-              approvedLabel="Sent"
-              disabled={busy || empty || !reply.providerEmail || act !== 'send' || noMailbox}
-              onChallenge={mint}
-              onApprove={send}
-            />
-          )}
           <SendStandingNote
             standing={sendOrAsk}
             request={request}
@@ -575,33 +600,8 @@ export function DraftedReplyPanel({
               The seal is minted when the hold begins, over this letter, this recipient and these copies. Change any of them after the hold and
               the send is refused rather than posted.
             </Why>
-          ) : (
-            <p className="cx-small" style={{ marginTop: 8 }}>
-              {!reply.providerEmail
-                ? 'No address is on file for this vendor, so there is nowhere to send it. Nothing can be held.'
-                : noMailbox
-                  ? 'Nothing can leave until the house has its own mailbox. The draft stays here, unsent.'
-                  : 'Nothing leaves the house from your hold. A manager reads your version and sends it with their own hold.'}
-            </p>
-          )}
+          ) : null}
         </div>
-
-        {asked && (
-          <p role="status" data-testid="draft-asked" style={{ margin: '12px 0 0', fontSize: 14, color: INK2 }}>
-            {asked}
-          </p>
-        )}
-
-        {sent && (
-          <p role="status" data-testid="draft-sent" style={{ margin: '12px 0 0', fontSize: 14, color: INK2 }}>
-            {sent}
-          </p>
-        )}
-        {failure && (
-          <p role="status" data-testid="draft-failure" style={{ margin: '12px 0 0', fontSize: 14, color: INK2 }}>
-            {failure}
-          </p>
-        )}
       </div>
     </Panel>
   );

@@ -67,10 +67,15 @@ describe('openLettersOf', () => {
   it('opens everything under four letters', () => {
     expect([...openLettersOf([L(1), L(2), L(3)], { waiting: false })]).toEqual(['m1', 'm2', 'm3']);
   });
-  it('keeps the newest, the waiting, the chipped outbound and the newest marked open', () => {
+  it('keeps a marked letter open until the house writes again', () => {
+    const open = openLettersOf([L(1), OUT(2), L(3, { noReplyMarkedAt: '2026-11-03T10:00:00Z' }), L(4), OUT(5, { status: 'HOUSE_QUEUED' })], { waiting: false });
+    expect(open.has('m3')).toBe(true); // a queued letter has not gone yet
+  });
+  it('keeps the newest, the waiting and the chipped outbound open', () => {
     const letters = [L(1, { noReplyMarkedAt: '2026-11-01T10:00:00Z' }), L(2), OUT(3, { status: 'HOUSE_QUEUED' }), OUT(4), L(5), L(6)];
     const open = openLettersOf(letters, { waiting: true });
-    expect([...open].sort()).toEqual(['m1', 'm3', 'm5', 'm6']);
+    expect([...open].sort()).toEqual(['m3', 'm5', 'm6']);
+    expect(open.has('m1')).toBe(false); // the house wrote after the mark: taking it back changes nothing
     expect(open.has('m2')).toBe(false); // answered by m3 and m4
     expect(open.has('m4')).toBe(false); // sent, no chip
   });

@@ -73,6 +73,23 @@ describe('letters waiting for a manager', () => {
     await waitFor(() => expect(screen.getByTestId('letter-requests-says')).toHaveTextContent(/Queued to leave/));
   });
 
+  it('shows one letter at a time: the first, then the one chosen, and none when it is closed', async () => {
+    const second = { ...REQ, id: 'req-2', payload: { ...REQ.payload, subject: 'Broken plates', body: 'Six plates' } };
+    api.get.mockResolvedValue({ data: { requests: [REQ, second] } });
+    draw(true);
+    await screen.findByTestId('letter-requests');
+    const open = () => screen.getAllByTestId('letter-request-show').map((b) => b.getAttribute('aria-expanded'));
+    expect(open()).toEqual(['true', 'false']);
+    expect(screen.getAllByRole('button', { name: /Hold to send/ })).toHaveLength(1);
+    fireEvent.click(screen.getAllByTestId('letter-request-show')[1]!);
+    expect(open()).toEqual(['false', 'true']);
+    const seen = screen.getAllByTestId('letter-request-paper').filter((el) => !el.closest('[inert]'));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toHaveTextContent('Six plates');
+    fireEvent.click(screen.getAllByTestId('letter-request-show')[1]!);
+    expect(open()).toEqual(['false', 'false']);
+  });
+
   it('a staff member sees their own waiting letter and nothing to release', async () => {
     api.get.mockResolvedValue({ data: { requests: [REQ] } });
     draw(false);

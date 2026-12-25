@@ -59,7 +59,7 @@ describe('the Mail search hint', () => {
   it('a vendor-only house is told it finds a vendor', async () => {
     mount();
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/integrations/oauth/house-grants'));
-    expect(screen.getByTestId('mail-search')).toHaveAttribute('placeholder', 'Find a vendor, subject, order number or word');
+    expect(screen.getByTestId('mail-search')).toHaveAttribute('placeholder', 'Find a vendor, order or word');
   });
 
   it('a house that reads every conversation is told it finds someone by name', async () => {
@@ -68,7 +68,7 @@ describe('the Mail search hint', () => {
     await waitFor(() =>
       expect(screen.getByTestId('mail-search')).toHaveAttribute(
         'placeholder',
-        'Find someone by name, address, subject, order number or word',
+        'Find a name, order or word',
       ),
     );
   });
@@ -79,7 +79,7 @@ describe('the Mail search hint', () => {
     await waitFor(() =>
       expect(screen.getByTestId('mail-search')).toHaveAttribute(
         'placeholder',
-        'Find someone by name, address, subject, order number or word',
+        'Find a name, order or word',
       ),
     );
   });

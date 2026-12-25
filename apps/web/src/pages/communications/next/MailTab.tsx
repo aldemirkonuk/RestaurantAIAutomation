@@ -59,6 +59,7 @@ import {
   type MailKindFilter,
   NEW_TO_YOU,
   channelWords,
+  emptyListLead,
   emptyListWords,
   headerSentence,
   waitingChipWords,
@@ -232,8 +233,8 @@ function UnsentChip({ status }: { status: string | null | undefined }) {
  * eye only; the words are what is read aloud.
  */
 /** The search box's hint: the all-kinds view finds a person by the name the row shows (r104 walk finding 2). */
-const SEARCH_PLACEHOLDER_ALL = 'Find someone by name, address, subject, order number or word';
-const SEARCH_PLACEHOLDER_VENDOR = 'Find a vendor, subject, order number or word';
+const SEARCH_PLACEHOLDER_ALL = 'Find a name, order or word';
+const SEARCH_PLACEHOLDER_VENDOR = 'Find a vendor, order or word';
 
 /** A person's row measured at 60 px at 375, 768 and 1280 wide (r54 walk); a long snippet wraps to 83 at 375. */
 const PERSON_ROW_MIN = 60;
@@ -368,7 +369,7 @@ const NO_NAME = {
 } as const;
 
 /** Rows kept beside an open conversation; the whole list is one press away. */
-const BESIDE_ROWS = 5;
+const BESIDE_ROWS = 4;
 
 function PersonRow({
   p,
@@ -498,26 +499,30 @@ function PersonRow({
           <span data-testid="person-kind" className={kindOf === 'vendor' ? undefined : 'cx-tag'} style={kindOf === 'vendor' ? SR_ONLY : undefined}>
             {KIND_WORD[kindOf]}
           </span>
-          <Glyphs channels={p.channels} />
-          <UnsentChip status={p.unsentStatus} />
-          <NoAnswerChip p={p} />
-          {p.newestOpenOrderNumber && <span className="cx-meta">order {p.newestOpenOrderNumber}</span>}
-          {typeof p.heldThreads === 'number' ? (
-            p.heldThreads > 1 && <span className="cx-meta">{p.heldThreads} threads you have</span>
-          ) : (
-            p.openThreads > 1 && <span className="cx-meta">{p.openThreads} open threads</span>
-          )}
-          {p.backFromNotNow && (
-            <span data-testid="person-back-from-not-now" className="cx-meta">
-              {BACK_FROM_NOT_NOW}
-            </span>
-          )}
-          <PersonHeldBy heldBy={p.heldBy} fade={!prefersReducedMotion()} />
-          {unsent && (
-            // The mark says it in two words; the whole sentence is for a reader and the open thread.
-            <span data-testid="person-unsent" style={SR_ONLY}>
-              {unsent}
-            </span>
+          {!slim && (
+            <>
+              <Glyphs channels={p.channels} />
+              <UnsentChip status={p.unsentStatus} />
+              <NoAnswerChip p={p} />
+              {p.newestOpenOrderNumber && <span className="cx-meta">order {p.newestOpenOrderNumber}</span>}
+              {typeof p.heldThreads === 'number' ? (
+                p.heldThreads > 1 && <span className="cx-meta">{p.heldThreads} threads you have</span>
+              ) : (
+                p.openThreads > 1 && <span className="cx-meta">{p.openThreads} open threads</span>
+              )}
+              {p.backFromNotNow && (
+                <span data-testid="person-back-from-not-now" className="cx-meta">
+                  {BACK_FROM_NOT_NOW}
+                </span>
+              )}
+              <PersonHeldBy heldBy={p.heldBy} fade={!prefersReducedMotion()} />
+              {unsent && (
+                // The mark says it in two words; the whole sentence is for a reader and the open thread.
+                <span data-testid="person-unsent" style={SR_ONLY}>
+                  {unsent}
+                </span>
+              )}
+            </>
           )}
         </span>
       </button>
@@ -855,6 +860,8 @@ function People({
   const tabStopKey = rows.some((p) => p.key === roving) ? roving : (rows[0]?.key ?? null);
   const listRef = useRef<HTMLElement>(null);
   const again = useReadAgain(q, listRef, listIdentity);
+  const emptyLead = emptyListLead(reader, { canReply, reading: reading.reader });
+  const unshown = people.length - rows.length;
   return (
     <section ref={listRef} tabIndex={-1} aria-label="People" className="cx" style={{ outline: 'none' }}>
       <MailMotionStyles />
@@ -899,10 +906,10 @@ function People({
           // A new house: what will be here, and the one thing to do next.
           <div className="cx-empty" data-testid="people-empty">
             <h2 className="cx-h2">Your vendors&rsquo; letters will be here</h2>
-            <p className="cx-say">
-              {canReply ? 'Connect the mailbox your vendors write to. Their letters then arrive here, and you answer from here.' : 'Nothing has arrived yet. An owner or manager connects the mailbox.'}
+            <p className="cx-say" data-testid="people-empty-lead">
+              {emptyLead.words}
             </p>
-            <button type="button" data-testid="empty-setup" onClick={onSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} className={canReply ? 'cx-btn cx-btn--main' : 'cx-btn'}>
+            <button type="button" data-testid="empty-setup" onClick={onSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} className={emptyLead.fix ? 'cx-btn cx-btn--main' : 'cx-btn'}>
               {setupWords}
             </button>
             <Why label="What is connected now">{emptyListWords(reader, summary, { waitingOnly, on, reading })}</Why>
@@ -943,6 +950,11 @@ function People({
             />
           ))}
         </ul>
+      )}
+      {openKey !== null && rows.length > 0 && (unshown > 0 || q.hasNextPage) && (
+        <p data-testid="beside-more" className="cx-meta" style={{ padding: '8px 12px 0' }}>
+          {q.hasNextPage ? 'More under Everyone.' : `${unshown} more under Everyone.`}
+        </p>
       )}
       {q.isError && q.data && !q.isFetchNextPageError && (
         <p role="status" style={{ ...QUIET, margin: 0 }}>
@@ -1404,7 +1416,7 @@ export function MailTab({
           )}
         </div>
         {/* A house with nobody to list has the same button, larger, in its empty list. */}
-        {!setup && (view !== 'list' || (peopleSettled && nobody === false)) && (status.state === 'not_connected' || status.state === 'switched_off' || status.state === 'unproven') && (
+        {!setup && (view !== 'list' || (peopleSettled && nobody !== true)) && (status.state === 'not_connected' || status.state === 'switched_off' || status.state === 'unproven') && (
           <button
             type="button"
             data-testid="status-setup"

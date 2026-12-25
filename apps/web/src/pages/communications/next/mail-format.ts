@@ -1230,7 +1230,7 @@ export function letterLook(m: MailMessage): LetterLook {
     case 'unconfirmed':
       return { ...base, chip: 'Sent? Not confirmed', line: `the vendor may have it; sending was not confirmed${by}` };
     case 'failed':
-      return { ...base, chip: 'Not sent', line: `it did not leave the house${by}` };
+      return { ...base, chip: 'Not sent', line: m.aiGenerated ? 'written by Mudavym' : 'written by the house' };
     case 'cancelled':
       return { ...base, chip: 'Pulled back · not sent', line: `not sent${by}` };
     case 'closed':
@@ -1343,6 +1343,31 @@ export function emptyListWords(
   const opened = open.length ? ` Mail is read from ${open.join(' and ')}.` : ' Nothing is known to be connected for this house yet.';
   const closed = shut.length ? ` ${shut.map((s, i) => (i === 0 ? s[0].toUpperCase() + s.slice(1) : s)).join('; ')}.` : '';
   return `${lead}${opened}${closed} Replies to letters sent from Mudavym's mailbox arrive there.`;
+}
+
+/**
+ * The one line an empty Mail opens with. Only a mailbox known to be missing or
+ * switched off is something to set up (`fix`); a connected one says so, and one
+ * that could not be read is never called missing (ADR 0020).
+ */
+export function emptyListLead(
+  reader: MailboxReader | null,
+  opts: { canReply: boolean; reading: boolean },
+): { words: string; fix: boolean } {
+  if (reader?.granted === true && reader.enabled) {
+    return reader.bookAddresses === 0
+      ? { words: 'Your mailbox is connected, but no vendor has an email address, so there is nothing to read for yet.', fix: false }
+      : { words: 'Your mailbox is connected. The next letter a vendor writes arrives here.', fix: false };
+  }
+  if (reader?.granted === true) return { words: 'Your mailbox is connected but is not being read, so nothing arrives here.', fix: opts.canReply };
+  if (reader?.granted === false) {
+    return opts.canReply
+      ? { words: 'Connect the mailbox your vendors write to. Their letters then arrive here, and you answer from here.', fix: true }
+      : { words: 'Nothing has arrived yet. An owner or manager connects the mailbox.', fix: false };
+  }
+  return opts.reading
+    ? { words: 'Nothing is stored yet. Whether your mailbox is connected is still being read.', fix: false }
+    : { words: 'Nothing is stored yet. Whether your mailbox is connected could not be read.', fix: false };
 }
 
 /**
@@ -1675,7 +1700,8 @@ export const STACK_AT = 3;
  * that waits on the house (an inbound, not automatic, unmarked letter after
  * the house's last letter, while the thread waits) and the no-reply target;
  * every outbound letter whose look has a chip (queued, unsent, refused, not
- * confirmed); and the newest marked letter, where the mark is taken back.
+ * confirmed); and the newest marked letter, where the mark is taken back,
+ * until the house has written again: from then on taking it back changes nothing.
  * Letters are oldest to newest, as the thread draws them.
  */
 export function openLettersOf(
@@ -1704,7 +1730,8 @@ export function openLettersOf(
     if (m.direction === 'outbound' && letterLook(m).chip) open.add(m.id);
   }
   const marked = letters.filter((m) => m.direction === 'inbound' && m.noReplyMarkedAt).slice(-1)[0];
-  if (marked) open.add(marked.id);
+  const wroteSince = marked && letters.some((m) => m.direction === 'outbound' && !letterLook(m).chip && letterAt(m) > letterAt(marked));
+  if (marked && !wroteSince) open.add(marked.id);
   return open;
 }
 

@@ -18,7 +18,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const mockData = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
@@ -273,8 +273,51 @@ describe('the house composer', () => {
 
     mockPost.mockRejectedValueOnce(new Error('gateway down'));
     fireEvent.click(screen.getByText(/Pull it back/));
-    await waitFor(() => expect(screen.getByTestId('letter-refused')).toBeInTheDocument());
-    expect(screen.getByTestId('letter-refused')).toHaveTextContent('was NOT pulled back');
+    expect(await screen.findByTestId('letter-cancel-failed')).toHaveTextContent('was NOT pulled back');
+    // The letter is still on its way: never "nothing was sent", still pullable, and not sent a second time.
+    expect(screen.queryByTestId('letter-refused')).toBeNull();
+    expect(screen.getByText(/Pull it back/)).toBeInTheDocument();
+    expect(screen.getByTestId('letter-send')).toBeDisabled();
+  });
+
+  it('a queued letter is said in the bar that holds Send, and cannot be sent twice', async () => {
+    mockData.current = { ...base, sender: HOUSE_MAILBOX };
+    mockPost.mockImplementation(async (url: string) => {
+      if (url.endsWith('/seal-challenge')) return { data: { challenge: 'seal-1' } };
+      if (url.endsWith('/cancel')) return { data: { says: 'Pulled back. Nothing left the house.' } };
+      return { data: { id: 'L1', dispatchAt: new Date(Date.now() + 30000).toISOString(), says: 'Queued.', undoMs: 30000, notices: [], insightsRecorded: 0 } };
+    });
+    open();
+    pickRecipient();
+    const bar = screen.getByTestId('letter-send-bar');
+    fireEvent.click(within(bar).getByTestId('letter-send'));
+    const pull = await within(bar).findByRole('button', { name: /Pull it back/ });
+    const send = within(bar).getByTestId('letter-send');
+    expect(send).toBeDisabled();
+    expect(send).toHaveTextContent('Queued');
+    expect(within(bar).queryByTestId('letter-send-at')).toBeNull();
+    // Focus is on what happened, so the next Tab is the way back.
+    expect(within(bar).getByTestId('letter-queued').parentElement).toHaveFocus();
+    fireEvent.click(send);
+    expect(mockPost.mock.calls.filter(([u]) => u === '/communications/letters')).toHaveLength(1);
+    fireEvent.click(pull);
+    expect(await within(bar).findByText('Pulled back. Nothing left the house.')).toBeInTheDocument();
+    expect(within(bar).getByTestId('letter-send')).toBeEnabled();
+  });
+
+  it('a refusal and the reason Send is off are said in the bar beside Send', async () => {
+    mockData.current = { ...base, sender: HOUSE_MAILBOX };
+    mockPost.mockRejectedValue(new Error('Too long.'));
+    const { unmount } = open();
+    pickRecipient();
+    const bar = screen.getByTestId('letter-send-bar');
+    expect(within(bar).queryByTestId('letter-send-words')).toBeNull();
+    fireEvent.click(within(bar).getByTestId('letter-send'));
+    expect(await within(bar).findByTestId('letter-refused')).toHaveTextContent('Too long.');
+    unmount();
+    mockData.current = { ...base };
+    open();
+    expect(within(screen.getByTestId('letter-send-bar')).getByTestId('letter-send-words')).toHaveTextContent(/^Send is disabled/);
   });
 
   it('inserts a whole engine sentence with its provenance, and offers no bare figure field', () => {
@@ -508,7 +551,7 @@ describe('a drafted letter (ADR 0230)', () => {
     render(<ComposeSheet open onClose={() => {}} prefill={DRAFT} onDiscarded={onDiscarded} />);
     fireEvent.click(screen.getByTestId('letter-discard'));
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/communications/letters/D1/discard'));
-    await waitFor(() => expect(screen.getByTestId('letter-draft-note')).toHaveTextContent('never sent'));
+    await waitFor(() => expect(screen.getByTestId('letter-discarded')).toHaveTextContent('never sent'));
     expect(onDiscarded).toHaveBeenCalled();
     expect(screen.getByTestId('letter-send')).toBeDisabled();
   });
@@ -636,7 +679,7 @@ describe('leaving with changed words keeps them (COMMS-W34)', () => {
     render(<ComposeSheet open onClose={() => {}} onHold={onHold} prefill={DRAFT} />);
     fireEvent.change(screen.getByLabelText('The letter'), { target: { value: 'Changed.' } });
     fireEvent.click(screen.getByTestId('letter-discard'));
-    await waitFor(() => expect(screen.getByTestId('letter-draft-note')).toHaveTextContent('never sent'));
+    await waitFor(() => expect(screen.getByTestId('letter-discarded')).toHaveTextContent('never sent'));
     fireEvent.click(screen.getByText('Close'));
     expect(onHold).not.toHaveBeenCalled();
   });

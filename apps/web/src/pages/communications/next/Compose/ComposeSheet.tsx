@@ -135,6 +135,8 @@ type SendState =
       undoMs: number | null;
       notices: GuardrailHit[];
       sendAtChosen: SendAtChosen | null;
+      /** The pull-back that failed: the letter is still on its way. */
+      cancelFailed?: string;
     }
   | { kind: 'cancelled'; says: string }
   // Someone wrote on the thread since it was opened (r110 g2); the hold's seal is unspent.
@@ -385,10 +387,12 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
     subject.trim().length > 0 &&
     words.trim().length > 0 &&
     send.kind !== 'queueing' &&
+    // A queued letter is on its way: a second press would post it twice.
+    send.kind !== 'queued' &&
     // Never while a file is still uploading: its id is not in the letter yet.
     !uploading &&
     // A draft that has been queued or discarded is not sent again from here.
-    !(draftId && (send.kind === 'queued' || send.kind === 'cancelled' || discarded !== null));
+    !(draftId && (send.kind === 'cancelled' || discarded !== null));
 
   // COMMS-W34: what the person would lose by leaving. A drafted letter is kept
   // on the server as it was drafted, so only changes to it count; a new letter
@@ -641,7 +645,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
     } catch (e) {
       // A failed cancel must never look like a successful one: the letter is
       // still on its way, and saying so is the only honest move.
-      setSend({ kind: 'refused', message: `It was NOT pulled back — ${errText(e)}`, guardrails: [] });
+      setSend({ ...send, cancelFailed: `It was NOT pulled back — ${errText(e)}` });
     }
   }, [send, data]);
 
@@ -662,6 +666,27 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   const replyTitle = replyName ? `Reply to ${replyName}` : 'A reply';
   const replyLabel = replyName ? `Write a reply to ${replyName} from the house` : 'Write a reply from the house';
   const replyEyebrow = answered?.at ? `Answers the letter of ${fmtDay(answered.at)}` : 'Answers a letter of theirs';
+
+  /** What has to be known before Send, said in the bar beside it; null when only the plain words apply. */
+  const SEAL_WHY = 'Held under the seal because a letter on the shared Mudavym domain affects every other house that sends from it.';
+  const barWords = ((): string | null => {
+    if (senderFailed) return 'Send is disabled: which mailbox this house sends from could not be read, and a letter is never sent from a mailbox we cannot name.';
+    if (!sender) return 'Send is disabled until the sender line has answered.';
+    if (!sender.sendable) return sender.kind === 'none' ? 'Send is disabled until this house has a mailbox to send from.' : `Send is disabled: ${sender.words}`;
+    if (!standing) return 'Send is disabled: whether you may send letters to vendors has not been answered yet.';
+    if (mayAsk) return standing.sentence ?? 'Your letter will be kept exactly as you wrote it and a manager asked to send it.';
+    if (!maySend) return `Send is disabled: ${standing.sentence ?? 'whether you may send letters to vendors could not be read.'}`;
+    if (standing.basis === 'grant' && standing.grant) {
+      return `You send under a grant from ${standing.grant.grantedBy.name ?? 'an owner'}. ${ceremony === 'seal' ? SEAL_WHY : `Sends after ${fmtWindowLength(sender.undoMs)}.`}`;
+    }
+    return ceremony === 'seal' ? SEAL_WHY : null;
+  })();
+
+  // The outcome is said in the bar that stays on screen; focus goes to it, so the next Tab is "Pull it back".
+  const outcomeRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (send.kind === 'queued' || send.kind === 'refused' || send.kind === 'cancelled' || send.kind === 'asked') outcomeRef.current?.focus();
+  }, [send.kind]);
 
   // The house's templates: beside the letter for a new one, under the optional fold for a reply.
   const templateField = (
@@ -746,6 +771,37 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               : undefined
           }
         />
+
+        {/* A vendor's answer that would not reach Mail is said before Send,
+            never after (r36 mail audit, gap 1): the letter leaves from the
+            house's own mailbox, the deployment has no Mudavym address to
+            answer to, and nothing reads that mailbox. Send stays open: a
+            day-1 owner may still write, knowing where the answer goes. */}
+        {sender?.kind === 'house_mailbox' &&
+          sender.sendable &&
+          sender.conversation?.answerReachesMail === false && (
+            <p
+              data-testid="answer-unseen"
+              role="note"
+              className="flex items-start gap-1.5"
+              style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}
+            >
+              <Info size={13} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>
+                {`A vendor's answer to this letter goes back to ${
+                  sender.address ?? 'the mailbox it leaves from'
+                }. Nothing here reads that mailbox, so the answer will not show in Mail. `}
+                <Link
+                  to="/communications?tab=mail&setup=1"
+                  onClick={leave}
+                  data-testid="answer-unseen-setup"
+                  style={{ color: 'var(--seal, #1A5E6B)', fontWeight: 600 }}
+                >
+                  See Mail setup
+                </Link>
+              </span>
+            </p>
+          )}
 
         {isReply && answered && <AnsweredLetterRow letter={answered} />}
 
@@ -916,136 +972,108 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           )}
         </div>
 
-        {/* ── the outcome, in words ───────────────────────────────────────── */}
-        {send.kind === 'refused' && (
-          <div
-            role="alert"
-            data-testid="letter-refused"
-            className="rounded-xl px-4 py-3"
-            style={{
-              border: '1px solid var(--alarm-ring, rgba(155,58,42,.3))',
-              background: 'var(--alarm-tint, rgba(155,58,42,.08))',
-            }}
-          >
-            <div className="flex items-baseline gap-2">
-              <AlertTriangle {...ICON} aria-hidden style={{ color: 'var(--alarm-deep, #8C3322)' }} />
-              <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--alarm-deep, #8C3322)' }}>
-                {send.message}
-              </p>
-            </div>
-            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-              Nothing was queued and nothing was sent.
-            </p>
-          </div>
+        {draftId && discarded === null && (
+          <p data-testid="letter-draft-note" style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}>
+            {prefill?.to
+                ? 'Mudavym drafted this letter; it has not been sent. Read it, change what you want, and send it — sending is the approval.'
+                : 'Mudavym drafted this letter; it has not been sent. The vendor had no address in the book when it was drafted — choose or add one above before it can go.'}
+          </p>
         )}
 
-        {send.kind === 'queued' && (
-          <div
-            role="status"
-            data-testid="letter-queued"
-            className="rounded-xl px-4 py-3"
-            style={{ border: '1px solid var(--seal-ring, rgba(26,94,107,.32))', background: 'var(--seal-tint, rgba(26,94,107,.08))' }}
-          >
-            <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--seal-deep, #14515C)' }}>
-              {send.says}
-            </p>
-            {send.notices.map((n) => (
-              <p
-                key={n.rule}
-                style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}
-              >
-                <Info {...ICON} aria-hidden style={{ verticalAlign: '-2px', marginRight: 4 }} />
-                {n.says}
-              </p>
-            ))}
-            {remaining !== null && remaining > 0 && (
-              <button
-                type="button"
-                onClick={cancel}
-                className="mt-2 inline-flex items-center gap-1.5"
+        {/* Remind me if silent (r112 g3): an owner's or a manager's own letter, either ceremony. */}
+        {!mayAsk && (standing?.basis === 'owner' || standing?.basis === 'manager') && send.kind !== 'queued' && (
+          <RemindField value={remind} disabled={send.kind === 'queueing'} onChange={setRemind} />
+        )}
+        {barWords === null && sender && (
+          <p className="cx-small" style={{ maxWidth: '65ch' }}>
+            Sends after {fmtWindowLength(sender.undoMs)}. Nothing is sent automatically, and nothing is sent to{' '}
+            {person ? 'any address but the one that wrote' : 'an address the book does not hold'}.
+          </p>
+        )}
+        <div className="cx-send" data-testid="letter-send-bar">
+          <div ref={outcomeRef} tabIndex={-1} className="cx-send__says">
+            {send.kind === 'refused' && (
+              <div
+                role="alert"
+                data-testid="letter-refused"
+                className="rounded-xl px-4 py-3"
                 style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  padding: '5px 11px',
-                  borderRadius: 8,
-                  border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-                  background: 'var(--paper-0, #FAF7F1)',
-                  color: 'var(--seal-deep, #14515C)',
-                  cursor: 'pointer',
+                  border: '1px solid var(--alarm-ring, rgba(155,58,42,.3))',
+                  background: 'var(--alarm-tint, rgba(155,58,42,.08))',
                 }}
               >
-                <Undo2 {...ICON} aria-hidden />
-                {send.sendAtChosen && remaining > 60 && leavesAt(send.sendAtChosen)
-                  ? `Leaves ${leavesAt(send.sendAtChosen)} · Pull it back`
-                  : `Pull it back (${remaining}s)`}
-              </button>
+                <div className="flex items-baseline gap-2">
+                  <AlertTriangle {...ICON} aria-hidden style={{ color: 'var(--alarm-deep, #8C3322)' }} />
+                  <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--alarm-deep, #8C3322)' }}>
+                    {send.message}
+                  </p>
+                </div>
+                <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
+                  Nothing was queued and nothing was sent.
+                </p>
+              </div>
             )}
-            {remaining === 0 && (
-              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
-                The window has closed. Whether it left is what the conversation book says, not this
-                panel.
+
+            {send.kind === 'queued' && (
+              <div
+                role="status"
+                data-testid="letter-queued"
+                className="rounded-xl px-4 py-3"
+                style={{ border: '1px solid var(--seal-ring, rgba(26,94,107,.32))', background: 'var(--seal-tint, rgba(26,94,107,.08))' }}
+              >
+                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'var(--seal-deep, #14515C)' }}>
+                  {send.says}
+                </p>
+                {send.cancelFailed && (
+                  <p role="alert" data-testid="letter-cancel-failed" style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.45, color: 'var(--alarm-deep, #8C3322)' }}>
+                    {send.cancelFailed}
+                  </p>
+                )}
+                {send.notices.map((n) => (
+                  <p
+                    key={n.rule}
+                    style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}
+                  >
+                    <Info {...ICON} aria-hidden style={{ verticalAlign: '-2px', marginRight: 4 }} />
+                    {n.says}
+                  </p>
+                ))}
+                {remaining !== null && remaining > 0 && (
+                  <button
+                    type="button"
+                    onClick={cancel}
+                    className="cx-btn"
+                    style={{ marginTop: 8 }}
+                  >
+                    <Undo2 {...ICON} aria-hidden />
+                    {send.sendAtChosen && remaining > 60 && leavesAt(send.sendAtChosen)
+                      ? `Leaves ${leavesAt(send.sendAtChosen)} · Pull it back`
+                      : `Pull it back (${remaining}s)`}
+                  </button>
+                )}
+                {remaining === 0 && (
+                  <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
+                    The window has closed. Whether it left is what the conversation book says, not this
+                    panel.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {send.kind === 'cancelled' && (
+              <p role="status" style={{ margin: 0, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
+                {send.says}
               </p>
             )}
-          </div>
-        )}
 
-        {draftId && (
-          <p data-testid="letter-draft-note" style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)' }}>
-            {discarded ??
-              (prefill?.to
-                ? 'Mudavym drafted this letter; it has not been sent. Read it, change what you want, and send it — sending is the approval.'
-                : 'Mudavym drafted this letter; it has not been sent. The vendor had no address in the book when it was drafted — choose or add one below before it can go.')}
-          </p>
-        )}
+            {send.kind === 'asked' && (
+              <p role="status" data-testid="letter-asked" style={{ margin: 0, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
+                {send.says}
+              </p>
+            )}
 
-        {send.kind === 'cancelled' && (
-          <p role="status" style={{ margin: 0, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-            {send.says}
-          </p>
-        )}
-
-        {send.kind === 'asked' && (
-          <p role="status" data-testid="letter-asked" style={{ margin: 0, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-            {send.says}
-          </p>
-        )}
-
-        {/* A vendor's answer that would not reach Mail is said before Send,
-            never after (r36 mail audit, gap 1): the letter leaves from the
-            house's own mailbox, the deployment has no Mudavym address to
-            answer to, and nothing reads that mailbox. Send stays open: a
-            day-1 owner may still write, knowing where the answer goes. */}
-        {sender?.kind === 'house_mailbox' &&
-          sender.sendable &&
-          sender.conversation?.answerReachesMail === false && (
-            <p
-              data-testid="answer-unseen"
-              role="note"
-              className="flex items-start gap-1.5"
-              style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}
-            >
-              <Info size={13} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>
-                {`A vendor's answer to this letter goes back to ${
-                  sender.address ?? 'the mailbox it leaves from'
-                }. Nothing here reads that mailbox, so the answer will not show in Mail. `}
-                <Link
-                  to="/communications?tab=mail&setup=1"
-                  onClick={leave}
-                  data-testid="answer-unseen-setup"
-                  style={{ color: 'var(--seal, #1A5E6B)', fontWeight: 600 }}
-                >
-                  See Mail setup
-                </Link>
-              </span>
-            </p>
-          )}
-
-        {/* Someone wrote since this reply opened (r110 g2): in space the footer
-            keeps for a reply, so nothing shifts; focus moves to it. */}
-        {isReply && prefill?.seenThrough && (
-          <div data-testid="letter-newer-slot" style={{ minHeight: 76 }}>
-            <style>{NEWER_CSS}</style>
+            {/* Someone wrote since this reply opened (r110 g2): in the bar beside
+                Send, which grows upward, so Send does not move; focus goes to it. */}
             {send.kind === 'newer' && (
               <NewerNotice
                 items={send.items}
@@ -1057,48 +1085,24 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
                 }}
               />
             )}
-          </div>
-        )}
+            {discarded !== null && (
+              <p role="status" data-testid="letter-discarded" className="cx-small">
+                {discarded}
+              </p>
+            )}
 
-        {/* ── Send ────────────────────────────────────────────────────────── */}
-        {sendsLine && (
-          <p data-testid="forward-sends" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
-            {sendsLine}
-          </p>
-        )}
-        {/* Remind me if silent (r112 g3): an owner's or a manager's own letter, either ceremony. */}
-        {!mayAsk && (standing?.basis === 'owner' || standing?.basis === 'manager') && send.kind !== 'queued' && (
-          <RemindField value={remind} disabled={send.kind === 'queueing'} onChange={setRemind} />
-        )}
-        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '65ch' }}>
-          {senderFailed
-            ? 'Send is disabled: which mailbox this house sends from could not be read, and a letter is never sent from a mailbox we cannot name.'
-            : !sender
-              ? 'Send is disabled until the sender line has answered.'
-              : !sender.sendable
-                ? sender.kind === 'none'
-                  ? 'Send is disabled until this house has a mailbox to send from.'
-                  : `Send is disabled: ${sender.words}`
-                : !standing
-                  ? 'Send is disabled: whether you may send letters to vendors has not been answered yet.'
-                  : mayAsk
-                    ? (standing.sentence ??
-                      'Your letter will be kept exactly as you wrote it and a manager asked to send it.')
-                  : !maySend
-                    ? `Send is disabled: ${standing.sentence ?? 'whether you may send letters to vendors could not be read.'}`
-                : standing.basis === 'grant' && standing.grant
-                  ? `You send under a grant from ${standing.grant.grantedBy.name ?? 'an owner'}. ${
-                      ceremony === 'seal'
-                        ? 'Held under the seal because a letter on the shared Mudavym domain affects every other house that sends from it.'
-                        : `Sends after ${fmtWindowLength(sender.undoMs)}.`
-                    }`
-                : ceremony === 'seal'
-                  ? 'Held under the seal because a letter on the shared Mudavym domain affects every other house that sends from it.'
-                  : `Sends after ${fmtWindowLength(sender.undoMs)}. Nothing is sent automatically, and nothing is sent to ${
-                      person ? 'any address but the one that wrote' : 'an address the book does not hold'
-                    }.`}
-        </p>
-        <div className="cx-send">
+            {sendsLine && (
+              <p data-testid="forward-sends" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+                {sendsLine}
+              </p>
+            )}
+            {barWords !== null && send.kind !== 'queued' && (
+              <p data-testid="letter-send-words" className="cx-small">
+                {barWords}
+              </p>
+            )}
+          </div>
+          <div className="cx-row-of">
           {mayAsk ? (
             <button
               type="button"
@@ -1125,12 +1129,12 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               disabled={!canSend}
               className="cx-btn cx-btn--main"
             >
-              {send.kind === 'queueing' ? 'Queueing…' : 'Send'}
+              {send.kind === 'queueing' ? 'Queueing…' : send.kind === 'queued' ? 'Queued' : 'Send'}
             </button>
           )}
           {/* A time on the house's clock (r110 g1): an owner's or a manager's
               own letter, on the click ceremony; the gateway refuses it else. */}
-          {!mayAsk && ceremony !== 'seal' && (standing?.basis === 'owner' || standing?.basis === 'manager') && (
+          {!mayAsk && send.kind !== 'queued' && ceremony !== 'seal' && (standing?.basis === 'owner' || standing?.basis === 'manager') && (
             <SendAtMenu disabled={!canSend} onChoose={(choice) => void queue(undefined, choice)} />
           )}
           {draftId && send.kind !== 'queued' && discarded === null && (
@@ -1143,6 +1147,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               Discard the draft
             </button>
           )}
+          </div>
         </div>
       </div>
     </Sheet>
@@ -1230,6 +1235,7 @@ function NewerNotice({ items, onSendAnyway, onReadFirst }: { items: NewerItem[];
   } as const;
   return (
     <div role="alert" data-testid="letter-newer" className="cmp-newer grid gap-1.5">
+      <style>{NEWER_CSS}</style>
       <p ref={head} tabIndex={-1} style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-1, #211C16)', outline: 'none', overflowWrap: 'anywhere' }}>
         {newerLine(newest)}
         {items.length > 1 ? ` (and ${items.length - 1} more)` : ''}

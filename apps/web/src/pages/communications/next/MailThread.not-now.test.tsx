@@ -6,6 +6,8 @@
  * The rule (what waits, what ends it) is proved in SQL
  * (20290406104300_..._test.sql) and the routes in mail.not-now.spec.ts.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expectPhoneTarget } from './cx-target.testkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -129,6 +131,29 @@ describe('Not now on a thread', () => {
       expect(api.post).toHaveBeenCalledWith('/mail/thread/not-now', { choice }, { params: { key: 'gm:t1', with: WITH } }),
     );
     expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it('More keeps the bar in place: the panel opens inside it and nothing makes it leave the screen', async () => {
+    mount();
+    const more = await screen.findByTestId('thread-more');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    const bar = more.closest('.cx-bar')!;
+    expect(bar.contains(screen.getByTestId('thread-not-now-open'))).toBe(true);
+    // jsdom has no layout: an open bar that is not sticky jumps to the foot of the thread.
+    const css = readFileSync(resolve(__dirname, 'communications.css'), 'utf8');
+    expect(css).not.toMatch(/\.cx-bar\[data-open\][^{]*\{[^}]*position/);
+    expect(css).toMatch(/\.cx-bar__more \{[^}]*max-height/);
+  });
+
+  it('a Not now that did not take says so in the bar', async () => {
+    api.post.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 500 } }));
+    mount();
+    fireEvent.click(await screen.findByTestId('thread-more'));
+    fireEvent.click(await screen.findByTestId('thread-not-now-open'));
+    fireEvent.click(screen.getByRole('button', { name: 'Tomorrow 09:00' }));
+    expect(screen.getByTestId('thread-bar-says').contains(await screen.findByTestId('not-now-failed'))).toBe(true);
   });
 
   it('Escape with the choices open closes only the choices; the thread stays, and the next Escape goes back (r112 mail-r112-8)', async () => {

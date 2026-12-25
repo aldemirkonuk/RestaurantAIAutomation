@@ -114,19 +114,12 @@ describe('a reply over a thread that moved on', () => {
     expect(onReadNewer).toHaveBeenCalledWith('n-1');
   });
 
-  it('keeps the space for the notice from the start, on a reply only', () => {
+  it('says so in the bar beside Send, so it is on screen however long the letter is', async () => {
+    answers([AYSE]);
     reply();
-    expect(screen.getByTestId('letter-newer-slot').style.minHeight).toBe('76px');
-    expect(screen.queryByTestId('letter-newer')).toBeNull();
-  });
-
-  it('a new letter has no slot and sends no seenThrough', () => {
-    render(
-      <MemoryRouter>
-        <ComposeSheet open onClose={() => {}} />
-      </MemoryRouter>,
-    );
-    expect(screen.queryByTestId('letter-newer-slot')).toBeNull();
+    await waitFor(() => expect((screen.getByTestId('letter-send') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('letter-send'));
+    expect(screen.getByTestId('letter-send-bar').contains(await screen.findByTestId('letter-newer'))).toBe(true);
   });
 
   it('any other refusal reads as before', async () => {

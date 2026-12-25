@@ -116,7 +116,7 @@ function ThreadWriters({ threadKey, personKey, enabled }: { threadKey: string; p
   if (writers.length === 0) return null;
   return (
     <p data-testid="thread-writers" role="status" style={{ ...QUIET, margin: 0 }}>
-      {writersLine(writers)}.
+      {`${writersLine(writers)}.`}
     </p>
   );
 }
@@ -291,7 +291,7 @@ function Letter({
           data-testid="letter-refused"
           style={{ fontSize: 12, color: 'var(--alarm-deep, #8C3322)', margin: 0, overflowWrap: 'anywhere' }}
         >
-          Not sent — it was refused on the way out:{' '}
+          Refused:{' '}
           {facts
             ? facts.relayRefusalReason || 'no reason was recorded with this refusal.'
             : 'the reason could not be read with this thread.'}
@@ -603,6 +603,13 @@ export function MailThread({
   const notNow = useNotNow();
   const [choosing, setChoosing] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  // Opened near the top of a thread the bar cannot rise far enough: once its panel has opened, bring all of it in.
+  const moreRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const t = window.setTimeout(() => moreRef.current?.scrollIntoView?.({ block: 'nearest' }), prefersReducedMotion() ? 0 : 300);
+    return () => window.clearTimeout(t);
+  }, [moreOpen]);
   const notNowOpenRef = useRef<HTMLButtonElement | null>(null);
   // r112 mail-r112-8: with the Not now choices open, Escape closes them and nothing else; the page's
   // own Escape (Back) comes on the next press. Capture phase, so it runs first and marks the key
@@ -651,7 +658,7 @@ export function MailThread({
       <button
         type="button"
         onClick={() => onBack()}
-        className="cx-link"
+        className="cx-link cx-back-threads"
         style={{ justifySelf: 'start' }}
       >
         <ArrowLeft size={13} strokeWidth={1.75} aria-hidden />
@@ -714,7 +721,10 @@ export function MailThread({
               ) : (
                 <span>{EM}</span>
               )}
-              <span data-testid="thread-kind" style={QUIET}>{mailKindOf(head.person)}</span>
+              {/* A vendor is the usual case: said to a reader, not drawn (as on the list's rows). */}
+              <span data-testid="thread-kind" className={mailKindOf(head.person) === 'vendor' ? 'sr-only' : undefined} style={QUIET}>
+                {mailKindOf(head.person)}
+              </span>
               {order && (
                 <Link to={`/orders/${order.id}`} className="cx-link">
                   order {order.number ?? EM}
@@ -886,18 +896,6 @@ export function MailThread({
             </p>
           )}
 
-          {noReply.isError && (
-            <p role="alert" data-testid="no-reply-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
-              {noReplyFailWords(noReply.error, noReply.variables?.marked !== false)}
-            </p>
-          )}
-
-          {unseen.isError && (
-            <p role="alert" data-testid="mark-new-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
-              {unseenFailWords(unseen.error)}
-            </p>
-          )}
-
           {heldReply && (
             <Stub
               key={`reply-${heldReply.n}`}
@@ -911,29 +909,6 @@ export function MailThread({
               onRestore={() => replies?.restore(threadKey)}
               footer="Not sent. Kept in this tab."
             />
-          )}
-
-          <ThreadWriters threadKey={threadKey} personKey={head?.person?.key ?? withKey} enabled={canReply && Boolean(head)} />
-
-          {putOffUntil && vendorWith && head && (
-            <p data-testid="thread-not-now" className="cx-row-of" style={{ ...QUIET, margin: 0 }}>
-              <span>Not now until {fmtWhen(putOffUntil)}.</span>
-              <button
-                type="button"
-                data-testid="thread-not-now-undo"
-                onClick={() => notNow.mutate({ key: head.key, with: vendorWith, choice: null })}
-                disabled={notNow.isPending}
-                className="cx-link"
-              >
-                {notNow.isPending && notNow.variables?.choice === null ? 'Taking it back…' : 'Undo'}
-              </button>
-            </p>
-          )}
-
-          {notNow.isError && (
-            <p role="alert" data-testid="not-now-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
-              {notNowFailWords(notNow.error, notNow.variables?.choice != null)}
-            </p>
           )}
 
           <div className="cx-bar" data-open={moreOpen || undefined}>
@@ -1007,15 +982,45 @@ export function MailThread({
                 <span aria-hidden="true" className="cx-caret" />
               </button>
             </div>
-          {/* Below the action row, not above it: a failure arriving above would push the buttons 32 px
-              down under the cursor (r113 walk F-B). No fade: nothing moves, nothing animates. */}
-          {drafting.isError && (
-            <p role="alert" data-testid="draft-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
-              {draftFailWords(drafting.error)}
-            </p>
-          )}
-
-            <div id="thread-more-body">
+            {/* Below the row and inside the bar, so what a press did is seen wherever the thread is scrolled to. */}
+            <div className="cx-bar__says" data-testid="thread-bar-says">
+              <ThreadWriters threadKey={threadKey} personKey={head?.person?.key ?? withKey} enabled={canReply && Boolean(head)} />
+              {noReply.isError && (
+                <p role="alert" data-testid="no-reply-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+                  {noReplyFailWords(noReply.error, noReply.variables?.marked !== false)}
+                </p>
+              )}
+              {unseen.isError && (
+                <p role="alert" data-testid="mark-new-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+                  {unseenFailWords(unseen.error)}
+                </p>
+              )}
+              {putOffUntil && vendorWith && head && (
+                <p data-testid="thread-not-now" className="cx-row-of" style={{ ...QUIET, margin: 0 }}>
+                  <span>Not now until {fmtWhen(putOffUntil)}.</span>
+                  <button
+                    type="button"
+                    data-testid="thread-not-now-undo"
+                    onClick={() => notNow.mutate({ key: head.key, with: vendorWith, choice: null })}
+                    disabled={notNow.isPending}
+                    className="cx-link"
+                  >
+                    {notNow.isPending && notNow.variables?.choice === null ? 'Taking it back…' : 'Undo'}
+                  </button>
+                </p>
+              )}
+              {notNow.isError && (
+                <p role="alert" data-testid="not-now-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+                  {notNowFailWords(notNow.error, notNow.variables?.choice != null)}
+                </p>
+              )}
+              {drafting.isError && (
+                <p role="alert" data-testid="draft-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+                  {draftFailWords(drafting.error)}
+                </p>
+              )}
+            </div>
+            <div id="thread-more-body" ref={moreRef} className="cx-bar__more">
               <Collapse open={moreOpen}>
                 <div className="cx-stack" style={{ gap: 16, paddingTop: 16 }}>
                   {(canPutOff || unseenMark) && (

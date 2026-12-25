@@ -223,14 +223,14 @@ describe('a thread', () => {
     );
     expect(screen.queryByText(/C-2[01]|C-99/)).toBeNull();
     const refused = screen.getByTestId('letter-refused');
-    expect(refused).toHaveTextContent(`Not sent — it was refused on the way out: ${said}`);
+    expect(refused).toHaveTextContent(`Refused: ${said}`);
     expect(refused.style.overflowWrap).toBe('anywhere');
   });
 
   it('a refused letter outside the book says the reason could not be read, not that none exists', async () => {
     mount('/communications?thread=gm%3Aabc');
     expect(await screen.findByTestId('letter-refused')).toHaveTextContent(
-      'Not sent — it was refused on the way out: the reason could not be read with this thread.',
+      'Refused: the reason could not be read with this thread.',
     );
   });
 

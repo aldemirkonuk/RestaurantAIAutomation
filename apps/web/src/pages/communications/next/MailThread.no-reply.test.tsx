@@ -117,6 +117,15 @@ describe('saying a letter needs no reply', () => {
     await waitFor(() => expect(threadReads()).toBeGreaterThan(before));
   });
 
+  it('a mark that did not take says so in the bar that holds the button', async () => {
+    api.post.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 500 } }));
+    mount();
+    fireEvent.click(await screen.findByTestId('thread-no-reply'));
+    const failed = await screen.findByTestId('no-reply-failed');
+    expect(screen.getByTestId('thread-bar-says').contains(failed)).toBe(true);
+    expect(screen.getByTestId('thread-no-reply').closest('.cx-bar')!.contains(failed)).toBe(true);
+  });
+
   it("an owner sees it too; staff and an unknown role never do", async () => {
     as('owner');
     mount();
