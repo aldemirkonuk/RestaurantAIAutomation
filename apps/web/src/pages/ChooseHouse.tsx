@@ -223,7 +223,7 @@ export function ChooseHouse() {
   };
 
   const ink1 = on ? "!text-inkm-1" : "text-gray-900";
-  const ink3 = on ? "!text-inkm-3" : "text-gray-500";
+  const ink3 = on ? "!text-inkm-4" : "text-gray-500";
 
   return (
     <AuthShell
@@ -305,14 +305,13 @@ export function ChooseHouse() {
           <section className="mb-6" aria-labelledby="held-heading">
             <h2
               id="held-heading"
-              className={`mb-1 text-base font-semibold ${ink1}`}
+              className={`mb-1 text-lg font-semibold ${ink1}`}
             >
               Waiting for you
             </h2>
             <p className={`mb-3 text-sm ${ink3}`}>
-              You joined these from an invite before your email address was
-              confirmed. Nothing opens until you choose to join. If you do not
-              know a house, leave it.
+              From an invite. Nothing opens until you join. If you do not know a
+              house, leave it.
             </p>
             <ul className="space-y-3" aria-label="Houses waiting for you">
               {load.held.map((house) => (
@@ -330,7 +329,7 @@ export function ChooseHouse() {
                   >
                     {house.name}
                   </span>
-                  <span className={`mt-0.5 block text-sm ${ink3}`}>
+                  <span className={`mt-1 block text-sm ${ink3}`}>
                     {[house.city, house.role ? ROLE_WORD[house.role] : null]
                       .filter(Boolean)
                       .join(" · ")}
@@ -341,7 +340,7 @@ export function ChooseHouse() {
                     disabled={opening !== null}
                     className={
                       on
-                        ? "inline-flex min-h-11 items-center mt-3 text-sm font-medium text-seal underline underline-offset-4 disabled:opacity-60"
+                        ? "mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-seal px-4 py-2 text-sm font-medium text-paper-0 transition-transform duration-150 hover:bg-seal-deep active:scale-[0.98] disabled:opacity-60"
                         : "inline-flex min-h-11 items-center mt-3 text-sm font-medium text-wine-600 underline underline-offset-4 disabled:opacity-60"
                     }
                   >
@@ -411,14 +410,14 @@ export function ChooseHouse() {
                         : house.name}
                     </span>
                     {house.city && (
-                      <span className={`mt-0.5 block text-sm ${ink3}`}>
+                      <span className={`mt-1 block text-sm ${ink3}`}>
                         {house.city}
                       </span>
                     )}
                     {last && (
                       <span
                         id={`last-${house.id}`}
-                        className={`mt-2 block text-xs font-medium uppercase tracking-wide ${on ? "!text-seal" : "text-wine-600"}`}
+                        className={`mt-1 block text-sm font-medium ${on ? "!text-seal" : "text-wine-600"}`}
                       >
                         Last opened here
                       </span>

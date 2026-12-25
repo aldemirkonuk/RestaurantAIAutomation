@@ -1,4 +1,5 @@
 import { PublicShell } from '../components/mudavym/PublicShell'
+import '@/components/auth/door.css'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
@@ -44,6 +45,8 @@ const SESSION_RETRY_MS = [2000, 4000, 8000] as const
  * 429 is said on the first one: the sentence already says the page keeps trying.
  */
 const POLL_TROUBLE_AFTER = 2
+/** Shown in the slot's held room, outside the live region: nothing has happened yet. */
+const POLL_RESTING_SENTENCE = 'Once verified, this page moves on.'
 const POLL_TROUBLE_SENTENCE =
   'We cannot check just now whether this address was verified. This page keeps trying; you can also reload it.'
 /**
@@ -73,9 +76,16 @@ function PollSlot({ trouble, stopped, className }: { trouble: boolean; stopped: 
           <span data-testid="verify-poll-trouble">{POLL_TROUBLE_SENTENCE}</span>
         ) : null}
       </p>
+      {!stopped && !trouble && (
+        <p className={className} style={{ gridArea: '1 / 1' }}>
+          {POLL_RESTING_SENTENCE}
+        </p>
+      )}
     </div>
   )
-}const POLL_SLOWEST_MS = 30_000
+}
+
+const POLL_SLOWEST_MS = 30_000
 const POLL_GIVE_UP_MS = 10 * 60_000
 
 /**
@@ -563,17 +573,20 @@ export function VerifyEmail() {
             ? 'Email verified'
             : token
               ? 'Verify your email'
-              : 'Check your email'
+              : mailState === 'not_sent'
+                ? 'Verify your email'
+                : 'Check your email'
         }
-        eyebrow="Account access"
         voice={
           verified
             ? sessionReadFailed
               ? 'Your address is verified.'
               : 'Opening your workspace…'
             : token
-              ? 'Confirm this address to continue.'
-              : 'Look for the verification email from Mudavym.'
+              ? undefined
+              : user?.email
+                ? <>{mailState === 'sent' ? 'We wrote to' : 'Account:'} <strong>{user.email}</strong></>
+                : undefined
         }
         homeHref="/login"
         footer={
@@ -584,7 +597,7 @@ export function VerifyEmail() {
       >
         <div
           ref={plateRef}
-          className="mdv-pub__plate mdv-pub__stack"
+          className="mdv-pub__plate door-plate mdv-pub__stack"
           style={
             verified && waitingPlateHeight.current
               ? { minHeight: waitingPlateHeight.current }
@@ -629,7 +642,6 @@ export function VerifyEmail() {
                   {mailState === 'unconfirmed' ? 'confirmed' : 'sent'}.
                 </p>
               )}
-              {waiting && <PollSlot trouble={pollTrouble} stopped={pollStopped} className="mdv-note" />}
               {token ? (
                 linkGate ?? (
                   <>
@@ -661,19 +673,12 @@ export function VerifyEmail() {
                 )
               ) : (
                 <>
-                  {user?.email && (
-                    <p>
-                      Account: <strong>{user.email}</strong>
-                    </p>
-                  )}
                   {mailState !== 'not_sent' && (
                     <p>
                       Open the verification link in your inbox, or type the
-                      code from the email. If it is missing, check your spam
-                      folder.
+                      code.
                     </p>
                   )}
-                  {codeBox}
                   {inbox && (
                     <a
                       className="mdv-btn mdv-btn--seal"
@@ -685,6 +690,12 @@ export function VerifyEmail() {
                     >
                       {inbox.label}
                     </a>
+                  )}
+                  {codeBox}
+                  {mailState !== 'not_sent' && (
+                    <p className="door-more">
+                      <strong>Not there? Check your spam folder.</strong>
+                    </p>
                   )}
                   {user ? (
                     <button
@@ -732,6 +743,7 @@ export function VerifyEmail() {
                   )}
                 </>
               )}
+              {waiting && <PollSlot trouble={pollTrouble} stopped={pollStopped} className="mdv-note door-slot" />}
             </>
           )}
         </div>

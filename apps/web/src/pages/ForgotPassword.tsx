@@ -1,4 +1,5 @@
 import { PublicShell } from '../components/mudavym/PublicShell'
+import '@/components/auth/door.css'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -59,12 +60,7 @@ export function ForgotPassword() {
     return (
       <PublicShell
         title={submitted ? 'Check your email' : 'Reset your password'}
-        eyebrow="Account access"
-        voice={
-          submitted
-            ? 'A way back, if this address has an account.'
-            : 'Enter the address you use to sign in.'
-        }
+        voice={submitted ? undefined : 'Enter the address you use to sign in.'}
         homeHref="/login"
         footer={
           <Link className="mdv-link" to="/login">
@@ -72,12 +68,12 @@ export function ForgotPassword() {
           </Link>
         }
       >
-        <div className="mdv-pub__plate mdv-pub__stack">
+        <div className="mdv-pub__plate door-plate mdv-pub__stack">
           {submitted ? (
             <p role="status">
               If an account exists for <strong>{email}</strong>, a password
-              reset email has been requested. Check your inbox and spam folder.
-              Reset links expire after one hour.
+              reset email has been requested. Not there? Check your spam folder.
+              The link works for one hour.
             </p>
           ) : (
             <form

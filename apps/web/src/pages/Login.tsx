@@ -7,6 +7,7 @@ import { Button } from '../components/ui'
 import { Mail, Lock, ArrowRight, KeyRound, Fingerprint } from 'lucide-react'
 import { EndpaperShell } from '../components/brand/EndpaperShell'
 import '../components/brand/auth-house.css'
+import '../components/auth/door.css'
 import { GoogleSignInButton, type GoogleSignInHandle } from '../components/auth/GoogleSignInButton'
 import {
   passkeysSupported,
@@ -335,7 +336,8 @@ export function Login() {
             type="button"
             onClick={() => void handlePasskey()}
             disabled={passkeyBusy || resolving}
-            className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-paper-2 bg-paper-0 px-4 py-2 text-sm font-medium text-inkm-1 hover:bg-paper-1 disabled:opacity-60"
+            className="door-quiet mt-3"
+            aria-busy={passkeyBusy || undefined}
           >
             <Fingerprint className="h-[18px] w-[18px] text-seal" strokeWidth={1.75} />
             {passkeyBusy ? 'Waiting for your device…' : 'Sign in with a passkey'}
@@ -345,8 +347,8 @@ export function Login() {
         {/* ── Step 2: the methods this identity actually has ───────── */}
         {atMethodStep && (
           <div className="space-y-5">
-            <div className="flex items-center justify-between gap-3 rounded-[3px] bg-paper-1 px-4 py-3">
-              <span className="truncate text-sm font-medium text-inkm-1">{identity?.email}</span>
+            <div className="door-who">
+              <span>{identity?.email}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -358,7 +360,7 @@ export function Login() {
                   setRefusal(null)
                   clearError()
                 }}
-                className="shrink-0 text-sm font-medium text-seal hover:text-seal-deep"
+                className="door-link shrink-0"
               >
                 Change
               </button>
@@ -376,8 +378,8 @@ export function Login() {
                       This account has no sign-in method set up
                     </p>
                     <p className="text-sm !text-amber-800">
-                      There is no password on it and no connected sign-in provider. Email yourself a
-                      sign-in code below, or set a password.
+                      It has no password and no connected provider. Email yourself a sign-in code
+                      below, or set a password.
                     </p>
                     {/* A status plate has no token, so its link keeps a fixed dark
                         seal: under `.dark`, globals.css lifts `.text-wine-700`
@@ -385,7 +387,7 @@ export function Login() {
                         outside that remap (10.63:1). */}
                     <Link
                       to={setPasswordHref}
-                      className="inline-block text-sm font-semibold text-wine-800 underline hover:text-wine-900"
+                      className="inline-flex min-h-11 items-center text-sm font-semibold text-wine-800 underline hover:text-wine-900"
                     >
                       Set a password
                     </Link>
@@ -396,7 +398,10 @@ export function Login() {
 
             {codeSentTo && (
               <form onSubmit={handleCode} className="space-y-5">
-                <p className="text-sm !text-inkm-4">{codeSentTo.notice}</p>
+                <div>
+                  <p className="text-sm !text-inkm-2">{codeSentTo.notice}</p>
+                  <p className="door-aside mt-1">Not there in a minute? Look in your spam folder.</p>
+                </div>
                 <div>
                   <label htmlFor="sign-in-code" className="block text-sm font-medium text-inkm-2 mb-2">
                     Sign-in code
@@ -430,12 +435,12 @@ export function Login() {
                 >
                   {codeBusy ? 'Checking…' : 'Sign In'}
                 </Button>
-                <div className="flex justify-between gap-3">
+                <div className="flex flex-wrap justify-between gap-x-4">
                   <button
                     type="button"
                     onClick={() => void sendCode(codeSentTo.email)}
                     disabled={codeBusy}
-                    className="text-sm font-medium text-seal hover:text-seal-deep"
+                    className="door-link"
                   >
                     Send a new code
                   </button>
@@ -446,7 +451,7 @@ export function Login() {
                       setCode('')
                       resetNotes()
                     }}
-                    className="text-sm font-medium text-seal hover:text-seal-deep"
+                    className="door-link"
                   >
                     Sign in another way
                   </button>
@@ -493,12 +498,6 @@ export function Login() {
                   reasoning behind the always-succeeds response — that endpoint stays
                   enumeration-safe even though this page reveals methods (ADR 0024).
                 */}
-                <div className="flex justify-end -mt-2">
-                  <Link to={setPasswordHref} className="text-sm font-medium text-seal hover:text-seal-deep">
-                    Forgot password?
-                  </Link>
-                </div>
-
                 <Button type="submit" variant="default" size="lg" className={`w-full ${HOUSE_BUTTON}`} disabled={loading}>
                   {loading ? (
                     <Pending className="text-paper-0" label="Signing in..." />
@@ -506,15 +505,16 @@ export function Login() {
                     'Sign In'
                   )}
                 </Button>
+                <div className="!mt-2 flex justify-center">
+                  <Link to={setPasswordHref} className="door-link">
+                    Forgot password?
+                  </Link>
+                </div>
               </form>
             )}
 
             {!codeSentTo && showPassword && showGoogle && (
-              <div className="flex items-center gap-3" aria-hidden>
-                <span className="h-px flex-1 bg-seal-tint" />
-                <span className="text-xs font-medium uppercase tracking-wide text-inkm-3">or</span>
-                <span className="h-px flex-1 bg-seal-tint" />
-              </div>
+              <div className="door-or" aria-hidden>or</div>
             )}
 
             {/* Linked to this account but unusable here. Stated, not hidden:
@@ -543,7 +543,7 @@ export function Login() {
 
             {nothingWorks && (
               <div className="rounded-xl border border-paper-2 bg-paper-0 p-4 text-sm text-inkm-4">
-                No password or sign-in provider on this account works from this page yet. Email yourself a
+                Nothing on this account works from this page yet. Email yourself a
                 sign-in code below, or{' '}
                 <Link to={setPasswordHref} className="font-semibold text-seal-deep underline">
                   set a password
@@ -560,7 +560,8 @@ export function Login() {
                 type="button"
                 onClick={() => void sendCode(identity?.email ?? email)}
                 disabled={codeBusy || loading}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-paper-2 bg-paper-0 px-4 py-2 text-sm font-medium text-inkm-1 hover:bg-paper-1 disabled:opacity-60"
+                className="door-quiet"
+                aria-busy={codeBusy || undefined}
               >
                 <Mail className="h-[18px] w-[18px] text-seal" strokeWidth={1.75} />
                 {codeBusy ? 'Sending…' : 'Email me a sign-in code'}
@@ -581,16 +582,12 @@ export function Login() {
             under the address (founder, 2026-09-19). A Google account with no
             Mudavym account is refused by the gateway exactly as before. */}
         {!atMethodStep && (
-          <div className="mt-5 flex items-center gap-3" aria-hidden>
-            <span className="h-px flex-1 bg-paper-2" />
-            <span className="text-xs font-medium uppercase tracking-wide text-inkm-3">or</span>
-            <span className="h-px flex-1 bg-paper-2" />
-          </div>
+          <div className="door-or" aria-hidden>or</div>
         )}
         <div
           className={
             !atMethodStep || showGoogle
-              ? 'mt-5'
+              ? (atMethodStep ? 'mt-3' : '')
               : 'pointer-events-none absolute h-0 w-0 overflow-hidden opacity-0'
           }
           aria-hidden={atMethodStep && !showGoogle}
@@ -609,16 +606,9 @@ export function Login() {
           />
         </div>
 
-        <div className="mt-6 text-center">
-          <p className="text-sm !text-inkm-4">
-            Don&apos;t have an account?{' '}
-            <Link
-              to={START}
-              className="font-semibold text-seal hover:text-seal-deep transition-colors"
-            >
-              Create one now
-            </Link>
-          </p>
+        <div className="door-foot">
+          No account yet?
+          <Link to={START} className="door-link">Create one now</Link>
         </div>
     </>
   )
@@ -629,13 +619,11 @@ export function Login() {
     <EndpaperShell
       kicker="The house"
       houseLine="Kept, page by page."
-      tag="Every house's book looks the same on the inside — this is where yours opens."
-      folio="Sign in"
       pageKey={atMethodStep ? 'methods' : 'address'}
       frontMatter
     >
-      <h2 className="mdv-ep-leaf-title">Welcome back.</h2>
-      <p className="mdv-ep-leaf-lede">Your house keeps its book here.</p>
+      <h1 className="mdv-ep-leaf-title">Welcome back.</h1>
+      <p className="mdv-ep-leaf-lede">{codeSentTo ? 'Type the code from your email.' : atMethodStep ? 'Choose how to sign in.' : 'Sign in with your email.'}</p>
       {content}
     </EndpaperShell>
   )

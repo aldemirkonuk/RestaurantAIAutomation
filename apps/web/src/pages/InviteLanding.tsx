@@ -1,4 +1,5 @@
 import { PublicShell } from '../components/mudavym/PublicShell'
+import '@/components/auth/door.css'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom'
@@ -156,7 +157,6 @@ export function InviteLanding() {
                 ? unavailable.title
                 : 'You are invited'
         }
-        eyebrow="Workspace invitation"
         voice={valid ? `Join ${restaurantName}.` : undefined}
         homeHref="/login"
         footer={
@@ -166,7 +166,7 @@ export function InviteLanding() {
         }
       >
         <div
-          className="mdv-pub__plate mdv-pub__stack"
+          className="mdv-pub__plate door-plate mdv-pub__stack"
           aria-busy={loadingPreview || accepting}
         >
           {loadingPreview ? (

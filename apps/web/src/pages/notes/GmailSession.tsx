@@ -1,3 +1,4 @@
+import '@/components/auth/door.css'
 import { PublicShell } from '../../components/mudavym/PublicShell'
 
 /**
@@ -17,11 +18,10 @@ export default function GmailSession() {
     <PublicShell
       title="Gmail session prompt"
       measure="document"
-      eyebrow="Working note"
       homeHref="/login"
       voice="A short summary of the house-mail handoff, as of 2026-11-01."
     >
-      <div className="mdv-pub__prose">
+      <div className="mdv-pub__prose door-prose">
         <section className="mdv-pub__plate">
           <p>
             <strong>

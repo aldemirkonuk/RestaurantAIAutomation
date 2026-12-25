@@ -1,0 +1,167 @@
+/* The three form doors: /login, /register, /get-started. The book keeps its
+   seal and its paper (EndpaperShell); this sets the reading sizes, the 4px
+   spacing scale and the touch states of what sits on the leaf.
+   Sizes on the leaf: 13 small, 15 text, 16 typed, 26 title. */
+
+.mudavym.mdv-endpaper .mdv-ep-kicker { display: none; }
+.mudavym.mdv-endpaper .mdv-ep-book { grid-template-columns: 340px minmax(0, 600px); }
+.mudavym.mdv-endpaper .mdv-ep-book--wide { grid-template-columns: 340px minmax(0, 800px); }
+.mudavym.mdv-endpaper .mdv-ep-leaf { min-width: 0; }
+.mudavym.mdv-endpaper .mdv-ep-tagline,
+.mudavym.mdv-endpaper .mdv-ep-colophon { font: 400 13px/20px var(--door-sans); }
+.mudavym.mdv-endpaper { --door-sans: 'Plus Jakarta Sans', 'Plus Jakarta Fallback', system-ui, sans-serif; }
+
+.mudavym.mdv-endpaper .mdv-ep-folio {
+  font: 500 13px/20px var(--door-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.mudavym.mdv-endpaper :is(.mdv-ep-leaf-title, .mdv-spread-title) {
+  font-size: 26px;
+  line-height: 32px;
+  margin: 0;
+  background: none;
+  text-wrap: balance;
+}
+.mudavym.mdv-endpaper :is(.mdv-ep-leaf-lede, .mdv-spread-lede) {
+  font: 400 15px/24px var(--door-sans);
+  margin: 8px 0 32px;
+  color: var(--ink-2);
+  background: none;
+}
+
+/* ── words ── */
+.mudavym.mdv-endpaper .mdv-ep-leaf :is(.text-sm, .mdv-ep-note-title, .mdv-ep-note-detail) { font-size: 15px; line-height: 24px; }
+.mudavym.mdv-endpaper .mdv-ep-leaf .text-xs { font-size: 13px; line-height: 20px; }
+.mudavym.mdv-endpaper .mdv-ep-leaf label:not(:has(input, select, textarea)),
+.mudavym.mdv-endpaper .mdv-ep-leaf .mdv-ep-caps,
+.mudavym.mdv-endpaper .mdv-ep-leaf .mdv-label {
+  font: 500 15px/24px var(--door-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-1);
+  margin-bottom: 0;
+}
+.mudavym.mdv-endpaper .mdv-ep-leaf .mdv-ep-caps > * { font: 400 13px/20px var(--door-sans); }
+.door-aside { font: 400 13px/20px var(--door-sans); color: var(--ink-4); }
+
+/* ── pressables ── */
+.mudavym.mdv-endpaper .mdv-ep-leaf button:is([class*='bg-seal'], [class*='border']),
+.door-quiet { border-radius: 8px; }
+.door-quiet {
+  display: flex;
+  min-height: 48px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border: 1px solid var(--paper-2);
+  background: var(--paper-0);
+  color: var(--ink-1);
+  font: 500 15px/24px var(--door-sans);
+}
+.door-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--seal);
+  font: 500 15px/24px var(--door-sans);
+  text-decoration: none;
+}
+.mudavym.mdv-endpaper .mdv-ep-leaf :is(button, a) {
+  transition: transform 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+}
+@media (hover: hover) {
+  .door-quiet:hover:not(:disabled) { background: var(--paper-1); border-color: var(--ink-4); }
+  .door-link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
+}
+.mudavym.mdv-endpaper .mdv-ep-leaf button:active:not(:disabled) { transform: scale(0.98); }
+.door-link:active:not(:disabled) { color: var(--ink-1); }
+.door-quiet:disabled { opacity: 0.6; cursor: progress; }
+.mudavym.mdv-endpaper .mdv-ep-leaf :is(button, a):focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+}
+
+/* ── who you are signing in as ── */
+.door-who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--paper-1);
+}
+.door-who > span { min-width: 0; overflow-wrap: anywhere; padding: 12px 0; font: 500 15px/24px var(--door-sans); }
+.door-or { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--ink-4); font: 400 13px/20px var(--door-sans); }
+.door-or::before,
+.door-or::after { content: ''; height: 1px; flex: 1; background: var(--paper-2); }
+
+/* "or" with nothing after it: Google is off on this server. */
+.door-or:has(+ .door-google-off, + div > .door-google-off) { visibility: hidden; height: 0; margin: 8px 0; }
+html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code { min-height: 48px; }
+
+/* The way out sits in the same place on every leaf. */
+.door-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; margin-top: 24px; color: var(--ink-2); font: 400 15px/24px var(--door-sans); }
+
+@media (max-width: 700px) {
+  .mudavym.mdv-auth.mdv-endpaper { padding: 0 0 24px; }
+  .mudavym.mdv-endpaper .mdv-ep-stage { width: 100%; }
+  .mudavym.mdv-endpaper :is(.mdv-ep-book, .mdv-ep-book--wide) { grid-template-columns: minmax(0, 1fr); border-width: 0 0 1px; }
+  .mudavym.mdv-endpaper .mdv-ep-endpaper { padding: 16px 20px; }
+  .mudavym.mdv-endpaper .mdv-ep-turn { margin: -16px -20px; padding: 16px 20px; }
+  .mudavym.mdv-endpaper .mdv-ep-endpaper:not([data-front]) .mdv-ep-body { display: none; }
+  .mudavym.mdv-endpaper .mdv-ep-leaf { padding: 24px 20px 32px; }
+  /* The eight boxes fill the row; the card or the note below says how the code read. */
+  .door-code-mark { display: none; }
+  .mudavym.mdv-endpaper .mdv-ep-folio { position: static; display: block; margin-bottom: 8px; text-align: left; }
+  .mudavym.mdv-endpaper :is(.mdv-ep-leaf-lede, .mdv-spread-lede) { margin-bottom: 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mudavym.mdv-endpaper .mdv-ep-leaf :is(button, a) { transition: none; }
+  .mudavym.mdv-endpaper .mdv-ep-leaf button:active:not(:disabled) { transform: none; }
+}
+
+/* The one-plate doors (forgot, reset, verify, invite): field names read as
+   words, and a link on its own line is a thumb target. */
+.mudavym .door-plate .mdv-label {
+  display: block;
+  margin-bottom: 8px;
+  font: 500 14px/20px 'Plus Jakarta Sans', 'Plus Jakarta Fallback', system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-1);
+}
+.door-plate a.mdv-link:not(p > a) { display: inline-flex; align-items: center; min-height: 44px; }
+.mudavym .door-plate .mdv-note { padding: 0; border: 0; background: none; font-size: 15px; line-height: 24px; }
+.mudavym .door-plate .mdv-note.door-slot { font-size: 13px; line-height: 20px; }
+.door-more { display: grid; gap: 8px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--paper-2); }
+
+/* /get-started: one field per line, 24px apart; the drop zone is the action. */
+.mudavym.mdv-endpaper .mdv-spread :is(.mdv-btn, button[type='submit'], input, select) { font-size: 16px; }
+.mudavym.mdv-endpaper .mdv-spread :is(p:not(.mdv-spread-lede), .mdv-spread-foot, .mdv-spread-facts-line, .mdv-spread-textlink, .mdv-spread-drop-sub) { font-size: 15px; line-height: 24px; }
+.mudavym.mdv-endpaper .mdv-spread .door-aside { font-size: 13px; line-height: 20px; }
+.mudavym.mdv-endpaper .mdv-spread-drop { min-height: 168px; padding: 24px; border-radius: 12px; }
+.mudavym.mdv-endpaper .mdv-spread-drop-title { font-size: 26px; line-height: 32px; }
+.mudavym.mdv-endpaper .mdv-spread-stack { gap: 24px; }
+.mudavym.mdv-endpaper .mdv-spread-stack > div:empty:not([data-testid]) { display: none; }
+.mudavym.mdv-endpaper .mdv-spread-stack > [data-testid='setup-question'] { margin-top: 0; }
+.mudavym.mdv-endpaper .mdv-spread-links,
+.mudavym.mdv-endpaper .mdv-spread-facts-line { gap: 8px 24px; }
+.mudavym.mdv-endpaper .mdv-spread-drop-sub { margin-top: 8px; }
+.mudavym.mdv-endpaper .mdv-spread-facts-line select { min-height: 44px; max-width: 100%; }
+
+/* The long pages (privacy, terms, notes): a size a person can read standing up. */
+.mudavym .door-prose .mdv-pub__plate { padding: 24px; }
+.mudavym .door-prose > * + * { margin-top: 16px; }
+.mudavym .door-prose h2 { margin: 0 0 8px; font-size: 20px; line-height: 28px; }
+.mudavym .door-prose :is(p, li) { font-size: 15px; line-height: 24px; }
+.mudavym .door-prose :is(p + p, p + ul, ul + p, ol + p, li + li) { margin-top: 12px; }

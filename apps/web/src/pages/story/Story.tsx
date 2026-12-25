@@ -19,17 +19,14 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Check,
-  ChefHat,
   CircleAlert,
   ClipboardList,
   FileText,
-  Grape,
   Mail,
   MessageSquare,
   PhoneCall,
   Receipt,
   ShoppingCart,
-  Users,
   Wine,
 } from 'lucide-react';
 import { Seal } from '../../components/mudavym/Seal';
@@ -161,7 +158,8 @@ function Chapter({
   children,
 }: {
   id: ChapterId;
-  kicker: string;
+  /** Only where the time alone would mislead: what is not built yet. */
+  kicker?: string;
   title: ReactNode;
   len: number;
   night?: boolean;
@@ -199,12 +197,12 @@ function Chapter({
 
 /** The night's paperwork, scattered: the same six scraps in chapters one and two. */
 const SCRAPS = [
-  { icon: Receipt, b: 'Invoice 20931', s: 'Northfield Wine Co.', dx: '-24cqw', dy: '-30cqh', r: '-6deg', doc: true },
-  { icon: ClipboardList, b: 'Bar count', s: 'Half done, row 4', dx: '22cqw', dy: '-28cqh', r: '5deg' },
-  { icon: Mail, b: '14 unread', s: 'From vendors', dx: '-26cqw', dy: '2cqh', r: '3deg' },
-  { icon: MessageSquare, b: 'Did the Sancerre come?', s: 'A text from the bar', dx: '24cqw', dy: '5cqh', r: '-4deg' },
-  { icon: FileText, b: 'Order sheet', s: 'Last week’s, in pencil', dx: '-18cqw', dy: '32cqh', r: '-3deg', doc: true },
-  { icon: ShoppingCart, b: 'Reorder Albariño?', s: 'Nobody checked', dx: '20cqw', dy: '31cqh', r: '6deg' },
+  { icon: Receipt, b: 'Invoice 20931', s: 'Northfield Wine Co.', dx: '-25cqw', dy: '-31cqh', r: '-2deg', doc: true },
+  { icon: ClipboardList, b: 'Bar count', s: 'Half done, row 4', dx: '25cqw', dy: '-28cqh', r: '2deg' },
+  { icon: Mail, b: '14 unread', s: 'From vendors', dx: '-26cqw', dy: '1cqh', r: '1deg' },
+  { icon: MessageSquare, b: 'Did the Sancerre come?', s: 'A text from the bar', dx: '25cqw', dy: '4cqh', r: '-2deg' },
+  { icon: FileText, b: 'Order sheet', s: 'Last week’s, in pencil', dx: '-24cqw', dy: '33cqh', r: '-1deg', doc: true },
+  { icon: ShoppingCart, b: 'Reorder Albariño?', s: 'Nobody checked', dx: '25cqw', dy: '35cqh', r: '2deg' },
 ];
 
 function Scraps({ gather }: { gather?: boolean }) {
@@ -294,13 +292,6 @@ const CALL: readonly ['us' | 'them', string][] = [
 
 /** The voice line's bars, each at its own height, so the wave reads as speech. */
 const WAVE = [0.9, 0.55, 1, 0.7, 0.85];
-
-/** Further out still: the landing's three "Coming soon" questions, by name only. */
-const SOON = [
-  [ChefHat, 'How it will taste'],
-  [Grape, 'What to pour beside it'],
-  [Users, 'Who will love it'],
-] as const;
 
 /** Stars over the house at 6 pm, placed by hand. */
 const STARS = [
@@ -531,9 +522,6 @@ export function Story() {
       <main>
         <section className="st-hero">
           <div className="ld-wrap st-hero-in">
-            <p className="ld-eyebrow ld-enter" style={{ '--d': 0 } as CSSProperties}>
-              A story in one night
-            </p>
             <h1>
               {['Every', 'restaurant', 'runs', 'two', 'businesses'].map((w, i) => (
                 <Fragment key={i}>
@@ -547,11 +535,10 @@ export function Story() {
               </span>
             </h1>
             <p className="st-hero-sub ld-enter" style={{ '--d': 5 } as CSSProperties}>
-              One out front, with the guests. One behind it, with the paper: invoices, counts, orders and vendor mail.
-              This is one night of the second one.
+              One out front with the guests, one behind it with the paper. This is one night of the second.
             </p>
             <p className="st-hero-note ld-enter" style={{ '--d': 6 } as CSSProperties}>
-              A sample house on a sample night. Every name, time and number in this story is invented.
+              Every name, time and number in this story is invented.
             </p>
             <p className="st-cue ld-enter" style={{ '--d': 7 } as CSSProperties}>
               <i aria-hidden="true" /> Scroll to start the night
@@ -563,7 +550,6 @@ export function Story() {
           id="st-old"
           night
           len={230}
-          kicker="Most nights"
           title="The second business starts after close."
           pic={
             <>
@@ -575,15 +561,13 @@ export function Story() {
           }
         >
           <p>
-            Invoices in a drawer. A count half done on a clipboard. Vendor mail nobody answered. Someone stays late to make
-            them agree.
+            Invoices in a drawer, a count half done, vendor mail unanswered. Someone stays late to make them agree.
           </p>
         </Chapter>
 
         <Chapter
           id="st-turn"
           len={220}
-          kicker="The same house"
           title="Tonight, one system keeps the back."
           pic={
             <div className="st-pile st-gather">
@@ -604,15 +588,13 @@ export function Story() {
           }
         >
           <p>
-            The same house, the same night. Mudavym reads, counts, drafts and asks. Follow one delivery and one bottle
-            from the door to close.
+            Follow one delivery and one bottle from the door to close.
           </p>
         </Chapter>
 
         <Chapter
           id="st-door"
           len={230}
-          kicker="The delivery"
           title="It arrives."
           pic={
             <>
@@ -644,13 +626,12 @@ export function Story() {
             </>
           }
         >
-          <p>A case comes in with a paper invoice. Someone at the door takes a photo of it. That is the whole job at the door.</p>
+          <p>Someone takes a photo of the paper invoice. That is the whole job at the door.</p>
         </Chapter>
 
         <Chapter
           id="st-read"
           len={240}
-          kicker="The invoice"
           title="It is read."
           pic={
             <>
@@ -669,13 +650,12 @@ export function Story() {
             </>
           }
         >
-          <p>Every line comes off the page: item, size, count and price, matched to the order you placed.</p>
+          <p>Item, size, count and price, matched to the order you placed.</p>
         </Chapter>
 
         <Chapter
           id="st-check"
           len={260}
-          kicker="The prices"
           title="It is checked."
           pic={
             <>
@@ -697,13 +677,12 @@ export function Story() {
             </>
           }
         >
-          <p>Prices against what you agreed, counts against what came through the door. Anything off is held.</p>
+          <p>Against the price you agreed and what came in. Anything off is held.</p>
         </Chapter>
 
         <Chapter
           id="st-shelf"
           len={250}
-          kicker="The stock"
           title="It is counted."
           pic={
             <div className="st-shelfpic">
@@ -735,7 +714,6 @@ export function Story() {
         <Chapter
           id="st-dusk"
           len={220}
-          kicker="Service"
           title="Doors open."
           pic={
             <div className="st-sky" aria-hidden="true">
@@ -751,7 +729,7 @@ export function Story() {
             </div>
           }
         >
-          <p>From here the house is busy out front. The rest of this story happens while they serve.</p>
+          <p>The rest of this story happens while they serve.</p>
         </Chapter>
 
         <div className="st-fall" aria-hidden="true" data-rail="st-dusk" />
@@ -760,7 +738,6 @@ export function Story() {
           id="st-pour"
           night
           len={260}
-          kicker="By the glass"
           title="It is poured."
           pic={
             <>
@@ -790,14 +767,13 @@ export function Story() {
             </>
           }
         >
-          <p>Deliveries and sales move the count by the bottle, and an open bottle by the glass poured.</p>
+          <p>An open bottle moves by the glass poured.</p>
         </Chapter>
 
         <Chapter
           id="st-ask"
           night
           len={200}
-          kicker="Before close"
           title="It asks."
           pic={
             <div className="st-asks">
@@ -872,7 +848,6 @@ export function Story() {
           id="st-close"
           night
           len={220}
-          kicker="Close"
           title="It closes."
           pic={
             <>
@@ -898,14 +873,13 @@ export function Story() {
             </>
           }
         >
-          <p>The count already knows what came in tonight and what was poured. Anything that needs your yes is still waiting for it.</p>
+          <p>The count is up to date. Anything that needs your yes is still waiting for it.</p>
         </Chapter>
 
-        {/* Further out, and not built yet: the landing's two future bands told as
-            the day after. Job of the motion: the phone rings, the call is read a
-            line at a time while the line is live, it ends on an offer waiting for
-            a person, and only then does the food come into view, as the next
-            thing and not a part of tonight. */}
+        {/* Further out, and not built yet: the landing's vendor call told as the
+            day after. Job of the motion: the phone rings, the call is read a
+            line at a time while the line is live, and it ends on an offer waiting for
+            a person. */}
         <Chapter
           id="st-next"
           night
@@ -942,26 +916,13 @@ export function Story() {
                   <Check aria-hidden="true" strokeWidth={2.5} /> Offer brought back. <b>Waiting for your yes.</b>
                 </p>
               </figure>
-              <div className="st-soon" data-stage {...k('rise', 68, 80, { '--s0': 68 })}>
-                <header>
-                  <b>Predicting the food.</b>
-                  <em>Coming soon</em>
-                </header>
-                <ul>
-                  {SOON.map(([Icon, name], i) => (
-                    <li key={name} {...k('pop', 74 + i * 5, 80 + i * 5)}>
-                      <Icon aria-hidden="true" strokeWidth={1.75} /> {name}
-                    </li>
-                  ))}
-                </ul>
-              </div>
               <p className="st-sample">Not built yet, and no date. A sample call: the bar, the vendor and the words are invented.</p>
             </div>
           }
         >
           <p>
-            Mudavym will call your vendors: to ask for a better price, to chase a late delivery, to follow up on a
-            credit. Every offer comes back to you. It agrees to nothing without your yes.
+            To ask for a better price, or chase a late delivery. Every offer comes back to you. It agrees to nothing
+            without your yes.
           </p>
           <p>Here it follows up the reply on line 3, once that reply has your yes.</p>
         </Chapter>
@@ -988,8 +949,8 @@ export function Story() {
       <footer className="ld-foot">
         <div className="ld-wrap">
           <Link className="ld-lockup" to="/" aria-label="Mudavym home">
-            <Seal size={18} />
-            <Wordmark size={16} />
+            <Seal size={22} />
+            <Wordmark size={20} />
           </Link>
           <nav aria-label="Legal">
             <Link to="/privacy">Privacy</Link>

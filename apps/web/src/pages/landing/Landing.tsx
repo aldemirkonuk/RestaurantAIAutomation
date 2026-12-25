@@ -1,42 +1,30 @@
 /**
- * The landing page at `/` for a stranger (ADR 0320, rebuilt by ADR 0344).
+ * The landing page at `/` for a stranger (ADR 0320, ADR 0344, ADR 0431).
  *
- * The whole platform in one read: a sample house's evening running in the hero,
- * the seven places a back office lives settling into one system, what each part
- * does, one delivery followed from the door to the books, the same evening with
- * and without it, what it notices, the reader's own week in hours (it promises
- * no saving), how it asks before it acts, what happens to the house's data,
- * the goals it is built toward, the vendor calls it will make (not built, no
- * date), what is coming after the back office (predicting the food itself,
- * parked by ADR 0342, so it says it is not built and prints no figure and no
- * date), plain answers, the price line and one button.
+ * One screen says what Mudavym is and shows it working; everything after it is
+ * opened by the reader: three views of the system at work, the parts of the
+ * house it runs, the approval it always waits for, and the questions.
  * Every figure and name on the page is a sample and is labelled as one beside
- * it. The page sets no cookie, loads no third-party script and sends
- * nothing anywhere; every link is a route of the app or an anchor on the page.
+ * it. The page sets no cookie, loads no third-party script and sends nothing
+ * anywhere; every link is a route of the app or an anchor on the page.
  *
- * Every motion has a stated job, written beside it. Motion is transform and
- * opacity only, there is no window scroll listener (IntersectionObservers do
- * that work), and `prefers-reduced-motion` shows every finished state at once.
- *
- * Colours come from the `.mudavym` tokens, so the page follows the person's
- * ground choice (ADR 0169). The copy carries no em or en dash, like every other
- * public page (seo.test.ts).
+ * Motion is transform and opacity only, with no scroll listener, and
+ * `prefers-reduced-motion` shows every finished state at once. Colours come from
+ * the `.mudavym` tokens. The copy carries no em or en dash (seo.test.ts).
  */
 import { CSSProperties, Fragment, MouseEvent, ReactNode, Ref, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { writeLandingHouseName, LANDING_NAME_MAX } from '../../lib/landingHouseName';
 import {
   ArrowRight,
+  BookOpen,
   Check,
-  ChefHat,
-  ChevronLeft,
-  ChevronRight,
   ClipboardList,
   Coins,
   EyeOff,
   FileText,
-  Grape,
   KeyRound,
+  LayoutGrid,
   Lock,
   Mail,
   MessageSquare,
@@ -51,6 +39,7 @@ import {
   Wine,
 } from 'lucide-react';
 import { Seal } from '../../components/mudavym/Seal';
+import { SlidingPill } from '../../components/mudavym/SlidingPill';
 import { Wordmark } from '../../components/mudavym/Wordmark';
 import './landing.css';
 import { CTA, JOIN, START } from './doors';
@@ -203,12 +192,9 @@ function Feed({ reduced }: { reduced: boolean }) {
     <div className="ld-feed" ref={ref}>
       <div className="ld-feed-head">
         <div>
-          <b>Tonight at a sample house</b>
-          <span>Every name and number here is invented.</span>
+          <b>Tonight, a sample house</b>
+          <span>Invented names and numbers.</span>
         </div>
-        <span className="ld-live" aria-hidden="true">
-          <i /> Running
-        </span>
       </div>
       <ol className="ld-feed-list" aria-label="A sample evening, newest first" aria-live="off">
         {items.map((it, i) => (
@@ -255,22 +241,7 @@ function Feed({ reduced }: { reduced: boolean }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Seven places a back office lives, settling into one.                */
-/* ------------------------------------------------------------------ */
-
-/** [what it is today, what it becomes, scatter x, y (px), turn (deg)] */
-const SCATTER: readonly [string, string, number, number, number][] = [
-  ['Paper invoices', 'Receiving', -46, -34, -9],
-  ['The cellar spreadsheet', 'Inventory', 38, -52, 7],
-  ['Vendor texts', 'Vendor mail', -60, 26, 6],
-  ['A sales export', 'Sales', 52, 18, -8],
-  ['The clipboard count', 'Counts', -24, 58, 11],
-  ['Four inboxes', 'One inbox', 64, 46, -5],
-  ['A calculator', 'Insights', -8, -66, 4],
-];
-
-/* ------------------------------------------------------------------ */
-/* The platform: what each part does, each with its picture.           */
+/* What it runs: each part, opened by the reader, with its picture.     */
 /* ------------------------------------------------------------------ */
 
 function MiniInvoice() {
@@ -348,16 +319,6 @@ function MiniPos() {
   );
 }
 
-function MiniSpark() {
-  return (
-    <svg className="ld-mini-spark" viewBox="0 0 240 70" aria-hidden="true" preserveAspectRatio="none">
-      <path className="ld-spark-agreed" d="M4 52 H236" />
-      <path className="ld-spark-line" pathLength={1} d="M4 52 L60 50 L118 44 L176 30 L236 18" />
-      <path className="ld-spark-dot" d="M236 18 h0" />
-    </svg>
-  );
-}
-
 function MiniAsk() {
   return (
     <div className="ld-mini-ask" aria-hidden="true">
@@ -373,54 +334,186 @@ function MiniAsk() {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* What it notices.                                                     */
+/* ------------------------------------------------------------------ */
+
+interface Notice {
+  kind: string;
+  text: string;
+  worth?: string;
+  /** A tiny picture: a line (points 0..1, higher is more) or bars. */
+  line?: number[];
+  bars?: number[];
+}
+
+const NOTICES: readonly Notice[] = [
+  {
+    kind: 'Price drift',
+    text: 'Gin 1 L went from $24.00 to $25.90 over three deliveries. You agreed $24.00.',
+    worth: money(12 * 1.9) + ' on the last delivery',
+    line: [0.2, 0.32, 0.5, 0.82],
+  },
+  {
+    kind: 'Billed, not delivered',
+    text: 'Mission Street Produce billed 24 cases of limes on an order for 12.',
+    worth: money(12 * 15.5) + ' to claim',
+    bars: [0.45, 0.9],
+  },
+  {
+    kind: 'Sitting still',
+    text: 'Seven bottles of Barolo 2019 have not sold in 63 days. Feature it or stop reordering it.',
+    worth: money(7 * 66) + ' on the shelf',
+    line: [0.6, 0.58, 0.6, 0.59],
+  },
+  {
+    kind: 'Running short',
+    text: 'Your last four Saturdays each beat the one before. Your lime par is two cases short.',
+    bars: [0.4, 0.55, 0.7, 0.88],
+  },
+  {
+    kind: 'Cost creep',
+    text: 'Wine cost was 31.4% of wine sales last week, up from 28.9%.',
+    line: [0.3, 0.34, 0.33, 0.62],
+  },
+  {
+    kind: 'A better source',
+    text: 'Two vendors carry your Albariño. Larkspur is $1.10 a bottle less, and delivers Thursdays.',
+    worth: money(36 * 1.1) + ' a month at your pace',
+    bars: [0.8, 0.68],
+  },
+];
+
+function NoticePicture({ n }: { n: Notice }) {
+  if (n.line) {
+    const pts = n.line.map((v, i) => `${8 + (i * 104) / (n.line!.length - 1)},${44 - v * 36}`);
+    return (
+      <svg viewBox="0 0 120 50" className="ld-np" aria-hidden="true">
+        <polyline pathLength={1} points={pts.join(' ')} />
+      </svg>
+    );
+  }
+  return (
+    <span className="ld-np ld-np-bars" aria-hidden="true">
+      {(n.bars ?? []).map((v, i) => (
+        <i key={i} style={{ '--h': v, '--i': i } as CSSProperties} />
+      ))}
+    </span>
+  );
+}
+
+function Notices() {
+  return (
+    <>
+      <ul className="ld-notices">
+        {NOTICES.map((n) => (
+          <li key={n.kind}>
+            <div>
+              <b>{n.kind}</b>
+              <p>{n.text}</p>
+              {n.worth ? <span className="ld-mono">{n.worth}</span> : null}
+            </div>
+            <NoticePicture n={n} />
+          </li>
+        ))}
+      </ul>
+      <p className="ld-note">Six sample notices. Every vendor, price and count is invented.</p>
+    </>
+  );
+}
+
 interface Part {
   key: string;
-  title: string;
+  icon: ReactNode;
+  name: string;
+  claim: string;
   body: string;
-  picture: ReactNode;
+  /** What a house uses for this today. */
+  was?: string;
+  picture?: ReactNode;
 }
 
 const PARTS: readonly Part[] = [
   {
-    key: 'rec',
-    title: 'Every invoice, read.',
-    body: 'A photo of the paper is enough. Each line is read, matched to what you ordered and checked against the price you agreed.',
-    picture: <MiniInvoice />,
-  },
-  {
     key: 'inv',
-    title: 'Stock you can trust.',
+    icon: <Wine />,
+    name: 'Stock',
+    claim: 'A count you can trust.',
     body: 'Deliveries and sales move the count by the bottle, and an open bottle by the glass poured.',
+    was: 'The cellar spreadsheet and the clipboard count',
     picture: <MiniShelf />,
   },
   {
+    key: 'mail',
+    icon: <Mail />,
+    name: 'Vendors',
+    claim: 'One inbox for all of them.',
+    body: 'Vendor email lands in one place, and a reply is drafted in your voice.',
+    was: 'Vendor texts and four inboxes',
+    picture: <MiniMail />,
+  },
+  {
+    key: 'rec',
+    icon: <Receipt />,
+    name: 'Invoices',
+    claim: 'Read from a photo, line by line.',
+    body: 'Each line is matched to what you ordered and checked against the price you agreed.',
+    was: 'Paper invoices',
+    picture: <MiniInvoice />,
+  },
+  {
     key: 'ord',
-    title: 'Orders before you run out.',
+    icon: <ShoppingCart />,
+    name: 'Orders',
+    claim: 'Drafted before you run out.',
     body: 'Pars and what sold last week draft the next order. You change it or send it.',
     picture: <MiniOrder />,
   },
   {
-    key: 'mail',
-    title: 'One inbox for every vendor.',
-    body: 'Vendor email lands in one place, is understood, and gets a reply drafted in your voice.',
-    picture: <MiniMail />,
+    key: 'tables',
+    icon: <LayoutGrid />,
+    name: 'Tables',
+    claim: 'Learned from your till.',
+    body: 'The tables come from the checks your till sends, so nobody draws them by hand.',
+  },
+  {
+    key: 'team',
+    icon: <Users />,
+    name: 'Team',
+    claim: 'Who is on, and what they can see.',
+    body: 'Schedule the week in one place. Owners, managers and staff each see only what their role allows.',
+  },
+  {
+    key: 'menu',
+    icon: <BookOpen />,
+    name: 'Menu',
+    claim: 'One photo sets it up.',
+    body: 'Photograph the menu, and Mudavym sets it out as your house’s list.',
   },
   {
     key: 'pos',
-    title: 'Sales from your POS.',
+    icon: <TrendingUp />,
+    name: 'POS',
+    claim: 'What sells moves the shelf.',
     body: 'What sold moves what is on the shelf.',
+    was: 'A sales export',
     picture: <MiniPos />,
   },
   {
     key: 'ins',
-    title: 'It notices before you do.',
+    icon: <Sparkles />,
+    name: 'Analytics',
+    claim: 'It notices before you do.',
     body: 'A price that creeps, a bottle that stopped selling, a count that does not match the sales.',
-    picture: <MiniSpark />,
+    was: 'A calculator',
+    picture: <Notices />,
   },
   {
     key: 'ask',
-    title: 'Ask it anything.',
-    body: 'Questions about the house get answers from your own records, with the numbers behind them.',
+    icon: <MessageSquare />,
+    name: 'Ask',
+    claim: 'Any question about the house.',
+    body: 'Answers come from your own records, with the numbers behind them.',
     picture: <MiniAsk />,
   },
 ];
@@ -435,12 +528,12 @@ interface Beat {
 }
 
 const BEATS: readonly Beat[] = [
-  { title: 'It arrives.', body: 'Someone at the door takes a photo of the paper invoice. That is the whole job at the door.' },
-  { title: 'It is read.', body: 'Every line comes off the page: item, size, count and price, matched to the order you placed.' },
-  { title: 'It is checked.', body: 'Prices against what you agreed, counts against what came through the door. Anything off is held.' },
-  { title: 'It is counted.', body: 'What arrived goes into stock by the bottle, so tonight’s count already knows.' },
-  { title: 'It is answered.', body: 'A credit request is drafted to the vendor with the lines and the numbers. You approve it.' },
-  { title: 'It is remembered.', body: 'The agreed price, the six still owed, the vendor’s habits. The next order starts from all of it.' },
+  { title: 'It arrives.', body: 'Someone photographs the paper invoice. That is the whole job at the door.' },
+  { title: 'It is read.', body: 'Item, size, count and price, matched to the order you placed.' },
+  { title: 'It is checked.', body: 'Against the price you agreed and what came in. Anything off is held.' },
+  { title: 'It is counted.', body: 'What arrived goes into stock by the bottle, ready for tonight’s count.' },
+  { title: 'It is answered.', body: 'A credit request is drafted with the lines and numbers. You approve it.' },
+  { title: 'It is remembered.', body: 'The agreed price and the six still owed. The next order starts from them.' },
 ];
 
 interface StageLine {
@@ -525,71 +618,67 @@ function Stage({ step }: { step: number }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* What it notices.                                                     */
-/* ------------------------------------------------------------------ */
+/** How long each step of the delivery is held while it plays itself. */
+const BEAT_STEP = 2200;
 
-interface Notice {
-  kind: string;
-  text: string;
-  worth?: string;
-  /** A tiny picture: a line (points 0..1, higher is more) or bars. */
-  line?: number[];
-  bars?: number[];
-}
+/** Job of the motion: the paper changes as the step is named, so the words and
+ *  the picture are always about the same moment. It plays once when first seen
+ *  and stops for good the moment the reader picks a step. */
+function Delivery({ reduced }: { reduced: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const last = BEATS.length - 1;
+  const [step, setStep] = useState(reduced ? last : 0);
+  const [playing, setPlaying] = useState(false);
 
-const NOTICES: readonly Notice[] = [
-  {
-    kind: 'Price drift',
-    text: 'Gin 1 L went from $24.00 to $25.90 over three deliveries. You agreed $24.00.',
-    worth: money(12 * 1.9) + ' on the last delivery',
-    line: [0.2, 0.32, 0.5, 0.82],
-  },
-  {
-    kind: 'Billed, not delivered',
-    text: 'Mission Street Produce billed 24 cases of limes on an order for 12.',
-    worth: money(12 * 15.5) + ' to claim',
-    bars: [0.45, 0.9],
-  },
-  {
-    kind: 'Sitting still',
-    text: 'Seven bottles of Barolo 2019 have not sold in 63 days. Feature it or stop reordering it.',
-    worth: money(7 * 66) + ' on the shelf',
-    line: [0.6, 0.58, 0.6, 0.59],
-  },
-  {
-    kind: 'Running short',
-    text: 'Your last four Saturdays each beat the one before. Your lime par is two cases short.',
-    bars: [0.4, 0.55, 0.7, 0.88],
-  },
-  {
-    kind: 'Cost creep',
-    text: 'Wine cost was 31.4% of wine sales last week, up from 28.9%.',
-    line: [0.3, 0.34, 0.33, 0.62],
-  },
-  {
-    kind: 'A better source',
-    text: 'Two vendors carry your Albariño. Larkspur is $1.10 a bottle less, and delivers Thursdays.',
-    worth: money(36 * 1.1) + ' a month at your pace',
-    bars: [0.8, 0.68],
-  },
-];
-
-function NoticePicture({ n }: { n: Notice }) {
-  if (n.line) {
-    const pts = n.line.map((v, i) => `${8 + (i * 104) / (n.line!.length - 1)},${44 - v * 36}`);
-    return (
-      <svg viewBox="0 0 120 50" className="ld-np" aria-hidden="true">
-        <polyline pathLength={1} points={pts.join(' ')} />
-      </svg>
+  useEffect(() => {
+    const el = ref.current;
+    if (reduced || !el || !hasObserver()) return;
+    const io = new IntersectionObserver(
+      (es) => {
+        if (!es.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        setPlaying(true);
+      },
+      { threshold: 0.4 },
     );
-  }
+    io.observe(el);
+    return () => io.disconnect();
+  }, [reduced]);
+
+  useEffect(() => {
+    if (!playing) return;
+    if (step >= last) {
+      setPlaying(false);
+      return;
+    }
+    const t = window.setTimeout(() => setStep((n) => Math.min(n + 1, last)), BEAT_STEP);
+    return () => window.clearTimeout(t);
+  }, [playing, step, last]);
+
   return (
-    <span className="ld-np ld-np-bars" aria-hidden="true">
-      {(n.bars ?? []).map((v, i) => (
-        <i key={i} style={{ '--h': v, '--i': i } as CSSProperties} />
-      ))}
-    </span>
+    <div className="ld-story" ref={ref}>
+      <ol className="ld-beats">
+        {BEATS.map((b, i) => (
+          <li key={b.title} className={i === step ? 'is-now' : undefined}>
+            <button
+              type="button"
+              aria-current={i === step ? 'step' : undefined}
+              onClick={() => {
+                setPlaying(false);
+                setStep(i);
+              }}
+            >
+              <span className="ld-beat-n">{i + 1}</span>
+              <span className="ld-beat-t">{b.title}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="ld-story-stage">
+        <p className="ld-beat-say">{BEATS[step].body}</p>
+        <Stage step={step} />
+      </div>
+    </div>
   );
 }
 
@@ -611,134 +700,6 @@ const ROAD: readonly [string, string, string][] = [
   ['Then', 'The bakery.', 'Flour to finished loaf: ingredients, recipes, batches and waste. The first step into food.'],
   ['After that', 'The whole kitchen.', 'Every station and every ingredient, from the delivery door to the plate.'],
 ];
-
-/* ------------------------------------------------------------------ */
-/* Coming soon: predicting the food itself. Taste prediction is parked  */
-/* as research (ADR 0342), so this says what is coming and prints no     */
-/* figure and no date. The map is a picture, labelled as a sample.      */
-/* ------------------------------------------------------------------ */
-
-const SOON: readonly [ReactNode, string, string][] = [
-  [<ChefHat key="t" />, 'How it will taste.', 'A dish read as parts you can measure, so a new plate can be judged before the first one leaves the pass.'],
-  [<Grape key="p" />, 'What to pour beside it.', 'Pairings from what the dish and the bottle are made of, and from what your guests already order together.'],
-  [<Users key="g" />, 'Who will love it.', 'Learned from your own house’s sales, not from a stranger’s star ratings.'],
-];
-
-/** [name, dish or pour, x across lighter to richer, y down brighter to earthier, label on the left]. Invented. */
-const TASTE: readonly [string, 'dish' | 'pour', number, number, boolean?][] = [
-  ['Oysters', 'dish', 11, 17],
-  ['Sancerre', 'pour', 31, 9],
-  ['Ceviche', 'dish', 15, 31],
-  ['Albariño', 'pour', 39, 23],
-  ['Roast chicken', 'dish', 47, 43],
-  ['Pinot noir', 'pour', 70, 34],
-  ['Short rib', 'dish', 64, 74, true],
-  ['Rioja', 'pour', 88, 66, true],
-  ['Lamb shoulder', 'dish', 80, 87, true],
-  ['Barolo', 'pour', 93, 76, true],
-];
-/** The dish nobody has cooked yet, and the pour read from where it lands. */
-const TASTE_NEW: [number, number] = [26, 66];
-const TASTE_MATCH: [number, number] = [52, 54];
-const PRINT: readonly [string, number][] = [
-  ['Sweet', 0.34],
-  ['Sour', 0.22],
-  ['Salt', 0.52],
-  ['Bitter', 0.3],
-  ['Savory', 0.74],
-  ['Rich', 0.84],
-];
-
-/** A section's number and name. Job of its motion: the rule draws first, so the
- *  eye knows a new part of the page begins before it reads the heading. */
-function Kicker({ n, children }: { n: string; children: ReactNode }) {
-  return (
-    <p className="ld-kicker" data-reveal>
-      <span className="ld-mono">{n}</span>
-      {children}
-    </p>
-  );
-}
-
-function TasteMap() {
-  return (
-    <figure
-      className="ld-taste"
-      data-reveal
-      role="img"
-      aria-label="A sample taste map: dishes and wines placed by how they taste, and a dish nobody has cooked yet placed among them, with the wine to pour beside it."
-    >
-      <div className="ld-taste-head">
-        <span className="ld-taste-key">
-          <i className="is-dish" /> Dishes <i className="is-pour" /> Wines
-        </span>
-        <span className="ld-stage-sample">Sample</span>
-      </div>
-      <div className="ld-taste-map">
-        <span className="ld-taste-x">
-          <i>lighter</i>
-          <i>richer</i>
-        </span>
-        <span className="ld-taste-y">
-          <i>brighter</i>
-          <i>earthier</i>
-        </span>
-        <svg className="ld-taste-link" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <line x1={TASTE_NEW[0]} y1={TASTE_NEW[1]} x2={TASTE_MATCH[0]} y2={TASTE_MATCH[1]} />
-        </svg>
-        {TASTE.map(([name, kind, x, y, left], i) => (
-          <span
-            key={name}
-            className={`ld-dot is-${kind}${left ? ' is-left' : ''}`}
-            style={
-              {
-                '--x': `${x}%`,
-                '--y': `${y}%`,
-                '--fx': `${((i * 37) % 9) * 14 - 56}px`,
-                '--fy': `${((i * 53) % 7) * 16 - 48}px`,
-                '--i': i,
-              } as CSSProperties
-            }
-          >
-            <i />
-            {name}
-          </span>
-        ))}
-        <span
-          className="ld-dot is-pour is-match"
-          style={{ '--x': `${TASTE_MATCH[0]}%`, '--y': `${TASTE_MATCH[1]}%` } as CSSProperties}
-        >
-          <i />
-          Chardonnay
-        </span>
-        <span
-          className="ld-dot is-new"
-          style={{ '--x': `${TASTE_NEW[0]}%`, '--y': `${TASTE_NEW[1]}%` } as CSSProperties}
-        >
-          <i />
-          New dish
-        </span>
-      </div>
-      <div className="ld-taste-print">
-        <div className="ld-taste-print-head">
-          <b>Charred leeks, brown butter</b>
-          <span>Not cooked yet</span>
-        </div>
-        <ul>
-          {PRINT.map(([k, v], i) => (
-            <li key={k} style={{ '--v': v, '--i': i } as CSSProperties}>
-              <span>{k}</span>
-              <i />
-            </li>
-          ))}
-        </ul>
-        <p>
-          Pour beside it: <b>Chardonnay</b>
-        </p>
-      </div>
-    </figure>
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /* The same evening, twice: the way it goes now and the way it goes on  */
@@ -824,7 +785,7 @@ function Evening({ reduced }: { reduced: boolean }) {
 
   // The switch is an attribute, not a class, for the reason the approval card gives.
   return (
-    <div className="ld-eve" ref={ref} data-on={on || undefined} data-reveal>
+    <div className="ld-eve" ref={ref} data-on={on || undefined}>
       <div className="ld-eve-switch" role="group" aria-label="Which evening to show">
         <span className="ld-eve-thumb" aria-hidden="true" />
         <button type="button" aria-pressed={!on} onClick={() => pick(false)}>
@@ -914,7 +875,7 @@ function Numbers() {
   const { parts, total, cost } = week(v);
   const top = Math.max(...parts.map(([, h]) => h), 0.001);
   return (
-    <div className="ld-calc" data-reveal>
+    <div className="ld-calc">
       <div className="ld-calc-in" role="group" aria-label="Your week">
         {DIALS.map((d) => (
           <label key={d.key} className="ld-dial">
@@ -963,8 +924,7 @@ function Numbers() {
           ))}
         </ul>
         <p className="ld-calc-why">
-          This is the work Mudavym is built to take on. How much of it comes back to your house is something we
-          measure with you, not a number we promise here.
+          This is the work Mudavym takes on. How much comes back to your house, we measure with you.
         </p>
       </div>
     </div>
@@ -973,7 +933,7 @@ function Numbers() {
 
 /* ------------------------------------------------------------------ */
 /* Further out: it calls your vendors. Not built (the founder's word,  */
-/* 2026-10-28), so like the food band it prints no figure and no date.  */
+/* 2026-10-28), so it prints no figure and no date.  */
 /* ------------------------------------------------------------------ */
 
 /** A sample call. The bar, the vendor and the words are invented; the note says so. */
@@ -989,7 +949,7 @@ const CALL: readonly ['us' | 'them', string][] = [
  *  moves only while the call is being read, then stops. */
 function Call() {
   return (
-    <figure className="ld-call-card" data-reveal aria-label="A sample call to a vendor">
+    <figure className="ld-call-card" aria-label="A sample call to a vendor">
       <div className="ld-call-head">
         <span className="ld-call-icon" aria-hidden="true">
           <PhoneCall strokeWidth={2} />
@@ -1067,21 +1027,52 @@ const FAQ: readonly [string, string][] = [
 /* The page.                                                            */
 /* ------------------------------------------------------------------ */
 
+/** The three ways to watch it work. The value is also the anchor that opens it. */
+type View = 'how' | 'evening' | 'numbers';
+const VIEWS: readonly { value: View; label: string }[] = [
+  { value: 'how', label: 'A delivery' },
+  { value: 'evening', label: 'An evening' },
+  { value: 'numbers', label: 'Your week' },
+];
+
+function Question({ q, id, children }: { q: string; id?: string; children: ReactNode }) {
+  return (
+    <details className="ld-faq-item" id={id}>
+      <summary>
+        {q}
+        <Plus strokeWidth={2} aria-hidden="true" />
+      </summary>
+      {children}
+    </details>
+  );
+}
+
 export function Landing() {
   const [reduced] = useState(reducedMotion);
   const rootRef = useRef<HTMLDivElement>(null);
   const heroCtaRef = useRef<HTMLAnchorElement>(null);
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const [houseName, setHouseName] = useState('');
   // Every Start free carries the typed name, not only the hero's (r112 onboarding-4).
   const carryName = () => writeLandingHouseName(houseName);
   const closeRef = useRef<HTMLElement>(null);
-  const storyRef = useRef<HTMLDivElement>(null);
-  const railRef = useRef<HTMLDivElement>(null);
   const [dock, setDock] = useState(false);
-  const [step, setStep] = useState(reduced ? BEATS.length - 1 : 0);
-  const [railEnd, setRailEnd] = useState<[boolean, boolean]>([true, false]);
+  const [view, setView] = useState<View>('how');
   const [sent, setSent] = useState(false);
+
+  // Links written before the page was folded still land: the view or the
+  // question an old anchor names is opened, then scrolled to.
+  useEffect(() => {
+    const id = hash.slice(1);
+    if (!id) return;
+    if (id === 'evening' || id === 'numbers') setView(id);
+    const el = document.getElementById(id === 'evening' || id === 'numbers' ? 'how' : id === 'next' ? 'goals' : id);
+    if (!el) return;
+    const fold = el.closest('details');
+    if (fold) fold.open = true;
+    el.scrollIntoView?.({ block: 'start' });
+  }, [hash]);
 
   // Job: a block enters once, when it is first seen, so the reader's eye lands on
   // what just arrived. Reduced motion, or no observer, shows everything at once.
@@ -1102,66 +1093,11 @@ export function Landing() {
           }
         }
       },
-      // A fifth in view is enough: a block on a phone can be taller than the screen.
-      { threshold: 0.2 },
+      { threshold: 0.1 },
     );
     targets.forEach((t) => io.observe(t));
     return () => io.disconnect();
   }, [reduced]);
-
-  // Job: the delivery on the stage moves on as the reader reaches each beat, so
-  // the words and the picture are always about the same moment. The beat that
-  // crosses the middle of the screen is the one being read.
-  useEffect(() => {
-    const story = storyRef.current;
-    if (reduced || !story || !hasObserver()) return;
-    const beats = Array.from(story.querySelectorAll<HTMLElement>('[data-beat]'));
-    // Below 960px the stage is pinned over the top half, so the line the reader
-    // is on sits lower, under the stage, not behind it.
-    const narrow = (() => {
-      try {
-        return window.matchMedia('(max-width: 959px)').matches === true;
-      } catch {
-        return false;
-      }
-    })();
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) setStep(Number((e.target as HTMLElement).dataset.beat));
-        }
-      },
-      { rootMargin: narrow ? '-72% 0px -26% 0px' : '-48% 0px -48% 0px', threshold: 0 },
-    );
-    beats.forEach((b) => io.observe(b));
-    return () => io.disconnect();
-  }, [reduced]);
-
-  // The rail's arrows know when the first or last notice is fully in view.
-  useEffect(() => {
-    const rail = railRef.current;
-    if (!rail || !hasObserver()) return;
-    const cards = rail.querySelectorAll<HTMLElement>('.ld-notice');
-    const first = cards[0];
-    const last = cards[cards.length - 1];
-    if (!first || !last) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        setRailEnd((prev) => {
-          const next: [boolean, boolean] = [prev[0], prev[1]];
-          for (const e of entries) {
-            if (e.target === first) next[0] = e.intersectionRatio > 0.9;
-            if (e.target === last) next[1] = e.intersectionRatio > 0.9;
-          }
-          return next;
-        });
-      },
-      { root: rail, threshold: [0, 0.9, 1] },
-    );
-    io.observe(first);
-    io.observe(last);
-    return () => io.disconnect();
-  }, []);
 
   // On a phone, the one button follows once the hero's is out of view, and
   // steps aside when the closing one is on screen.
@@ -1201,13 +1137,6 @@ export function Landing() {
     el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
   };
 
-  const slide = (dir: 1 | -1) => {
-    const rail = railRef.current;
-    if (!rail) return;
-    const card = rail.querySelector<HTMLElement>('.ld-notice');
-    rail.scrollBy({ left: dir * ((card?.offsetWidth ?? 320) + 16), behavior: reduced ? 'auto' : 'smooth' });
-  };
-
   const headline = ['Your', 'back', 'of', 'house,'];
   const SEE_IT_WORK = '/l/day/';
 
@@ -1220,17 +1149,11 @@ export function Landing() {
             <Wordmark size={20} />
           </Link>
           <nav aria-label="Page">
-            <a className="ld-nav-hide" href="#platform" onClick={(e) => jump(e, 'platform')}>
-              Platform
-            </a>
             <a className="ld-nav-hide" href="#how" onClick={(e) => jump(e, 'how')}>
               How it works
             </a>
-            <a className="ld-nav-hide" href="#goals" onClick={(e) => jump(e, 'goals')}>
-              Goals
-            </a>
-            <a className="ld-nav-hide" href="#next" onClick={(e) => jump(e, 'next')}>
-              Coming soon
+            <a className="ld-nav-hide" href="#platform" onClick={(e) => jump(e, 'platform')}>
+              What it runs
             </a>
             <Link className="ld-nav-hide" to="/story">
               The story
@@ -1239,20 +1162,14 @@ export function Landing() {
             <Go to={START} className="ld-btn ld-btn-sm" onGo={carryName} />
           </nav>
         </div>
-        {/* Job: fills as the page is read, so the reader knows how much is left.
-            It runs on the scroll timeline in CSS; there is no scroll listener. */}
-        <span className="ld-progress" aria-hidden="true" />
       </header>
 
       <main>
-        {/* Hero. Job of the motion: the headline arrives a word at a time so it is
-            read before anything moves beside it; then the evening starts. */}
+        {/* Job of the motion: the headline arrives a word at a time so it is read
+            before anything moves beside it; then the evening starts. */}
         <section className="ld-hero">
           <div className="ld-wrap">
             <div className="ld-hero-copy">
-              <p className="ld-eyebrow ld-hrise" style={{ '--d': 0 } as CSSProperties}>
-                AI-native restaurant operations
-              </p>
               <h1>
                 {headline.map((w, i) => (
                   <Fragment key={i}>
@@ -1266,8 +1183,8 @@ export function Landing() {
                 </span>
               </h1>
               <p className="ld-sub ld-hrise" style={{ '--d': 1 } as CSSProperties}>
-                One system counts your stock, talks to your vendors, checks every invoice, learns your tables,
-                schedules your team, and asks before anything leaves.
+                Stock, vendors, invoices, orders, tables, team, menu, POS: one system. It asks before anything
+                leaves.
               </p>
               <div className="ld-cta ld-hrise" style={{ '--d': 2 } as CSSProperties}>
                 <form
@@ -1304,162 +1221,83 @@ export function Landing() {
           </div>
         </section>
 
-        {/* Seven places become one. Job: the scattered tools settle into one grid
-            and each takes its new name, which is the claim of the section. */}
-        <section className="ld-block ld-one">
+        <section className="ld-block" id="how">
           <div className="ld-wrap">
-            <Kicker n="01">One system</Kicker>
-            <h2 data-reveal className="ld-rise">
-              Seven places your back office lives today. <span className="ld-seal">One system.</span>
-            </h2>
-            <ul className="ld-scatter" data-reveal>
-              {SCATTER.map(([was, now, x, y, r], i) => (
-                <li
-                  key={was}
-                  style={{ '--x': `${x}px`, '--y': `${y}px`, '--r': `${r}deg`, '--i': i } as CSSProperties}
-                >
-                  <s>{was}</s>
-                  <span>{now}</span>
+            <div className="ld-head">
+              <h2>Watch it work.</h2>
+              <SlidingPill
+                className="ld-views"
+                ariaLabel="What to watch"
+                role="tablist"
+                options={VIEWS}
+                value={view}
+                onChange={setView}
+              />
+            </div>
+            <div hidden={view !== 'how'}>
+              <Delivery reduced={reduced} />
+              <p className="ld-note">A sample delivery. The vendor and every price are invented.</p>
+            </div>
+            <div id="evening" hidden={view !== 'evening'}>
+              <Evening reduced={reduced} />
+              <p className="ld-note">A sample evening. The bar, the times and the price are invented.</p>
+            </div>
+            <div id="numbers" className="ld-numbers" hidden={view !== 'numbers'}>
+              <Numbers />
+              <p className="ld-note">
+                Your numbers stay on this page. The starting values are placeholders, not averages, and a month here is
+                52 weeks over 12.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="ld-block" id="platform">
+          <div className="ld-wrap">
+            <div className="ld-head">
+              <h2>One system, every part.</h2>
+              <p className="ld-note">Every name and number in these pictures is a sample.</p>
+            </div>
+            <ul className="ld-parts">
+              {PARTS.map((p) => (
+                <li key={p.key}>
+                  <details>
+                    <summary>
+                      <span className="ld-part-icon" aria-hidden="true">
+                        {p.icon}
+                      </span>
+                      <span className="ld-part-name">
+                        <b>{p.name}</b>
+                        <span>{p.claim}</span>
+                      </span>
+                      <Plus strokeWidth={2} aria-hidden="true" />
+                    </summary>
+                    <div className="ld-part-body">
+                      <p>{p.body}</p>
+                      {p.was ? (
+                        <p className="ld-part-was">
+                          Instead of: <span>{p.was}</span>
+                        </p>
+                      ) : null}
+                      {p.picture}
+                    </div>
+                  </details>
                 </li>
               ))}
             </ul>
           </div>
         </section>
 
-        {/* The platform. Each picture plays its job once, when its cell is seen. */}
-        <section className="ld-block" id="platform">
-          <div className="ld-wrap">
-            <Kicker n="02">The platform</Kicker>
-            <h2 data-reveal className="ld-rise">
-              Everything behind the pass, <span className="ld-seal">in one place.</span>
-            </h2>
-            <div className="ld-bento">
-              {PARTS.map((p, i) => (
-                <article
-                  key={p.key}
-                  className={`ld-cell ld-cell-${p.key}`}
-                  data-reveal
-                  style={{ '--i': i % 3 } as CSSProperties}
-                >
-                  <div className="ld-cell-pic">{p.picture}</div>
-                  <h3>{p.title}</h3>
-                  <p>{p.body}</p>
-                </article>
-              ))}
-            </div>
-            <p className="ld-note" data-reveal>
-              Every name and number in these pictures is a sample.
-            </p>
-          </div>
-        </section>
-
-        {/* One delivery. The stage stays in view while the beats pass beside it. */}
-        <section className="ld-block" id="how">
-          <div className="ld-wrap">
-            <Kicker n="03">How it works</Kicker>
-            <h2 data-reveal className="ld-rise">
-              One delivery, <span className="ld-seal">from the door to the books.</span>
-            </h2>
-            <div className="ld-story" ref={storyRef}>
-              <div className="ld-story-stage" data-reveal>
-                <Stage step={step} />
-              </div>
-              <ol className="ld-beats">
-                {BEATS.map((b, i) => (
-                  <li key={b.title} data-beat={i} className={i === step ? 'is-now' : i < step ? 'is-past' : undefined}>
-                    <h3>{b.title}</h3>
-                    <p>{b.body}</p>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </div>
-        </section>
-
-        {/* What it notices. Job of the motion: each little chart draws itself as
-            its card arrives, which is the noticing. */}
-        {/* The same evening, twice. Its motion's job is written on Evening. */}
-        <section className="ld-block ld-before" id="evening">
-          <div className="ld-wrap">
-            <Kicker n="04">Before and after</Kicker>
-            <h2 data-reveal className="ld-rise">
-              The same evening. <span className="ld-seal">Twice.</span>
-            </h2>
-            <p className="ld-lede" data-reveal>
-              Five moments from one night at a sample wine bar: the way they go now, and the way they go on
-              Mudavym. Flip it and watch the same hours change.
-            </p>
-            <Evening reduced={reduced} />
-            <p className="ld-note">A sample evening. The bar, the times and the price are invented.</p>
-          </div>
-        </section>
-
-        <section className="ld-block ld-notices">
-          <div className="ld-wrap">
-            <Kicker n="05">What it notices</Kicker>
-            <div className="ld-rail-head">
-              <h2 data-reveal className="ld-rise">
-                It notices <span className="ld-seal">before you do.</span>
-              </h2>
-              <div className="ld-rail-btns">
-                <button type="button" onClick={() => slide(-1)} disabled={railEnd[0]} aria-label="Earlier notices">
-                  <ChevronLeft strokeWidth={2} aria-hidden="true" />
-                </button>
-                <button type="button" onClick={() => slide(1)} disabled={railEnd[1]} aria-label="More notices">
-                  <ChevronRight strokeWidth={2} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </div>
-          <div className="ld-rail" ref={railRef} data-reveal>
-            {NOTICES.map((n, i) => (
-              <article key={n.kind} className="ld-notice" style={{ '--i': i } as CSSProperties}>
-                <div className="ld-notice-top">
-                  <span>{n.kind}</span>
-                  <NoticePicture n={n} />
-                </div>
-                <p>{n.text}</p>
-                {n.worth ? <b className="ld-mono">{n.worth}</b> : <b className="ld-notice-quiet">Worth a look</b>}
-              </article>
-            ))}
-          </div>
-          <div className="ld-wrap">
-            <p className="ld-note">Six sample notices. Every vendor, price and count is invented.</p>
-          </div>
-        </section>
-
-        {/* Your numbers. Its motion's job is written on Numbers. */}
-        <section className="ld-block ld-numbers" id="numbers">
-          <div className="ld-wrap">
-            <Kicker n="06">Your numbers</Kicker>
-            <h2 data-reveal className="ld-rise">
-              Your week, <span className="ld-seal">in hours.</span>
-            </h2>
-            <p className="ld-lede" data-reveal>
-              Move each slider to your house and see where the back office takes your time now.
-            </p>
-            <Numbers />
-            <p className="ld-note">
-              Your numbers stay on this page. The starting values are placeholders, not averages, and a month here
-              is 52 weeks over 12.
-            </p>
-          </div>
-        </section>
-
-        {/* It asks first. Job of the motion: the reader presses yes and sees what
-            a yes does, written down. Nothing is sent from this page. */}
+        {/* Job of the motion: the reader presses yes and sees what a yes does,
+            written down. Nothing is sent from this page. */}
         <section className="ld-block ld-trust">
           <div className="ld-wrap">
-            <div data-reveal className="ld-rise">
-              <Kicker n="07">It asks first</Kicker>
-              <h2>
-                It runs itself. <span className="ld-seal">Never without you.</span>
-              </h2>
+            <div data-reveal>
+              <h2>Never without you.</h2>
               <ul className="ld-rules">
                 <li>Orders and replies to vendors wait for your yes.</li>
-                <li>Automatic replies stay off until you turn them on. Then each one waits two minutes for you to stop it.</li>
-                <li>Order approvals, settings and changes to who has access record who did them and when.</li>
-                <li>Owners, managers and staff each see only what their role allows, on screen and in the server.</li>
+                <li>Automatic replies stay off until you turn them on. Then each waits two minutes for you to stop it.</li>
+                <li>Order approvals, settings and access changes record who did them and when.</li>
               </ul>
             </div>
             {/* The sent state is an attribute, not a class: a className change from
@@ -1473,8 +1311,7 @@ export function Landing() {
                 </div>
               </div>
               <p>
-                Hello Marisol, line 3 of Tuesday&rsquo;s invoice was billed at $22.50 a bottle. We agreed $19.80. Could
-                you credit the $32.40 on the next statement? Thank you.
+                Hello Marisol, line 3 was billed at $22.50 a bottle. We agreed $19.80. Could you credit the $32.40?
               </p>
               <div className="ld-approve-row">
                 {sent ? (
@@ -1496,186 +1333,82 @@ export function Landing() {
                 )}
               </div>
               <p className="ld-approve-log" aria-hidden={!sent}>
-                Logged: approved by you. Asked by Receiving, from a price that disagreed with the agreed one.
+                Logged: approved by you.
               </p>
             </div>
           </div>
         </section>
 
-        {/* Your data. No motion of its own beyond the shared rise: these are
-            promises, and a promise should sit still to be read. */}
-        <section className="ld-block ld-data" id="data">
-          <div className="ld-wrap">
-            <Kicker n="08">Your data</Kicker>
-            <h2 data-reveal className="ld-rise">
-              Your records stay <span className="ld-seal">your house&rsquo;s.</span>
-            </h2>
-            <ul className="ld-data-list">
-              {KEPT.map(([icon, title, body], i) => (
-                <li key={title} data-reveal style={{ '--i': i } as CSSProperties}>
-                  <span className="ld-data-icon" aria-hidden="true">
-                    {icon}
-                  </span>
-                  <b>{title}</b>
-                  <p>{body}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        {/* Goals. Job of the motion: the old way is struck out and the new way
-            takes its place, one goal at a time; then the road draws itself. */}
-        <section className="ld-block ld-goals" id="goals">
-          <div className="ld-wrap">
-            <Kicker n="09">Goals</Kicker>
-            <h2 data-reveal className="ld-rise">
-              What we are building toward, <span className="ld-seal">for every house.</span>
-            </h2>
-            <ul className="ld-goal-list">
-              {GOALS.map(([was, now]) => (
-                <li key={was} data-reveal>
-                  <span className="ld-goal-was">{was}</span>
-                  <ArrowRight className="ld-goal-arrow" strokeWidth={2} aria-hidden="true" />
-                  <span className="ld-goal-now">{now}</span>
-                </li>
-              ))}
-            </ul>
-
-            <div className="ld-road" data-reveal>
-              <h3>Where it goes next.</h3>
-              <ol>
-                {ROAD.map(([when, title, body], i) => (
-                  <li key={when} className={i === 0 ? 'is-here' : undefined} style={{ '--i': i } as CSSProperties}>
-                    <span className="ld-road-when">{when}</span>
-                    <div>
-                      <b>{title}</b>
-                      <p>{body}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-              <p className="ld-north">
-                The goal behind all of it: a back of house that runs itself, so the people in it can stay with the
-                guests.
-              </p>
-            </div>
-
-            <div className="ld-call" id="calls">
-              <div className="ld-call-copy" data-reveal>
-                <p className="ld-pill">
-                  <i /> Further out. Not built yet
-                </p>
-                <h3>It will pick up the phone, too.</h3>
-                <p>
-                  Mudavym will call your vendors: to ask for a better price, to chase a late delivery, to follow up on
-                  a credit. Every offer comes back to you. It agrees to nothing without your yes.
-                </p>
-                <p className="ld-note">Not built yet, and no date. A sample call: the bar, the vendor and the words are invented.</p>
-              </div>
-              <Call />
-            </div>
-          </div>
-        </section>
-
-        {/* Coming soon: the food itself. A dark band, so it reads as the next
-            chapter, not a part of today's product. Job of the motion: dishes and
-            wines settle by how they taste, then a dish nobody has cooked yet lands
-            among them and the pour is read from where it landed. */}
-        <section className="mudavym ld-block ld-soon" id="next" data-ground="charcoal">
-          <div className="ld-wrap">
-            <div className="ld-soon-copy" data-reveal>
-              <p className="ld-kicker ld-kicker-soon" data-reveal>
-                <span className="ld-mono">10</span>
-                Coming soon
-                <em>
-                  <i /> Not built yet
-                </em>
-              </p>
-              <h2>
-                Not just running the kitchen. <span className="ld-seal">Predicting the food.</span>
-              </h2>
-              <p className="ld-soon-lede">
-                Everything above keeps the house running. Further out is the food itself: how a dish will taste
-                before it is cooked, what to pour beside it, and which of your guests will love it.
-              </p>
-              <ul className="ld-soon-points">
-                {SOON.map(([icon, title, body], i) => (
-                  <li key={title} style={{ '--i': i } as CSSProperties}>
-                    <span className="ld-soon-icon" aria-hidden="true">
-                      {icon}
-                    </span>
-                    <div>
-                      <b>{title}</b>
-                      <p>{body}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <TasteMap />
-            <p className="ld-soon-why" data-reveal>
-              It learns from what your house sells. That is why the back office comes first: a house that runs on
-              Mudavym is what gives it something true to learn from.
-            </p>
-            <p className="ld-note ld-soon-note" data-reveal>
-              Not built yet. No date, and no numbers until they are measured. Every dish and position on this map is
-              invented.
-            </p>
-          </div>
-        </section>
-
-        {/* Questions. Job of the motion: the plus turns to a cross and the answer
-            drops in under its question, so it reads as opened, not swapped. */}
         <section className="ld-block ld-faq" id="faq">
           <div className="ld-wrap">
-            <div className="ld-faq-head" data-reveal>
-              <Kicker n="11">Questions</Kicker>
-              <h2>
-                Straight <span className="ld-seal">answers.</span>
-              </h2>
-              <p>What it does today, what it does not, and what it will never do without you.</p>
-            </div>
-            <div className="ld-faq-list" data-reveal>
+            <h2>Straight answers.</h2>
+            <div className="ld-faq-list">
               {FAQ.map(([q, a]) => (
-                <details key={q} className="ld-faq-item">
-                  <summary>
-                    {q}
-                    <Plus strokeWidth={2} aria-hidden="true" />
-                  </summary>
+                <Question key={q} q={q}>
                   <p>{a}</p>
-                </details>
+                </Question>
               ))}
+              <Question q="What happens to our data?" id="data">
+                <ul className="ld-data-list">
+                  {KEPT.map(([icon, title, body]) => (
+                    <li key={title}>
+                      <span className="ld-data-icon" aria-hidden="true">
+                        {icon}
+                      </span>
+                      <b>{title}</b>
+                      <p>{body}</p>
+                    </li>
+                  ))}
+                </ul>
+              </Question>
+              <Question q="What are you building toward?" id="goals">
+                <ul className="ld-goal-list">
+                  {GOALS.map(([was, now]) => (
+                    <li key={was}>
+                      <span className="ld-goal-was">{was}</span>
+                      <ArrowRight className="ld-goal-arrow" strokeWidth={2} aria-hidden="true" />
+                      <span className="ld-goal-now">{now}</span>
+                    </li>
+                  ))}
+                </ul>
+                <ol className="ld-road">
+                  {ROAD.map(([when, title, body], i) => (
+                    <li key={when} className={i === 0 ? 'is-here' : undefined}>
+                      <span className="ld-road-when">{when}</span>
+                      <b>{title}</b>
+                      <p>{body}</p>
+                    </li>
+                  ))}
+                </ol>
+                <p>
+                  The goal behind all of it: a back of house that runs itself, so the people in it can stay with the
+                  guests.
+                </p>
+              </Question>
+              <Question q="Will it call our vendors?" id="calls">
+                <div className="ld-call">
+                  <p>
+                    Not built yet, and no date. It will ask for a better price, chase a late delivery or follow up on a
+                    credit. It agrees to nothing without your yes.
+                  </p>
+                  <Call />
+                  <p className="ld-note">A sample call: the bar, the vendor and the words are invented.</p>
+                </div>
+              </Question>
             </div>
-          </div>
-        </section>
-
-        {/* The price and who we are: the founder's line, nothing invented. */}
-        <section className="ld-block ld-price">
-          <div className="ld-wrap" data-reveal>
-            <h2>Free for the first houses.</h2>
-            <p>
-              We are not charging the first houses, and we have not decided what comes after. Built for a small
-              number of restaurants first.
-            </p>
           </div>
         </section>
 
         <section className="ld-block ld-close" ref={closeRef}>
           <div className="ld-wrap" data-reveal>
-            <h2>
-              Start <span className="ld-seal">tonight.</span>
-            </h2>
-            <p>Photograph your menu to set up the house, then the next invoice at the door.</p>
+            <h2>Free for the first houses.</h2>
+            <p>We have not decided what comes after. Photograph your menu and start tonight.</p>
             <div className="ld-cta">
               <Go to={START} onGo={carryName} />
-              <Link className="ld-btn-ghost" to="/login">
-                Sign in
+              <Link className="ld-btn-ghost" to={JOIN}>
+                I have an invite code
               </Link>
             </div>
-            <p className="ld-close-join">
-              Joining a team? <Link to={JOIN}>I have an invite code</Link>
-            </p>
           </div>
         </section>
       </main>
@@ -1683,8 +1416,8 @@ export function Landing() {
       <footer className="ld-foot">
         <div className="ld-wrap">
           <Link className="ld-lockup" to="/" aria-label="Mudavym home">
-            <Seal size={18} />
-            <Wordmark size={16} />
+            <Seal size={22} />
+            <Wordmark size={20} />
           </Link>
           <nav aria-label="Legal">
             <Link to="/story">The story</Link>

@@ -1,4 +1,5 @@
 import { PublicShell } from '../components/mudavym/PublicShell'
+import '@/components/auth/door.css'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -92,12 +93,11 @@ export function ResetPassword() {
               ? 'Password updated'
               : 'Choose a new password'
         }
-        eyebrow="Account access"
         voice={
           !token
-            ? 'Request another link to continue.'
+            ? undefined
             : success
-              ? 'Your next step is to sign in.'
+              ? undefined
               : 'Use at least eight characters.'
         }
         homeHref="/login"
@@ -107,7 +107,7 @@ export function ResetPassword() {
           </Link>
         }
       >
-        <div className="mdv-pub__plate mdv-pub__stack">
+        <div className="mdv-pub__plate door-plate mdv-pub__stack">
           {!token ? (
             <Link className="mdv-btn mdv-btn--seal" to="/forgot-password">
               Request a new link

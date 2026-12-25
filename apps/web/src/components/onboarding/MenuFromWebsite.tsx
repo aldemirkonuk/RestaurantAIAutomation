@@ -103,7 +103,11 @@ export function MenuFromWebsite({
           <button type="submit" className="mdv-spread-textlink" style={{ minHeight: 44 }}>
             Read the menu from {target.domain}
           </button>
-        ) : null}
+        ) : (
+          <p className="door-aside" style={{ margin: 0, paddingTop: 12 }}>
+            We read the menu from it.
+          </p>
+        )}
       </div>
       {refusal && (
         <p role="alert" className="mdv-alert">

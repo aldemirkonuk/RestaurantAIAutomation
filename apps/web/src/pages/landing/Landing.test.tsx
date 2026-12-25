@@ -1,7 +1,7 @@
 /**
  * The landing page at `/` (ADR 0320, rebuilt by ADR 0344): what a stranger
  * reads, where every link goes, that nothing leaves the page, that every figure
- * says it is a sample, that what is coming prints no figure, and that the two
+ * says it is a sample, that nothing it cannot do yet is promised, and that the two
  * motions that carry meaning (the evening feed, the approval) say the right words.
  */
 import { readFileSync } from 'node:fs';
@@ -31,6 +31,9 @@ function matchMediaWith(reduce: boolean) {
     dispatchEvent: vi.fn(),
   }));
 }
+
+/** The three ways to watch it work share one place; only the chosen one is shown. */
+const show = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
 
 describe('Landing', () => {
   beforeEach(() => matchMediaWith(false));
@@ -93,18 +96,19 @@ describe('Landing', () => {
 
   it('says beside every picture that its names and numbers are samples', () => {
     mount();
-    expect(screen.getByText('Every name and number here is invented.')).toBeTruthy();
+    expect(screen.getByText('Invented names and numbers.')).toBeTruthy();
     expect(screen.getByText('Every name and number in these pictures is a sample.')).toBeTruthy();
-    expect(screen.getByText('Six sample notices. Every vendor, price and count is invented.')).toBeTruthy();
+    expect(screen.getByText('A sample delivery. The vendor and every price are invented.')).toBeTruthy();
     expect(screen.getByText('Try it. Nothing leaves this page.')).toBeTruthy();
     expect(screen.getByText('A sample evening. The bar, the times and the price are invented.')).toBeTruthy();
     expect(
-      screen.getByText('Not built yet, and no date. A sample call: the bar, the vendor and the words are invented.'),
+      screen.getByText('A sample call: the bar, the vendor and the words are invented.'),
     ).toBeTruthy();
   });
 
   it('shows the same evening twice, and lets the reader flip between them', () => {
     const { container } = mount();
+    show('An evening');
     const eve = container.querySelector<HTMLElement>('.ld-eve');
     const without = screen.getByRole('button', { name: 'Without Mudavym' });
     const withIt = screen.getByRole('button', { name: 'With Mudavym' });
@@ -124,11 +128,13 @@ describe('Landing', () => {
   it('shows the new way of the evening at once for a reader who asked for less motion', () => {
     matchMediaWith(true);
     mount();
+    show('An evening');
     expect(screen.getByRole('button', { name: 'With Mudavym' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('adds up the reader’s own week from the sliders, and says what the arithmetic assumes', () => {
     const { container } = mount();
+    show('Your week');
     const sum = () => container.querySelector('.ld-calc-sum b')?.textContent;
     // The placeholders: 14 invoices at 9 minutes, 30 vendor messages at 4, 4 hours of counting.
     const start = week({ inv: 14, invMin: 9, mail: 30, mailMin: 4, count: 4, rate: 25 });
@@ -179,8 +185,10 @@ describe('Landing', () => {
     items.forEach((d) => {
       expect(d.open).toBe(false);
       expect(d.querySelector('summary')?.textContent?.trim()).toMatch(/\?$/);
-      expect(d.querySelector(':scope > p')?.textContent?.length).toBeGreaterThan(0);
+      expect(d.textContent!.length).toBeGreaterThan(d.querySelector('summary')!.textContent!.length);
     });
+    const plain = Array.from(items).filter((d) => d.querySelector(':scope > p'));
+    expect(plain.length).toBeGreaterThanOrEqual(6);
     const send = Array.from(items).find((d) => d.querySelector('summary')?.textContent === 'Will it send anything without me?');
     expect(send?.textContent).toContain('Orders and replies to vendors wait for a person to approve them.');
     expect(container.querySelector('#faq .ld-faq-list')?.textContent).not.toMatch(/\d/);
@@ -194,19 +202,20 @@ describe('Landing', () => {
     }
   });
 
-  it('says what comes after the back office as coming, with no figure and no date', () => {
+  it('names every part it runs, and never promises food prediction (ADR 0431)', () => {
     const { container } = mount();
-    const soon = container.querySelector<HTMLElement>('#next');
-    expect(soon?.querySelector('h2')?.textContent).toBe('Not just running the kitchen. Predicting the food.');
-    expect(soon?.textContent).toContain('Coming soon');
-    expect(soon?.textContent).not.toMatch(/in research|working on next/i);
-    expect(screen.getByText(/^Not built yet\. No date, and no numbers until they are measured\./)).toBeTruthy();
-    expect(screen.getByRole('img', { name: /^A sample taste map/ })).toBeTruthy();
-    // Taste prediction is parked (ADR 0342), so past the section's
-    // own number nothing in it may print a figure.
-    const words = soon?.cloneNode(true) as HTMLElement;
-    words.querySelectorAll('.ld-kicker > .ld-mono').forEach((n) => n.remove());
-    expect(words.textContent).not.toMatch(/\d/);
+    const parts = Array.from(container.querySelectorAll('#platform details summary b')).map((n) => n.textContent);
+    expect(parts).toEqual(['Stock', 'Vendors', 'Invoices', 'Orders', 'Tables', 'Team', 'Menu', 'POS', 'Analytics', 'Ask']);
+    expect(container.textContent).not.toMatch(/predict|taste|coming soon/i);
+  });
+
+  it('shows one of the delivery, the evening and the week at a time', () => {
+    const { container } = mount();
+    const hidden = () => ['numbers', 'evening'].map((id) => container.querySelector(`#${id}`)?.closest('[hidden]') !== null);
+    expect(hidden()).toEqual([true, true]);
+    show('An evening');
+    expect(hidden()).toEqual([true, false]);
+    expect(screen.getByRole('tab', { name: 'An evening' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('runs the evening: a new event arrives, and its ask turns to the answer', () => {
@@ -283,7 +292,7 @@ describe('Landing hero motion', () => {
 
   it('keeps the sentence and the buttons visible from the first frame', () => {
     const { container } = mount();
-    for (const sel of ['.ld-sub', '.ld-cta', '.ld-eyebrow']) {
+    for (const sel of ['.ld-sub', '.ld-cta']) {
       const el = container.querySelector(sel)!;
       expect(el.classList.contains('ld-hrise')).toBe(true);
       expect(el.classList.contains('ld-enter')).toBe(false);

@@ -1,3 +1,4 @@
+import '@/components/auth/door.css'
 import { PublicShell } from '../components/mudavym/PublicShell'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { Link } from 'react-router-dom'
@@ -47,7 +48,6 @@ export default function Privacy() {
       <PublicShell
         title="Privacy & data"
         measure="document"
-        eyebrow="The public record"
         homeHref="/login"
         voice="What the product stores, what connections permit, and where to review your choices."
         footer={
@@ -69,7 +69,7 @@ export default function Privacy() {
           )
         }
       >
-        <div className="mdv-pub__prose">
+        <div className="mdv-pub__prose door-prose">
           <section className="mdv-pub__plate">
             <h2>Your account and browser</h2>
             <p>
@@ -92,10 +92,15 @@ export default function Privacy() {
             <h2>Connected services</h2>
             <p>
               Each provider presents its requested permissions before you
-              connect. These vary: Google Drive uses access to files created or
+              connect.
+            </p>
+            <p>
+              These vary: Google Drive uses access to files created or
               selected for the app; Microsoft Excel requests file read and write
-              access to your OneDrive. Connected credentials are encrypted when
-              stored. Review the specific connection before granting access.
+              access to your OneDrive.
+            </p>
+            <p>
+              Connected credentials are encrypted when stored. Review the specific connection before granting access.
             </p>
             <p>
               Disconnecting stops Mudavym using the saved connection. Review
@@ -162,43 +167,43 @@ export default function Privacy() {
           <section className="mdv-pub__plate">
             <h2>Your controls</h2>
             <ul>
-              <li>
+              <li><p>
                 Review your identity and personal permissions, unlink a sign-in
                 provider, or delete your account in{' '}
                 <Link className="mdv-link" to="/profile">
                   your profile
                 </Link>
                 .
-              </li>
-              <li>
+              </p></li>
+              <li><p>
                 Review services available to your restaurant in{' '}
                 <Link className="mdv-link" to="/connections">
                   Connections
                 </Link>
                 . Available controls depend on your role and which features your
                 restaurant has enabled.
-              </li>
-              <li>
+              </p></li>
+              <li><p>
                 Where an older page is enabled, connection controls remain under{' '}
                 <Link className="mdv-link" to="/settings">
                   Settings
                 </Link>
                 .
-              </li>
-              <li>
+              </p></li>
+              <li><p>
                 Read the{' '}
                 <Link className="mdv-link" to="/terms">
                   Terms of Service
                 </Link>{' '}
                 for what using Mudavym means.
-              </li>
-              <li>
+              </p></li>
+              <li><p>
                 Questions about this notice:{' '}
                 <a className="mdv-link" href={`mailto:${SUPPORT_EMAIL}`}>
                   {SUPPORT_EMAIL}
                 </a>
                 .
-              </li>
+              </p></li>
             </ul>
           </section>
         </div>
