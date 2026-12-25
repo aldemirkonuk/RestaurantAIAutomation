@@ -199,7 +199,7 @@ function TrustedSenders({
                   </span>
                 </div>
                 {st.tone === 'trusted' ? (
-                  <PressAct doneLabel=""  style={BTN_QUIET} disabled={setTrust.isPending} onAct={() => untrust(s)}>
+                  <PressAct doneLabel="" style={BTN_QUIET} disabled={setTrust.isPending} onAct={() => untrust(s)}>
                     Untrust
                   </PressAct>
                 ) : (
@@ -265,7 +265,7 @@ function Strangers({
   const retry = (
     <>
       {' '}
-      <PressAct doneLabel=""  style={BTN_QUIET} onAct={() => refetch({ throwOnError: true })}>
+      <PressAct doneLabel="" style={BTN_QUIET} onAct={() => refetch({ throwOnError: true })}>
         Retry
       </PressAct>
     </>
@@ -287,10 +287,11 @@ function Strangers({
     }
   };
   const onUndo = async () => {
-    if (!undo) return;
+    if (!undo) return false;
     setActFailure(null);
     try {
-      await restore.mutateAsync(undo.id);
+      const r = await restore.mutateAsync(undo.id);
+      if (r?.restored === false) throw new Error('it was not brought back');
       setUndo(null);
     } catch (err) {
       setActFailure(writeFailureSentence(`Bringing ${undo.name} back`, readFailure(err)));
@@ -320,7 +321,7 @@ function Strangers({
       {undo && (
         <p role="status" style={{ ...LEDE, display: 'flex', alignItems: 'center', gap: 8 }}>
           <span>{undo.name} — put away</span>
-          <PressAct doneLabel=""  style={BTN_QUIET} disabled={restore.isPending} onAct={onUndo}>
+          <PressAct key={undo.id} doneLabel="" style={BTN_QUIET} disabled={restore.isPending} onAct={onUndo}>
             Undo
           </PressAct>
         </p>
@@ -376,7 +377,7 @@ function Strangers({
                       Add as a vendor…
                     </button>
                     )}
-                    <PressAct doneLabel=""  style={BTN_QUIET} disabled={busy} aria-label={`Put ${name} away`} onAct={() => onPutAway(p)}>
+                    <PressAct doneLabel="" style={BTN_QUIET} disabled={busy} aria-label={`Put ${name} away`} onAct={() => onPutAway(p)}>
                       Put away
                     </PressAct>
                     {!manages && !p.held_reason && (

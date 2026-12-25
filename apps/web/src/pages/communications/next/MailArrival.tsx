@@ -99,7 +99,7 @@ function TestLetter({ view, now }: { view: MailSetupView; now: number }) {
       <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>Send a test letter</h4>
       {state}
       {view.canChange ? (
-        <PressAct doneLabel=""  style={ACT} onAct={() => start.mutateAsync()}>
+        <PressAct doneLabel="" style={ACT} onAct={() => start.mutateAsync()}>
           {latest ? 'Send another test letter' : 'Send a test letter'}
         </PressAct>
       ) : (
@@ -150,7 +150,7 @@ export function MailArrival({ view, now }: { view: MailSetupView; now: number })
             to it reach this house.
           </p>
           {view.canChange ? (
-            <PressAct doneLabel=""  style={ACT} onAct={() => make.mutateAsync()}>
+            <PressAct doneLabel="" style={ACT} onAct={() => make.mutateAsync()}>
               Make the address
             </PressAct>
           ) : (

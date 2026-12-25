@@ -180,14 +180,19 @@ export function AddVendorPanel({ prospect, houseName, onClose, onAdd }: AddVendo
   const create = async () => {
     setBusy(true);
     setFailure(null);
+    setOutcome(null);
+    let answer: ReturnType<typeof promoteOutcome>;
     try {
-      setOutcome(promoteOutcome(await onAdd(prospect), who));
+      answer = promoteOutcome(await onAdd(prospect), who);
+      setOutcome(answer);
     } catch (err) {
       setFailure(writeFailureSentence('The vendor', readFailure(err)));
       throw err;
     } finally {
       setBusy(false);
     }
+    // A 200 that made no vendor: the sentence above says so, and the button must not tick.
+    if (answer.kind === 'not-added') throw new Error('not added');
   };
 
   const field = (label: string, value: string | null) => (
@@ -211,7 +216,7 @@ export function AddVendorPanel({ prospect, houseName, onClose, onAdd }: AddVendo
             {done ? 'Close' : 'Not now'}
           </button>
           {!done && (
-            <PressAct doneLabel=""  style={BTN_PRIMARY} disabled={busy} onAct={create}>
+            <PressAct doneLabel="" style={BTN_PRIMARY} disabled={busy} onAct={create}>
               Create the vendor
             </PressAct>
           )}

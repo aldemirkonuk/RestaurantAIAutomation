@@ -23,7 +23,7 @@ import { Sheet } from '@/components/mudavym';
 import type { Detent } from '@/components/mudavym/Sheet';
 import { EM, MONO, SANS } from './cm-format';
 import { readFailure, writeFailureSentence } from './senders-format';
-import { useCheckNow, useIntakeReadAgain } from './useMailData';
+import { useCheckNow, useIntakeReadAgain, type CheckNowResult } from './useMailData';
 import {
   houseMailboxStatus,
   heldAtDoorWords,
@@ -142,8 +142,9 @@ export function IntakeHealthSheet({
   const [checked, setChecked] = useState<string | null>(null);
   const runCheckNow = async () => {
     setChecked(null);
+    let r: CheckNowResult;
     try {
-      const r = await checkNow.mutateAsync();
+      r = await checkNow.mutateAsync();
       setChecked(r.says);
     } catch (err) {
       const f = readFailure(err);
@@ -151,6 +152,9 @@ export function IntakeHealthSheet({
       setChecked(f.status === 429 ? f.message : writeFailureSentence('Checking now', f));
       throw err;
     }
+    // A 200 can still say nothing was read; only a read ticks.
+    if (r.outcome === 'no_grant' || r.outcome === 'error') throw new Error('nothing was read');
+    return r.outcome !== 'busy';
   };
   const reading = reader?.granted === true && reader.enabled;
   const cadence = pushCadence(reader?.push, now);

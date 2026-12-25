@@ -287,7 +287,8 @@ describe('add as a vendor', () => {
     const dialog = await open();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the vendor' }));
     expect(await said(within(dialog))).toHaveTextContent(/was not added/);
-    expect(within(dialog).getByRole('button', { name: 'Create the vendor' })).toBeInTheDocument();
+    const button = within(dialog).getByRole('button', { name: 'Create the vendor' });
+    await waitFor(() => expect(button).toHaveAttribute('data-state', 'failed'));
   });
 
   it('a reused vendor says no second one was made', async () => {

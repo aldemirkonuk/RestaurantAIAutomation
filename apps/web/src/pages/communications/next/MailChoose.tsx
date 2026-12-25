@@ -205,7 +205,7 @@ export function MailChoose({ enabled, children }: { enabled: boolean; children: 
               {undo.ids.length > 0 && (
                 <>
                   {' · '}
-                  <PressAct doneLabel=""  data-testid="choose-undo" disabled={unmark.isPending} onAct={() => unmark.mutateAsync(undo.ids)} className={ACT} style={LINK}>
+                  <PressAct doneLabel="" data-testid="choose-undo" disabled={unmark.isPending} onAct={() => unmark.mutateAsync(undo.ids)} className={ACT} style={LINK}>
                     Undo
                   </PressAct>
                 </>

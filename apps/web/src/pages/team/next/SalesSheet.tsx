@@ -527,9 +527,11 @@ export function SalesSheet({
                 className="tm-ctl tm-ctl--seal"
                 disabled={ready.length === 0 || rosterUnknown}
                 doneLabel="Saved"
-                onAct={() => {
+                onAct={async () => {
                   setResult(null);
-                  return saveSeveral.mutateAsync();
+                  const r = await saveSeveral.mutateAsync();
+                  // "Saved" is for the whole list; the sentence above names what was left out.
+                  return (r?.inserted ?? 0) > 0 && !r?.skippedRows?.length;
                 }}
               >
                 {ready.length === 0

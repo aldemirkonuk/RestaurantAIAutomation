@@ -108,7 +108,7 @@ export function PersonFiles({
         })}
       </ul>
       {q.hasNextPage && (
-        <PressAct doneLabel=""  onAct={() => q.fetchNextPage({ throwOnError: true })} disabled={q.isFetchingNextPage} style={{ ...LINK, fontSize: 13, justifySelf: 'start' }}>
+        <PressAct doneLabel="" onAct={() => q.fetchNextPage({ throwOnError: true })} disabled={q.isFetchingNextPage} style={{ ...LINK, fontSize: 13, justifySelf: 'start' }}>
           Show older files
         </PressAct>
       )}

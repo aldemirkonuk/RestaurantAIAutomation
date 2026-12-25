@@ -258,7 +258,11 @@ export function WeekGrid({
    * message to real people.
    */
   const cover = useMutation({
-    mutationFn: (s: Shift) => offerCover(s.id, candidatesFor(s).map((m) => m.id)),
+    mutationFn: async (s: Shift) => {
+      const r = await offerCover(s.id, candidatesFor(s).map((m) => m.id));
+      if (r?.notified === 0) throw new Error('nobody was reached');
+      return r;
+    },
   });
 
   function candidatesFor(s: Shift): TeamMember[] {
@@ -315,6 +319,7 @@ export function WeekGrid({
 
   const detail = (s: Shift, m: TeamMember) => (
     <ShiftDetail
+      key={s.id}
       shift={s}
       member={m}
       candidates={candidatesFor(s)}
@@ -326,14 +331,28 @@ export function WeekGrid({
         setMenuFor(s);
       }}
       calloutPending={callout.isPending}
-      calloutFailed={callout.isError ? getErrorMessage(callout.error) : null}
+      calloutFailed={callout.isError && callout.variables === s.id ? getErrorMessage(callout.error) : null}
       coverPending={cover.isPending}
-      coverFailed={cover.isError}
-      coverSent={cover.isSuccess}
+      coverFailed={cover.isError && cover.variables?.id === s.id}
+      coverSent={cover.isSuccess && cover.variables?.id === s.id}
       moneyVisible={moneyVisible}
       money={money}
     />
   );
+
+  /** A refusal is said in its own shift's panel; when that panel is not the one open, it is said here by name. */
+  const ofShift = (id: string | undefined) => {
+    const s = id === undefined || id === selected ? undefined : rows.find((x) => x.id === id);
+    if (!s) return null;
+    const m = (members ?? []).find((x) => x.id === s.member_id);
+    return `${m ? `${resolveName(m).text}, ` : ''}${fmtDayShort(s.shift_date)} at ${fmtTime(s.start_time)}`;
+  };
+  const calloutOf = callout.isError ? ofShift(callout.variables) : null;
+  const coverOf = cover.isError ? ofShift(cover.variables?.id) : null;
+  const elsewhere = [
+    calloutOf && `${calloutOf}: the call-out was not reported. ${getErrorMessage(callout.error)}`,
+    coverOf && `${coverOf}: the cover offer did not send. Nobody was asked.`,
+  ].filter((x): x is string => Boolean(x));
 
   const menus = (
     <>
@@ -407,6 +426,12 @@ export function WeekGrid({
           </p>
         </Popover>
       )}
+
+      {elsewhere.map((said) => (
+        <p key={said} className="tm-alert" role="alert" style={{ margin: 12 }}>
+          {said}
+        </p>
+      ))}
 
       {(duplicate.isError || drop.isError) && (
         <p className="tm-alert" role="alert" style={{ margin: 12 }}>

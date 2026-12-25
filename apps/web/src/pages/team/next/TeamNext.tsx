@@ -11,6 +11,7 @@
  */
 
 import { PressAct } from '@/pages/receiving/next/PressAct';
+import { useKeptNotice } from '@/pages/receiving/next/useKeptNotice';
 import { useSettled } from '@/pages/receiving/next/useSettled';
 import { Arriving, SkeletonCards, SkeletonRows } from '@/components/mudavym/Skeletons';
 import { Figure } from '@/components/mudavym/Figure';
@@ -305,6 +306,14 @@ function TeamNextManager({
 
   const phone = useIsPhone();
   const data = useTeamNextData(weekStart);
+  const unread = useKeptNotice(
+    !data.isError
+      ? null
+      : data.week
+        ? `The week could not be refreshed (${data.errorMessage}) — what is below is the last answer, not the present.`
+        : `The gateway could not be reached (${data.errorMessage}). The week is unknown — nothing below is claimed.`,
+    data.refetch,
+  );
   const house = useHouseAreas();
   const labor = data.labor;
   /**
@@ -490,14 +499,10 @@ function TeamNextManager({
           }
         />
 
-        {data.isError && (
+        {unread.notice && (
           <div className="tm-banner" role="alert">
-            <span>
-              {data.week
-                ? `The week could not be refreshed (${data.errorMessage}) — what is below is the last answer, not the present.`
-                : `The gateway could not be reached (${data.errorMessage}). The week is unknown — nothing below is claimed.`}
-            </span>
-            <PressAct className="tm-ctl" doneLabel="Read" onAct={data.refetch}>
+            <span>{unread.notice}</span>
+            <PressAct className="tm-ctl" doneLabel="Read" onAct={unread.again}>
               Try again
             </PressAct>
           </div>

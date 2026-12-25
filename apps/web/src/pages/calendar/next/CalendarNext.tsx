@@ -40,6 +40,7 @@ import { PageHead } from '@/components/mudavym/PageHead';
 import { Why } from '@/components/mudavym/Why';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { PressAct } from '@/pages/receiving/next/PressAct';
+import { useKeptNotice } from '@/pages/receiving/next/useKeptNotice';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { animate, settle } from '@/lib/mudavym';
 import {
@@ -175,6 +176,14 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   const data = useCalendarNextData(view, cursor, { q, type: typeFilter });
+  const unread = useKeptNotice(
+    !data.isError
+      ? null
+      : data.hasEvents
+        ? `The book could not be refreshed (${data.errorMessage}) — what is drawn below is the last answer, not the present.`
+        : `The calendar register could not be read (${data.errorMessage}). Nothing below is claimed: the days keep their places and their entries are unknown.`,
+    data.refetch,
+  );
 
   /**
    * What the page is allowed to say about reminders, in one line.
@@ -733,14 +742,10 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           </p>
         )}
 
-        {data.isError && !data.forbidden && (
+        {unread.notice && !data.forbidden && (
           <div role="alert" className="cn-notice">
-            <span>
-              {data.hasEvents
-                ? `The book could not be refreshed (${data.errorMessage}) — what is drawn below is the last answer, not the present.`
-                : `The calendar register could not be read (${data.errorMessage}). Nothing below is claimed: the days keep their places and their entries are unknown.`}
-            </span>
-            <PressAct className="cn-btn cn-ink" doneLabel="Read" onAct={data.refetch}>
+            <span>{unread.notice}</span>
+            <PressAct className="cn-btn cn-ink" doneLabel="Read" onAct={unread.again}>
               Try again
             </PressAct>
           </div>

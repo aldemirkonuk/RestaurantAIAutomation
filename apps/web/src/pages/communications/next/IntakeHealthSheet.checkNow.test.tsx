@@ -7,7 +7,7 @@
  * and says the server's answer, a refusal inside the minute included.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -72,6 +72,19 @@ describe('the mailbox door says how often it is read', () => {
     fireEvent.click(screen.getByTestId('check-now'));
     expect(await screen.findByTestId('check-now-result')).toHaveTextContent('Checked. 2 new letters were filed.');
     expect(api.post).toHaveBeenCalledWith('/communications/letters/reader/check');
+  });
+
+  it.each([
+    ['read', 'done'],
+    ['busy', 'idle'],
+    ['no_grant', 'failed'],
+    ['error', 'failed'],
+  ])('a check that answers %s leaves the button %s', async (outcome, state) => {
+    api.post.mockResolvedValue({ data: { outcome, mirrored: 0, says: 'What the server said.' } });
+    draw({ canCheck: true });
+    fireEvent.click(screen.getByTestId('check-now'));
+    expect(await screen.findByTestId('check-now-result')).toHaveTextContent('What the server said.');
+    await waitFor(() => expect(screen.getByTestId('check-now')).toHaveAttribute('data-state', state));
   });
 
   it('keeps the 44 px touch floor on a phone, as the Mail tab\'s own buttons do', () => {

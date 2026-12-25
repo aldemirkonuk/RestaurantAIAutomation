@@ -64,7 +64,9 @@ import { tabMove } from './mail-keys';
 import { useMailSummary } from './useMailData';
 import { useWritingBeat } from './useMailWriters';
 import { PressAct } from '@/pages/receiving/next/PressAct';
+import { useKeptNotice } from '@/pages/receiving/next/useKeptNotice';
 import { useSettled } from '@/pages/receiving/next/useSettled';
+import { allRead } from './all-read';
 import { SkeletonRows } from '@/components/mudavym/Skeletons';
 import { Figure } from '@/components/mudavym/Figure';
 import { useReflow } from '@/lib/mudavym/pageMotion';
@@ -281,7 +283,7 @@ export default function CommunicationsNext() {
   }, [linked, houseDrafts.drafts]); // eslint-disable-line react-hooks/exhaustive-deps
   const closeDraft = () => {
     setDraft(null);
-    houseDrafts.refetch();
+    rereadDrafts();
     if (linked) {
       // The link was what put the page on Letters; the tab is named before it goes (g4).
       // Only when Letters is what is showing: a letter opened from a Mail thread leaves Mail.
@@ -367,14 +369,20 @@ export default function CommunicationsNext() {
       : `To send: ${waitingCount} as it was ${fmtAsOf(waitingAt)}. It could not be read again.`;
   // "Try again" re-reads everything on the page; it used to re-read two of six.
   const queryClient = useQueryClient();
-  const readAgain = () => {
-    data.refetch();
-    houseDrafts.refetch();
-    return Promise.all([
-      letterQ.refetch(),
-      ...['comms-senders', 'comms-strangers', 'house-letter-queued'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
-    ]);
-  };
+  // Any of them refused is a refusal: the button never ticks beside a banner that still stands.
+  const banner = useKeptNotice(failedReads.length > 0 ? failedReadsSentence(failedReads) : null, () =>
+    allRead([
+      data.refetch(),
+      houseDrafts.refetch(),
+      ...(letterStanding.restaurantId ? [letterQ.refetch({ throwOnError: true })] : []),
+      ...['comms-senders', 'comms-strangers', 'house-letter-queued'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }, { throwOnError: true }),
+      ),
+    ]),
+  );
+  // Read again behind a sheet that has closed: the page's own banner says a refusal.
+  const rereadDrafts = () => void Promise.resolve(houseDrafts.refetch()).catch(() => undefined);
+  const rereadBook = () => void Promise.resolve(data.refetch()).catch(() => undefined);
 
   /* Mail and Letters (founder /goal 2026-11-07). The tab is in the address so
      a refresh, a shared link and Back keep it: `?tab=mail`, or a person
@@ -572,7 +580,7 @@ export default function CommunicationsNext() {
             said "Request failed with status code 500" and "those figures show —
             because they failed, not because they are still in flight" over
             figures that showed 4, 3 and 3. */}
-        {failedReads.length > 0 && (
+        {banner.notice && (
           <div
             role="alert"
             className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
@@ -582,10 +590,10 @@ export default function CommunicationsNext() {
               background: 'var(--paper-1, #F3EFE6)',
             }}
           >
-            <span style={{ fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>{failedReadsSentence(failedReads)}</span>
+            <span style={{ fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>{banner.notice}</span>
             <PressAct
               doneLabel=""
-              onAct={readAgain}
+              onAct={banner.again}
               className="cx-btn"
             >
               Try again
@@ -867,7 +875,7 @@ export default function CommunicationsNext() {
           open
           onClose={closeDraft}
           onHold={(w) => letters.hold(draft.id, w)}
-          onDiscarded={houseDrafts.refetch}
+          onDiscarded={rereadDrafts}
           prefill={{
             draftId: draft.id,
             providerId: draftFrom?.to?.providerId ?? draft.providerId,
@@ -893,8 +901,8 @@ export default function CommunicationsNext() {
           setDraftOpen(null);
           dropReply();
         }}
-        onSent={() => data.refetch()}
-        onDiscarded={() => data.refetch()}
+        onSent={rereadBook}
+        onDiscarded={rereadBook}
       />
     </div>
   );

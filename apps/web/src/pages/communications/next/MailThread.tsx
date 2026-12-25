@@ -952,6 +952,7 @@ export function MailThread({
               {answer && !keptWords && (
                 <PressAct
                   doneLabel=""
+                  key={threadKey}
                   data-testid="draft-thread-reply"
                   onAct={() =>
                     drafting.mutateAsync(
@@ -967,6 +968,7 @@ export function MailThread({
               {settleId && (
                 <PressAct
                   doneLabel=""
+                  key={settleId}
                   data-testid="thread-no-reply"
                   onAct={() => noReply.mutateAsync({ id: settleId, marked: true })}
                   disabled={noReply.isPending}
@@ -1006,6 +1008,7 @@ export function MailThread({
                   <span>Not now until {fmtWhen(putOffUntil)}.</span>
                   <PressAct
                     doneLabel=""
+                    key={head.key}
                     data-testid="thread-not-now-undo"
                     onAct={() => notNow.mutateAsync({ key: head.key, with: vendorWith, choice: null })}
                     disabled={notNow.isPending}
@@ -1085,7 +1088,7 @@ export function MailThread({
             </div>
           )}
 
-                  <MailThreadHold threadKey={threadKey} personKey={head?.person?.key ?? withKey} heldBy={head?.heldBy} canDecide={canReply} />
+                  <MailThreadHold key={threadKey} threadKey={threadKey} personKey={head?.person?.key ?? withKey} heldBy={head?.heldBy} canDecide={canReply} />
                   {/* r112 g2: who else in the house has seen it. */}
                   {canReply && <SeenByLine seenBy={head.seenBy} />}
           {canReply && head.person && (

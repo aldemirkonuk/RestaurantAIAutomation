@@ -336,7 +336,7 @@ export function LetterRequestsPanel({
                 </button>
               )}
               {viewer.userId !== null && r.requestedBy.userId === viewer.userId && (
-                <PressAct doneLabel=""  disabled={busy} onAct={() => close(r, 'withdraw')} className="cx-link">
+                <PressAct doneLabel="" disabled={busy} onAct={() => close(r, 'withdraw')} className="cx-link">
                   Withdraw my request
                 </PressAct>
               )}
@@ -386,7 +386,7 @@ export function LetterRequestsPanel({
         </p>
       )}
       {pullable && (
-        <PressAct doneLabel=""  disabled={busy} onAct={pullBack} className="cx-link">
+        <PressAct doneLabel="" disabled={busy} onAct={pullBack} className="cx-link">
           Pull it back
         </PressAct>
       )}

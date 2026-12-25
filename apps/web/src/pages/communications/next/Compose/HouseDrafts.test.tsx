@@ -62,6 +62,17 @@ describe('useHouseDrafts (COMMS-W31)', () => {
     expect(result.current.withheld).toBe(false);
   });
 
+  it('reading again rejects on a failed read, and not on a 403', async () => {
+    h.auth = { activeRestaurantId: 'r1', activeRole: 'owner', user: null };
+    h.get.mockResolvedValue({ data: { drafts: [DRAFT] } });
+    const { result } = renderHook(() => useHouseDrafts(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.drafts).toEqual([DRAFT]));
+    h.get.mockRejectedValue({ response: { status: 500 } });
+    await expect(result.current.refetch()).rejects.toMatchObject({ response: { status: 500 } });
+    h.get.mockRejectedValue({ response: { status: 403 } });
+    await expect(result.current.refetch()).resolves.toBeUndefined();
+  });
+
   it('a refusal that still comes back is the same fact, not a failure', async () => {
     h.auth = { activeRestaurantId: 'r1', activeRole: 'manager', user: null };
     h.get.mockRejectedValue({ response: { status: 403, data: { message: 'Forbidden resource' } } });

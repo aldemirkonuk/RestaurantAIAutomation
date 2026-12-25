@@ -58,6 +58,7 @@ import { useActiveConversations } from '../../../hooks/queries/useDraftEmailQuer
 import { failedReadWords, sendState } from './cm-format';
 import { lettersLast30 } from './mail-format';
 import { useMailSummary } from './useMailData';
+import { allRead } from './all-read';
 
 /**
  * Server-imposed windows this page renders behind. Each entry cites the query
@@ -216,10 +217,7 @@ export function useCommsNextData({ enabled = true }: { enabled?: boolean } = {})
      * banner can never appear naming nothing, nor a failure go unnamed.
      */
     failedSources,
-    refetch: () => {
-      void historyQ.refetch();
-      void activeQ.refetch();
-      void mailQ.refetch();
-    },
+    /** Rejects when any of the three was refused, once all three have answered. */
+    refetch: () => allRead([historyQ, activeQ, mailQ].map((q) => q.refetch({ throwOnError: true }))),
   };
 }

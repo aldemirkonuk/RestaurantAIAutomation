@@ -119,7 +119,7 @@ export function MailThreadHold({
     >
       {line}
       {!heldBy && (
-        <PressAct doneLabel=""  data-testid="thread-take" className="cx-btn" disabled={busy} onAct={() => hold.mutateAsync({ kind: 'take' })}>
+        <PressAct doneLabel="" data-testid="thread-take" className="cx-btn" disabled={busy} onAct={() => hold.mutateAsync({ kind: 'take' })}>
           Take it
         </PressAct>
       )}
