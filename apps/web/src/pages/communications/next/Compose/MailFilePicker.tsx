@@ -149,7 +149,7 @@ export function MailFilePicker({
           onClick={() => input.current?.click()}
           style={{
             minHeight: 44,
-            padding: '0 14px',
+            padding: '0 16px',
             borderRadius: 8,
             border: '1px solid var(--paper-2, #EAE4D8)',
             background: 'transparent',

@@ -524,7 +524,7 @@ describe('CommunicationsNext', () => {
     ] };
     mockData.current = { ...base, drafts: [{ id: 'a1', orderId: 'o1' }, { id: 'a2', orderId: 'o2' }] };
     render(<CommunicationsNext />);
-    expect(screen.getByText('To send · 4')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To send · 4' })).toBeInTheDocument();
     expect(screen.getByLabelText('To send')).toContainElement(screen.getByTestId('letter-requests-stub'));
   });
 
@@ -546,7 +546,7 @@ describe('CommunicationsNext', () => {
   it('the waiting figure is unknown while any of its lists is unanswered', () => {
     mockDrafts.current = { ...mockDrafts.current, drafts: null };
     render(<CommunicationsNext />);
-    expect(screen.getByText('To send · —')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To send · —' })).toBeInTheDocument();
     expect(screen.queryByText('Nothing is waiting to be sent.')).toBeNull();
   });
 
@@ -566,7 +566,7 @@ describe('CommunicationsNext', () => {
 
   it('says plainly when nothing is waiting, once every list has answered', () => {
     render(<CommunicationsNext />);
-    expect(screen.getByText('To send · 0')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To send · 0' })).toBeInTheDocument();
     expect(screen.getByText('Nothing is waiting to be sent.')).toBeInTheDocument();
   });
 
@@ -575,7 +575,7 @@ describe('CommunicationsNext', () => {
   it('Letters never says "waiting on you": that is Mail’s count of vendors owed a reply', () => {
     mockLetters.current = { ...mockLetters.current, data: { requests: [{ id: 'r1' }] } };
     const { container } = render(<CommunicationsNext />);
-    expect(screen.getByText('To send · 1')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To send · 1' })).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/waiting on you/i);
     expect(container.querySelector('[aria-label*="waiting on you" i]')).toBeNull();
   });

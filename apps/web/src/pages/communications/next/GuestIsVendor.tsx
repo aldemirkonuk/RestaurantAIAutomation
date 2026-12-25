@@ -30,7 +30,7 @@ import { readFailure, writeFailureSentence } from './senders-format';
 import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const TAP = { minHeight: 44 } as const;
-const NOTE = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 10px' } as const;
+const NOTE = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 8px' } as const;
 
 interface Refiled {
   key: string;
@@ -182,7 +182,7 @@ export function TheyAreAVendor({
               </div>
             )}
             {failure && (
-              <p role="alert" style={{ ...NOTE, color: 'var(--alarm-deep, #8C3322)', marginTop: 10 }}>
+              <p role="alert" style={{ ...NOTE, color: 'var(--alarm-deep, #8C3322)', marginTop: 8 }}>
                 {failure}
               </p>
             )}

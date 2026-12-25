@@ -26,7 +26,7 @@ export function RemindField({
 }) {
   return (
     <label
-      className="inline-flex items-center gap-1.5"
+      className="inline-flex items-center gap-2"
       style={{ fontSize: 13, color: 'var(--ink-2, #4F473C)', gap: 8 }}
     >
       Remind me if no answer

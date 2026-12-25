@@ -28,7 +28,7 @@ import { PressAct } from '@/pages/receiving/next/PressAct';
 const ACT = {
   fontSize: 12,
   fontWeight: 600,
-  padding: '6px 12px',
+  padding: '8px 12px',
   borderRadius: 8,
   border: '1px solid var(--rule, rgba(33,28,22,.14))',
   background: 'transparent',

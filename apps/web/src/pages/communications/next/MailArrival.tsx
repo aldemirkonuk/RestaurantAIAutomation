@@ -168,7 +168,7 @@ export function MailArrival({ view, now }: { view: MailSetupView; now: number })
             <code style={{ fontFamily: MONO, fontSize: 13, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
               {address}
             </code>
-            <button type="button" style={{ ...ACT, padding: '3px 10px', fontSize: 12 }} onClick={() => void copyAddress(address)}>
+            <button type="button" style={{ ...ACT, padding: '4px 8px', fontSize: 12 }} onClick={() => void copyAddress(address)}>
               Copy
             </button>
             {copy !== 'idle' && (
@@ -177,7 +177,7 @@ export function MailArrival({ view, now }: { view: MailSetupView; now: number })
               </span>
             )}
           </div>
-          <ol data-testid="setup-forwarding" style={{ ...TEXT, margin: 0, paddingLeft: 18 }} className="grid gap-1">
+          <ol data-testid="setup-forwarding" style={{ ...TEXT, margin: 0, paddingLeft: 16 }} className="grid gap-1">
             {/* r28 gap 11. Order letters already carry this address as their
                 Reply-To (procurement.service.ts sendProviderEmail), so asking
                 the owner to "put it on your orders" was advice to do what is

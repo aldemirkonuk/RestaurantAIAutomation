@@ -80,7 +80,7 @@ export function SignatureEditor({ address }: { address: string }) {
   const id = `sig-${address}`;
   return (
     <form
-      className="grid gap-1.5"
+      className="grid gap-2"
       data-testid="setup-signature"
       onSubmit={(e) => {
         e.preventDefault();
@@ -107,7 +107,7 @@ export function SignatureEditor({ address }: { address: string }) {
           setSaved(false);
           setDraft(e.target.value);
         }}
-        style={{ width: '100%', maxWidth: '68ch', fontSize: 13, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)' }}
+        style={{ width: '100%', maxWidth: '68ch', fontSize: 13, padding: '8px 8px', borderRadius: 8, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)' }}
       />
       <p style={QUIET}>
         {value.length}/{SIGNATURE_MAX}. A new letter from this address starts with it; it can be changed there.

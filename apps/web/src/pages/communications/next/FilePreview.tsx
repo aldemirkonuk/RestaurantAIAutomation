@@ -102,7 +102,7 @@ const NOT_SHOWN_WORDS = {
 const ACT = {
   background: 'none',
   border: 0,
-  padding: '10px 4px',
+  padding: '8px 4px',
   minHeight: 44,
   cursor: 'pointer',
   fontSize: 13,

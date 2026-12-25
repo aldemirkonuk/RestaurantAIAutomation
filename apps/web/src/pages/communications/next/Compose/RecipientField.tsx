@@ -133,7 +133,7 @@ export function RecipientField({
             {fixed.address}
           </span>
         </div>
-        <p style={{ margin: '5px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
+        <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           A reply goes to the address that wrote, on their thread, and to no other.
         </p>
       </div>
@@ -190,7 +190,7 @@ export function RecipientField({
             style={{
               width: '100%',
               fontSize: 13,
-              padding: '7px 10px',
+              padding: '8px 8px',
               borderRadius: 8,
               border: '1px solid var(--paper-2, #EAE4D8)',
               background: 'var(--paper-0, #FAF7F1)',
@@ -198,13 +198,13 @@ export function RecipientField({
             }}
           />
           {book.length === 0 && (
-            <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '6px 0 0' }}>
+            <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}>
               This house has no vendor address on record yet. Add one on the Vendors page, or add a
               contact below. A letter only goes to an address in the house's book.
             </p>
           )}
           {matches.length > 0 && (
-            <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 2 }}>
+            <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 2 }}>
               {matches.map((e) => (
                 <li key={`${e.providerId}:${e.email}`}>
                   <button
@@ -221,7 +221,7 @@ export function RecipientField({
                       width: '100%',
                       textAlign: 'left',
                       fontSize: 12,
-                      padding: '6px 9px',
+                      padding: '8px 8px',
                       borderRadius: 8,
                       border: '1px solid transparent',
                       background: 'transparent',
@@ -249,11 +249,11 @@ export function RecipientField({
             <button
               type="button"
               onClick={() => setAdding(true)}
-              className="mt-2 inline-flex items-center gap-1.5"
+              className="mt-2 inline-flex items-center gap-2"
               style={{
                 fontSize: 12,
                 fontWeight: 600,
-                padding: '5px 10px',
+                padding: '4px 8px',
                 borderRadius: 8,
                 border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
                 background: 'transparent',
@@ -288,8 +288,8 @@ export function RecipientField({
                 style={{
                   width: '100%',
                   fontSize: 13,
-                  padding: '6px 8px',
-                  marginTop: 3,
+                  padding: '8px 8px',
+                  marginTop: 4,
                   borderRadius: 8,
                   border: '1px solid var(--paper-2, #EAE4D8)',
                   background: 'var(--paper-0, #FAF7F1)',
@@ -317,8 +317,8 @@ export function RecipientField({
                 style={{
                   width: '100%',
                   fontSize: 13,
-                  padding: '6px 8px',
-                  marginTop: 3,
+                  padding: '8px 8px',
+                  marginTop: 4,
                   borderRadius: 8,
                   border: '1px solid var(--paper-2, #EAE4D8)',
                   background: 'var(--paper-0, #FAF7F1)',
@@ -342,7 +342,7 @@ export function RecipientField({
                   style={{
                     fontSize: 12,
                     fontWeight: 600,
-                    padding: '5px 11px',
+                    padding: '4px 12px',
                     borderRadius: 8,
                     border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
                     background: newProvider ? 'var(--seal-tint, rgba(26,94,107,.10))' : 'transparent',
@@ -361,7 +361,7 @@ export function RecipientField({
                   }}
                   style={{
                     fontSize: 12,
-                    padding: '5px 11px',
+                    padding: '4px 12px',
                     borderRadius: 8,
                     border: '1px solid var(--paper-2, #EAE4D8)',
                     background: 'transparent',

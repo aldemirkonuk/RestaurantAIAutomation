@@ -90,7 +90,7 @@ export function QueuedPullBack({ id }: { id: string }) {
 
   if (!body && !(outcome && !outcome.ok)) return null;
   return (
-    <div data-testid="book-queued" className="flex flex-col gap-1 pb-2.5 pl-14 pr-2" style={{ fontFamily: SANS }}>
+    <div data-testid="book-queued" className="flex flex-col gap-1 pb-2 pl-14 pr-2" style={{ fontFamily: SANS }}>
       {body}
       {outcome && !outcome.ok && (
         <p role="alert" style={{ ...NOTE, color: 'var(--alarm-deep, #8C3322)' }}>{outcome.says}</p>

@@ -141,7 +141,7 @@ export function NoteItem({
             data-testid="mail-note-delete"
             onClick={onDelete}
             aria-label="Delete this note"
-            style={{ minHeight: 44, margin: '-14px 0 -14px auto', background: 'none', border: 0, padding: '0 6px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+            style={{ minHeight: 44, margin: '-14px 0 -14px auto', background: 'none', border: 0, padding: '0 8px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
           >
             Delete
           </button>

@@ -144,7 +144,7 @@ export function HouseDrafts({
         </ul>
       )}
       {stale && (drafts?.length ?? 0) > 0 && (
-        <p role="status" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '6px 0 0' }}>
+        <p role="status" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
           {readAgainFailed(error ?? '', at, false)}
         </p>
       )}

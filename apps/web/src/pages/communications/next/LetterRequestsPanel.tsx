@@ -34,6 +34,7 @@ import { apiClient } from '../../../services/api/client';
 import { errText, letterRequestKeys } from './Compose/useComposeData';
 import { failedReadWords, fmtWhen, readAgainFailed } from './cm-format';
 import { ActButton } from '@/components/mudavym/ActButton';
+import { useReflow } from '@/lib/mudavym/pageMotion';
 import { PressAct } from '@/pages/receiving/next/PressAct';
 
 export interface LetterRequest {
@@ -222,6 +223,8 @@ export function LetterRequestsPanel({
     }
   };
 
+  const rows = useReflow<HTMLUListElement>((requests.data?.requests ?? []).map((r) => r.id).join('|'));
+
   if (requests.isPending) return null;
   // COMMS-W33 (founder: "A: keep, say when"): a read that fails after it has
   // answered keeps the letters it read, under a line saying when that was — they
@@ -271,12 +274,12 @@ export function LetterRequestsPanel({
       <h3 className="cx-h3" style={{ marginBottom: 12 }}>
         Letters waiting for a manager · {waiting.length}
       </h3>
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12 }}>
+      <ul ref={rows} style={{ position: 'relative', listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12 }}>
         {waiting.map((r, i) => {
           // One letter to decide at a time: the first is open, the rest wait as a line each.
           const shown = shownId === undefined ? i === 0 : shownId === r.id;
           return (
-          <li key={r.id} style={cardStyle}>
+          <li key={r.id} data-key={r.id} style={cardStyle}>
             <RequestHead r={r} tone={tone} shown={shown} onShow={() => setShownId(shown ? null : r.id)} />
             {(r.undoneCount ?? 0) > 0 && (
               <p data-testid="letter-request-undone" style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>
@@ -340,7 +343,7 @@ export function LetterRequestsPanel({
             </div>
             {declining === r.id && (
               <form
-                style={{ marginTop: 6 }}
+                style={{ marginTop: 8 }}
                 onSubmit={(e) => {
                   e.preventDefault();
                   close(r, 'decline').catch(() => undefined);
@@ -357,7 +360,7 @@ export function LetterRequestsPanel({
                   rows={2}
                   className="cx-field"
                 />
-                <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+                <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                   <ActButton type="submit" tone="none" doneLabel="" state={busy ? 'busy' : problem ? 'failed' : 'idle'} className="cx-link">
                     Decline it
                   </ActButton>
@@ -709,7 +712,7 @@ function MailIcon({ id }: { id: MailboxId }) {
   );
 }
 
-const barStyle: CSSProperties = { padding: '5px 12px', gap: 8, fontSize: 13, textDecoration: 'none' };
+const barStyle: CSSProperties = { padding: '4px 12px', gap: 8, fontSize: 13, textDecoration: 'none' };
 
 export function ConnectLink() {
   const [open, setOpen] = useState(false);
@@ -727,7 +730,7 @@ export function ConnectLink() {
         onClick={() => setOpen((o) => !o)}
         style={{
           display: 'inline-block',
-          padding: '6px 12px',
+          padding: '8px 12px',
           borderRadius: 8,
           border: 0,
           background: 'var(--seal, #1A5E6B)',
@@ -748,12 +751,12 @@ export function ConnectLink() {
         showClose={false}
         label="Choose the mailbox this house sends from"
       >
-        <div data-testid="mailbox-choices" style={{ padding: '3px 0' }}>
+        <div data-testid="mailbox-choices" style={{ padding: '4px 0' }}>
           {MAILBOXES.map((m) => (
             <Fragment key={m.id}>
               {m.id === 'mudavym' && (
                 // the house's own mailbox above, an address Mudavym gives below
-                <div role="separator" style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)', margin: '3px 0' }} />
+                <div role="separator" style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)', margin: '4px 0' }} />
               )}
               {!m.disabled ? (
                 <Link
@@ -801,7 +804,7 @@ export function ConnectLink() {
 
 export function Recheck({ mailbox }: { mailbox: MailboxRead }) {
   return (
-    <p role="status" style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
+    <p role="status" style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
       {mailbox.checking
         ? 'Checking the mailbox…'
         : mailbox.checkedAt
@@ -841,8 +844,8 @@ function Readiness({
     <div
       data-testid="letter-request-readiness"
       style={{
-        marginTop: 10,
-        padding: '8px 10px',
+        marginTop: 8,
+        padding: '8px 8px',
         borderRadius: 8,
         border: '1px solid var(--paper-2, #EAE4D8)',
         background: 'var(--paper-1, #F3EFE6)',
@@ -851,7 +854,7 @@ function Readiness({
       <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--ink-2, #4F473C)' }}>
         {ready ? 'Ready to leave' : 'Before it can leave'}
       </p>
-      <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 4 }}>
+      <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: 4 }}>
         <Check ok>You may send for this house{as}.</Check>
         <Check ok={ready}>
           {ready ? (
@@ -859,7 +862,7 @@ function Readiness({
           ) : (
             <>
               This house has no mailbox to send from.
-              <span style={{ display: 'block', marginTop: 6 }}>
+              <span style={{ display: 'block', marginTop: 8 }}>
                 <ConnectLink />
               </span>
             </>

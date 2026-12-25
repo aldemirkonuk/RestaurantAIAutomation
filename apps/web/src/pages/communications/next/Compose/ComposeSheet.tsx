@@ -787,7 +787,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             <p
               data-testid="answer-unseen"
               role="note"
-              className="flex items-start gap-1.5"
+              className="flex items-start gap-2"
               style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}
             >
               <Info size={13} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
@@ -856,7 +856,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             The letter
           </label>
           {prefill?.draftNotices !== undefined && (
-            <p data-testid="compose-drafted" role="note" style={{ margin: '0 0 6px', fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}>
+            <p data-testid="compose-drafted" role="note" style={{ margin: '0 0 8px', fontSize: 12, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}>
               {prefill.draftNotices.length
                 ? `Written for you; read it before sending. It says ${prefill.draftNotices
                     .map((n) => `\u201c${n}\u201d`)
@@ -937,7 +937,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               style={{ border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
             >
               <MailMotionStyles />
-              <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '3px 12px', fontSize: 12, lineHeight: 1.5 }}>
+              <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 12px', fontSize: 12, lineHeight: 1.5 }}>
                 <dt style={{ color: 'var(--ink-4, #665D50)' }}>From</dt>
                 <dd style={{ margin: 0, color: 'var(--ink-1, #211C16)' }}>
                   {see.letter.from.address
@@ -1206,10 +1206,10 @@ function AnsweredLetterRow({ letter }: { letter: AnsweredLetter }) {
           data-testid="answered-letter-text"
           tabIndex={0}
           style={{
-            marginTop: 6,
+            marginTop: 8,
             maxHeight: 220,
             overflowY: 'auto',
-            padding: '10px 12px',
+            padding: '8px 12px',
             borderRadius: 8,
             border: '1px solid var(--paper-2, #EAE4D8)',
             background: 'var(--paper-0, #FAF7F1)',
@@ -1241,13 +1241,13 @@ function NewerNotice({ items, onSendAnyway, onReadFirst }: { items: NewerItem[];
   const btn = {
     fontSize: 12,
     fontWeight: 600,
-    padding: '5px 11px',
+    padding: '4px 12px',
     borderRadius: 8,
     border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
     cursor: 'pointer',
   } as const;
   return (
-    <div role="alert" data-testid="letter-newer" className="cmp-newer grid gap-1.5">
+    <div role="alert" data-testid="letter-newer" className="cmp-newer grid gap-2">
       <style>{NEWER_CSS}</style>
       <p ref={head} tabIndex={-1} style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-1, #211C16)', outline: 'none', overflowWrap: 'anywhere' }}>
         {newerLine(newest)}

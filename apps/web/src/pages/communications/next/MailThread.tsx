@@ -89,6 +89,7 @@ import { RetryRead, useReadAgain } from './MailRetry';
 import { NoteItem, NoteWriter, noteFailWords, useAddNote, useDeleteNote, withNotes } from './MailThreadNotes';
 import { ActButton } from '@/components/mudavym/ActButton';
 import { PressAct } from '@/pages/receiving/next/PressAct';
+import { SkeletonCards } from '@/components/mudavym/Skeletons';
 
 /**
  * A reply is written beside the thread, not over it (r109 mail-gap g3). The sheet tells the page its
@@ -676,7 +677,10 @@ export function MailThread({
           <RetryRead testId="thread-read-again" busy={again.busy} onClick={again.onPress} onRetry={() => void q.refetch()} />
         </p>
       ) : !q.data ? (
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-4, #665D50)' }}>Reading the thread…</p>
+        <div key="waiting">
+          <p className="sr-only">Reading the thread…</p>
+          <SkeletonCards cards={2} height={160} />
+        </div>
       ) : !head || (!head.person && letters.length === 0) ? (
         <div className="grid gap-2">
           <p role="status" data-testid="thread-missing" style={{ margin: 0, fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>

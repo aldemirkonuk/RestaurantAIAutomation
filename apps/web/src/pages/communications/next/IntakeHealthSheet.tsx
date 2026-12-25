@@ -53,7 +53,7 @@ const LABEL: CSSProperties = {
   fontSize: 12,
   fontWeight: 600,
   color: 'var(--ink-4, #665D50)',
-  margin: '0 0 6px',
+  margin: '0 0 8px',
 };
 const CELL: CSSProperties = { fontSize: 12, color: 'var(--ink-2, #4F473C)', overflowWrap: 'anywhere' };
 const DT: CSSProperties = { fontSize: 12, color: 'var(--ink-4, #665D50)' };
@@ -191,7 +191,7 @@ export function IntakeHealthSheet({
       title="How mail reaches the house"
     >
       {/* The primitive's body has no inset of its own; 16px matches its header. */}
-      <div className="grid gap-5" style={{ fontFamily: SANS, padding: '4px 16px 24px' }}>
+      <div className="grid gap-6" style={{ fontFamily: SANS, padding: '4px 16px 24px' }}>
         {(summaryFailed || summary !== null) && !known && (
           <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
             When the last letters came could not be read, so they show {EM}. That does not mean nothing arrived.

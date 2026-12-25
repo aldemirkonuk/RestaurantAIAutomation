@@ -37,7 +37,7 @@ export function AlsoToField({
 }) {
   if (!offered.length) return null;
   return (
-    <div style={{ display: 'grid', gap: 6, marginTop: -8 }}>
+    <div style={{ display: 'grid', gap: 8, marginTop: -8 }}>
       <MailMotionStyles />
       <button
         type="button"

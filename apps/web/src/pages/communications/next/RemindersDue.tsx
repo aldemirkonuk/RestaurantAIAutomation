@@ -94,7 +94,7 @@ export function RemindersDue({ onOpenPerson }: { onOpenPerson: (key: string) => 
               flexWrap: 'wrap',
               alignItems: 'center',
               gap: 8,
-              padding: '6px 10px',
+              padding: '8px 8px',
               borderRadius: 8,
               border: '1px solid var(--paper-2, #EAE4D8)',
               fontSize: 13,

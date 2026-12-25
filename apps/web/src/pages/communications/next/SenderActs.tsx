@@ -28,7 +28,7 @@ export const BTN: CSSProperties = {
   fontFamily: SANS,
   fontSize: 12,
   fontWeight: 600,
-  padding: '5px 12px',
+  padding: '4px 12px',
   borderRadius: 8,
   cursor: 'pointer',
   whiteSpace: 'nowrap',
@@ -52,17 +52,17 @@ const EYEBROW: CSSProperties = {
 };
 /** The overlay body is unpadded by design (`.mdv-ovl__body`); the head and foot inset 16px, so the content does too. */
 const BODY: CSSProperties = { padding: '12px 16px' };
-const NOTE: CSSProperties = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 10px' };
+const NOTE: CSSProperties = { fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 8px' };
 const ALERT: CSSProperties = {
   fontFamily: SANS,
   fontSize: 12,
   color: 'var(--alarm-deep, #8C3322)',
-  margin: '10px 0 0',
+  margin: '8px 0 0',
 };
 
 function Kv({ rows }: { rows: [string, string][] }) {
   return (
-    <dl style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: '4px 12px', margin: '0 0 10px', fontSize: 12 }}>
+    <dl style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: '4px 12px', margin: '0 0 8px', fontSize: 12 }}>
       {rows.map(([k, v]) => (
         <div key={k} style={{ display: 'contents' }}>
           <dt style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>{k}</dt>
@@ -146,7 +146,7 @@ export function TrustPanel({ sender, houseName, onClose, onTrust }: TrustPanelPr
         Saved for this house, then read back. If it does not read back, it says not saved.
       </p>
       {landed && (
-        <p role="status" style={{ ...NOTE, color: 'var(--seal-deep, #14515C)', margin: '10px 0 0' }}>
+        <p role="status" style={{ ...NOTE, color: 'var(--seal-deep, #14515C)', margin: '8px 0 0' }}>
           {sender.domain} is trusted — it reads back as trusted.
         </p>
       )}
@@ -191,7 +191,7 @@ export function AddVendorPanel({ prospect, houseName, onClose, onAdd }: AddVendo
   };
 
   const field = (label: string, value: string | null) => (
-    <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 12, marginBottom: 6, alignItems: 'baseline' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 12, marginBottom: 8, alignItems: 'baseline' }}>
       <span style={{ ...EYEBROW, fontSize: 12 }}>{label}</span>
       <span style={{ fontSize: 12, color: 'var(--ink-1, #211C16)' }}>{value || EM}</span>
     </div>
@@ -222,7 +222,7 @@ export function AddVendorPanel({ prospect, houseName, onClose, onAdd }: AddVendo
       {field('Name', prospect.sender_name)}
       {field('Domain', prospect.domain)}
       {field('Contact', prospect.sender_email)}
-      <p style={{ ...NOTE, marginTop: 10 }}>
+      <p style={{ ...NOTE, marginTop: 8 }}>
         Makes them a vendor of {house} only — even when Strangers shows every house — from the name and address on their
         mail. It trusts nothing: Mudavym still waits for a person when their mail cannot prove it came from them, until you
         trust them, and their offers read “cannot be graded” until an invoice from them is accepted.
