@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { DatabaseService } from "../../database/database.service";
-import { normalizeDescription } from "../documents/line-matcher";
+import { describeGoods, normalizeDescription } from "../documents/line-matcher";
 import type { ReadResult } from "./canonical-document.service";
 
 /**
@@ -80,8 +80,29 @@ interface MappingRow {
 /** Stable map key for a pairing key. */
 export const compositeKey = (k: MappingKey): string => `${k.kind}:${k.value}`;
 
+/** Marks a description key that keeps its Turkish letters, so it can never equal one written before. */
+const FOLDED = "g2:";
+
 /**
- * The key of a pairing.
+ * The key a pairing is WRITTEN under and answered by.
+ *
+ * `mappingKeyFor` drops every letter that is not a-z ("Öküzgözü" is stored as
+ * "zg"), so two different goods could share a key and a short Turkish name had
+ * none. Its rows are kept and still read (`proposalsFor`), never rewritten.
+ */
+export function memoryKeyFor(line: MappableLine): MappingKey | null {
+  if ((line.vendorSku ?? "").trim()) return mappingKeyFor(line);
+  const goods = describeGoods(line.description);
+  if (!goods.normalized) return mappingKeyFor(line);
+  return {
+    kind: "description",
+    value: `${FOLDED}${goods.normalized}|${line.formatMl ?? goods.formatMl ?? ""}|${line.vintage ?? goods.vintage ?? ""}`,
+    display: (line.description ?? "").trim(),
+  };
+}
+
+/**
+ * The key a pairing was stored under before `memoryKeyFor`, still looked up.
  *
  * A SKU key FOLDS IN THE PRINTED VINTAGE. A distributor that reuses one SKU for
  * the 2022 and the 2023 is routine, and those are two shelves with two cost
@@ -146,7 +167,7 @@ export class LineMappingService {
     lineNo: number;
     linkedBy: string | null;
   }): Promise<ReadResult<{ remembered: boolean; reason?: string }>> {
-    const key = mappingKeyFor(input.line);
+    const key = memoryKeyFor(input.line);
     if (!key)
       return {
         ok: true,
@@ -199,7 +220,7 @@ export class LineMappingService {
    * read would be N queries and would make a partial failure look like a partial
    * memory.
    *
-   * The returned map holds only keys the memory ANSWERS with a shelf. A key
+   * Keyed by `compositeKey(memoryKeyFor(line))`. The map holds only keys the memory ANSWERS with a shelf. A key
    * whose newest act is `unlinked` is deliberately absent: the memory forgot it,
    * and that is the same thing to the person looking at the line as never having
    * linked it — there is no proposal, ask me.
@@ -220,10 +241,16 @@ export class LineMappingService {
     const out = new Map<string, RememberedPairing>();
     if (!input.providerId) return { ok: true, value: out };
 
-    const keys = new Map<string, MappingKey>();
+    // Each key with the values its acts may be stored under: its own, and the
+    // one the same line was given before.
+    const keys = new Map<string, { key: MappingKey; values: Set<string> }>();
     for (const line of input.lines) {
-      const k = mappingKeyFor(line);
-      if (k) keys.set(compositeKey(k), k);
+      const key = memoryKeyFor(line);
+      if (!key) continue;
+      const entry = keys.get(compositeKey(key)) ?? { key, values: new Set([key.value]) };
+      const before = mappingKeyFor(line);
+      if (before?.kind === key.kind) entry.values.add(before.value);
+      keys.set(compositeKey(key), entry);
     }
     if (keys.size === 0) return { ok: true, value: out };
 
@@ -238,7 +265,7 @@ export class LineMappingService {
       .eq("provider_id", input.providerId)
       .in(
         "key_value",
-        Array.from(keys.values()).map((k) => k.value),
+        [...new Set([...keys.values()].flatMap((k) => [...k.values]))],
       )
       .order("linked_at", { ascending: false });
 
@@ -265,10 +292,10 @@ export class LineMappingService {
     const lookup = (id: string): string | null =>
       input.nameFor ? input.nameFor(id) : (names?.value.get(id) ?? null);
 
-    for (const [composite, key] of keys) {
+    for (const [composite, { key, values }] of keys) {
       // Newest first, and `key_value` alone is not unique across kinds.
       const forKey = rows.filter(
-        (r) => r.key_kind === key.kind && r.key_value === key.value,
+        (r) => r.key_kind === key.kind && values.has(r.key_value),
       );
       const newest = forKey[0];
       // No history, or the newest act was an un-link: the memory has no answer.
