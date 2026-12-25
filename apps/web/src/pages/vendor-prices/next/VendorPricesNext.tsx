@@ -14,11 +14,12 @@
  */
 
 import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { ActButton, Figure, SkeletonRows, useAct } from '../../../components/mudavym'
 import { PageHead } from '../../../components/mudavym/PageHead'
 import { SlidingPill } from '../../../components/mudavym/SlidingPill'
 import { Why } from '../../../components/mudavym/Why'
 import { Sheet } from '../../../components/mudavym/Sheet'
-import { useArrive } from '../../../lib/mudavym/pageMotion'
+import { useArrive, useReflow } from '../../../lib/mudavym/pageMotion'
 import { useAuth } from '../../../contexts/AuthContext'
 import type { VendorObservationRow } from '../../../services/api/vendorIntel'
 import { apiErrorMessage, apiErrorStatus, comparisonClassLabel } from '../../../services/api/vendorIntel'
@@ -216,13 +217,22 @@ function BestPrice({ label, side, second }: { label: string; side: Side | 'mixed
   return (
     <div className={cls}>
       <span className="vp-side__label">{label}</span>
-      <span className="vp-side__price">{money(consensus.bestPrice, currency)}</span>
+      <Figure className="vp-side__price" value={consensus.bestPrice} format={(n) => money(n, currency)} />
       <span className="vp-side__who">{consensus.bestVendorName ?? 'Vendor not named'}</span>
       <span className="vp-side__typical">
         Usual <span>{money(consensus.consensusPrice, currency)}</span>
         {best ? ` · seen ${ageWords(best.observedAt)}` : ''}
       </span>
     </div>
+  )
+}
+
+/** A price added or decided on slides its row to its place. */
+function Lane({ order, children }: { order: string; children: ReactNode }) {
+  return (
+    <ol ref={useReflow<HTMLOListElement>(order)} className="vp-list">
+      {children}
+    </ol>
   )
 }
 
@@ -241,12 +251,12 @@ function Ladder({ bucket, onOpen }: { bucket: Bucket; onOpen: (row: VendorObserv
         return (
           <div key={lane.currency}>
             {mixed && <h3 style={{ marginTop: 16 }}>{lane.currency}</h3>}
-            <ol className="vp-list">
+            <Lane order={lane.rows.map((r) => r.id).join()}>
               {lane.rows.map((r) => {
                 const badge = paperBadge(r.sourceRef)
                 const over = low !== null && r.normalizedUnitPrice !== null && !r.isOutlier ? r.normalizedUnitPrice - low : null
                 return (
-                  <li key={r.id}>
+                  <li key={r.id} data-key={r.id}>
                     <button
                       type="button"
                       className="vp-row"
@@ -278,7 +288,7 @@ function Ladder({ bucket, onOpen }: { bucket: Bucket; onOpen: (row: VendorObserv
                   </li>
                 )
               })}
-            </ol>
+            </Lane>
           </div>
         )
       })}
@@ -376,7 +386,22 @@ function ComparisonPanel({ productRef, wineId }: { productRef: ProductRef; wineI
 
   const buckets = useMemo(() => (data ? laneGroups(data.observations).sort((a, b) => classSortKey(a.cls) - classSortKey(b.cls)) : []), [data])
 
-  if (isLoading) return <p className="vp-quiet">Reading the prices…</p>
+  const again = useAct(async () => {
+    const out = await refetch()
+    if (out?.isError) throw out.error
+  })
+
+  if (isLoading) {
+    return (
+      <div className="vp-wait mdv-sk" aria-busy="true">
+        <span className="sr-only" role="status">Reading the prices…</span>
+        <div className="mdv-skel__line vp-wait__name" aria-hidden="true" />
+        <div className="vp-wait__answer mdv-skel__block" aria-hidden="true" />
+        <div className="vp-wait__pill mdv-skel__block" aria-hidden="true" />
+        <SkeletonRows rows={12} />
+      </div>
+    )
+  }
 
   if (isError) {
     if (apiErrorStatus(error) === 403) {
@@ -385,9 +410,9 @@ function ComparisonPanel({ productRef, wineId }: { productRef: ProductRef; wineI
     return (
       <div role="alert" className="vp-note vp-note--bad">
         <span>The prices could not be read ({apiErrorMessage(error, 'unknown error')}). This is unknown, not empty.</span>
-        <button type="button" className="vp-btn vp-btn--quiet" onClick={() => refetch()}>
+        <ActButton tone="none" state={again.state} doneLabel="Read" className="vp-btn vp-btn--quiet" onClick={() => void again.go()}>
           Try again
-        </button>
+        </ActButton>
       </div>
     )
   }
@@ -528,12 +553,23 @@ function RegisterHealth({ role }: { role: 'owner' | 'manager' | 'staff' | null }
   )
 }
 
+/** How far under its usual price: "−14%". The usual price itself is the row's title and its next screen. */
+const underUsual = (now: number, usual: number) => (usual > 0 ? `\u2212${Math.round((1 - now / usual) * 100)}%` : EM)
+
 /** Bottles whose newest price sits under their own earlier mean: the page's answer before one is picked. */
 function CheaperNow({ role, onPick }: { role: 'owner' | 'manager' | 'staff' | null; onPick: (wineId: string) => void }) {
   const q = useBelowAverage(role)
   const list = useArrive<HTMLUListElement>(Boolean(q.data))
   if (role !== 'owner' && role !== 'manager') return null
-  if (q.isLoading) return <p className="vp-quiet">Reading the newest prices…</p>
+  if (q.isLoading) {
+    return (
+      <div className="vp-wait mdv-sk" aria-busy="true">
+        <span className="sr-only" role="status">Reading the newest prices…</span>
+        <div className="mdv-skel__line vp-wait__name" aria-hidden="true" />
+        <SkeletonRows rows={14} />
+      </div>
+    )
+  }
   if (q.isError) {
     return (
       <p role="alert" className="vp-note vp-note--bad">
@@ -553,7 +589,6 @@ function CheaperNow({ role, onPick }: { role: 'owner' | 'manager' | 'staff' | nu
   return (
     <section>
       <h2>Cheaper than usual</h2>
-      <p className="vp-row__meta">{scanned}</p>
       <ul ref={list} className="vp-list">
         {q.data.items.map((it) => {
           const wineId = /^wine:(.+)$/.exec(it.productKey)?.[1]
@@ -572,13 +607,14 @@ function CheaperNow({ role, onPick }: { role: 'owner' | 'manager' | 'staff' | nu
                 </span>
                 <span className="vp-row__fig">
                   <span>{money(it.latest.unitPrice, it.currency)}</span>
-                  <small>usual {money(it.average.unitPrice, it.currency)}</small>
+                  <small>{underUsual(it.latest.unitPrice, it.average.unitPrice)}</small>
                 </span>
               </button>
             </li>
           )
         })}
       </ul>
+      <p className="vp-row__meta" style={{ marginTop: 12 }}>{scanned}</p>
     </section>
   )
 }
@@ -592,10 +628,7 @@ export default function VendorPricesNext() {
   return (
     <div className="mudavym min-h-screen" style={{ background: 'var(--paper-0)', color: 'var(--ink-1)' }}>
       <div className="vp">
-        <PageHead
-          title="Vendor prices"
-          status={ref ? undefined : 'Find who sells a bottle cheapest'}
-        >
+        <PageHead title="Vendor prices">
           <div className="vp-find">
             <WinePicker onPick={setWineId} />
             {ref && (

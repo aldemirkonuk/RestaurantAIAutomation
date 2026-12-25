@@ -19,6 +19,7 @@
  */
 
 import type { ReactNode } from 'react'
+import { ActButton } from '../../../components/mudavym'
 import { Sheet } from '../../../components/mudavym/Sheet'
 import { useAuth } from '../../../contexts/AuthContext'
 import type { VendorObservationRow } from '../../../services/api/vendorIntel'
@@ -65,6 +66,8 @@ export function SightingSheet({
   const { decisions, candidates } = useSightingIdentity(row.identityId, true)
   const decide = useDecideCandidate(row.identityId, productRef)
   const undo = useUndoDecision(row.identityId)
+  const decided = (id: string, as: 'confirmed' | 'rejected') =>
+    decide.variables?.candidateId !== id || decide.variables.decision !== as ? 'idle' : decide.isPending ? 'busy' : decide.isError ? 'failed' : 'idle'
 
   return (
     <Sheet
@@ -155,9 +158,11 @@ export function SightingSheet({
                       )}
                       {d.note ? <span style={{ color: 'var(--ink-4, #665D50)' }}> — "{d.note}"</span> : null}
                       {offerUndo && (
-                        <button
-                          type="button"
-                          disabled={undo.isPending}
+                        <ActButton
+                          tone="none"
+                          state={undo.variables?.decisionId !== d.id ? 'idle' : undo.isPending ? 'busy' : undo.isError ? 'failed' : 'idle'}
+                          failedLabel="Not undone"
+                          disabled={undo.isPending && undo.variables?.decisionId !== d.id}
                           onClick={() => undo.mutate({ decisionId: d.id })}
                           style={{
                             marginLeft: 8,
@@ -171,8 +176,8 @@ export function SightingSheet({
                             textDecoration: 'underline',
                           }}
                         >
-                          {undo.isPending ? 'Undoing…' : 'Undo'}
-                        </button>
+                          Undo
+                        </ActButton>
                       )}
                     </li>
                   )
@@ -224,9 +229,11 @@ export function SightingSheet({
                     </div>
                     <span style={{ color: 'var(--ink-4, #665D50)', fontSize: 12 }}>{evidenceWords(c.evidence)}</span>
                     <span style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        disabled={decide.isPending}
+                      <ActButton
+                        tone="none"
+                        state={decided(c.id, 'confirmed')}
+                        failedLabel="Not recorded"
+                        disabled={decide.isPending && decided(c.id, 'confirmed') !== 'busy'}
                         onClick={() => decide.mutate({ candidateId: c.id, decision: 'confirmed' })}
                         style={{
                           fontSize: 12,
@@ -240,10 +247,12 @@ export function SightingSheet({
                         }}
                       >
                         Confirm
-                      </button>
-                      <button
-                        type="button"
-                        disabled={decide.isPending}
+                      </ActButton>
+                      <ActButton
+                        tone="none"
+                        state={decided(c.id, 'rejected')}
+                        failedLabel="Not recorded"
+                        disabled={decide.isPending && decided(c.id, 'rejected') !== 'busy'}
                         onClick={() => decide.mutate({ candidateId: c.id, decision: 'rejected' })}
                         style={{
                           fontSize: 12,
@@ -256,7 +265,7 @@ export function SightingSheet({
                         }}
                       >
                         It is something else
-                      </button>
+                      </ActButton>
                     </span>
                   </div>
                 ))}

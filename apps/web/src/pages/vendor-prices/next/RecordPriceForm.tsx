@@ -31,6 +31,7 @@
  */
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { ActButton } from '../../../components/mudavym'
 import { Panel } from '../../../components/mudavym/Sheet'
 import { useAuth } from '../../../contexts/AuthContext'
 import { useProviders } from '../../../hooks/queries/useProviderQueries'
@@ -137,6 +138,7 @@ export function RecordPriceForm({
   const priceNum = Number(price)
   const packNum = Number(packSize)
   const volNum = Number(unitVolumeMl)
+  const working = attaching || mutation.isPending
   const canSubmit =
     Number.isFinite(priceNum) &&
     priceNum > 0 &&
@@ -479,9 +481,13 @@ export function RecordPriceForm({
           </p>
         )}
 
-        <button
+        <ActButton
           type="submit"
-          disabled={!canSubmit || mutation.isPending || attaching}
+          tone="none"
+          state={working ? 'busy' : mutation.isError || attachError ? 'failed' : 'idle'}
+          busyLabel={attaching ? 'Storing the paper' : 'Recording'}
+          failedLabel="Not recorded"
+          disabled={!canSubmit && !working}
           style={{
             fontFamily: SANS,
             fontSize: 14,
@@ -489,13 +495,13 @@ export function RecordPriceForm({
             padding: '10px 14px',
             borderRadius: 10,
             border: 'none',
-            background: canSubmit ? 'var(--seal, #1A5E6B)' : 'var(--paper-2, #EAE4D8)',
-            color: canSubmit ? '#fff' : 'var(--ink-4, #665D50)',
-            cursor: canSubmit && !mutation.isPending ? 'pointer' : 'default',
+            background: canSubmit || working ? 'var(--seal, #1A5E6B)' : 'var(--paper-2, #EAE4D8)',
+            color: canSubmit || working ? '#fff' : 'var(--ink-4, #665D50)',
+            cursor: canSubmit ? 'pointer' : 'default',
           }}
         >
-          {attaching ? 'Storing the paper…' : mutation.isPending ? 'Recording…' : 'Record this price'}
-        </button>
+          Record this price
+        </ActButton>
       </form>
     </Panel>
   )

@@ -138,7 +138,7 @@ function compareWith(data: Record<string, unknown>) {
 describe('VendorPricesNext', () => {
   it('prompts for a wine when none is picked', () => {
     render(<VendorPricesNext />)
-    expect(screen.getByText(/Find who sells a bottle cheapest/)).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Search the wine library' })).toHaveAttribute('placeholder', 'Find a bottle')
   })
 
   it('never blends a quoted price with a public-page price into one card', () => {
