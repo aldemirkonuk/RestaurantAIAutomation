@@ -1155,7 +1155,7 @@ function writeGoals(payload: unknown): ExportDoc {
  */
 export const EXPORT_CUTTINGS: Readonly<Record<ExportableCutting, CuttingSpec>> =
   Object.freeze({
-    reading: { title: "The reading", window: () => "the stored insight feed, computed once a day unless the house set another cadence", takesWindow: false, write: writeReading },
+    reading: { title: "The reading", window: () => "the stored insight feed", takesWindow: false, write: writeReading },
     till: { title: "Through the till", window: (days) => `the last ${days ?? 30} days of POS checks`, takesWindow: true, write: writeTill },
     goals: { title: "Goals", window: () => "each goal counted from the day it was set", takesWindow: false, write: writeGoals },
     bench: { title: "Against ourselves", window: () => "180 days of buying, 90 days of weekdays, each goal since it was set", takesWindow: false, write: writeBench },
