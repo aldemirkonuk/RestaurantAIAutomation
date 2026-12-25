@@ -76,7 +76,7 @@ export function WhoTakesThisPopover({
       onClose={onClose}
       anchorRef={anchorRef}
       /* The contract, as the accessible name. */
-      label="This asks who takes this entry. Choosing a name records them as its owner on this house's docket. Leaving records nothing."
+      label="This asks who takes this entry. Choosing a name records them as its owner on this house's list. Leaving records nothing."
       eyebrow="Assign"
       title="Who takes this?"
       width={280}
@@ -129,7 +129,7 @@ export function WhoTakesThisPopover({
       )}
 
       <p className="rc-said" data-testid="who-takes-foot">
-        Assigning records an owner on the docket. It sends nothing and commits nothing.
+        Assigning records an owner on the list. It sends nothing and commits nothing.
       </p>
     </Popover>
   );

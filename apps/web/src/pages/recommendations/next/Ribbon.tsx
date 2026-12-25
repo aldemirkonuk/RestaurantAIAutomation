@@ -39,9 +39,9 @@
  * reason read-only and offers neither control (`canRuleOut`).
  */
 
-import { useEffect, useState } from 'react';
-import { CircleSlash, Info } from 'lucide-react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { DayStrip, type DayStripDay } from '@/components/mudavym';
+import { Why } from '@/components/mudavym/Why';
 import { EM } from './rec-format';
 import type { HouseCurrency } from '@/services/api/settings';
 import {
@@ -91,6 +91,9 @@ export interface RibbonProps {
   matching: number;
 }
 
+/** The column of a month's 1st in a week that starts on Monday, 1 to 7. */
+const firstColumn = (month: string) => ((new Date(`${month}-01T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+
 export default function Ribbon(props: RibbonProps) {
   const { days, selected, onSelect } = props;
   const [askExclude, setAskExclude] = useState(false);
@@ -135,6 +138,8 @@ export default function Ribbon(props: RibbonProps) {
     };
   }
 
+  /** No day can be marked: said in the open, not behind the explanation. */
+  const recordsUnread = !props.pos || (!props.pos.withheld && !props.pos.connected);
   /** What the strip is allowed to claim about records at all. */
   const recordsNote =
     props.pos === undefined
@@ -150,11 +155,11 @@ export default function Ribbon(props: RibbonProps) {
             : 'A hatched day carries no record at all. It is never drawn as a bar of zero — a closure read as a measurement is the fault this page exists to refuse.';
 
   return (
-    <section className="rc-ribbon" aria-labelledby="rc-ribbon-h">
-      <span className="rc-micro rc-ribbon-title" id="rc-ribbon-h">
-        The days behind this book
-      </span>
-
+    <section
+      className="rc-ribbon"
+      aria-label="Days"
+      style={{ '--rc-first-day': firstColumn(props.month) } as CSSProperties}
+    >
       <DayStrip
         month={props.month}
         onMonth={props.onMonth}
@@ -162,11 +167,11 @@ export default function Ribbon(props: RibbonProps) {
         days={strip}
         selected={selected}
         onSelect={onSelect}
-        label="Select a day to narrow the docket"
+        label="Select a day to narrow the list"
         aside={
           selected ? (
             <button type="button" className="rc-quiet" onClick={() => onSelect(null)}>
-              Show the whole book
+              Show the whole list
             </button>
           ) : null
         }
@@ -180,16 +185,18 @@ export default function Ribbon(props: RibbonProps) {
           <i><span className="rc-sw rc-sw-future" />not happened yet</i>
         </div>
 
-      <p className="rc-why rc-ribbon-note" data-testid="rc-records-note">
-        <Info size={11} aria-hidden="true" /> {recordsNote}
-      </p>
+      {recordsUnread && (
+        <p className="rc-why" data-testid="rc-records-note">
+          {recordsNote}
+        </p>
+      )}
 
-      {/*
-        What the strip cannot show, said whether or not it bites today. The
-        forty-key cap is invisible until a house crosses it, and a limit that
-        only announces itself once it has already distorted the picture is not
-        a disclosure.
-      */}
+      <Why label="What this calendar can and cannot show">
+        {!recordsUnread && (
+        <p className="rc-why" data-testid="rc-records-note">
+          {recordsNote}
+        </p>
+        )}
       <p className="rc-why" data-testid="rc-ribbon-limits">
         What this strip cannot draw: first-fired dates are recorded for at most forty rule
         keys and are absent for any rule with no impression row, so an entry without one sits
@@ -207,10 +214,11 @@ export default function Ribbon(props: RibbonProps) {
           impression row has none {EM} it is withheld from a day rather than drawn on today.
         </p>
       )}
+      </Why>
 
       {cell && (
         <div className="rc-dayhead" data-testid="rc-dayhead">
-          <h2 className="rc-serif">{fmtLongDay(cell.date)}</h2>
+          <h2>{fmtLongDay(cell.date)}</h2>
           <p className="rc-micro">
             {cell.fired.length} first fired · {cell.due.length} falls due ·{' '}
             {cell.records === 'yes' && cell.revenue !== null
@@ -218,7 +226,7 @@ export default function Ribbon(props: RibbonProps) {
               : recordWords(cell)}
           </p>
           <p className="rc-why">
-            The docket below is narrowed to the {props.matching}{' '}
+            The list is narrowed to the {props.matching}{' '}
             {props.matching === 1 ? 'entry' : 'entries'} that touch this day — first fired on
             it, waking on it, or watched by a goal that falls due on it. Money through the
             till is not money at stake; the feed carries no figure for the second.
@@ -267,7 +275,7 @@ export default function Ribbon(props: RibbonProps) {
                 disabled={props.exclusionsReadable === undefined}
                 onClick={() => setAskExclude(true)}
               >
-                <CircleSlash size={11} aria-hidden="true" /> Rule this day out of the analysis
+                Rule this day out of the analysis
               </button>
               <span className="rc-said">
                 A closure or an outage should not drag an average down.

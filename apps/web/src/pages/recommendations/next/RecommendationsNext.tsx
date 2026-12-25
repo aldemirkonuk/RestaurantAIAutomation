@@ -1,97 +1,22 @@
 /**
- * RecommendationsNext — the Mudavym redesign of `/recommendations`
- * (ADR 0044 p4 wave), behind `mudavym_design_recommendations`.
+ * /recommendations: what should I do next, and what is it worth.
  *
- * The founder's verdict, verbatim (MAKEOVER-VERDICTS.md:183-185):
- *
- *   "### `/recommendations` — REWORK / find another way
- *    Likes the new version but wants more structure and more uniqueness.
- *    'Maybe we should find another way.'"
- *
- * The other way: THE STANDING BOOK. The legacy page is a flat feed of cards
- * ranked by a hidden score and filtered by coloured chips. This page is ruled
- * by CONSEQUENCE instead — every entry is filed under what acting on it would
- * change (money · stock · vendors · the floor): by the rule where its
- * prescription says so, otherwise by its category (ADR 0288, `stakeFilingOf`).
- * Every entry states the same three facts in the same place: what it would
- * change, whose hand does it and where the work lands, and how long it has
- * stood. Urgency stays the engine's own word; the score stops being the
- * page's organising principle.
- *
- * Two things the feed never did, kept here because they are the honest ones:
- *  - the head prints the DENOMINATOR — "17 rules were read, 4 stand" — so an
- *    empty book is a proven absence, not a silence (ADR 0020), and since
- *    2026-09-03 it also prints how many were withheld BY A DISMISSAL, so the
- *    two kinds of absence are not read as one;
- *  - "standing" is the real first-fired date, from `recommendation_impressions`
- *    (gateway `attachFirstSeen`), and an em dash only where nothing recorded it.
- *
- * Second pass, 2026-09-03 — dismissal that holds. The founder: "if the person
- * says dismiss, then it should be avoided at all costs — and then we are going
- * to let them know about this as well; or they have the opportunity to either
- * cancel it and discard it from the analysis or not." Dismiss now writes a
- * SCOPED suppression key (rule # subject # period — see the gateway's
- * `analytics/insights/suppression.ts`) that the insight generator honours on
- * every subsequent run, offers separately to take the day out of the analysis,
- * and says in words what will never be shown and where to undo it.
- *
- * Fourth pass, 2026-09-03 — the two forward doors. The founder: "maybe add
- * couple buttons — that will let them set the recommendations as goals, or have
- * them see this changes in reports (research the possible endpoints it can
- * reach to give them better insight)." Every entry now carries **Make this a
- * goal** (a real `POST /analytics/goals/:rid`, with the metric, direction and
- * period derived from the rule and only the target asked of the manager) and
- * **See it in reports** (a deep link to the one cutting of the reports sheet's
- * eleven whose register answers this rule). Both mappings, their bases and
- * their refusals live in `rec-forward.ts`; a rule that maps to neither renders
- * the control dark with the reason rather than sending anyone to a drawing
- * that is not about it. The controls are also now classified in two labelled
- * rows — **Carry it out** / **File it** — which is the control-side half of
- * "everything in a categorized classified section".
- *
- * THE REWORK, 2026-09-03 — the docket, with the day strip as a ribbon.
- * The founder, on being shown three shapes: *"the need is that we need to
- * everything in a categorized classified section in order for people to
- * understand what to do as action"*, and *"a calendar strip that we can select
- * and see that is highly advanced and elegant looking"*. Sketch 094b (the
- * action docket) became the spine and 094a (the calendar strip) sits above it
- * as a SELECTOR, not the axis — the fork and its losing arguments are in the
- * page note's §1b.
- *
- * What that means structurally: the page's top level is now THE ACT — order it
- * · price it · move stock · call a vendor · brief the floor — and the register
- * (money · stock · vendors · the floor), which used to be the spine, becomes
- * the ordering INSIDE a section and the rail that cuts across all of them. One
- * spine and one cross-cut, never two tables of contents. The standing-book
- * layout this replaces — the register as the page's sections — is retired.
- *
- * The ribbon draws three things and refuses the rest: when an entry first
- * fired, what falls due, and which days carry NO RECORD AT ALL (hatched, never
- * a bar of zero). Selecting a day narrows the docket to the entries that touch
- * it; selecting nothing leaves the whole book standing.
- *
- * Transport: everything goes through `apiClient`. The page note's §10 "broken"
- * verdict (six raw `fetch` calls, no bearer, 401 on every request) was written
- * on 2026-08-26 and repaired the same day by `58113e26` on the LEGACY file —
- * with no test. This build is the one whose transport is asserted: see
- * `useRecommendationsNextData.test.tsx`.
+ * The first row is the answer, with its finding and its main action. Every
+ * other recommendation is one line, grouped by the act it asks for, and opens
+ * to its evidence and its other controls. Goals, the days calendar, the letter
+ * and the shortcuts open from More; the register and the day narrow the list
+ * from Filter. What the engine could not read is always said on the page, and
+ * how the list was made is under the last line.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  CalendarPlus,
-  Megaphone,
-  PhoneCall,
-  SlidersHorizontal,
-  Tag,
-  Target,
-  Truck,
-  Wine,
-  type LucideIcon,
-} from 'lucide-react';
-import { Wordmark, monthOf } from '@/components/mudavym';
-import { animate, tuck } from '@/lib/mudavym/motion';
+import { Popover, Sheet, monthOf } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { SlidingPill } from '@/components/mudavym/SlidingPill';
+import { Why } from '@/components/mudavym/Why';
+import { useReflow } from '@/lib/mudavym/pageMotion';
 import Entry from './Entry';
 import Ribbon from './Ribbon';
 import DigestPost from './DigestPost';
@@ -102,9 +27,7 @@ import { useDigestSubscription } from './useDigestSubscription';
 import {
   ACT_LABEL,
   ACT_ORDER,
-  ACT_SAY,
   CHANGE_A_RULE,
-  MONEY_WITHHELD,
   MONEY_WITHHELD_WHY,
   actOf,
   type ActId,
@@ -146,42 +69,43 @@ import './rec-next.css';
 const BULK_REASONS = DISMISS_REASONS;
 
 const LEAVES: Array<{ id: Leaf; label: string }> = [
-  { id: 'standing', label: 'Standing' },
+  { id: 'standing', label: 'To do' },
   { id: 'snoozed', label: 'Snoozed' },
   { id: 'dismissed', label: 'Dismissed' },
-  { id: 'done', label: 'Ruled off' },
+  { id: 'done', label: 'Done' },
   { id: 'history', label: 'History' },
 ];
 
-/** One icon per act. Ink-coloured; the seal is not a decoration (ADR 0042). */
-const ACT_ICON: Record<ActId, LucideIcon> = {
-  order: Truck,
-  price: Tag,
-  stock: Wine,
-  vendor: PhoneCall,
-  floor: Megaphone,
-  schedule: CalendarPlus,
-  goal: Target,
-  unfiled: SlidersHorizontal,
-};
-
 const REGISTER_NAME: Record<Leaf, string> = {
-  standing: 'the standing book',
-  snoozed: 'the snoozed leaf',
-  dismissed: 'the dismissed leaf',
-  done: 'the ruled-off leaf',
-  history: 'the history leaf',
+  standing: 'the list',
+  snoozed: 'the snoozed list',
+  dismissed: 'the dismissed list',
+  done: 'the done list',
+  history: 'the history',
 };
 
-/** The house's double rule — "the account is ruled off" (057, kept). */
-function DoubleRule() {
-  return (
-    <div className="rc-double">
-      <i />
-      <i />
-    </div>
-  );
-}
+const KEYS: Array<[string, string]> = [
+  ['j, k', 'next and previous'],
+  ['e', 'open the details'],
+  ['a', 'act'],
+  ['d', 'dismiss'],
+  ['s', 'snooze'],
+  ['p', 'pin'],
+  ['x', 'select'],
+  ['← →, ↑ ↓', 'a day or a week, on the calendar'],
+  ['Enter, Esc', 'select or clear a day'],
+];
+
+/** What More can open beside the list. */
+type PanelId = 'goals' | 'days' | 'letters' | 'rules' | 'keys';
+
+const withKey = (set: Set<string>, key: string, on: boolean) => {
+  const n = new Set(set);
+  if (on) n.add(key);
+  else n.delete(key);
+  return n;
+};
+const toggle = (set: Set<string>, key: string) => withKey(set, key, !set.has(key));
 
 export interface RecommendationsNextProps {
   /** Force the Warm Charcoal ground regardless of app theme (ADR 0042). */
@@ -207,7 +131,13 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
    */
   const utcToday = new Date().toISOString().substring(0, 10);
   const [month, setMonth] = useState<string>(() => monthOf(utcToday));
+  /** Rows showing their evidence, and rows showing the details inside it. */
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [panel, setPanel] = useState<PanelId | null>(null);
+  const moreRef = useRef<HTMLButtonElement | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkReasonOpen, setBulkReasonOpen] = useState(false);
   const [focusedIdx, setFocusedIdx] = useState(-1);
@@ -215,7 +145,6 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
   const [sheetFor, setSheetFor] = useState<string | null>(null);
   /** The entry whose goal sheet the masthead's suggestion asked to open. */
   const [goalFor, setGoalFor] = useState<string | null>(null);
-  const docketRef = useRef<HTMLElement | null>(null);
   const { leaf, setLeaf } = data;
   /**
    * This reader's own copy of the post — read on the standing leaf for the
@@ -228,10 +157,13 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
   // into rows it was never made against.
   useEffect(() => {
     setSelected(new Set());
+    setOpened(new Set());
     setExpanded(new Set());
     setFocusedIdx(-1);
     setSheetFor(null);
     setDay(null);
+    // The filter is drawn on To do alone: carried over, it would hide rows unseen.
+    setStake('all');
   }, [leaf]);
 
   // A day selected in September is not a day in August. Changing month clears
@@ -292,12 +224,8 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
   );
 
   /**
-   * THE DOCKET. Top level is the ACT — what your hands do — and the register
-   * (consequence) orders the entries inside each section. That is the whole
-   * rework: one spine, one cross-cut, never two tables of contents.
-   *
-   * `shown` is the grouping flattened, so entry numbers and j/k run straight
-   * down the page — a pinned entry in a lower section is not silently entry 01.
+   * Grouped by the act; inside an act a pin leads, then urgency, then the
+   * register. `shown` is the grouping flattened, so j/k run straight down.
    */
   const byAct = useMemo(() => {
     const stakeRank = (s: StakeId) => {
@@ -307,10 +235,10 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
     const list = stake === 'all' ? dayScoped : dayScoped.filter((e) => e.stake === stake);
     const ranked = [...list].sort((a, b) => {
       if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
-      const st = stakeRank(a.stake) - stakeRank(b.stake);
-      if (st !== 0) return st;
       const ur = (ownRow(URGENCY_RANK, a.urgency) ?? 3) - (ownRow(URGENCY_RANK, b.urgency) ?? 3);
-      return ur !== 0 ? ur : (b.score ?? 0) - (a.score ?? 0);
+      if (ur !== 0) return ur;
+      const st = stakeRank(a.stake) - stakeRank(b.stake);
+      return st !== 0 ? st : (b.score ?? 0) - (a.score ?? 0);
     });
     const m = new Map<ActId, EntryVM[]>();
     for (const e of ranked) {
@@ -322,7 +250,14 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
     return m;
   }, [dayScoped, stake]);
 
-  const shown = useMemo(() => ACT_ORDER.flatMap((a) => byAct.get(a) ?? []), [byAct]);
+  /** The act holding the most urgent entry comes first, then the house's order. */
+  const acts = useMemo(() => {
+    const soonest = (a: ActId) =>
+      Math.min(...(byAct.get(a) ?? []).map((e) => ownRow(URGENCY_RANK, e.urgency) ?? 3));
+    return ACT_ORDER.filter((a) => byAct.has(a)).sort((a, b) => soonest(a) - soonest(b));
+  }, [byAct]);
+
+  const shown = useMemo(() => acts.flatMap((a) => byAct.get(a) ?? []), [acts, byAct]);
 
   /**
    * Each act's entries, counted by register, on the same day-scoped book the
@@ -342,17 +277,7 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
     return m;
   }, [dayScoped]);
 
-  /**
-   * The docket re-lays out on `tuck` when the ribbon or the register changes
-   * what it holds. Nothing tallies and nothing flies between sections: the
-   * whole docket settles once, so the eye is told "this is a different set of
-   * rows" without any row pretending to travel.
-   */
-  useEffect(() => {
-    const node = docketRef.current;
-    if (!node) return;
-    animate(node, [{ opacity: 0.55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], tuck);
-  }, [day, stake]);
+  const reflowRef = useReflow<HTMLDivElement>(shown.map((e) => e.ruleKey).join('|'));
 
   /**
    * NEW-759: `?insight=<ruleKey>` opens and focuses that entry (the focus
@@ -364,6 +289,7 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
     if (!linked || leaf !== 'standing' || shown.length === 0) return;
     const idx = shown.findIndex((e) => e.ruleKey === linked);
     if (idx < 0) return;
+    setOpened((p) => new Set(p).add(linked));
     setExpanded((p) => new Set(p).add(linked));
     setFocusedIdx(idx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -381,33 +307,9 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
   /* ── the writes ──────────────────────────────────────────────────────── */
 
   /**
-   * Act = record that this entry was followed, THEN go do the work.
-   *
-   * The write is awaited rather than fired and forgotten. `navigate()` unmounts
-   * this page synchronously, so the earlier fire-and-forget version raced: a
-   * failed POST rolled the entry back and said so on a component that no longer
-   * existed, and nobody ever saw it — while §1b of the page note claimed, with
-   * no carve-out, that "a write that did not land puts the entry back and says
-   * so". Now a write that does not land keeps you here, with the sentence and
-   * the control still on screen; `acted_at` is the audit trail of "I followed
-   * this", and leaving with it silently unrecorded is the failure this page
-   * exists to refuse.
-   */
-  /*
-   * [2026-09-25, sketch 122 Q2 — the founder, round 5, "Add all three
-   * (Recommended)", whose question read: "A hand-off that only opens another
-   * page records nothing." The comment above describes the write this page
-   * made until then; it is kept for the record. A hand-off now only
-   * navigates: nothing has happened at the moment of the tap, whether the
-   * destination is Orders or a phone call, so nothing is written and there
-   * is nothing to undo. The one act this page records is the briefing
-   * (`brief` below), whose tap IS the act.]
-   */
-  /*
-   * [2026-09-28, founder item 87 (OD-176), "Show card, hand to manager
-   * (Recommended)": a hand into a room this person's role cannot open is a
-   * manager's, and nothing sends them there. The Entry draws no Act control
-   * for it; this guard is for the `a` key, which reaches `act` directly.]
+   * A hand-off only opens the page where the work is done, so it records
+   * nothing. The guard is for the `a` key: a room this role cannot open is a
+   * manager's (OD-176), and the row draws no control for it.
    */
   const viewerRole = data.role;
   const act = useCallback(
@@ -499,19 +401,14 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
       false,
     );
 
-  const toggle = (set: Set<string>, key: string) => {
-    const n = new Set(set);
-    if (n.has(key)) n.delete(key);
-    else n.add(key);
-    return n;
-  };
-
   /* ── keyboard (NEW-294), kept from the legacy page ────────────────────── */
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       const el = ev.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      // A key pressed in a sheet is not meant for the row behind it.
+      if (el?.closest?.('[role="dialog"]')) return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
       if (shown.length === 0) return;
       const e = shown[Math.max(0, Math.min(focusedIdx, shown.length - 1))];
@@ -525,7 +422,11 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
           setFocusedIdx((i) => Math.max(0, (i < 0 ? 0 : i) - 1));
           break;
         case 'e':
-          if (e) setExpanded((prev) => toggle(prev, e.ruleKey));
+          if (e) {
+            const on = !(opened.has(e.ruleKey) && expanded.has(e.ruleKey));
+            setOpened((prev) => withKey(prev, e.ruleKey, on));
+            setExpanded((prev) => withKey(prev, e.ruleKey, on));
+          }
           break;
         case 'x':
           if (e && leaf === 'standing') setSelected((prev) => toggle(prev, e.ruleKey));
@@ -542,7 +443,10 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
           // The key opens the sheet rather than dismissing: a dismissal now
           // carries a SCOPE, and a keystroke cannot choose one on the
           // manager's behalf. `e` expands the working; `d` asks the question.
-          if (e && leaf === 'standing') setSheetFor(e.ruleKey);
+          if (e && leaf === 'standing') {
+            setOpened((prev) => withKey(prev, e.ruleKey, true));
+            setSheetFor(e.ruleKey);
+          }
           break;
         case 's':
           // Round 3: the key keeps each role's own default — for everyone
@@ -561,7 +465,7 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, focusedIdx, leaf]);
+  }, [shown, focusedIdx, leaf, opened, expanded]);
 
   /* ── the opening voice — it only says what it knows ───────────────────── */
 
@@ -592,9 +496,9 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
         ? Array.isArray(unread) && unread.length > 0
           ? `${read} were read, and none of them stands, but the engine could not read ${
               unread.length === 1 ? 'one of its sources' : `${unread.length} of its sources`
-            }, so the book is not proven clear.`
+            }, so the list is not proven clear.`
           : Array.isArray(unread)
-            ? `${read} were read, and none of them stands. The book is clear.`
+            ? `${read} were read, and none of them stands. The list is clear.`
             : `${read} were read, and none of them stands.`
         : `${read} were read. ${n} ${n === 1 ? 'entry stands' : 'entries stand'}, and ${
             kinds === 1 ? 'they are one kind of work' : `they are ${kinds} kinds of work`
@@ -621,6 +525,8 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
   const openSuggested = (s: GoalSuggestion) => {
     setStake('all');
     setDay(null);
+    setPanel(null);
+    setOpened((prev) => withKey(prev, s.entry.ruleKey, true));
     setGoalFor(s.entry.ruleKey);
   };
   useEffect(() => {
@@ -638,421 +544,322 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
     return { slip, levers, words: leverWords(slip, levers) };
   };
 
+  const tonight = data.entries.filter((e) => e.urgency === 'now').length;
+  const status =
+    data.phase === 'loading'
+      ? 'Reading…'
+      : data.phase === 'failed'
+        ? 'Could not be read'
+        : leaf !== 'standing'
+          ? `${n} ${n === 1 ? 'entry' : 'entries'}`
+          : n === 0
+            ? Array.isArray(data.sourcesUnread) && data.sourcesUnread.length === 0
+              ? 'Nothing to do'
+              : 'Nothing found in what was read'
+            : `${n} to do${tonight > 0 ? ` · ${tonight} tonight` : ''}`;
+  const standingReady = leaf === 'standing' && data.phase === 'ready';
+  const unreadSources = Array.isArray(data.sourcesUnread) ? data.sourcesUnread : [];
+  const suppressedSay = (
+    <p className={data.suppressionsReadable ? undefined : 'rc-notice'} data-testid="rc-suppressed">
+      {!data.suppressionsReadable
+        ? 'Your dismissals could not be read. Some you dismissed may be standing below.'
+        : data.suppressed && data.suppressed > 0
+          ? `${data.suppressed} ${data.suppressed === 1 ? 'entry was' : 'entries were'} withheld because you dismissed ${data.suppressed === 1 ? 'it' : 'them'}. They are under Dismissed, and every one can be put back.`
+          : 'Nothing was withheld by a dismissal.'}
+    </p>
+  );
+  const hiddenSay = (!data.personalSnoozesReadable || (data.hiddenForYou ?? 0) > 0) && (
+    <p className={data.personalSnoozesReadable ? undefined : 'rc-notice'} data-testid="rc-hidden-for-you">
+      {!data.personalSnoozesReadable
+        ? 'What you snoozed for yourself could not be read. Some of it may be standing below.'
+        : `${data.hiddenForYou} ${data.hiddenForYou === 1 ? 'entry is' : 'entries are'} hidden just for you ${EM} snoozed by you, still shown to everyone else. They are under Snoozed.`}
+    </p>
+  );
+  const openPanel = (p: PanelId) => {
+    setMoreOpen(false);
+    setPanel(p);
+  };
+  const filterWord = [stake === 'all' ? null : STAKE_LABEL[stake], day ? fmtDay(day) : null]
+    .filter(Boolean)
+    .join(', ');
+
   return (
     <div className="mudavym rc-page" data-ground={ground}>
       <div className="rc-wrap">
-        {/* ── the head ─────────────────────────────────────────────────── */}
-        <header className="rc-head">
-          <Wordmark size={13} />
-          {/*
-            THE MASTHEAD — sketch 122 direction B, "Goals in the Masthead"
-            (the founder, 2026-09-25: "direction B is better"). The letter
-            keeps its identity as ONE unit; the house's goals are its margin.
-            Below 640px the two stack, letter first, and the day strip follows
-            both (the cost README Q1 named, accepted with the pick).
-          */}
-          <div className="rc-mast" data-testid="rc-mast">
-            <div className="rc-mast-letter">
-              <div className="rc-kicker">The Morning Letter</div>
-              <h1 className="rc-serif rc-title">Recommendations</h1>
-              <p className="rc-serif rc-voice">{voice}</p>
-              <p className="rc-micro rc-readat">
-                Read at {fmtReadAt(data.generatedAt)} · one entry = one deterministic rule that fired
-              </p>
-              {/*
-                The quiet tier, as its substitute (sketch 122 Q4, the founder
-                2026-09-25: "Substitute now, field next (Recommended)"). Which
-                sources did not answer — so a short book is not read as a
-                quiet week. The per-rule reading · threshold · state field is
-                the next build, not this one.
-              */}
-              {data.phase === 'ready' && leaf === 'standing' && (
-                <p className="rc-said rc-quiet-tier" data-testid="rc-quiet-tier">
-                  {quietTierWords(data.sourcesUnread)}
-                </p>
+        <PageHead
+          title="Recommendations"
+          status={status}
+          more={
+            <>
+              {standingReady && (
+                <button
+                  type="button"
+                  className="rc-quiet"
+                  aria-expanded={filterOpen}
+                  onClick={() => setFilterOpen((v) => !v)}
+                >
+                  {filterWord ? `Filter: ${filterWord}` : 'Filter'}
+                </button>
               )}
-            </div>
-            <GoalsMargin book={data.goalBook} suggestion={suggestion} onSuggest={openSuggested} />
-          </div>
-          <DoubleRule />
-          {/*
-            The denominator's second half. "17 rules were read, 4 stand" is only
-            true if the other 13 are accounted for, and the ones you dismissed
-            are a different kind of absence from the ones that did not fire.
-          */}
-          {data.phase === 'ready' && leaf === 'standing' && (
-            <p className="rc-said rc-suppressed" data-testid="rc-suppressed">
-              {!data.suppressionsReadable
-                ? `Your dismissals could not be read, so entries you have already dismissed may be standing below ${EM} this book is not proof they are gone.`
-                : data.suppressed && data.suppressed > 0
-                  ? `${data.suppressed} ${data.suppressed === 1 ? 'entry was' : 'entries were'} withheld because you dismissed ${data.suppressed === 1 ? 'it' : 'them'}. They are on the Dismissed leaf, and every one can be returned.`
-                  : 'Nothing was withheld by a dismissal.'}
-            </p>
-          )}
-          {/*
-            What THIS person snoozed for themselves (ADR 0191 round 3): hidden
-            from them alone, so it is counted to them alone — and when it
-            could not be read, that is said rather than shown as nothing.
-          */}
-          {data.phase === 'ready' &&
-            leaf === 'standing' &&
-            (!data.personalSnoozesReadable || (data.hiddenForYou ?? 0) > 0) && (
-              <p className="rc-said" data-testid="rc-hidden-for-you">
-                {!data.personalSnoozesReadable
-                  ? 'What you snoozed for yourself could not be read, so some of it may be standing below.'
-                  : `${data.hiddenForYou} ${data.hiddenForYou === 1 ? 'entry is' : 'entries are'} hidden just for you ${EM} snoozed by you, still shown to everyone else. They are on the Snoozed leaf.`}
-              </p>
-            )}
-          {data.phase === 'ready' && leaf === 'snoozed' && data.personalProblem && (
-            <p className="rc-said" role="alert" data-testid="rc-personal-unread">
-              What you snoozed for yourself could not be read ({data.personalProblem}). The
-              house&rsquo;s snoozes below are complete; yours are not listed.
-            </p>
-          )}
-          {linked && data.phase === 'ready' && !data.entries.some((e) => e.ruleKey === linked) && (
-            <p className="rc-said" role="status">
-              The link asked for <span className="rc-num">{linked}</span>, which is not standing —
-              it was ruled off, dismissed, snoozed, or has stopped firing. Try the other leaves.
-            </p>
-          )}
-        </header>
-
-        {/*
-          The ribbon. Above the docket and never instead of it: the founder
-          liked the day strip, and the shape decision was that a calendar is a
-          SELECTOR over a book of work, not the axis the work is filed by.
-          [2026-09-25, sketch 122 B: directly under the masthead, spanning
-          both its columns — "keep the days rail on top".]
-        */}
-        {leaf === 'standing' && data.phase === 'ready' && (
-          <Ribbon
-            days={days}
-            month={month}
-            onMonth={setMonth}
-            today={utcToday}
-            selected={day}
-            onSelect={setDay}
-            pos={data.pos}
-            posProblem={data.posProblem}
-            houseCurrency={data.houseCurrency}
-            exclusionsReadable={data.exclusions === undefined ? undefined : data.exclusions.readable}
-            exclusionsProblem={data.exclusions?.problem ?? null}
-            onExclude={(date, reason) => void data.ruleOutDay(date, reason)}
-            onInclude={(date) => void data.includeDay(date)}
-            canRuleOut={data.canRuleOutDays}
-            undated={undated}
-            matching={dayScoped.length}
+              <button
+                ref={moreRef}
+                type="button"
+                className="rc-quiet"
+                aria-haspopup="dialog"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((v) => !v)}
+              >
+                More
+              </button>
+            </>
+          }
+        >
+          <SlidingPill<Leaf>
+            className="rc-pill rc-lists"
+            ariaLabel="Lists"
+            value={leaf}
+            onChange={setLeaf}
+            options={LEAVES.map((l) => ({
+              value: l.id,
+              label: l.label,
+              count:
+                l.id === 'history'
+                  ? undefined
+                  : ((l.id === 'standing' ? data.counts?.active : data.counts?.[l.id]) ?? EM),
+            }))}
           />
+        </PageHead>
+
+        {standingReady && (
+          <Collapse open={filterOpen}>
+            <div className="rc-filter">
+              <SlidingPill<StakeId | 'all'>
+                className="rc-pill"
+                ariaLabel="What it would change"
+                value={stake}
+                onChange={setStake}
+                options={[
+                  { value: 'all' as const, label: 'All', count: dayScoped.length },
+                  ...STAKE_ORDER.filter((s) => (stakeCounts.get(s) ?? 0) > 0 || s !== 'unfiled').map((s) => ({
+                    value: s,
+                    label: STAKE_LABEL[s],
+                    count: stakeCounts.get(s) ?? 0,
+                    title: STAKE_BLURB[s],
+                  })),
+                ]}
+              />
+              <button type="button" className="rc-quiet" onClick={() => setPanel('days')}>
+                Pick a day
+              </button>
+            </div>
+          </Collapse>
         )}
 
-        {/* ── the leaves ───────────────────────────────────────────────── */}
-        <nav className="rc-leaves" aria-label="Leaves of the book">
-          {LEAVES.map((l) => {
-            const count =
-              l.id === 'standing'
-                ? (data.counts?.active ?? null)
-                : l.id === 'history'
-                  ? null
-                  : (data.counts?.[l.id] ?? null);
-            return (
-              <button
-                key={l.id}
-                type="button"
-                className="rc-leaf"
-                onClick={() => setLeaf(l.id)}
-                aria-current={leaf === l.id ? 'page' : undefined}
-              >
-                {l.label}
-                <span className="rc-num">{count === null ? EM : count}</span>
-              </button>
-            );
-          })}
-          <Link className="rc-leaf" to="/recommendations/catalog">
-            The catalogue
-          </Link>
-        </nav>
+        {day && (
+          <div className="rc-day-chip" data-testid="rc-day-chip">
+            <span>
+              {fmtDay(day)} only: {dayScoped.length} of {data.entries.length}
+            </span>
+            <button type="button" className="rc-quiet" onClick={() => setDay(null)}>
+              Show every day
+            </button>
+          </div>
+        )}
+
+        {/* What could not be read is said here; what was read normally is under the list. */}
+        {standingReady && unreadSources.length > 0 && (
+          <p className="rc-notice" role="status" data-testid="rc-sources-unread">
+            Not read: {unreadSources.join(', ')}. Some advice may be missing.
+          </p>
+        )}
+        {standingReady && n > 0 && !Array.isArray(data.sourcesUnread) && (
+          <p className="rc-notice" role="status" data-testid="rc-sources-unsaid">
+            The feed does not say which sources it could read. Some advice may be missing.
+          </p>
+        )}
+        {data.phase === 'ready' && data.exclusions && !data.exclusions.readable && (
+          <p className="rc-notice" role="status" data-testid="rc-exclusions-unread">
+            Your excluded days could not be read ({data.exclusions.problem ?? 'no reason given'}).
+            Averages here may still count days you ruled out.
+          </p>
+        )}
+        {standingReady && !data.suppressionsReadable && suppressedSay}
+        {standingReady && !data.personalSnoozesReadable && hiddenSay}
+        {data.phase === 'ready' && leaf === 'snoozed' && data.personalProblem && (
+          <p className="rc-notice" role="alert" data-testid="rc-personal-unread">
+            What you snoozed for yourself could not be read ({data.personalProblem}). The
+            house&rsquo;s snoozes below are complete; yours are not listed.
+          </p>
+        )}
+        {linked && data.phase === 'ready' && !data.entries.some((e) => e.ruleKey === linked) && (
+          <p className="rc-notice" role="status">
+            The link asked for {linked}, which is not standing. It was done, dismissed, snoozed, or
+            stopped firing. Try the other lists.
+          </p>
+        )}
 
         {data.phase === 'failed' && data.failure && (
           <div className="rc-alert" role="alert">
             <span>{failureSentence(data.failure, REGISTER_NAME[leaf])}</span>
-            <button type="button" className="rc-retry" onClick={data.refetch}>
+            <button type="button" className="rc-act" onClick={data.refetch}>
               {data.failure.expired ? 'Try again' : 'Read it again'}
             </button>
           </div>
         )}
 
-        <div className="rc-shell">
-          {/* ── the register — the page's organising axis ──────────────── */}
-          <aside>
-            <div className="rc-micro">The register</div>
-            <p className="rc-reg-note">
-              What acting on an entry would change. Filed by the rule where its prescription
-              says so, otherwise by its category; the working says which.
-            </p>
-            <div className="rc-reg-list">
-              <RegisterRow
-                label="All"
-                blurb={day ? 'every entry that touches the selected day' : 'every entry on this leaf'}
-                count={dayScoped.length}
-                on={stake === 'all'}
-                onClick={() => setStake('all')}
-              />
-              {STAKE_ORDER.filter((s) => (stakeCounts.get(s) ?? 0) > 0 || s !== 'unfiled').map((s) => (
-                <RegisterRow
-                  key={s}
-                  label={STAKE_LABEL[s]}
-                  blurb={STAKE_BLURB[s]}
-                  count={stakeCounts.get(s) ?? 0}
-                  on={stake === s}
-                  onClick={() => setStake(stake === s ? 'all' : s)}
-                />
+        <section key={leaf} className="rc-leaf-body" aria-label={LEAVES.find((l) => l.id === leaf)?.label}>
+          {data.phase === 'loading' && (
+            <div role="status" aria-label={`Reading ${REGISTER_NAME[leaf]}…`}>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="rc-ghost" />
               ))}
             </div>
-
-            {/* days the engine was told not to count — the exclusion store */}
-            <div className="rc-aside-block">
-              <div className="rc-micro">Out of the analysis</div>
-              {data.exclusions === undefined ? (
-                <p className="rc-why">Reading the excluded days…</p>
-              ) : !data.exclusions.readable ? (
-                <p className="rc-why" role="status">
-                  The excluded-day store could not be read (
-                  {data.exclusions.problem ?? 'no reason given'}), so every average below
-                  may still be counting days you ruled out. Not an empty list {EM} an
-                  unreadable one.
-                </p>
-              ) : data.exclusions.items.length === 0 ? (
-                <p className="rc-why">
-                  No day has been ruled out. Every day with records counts toward the
-                  averages; days with no records were never counted as zero.
-                </p>
-              ) : (
-                <ul className="rc-excl">
-                  {data.exclusions.items.map((x) => (
-                    <li key={x.businessDate}>
-                      <span className="rc-num">{fmtDay(x.businessDate)}</span>
-                      <span className="rc-why">{x.reason ?? 'no reason given'}</span>
-                      {/* OPS-04: counting a day again is an owner's or a manager's; staff read the list */}
-                      {data.canRuleOutDays && (
-                        <button
-                          type="button"
-                          className="rc-quiet"
-                          onClick={() => void data.includeDay(x.businessDate)}
-                        >
-                          Count it again
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            {/* the post — sketch 120 §2, bound into the rail where the disabled placeholder stood */}
-            <DigestPost
-              digest={data.digest}
-              onSaveHouse={data.setHouseDigest}
-              houseLastPost={
-                sub.phase === 'ready' && sub.status ? (sub.status.houseLastPost ?? null) : undefined
-              }
-            />
-
-            {/* the margin — the keys */}
-            <div className="rc-aside-block">
-              <div className="rc-micro">Keys</div>
-              <p className="rc-keys">
-                j / k move · e the working · a act
-                <br />d the dismissal sheet · s snooze · p pin · x select
-                <br />on the ribbon: ← → a day · ↑ ↓ a week · Enter selects · Esc clears
-              </p>
-            </div>
-          </aside>
-
-          {/* ── the book ───────────────────────────────────────────────── */}
-          <section key={leaf} className="rc-leaf-body" ref={docketRef}>
-            {data.phase === 'loading' && (
-              <div>
-                <p className="rc-loading">Reading {REGISTER_NAME[leaf]}…</p>
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="rc-ghost" />
-                ))}
-              </div>
-            )}
+          )}
 
             {data.phase === 'ready' && shown.length === 0 && (
-              <div className="rc-empty">
-                <p className="rc-serif">
-                  {day
-                    ? 'Nothing on the docket touches that day.'
-                    : leaf === 'standing'
-                      ? // "Tonight's numbers" only when the engine says every
-                        // source answered. A source it could not read leaves its
-                        // rules silent, so the empty book is only what it could
-                        // read; a feed that does not say proves neither.
-                        !Array.isArray(data.sourcesUnread)
-                        ? stake === 'all'
-                          ? 'Nothing stands against what the engine read.'
-                          : `Nothing the engine read would change ${STAKE_BLURB[stake as StakeId]}.`
-                        : data.sourcesUnread.length > 0
-                          ? stake === 'all'
-                            ? 'Nothing stands against what the engine could read.'
-                            : `Nothing the engine could read would change ${STAKE_BLURB[stake as StakeId]}.`
-                          : stake === 'all'
-                            ? 'Nothing stands against tonight’s numbers.'
-                            : `Nothing on this leaf would change ${STAKE_BLURB[stake as StakeId]}.`
-                      : `Nothing on ${REGISTER_NAME[leaf]}.`}
-                </p>
-                {day ? (
-                  <p className="rc-empty-why">
-                    An entry touches a day only if it first fired on it, wakes on it, or is
-                    watched by a goal that falls due on it. {data.entries.length}{' '}
-                    {data.entries.length === 1 ? 'entry stands' : 'entries stand'} in all —
-                    clear the day to see the whole book.
-                  </p>
-                ) : (
-                  leaf === 'standing' && (
-                    <p className="rc-empty-why">
-                      Rules that need till data stay silent without a POS, so a short book can mean a
-                      quiet week or a thin feed.{' '}
-                      <a href="/recommendations/catalog">Browse every insight type →</a>
-                    </p>
-                  )
-                )}
-              </div>
-            )}
-
-            {/*
-              The delta cutting (sketch 120 item 1, 1A: above the docket) —
-              measured from THIS reader's last letter (sketch 122 Q9).
-            */}
-            {data.phase === 'ready' && leaf === 'standing' && (
-              <LetterDelta sub={sub} entries={data.entries} />
-            )}
-
-            {/*
-              The docket's one standing caveat, said once above the sections
-              rather than in five places: what a section is WORTH cannot be
-              totalled, and every heading shows an em dash instead of a zero.
-            */}
-            {data.phase === 'ready' && shown.length > 0 && (
-              <p className="rc-why rc-docket-note" data-testid="rc-money-why">
-                {MONEY_WITHHELD_WHY}
+          <div className="rc-empty">
+          <p className="rc-empty-say">
+            {day
+              ? 'Nothing on the list touches that day.'
+              : leaf === 'standing'
+                ? // "Tonight's numbers" only when the engine says every
+                  // source answered. A source it could not read leaves its
+                  // rules silent, so the empty book is only what it could
+                  // read; a feed that does not say proves neither.
+                  !Array.isArray(data.sourcesUnread)
+                  ? stake === 'all'
+                    ? 'Nothing stands against what the engine read.'
+                    : `Nothing the engine read would change ${STAKE_BLURB[stake as StakeId]}.`
+                  : data.sourcesUnread.length > 0
+                    ? stake === 'all'
+                      ? 'Nothing stands against what the engine could read.'
+                      : `Nothing the engine could read would change ${STAKE_BLURB[stake as StakeId]}.`
+                    : stake === 'all'
+                      ? 'Nothing stands against tonight’s numbers.'
+                      : `Nothing on this list would change ${STAKE_BLURB[stake as StakeId]}.`
+                : `Nothing on ${REGISTER_NAME[leaf]}.`}
+          </p>
+          {day ? (
+            <p className="rc-empty-why">
+              An entry touches a day only if it first fired on it, wakes on it, or is
+              watched by a goal that falls due on it. {data.entries.length}{' '}
+              {data.entries.length === 1 ? 'entry stands' : 'entries stand'} in all —
+              clear the day to see the whole list.
+            </p>
+          ) : (
+            leaf === 'standing' && (
+              <p className="rc-empty-why">
+                Rules that need till data stay silent without a POS, so a short list can mean a
+                quiet week or a thin feed.{' '}
+                <Link to="/recommendations/catalog">Browse every insight type →</Link>
               </p>
-            )}
+            )
+          )}
+          </div>
+        )}
 
-            {data.phase === 'ready' &&
-              shown.length > 0 &&
-              ACT_ORDER.filter((a) => (byAct.get(a)?.length ?? 0) > 0).map((a) => {
-                const list = byAct.get(a) ?? [];
-                const Icon = ACT_ICON[a];
-                const elsewhere = stake === 'all' ? null : filedElsewhere(actStakes.get(a), stake);
-                return (
-                  <div key={a} className="rc-section" data-testid="rc-act-section">
-                    <div className="rc-section-head" data-elsewhere={elsewhere ? '' : undefined}>
-                      <span className="rc-act-ic" aria-hidden="true">
-                        <Icon size={17} />
-                      </span>
-                      <h2 className="rc-serif">{ACT_LABEL[a]}</h2>
-                      <span className="rc-num">
-                        {list.length} {list.length === 1 ? 'entry' : 'entries'}
-                        {elsewhere && (
-                          <span data-testid="rc-act-elsewhere">
-                            {' '}
-                            · {elsewhere.count} more filed under {elsewhere.under}
-                          </span>
-                        )}
-                      </span>
-                      <span className="rc-num rc-amt" title={MONEY_WITHHELD_WHY}>
-                        {MONEY_WITHHELD}
-                      </span>
+          {data.phase === 'ready' && shown.length > 0 && (
+              <div ref={reflowRef}>
+                {acts.map((a) => {
+                  const list = byAct.get(a) ?? [];
+                  const elsewhere = stake === 'all' ? null : filedElsewhere(actStakes.get(a), stake);
+                  return (
+                    <div key={a} data-key={a} className="rc-section" data-testid="rc-act-section">
+                      <div className="rc-section-head" data-elsewhere={elsewhere ? '' : undefined}>
+                        <h2>{ACT_LABEL[a]}</h2>
+                        <span className="rc-num">
+                          {list.length}
+                          {elsewhere && (
+                            <span data-testid="rc-act-elsewhere">
+                              {' '}
+                              · {elsewhere.count} more filed under {elsewhere.under}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      {list.map((e) => (
+                  <Entry
+                    key={e.ruleKey}
+                    entry={e}
+                    lead={leaf === 'standing' && e === shown[0]}
+                    open={opened.has(e.ruleKey)}
+                    onToggleOpen={() => setOpened((p) => toggle(p, e.ruleKey))}
+                    leaf={leaf}
+                    focused={shown[focusedIdx]?.ruleKey === e.ruleKey}
+                    selected={selected.has(e.ruleKey)}
+                    expanded={expanded.has(e.ruleKey)}
+                    team={data.team}
+                    onToggleExpand={() => setExpanded((p) => toggle(p, e.ruleKey))}
+                    onToggleSelect={() => setSelected((p) => toggle(p, e.ruleKey))}
+                    exclusions={data.exclusions}
+                    canRuleOutDays={data.canRuleOutDays}
+                    openDismiss={sheetFor === e.ruleKey}
+                    onDismissOpened={() => setSheetFor(null)}
+                    onAct={() => void act(e)}
+                    onBrief={(on) => brief(e, on)}
+                    openGoal={goalFor === e.ruleKey}
+                    onGoalOpened={clearGoalFor}
+                    onDismiss={(choice) => dismiss(e, choice)}
+                    onSnooze={(inDays, label, forWhom) => snooze(e, inDays, label, forWhom)}
+                    onWake={() => void data.wake(e.ruleKey)}
+                    onPin={() => pin(e)}
+                    onRate={(v) => rate(e, v)}
+                    onDone={() => done(e)}
+                    onRestore={() => void data.restore(e.ruleKey)}
+                    onAssign={(m) => assign(e, m)}
+                    onWantTeam={data.loadTeam}
+                    goals={data.goals}
+                    scenarios={data.scenarios}
+                    onWantGoals={data.loadGoals}
+                    onMakeGoal={data.createGoal}
+                    onSeeInReports={(href) => navigate(href)}
+                    daybook={
+                      a === 'schedule' && leaf === 'standing'
+                        ? {
+                            draft: daybookDraftFor(e, day ?? utcToday),
+                            basis: daybookBasis(e.ruleKey),
+                          }
+                        : null
+                    }
+                    onDayBook={(href) => navigate(href)}
+                    goalSlip={a === 'goal' ? (slipFor(e) ?? null) : null}
+                    siblings={data.entries}
+                    canActRuleWide={data.canActRuleWide}
+                    canSnoozeForEveryone={data.canSnoozeForEveryone}
+                    role={data.role}
+                  />
+                      ))}
                     </div>
-                    <p className="rc-blurb rc-act-say">{ACT_SAY[a]}</p>
-                    <DoubleRule />
-                    {list.map((e) => (
-                      <Entry
-                        key={e.ruleKey}
-                        entry={e}
-                        index={shown.indexOf(e)}
-                        leaf={leaf}
-                        focused={shown[focusedIdx]?.ruleKey === e.ruleKey}
-                        selected={selected.has(e.ruleKey)}
-                        expanded={expanded.has(e.ruleKey)}
-                        team={data.team}
-                        onToggleExpand={() => setExpanded((p) => toggle(p, e.ruleKey))}
-                        onToggleSelect={() => setSelected((p) => toggle(p, e.ruleKey))}
-                        exclusions={data.exclusions}
-                        canRuleOutDays={data.canRuleOutDays}
-                        openDismiss={sheetFor === e.ruleKey}
-                        onDismissOpened={() => setSheetFor(null)}
-                        onAct={() => void act(e)}
-                        onBrief={(on) => brief(e, on)}
-                        openGoal={goalFor === e.ruleKey}
-                        onGoalOpened={clearGoalFor}
-                        onDismiss={(choice) => dismiss(e, choice)}
-                        onSnooze={(inDays, label, forWhom) => snooze(e, inDays, label, forWhom)}
-                        onWake={() => void data.wake(e.ruleKey)}
-                        onPin={() => pin(e)}
-                        onRate={(v) => rate(e, v)}
-                        onDone={() => done(e)}
-                        onRestore={() => void data.restore(e.ruleKey)}
-                        onAssign={(m) => assign(e, m)}
-                        onWantTeam={data.loadTeam}
-                        goals={data.goals}
-                        scenarios={data.scenarios}
-                        onWantGoals={data.loadGoals}
-                        onMakeGoal={data.createGoal}
-                        onSeeInReports={(href) => navigate(href)}
-                        daybook={
-                          a === 'schedule' && leaf === 'standing'
-                            ? {
-                                draft: daybookDraftFor(e, day ?? utcToday),
-                                basis: daybookBasis(e.ruleKey),
-                              }
-                            : null
-                        }
-                        onDayBook={(href) => navigate(href)}
-                        goalSlip={a === 'goal' ? (slipFor(e) ?? null) : null}
-                        siblings={data.entries}
-                        canActRuleWide={data.canActRuleWide}
-                        canSnoozeForEveryone={data.canSnoozeForEveryone}
-                        role={data.role}
-                      />
-                    ))}
-                  </div>
-                );
-              })}
-
-            {/*
-              The founder's own fifth heading, drawn dark rather than left out.
-              The absence is the interesting part: the reasons stored with every
-              dismissal are exactly the evidence a tuning surface would run on,
-              and nothing in the product can move a threshold today.
-            */}
-            {data.phase === 'ready' && leaf === 'standing' && (
-              <div className="rc-section rc-dark-sect" data-testid="rc-change-a-rule">
-                <div className="rc-section-head">
-                  <span className="rc-act-ic" aria-hidden="true">
-                    <SlidersHorizontal size={17} />
-                  </span>
-                  <h2 className="rc-serif rc-dark-head">{CHANGE_A_RULE.label}</h2>
-                  <span className="rc-micro">nothing behind this yet</span>
-                </div>
-                <p className="rc-blurb rc-act-say">{CHANGE_A_RULE.why}</p>
-                <div className="rc-row">
-                  <button type="button" className="rc-dark rc-dark-inline" disabled>
-                    {CHANGE_A_RULE.control}
-                  </button>
-                  <span className="rc-said">
-                    Not built: no rule store, no threshold history, and no proposal-and-seal.
-                  </span>
-                </div>
+                  );
+                })}
               </div>
-            )}
-          </section>
-        </div>
+          )}
+        </section>
 
-        {/* ── what the page just wrote, in words ───────────────────────── */}
-        <div className="rc-note" role="status" aria-live="polite">
+        {data.phase === 'ready' && (
+          <Why label="How this list is made">
+            <p>{voice}</p>
+            {standingReady && (
+              <>
+                <p data-testid="rc-quiet-tier">{quietTierWords(data.sourcesUnread)}</p>
+                {data.suppressionsReadable && suppressedSay}
+                {data.personalSnoozesReadable && hiddenSay}
+                <p>
+                  The filter goes by what acting on an entry would change. Filed by the rule where
+                  its prescription says so, otherwise by its category; the details say which.
+                </p>
+              </>
+            )}
+            {shown.length > 0 && <p data-testid="rc-money-why">{MONEY_WITHHELD_WHY}</p>}
+            <p>
+              Read at {fmtReadAt(data.generatedAt)}. Every entry is one deterministic rule against
+              your own numbers. No model wrote them.
+            </p>
+          </Why>
+        )}
+
+        {/* Stays in reach of the thumb: an act is said, and undone, where it was made. */}
+        <div className="rc-note" role="status" aria-live="polite" data-on={data.note ? 'true' : undefined}>
           {data.note}
           {data.undo && (
             <button
@@ -1075,7 +882,6 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
           )}
         </div>
 
-        {/* ── the bulk bar — the die pressed dry, no wax ────────────────── */}
         {picked.length > 0 && (
           <div className="rc-bulk">
             <span>{picked.length} selected</span>
@@ -1101,7 +907,7 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
                         void data.bulk(
                           picked,
                           { status: 'dismissed', reason: r.id },
-                          `Dismissed ${picked.length} entries — each rule entirely, on every subject and every day. Return any of them from the Dismissed leaf.`,
+                          `Dismissed ${picked.length} entries — each rule entirely, on every subject and every day. Return any of them from Dismissed.`,
                         );
                         setSelected(new Set());
                       }}
@@ -1158,11 +964,143 @@ export default function RecommendationsNext({ ground }: RecommendationsNextProps
           </div>
         )}
 
-        {/* ── the signature ────────────────────────────────────────────── */}
-        <footer className="rc-foot">
-          <Wordmark size={14} />
-          <p>Every entry is one deterministic rule against your own numbers. No model wrote them.</p>
-        </footer>
+        <Popover
+          open={moreOpen}
+          onClose={() => setMoreOpen(false)}
+          anchorRef={moreRef}
+          label="More on this page"
+          title="More"
+          width={280}
+        >
+          <div className="rc-more">
+            <button type="button" onClick={() => openPanel('goals')}>
+              Goals
+            </button>
+            <button type="button" onClick={() => openPanel('days')}>
+              Days
+            </button>
+            <button type="button" onClick={() => openPanel('letters')}>
+              Letters
+            </button>
+            <Link to="/recommendations/catalog">All insight types</Link>
+            <button type="button" onClick={() => openPanel('rules')}>
+              Change a rule
+            </button>
+            <button type="button" className="rc-keys-open" onClick={() => openPanel('keys')}>
+              Keyboard shortcuts
+            </button>
+          </div>
+        </Popover>
+
+        <Sheet open={panel === 'goals'} onClose={() => setPanel(null)} label="Goals" title="Goals">
+          <div className="rc-panel">
+            <GoalsMargin book={data.goalBook} suggestion={suggestion} onSuggest={openSuggested} />
+          </div>
+        </Sheet>
+
+        <Sheet open={panel === 'days'} onClose={() => setPanel(null)} label="Days" title="Days" wide>
+          <div className="rc-panel">
+            {standingReady && (
+              <Ribbon
+                days={days}
+                month={month}
+                onMonth={setMonth}
+                today={utcToday}
+                selected={day}
+                onSelect={setDay}
+                pos={data.pos}
+                posProblem={data.posProblem}
+                houseCurrency={data.houseCurrency}
+                exclusionsReadable={data.exclusions === undefined ? undefined : data.exclusions.readable}
+                exclusionsProblem={data.exclusions?.problem ?? null}
+                onExclude={(date, reason) => void data.ruleOutDay(date, reason)}
+                onInclude={(date) => void data.includeDay(date)}
+                canRuleOut={data.canRuleOutDays}
+                undated={undated}
+                matching={dayScoped.length}
+              />
+            )}
+            <h3 className="rc-sheet-title">Out of the analysis</h3>
+              {data.exclusions === undefined ? (
+                <p className="rc-why">Reading the excluded days…</p>
+              ) : !data.exclusions.readable ? (
+                <p className="rc-why" role="status">
+                  The excluded-day store could not be read (
+                  {data.exclusions.problem ?? 'no reason given'}), so every average
+                  may still be counting days you ruled out. Not an empty list {EM} an
+                  unreadable one.
+                </p>
+              ) : data.exclusions.items.length === 0 ? (
+                <p className="rc-why">
+                  No day has been ruled out. Every day with records counts toward the
+                  averages; days with no records were never counted as zero.
+                </p>
+              ) : (
+                <ul className="rc-excl">
+                  {data.exclusions.items.map((x) => (
+                    <li key={x.businessDate}>
+                      <span className="rc-num">{fmtDay(x.businessDate)}</span>
+                      <span className="rc-why">{x.reason ?? 'no reason given'}</span>
+                      {/* OPS-04: counting a day again is an owner's or a manager's; staff read the list */}
+                      {data.canRuleOutDays && (
+                        <button
+                          type="button"
+                          className="rc-quiet"
+                          onClick={() => void data.includeDay(x.businessDate)}
+                        >
+                          Count it again
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </div>
+        </Sheet>
+
+        <Sheet open={panel === 'letters'} onClose={() => setPanel(null)} label="Letters" title="Letters">
+          <div className="rc-panel">
+            {standingReady && <LetterDelta sub={sub} entries={data.entries} />}
+            <DigestPost
+              digest={data.digest}
+              onSaveHouse={data.setHouseDigest}
+              houseLastPost={sub.phase === 'ready' && sub.status ? (sub.status.houseLastPost ?? null) : undefined}
+            />
+          </div>
+        </Sheet>
+
+        <Sheet
+          open={panel === 'rules'}
+          onClose={() => setPanel(null)}
+          label={CHANGE_A_RULE.label}
+          title={CHANGE_A_RULE.label}
+        >
+          <div className="rc-panel" data-testid="rc-change-a-rule">
+            <p className="rc-plain">Not built: no rule store, no threshold history, and no proposal-and-seal.</p>
+            <div className="rc-controls">
+              <button type="button" className="rc-dark" disabled>
+                {CHANGE_A_RULE.control}
+              </button>
+            </div>
+            <p className="rc-why">{CHANGE_A_RULE.why}</p>
+          </div>
+        </Sheet>
+
+        <Sheet
+          open={panel === 'keys'}
+          onClose={() => setPanel(null)}
+          label="Keyboard shortcuts"
+          title="Keyboard shortcuts"
+        >
+          <dl className="rc-panel rc-keys">
+            {KEYS.map(([k, what]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </Sheet>
       </div>
     </div>
   );
@@ -1187,25 +1125,4 @@ function filedElsewhere(
   const under =
     names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
   return { count, under };
-}
-
-function RegisterRow({
-  label,
-  blurb,
-  count,
-  on,
-  onClick,
-}: {
-  label: string;
-  blurb: string;
-  count: number;
-  on: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button type="button" className="rc-reg" onClick={onClick} aria-pressed={on} title={blurb}>
-      <span>{label}</span>
-      <span className="rc-num">{count}</span>
-    </button>
-  );
 }

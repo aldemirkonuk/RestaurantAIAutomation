@@ -158,7 +158,8 @@ function renderSheet(
   render(
     <Entry
       entry={ENTRY}
-      index={0}
+      open
+      onToggleOpen={vi.fn()}
       leaf="standing"
       focused={false}
       selected={false}

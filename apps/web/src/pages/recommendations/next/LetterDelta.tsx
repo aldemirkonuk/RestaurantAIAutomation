@@ -1,8 +1,7 @@
 /**
- * The delta cutting — "since your last letter", above the docket.
+ * The delta cutting — "since your last letter", read from More, Letters.
  *
- * Sketch 120 item 1, placed as a cutting above the docket (1A over 1B, the
- * founder's 2026-09-19 lean) and measured PER READER: sketch 122 Q9, the
+ * Sketch 120 item 1, measured PER READER: sketch 122 Q9, the
  * founder 2026-09-25, round 5, "Per reader (Recommended)" — *"'Since Monday's
  * letter' is true for each person; a shared clock misdescribes what a newer
  * subscriber saw."* The clock is this reader's own last SENT letter
@@ -13,6 +12,7 @@
  */
 
 import { EM, fmtDay } from './rec-format';
+import { glanceFor } from './rec-glance';
 import { deltaSince } from './rec-masthead';
 import type { DigestSubscriptionData } from './useDigestSubscription';
 import type { EntryVM } from './useRecommendationsNextData';
@@ -37,7 +37,7 @@ export default function LetterDelta({
     return (
       <p className="rc-said rc-delta" data-testid="rc-delta-none">
         No letter has gone to you yet, so there is nothing to measure a change from {EM} ask
-        for your copy under The post.
+        for your copy below.
       </p>
     );
   if (!letter.ruleKeys)
@@ -61,9 +61,9 @@ export default function LetterDelta({
       {d.notCarried.length > 0 && (
         <ul className="rc-delta-list">
           {d.notCarried.slice(0, 3).map((e) => (
-            <li key={e.ruleKey}>{e.recommendation || e.observation || e.ruleKey}</li>
+            <li key={e.ruleKey}>{glanceFor(e).title}</li>
           ))}
-          {d.notCarried.length > 3 && <li>and {d.notCarried.length - 3} more below.</li>}
+          {d.notCarried.length > 3 && <li>and {d.notCarried.length - 3} more.</li>}
         </ul>
       )}
     </div>

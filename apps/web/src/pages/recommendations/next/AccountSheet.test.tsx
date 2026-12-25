@@ -91,7 +91,7 @@ describe('AccountSheet', () => {
     const e = entry();
     renderSheet(<AccountSheet entry={e} siblings={[e]} onClose={vi.fn()} />);
     expect(screen.getByText('Only this entry, today.')).toBeInTheDocument();
-    expect(screen.getByText(/Not read here when this sheet opens from the Standing leaf/i)).toBeInTheDocument();
+    expect(screen.getByText(/Not read here when this sheet opens from the To do list/i)).toBeInTheDocument();
   });
 
   it('filters the stored feed to this subject and renders its sentences once read', async () => {
