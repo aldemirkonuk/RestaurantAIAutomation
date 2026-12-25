@@ -8,6 +8,7 @@ import {
   Headers,
   Req,
   RawBodyRequest,
+  HttpCode,
   HttpException,
   HttpStatus,
   Logger,
@@ -79,6 +80,7 @@ export class ToastController {
    */
   @Public() // authenticated by HMAC signature, not JWT — Toast cannot send a bearer token
   @Post("webhook")
+  @HttpCode(HttpStatus.OK) // Nest answers a POST 201
   @ApiOperation({
     summary: "Receive Toast POS webhooks",
     description:
