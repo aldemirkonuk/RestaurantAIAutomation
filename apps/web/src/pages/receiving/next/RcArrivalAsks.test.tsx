@@ -43,6 +43,9 @@ function mount(enabled = true) {
   );
 }
 
+/** The asks are folded to one line; a person opens it. */
+const openAsks = async () => fireEvent.click(await screen.findByRole('button', { name: /arrive\?/ }));
+
 beforeEach(() => {
   api.get.mockReset();
   api.post.mockReset();
@@ -52,18 +55,21 @@ describe('Did it arrive?', () => {
   it('asks about each order past its date with its three choices, and says a Not yet already given', async () => {
     api.get.mockResolvedValue({ data: readout });
     mount();
+    await openAsks();
     const asks = await screen.findAllByTestId('arrival-ask');
     expect(asks).toHaveLength(2);
     expect(asks[0]).toHaveTextContent('PO-2291 · Kestrel Wine Co.');
-    expect(asks[0]).toHaveTextContent('not counted against the vendor yet');
-    expect(within(asks[0]).getByRole('link', { name: 'Yes — receive it' })).toHaveAttribute('href', '/receiving/o1/door');
+    expect(asks[0]).toHaveTextContent('Not counted against the vendor yet');
+    expect(within(asks[0]).getByRole('link', { name: 'It came: receive it' })).toHaveAttribute('href', '/receiving/o1/door');
     expect(within(asks[0]).getByRole('button', { name: 'Not yet' })).toBeInTheDocument();
     // ADR 0207 round 4 — the "Cancel on Orders ›" link is gone; the cancel
     // act is in place, reasonCode locked to never_arrived.
     expect(
-      within(asks[0]).getByRole('button', { name: 'It never arrived — cancel' }),
+      within(asks[0]).getByRole('button', { name: 'Never came: cancel' }),
     ).toBeInTheDocument();
-    expect(asks[1]).toHaveTextContent('Someone here said not yet on 2026-09-17 — it counts as late.');
+    expect(asks[1]).toHaveTextContent(/Someone said not yet on 17 Sept?: it counts as late\./);
+    // The calendar day itself, in every time zone.
+    expect(asks[1]).toHaveTextContent(/due 15 Sept?/);
     expect(within(asks[1]).queryByRole('button', { name: 'Not yet' })).not.toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith('/procurement/arrival-asks');
   });
@@ -72,6 +78,7 @@ describe('Did it arrive?', () => {
     api.get.mockResolvedValue({ data: readout });
     api.post.mockResolvedValue({ data: { ...readout.asks[0], standing: 'confirmed_late' } });
     mount();
+    await openAsks();
     const [first] = await screen.findAllByTestId('arrival-ask');
     fireEvent.click(within(first).getByRole('button', { name: 'Not yet' }));
     await waitFor(() =>
@@ -83,6 +90,7 @@ describe('Did it arrive?', () => {
     api.get.mockResolvedValue({ data: readout });
     api.post.mockRejectedValue({ response: { data: { message: 'This order is not past its expected date.' } } });
     mount();
+    await openAsks();
     const [first] = await screen.findAllByTestId('arrival-ask');
     fireEvent.click(within(first).getByRole('button', { name: 'Not yet' }));
     expect(await within(first).findByRole('alert')).toHaveTextContent('This order is not past its expected date.');

@@ -151,6 +151,8 @@ function vendorOf(o: OpenOrderDto): string | null {
 
 export interface DeliveryVM {
   id: string;
+  /** IN_TRANSIT rather than CONFIRMED: this one can turn up now. */
+  onTruck: boolean;
   /** The distributor. Null means NOT KNOWN, and the card must say so. */
   vendor: string | null;
   /** Last resort for telling two unnamed trucks apart. */
@@ -224,6 +226,7 @@ export function useStaffDeliveries(): StaffLaneData {
           // destructured away, which is what forced the rendered count to be a
           // page length dressed as a total.
           return {
+            status,
             orders: (data?.orders ?? []) as OpenOrderDto[],
             total: num(data?.total),
             hasMore: data?.hasMore === true,
@@ -239,10 +242,11 @@ export function useStaffDeliveries(): StaffLaneData {
   const deliveries = useMemo<DeliveryVM[]>(
     () =>
       (pages ?? [])
-        .flatMap((p) => p.orders)
+        .flatMap((p) => p.orders.map((o) => ({ ...o, onTruck: p.status === 'IN_TRANSIT' })))
         .sort((a, b) => (b.requestedAt ?? '').localeCompare(a.requestedAt ?? ''))
         .map((o) => ({
           id: o.id,
+          onTruck: o.onTruck,
           vendor: vendorOf(o),
           providerRef: o.providerId ? o.providerId.slice(0, 8) : null,
           line: o.wineName ?? null,

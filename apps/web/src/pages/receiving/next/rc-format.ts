@@ -134,30 +134,3 @@ export function fmtDate(iso: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return EM;
   return d.getFullYear() === new Date().getFullYear() ? sameYear.format(d) : otherYear.format(d);
 }
-
-/** "3h ago" / "2d ago" for queue ages. Unknown stays a dash. */
-export function fmtAgo(iso: string | null | undefined): string {
-  if (!iso) return EM;
-  const t = new Date(iso).getTime();
-  if (Number.isNaN(t)) return EM;
-  const h = Math.max(0, Math.round((Date.now() - t) / 3_600_000));
-  if (h < 1) return 'under an hour ago';
-  if (h < 48) return `${h}h ago`;
-  return `${Math.round(h / 24)}d ago`;
-}
-
-/* Type stacks — the OrdersNext precedent: Fraunces is not loaded app-wide,
-   Georgia is the honest fallback. Figures always sit in the mono. */
-export const SERIF = '"Fraunces", Georgia, "Times New Roman", serif';
-export const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-export const SANS = '"DM Sans", "Plus Jakarta Sans", system-ui, sans-serif';
-
-/** The mono caption label used across the page. */
-export const capStyle = {
-  fontFamily: MONO,
-  fontSize: 9,
-  fontWeight: 500,
-  letterSpacing: '0.12em',
-  textTransform: 'uppercase',
-  color: 'var(--ink-4, #665D50)',
-} as const;

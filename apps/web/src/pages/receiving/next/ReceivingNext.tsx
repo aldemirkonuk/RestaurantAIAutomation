@@ -1,65 +1,43 @@
 /**
- * ReceivingNext — the Mudavym redesign of `/receiving` (ADR 0044 P2).
+ * /receiving: what is arriving, and the button that starts counting it in.
  *
- * The founder's verdict on the first redesign was REWORK: "I really like the
- * idea, but it needs way more improvement… more things, more structure." The
- * idea that is kept — LOCKED from the legacy page — is one event, three
- * renderings, chosen deterministically by role:
+ * Everyone lands on the same list. Owners and managers also get what needs a
+ * decision and the credit claims, each a tab with its count; staff never
+ * request either, and see no prices (ADR 0149 row 44). `?view=` names the tab
+ * and `?order=` (from `/deliveries/:id`) opens the decision list on that order.
  *
- *   STAFF    today's expected deliveries — vendor, PO, line, count — and one
- *            big hand-off per delivery into the door flow. NO PRICES, ever.
- *   MANAGER  the decision queue worst-money-first, the three outcomes
- *            (accepted · short · refused) as first-class lanes, and the
- *            drafted-but-unsent credit requests rendered --calm with a
- *            hold-to-approve die beside each — the platform drafts, a person
- *            sends. Line-item editing hands off to /receipts, deliberately.
- *   OWNER    the recovered-money figure with its real trend and the honest
- *            denominator (only credit memos count) PLUS the same decision
- *            queue as manager — ADR 0149 row 44 (2026-09-18): production has
- *            owner and manager rows (6 of 10 restaurants are owner-only; a
- *            single staff row exists too, Sim Bistro, re-measured 2026-09-19),
- *            so the owner is often the only person who can act on it.
- *
- * Shared under all three: the door outbox rail — what is queued on phones
- * right now, and every receipt the outbox permanently dropped, pinned by
- * name until a person deals with it (the inv-09 defect fix; the legacy page
- * throws the flush's `failed` count away).
- *
- * Role source: useAuth, not the store — the legacy page documented why
- * (taking the role from the wrong source silently rendered the staff view to
- * an owner, and staff deliberately sees no money). Unrecognised roles fall
- * to the cost-free staff view: if the role cannot be established, showing
- * less is the safe direction to fail.
+ * The role comes from useAuth. One it does not recognise gets the staff view:
+ * showing less is the safe way to be wrong.
  */
 
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Wordmark } from '@/components/mudavym';
 import { DayLine } from '@/components/mudavym/DayLine';
-import { ink } from '@/lib/mudavym/motion';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { SlidingPill } from '@/components/mudavym/SlidingPill';
+import { Why } from '@/components/mudavym/Why';
 import { useAuth } from '@/contexts/AuthContext';
 import { RcArrivalAsks } from './RcArrivalAsks';
 import { RcCreditDrafts } from './RcCreditDrafts';
 import { RcManagerQueue } from './RcManagerQueue';
-import { RcOutboxRail } from './RcOutboxRail';
+import { RcOutboxRail, outboxNeedsAPerson } from './RcOutboxRail';
 import { RcOwnerLedger } from './RcOwnerLedger';
 import { RcStaffLane } from './RcStaffLane';
-import { MONO, SANS, SERIF, capStyle } from './rc-format';
+import { EM, fmtIntFloor } from './rc-format';
+import { useArrivalAsks } from './useArrivalAsks';
 import {
+  SERVER_WINDOWS,
   useCreditDrafts,
   useDoorOutbox,
   useManagerQueue,
   useOwnerRecovery,
   useStaffDeliveries,
+  type StaffLaneData,
 } from './useReceivingNextData';
+import './receiving-next.css';
 
 type Rendering = 'staff' | 'manager' | 'owner';
-
-const RENDERING_SENTENCE: Record<Rendering, string> = {
-  staff: 'Which delivery are you receiving?',
-  manager: 'What needs a decision — worst money first.',
-  owner: 'What actually came back — and what needs a decision.',
-};
+type View = 'arriving' | 'decide' | 'credits';
 
 function renderingForRole(role: string): Rendering {
   if (role === 'owner') return 'owner';
@@ -67,243 +45,153 @@ function renderingForRole(role: string): Rendering {
   return 'staff';
 }
 
-/**
- * Dev-only role preview. The demo fixture signs in as an owner, so without
- * this the other two renderings are unreachable on a dev machine. It renders
- * ONLY in dev builds, changes nothing about the session, and says so.
- */
-function RolePreview({
-  actual,
-  preview,
-  onPreview,
-}: {
-  actual: Rendering;
-  preview: Rendering | null;
-  onPreview: (r: Rendering | null) => void;
-}) {
+/** Dev builds only: the fixture signs in as an owner. Changes nothing about the session. */
+function RolePreview({ value, onChange }: { value: Rendering; onChange: (r: Rendering) => void }) {
   if (!import.meta.env.DEV) return null;
-  const options: Rendering[] = ['staff', 'manager', 'owner'];
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        flexWrap: 'wrap',
-        border: '1px dashed var(--ink-3, #7C7365)',
-        borderRadius: 8,
-        padding: '4px 8px',
-        fontFamily: MONO,
-      }}
-    >
-      <span
-        style={{
-          fontSize: 8.5,
-          fontWeight: 700,
-          letterSpacing: '0.14em',
-          textTransform: 'uppercase',
-          color: 'var(--ink-4, #665D50)',
-        }}
-      >
-        Preview · dev only · account unchanged
-      </span>
-      {options.map((r) => {
-        const active = (preview ?? actual) === r;
-        return (
-          <button
-            key={r}
-            type="button"
-            onClick={() => onPreview(r === actual ? null : r)}
-            style={{
-              fontFamily: MONO,
-              fontSize: 10,
-              fontWeight: 600,
-              textTransform: 'uppercase',
-              letterSpacing: '0.08em',
-              padding: '2px 8px',
-              borderRadius: 5,
-              border: `1px solid ${active ? 'var(--seal, #1A5E6B)' : 'var(--paper-2, #EAE4D8)'}`,
-              background: active ? 'var(--seal-tint, rgba(26,94,107,.10))' : 'transparent',
-              color: active ? 'var(--seal-deep, #14515C)' : 'var(--ink-4, #665D50)',
-              cursor: 'pointer',
-              transition: `border-color ${ink.ms}ms ${ink.easing}, background ${ink.ms}ms ${ink.easing}`,
-            }}
-          >
-            {r}
-            {r === actual ? ' (yours)' : ''}
-          </button>
-        );
-      })}
-    </div>
+    <label className="rcv-dev">
+      Dev preview
+      <select value={value} onChange={(e) => onChange(e.target.value as Rendering)}>
+        <option value="staff">Staff</option>
+        <option value="manager">Manager</option>
+        <option value="owner">Owner</option>
+      </select>
+    </label>
   );
 }
 
-/* Each rendering mounts only its own queries — a porter's phone does not
-   fetch credit stats it will never show. */
-
-function StaffBody() {
-  const staff = useStaffDeliveries();
-  return <RcStaffLane data={staff} />;
+function arrivingSentence(d: StaffLaneData, late: number): string {
+  if (d.isError) return 'The deliveries could not be read';
+  if (!d.hasData) return 'Reading the deliveries…';
+  const n = d.totalOutForDelivery ?? d.deliveries.length;
+  if (n === 0) return late > 0 ? `${late} past their date` : 'Nothing on the way';
+  const floor = d.totalOutForDelivery === null ? '≥' : '';
+  return `${floor}${n} on the way${late > 0 ? ` · ${late} past their date` : ''}`;
 }
 
-/**
- * The decision queue itself — shared by the manager and owner renderings
- * (ADR 0149 row 44, 2026-09-18: the queue now opens for owner too, since
- * production is majority owner-only (6 of 10 restaurants;
- * production-tenant-shape, re-measured live 2026-09-19) — so an owner is
- * often the only person who can act on it). Kept
- * as one component so the two renderings cannot drift on what "the decision
- * queue" actually shows.
- */
-function DecisionQueue({ highlightOrderId }: { highlightOrderId: string | null }) {
+function OwnerRecovery() {
+  return <RcOwnerLedger data={useOwnerRecovery()} />;
+}
+
+/** The desk's half: mounted for owners and managers only, so staff never ask for it. */
+function Desk({ owner }: { owner: boolean }) {
+  const deliveries = useStaffDeliveries();
   const queue = useManagerQueue();
   const drafts = useCreditDrafts();
+  const asks = useArrivalAsks(true);
+  const [params, setParams] = useSearchParams();
+  const order = params.get('order');
+  const asked = params.get('view');
+  const view: View = asked === 'arriving' || asked === 'decide' || asked === 'credits' ? asked : order ? 'decide' : 'arriving';
+
+  const count = (n: number, known: boolean, failed: boolean, atFloor: boolean) =>
+    failed ? EM : known ? fmtIntFloor(n, atFloor) : undefined;
+
   return (
-    <div className="grid gap-7 xl:grid-cols-[minmax(0,1fr)_300px]" style={{ alignItems: 'start' }}>
-      <RcManagerQueue data={queue} highlightOrderId={highlightOrderId} />
-      <RcCreditDrafts data={drafts} />
-    </div>
+    <>
+      <PageHead title="Receiving" status={arrivingSentence(deliveries, asks.data?.asks.length ?? 0)}>
+        <SlidingPill<View>
+          role="tablist"
+          ariaLabel="Receiving"
+          value={view}
+          onChange={(v) =>
+            setParams(
+              (p) => {
+                const next = new URLSearchParams(p);
+                next.set('view', v);
+                return next;
+              },
+              { replace: true },
+            )
+          }
+          options={[
+            { value: 'arriving', label: 'Arriving' },
+            {
+              value: 'decide',
+              label: 'To decide',
+              count: count(queue.items.length, queue.hasData, queue.isError, queue.itemsAtFloor),
+            },
+            {
+              value: 'credits',
+              label: 'Credits',
+              count: count(
+                drafts.drafts.length,
+                drafts.hasData,
+                drafts.isError,
+                drafts.drafts.length >= SERVER_WINDOWS.CREDITS_LIST,
+              ),
+            },
+          ]}
+        />
+      </PageHead>
+      <Around>
+        {view === 'arriving' && (
+          <>
+            <RcStaffLane data={deliveries} canOrder />
+            <RcArrivalAsks enabled />
+          </>
+        )}
+        {view === 'decide' && <RcManagerQueue data={queue} highlightOrderId={order} />}
+        {view === 'credits' && (
+          <>
+            <RcCreditDrafts data={drafts} />
+            {owner && <OwnerRecovery />}
+          </>
+        )}
+      </Around>
+    </>
   );
 }
 
-function ManagerBody({ highlightOrderId }: { highlightOrderId: string | null }) {
-  return <DecisionQueue highlightOrderId={highlightOrderId} />;
-}
-
-function OwnerBody({ highlightOrderId }: { highlightOrderId: string | null }) {
-  const recovery = useOwnerRecovery();
+function Door() {
+  const deliveries = useStaffDeliveries();
+  const [params] = useSearchParams();
+  const order = params.get('order');
   return (
-    <div className="grid gap-8">
-      <RcOwnerLedger data={recovery} />
-      <DecisionQueue highlightOrderId={highlightOrderId} />
-    </div>
+    <>
+      <PageHead title="Receiving" status={arrivingSentence(deliveries, 0)} />
+      <Around>
+        {/* Staff have no decision list to open the order in, so say where it lives. */}
+        {order && (
+          <p role="status" data-testid="highlight-elsewhere-note" className="rcv-note">
+            Order {order} is waiting in the decision queue. Ask a manager or owner to open it.
+          </p>
+        )}
+        <div>
+          <RcStaffLane data={deliveries} />
+          <Why label="Where are the prices?">
+            Left out on purpose. Counting happens at the door; matching it to the invoice happens at the desk.
+          </Why>
+        </div>
+      </Around>
+    </>
   );
 }
 
-/**
- * `?order=` (`/deliveries/:id`, DeliveryRedirect.tsx) names a delivery the
- * founder's "worst money first" decision queue is where it gets acted on.
- * ADR 0149 row 44 (2026-09-18) opened that queue to the
- * owner rendering too — production is majority owner-only (6 of 10
- * restaurants; production-tenant-shape, re-measured live 2026-09-19) — so
- * only the staff rendering still lacks it and needs pointing elsewhere.
- * Without this, the person most likely to actually tap "Open the delivery"
- * from a notification landed on a page that said
- * nothing about why they were there at all. The staff
- * rendering has no per-delivery read to confirm or deny anything about this
- * specific order, so — same honesty rule as `OrdersNext.tsx`'s
- * `targetMissing` — this says only what IS known: a hand-off arrived, and
- * where the actual decision lives.
- */
-function HighlightElsewhereNote({ orderId }: { orderId: string }) {
+/** What this phone holds comes first when only a person can fix it, and last otherwise. */
+function Around({ children }: { children: React.ReactNode }) {
+  const outbox = useDoorOutbox();
+  const first = outboxNeedsAPerson(outbox);
   return (
-    <div
-      role="status"
-      data-testid="highlight-elsewhere-note"
-      className="mb-4 rounded-xl px-4 py-3"
-      style={{
-        fontFamily: SANS,
-        fontSize: 12.5,
-        color: 'var(--ink-2, #4F473C)',
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        background: 'var(--paper-1, #F3EFE6)',
-      }}
-    >
-      A delivery hand-off pointed here at order {orderId} — that decision lives in the decision
-      queue on the manager or owner view. Ask a manager or owner to open it from Receiving.
+    <div className="rcv__stack">
+      {first && <RcOutboxRail data={outbox} brief />}
+      {children}
+      <RcOutboxRail data={outbox} rest={first} />
+      <DayLine />
     </div>
   );
 }
 
 export default function ReceivingNext() {
   const { user } = useAuth();
-  const actual = renderingForRole((user?.role ?? '').toLowerCase());
   const [preview, setPreview] = useState<Rendering | null>(null);
-  const rendering = preview ?? actual;
-  const outbox = useDoorOutbox();
-  /**
-   * One order asked for from OUTSIDE the page — `/deliveries/:id`
-   * (DeliveryRedirect.tsx) resolves a delivery to its order and lands here
-   * with it, because the decision queue is where the founder's "worst money
-   * first" verdicts on an unresolved delivery live. Read once; the queue
-   * opens for both manager and owner (ADR 0149 row 44), so only the staff
-   * rendering has no queue to highlight it IN — it still says so by name
-   * (`HighlightElsewhereNote`) rather than the silence this used to be, since
-   * the majority of production is owner-only (6 of 10 restaurants;
-   * production-tenant-shape, re-measured live 2026-09-19).
-   */
-  const [searchParams] = useSearchParams();
-  const highlightOrderId = searchParams.get('order');
+  const rendering = preview ?? renderingForRole((user?.role ?? '').toLowerCase());
 
   return (
-    <div
-      className="mudavym min-h-screen"
-      style={{ background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)' }}
-    >
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        {/* ── masthead ─────────────────────────────────────────────────── */}
-        <header
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'flex-end',
-            justifyContent: 'space-between',
-            gap: 12,
-            marginBottom: 20,
-          }}
-        >
-          <div>
-            <Wordmark size={13} />
-            <h1
-              style={{
-                fontFamily: SERIF,
-                fontSize: 30,
-                fontWeight: 600,
-                letterSpacing: '-0.015em',
-                lineHeight: 1.1,
-                margin: '4px 0 0',
-              }}
-            >
-              Receiving
-            </h1>
-            <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
-              {RENDERING_SENTENCE[rendering]}
-            </p>
-          </div>
-          <div style={{ display: 'grid', gap: 6, justifyItems: 'end' }}>
-            <span style={capStyle}>
-              one event · three renderings · this one is {rendering}
-            </span>
-            <RolePreview actual={actual} preview={preview} onPreview={setPreview} />
-          </div>
-        </header>
-
-        {/* ── the day line (sketch 119 §E) ─────────────────────────────── */}
-        {/* A PAGE element, self-gated by the shell flag — renders nothing
-            when the shell is off. Shared under all three renderings, the
-            same as the masthead above it. */}
-        <DayLine />
-
-        {/* ── the rendering, with the shared outbox rail beside it ─────── */}
-        <div
-          className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]"
-          style={{ alignItems: 'start' }}
-        >
-          <main>
-            {highlightOrderId && rendering === 'staff' && (
-              <HighlightElsewhereNote orderId={highlightOrderId} />
-            )}
-            {rendering === 'staff' && <StaffBody />}
-            {rendering === 'manager' && <ManagerBody highlightOrderId={highlightOrderId} />}
-            {rendering === 'owner' && <OwnerBody highlightOrderId={highlightOrderId} />}
-          </main>
-          <aside>
-            {/* "Did it arrive?" (ADR 0207 round 3) — asked of owners and
-                managers; a staff rendering never asks for it. */}
-            <RcArrivalAsks enabled={rendering !== 'staff'} />
-            <RcOutboxRail data={outbox} />
-          </aside>
-        </div>
+    <div className="mudavym rcv">
+      <div className="rcv__page">
+        {rendering === 'staff' ? <Door /> : <Desk owner={rendering === 'owner'} />}
+        <RolePreview value={rendering} onChange={setPreview} />
       </div>
     </div>
   );

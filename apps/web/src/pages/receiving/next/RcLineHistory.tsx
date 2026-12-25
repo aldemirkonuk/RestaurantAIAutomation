@@ -20,47 +20,22 @@
 
 import { Sheet } from '@/components/mudavym';
 import type { LineHistoryEntry, LineReceived } from '@/services/api/receiving';
-import { EM, MONO, SANS, capStyle } from './rc-format';
+import { EM } from './rc-format';
 import { bottles, entryWords, fmtWhen } from './rc-history-words';
 import { useLineHistory } from './useReceivingNextData';
 
 function ReceivedBlock({ received }: { received: LineReceived }) {
   if (!received.readable) {
-    return (
-      <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 12px' }}>
-        What this line received could not be read: {received.why ?? 'no reason was given'}.
-      </p>
-    );
+    return <p>What this line received could not be read: {received.why ?? 'no reason was given'}.</p>;
   }
   const cell = (label: string, value: string) => (
     <div>
-      <span style={capStyle}>{label}</span>
-      <p
-        style={{
-          fontFamily: MONO,
-          fontSize: 13,
-          fontWeight: 700,
-          fontVariantNumeric: 'tabular-nums',
-          color: 'var(--ink-1, #211C16)',
-          margin: '2px 0 0',
-        }}
-      >
-        {value}
-      </p>
+      <p>{label}</p>
+      <p className="rcv-strong">{value}</p>
     </div>
   );
   return (
-    <div
-      data-testid="line-history-received"
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
-        gap: 10,
-        margin: '0 0 14px',
-        paddingBottom: 12,
-        borderBottom: '1px solid var(--paper-2, #EAE4D8)',
-      }}
-    >
+    <div data-testid="line-history-received" className="rcv-facts">
       {cell('Ordered', received.orderedBottles === null ? EM : bottles(received.orderedBottles))}
       {cell('On the shelf', received.words ?? EM)}
       {cell('Still owed', received.backorderBottles === null ? EM : bottles(received.backorderBottles))}
@@ -77,36 +52,16 @@ function EntryRow({ entry }: { entry: LineHistoryEntry }) {
     .filter(Boolean)
     .join(' · ');
   return (
-    <li
-      data-testid={`line-history-entry-${entry.id}`}
-      style={{ padding: '10px 0', borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}
-    >
-      <p style={{ fontFamily: MONO, fontSize: 10.5, color: 'var(--ink-4, #665D50)', margin: 0 }}>
+    <li data-testid={`line-history-entry-${entry.id}`} style={{ padding: '12px 0', borderTop: '1px solid var(--paper-2)' }}>
+      <p style={{ color: 'var(--ink-1)' }}>{entryWords(entry)}</p>
+      {entry.notes && <p style={{ marginTop: 4 }}>“{entry.notes}”</p>}
+      <p className="rcv__cap" style={{ marginTop: 4 }}>
         <time dateTime={entry.occurredAt}>{fmtWhen(entry.occurredAt)}</time>
         {who ? ` · ${who}` : ''}
       </p>
-      <p style={{ fontSize: 13, color: 'var(--ink-1, #211C16)', margin: '3px 0 0', lineHeight: 1.45 }}>
-        {entryWords(entry)}
-      </p>
-      {entry.notes && (
-        <p style={{ fontSize: 12, fontStyle: 'italic', color: 'var(--ink-2, #4F473C)', margin: '3px 0 0' }}>
-          “{entry.notes}”
-        </p>
-      )}
     </li>
   );
 }
-
-const linkButton = {
-  border: 'none',
-  background: 'transparent',
-  color: 'var(--seal-deep, #14515C)',
-  cursor: 'pointer',
-  fontSize: 12.5,
-  fontWeight: 600,
-  padding: '6px 0',
-  textDecoration: 'underline',
-} as const;
 
 export function RcLineHistory({
   orderId,
@@ -134,23 +89,23 @@ export function RcLineHistory({
       open={orderId !== null}
       onClose={onClose}
       label={`History — ${lineLabel}`}
-      eyebrow="Line history · from the door receipts"
+      eyebrow="From the door receipts"
       title={lineLabel}
     >
-      <div style={{ fontFamily: SANS, padding: '12px 16px 18px' }} aria-busy={h.isLoading || h.isFetchingOlder}>
+      <div className="rcv-sheet" aria-busy={h.isLoading || h.isFetchingOlder}>
         {vendorName && (
-          <p style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)', margin: '0 0 10px' }}>{vendorName}</p>
+          <p>{vendorName}</p>
         )}
 
         {h.received && <ReceivedBlock received={h.received} />}
 
         {h.isError && (
-          <p role="alert" style={{ fontSize: 12.5, color: 'var(--ink-1, #211C16)' }}>
+          <p role="alert">
             {h.failure?.forbidden
               ? 'This account is not permitted to read the desk. Only an owner or a manager can.'
               : `The history could not be read (${h.failure?.message ?? 'request failed'}).`}{' '}
             {!h.failure?.forbidden && (
-              <button type="button" onClick={h.refetch} style={linkButton}>
+              <button type="button" onClick={h.refetch} className="rcv-btn">
                 Try again
               </button>
             )}
@@ -158,13 +113,13 @@ export function RcLineHistory({
         )}
 
         {!h.isError && h.isLoading && (
-          <p role="status" style={{ fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>
+          <p role="status">
             Reading the door receipts…
           </p>
         )}
 
         {h.hasData && shown === 0 && (
-          <p data-testid="line-history-empty" style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+          <p data-testid="line-history-empty">
             Nothing has been recorded at the door or the desk for this line yet.
           </p>
         )}
@@ -179,7 +134,7 @@ export function RcLineHistory({
 
             <p
               data-testid="line-history-count"
-              style={{ fontFamily: MONO, fontSize: 10.5, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}
+              className="rcv__cap"
             >
               {h.total === null
                 ? `${shown} shown · the total could not be read`
@@ -187,7 +142,7 @@ export function RcLineHistory({
             </p>
 
             {h.olderFailure && (
-              <p role="alert" style={{ fontSize: 12, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
+              <p role="alert">
                 Older entries could not be read ({h.olderFailure.message}). The entries above still stand.
               </p>
             )}
@@ -198,7 +153,7 @@ export function RcLineHistory({
                 data-ux-key="receiving-next:history-older"
                 onClick={h.fetchOlder}
                 disabled={h.isFetchingOlder}
-                style={linkButton}
+                className="rcv-btn"
               >
                 {h.isFetchingOlder
                   ? 'Reading older entries…'
@@ -213,7 +168,7 @@ export function RcLineHistory({
         {h.hasData && !h.hasMore && h.matchVerifiedAt && !deskEntryShown && (
           <p
             data-testid="line-history-unrecorded-check"
-            style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '10px 0 0' }}
+           
           >
             The desk checked this line on {fmtWhen(h.matchVerifiedAt)}, before a check was kept as an entry, so that
             check has no entry here.
@@ -221,7 +176,7 @@ export function RcLineHistory({
         )}
 
         {h.recordedByUnavailable && (
-          <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}>
+          <p className="rcv__cap">
             Who recorded each entry could not be read.
           </p>
         )}

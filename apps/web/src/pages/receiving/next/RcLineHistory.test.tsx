@@ -143,7 +143,7 @@ function serve(items: unknown[], history: (params: any) => Promise<unknown>, que
 
 async function openHistory() {
   fireEvent.click(await screen.findByRole('button', { name: /Chablis 2022/ }))
-  fireEvent.click(screen.getByRole('button', { name: /History — what the door and the desk recorded/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'History' }))
   return screen.findByRole('dialog')
 }
 
