@@ -8,7 +8,7 @@
   margin-bottom: 12px;
   border: 1px solid var(--paper-2);
   border-radius: 12px;
-  font-family: 'DM Sans', 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   /* Paints the house ground (tokens only — the ground follows whatever the
      .mudavym scope decides). It used to be transparent, "sitting on the page
      under it": but the page under it is a LEGACY page, and measured 2026-09-21 in the Browser pane: this root's ink-1 (#EFE7D9) landed on

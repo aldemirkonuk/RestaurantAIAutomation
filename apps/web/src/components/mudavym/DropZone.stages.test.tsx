@@ -38,8 +38,8 @@ describe('DropZone — the read has stages (r102 menu-motion-2)', () => {
   });
 
   it('a stage word crossfades in 160 ms, and the bar moves by transform only', () => {
-    expect(css).toMatch(/\.mdv-drop__stage\s*\{[^}]*animation: mdv-drop-fade 160ms/);
-    expect(css).toMatch(/\.mdv-drop__bar i\s*\{[^}]*transition: transform 160ms/);
+    expect(css).toMatch(/\.mdv-drop__stage\s*\{[^}]*animation: mdv-drop-fade var\(--dur-hover\)/);
+    expect(css).toMatch(/\.mdv-drop__bar i\s*\{[^}]*transition: transform var\(--dur-hover\)/);
   });
 
   it('under reduced motion the stage word and the bar do not animate', () => {

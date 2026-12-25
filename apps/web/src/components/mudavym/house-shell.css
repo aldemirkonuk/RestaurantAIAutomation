@@ -796,7 +796,7 @@
   margin: 64px auto 0;
   padding: 32px 24px;
   text-align: center;
-  font-family: var(--mdv-sans, 'DM Sans', system-ui, sans-serif);
+  font-family: var(--mdv-sans, system-ui, sans-serif);
   /* Paints the house ground. It sits in the shell's page column, whose ground
      is the LEGACY page's (light); transparent, its ink-1 headline read at
      about 1.1:1 there (measured on the 404 below, the same rule). */
@@ -899,7 +899,7 @@
   max-width: 640px;
   margin: 32px auto;
   padding: 40px 24px 32px;
-  font-family: var(--mdv-sans, 'DM Sans', system-ui, sans-serif);
+  font-family: var(--mdv-sans, system-ui, sans-serif);
   /* Paints the house ground: measured 2026-09-21 in the Browser pane: this root's ink-1 (#EFE7D9) landed on
      the legacy page's own light ground, rgb(250,247,245), at about 1.1:1
      for the headline "There is no page at …". */

@@ -78,7 +78,7 @@ describe('the page strip', () => {
     const imgs = screen.getAllByTestId('menu-page').map((li) => li.querySelector('img') as HTMLImageElement);
     expect(imgs[0].style.transform).toBe('rotate(0deg)');
     expect(imgs[1].style.transform).toBe('rotate(90deg)');
-    expect(css).toMatch(/\.mdv-pages__img\s*\{[^}]*transition: transform 160ms ease-out/);
+    expect(css).toMatch(/\.mdv-pages__img\s*\{[^}]*transition: transform var\(--dur-hover\) var\(--ease-house\)/);
   });
 
   it('while reading the controls are off', () => {

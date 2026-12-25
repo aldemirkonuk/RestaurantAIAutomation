@@ -4,7 +4,7 @@
    and none of it under prefers-reduced-motion. */
 
 .mdv-empty {
-  --mdv-sans: 'DM Sans', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --mdv-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -101,7 +101,7 @@
   padding-top: 8px;
   font-size: 12.5px;
   line-height: 1.55;
-  color: var(--ink-3);
+  color: var(--ink-4);
 }
 
 @keyframes mdv-empty-in {

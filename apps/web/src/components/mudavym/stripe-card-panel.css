@@ -22,7 +22,7 @@
  */
 
 .mudavym .scp-btn {
-  font-family: "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-1);

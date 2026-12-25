@@ -9,7 +9,7 @@
   gap: 0;
   min-height: 100vh;
   padding: 0;
-  font-family: 'DM Sans', 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   /* Paints the house ground over the whole window (it is App.tsx's one
      Suspense fallback, drawn before any page or shell exists). It used to be
      transparent, and a .mudavym root's light ink on whatever the body painted
