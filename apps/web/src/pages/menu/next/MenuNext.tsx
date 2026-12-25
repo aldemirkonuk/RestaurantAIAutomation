@@ -386,6 +386,8 @@ export default function MenuNext() {
   const queryClient = useQueryClient();
   // r113 menu-g2: the lines ticked to take the till's price in a new draft. Nothing is pre-ticked.
   const [tillPicked, setTillPicked] = useState<Set<string>>(() => new Set());
+  // Making the draft empties the ticks; its plan must stay on the page.
+  const [tillMade, setTillMade] = useState(false);
   const toggleTillPick = (id: string) =>
     setTillPicked((prev) => {
       const next = new Set(prev);
@@ -571,15 +573,26 @@ export default function MenuNext() {
     ] as Array<[Filter, string]>
   )
     .map(([value, label]) => ({ value, label, count: lines.filter(matches[value]).length }))
-    .filter((f) => f.value === 'all' || (f.count > 0 && f.count < lines.length));
+    // "Till differs" stays when it is every line: nothing else on the closed rows says the till disagrees.
+    .filter((f) => f.value === 'all' || (f.count > 0 && (f.count < lines.length || f.value === 'till')));
   // A filter whose last line was put right falls back to the whole menu.
   const [picked, setPicked] = useState<Filter>('all');
   const filter = filters.some((f) => f.value === picked) ? picked : 'all';
   const [find, setFind] = useState('');
   const wanted = plain(find.trim());
-  const shown = lines.filter(
+  // A line keeps its place while it says something: put right, it may no longer match what is picked.
+  const noted = new Set([correctNote, soldNote, priceNote].map((n) => n?.lineId));
+  const found = lines.filter(
     (l) => matches[filter](l) && (!wanted || plain([l.name, l.producer, l.region, l.category, l.printed_name_alt].filter(Boolean).join(' ')).includes(wanted)),
   );
+  const shown = noted.size > 0 ? lines.filter((l) => noted.has(l.id) || found.includes(l)) : found;
+  // Looking for something else ends what was only said; an alert stays until its line is worked on again.
+  const clearSaid = () => {
+    const keepAlert = <T extends { tone: 'alert' | 'said' }>(n: T | null) => (n?.tone === 'alert' ? n : null);
+    setCorrectNote(keepAlert);
+    setSoldNote(keepAlert);
+    setPriceNote(keepAlert);
+  };
 
   const row = (line: MenuLine, testId: string | undefined, showSection: boolean, columns: ReturnType<typeof priceColumns>) => {
     const notes: LineNote[] = [];
@@ -764,7 +777,7 @@ export default function MenuNext() {
           more={
             ready ? (
               <button type="button" className="cl-btn cl-focus" aria-haspopup="dialog" onClick={() => setMore(true)} data-testid="menu-more">
-                {canManage ? 'Print and share' : 'Print'}
+                {canManage ? 'Print and more' : 'Print'}
               </button>
             ) : null
           }
@@ -829,18 +842,19 @@ export default function MenuNext() {
                     adding={add.isPending}
                     error={add.isError ? addRefusal(add.error) : null}
                     canPrice={canManage}
-                    onAdd={(fields, opts) => add.mutate(fields, opts)}
+                    onAdd={(fields, opts) => add.mutate(fields, { ...opts, onError: () => setAdding(true) })}
                   />
-                  {(() => {
-                    const note = add.isSuccess ? housePriceNote(add.data, currency) : null;
-                    return note ? (
-                      <p role={note.tone === 'alert' ? 'alert' : 'status'} className="cl-said mdv-settle" data-testid="menu-add-price-note">
-                        {note.text}
-                      </p>
-                    ) : null;
-                  })()}
                 </div>
               </Collapse>
+              {/* Outside the panel: the first line added closes it, and this may be an alert. */}
+              {(() => {
+                const note = add.isSuccess ? housePriceNote(add.data, currency) : null;
+                return note ? (
+                  <p role={note.tone === 'alert' ? 'alert' : 'status'} className="cl-said menu-add-note mdv-settle" data-testid="menu-add-price-note">
+                    {note.text}
+                  </p>
+                ) : null;
+              })()}
             </div>
 
             {waiting ? (
@@ -865,14 +879,20 @@ export default function MenuNext() {
                     aria-label="Find a line on the menu"
                     placeholder="Find a line"
                     value={find}
-                    onChange={(e) => setFind(e.target.value)}
+                    onChange={(e) => {
+                      clearSaid();
+                      setFind(e.target.value);
+                    }}
                     data-testid="menu-find"
                   />
                 ) : null}
                 {filters.length > 1 ? (
                   <div className="menu-filters" role="group" aria-label="Show">
                     {filters.map((f) => (
-                      <button key={f.value} type="button" className="menu-filter cl-focus" aria-pressed={filter === f.value} onClick={() => setPicked(f.value)} data-testid={`menu-filter-${f.value}`}>
+                      <button key={f.value} type="button" className="menu-filter cl-focus" aria-pressed={filter === f.value} onClick={() => {
+                          clearSaid();
+                          setPicked(f.value);
+                        }} data-testid={`menu-filter-${f.value}`}>
                         {f.label} <span>{f.count}</span>
                       </button>
                     ))}
@@ -890,19 +910,22 @@ export default function MenuNext() {
             ) : null}
             {/* r113 menu-g2: the ticked lines' till prices into a new draft, made current only through its plan. */}
             {canManage && activeRestaurantId && q.data?.menuId && tillDiffers.size > 0 ? (
-              <div hidden={filter !== 'till' && tillPicked.size === 0}>
+              <div hidden={filter !== 'till' && tillPicked.size === 0 && !tillMade}>
                 <MenuTillDraft
                   restaurantId={activeRestaurantId}
                   menuId={q.data.menuId}
                   picked={(tillQ.data?.lines ?? []).map((l) => l.menuItemId).filter((id) => tillPicked.has(id))}
-                  onMade={() => setTillPicked(new Set())}
+                  onMade={() => {
+                    setTillPicked(new Set());
+                    setTillMade(true);
+                  }}
                 />
               </div>
             ) : null}
 
             {lines.length === 0 ? (
               <p className="cl-said menu-said">Nothing on the menu yet. Add the first line above.</p>
-            ) : shown.length === 0 ? (
+            ) : found.length === 0 ? (
               <p className="cl-said menu-said" role="status">
                 No line matches “{find.trim()}”.
               </p>
@@ -928,6 +951,9 @@ export default function MenuNext() {
               );
             })()}
 
+            {/* It holds to the bottom of the screen, so what failed and the way back are in reach from any line. */}
+            {failedDiscards.size > 0 || ((offHere || backSaid) && !more) ? (
+            <div className="menu-dock">
             {[...failedDiscards].map(([id, failed]) => (
               <div key={id} role="alert" data-testid="menu-discard-error" className="menu-alert">
                 <p className="cl-said">
@@ -950,11 +976,12 @@ export default function MenuNext() {
                 </button>
               </div>
             ))}
-            {/* It holds to the bottom of the screen, so the way back is in reach from any line. */}
             {(offHere || backSaid) && !more ? (
               <p ref={offSaid} role={backSaid?.tone === 'alert' ? 'alert' : 'status'} className="cl-said menu-undo mdv-settle" data-testid="menu-off-list-said">
                 {backLine}
               </p>
+            ) : null}
+            </div>
             ) : null}
           </div>
         ) : null}

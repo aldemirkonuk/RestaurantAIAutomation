@@ -298,7 +298,10 @@ export default function HouseMenu() {
   }
 
   // What still needs a person comes first, then the menu in its own order.
-  const rows = onlyChecks
+  // Placing the last line to check ends the filter: it would leave an empty menu and no way back.
+  const canFilter = pencilled > 0 && drinkItems.length > pencilled
+  const checking = onlyChecks && canFilter
+  const rows = checking
     ? grouped.map(([c, list]) => [c, list.filter((item) => lineNeedsPencil(item))] as const).filter(([, list]) => list.length > 0)
     : grouped
   const allDishes = drinkItems.length === 0 && kitchen.length > 0
@@ -367,8 +370,8 @@ export default function HouseMenu() {
         </details>
         <MenuReadNotes notes={proof.notes} className="hm__notes" />
 
-        {pencilled > 0 && drinkItems.length > pencilled ? (
-          <button type="button" className="menu-filter hm__only" aria-pressed={onlyChecks} onClick={() => setOnlyChecks((v) => !v)}>
+        {canFilter ? (
+          <button type="button" className="menu-filter hm__only" aria-pressed={checking} onClick={() => setOnlyChecks((v) => !v)}>
             To check <span>{pencilled}</span>
           </button>
         ) : null}
@@ -490,7 +493,7 @@ export default function HouseMenu() {
             aside — not Mudavym's job yet", so a kitchen that read its menu
             saw none of it. Each dish is listed with its figure, and the page
             says what is and is not done with it. */}
-        {kitchen.length > 0 && !onlyChecks && (
+        {kitchen.length > 0 && !checking && (
           <section className="hm__section" aria-labelledby="house-menu-dishes">
             <h2 id="house-menu-dishes">
               Dishes

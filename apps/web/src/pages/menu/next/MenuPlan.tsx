@@ -313,18 +313,18 @@ export function kitchenChangeWords(changes: Plan['kitchenChanges'], currency: st
 /**
  * r115 menu-g1: one misread price in the house's own money, split so the name
  * can be the link to its plan row. "Rakı Yeni, bottle: the menu reads ₺12.50;
- * the house has ₺1,250.00 now. That is 100 times lower: a decimal point may
- * have been read in the wrong place." A dish is held against the current menu.
+ * the house has ₺1,250.00 now. 100 times lower: the decimal point may be
+ * misread." A dish is held against the current menu.
  */
 export function misreadWords(m: MisreadPrice, currency: string | null = null): { name: string; rest: string } {
   const at = (minor: number) => money(minor / 100, currency);
   const kind = m.line === 'wine' ? `, ${m.kind}` : m.kind === 'glass' ? ', glass' : '';
   const base = m.line === 'wine' ? `the house has ${at(m.baseMinor)} now` : `the current menu has ${at(m.baseMinor)}`;
   const n = m.how === 'decimal' && m.factor !== null ? m.factor : m.times;
-  const tail = m.how === 'decimal' ? ': a decimal point may have been read in the wrong place.' : '.';
+  const tail = m.how === 'decimal' ? ': the decimal point may be misread.' : '.';
   return {
     name: m.name,
-    rest: `${kind}: the menu reads ${at(m.menuMinor)}; ${base}. That is ${n} times ${m.lower ? 'lower' : 'higher'}${tail}`,
+    rest: `${kind}: the menu reads ${at(m.menuMinor)}; ${base}. ${n} times ${m.lower ? 'lower' : 'higher'}${tail}`,
   };
 }
 
@@ -363,6 +363,23 @@ export function largestMove(plan: Pick<Plan, 'lines' | 'counts'>): {
   }
   if (moved === 0) return null;
   return { moved, kept: plan.counts.held_by_lock ?? 0, name: best?.name ?? '', kind: best?.kind ?? 'bottle', from: best?.from ?? 0, to: best?.to ?? 0 };
+}
+
+/**
+ * What stands beside the prices that move, before the choice is made: the ones
+ * below the house's target, and what the guests see change among the dishes.
+ */
+export function planAlsoWords(plan: Pick<Plan, 'lines' | 'kitchenChanges'>): string | null {
+  const below = belowTargetCount(plan.lines);
+  const d = plan.kitchenChanges;
+  const dishes = [
+    d?.changed.length ? plural(d.changed.length, 'price changes', 'prices change') : null,
+    d?.added.length ? `${d.added.length} new` : null,
+    d?.gone.length ? plural(d.gone.length, 'comes off', 'come off') : null,
+    d?.notCompared.length ? `${d.notCompared.length} not compared` : null,
+  ].filter((w): w is string => w !== null);
+  const said = [below > 0 ? `${plural(below, 'price lands', 'prices land')} below your target margin.` : null, dishes.length > 0 ? `Dishes: ${dishes.join(', ')}.` : null].filter(Boolean);
+  return said.length > 0 ? said.join(' ') : null;
 }
 
 /** One drink that is not on this file, in a line: what it is and what the house keeps. */
@@ -636,9 +653,9 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
         <p className="cl-said menu-plan__answer" data-testid="menu-plan-change-summary">
           {plural(move.moved, 'price moves', 'prices move')}.{' '}
           {move.name
-            ? `The largest is ${move.name}, ${move.kind}: ${money(move.from, currency)} to ${money(move.to, currency)}, ${money(Math.abs(move.to - move.from), currency)} ${move.to >= move.from ? 'more' : 'less'}. `
+            ? `The largest is ${move.name}, ${move.kind}: ${money(move.from, currency)} to ${money(move.to, currency)}. `
             : ''}
-          {move.kept > 0 ? `${plural(move.kept, 'locked price stays', 'locked prices stay')} as ${move.kept === 1 ? 'it is' : 'they are'}.` : 'No locked price is in the way.'}
+          {move.kept > 0 ? `${plural(move.kept, 'locked price stays', 'locked prices stay')}.` : 'No locked price is in the way.'}
         </p>
       ) : null}
 
@@ -647,6 +664,11 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
           {planSentence(plan)}
         </p>
       )}
+      {!plan.current && planAlsoWords(plan) ? (
+        <p className="cl-said menu-plan__answer" data-testid="menu-plan-also">
+          {planAlsoWords(plan)}
+        </p>
+      ) : null}
       {moved ? (
         <p role="status" className="menu-plan__warn cl-said" data-testid="menu-plan-moved">
           A price or a lock changed since this was shown, so nothing was changed. Here it is again.
@@ -765,25 +787,26 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
         </ul>
       ) : null}
 
-      {kitchenChangeWords(plan.kitchenChanges, currency).length + plan.lines.length + (plan.notOnThisFile ?? []).length + plan.dormantLocks.length > 0 ? (
+      {(() => {
+        const words = kitchenChangeWords(plan.kitchenChanges, currency);
+        return words.length > 0 ? (
+          <details className="menu-fold">
+            <summary className="cl-focus">What changes for the dishes ({words.length})</summary>
+            <div id={`plan-dishes-${menuId}`} tabIndex={-1} data-testid="menu-plan-dish-changes">
+              <ul className="menu-words">
+                {words.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          </details>
+        ) : null;
+      })()}
+
+      {plan.lines.length + (plan.notOnThisFile ?? []).length + plan.dormantLocks.length > 0 ? (
       <details className="menu-fold" data-testid="menu-plan-more">
-        <summary className="cl-focus">{kitchenChangeWords(plan.kitchenChanges, currency).length > 0 ? 'Dishes and the rest' : 'Everything else it does'}</summary>
+        <summary className="cl-focus">Everything else it does</summary>
         <div className="menu-plan__prices">
-          {(() => {
-            const words = kitchenChangeWords(plan.kitchenChanges, currency);
-            return words.length > 0 ? (
-              <details className="menu-fold">
-                <summary className="cl-focus">What changes for the dishes ({words.length})</summary>
-                <div id={`plan-dishes-${menuId}`} tabIndex={-1} data-testid="menu-plan-dish-changes">
-                  <ul className="menu-words">
-                    {words.map((w, i) => (
-                      <li key={i}>{w}</li>
-                    ))}
-                  </ul>
-                </div>
-              </details>
-            ) : null;
-          })()}
           {canManage && !plan.current && move ? (
             <p className="cl-said" data-testid="menu-plan-sentence">
               {planSentence(plan)}

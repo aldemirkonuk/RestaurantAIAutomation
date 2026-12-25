@@ -59,6 +59,7 @@ describe('the link box on /menu', () => {
     mount(true);
     const box = await screen.findByLabelText(/Or read it from a link/);
     expect(screen.queryByRole('button', { name: /Read the menu from/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Use this link' })).toBeDisabled();
     fireEvent.change(box, { target: { value: 'meyhane.com.tr' } });
     fireEvent.click(screen.getByRole('button', { name: 'Read the menu from meyhane.com.tr' }));
     await waitFor(() => expect(mockLink).toHaveBeenCalledWith('https://meyhane.com.tr/', expect.any(Object)));

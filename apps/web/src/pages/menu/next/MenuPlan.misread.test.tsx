@@ -96,16 +96,16 @@ describe('the misread words', () => {
   it('a decimal slip names both prices in house money, the factor and the decimal point', () => {
     const w = misreadWords(raki, 'TRY');
     expect(w.name + w.rest).toBe(
-      `Rakı Yeni, bottle: the menu reads ${TL(12.5)}; the house has ${TL(1250)} now. That is 100 times lower: a decimal point may have been read in the wrong place.`,
+      `Rakı Yeni, bottle: the menu reads ${TL(12.5)}; the house has ${TL(1250)} now. 100 times lower: the decimal point may be misread.`,
     );
   });
   it('a far dish is held against the current menu, with no decimal words', () => {
     const w = misreadWords(burrata, 'TRY');
-    expect(w.name + w.rest).toBe(`Burrata: the menu reads ${TL(480)}; the current menu has ${TL(160)}. That is 3 times higher.`);
+    expect(w.name + w.rest).toBe(`Burrata: the menu reads ${TL(480)}; the current menu has ${TL(160)}. 3 times higher.`);
   });
   it('a far ratio that is not whole is said to one decimal; a dish glass says glass', () => {
     const w = misreadWords({ ...burrata, kind: 'glass', times: 3.4, lower: true }, 'TRY');
-    expect(w.rest).toBe(`, glass: the menu reads ${TL(480)}; the current menu has ${TL(160)}. That is 3.4 times lower.`);
+    expect(w.rest).toBe(`, glass: the menu reads ${TL(480)}; the current menu has ${TL(160)}. 3.4 times lower.`);
   });
 });
 

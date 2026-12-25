@@ -53,6 +53,8 @@
 .menu-add .menu-field--wide { grid-column: auto; }
 
 .menu-panel { padding: 16px; margin-bottom: 16px; border: 1px solid var(--paper-2); border-radius: 12px; background: var(--paper-1); display: grid; gap: 12px; }
+.menu-panel > section { margin-top: 0 !important; }
+.menu-page .menu-add-note { margin: 0 0 16px; }
 .menu-alert { display: grid; gap: 12px; justify-items: start; padding: 16px; margin-bottom: 24px; border: 1px solid var(--paper-2); border-radius: 12px; background: var(--paper-1); }
 .menu-next { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 12px 12px 12px 16px; margin-bottom: 24px; border: 1px solid var(--seal-ring); border-radius: 12px; background: var(--seal-tint); }
 .menu-next .cl-said { color: var(--ink-1); }
@@ -104,6 +106,8 @@
 .menu-line__sum .menu-chip { border-color: var(--seal-ring); color: var(--ink-1); }
 .menu-line[data-sold-out='true'] .menu-line__title { text-decoration: line-through; text-decoration-thickness: 1px; }
 .menu-line__more { display: grid; gap: 16px; padding: 12px 12px 16px; background: var(--paper-1); }
+.menu-line__notes { display: grid; gap: 8px; padding: 0 12px 12px; }
+.menu-line[data-open='true'] > .menu-line__notes { background: var(--paper-1); }
 .menu-line__facts { display: grid; gap: 8px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 .menu-line__facts:empty { display: none; }
 .menu-line__facts p { margin: 0; }
@@ -116,8 +120,10 @@
 .menu-tick { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: var(--ink-1); cursor: pointer; }
 .menu-tick input { width: 18px; height: 18px; margin: 0; accent-color: var(--seal); }
 
-/* The way back after a line is taken off: in reach from anywhere on the list. */
-.menu-page .menu-undo { position: sticky; bottom: 16px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 16px 0 0; padding: 12px 16px; border: 1px solid var(--seal-ring); border-radius: 12px; background: var(--paper-0); color: var(--ink-1); box-shadow: 0 8px 24px rgb(0 0 0 / 0.08); }
+/* The way back after a line is taken off, and a discard that failed: in reach from anywhere on the list. */
+.menu-dock { position: sticky; bottom: 16px; z-index: 5; display: grid; gap: 8px; margin-top: 16px; }
+.menu-dock > .menu-alert { grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin: 0; padding: 12px 16px; background: var(--paper-0); box-shadow: 0 8px 24px rgb(0 0 0 / 0.08); }
+.menu-page .menu-undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0; padding: 12px 16px; border: 1px solid var(--seal-ring); border-radius: 12px; background: var(--paper-0); color: var(--ink-1); box-shadow: 0 8px 24px rgb(0 0 0 / 0.08); }
 
 /* Menus kept. */
 .menu-kept { display: flex; align-items: center; gap: 12px 16px; padding: 12px; }
@@ -184,7 +190,7 @@
 
 @media (max-width: 767px) {
   .menu-page .cl-field, .menu-page .cl-input, .menu-page .mdv-touch-field { font-size: 16px; }
-  .menu-page .menu-undo { bottom: 80px; }
+  .menu-dock { bottom: 80px; }
 }
 @media (max-width: 599px) {
   .menu-plan__row { flex-wrap: wrap; }

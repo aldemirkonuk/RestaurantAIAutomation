@@ -24,7 +24,7 @@ export async function onLine(testId: string): Promise<HTMLElement> {
   return screen.findByTestId(testId);
 }
 
-/** Open the "Print and share" sheet. */
+/** Open the "Print and more" sheet. */
 export async function openMore(): Promise<void> {
   fireEvent.click(await screen.findByTestId('menu-more'));
 }

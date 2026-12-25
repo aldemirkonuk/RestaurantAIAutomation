@@ -501,7 +501,7 @@ describe('the price-change summary above Make it current (r102 menu-critic-3)', 
     mockPlan.mockResolvedValue(plan({ lines: [line(), BAROLO, big], counts: { ...plan().counts, change: 2 } }));
     mount(true);
     const said = await screen.findByTestId('menu-plan-change-summary');
-    expect(said.textContent).toBe(`2 prices move. The largest is Amarone, bottle: ${m(90)} to ${m(120)}, ${m(30)} more. 1 locked price stays as it is.`);
+    expect(said.textContent).toBe(`2 prices move. The largest is Amarone, bottle: ${m(90)} to ${m(120)}. 1 locked price stays.`);
     expect(said.compareDocumentPosition(screen.getByRole('button', { name: 'Make it current' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -509,7 +509,7 @@ describe('the price-change summary above Make it current (r102 menu-critic-3)', 
     const cut = line({ bottle: { kind: 'bottle', menuPrice: 40, housePrice: 50, result: 'change', lastSet: null, lock: null } });
     mockPlan.mockResolvedValue(plan({ lines: [cut], counts: { ...plan().counts, change: 1, held_by_lock: 0 } }));
     mount(true);
-    expect((await screen.findByTestId('menu-plan-change-summary')).textContent).toBe(`1 price moves. The largest is Chianti, bottle: ${m(50)} to ${m(40)}, ${m(10)} less. No locked price is in the way.`);
+    expect((await screen.findByTestId('menu-plan-change-summary')).textContent).toBe(`1 price moves. The largest is Chianti, bottle: ${m(50)} to ${m(40)}. No locked price is in the way.`);
   });
 
   it('a person who cannot choose is not shown a summary of a choice they cannot make', async () => {
@@ -576,10 +576,16 @@ describe('r111 g2: what changes for the dishes', () => {
     const box = await screen.findByTestId('menu-plan-dish-changes');
     expect(box.closest('details')).toHaveTextContent('What changes for the dishes (6)');
     expect(box.querySelectorAll('li')).toHaveLength(6);
+    // Said in view too, and the list is one press away, not a fold inside a fold.
+    const also = screen.getByTestId('menu-plan-also');
+    expect(also.textContent).toBe('Dishes: 3 prices change, 1 new, 1 comes off, 1 not compared.');
+    expect(also.closest('details')).toBeNull();
+    expect(box.closest('details')!.parentElement!.closest('details')).toBeNull();
     cleanup();
     mockPlan.mockResolvedValue(plan({ kitchenChanges: null }));
     mount(true);
     await screen.findAllByTestId('menu-plan-row');
+    expect(screen.queryByTestId('menu-plan-also')).toBeNull();
     expect(screen.queryByTestId('menu-plan-dish-changes')).not.toBeInTheDocument();
   });
 });

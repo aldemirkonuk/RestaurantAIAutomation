@@ -55,10 +55,14 @@ export function isKitchenMenuLine(line: MenuLine): boolean {
   });
 }
 
-/** The line prints no price of its own: not a glass, a bottle or a size. */
+/** The line prints a price of its own: a glass, a bottle or a size. */
+function printsPrice(line: MenuLine): boolean {
+  return line.by_glass_price != null || line.bottle_price != null || !!line.printed_sizes?.length;
+}
+
+/** The line prints no price, or one of its prices was left blank. */
 export function needsPrice(line: MenuLine): boolean {
-  if (line.price_flag) return true;
-  return line.by_glass_price == null && line.bottle_price == null && !line.printed_sizes?.length;
+  return !!line.price_flag || !printsPrice(line);
 }
 
 /** The reader was not sure of the line and nobody has looked since. */
@@ -242,7 +246,7 @@ export function MenuRow({ line, currency, onDiscard, discarding, isNew = false, 
   const about = showSection ? [line.category, from].filter(Boolean).join(' · ') : from;
   const chips = [
     soldOut?.live ? 'Sold out today' : null,
-    needsPrice(line) ? 'No price' : null,
+    !needsPrice(line) ? null : printsPrice(line) ? 'A price is blank' : 'No price',
     s.sealed ? null : s.words,
   ].filter((w): w is string => w !== null);
   const tillSaid = till ? (
@@ -400,14 +404,19 @@ export function MenuRow({ line, currency, onDiscard, discarding, isNew = false, 
                 ) : null}
               </div>
             )}
-            {notes.map((n) => (
-              <p key={n.testId} role={n.tone === 'alert' ? 'alert' : 'status'} className="cl-said mdv-settle" data-testid={n.testId}>
-                {n.text}
-              </p>
-            ))}
           </div>
         </Collapse>
       </div>
+      {/* Outside the fold: an answer about a price or a sale state is read whether or not the row is open. */}
+      {notes.length > 0 ? (
+        <div className="menu-line__notes">
+          {notes.map((n) => (
+            <p key={n.testId} role={n.tone === 'alert' ? 'alert' : 'status'} className="cl-said mdv-settle" data-testid={n.testId}>
+              {n.text}
+            </p>
+          ))}
+        </div>
+      ) : null}
     </li>
   );
 }
