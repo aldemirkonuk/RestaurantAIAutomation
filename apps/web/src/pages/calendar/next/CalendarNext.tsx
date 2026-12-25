@@ -573,7 +573,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
     <button
       type="button"
       className="cn-btn cn-ink"
-      data-tour="calendar-connect"
+      data-tour={isPhone ? undefined : 'calendar-connect'}
       onClick={() => setLinkOpen(true)}
     >
       {calLink.link?.connected ? 'My calendar link' : 'Connect my calendar'}
@@ -622,7 +622,12 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
           status={status}
           more={isPhone ? undefined : connect}
           action={
-            <button type="button" className={starting ? 'cn-btn cn-ink' : 'mdv-btn mdv-btn--seal'} onClick={newEvent}>
+            <button
+              type="button"
+              data-tour="calendar-new"
+              className={starting ? 'cn-btn cn-ink' : 'mdv-btn mdv-btn--seal'}
+              onClick={newEvent}
+            >
               New event
             </button>
           }
@@ -667,6 +672,7 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
                 type="button"
                 className="cn-btn cn-icon cn-ink cn-find"
                 aria-label="Search, filter and calendar link"
+                data-tour="calendar-find"
                 aria-expanded={finding}
                 data-on={q !== '' || typeFilter !== '' || undefined}
                 onClick={() => setFinding((v) => !v)}
@@ -675,7 +681,11 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
               </button>
             </div>
           )}
-          {!isPhone && <div className="cn-filter">{search}</div>}
+          {!isPhone && (
+            <div className="cn-filter" data-tour="calendar-find">
+              {search}
+            </div>
+          )}
         </div>
         {isPhone && (
           <Collapse open={finding}>
