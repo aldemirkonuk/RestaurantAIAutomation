@@ -177,7 +177,8 @@ describe("the same unread file again, with something a person or the file cabine
     );
     const out = await h.service.ingest(INPUT);
     expect(out).toMatchObject({ documentId: "doc-1", parsed: null });
-    expect(out.error).toMatch(/could not be saved whole.*timeout/);
+    expect(out.error).toContain("could not be saved whole");
+    expect(out.error).not.toContain("timeout");
   });
 
   it("is a plain duplicate when someone else filled it in the same moment", async () => {

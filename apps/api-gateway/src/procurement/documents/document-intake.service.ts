@@ -784,7 +784,10 @@ export class DocumentIntakeService {
       .eq("document_id", row.id)
       .eq("restaurant_id", input.restaurantId)
       .limit(1);
-    if (heldErr) return unfinished(`it could not be checked whether it was read (${heldErr.message}). Send it again.`);
+    if (heldErr) {
+      this.logger.warn(`document ${row.id}: its lines could not be looked up: ${heldErr.message}`);
+      return unfinished("it could not be checked whether it was read. Try again in a moment.");
+    }
     if ((held ?? []).length)
       return unfinished("an earlier read saved its lines and not its header. Do not book it from there; take a new photo of it.");
 
@@ -800,7 +803,10 @@ export class DocumentIntakeService {
         fit(read.docNumber, 120) as string,
         row.id,
       );
-      if (!earlier.ok) return unfinished(`it could not be checked against this vendor's other papers (${earlier.error}). Send it again.`);
+      if (!earlier.ok) {
+        this.logger.warn(`document ${row.id}: this vendor's papers could not be looked up: ${earlier.error}`);
+        return unfinished("it could not be checked against this vendor's other papers. Try again in a moment.");
+      }
       if (earlier.paper)
         return {
           documentId: earlier.paper.documentId,
@@ -836,7 +842,9 @@ export class DocumentIntakeService {
       };
     } catch (err: any) {
       this.logger.warn(`document ${row.id} was read again and could not be filled: ${err?.message}`);
-      // Two people sending it at once: the second meets the first one's lines.
+      // Two people sending it at once: the second meets the first one's lines,
+      // and the header those lines belong to may still be on its way.
+      if (/lines could not be written.*duplicate key/i.test(String(err?.message))) return null;
       const { data: now, error: nowErr } = await this.db
         .getClient()
         .from("procurement_documents")
@@ -845,7 +853,7 @@ export class DocumentIntakeService {
         .eq("restaurant_id", input.restaurantId)
         .maybeSingle();
       if (!nowErr && now && now.doc_type !== "unknown") return null;
-      return unfinished(`this read of it could not be saved whole: ${err?.message ?? "unknown error"}. Do not book it before checking it.`);
+      return unfinished("this read of it could not be saved whole. Do not book it before checking it.");
     }
   }
 
@@ -931,9 +939,9 @@ export class DocumentIntakeService {
     if (input.storagePath) return { path: input.storagePath, failure: null };
     if (!input.buffer?.length) return { path: null, failure: null };
 
-    const safeName = (input.filename || "document")
-      .replace(/[^\w.-]+/g, "_")
-      .slice(0, 120);
+    // The ending says how the file is read again, so a long name loses its middle.
+    const cleanName = (input.filename || "document").replace(/[^\w.-]+/g, "_");
+    const safeName = cleanName.length > 120 ? cleanName.slice(0, 100) + cleanName.slice(-20) : cleanName;
     const path = `${input.restaurantId}/documents/${sha256}/${safeName}`;
 
     const failed = (why: string) => {

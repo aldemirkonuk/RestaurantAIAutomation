@@ -340,8 +340,9 @@ describe("POST /procurement/documents answers a non-holder without the money", (
     expect(Object.keys(res.document).sort()).toEqual(
       [...DOOR_ECHO_DOCUMENT_KEYS].sort(),
     );
+    // `unreadQty` is there only on a line whose quantity nobody read.
     expect(Object.keys(res.document.lines[0]).sort()).toEqual(
-      [...DOOR_ECHO_LINE_KEYS].sort(),
+      DOOR_ECHO_LINE_KEYS.filter((k) => k !== "unreadQty").sort(),
     );
     // What the door counts from is all there.
     expect(res.document).toEqual({
