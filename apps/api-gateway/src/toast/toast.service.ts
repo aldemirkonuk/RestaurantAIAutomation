@@ -403,7 +403,18 @@ export class ToastService {
       .eq("toast_restaurant_guid", toastGuid)
       .single();
 
-    if (error || !data) {
+    // PGRST116 is .single()'s "no row"; any other error is a read that failed,
+    // and Toast must send the event again rather than have it dropped.
+    if (error && error.code !== "PGRST116") {
+      this.logger.error(
+        `Toast restaurant lookup failed for ${toastGuid}: ${error.message}`,
+      );
+      throw new HttpException(
+        "The restaurant for this event could not be read. Send it again.",
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    if (!data) {
       this.logger.warn({
         message: "Restaurant not found for Toast GUID",
         toastGuid,
@@ -482,6 +493,10 @@ export class ToastService {
           message: "Duplicate webhook event (idempotent)",
           eventId: webhookDto.eventId,
         });
+        // The event row is written before the stock moves, so a first delivery
+        // that failed in between left a sale that never drew. Each movement
+        // has its own key: running them again draws only what is missing.
+        await this.applyOrderSaleEffects(restaurantId, webhookDto);
         return undefined;
       }
       throw error;
@@ -521,23 +536,46 @@ export class ToastService {
     const db = this.databaseService.supabase;
     const affectedInventoryIds = new Set<string>();
 
+    const unread: string[] = [];
+
+    // One movement per menu item: the key below is per (order, item), so a
+    // second line of the same item would be taken for a replay and never draw.
+    const lines = new Map<string, (typeof items)[number]>();
     for (const line of items) {
+      if (!line.guid) continue;
+      const seen = lines.get(line.guid);
+      lines.set(
+        line.guid,
+        seen
+          ? { ...seen, quantity: (seen.quantity ?? 0) + (line.quantity ?? 0) }
+          : line,
+      );
+    }
+
+    for (const line of lines.values()) {
       const menuGuid = line.guid;
       const qty = Math.max(0, Math.round(line.quantity ?? 0));
-      if (!menuGuid || qty <= 0) continue;
+      if (qty <= 0) continue;
 
       // Mapping-table-first resolution (decision B21/B22): pos_item_mappings
       // is the provider-agnostic table (source='toast', external_item_id=
       // Toast's item guid). toast_item_mappings is retired — its extra
       // columns (sale_unit, sales rollups) were migrated onto
       // pos_item_mappings in the SimPOS testbed spine repair.
-      const { data: mapping } = await db
+      const { data: mappings, error: mappingError } = await db
         .from("pos_item_mappings")
-        .select("inventory_id, sale_unit, item_name")
+        .select("source, inventory_id, sale_unit, item_name")
         .eq("restaurant_id", restaurantId)
         .in("source", ["toast", "*"])
-        .eq("external_item_id", menuGuid)
-        .maybeSingle();
+        .eq("external_item_id", menuGuid);
+      if (mappingError) {
+        // Not unmapped: unknown. Nothing is queued or moved for this line.
+        unread.push(`${line.name}: ${mappingError.message}`);
+        continue;
+      }
+      // An item may have a Toast row and a "*" row; the Toast one decides.
+      const mapping =
+        (mappings ?? []).find((m) => m.source === "toast") ?? mappings?.[0];
 
       let inventoryId = mapping?.inventory_id as string | undefined;
       // B36: sale unit comes from the mapping row only — never inferred
@@ -551,12 +589,16 @@ export class ToastService {
       // (pre-dates pos_item_mappings; still honoured for older data, sale
       // unit still resolved through the mapping table only).
       if (!inventoryId) {
-        const { data: inv } = await db
+        const { data: inv, error: invError } = await db
           .from("restaurant_inventory")
           .select("id")
           .eq("restaurant_id", restaurantId)
           .eq("toast_item_guid", menuGuid)
           .maybeSingle();
+        if (invError) {
+          unread.push(`${line.name}: ${invError.message}`);
+          continue;
+        }
         inventoryId = inv?.id as string | undefined;
       }
 
@@ -604,6 +646,7 @@ export class ToastService {
           `Toast line ${line.name}: could not confirm that item ${inventoryId} ` +
             `belongs to restaurant ${restaurantId}, so no stock was moved: ${ownedError.message}`,
         );
+        unread.push(`${line.name}: ${ownedError.message}`);
         continue;
       }
       if (!ownedItem) {
@@ -708,6 +751,18 @@ export class ToastService {
       void this.lowStockAlerts
         .evaluateInventoryItems(restaurantId, [...affectedInventoryIds])
         .catch(() => undefined);
+    }
+
+    // Answered 503 so Toast sends the event again; the lines that did move
+    // carry their keys and will not move twice.
+    if (unread.length > 0) {
+      this.logger.error(
+        `Toast order ${order.guid}: ${unread.length} item(s) could not be read, asking for a resend: ${unread.join("; ")}`,
+      );
+      throw new HttpException(
+        `${unread.length} item(s) of this order could not be read, so their stock did not move. Send it again.`,
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
     }
   }
 
