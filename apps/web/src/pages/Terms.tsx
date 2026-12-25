@@ -1,3 +1,4 @@
+import '@/components/auth/door.css'
 import { PublicShell } from '../components/mudavym/PublicShell'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
@@ -66,7 +67,6 @@ export default function Terms() {
     <PublicShell
       title="Terms of Service"
       measure="document"
-      eyebrow="The public record"
       homeHref="/login"
       voice="What using Mudavym means today, stated plainly, ahead of legal review."
       footer={
@@ -79,7 +79,7 @@ export default function Terms() {
         </>
       }
     >
-      <div className="mdv-pub__prose">
+      <div className="mdv-pub__prose door-prose">
         <section className="mdv-pub__plate" style={{ borderLeft: '3px solid var(--ink-3)' }}>
           <h2>This page is a placeholder</h2>
           <p>

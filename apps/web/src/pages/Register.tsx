@@ -13,6 +13,7 @@ import { apiClient } from '../services/api/client'
 import { prefersReducedMotion } from '../lib/mudavym/motion'
 import { GoogleSignInButton } from '../components/auth/GoogleSignInButton'
 import '../components/brand/auth-house.css'
+import '../components/auth/door.css'
 import { Pending } from '@/components/onboarding/Pending'
 
 /** Height the valid-invite card takes (16 px gap included), measured in the r102 walk at 375 px. */
@@ -290,16 +291,16 @@ export function Register() {
       <button
         type="button"
         onClick={() => navigate('/register')}
-        className="flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-6"
+        className="door-link mb-3"
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
 
       {/* Code input */}
-      <div className="mb-[14px]">
-        <div className="mdv-ep-caps flex justify-between items-center mb-[7px]">
+      <div className="mb-4">
+        <div className="mdv-ep-caps flex justify-between items-center mb-2">
           Invite Code
-          <span className="font-normal text-inkm-3 text-[0.74rem]">Auto-validates when complete</span>
+          <span>Checked as you type</span>
         </div>
         <div className="relative">
           <input
@@ -335,12 +336,12 @@ export function Register() {
             </div>
           )}
           {!validating && invitePreview?.valid === true && (
-            <div className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-seal flex items-center justify-center">
+            <div className="door-code-mark absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-seal flex items-center justify-center">
               <Check className="w-[10px] h-[10px] text-white stroke-[3]" />
             </div>
           )}
           {!validating && invitePreview?.valid === false && (
-            <div className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-red-500 flex items-center justify-center">
+            <div className="door-code-mark absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-red-500 flex items-center justify-center">
               <X className="w-[10px] h-[10px] text-white stroke-[3]" />
             </div>
           )}
@@ -369,38 +370,38 @@ export function Register() {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0, transition: { duration: dur(0.18), ease: 'easeOut' } }}
             exit={{ opacity: 0, y: -6, transition: { duration: dur(0.13), ease: 'easeIn' } }}
-            className="mb-4 border border-paper-2 rounded-[3px] overflow-hidden"
+            className="mb-4 border border-paper-2 rounded-lg overflow-hidden"
           >
             {/* Green top — on the house path, a paper plate: the seal marks it good */}
-            <div className="bg-paper-1 px-4 py-[14px] flex items-center gap-[10px]">
+            <div className="bg-paper-1 px-4 py-3 flex items-center gap-3">
               <div className="w-[38px] h-[38px] rounded-[3px] bg-paper-0 border border-paper-2 flex items-center justify-center flex-shrink-0">
                 <Wine className="w-[18px] h-[18px] text-seal" />
               </div>
               <div>
-                <p className="font-display font-bold !text-inkm-1 text-[0.9375rem]">
+                <p className="font-display font-bold !text-inkm-1 text-[15px]">
                   {invitePreview.restaurant}
-                  {invitePreview.city && ` — ${invitePreview.city}`}
+                  {invitePreview.city && `, ${invitePreview.city}`}
                 </p>
               </div>
-              <div className="ml-auto w-[22px] h-[22px] rounded-full bg-seal flex items-center justify-center">
+              <div className="ml-auto shrink-0 w-6 h-6 rounded-full bg-seal flex items-center justify-center">
                 <Check className="w-[11px] h-[11px] text-paper-0 stroke-[3]" />
               </div>
             </div>
             {/* White bottom */}
-            <div className="bg-paper-0 px-4 py-[10px] flex justify-between">
-              <div className="flex flex-col gap-[2px]">
-                <span className="text-[0.67rem] uppercase tracking-[0.07em] text-inkm-3 font-semibold">Invited by</span>
-                <span className="text-[0.8rem] font-bold text-inkm-1">{invitePreview.inviter}</span>
+            <div className="bg-paper-0 px-4 py-3 flex justify-between gap-3">
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="text-xs text-inkm-4">Invited by</span>
+                <span className="text-xs font-semibold text-inkm-1">{invitePreview.inviter}</span>
               </div>
-              <div className="w-px bg-paper-2" />
-              <div className="flex flex-col gap-[2px]">
-                <span className="text-[0.67rem] uppercase tracking-[0.07em] text-inkm-3 font-semibold">Your Role</span>
-                <span className="text-[0.8rem] font-bold text-seal">{invitePreview.role}</span>
+              <div className="w-px shrink-0 bg-paper-2" />
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="text-xs text-inkm-4">Your Role</span>
+                <span className="text-xs font-semibold text-seal">{invitePreview.role}</span>
               </div>
-              <div className="w-px bg-paper-2" />
-              <div className="flex flex-col gap-[2px]">
-                <span className="text-[0.67rem] uppercase tracking-[0.07em] text-inkm-3 font-semibold">Expires</span>
-                <span className="text-[0.8rem] font-bold text-inkm-1">7 days</span>
+              <div className="w-px shrink-0 bg-paper-2" />
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="text-xs text-inkm-4">Expires</span>
+                <span className="text-xs font-semibold text-inkm-1">7 days</span>
               </div>
             </div>
           </motion.div>
@@ -475,7 +476,7 @@ export function Register() {
       <button
         type="button"
         onClick={() => setPathAStep(1)}
-        className="flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-4"
+        className="door-link mb-3"
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
@@ -559,7 +560,7 @@ export function Register() {
               className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
             />
           </div>
-          <p className="text-xs !text-inkm-3 mt-1">Min. 8 characters</p>
+          <p className="text-xs !text-inkm-4 mt-1">Min. 8 characters</p>
         </div>
 
         {/* Confirm Password */}
@@ -621,7 +622,7 @@ export function Register() {
       <button
         type="button"
         onClick={() => navigate('/register')}
-        className="flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-4"
+        className="door-link mb-3"
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
@@ -704,7 +705,7 @@ export function Register() {
               className="block w-full pl-10 pr-3 py-3 border border-paper-2 rounded-lg bg-paper-0 focus:outline-none"
             />
           </div>
-          <p className="text-xs !text-inkm-3 mt-1">Min. 8 characters</p>
+          <p className="text-xs !text-inkm-4 mt-1">Min. 8 characters</p>
         </div>
 
         {/* Confirm Password */}
@@ -777,11 +778,7 @@ export function Register() {
           <>Create account <ArrowRight className="w-4 h-4 ml-1" /></>
         )}
       </Button>
-      <div className="my-4 flex items-center gap-3 text-xs text-gray-400">
-        <span className="h-px flex-1 bg-gray-200" />
-        or
-        <span className="h-px flex-1 bg-gray-200" />
-      </div>
+      <div className="door-or">or</div>
       <GoogleSignInButton
         mode="register"
         onSuccess={() => {
@@ -827,7 +824,7 @@ export function Register() {
   // Derived from the existing path/pathAStep state; the flow above
   // is untouched.
   const endpaperFor = (): { houseLine: string; tag: string; folio: string; title: string; lede: string } => {
-    const voice = { houseLine: 'Every house keeps its own.', tag: 'Open one, or be entered in one that already exists.' }
+    const voice = { houseLine: 'Every house keeps its own.', tag: 'Open one, or join one that already exists.' }
     if (path === 'join') {
       const named = invitePreview?.valid ? invitePreview.restaurant : undefined
       const expecting =
@@ -838,18 +835,18 @@ export function Register() {
         houseLine: named ?? voice.houseLine,
         tag: expecting ?? voice.tag,
         folio: pathAStep === 1 ? 'Join · 1 of 2' : 'Join · 2 of 2',
-        title: pathAStep === 1 ? 'Be entered in a book that exists.' : 'Who is joining?',
+        title: pathAStep === 1 ? 'Join your restaurant' : 'Who is joining?',
         lede:
           pathAStep === 1
-            ? 'The code names the house before you have an account.'
-            : `Your own line in ${named ?? 'the house'}'s book.`,
+            ? 'Type the code from your invite.'
+            : `You are joining ${named ?? 'the house'}.`,
       }
     }
     return {
       ...voice,
-      folio: 'Register',
+      folio: '',
       title: landingName ? `Create the account for ${landingName}` : 'Who keeps this book?',
-      lede: 'Name, email, and a password — or continue with Google. The house comes after you verify.',
+      lede: 'Your account first, then your restaurant.',
     }
   }
 

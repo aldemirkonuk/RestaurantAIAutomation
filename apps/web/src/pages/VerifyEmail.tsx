@@ -1,4 +1,5 @@
 import { PublicShell } from '../components/mudavym/PublicShell'
+import '@/components/auth/door.css'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
@@ -565,15 +566,16 @@ export function VerifyEmail() {
               ? 'Verify your email'
               : 'Check your email'
         }
-        eyebrow="Account access"
         voice={
           verified
             ? sessionReadFailed
               ? 'Your address is verified.'
               : 'Opening your workspace…'
             : token
-              ? 'Confirm this address to continue.'
-              : 'Look for the verification email from Mudavym.'
+              ? undefined
+              : user?.email
+                ? <>We wrote to <strong>{user.email}</strong></>
+                : undefined
         }
         homeHref="/login"
         footer={
@@ -584,7 +586,7 @@ export function VerifyEmail() {
       >
         <div
           ref={plateRef}
-          className="mdv-pub__plate mdv-pub__stack"
+          className="mdv-pub__plate door-plate mdv-pub__stack"
           style={
             verified && waitingPlateHeight.current
               ? { minHeight: waitingPlateHeight.current }
@@ -629,7 +631,6 @@ export function VerifyEmail() {
                   {mailState === 'unconfirmed' ? 'confirmed' : 'sent'}.
                 </p>
               )}
-              {waiting && <PollSlot trouble={pollTrouble} stopped={pollStopped} className="mdv-note" />}
               {token ? (
                 linkGate ?? (
                   <>
@@ -661,19 +662,12 @@ export function VerifyEmail() {
                 )
               ) : (
                 <>
-                  {user?.email && (
-                    <p>
-                      Account: <strong>{user.email}</strong>
-                    </p>
-                  )}
                   {mailState !== 'not_sent' && (
                     <p>
                       Open the verification link in your inbox, or type the
-                      code from the email. If it is missing, check your spam
-                      folder.
+                      code from the email.
                     </p>
                   )}
-                  {codeBox}
                   {inbox && (
                     <a
                       className="mdv-btn mdv-btn--seal"
@@ -685,6 +679,12 @@ export function VerifyEmail() {
                     >
                       {inbox.label}
                     </a>
+                  )}
+                  {codeBox}
+                  {mailState !== 'not_sent' && (
+                    <p className="door-more">
+                      <strong>Not there? Check your spam folder.</strong>
+                    </p>
                   )}
                   {user ? (
                     <button
@@ -732,6 +732,7 @@ export function VerifyEmail() {
                   )}
                 </>
               )}
+              {waiting && <PollSlot trouble={pollTrouble} stopped={pollStopped} className="mdv-note" />}
             </>
           )}
         </div>

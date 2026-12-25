@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import '@/components/auth/door.css'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { MapPin, PenLine } from 'lucide-react'
 import { AuthSpread } from '../components/brand/AuthSpread'
@@ -839,13 +840,9 @@ export default function GetStarted() {
             />
           </label>
         )}
-        <p>
-          {mapsOn
-            ? "Find the exact place. Its address sets the house's clock and suggests its money."
-            : "Its country sets the house's clock and suggests its money."}
-        </p>
+        {mapsOn && <p>Find the exact place. Its address sets the house&apos;s clock and suggests its money.</p>}
         {!mapsOn && (
-          <p role="status">
+          <p role="status" className="door-aside">
             Search is off here; type the address.
           </p>
         )}
@@ -906,16 +903,13 @@ export default function GetStarted() {
               <input aria-label="Address" autoComplete="section-house address-line1" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={address} onChange={(e) => { setAddress(e.target.value); setPlacePoint(null) }} />
             </label>
             <label className="block">
-              <span className="mdv-label">Restaurant phone · optional</span>
-              <input aria-label="Restaurant phone" autoComplete="off" inputMode="tel" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={restaurantPhone} onChange={(e) => setRestaurantPhone(e.target.value)} />
-            </label>
-            <label className="block">
               <span className="mdv-label">City · required</span>
               <input aria-label="City" autoComplete="section-house address-level2" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={city} onChange={(e) => setCity(e.target.value)} />
             </label>
             <div>
               <label htmlFor="arrival-country" className="mdv-label">Country · required</label>
               <CountryCombobox id="arrival-country" value={country} onChange={changeCountry} />
+              {!mapsOn && <p className="door-aside mt-2">Its country sets the house&apos;s clock and suggests its money.</p>}
             </div>
           </div>
           <div className="mdv-spread-facts-line">
@@ -970,6 +964,10 @@ export default function GetStarted() {
               )}
             </label>
           </div>
+          <label className="block">
+            <span className="mdv-label">Restaurant phone · optional</span>
+            <input aria-label="Restaurant phone" autoComplete="off" inputMode="tel" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={restaurantPhone} onChange={(e) => setRestaurantPhone(e.target.value)} />
+          </label>
         </div>
         <button type="button" onClick={createHouse} disabled={saving} className="mdv-btn mdv-btn--seal">
           {saving ? 'Opening the house…' : 'This is us'}
@@ -1001,7 +999,7 @@ export default function GetStarted() {
         onSignOut={signOut}
         eyebrow="Next"
         title="Your menu"
-        voice="A photo, a file, or a few typed lines. Mudavym sets it out as the house's own list, and you check it on the next page."
+        voice="A photo, a file, or a few typed lines. You check it on the next page."
         holdHeading
       >
         {/* r103: the menu step it gives way to stands 378 px tall and opens
@@ -1029,7 +1027,7 @@ export default function GetStarted() {
         onSignOut={signOut}
         eyebrow="Next"
         title="Your menu"
-        voice="A photo, a file, or a few typed lines. Mudavym sets it out as the house's own list, and you check it on the next page."
+        voice="A photo, a file, or a few typed lines. You check it on the next page."
       >
         {/* r36 onboarding gap 11: "One last step" was followed by the proof,
             the plan, a vendor, an invite and the next steps. */}
@@ -1047,7 +1045,6 @@ export default function GetStarted() {
             , or read another here.
           </p>
         )}
-        <MenuFromWebsite website={placeWebsite} onSuccess={(result) => menuRead(result)} />
         <button
           type="button"
           onClick={() => chooseMethod(menuMethod === 'photo' ? null : 'photo')}
@@ -1090,6 +1087,7 @@ export default function GetStarted() {
           {menuMethod === 'file' && <MenuCsvUpload onSuccess={menuRead} droppedFiles={droppedFiles} />}
           {menuMethod === 'typed' && <MenuManualEntry onSuccess={menuRead} currency={menuCurrency} />}
         </div>
+        <MenuFromWebsite website={placeWebsite} onSuccess={(result) => menuRead(result)} />
         {!deskHouse && <PhoneHandoff restaurantId={user?.restaurantId || getActiveRestaurantId()} />}
         <div>
           <button type="button" onClick={() => navigate('/house', { replace: true })} className="mdv-spread-textlink">

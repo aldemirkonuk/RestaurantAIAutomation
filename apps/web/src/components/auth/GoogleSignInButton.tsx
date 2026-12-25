@@ -205,9 +205,7 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
 
   if (unavailable) {
     return (
-      <p className="text-center text-xs text-gray-400">
-        Google sign-in isn&apos;t configured on this deployment yet.
-      </p>
+      <p className="door-google-off text-center text-xs text-inkm-4">Google sign-in is off here.</p>
     )
   }
 
@@ -252,7 +250,7 @@ export const GoogleSignInButton = forwardRef<GoogleSignInHandle, GoogleSignInBut
       </div>
 
       {!ready && !signingIn && (
-        <p className="mt-2 text-center text-xs text-gray-400">Loading Google sign-in…</p>
+        <p className="mt-2 text-center text-xs text-inkm-4">Loading Google sign-in…</p>
       )}
     </div>
   )

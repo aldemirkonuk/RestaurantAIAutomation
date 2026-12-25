@@ -1,4 +1,5 @@
 import { PublicShell } from '../components/mudavym/PublicShell'
+import '@/components/auth/door.css'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { Link } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
@@ -18,8 +19,6 @@ export function NoAccess() {
     return (
       <PublicShell
         title="No restaurant access"
-        eyebrow="Workspace access"
-        voice="Ask an owner for an invitation to their restaurant."
         homeHref="/login"
         footer={
           <Link className="mdv-link" to="/login">
@@ -27,7 +26,7 @@ export function NoAccess() {
           </Link>
         }
       >
-        <div className="mdv-pub__plate mdv-pub__stack">
+        <div className="mdv-pub__plate door-plate mdv-pub__stack">
           {ended && <p role="status">Your access to {ended} has ended.</p>}
           <p>
             {user?.email ? (
