@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { mockAuthState, MOCK_USER } from './auth.setup'
+import { mockAuthState, MOCK_USER, themeChosen } from './auth.setup'
 
 /**
  * The Lines card holds room for the lines before they arrive (r109 g6, r108
@@ -10,9 +10,10 @@ import { mockAuthState, MOCK_USER } from './auth.setup'
  * Two checks, in a real browser (jsdom has no layout):
  *   1. GEOMETRY: at 1440 and 375 the placeholder is as tall as the real table
  *      for 1..8 lines, so the row constants in ReceiptsNext.tsx stay true. The
- *      mock user is an owner on an open paper, so every row carries the split's
- *      line (r111 g5, LINES_WAIT_ROW_ACT_PX); a staff reader, who is offered no
- *      split, checks the plain rows (LINES_WAIT_ROW_PX).
+ *      mock user is an owner on an open paper, offered the split
+ *      (LINES_WAIT_ROW_ACT_PX); a staff reader is not (LINES_WAIT_ROW_PX). The
+ *      two are the same height, 53 wide and 191 on a phone: the split adds no
+ *      line of its own.
  *   2. SEAL -> NEXT PAPER at 375, reduced motion: the layout-shift sum while the
  *      next paper's lines arrive is 0.01 or less, and the swipe handle's top
  *      does not move.
@@ -94,8 +95,8 @@ async function open(page: Page, width: number, reduced: boolean) {
 }
 
 const startPage = async (page: Page) => {
+  await themeChosen(page)
   await page.goto('/receipts')
-  await page.getByRole('button', { name: 'Not now' }).click({ timeout: 8000 }).catch(() => {})
 }
 
 for (const width of [1440, 375]) {
@@ -162,7 +163,7 @@ test('a seal by hold, then the next paper opens with no layout shift: 375, reduc
   // Each card's height by its heading: the Lines card is what this change owns.
   const cards = () =>
     page.locator('h3').evaluateAll((hs) =>
-      Object.fromEntries(hs.map((h) => [h.textContent, (h.parentElement as HTMLElement).getBoundingClientRect().height])),
+      Object.fromEntries(hs.map((h) => [h.textContent, ((h.closest('.rc-part') ?? h.parentElement) as HTMLElement).getBoundingClientRect().height])),
     )
   const before = await swipeTop()
   const cardsBefore = await cards()
@@ -177,5 +178,6 @@ test('a seal by hold, then the next paper opens with no layout shift: 375, reduc
   // The Lines card does not grow under the reader. The swipe handle still
   // drifts a few px from the order sentence and the Confirm card above it,
   // which are not this card's (see the PR); logged above, not asserted.
-  expect(cardsAfter['The lines']).toBe(cardsBefore['The lines'])
+  expect(cardsBefore['Lines']).toBeGreaterThan(0)
+  expect(cardsAfter['Lines']).toBe(cardsBefore['Lines'])
 })

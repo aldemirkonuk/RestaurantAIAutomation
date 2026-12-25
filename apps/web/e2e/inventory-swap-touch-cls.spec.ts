@@ -1,6 +1,6 @@
 import * as fs from 'fs'
 import { test, expect, type Browser, type Page } from '@playwright/test'
-import { MOCK_USER as BASE } from './auth.setup'
+import { MOCK_USER as BASE, themeChosen } from './auth.setup'
 
 /**
  * /inventory, measured in a browser (r113 inventory-7):
@@ -79,8 +79,8 @@ async function open(browser: Browser, width: number, coarse: boolean, reduced: b
     if (path === `/recipes/${R}/shelf`) return json(SHELF)
     return json({ message: 'not answered in this test' }, 503)
   })
+  await themeChosen(page)
   await page.goto('/inventory')
-  await page.getByRole('button', { name: 'Not now' }).click({ timeout: 8000 }).catch(() => {})
   return page
 }
 

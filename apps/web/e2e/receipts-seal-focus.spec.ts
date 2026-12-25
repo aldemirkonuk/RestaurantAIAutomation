@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { mockAuthState } from './auth.setup'
+import { mockAuthState, themeChosen } from './auth.setup'
 
 /**
  * A keyboard seal hands focus to the next paper's row IN A REAL BROWSER.
@@ -77,9 +77,8 @@ for (const [name, width, landing] of [
     await page.setViewportSize({ width, height: 900 })
     await mockAuthState(page, ['developer'])
     await mockGateway(page)
+    await themeChosen(page)
     await page.goto('/receipts')
-    // First-run theme ask: closing it is not an answer and writes nothing.
-    await page.getByRole('button', { name: 'Not now' }).click({ timeout: 8000 }).catch(() => {})
 
     const row = (n: string) => page.locator('button[data-rc-id]', { hasText: n })
     const pane = page.getByRole('region', { name: 'Document detail' })
@@ -122,8 +121,8 @@ for (const reduced of [false, true]) {
       await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
       await mockAuthState(page, ['developer'])
       await mockGateway(page, 1)
+      await themeChosen(page)
       await page.goto('/receipts')
-      await page.getByRole('button', { name: 'Not now' }).click({ timeout: 8000 }).catch(() => {})
       await page.locator('button[data-rc-id]', { hasText: 'INV-88' }).click()
       const swipe = page.getByRole('button', { name: /Swipe up to confirm/ })
       await expect(swipe).toBeEnabled({ timeout: 15000 })

@@ -145,6 +145,4 @@ export function receivingApi({ path, method, query }) {
 }
 export const drops = { [`mudavym.receiving.outboxDrops.${RID}`]: JSON.stringify([{ id: 'd1', orderLabel: 'PO-2026-1138', droppedAt: '2026-12-21T18:05:00Z', reason: 'auth' }]) }
 
-/** The theme question can arrive after the page has settled; it is not this page. */
-export const act = (page) => page.getByRole('button', { name: 'Not now' }).click({ timeout: 1500 }).catch(() => {})
-export default { route: '/receiving', now: NOW, storage: drops, api: receivingApi, act }
+export default { route: '/receiving', now: NOW, storage: drops, api: receivingApi }

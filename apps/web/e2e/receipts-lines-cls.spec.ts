@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { mockAuthState, MOCK_USER } from './auth.setup'
+import { mockAuthState, MOCK_USER, themeChosen } from './auth.setup'
 
 /**
  * Opening a paper does not move the seal and the money when its lines arrive
@@ -81,8 +81,8 @@ for (const role of ['owner', 'manager']) {
           await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
           await mockAuthState(page, ['developer'])
           await mock(page, n, role)
+          await themeChosen(page)
           await page.goto('/receipts')
-          await page.getByRole('button', { name: 'Not now' }).click({ timeout: 8000 }).catch(() => {})
           const row = page.locator('button[data-rc-id]', { hasText: 'INV-88' })
           await row.waitFor()
           // Count shifts from the opening of the paper only.
