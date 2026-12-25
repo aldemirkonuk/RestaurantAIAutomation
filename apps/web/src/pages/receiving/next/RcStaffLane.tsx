@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { useArrive } from '@/lib/mudavym/pageMotion';
+import { PressAct } from './PressAct';
 import { EM, GE, fmtDate, fmtInt, fmtUnits } from './rc-format';
 import type { DeliveryVM, StaffLaneData } from './useReceivingNextData';
 
@@ -60,8 +61,20 @@ function Truck({ d, next }: { d: DeliveryVM; next: boolean }) {
   );
 }
 
-export function RcStaffLane({ data, canOrder = false }: { data: StaffLaneData; canOrder?: boolean }) {
-  const { deliveries, totalOutForDelivery, listTruncated, hasData, isError, isFetching, failure, refetch } = data;
+export function RcStaffLane({
+  data,
+  canOrder = false,
+  wait = false,
+}: {
+  data: StaffLaneData;
+  canOrder?: boolean;
+  /** Something above this list is still being read: hold the list a moment, so it does not move under a thumb. */
+  wait?: boolean;
+}) {
+  const { totalOutForDelivery, listTruncated, failure, refetch } = data;
+  const hasData = data.hasData && !wait;
+  const deliveries = wait ? [] : data.deliveries;
+  const isError = data.isError && !wait;
   const [all, setAll] = useState(false);
   const arrive = useArrive<HTMLDivElement>(hasData && deliveries.length > 0);
 
@@ -77,7 +90,7 @@ export function RcStaffLane({ data, canOrder = false }: { data: StaffLaneData; c
   const goesOn = first[first.length - 1]?.onTruck;
 
   return (
-    <section aria-label="Deliveries on the way">
+    <section aria-label="Deliveries not here yet">
       {!hasData && !isError && (
         <div className="rcv-trucks" role="status" aria-busy="true" aria-label="Reading the deliveries">
           <div className="rcv-ghost" />
@@ -105,15 +118,9 @@ export function RcStaffLane({ data, canOrder = false }: { data: StaffLaneData; c
           )}
           {!failure?.forbidden && (
             <div className="rcv-acts">
-              <button
-                type="button"
-                className="rcv-btn"
-                data-ux-key="receiving-next:staff-retry"
-                onClick={refetch}
-                disabled={isFetching}
-              >
-                {isFetching ? 'Trying…' : 'Try again'}
-              </button>
+              <PressAct className="rcv-btn" data-ux-key="receiving-next:staff-retry" onAct={refetch} doneLabel="Read">
+                Try again
+              </PressAct>
             </div>
           )}
         </div>
@@ -168,8 +175,8 @@ export function RcStaffLane({ data, canOrder = false }: { data: StaffLaneData; c
               gateway's exact count. Only without it does the page say ≥. */}
           <p className="rcv__cap rcv__foot">
             {totalOutForDelivery !== null
-              ? `${totalOutForDelivery} out for delivery`
-              : `${GE}${deliveries.length} out for delivery`}
+              ? `${totalOutForDelivery} not here yet`
+              : `${GE}${deliveries.length} not here yet`}
             {listTruncated && totalOutForDelivery !== null ? ` · newest ${deliveries.length} listed` : ''}
           </p>
         </>

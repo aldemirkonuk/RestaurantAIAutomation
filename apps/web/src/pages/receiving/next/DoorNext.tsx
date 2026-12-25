@@ -39,8 +39,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Camera, CloudOff, Loader2, X } from 'lucide-react';
-import { Seal } from '@/components/mudavym';
+import { Camera, CloudOff, X } from 'lucide-react';
+import { ActGlyph, Seal } from '@/components/mudavym';
 import { Collapse } from '@/components/mudavym/Collapse';
 import { animate, settle } from '@/lib/mudavym';
 import { receivingApi, type DoorFactTime } from '@/services/api/receiving';
@@ -122,10 +122,9 @@ function datedSentence(factTime: DoorFactTime | undefined): string | null {
  * later in the document, so it wins without touching the shared stylesheet.
  */
 const DOOR_CSS = `
-@media (prefers-reduced-motion: reduce) { .door-press { transition: none; } .door-press:active { transform: none; } }
-.door-press { transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms cubic-bezier(0.16, 1, 0.3, 1), color 140ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms cubic-bezier(0.16, 1, 0.3, 1); }
+.door-press { transition: background-color var(--dur-hover) var(--ease-house), border-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house), scale var(--dur-press) var(--ease-press); }
+@media (prefers-reduced-motion: reduce) { .door-press { transition: none; } }
 @media (hover: hover) { .door-press:not(.bg-seal-tint):hover { background-color: rgba(255, 255, 255, 0.1); } }
-.door-press:active { transform: scale(0.97); }
 .door-press:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 .mudavym[data-ground="charcoal"] input.door-input {
   background-color: rgba(255, 255, 255, 0.06) !important;
@@ -667,7 +666,7 @@ export default function DoorNext() {
               }`}
               aria-live="polite"
             >
-              {uploading && <Loader2 className="h-4 w-4 animate-spin" />}
+              {uploading && <ActGlyph state="busy" />}
               {uploading ? 'Reading the paper…' : paperLine}
             </p>
           )}

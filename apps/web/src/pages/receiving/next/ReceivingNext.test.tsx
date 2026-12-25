@@ -482,9 +482,9 @@ describe('F5 — a windowed figure renders as a floor (ADR 0051 clause 2)', () =
     get.mockImplementation(onlyForStatus('CONFIRMED', rows, { total: 40, hasMore: true }))
     harness(StaffBody)
 
-    expect(await screen.findByText(/40 out for delivery/)).toBeInTheDocument()
+    expect(await screen.findByText(/40 not here yet · newest/)).toBeInTheDocument()
     expect(screen.getByText(/newest 25 listed/)).toBeInTheDocument()
-    expect(screen.queryByText(/^25 out for delivery/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^25 not here yet/)).not.toBeInTheDocument()
   })
 
   it('marks the lane counts and the at-risk total as floors when the queue window is full', async () => {
@@ -528,7 +528,7 @@ describe('F5 — a windowed figure renders as a floor (ADR 0051 clause 2)', () =
       }),
     )
     harness(ManagerBody)
-    expect((await screen.findByText(/not counted by bottle yet/)).textContent).toMatch(/^1 delivery not counted by bottle yet/)
+    expect((await screen.findByText(/not counted by bottle/)).textContent).toMatch(/^1 delivery not counted by bottle/)
     expect(screen.queryByText('≥1')).toBeNull()
     expect(screen.queryByTitle(/receipt events/)).toBeNull()
   })

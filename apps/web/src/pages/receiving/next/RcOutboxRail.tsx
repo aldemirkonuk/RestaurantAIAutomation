@@ -13,7 +13,8 @@
  */
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { animate, stamp, turn, useReducedMotion } from '@/lib/mudavym/motion';
+import { animate, settle, stamp, useReducedMotion } from '@/lib/mudavym/motion';
+import { PressAct } from './PressAct';
 import { EM, fmtDate } from './rc-format';
 import type { OutboxData, QueuedReceiptVM } from './useReceivingNextData';
 
@@ -61,7 +62,7 @@ function PinnedDrop({
   const ref = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
 
-  // The pin travels in on `turn`, then lands on the house `stamp` — inv-09's
+  // The pin travels in on `settle`, then lands on the house `stamp` — inv-09's
   // spec, verbatim. Only a pin arriving THIS session moves; a pin restored
   // from storage was already landed when you walked in.
   useEffect(() => {
@@ -73,7 +74,7 @@ function PinnedDrop({
         { opacity: 0, transform: 'translateY(-8px) scale(0.96)' },
         { opacity: 1, transform: 'translateY(0) scale(1)' },
       ],
-      turn,
+      settle,
     );
     travel?.finished
       .then(() => {
@@ -86,8 +87,8 @@ function PinnedDrop({
     <div ref={ref} role="alert" className="rcv-note rcv-note--warn">
       <strong>{label}</strong>
       <p>
-        This count never reached the server, so no stock was booked. It exists only on the phone that took it, which
-        gave up on {fmtDate(droppedAt)}. Enter it again from the paper.
+        This count never reached the server, so no stock was booked. The phone gave up on {fmtDate(droppedAt)}. Enter it
+        again from the paper.
         {tenantUnknown && (
           <em>
             {' '}
@@ -134,6 +135,12 @@ export function RcOutboxRail({ data, brief = false, rest = false }: RcOutboxRail
   const idle = !brief && !rest && online && drops.length === 0 && queued?.length === 0 && !syncTrouble;
   const [open, setOpen] = useState(false);
   const body = useId();
+  /** The line beside the button says what the pass did; the tick stands only for a pass that ran and left nothing. */
+  const sync = async () => {
+    const did = await flushNow();
+    if (did === null) return false;
+    if (!did.attempted || did.failed > 0) throw new Error('not synced');
+  };
   return (
     <section aria-label={brief ? 'Counts that were not sent' : 'Door outbox'}>
       {idle ? (
@@ -203,15 +210,15 @@ export function RcOutboxRail({ data, brief = false, rest = false }: RcOutboxRail
                 {r.parked && (
                   <div className="rcv-acts" style={{ marginTop: 12 }}>
                     {r.parked.reason === 'refused' && (
-                      <button
-                        type="button"
+                      <PressAct
                         className="rcv-btn"
-                        onClick={() => resend(r.id)}
+                        doneLabel="Sent"
+                        onAct={() => resend(r.id)}
                         data-ux-key="receiving-next:outbox-send-again"
                         aria-label={`Send ${r.label} again`}
                       >
                         Send again
-                      </button>
+                      </PressAct>
                     )}
                     <button
                       type="button"
@@ -247,15 +254,15 @@ export function RcOutboxRail({ data, brief = false, rest = false }: RcOutboxRail
                 ? `last sync ${timeShort.format(new Date(lastFlush.at))} · sent ${lastFlush.sent} · failed ${lastFlush.failed}`
                 : `holding since ${timeShort.format(new Date(lastFlush.at))} · no sync attempted — offline`}
           </span>
-          <button
-            type="button"
+          <PressAct
             className="rcv-btn rcv-btn--flush"
             style={{ border: 0, flex: 'none' }}
-            onClick={flushNow}
+            doneLabel="Synced"
+            onAct={sync}
             data-ux-key="receiving-next:outbox-flush"
           >
             Sync now
-          </button>
+          </PressAct>
         </div>
       )}
       </div>
