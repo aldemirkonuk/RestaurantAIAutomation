@@ -72,6 +72,8 @@ describe("a refresh with no verdict keeps the person signed in", () => {
     ["no signal", "offline"],
     ["a gateway that could not read", { status: 503 }],
     ["the shared rate limit", { status: 429 }],
+    ["a gateway that is restarting", { status: 404 }],
+    ["a guest wifi that blocks it", { status: 403 }],
   ])("%s", async (_name, answer) => {
     routes["/stock"] = () => ({ status: 401 });
     routes["/auth/refresh"] = () => answer;

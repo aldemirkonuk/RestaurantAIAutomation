@@ -562,12 +562,9 @@ async function renew(generation: number): Promise<string | null> {
       body: JSON.stringify({ refreshToken }),
     });
     if (!res.ok) {
-      const refused =
-        res.status >= 400 &&
-        res.status < 500 &&
-        res.status !== 408 &&
-        res.status !== 429;
-      if (refused) return null;
+      // 401 is the one refusal `/auth/refresh` has. A 403 or 404 comes from
+      // something in between: a guest wifi, or a gateway that is restarting.
+      if (res.status === 401) return null;
       throw new SessionUnreachableError();
     }
     const body = await res.json();
