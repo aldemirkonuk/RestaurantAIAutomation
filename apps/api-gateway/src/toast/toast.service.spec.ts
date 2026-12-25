@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { resolve } from "path";
 import { ToastService } from "./toast.service";
 import { DatabaseService } from "../database/database.service";
 import {
@@ -22,6 +24,7 @@ interface Opts {
   mappingError?: { message: string };
   inventory?: Row | null;
   duplicateEvent?: boolean;
+  eventError?: { code?: string; message: string };
   restaurantError?: { code?: string; message: string };
   /** Payloads of the pos_order_voided events already stored for the order. */
   voidPayloads?: Row[];
@@ -34,6 +37,7 @@ function makeSupabase(opts: Opts) {
     rpc: [] as any[],
     unresolvedInserts: [] as any[],
     mappingQueries: [] as any[],
+    eventInserts: [] as any[],
   };
 
   const client: any = {
@@ -50,15 +54,19 @@ function makeSupabase(opts: Opts) {
             calls.unresolvedInserts.push(row);
             return { error: null };
           }
-          if (table === "events")
+          if (table === "events") {
+            calls.eventInserts.push(row);
             return {
               select: () => ({
                 single: async () =>
-                  opts.duplicateEvent
+                  opts.eventError
+                    ? { data: null, error: opts.eventError }
+                    : opts.duplicateEvent
                     ? { data: null, error: { code: "23505", message: "duplicate" } }
                     : { data: { id: "evt-1" }, error: null },
               }),
             };
+          }
           return { error: null };
         },
         maybeSingle: async () => {
@@ -252,6 +260,47 @@ describe("ToastService.applyOrderSaleEffects (via processWebhook)", () => {
   it("asks Toast to resend when the restaurant could not be read", async () => {
     const { service } = makeService({ ...owned, restaurantError: { code: "57014", message: "timeout" } });
     await expect(service.processWebhook(closed(), "{}", null, null)).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("answers an event of an unlinked Toast restaurant once, as ignored, and writes nothing", async () => {
+    const { service, calls } = makeService({ ...owned, restaurantError: { code: "PGRST116", message: "no rows" } });
+    await expect(service.processWebhook(closed(), "{}", null, null)).resolves.toMatchObject({
+      status: "ignored",
+      eventId: "evt-1",
+    });
+    expect(calls.eventInserts).toHaveLength(0);
+    expect(calls.rpc).toHaveLength(0);
+    expect(calls.unresolvedInserts).toHaveLength(0);
+  });
+
+  it("answers Toast's address check before any restaurant is linked", async () => {
+    const { service } = makeService({ restaurantError: { code: "PGRST116", message: "no rows" } });
+    await expect(
+      service.processWebhook(webhookDto(ToastWebhookEventType.WEBHOOK_VERIFICATION), "{}", null, null),
+    ).resolves.toMatchObject({ status: "processed" });
+  });
+
+  it("asks Toast to resend an order whose event row could not be written, and moves no stock", async () => {
+    const { service, calls } = makeService({ ...owned, eventError: { code: "57014", message: "timeout" } });
+    await expect(service.processWebhook(closed(), "{}", null, null)).rejects.toMatchObject({ status: 503 });
+    expect(calls.rpc).toHaveLength(0);
+  });
+
+  it("every event type and source the handlers write is a value of the events enums", async () => {
+    const migration = readFileSync(
+      resolve(__dirname, "../../../../supabase/migrations/20291222113800_the_events_table_can_hold_a_toast_event.sql"),
+      "utf8",
+    );
+    const { service, calls } = makeService(owned);
+    for (const type of Object.values(ToastWebhookEventType)) {
+      const dto = { ...webhookDto(type), stock: { itemGuid: "item-1" }, menu: { menuGuid: "m-1" } } as any;
+      await service.processWebhook(dto, "{}", null, null);
+    }
+    expect(new Set(calls.eventInserts.map((r) => r.event_type)).size).toBe(12);
+    for (const row of calls.eventInserts) {
+      expect(migration).toContain(`public.event_type ADD VALUE IF NOT EXISTS '${row.event_type}'`);
+      expect(migration).toContain(`public.source_page ADD VALUE IF NOT EXISTS '${row.source_page}'`);
+    }
   });
 
   it("never infers glass from the item name — only the mapping's sale_unit (B36)", async () => {

@@ -31,6 +31,7 @@ import {
   shiftLocalDate,
 } from "../notifications/producers/service-day";
 import { readAll } from "../providers/vendor-menu-supply";
+import { countsAsBottles, sumBottles } from "../common/counts-as-bottles";
 
 /**
  * The rows of a settled read, or a throw. Supabase reports most failures in
@@ -44,19 +45,6 @@ function rowsOrThrow(result: PromiseSettledResult<any>, table: string): any[] {
     throw new Error(`${table} read failed: ${result.value.error.message}`);
   }
   return result.value.data || [];
-}
-
-/**
- * A house good whose stock is a count of bottles: a drink (not `food` or
- * `supply`) whose unit is a bottle, or none recorded (the ledger's own
- * default, 20260903171000). Grams, millilitres, each, packs, cases and kegs
- * are not bottles.
- */
-export function countsAsBottles(row: { kind?: string | null; uom?: string | null }): boolean {
-  const kind = (row.kind ?? "").toLowerCase();
-  if (kind === "food" || kind === "supply") return false;
-  const uom = (row.uom ?? "").toLowerCase();
-  return uom === "" || uom === "bottle";
 }
 
 /** The value of a settled call that is not a Supabase read, or its throw. */
@@ -639,8 +627,7 @@ export class DashboardService {
     ]);
 
     const totalItems = inventory?.length || 0;
-    const totalBottles =
-      inventory?.reduce((sum, item) => sum + (item.stock_live || 0), 0) || 0;
+    const totalBottles = sumBottles(inventory);
     const lowStockCount = lowStock?.length || 0;
     const criticalCount =
       inventory?.filter((item) => (item.stock_live || 0) === 0).length || 0;
@@ -1154,10 +1141,7 @@ export class DashboardService {
       // the rest are counted and named, never summed.
       const bottled = inventory.filter(countsAsBottles);
       const itemsInOtherUnits = inventory.length - bottled.length;
-      const totalBottles = bottled.reduce(
-        (sum, i) => sum + (i.stock_live || 0),
-        0,
-      );
+      const totalBottles = sumBottles(bottled);
       const totalVolumeMl = bottled.reduce(
         (sum, i) => sum + (i.stock_live || 0) * (i.bottle_size_ml || 750),
         0,

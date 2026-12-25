@@ -33,7 +33,7 @@ import { isUnconfirmedWrite } from '../../services/api/client'
 import { useWines } from '../../hooks/queries'
 import { useProviders } from '../../hooks/queries/useProviderQueries'
 import { useStorageLocations } from '../../hooks/useStorageLocations'
-import { persistBatchToInventory, type MenuScannerPersistResult } from '../../lib/menuScannerPersistence'
+import { newBatchId, persistBatchToInventory, type MenuScannerPersistResult } from '../../lib/menuScannerPersistence'
 import { ThemedSelect } from '../ui/ThemedSelect'
 import {
   BatchReceiveGrid,
@@ -73,10 +73,10 @@ export function ManualReceiptWorkspace({ isOpen, onClose, onSaved }: ManualRecei
   const [draft, setDraft] = useState(EMPTY_DRAFT)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // The bulk write carries no idempotency key and appends quantity to a row the
-  // house already holds, so after a 5xx or no answer saving again could count
-  // the delivery twice. Saving stays off for this opening once that happens.
-  const [outcomeUnknown, setOutcomeUnknown] = useState(false)
+  // The bulk write appends quantity to a row the house already holds, so every
+  // line is keyed by this receipt and its row: after a 5xx or no answer, saving
+  // again books only what did not land. The next receipt takes a new id.
+  const [batchId, setBatchId] = useState(newBatchId)
 
   const { data: searchResults = [], isFetching: isSearching } = useWines({
     search: search.trim().length >= 2 ? search.trim() : undefined,
@@ -167,18 +167,22 @@ export function ManualReceiptWorkspace({ isOpen, onClose, onSaved }: ManualRecei
     setShowDraftForm(false)
     setDraft(EMPTY_DRAFT)
     setError(null)
-    setOutcomeUnknown(false)
+    setBatchId(newBatchId())
     onClose()
   }
 
   const save = async () => {
-    if (isSaving || outcomeUnknown || rows.length === 0 || issues.length > 0) return
+    if (isSaving || rows.length === 0 || issues.length > 0) return
     setIsSaving(true)
     setError(null)
     try {
       const persisted = await persistBatchToInventory(
         batchRowsToBulkLines(rows, { providerId: providerId || undefined }),
-        { source: 'manual_receipt', reason: reference.trim() || undefined },
+        {
+          source: 'manual_receipt',
+          reason: reference.trim() || undefined,
+          batch: { id: batchId, rowKeys: rows.map((r) => r.key) },
+        },
       )
       queryClient.invalidateQueries({ queryKey: ['inventory'] })
 
@@ -223,9 +227,8 @@ export function ManualReceiptWorkspace({ isOpen, onClose, onSaved }: ManualRecei
     } catch (err: any) {
       if (isUnconfirmedWrite(err)) {
         queryClient.invalidateQueries({ queryKey: ['inventory'] })
-        setOutcomeUnknown(true)
         setError(
-          "We couldn't tell whether this receipt was recorded. Look at the book before saving again, so the bottles are not counted twice.",
+          "We couldn't tell whether this receipt was recorded. Save it again before you close it: lines that were already recorded are not counted twice.",
         )
         return
       }
@@ -512,7 +515,7 @@ export function ManualReceiptWorkspace({ isOpen, onClose, onSaved }: ManualRecei
               </button>
               <button
                 onClick={save}
-                disabled={isSaving || outcomeUnknown || rows.length === 0 || issues.length > 0}
+                disabled={isSaving || rows.length === 0 || issues.length > 0}
                 className="h-9 px-4 flex items-center gap-1.5 rounded-lg text-xs font-bold text-white bg-wine-600 hover:bg-wine-700 disabled:opacity-50"
               >
                 {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <PackagePlus className="w-3.5 h-3.5" />}

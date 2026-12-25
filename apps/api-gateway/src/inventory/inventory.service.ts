@@ -38,6 +38,7 @@ import {
   type HouseItemResearchView,
 } from "./house-item-research";
 import { classifyStock } from "../common/stock-status";
+import { countsAsBottles, sumBottles } from "../common/counts-as-bottles";
 import { seesHouseAmounts } from "../dashboard/amounts-for-role";
 import {
   SETTLED_PRICES,
@@ -1705,6 +1706,7 @@ export class InventoryService {
       importId = imp.id;
     }
 
+    const keysSeen = new Set<string>();
     for (let index = 0; index < dto.items.length; index++) {
       const line = dto.items[index];
       const wineName =
@@ -1712,6 +1714,16 @@ export class InventoryService {
         (line.wineId ? `wine ${line.wineId}` : "unknown");
 
       try {
+        // Two lines under one key would book the first and drop the second.
+        if (line.idempotencyKey) {
+          if (keysSeen.has(line.idempotencyKey)) {
+            throw new HttpException(
+              "Another line of this request has the same idempotencyKey, so this one was not added.",
+              HttpStatus.BAD_REQUEST,
+            );
+          }
+          keysSeen.add(line.idempotencyKey);
+        }
         const resolved = await this.resolveBulkLineWine(line, restaurantId);
         const outcome = await this.receiveBulkLine(
           restaurantId,
@@ -1901,6 +1913,25 @@ export class InventoryService {
       .eq("master_wine_id", masterWineId)
       .maybeSingle();
 
+    // A line sent again under its key books once: apply_stock_movement finds
+    // the key and moves nothing. The key is looked up across every house
+    // there, so it names this one.
+    const stockKey =
+      qty > 0 && line.idempotencyKey
+        ? `bulk:${restaurantId}:${line.idempotencyKey}`
+        : null;
+    // A sample is a real, deliberate $0 — pass the provenance explicitly so the
+    // lot counts as stock without dragging weighted-average cost toward zero.
+    const unitCost =
+      line.costProvenance === "sample" ? 0 : (line.costPerBottle ?? null);
+    if (stockKey) {
+      await this.refuseAChangedReplay(client, restaurantId, stockKey, {
+        inventoryId: existing?.id ?? null,
+        qty,
+        unitCost,
+      });
+    }
+
     let inventoryId: string;
     let status: string;
     let costKept = false;
@@ -2015,11 +2046,6 @@ export class InventoryService {
     }
 
     if (qty > 0) {
-      // A sample is a real, deliberate $0 — pass the provenance explicitly so the
-      // lot counts as stock without dragging weighted-average cost toward zero.
-      const isSample = line.costProvenance === "sample";
-      const unitCost = isSample ? 0 : (line.costPerBottle ?? null);
-
       const { error: rpcError } = await client.rpc("apply_stock_movement", {
         p_inventory_id: inventoryId,
         p_stock_state: "live",
@@ -2037,6 +2063,7 @@ export class InventoryService {
         // here is either a row this method just INSERTed under `restaurantId`
         // or one it read back with `.eq("restaurant_id", restaurantId)`.
         p_restaurant_id: restaurantId,
+        ...(stockKey ? { p_idempotency_key: stockKey } : {}),
       });
 
       if (rpcError) {
@@ -2050,6 +2077,45 @@ export class InventoryService {
     return { status, inventoryId, costKept };
   }
 
+  /**
+   * A line whose key is already booked may only be the same line again. One
+   * edited since (another good, count or cost) would move nothing and still
+   * read as recorded, so it fails and says what the book holds.
+   */
+  private async refuseAChangedReplay(
+    client: any,
+    restaurantId: string,
+    stockKey: string,
+    line: { inventoryId: string | null; qty: number; unitCost: number | null },
+  ): Promise<void> {
+    const { data: booked, error } = await client
+      .from("inventory_transactions")
+      .select("inventory_id, quantity_change, unit_cost")
+      .eq("restaurant_id", restaurantId)
+      .eq("idempotency_key", stockKey)
+      .maybeSingle();
+    if (error) {
+      throw new HttpException(
+        "Whether this line was already recorded could not be read, so nothing was added. Save again.",
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
+    if (!booked) return;
+    // The ledger keeps a unit cost to six places.
+    const cost = (v: number | string | null) =>
+      v === null ? null : Number(v).toFixed(6);
+    if (
+      booked.inventory_id !== line.inventoryId ||
+      Number(booked.quantity_change) !== line.qty ||
+      cost(booked.unit_cost) !== cost(line.unitCost)
+    ) {
+      throw new HttpException(
+        `This line was already recorded with ${booked.quantity_change} in stock before it was changed. Remove it here and correct the item on Inventory.`,
+        HttpStatus.CONFLICT,
+      );
+    }
+  }
+
   async getInventorySummary(restaurantId: string) {
     // Neither read needs the other's answer, so they are asked together.
     const [rawInventory, rawLowStock] = await Promise.all([
@@ -2060,10 +2126,9 @@ export class InventoryService {
     const lowStock = rawLowStock ?? [];
 
     const totalItems = inventory.length;
-    const totalBottles = inventory.reduce(
-      (sum: number, item: any) => sum + (item.stock_live || 0),
-      0,
-    );
+    // Only goods kept in bottles add: 2,000 g of flour is not 2,000 bottles.
+    const totalBottles = sumBottles(inventory);
+    const itemsInBottles = inventory.filter(countsAsBottles).length;
 
     // ONE definition, from common/stock-status.ts, over the SAME rows.
     //
@@ -2105,6 +2170,8 @@ export class InventoryService {
     return {
       totalItems,
       totalBottles,
+      itemsInBottles,
+      itemsInOtherUnits: totalItems - itemsInBottles,
       lowStockCount,
       criticalCount,
       atParCount,

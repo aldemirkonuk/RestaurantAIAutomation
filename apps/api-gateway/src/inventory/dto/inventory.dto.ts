@@ -14,6 +14,7 @@ import {
   ArrayMaxSize,
   Min,
   Max,
+  Matches,
   MaxLength,
   IsDateString,
 } from "class-validator";
@@ -461,6 +462,15 @@ export class BulkInventoryLineDto {
   @IsNumber()
   @Min(0)
   menuPriceBottle?: number;
+
+  @ApiPropertyOptional({
+    description:
+      "Names this line of this batch. Sent again with the same key, the line's bottles are booked once; a key already booked with another good, count or cost fails the line. Unused where no stock is booked (createOnly)",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9:._-]{8,120}$/)
+  idempotencyKey?: string;
 }
 
 /**
@@ -685,8 +695,14 @@ export class InventorySummaryResponseDto {
   @ApiProperty({ description: "Total number of inventory items" })
   totalItems: number;
 
-  @ApiProperty({ description: "Total bottles across all items" })
+  @ApiProperty({ description: "Bottles on hand, over the goods kept in bottles only" })
   totalBottles: number;
+
+  @ApiProperty({ description: "Goods whose stock is a count of bottles (totalBottles sums these)" })
+  itemsInBottles: number;
+
+  @ApiProperty({ description: "Goods kept in another unit (g, ml, each, keg...), counted but not added to totalBottles" })
+  itemsInOtherUnits: number;
 
   @ApiProperty({ description: "Number of low stock items" })
   lowStockCount: number;

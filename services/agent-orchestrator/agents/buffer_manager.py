@@ -10,6 +10,7 @@ Critical Performance Optimizations:
 """
 
 import asyncio
+import json
 from typing import Dict, List, Any, Optional
 from datetime import datetime, timedelta
 import redis.asyncio as redis
@@ -35,6 +36,11 @@ class BufferWindow:
 
         # Metadata
         self.last_alert_level: Optional[int] = None
+
+        # Whether stock.evaluated went out with these sales, and how many
+        # passes found no inventory row for them.
+        self.handed_on: bool = False
+        self.missing_row_tries: int = 0
 
     def add_sale(
         self, quantity: int, timestamp: datetime, sale_data: Dict[str, Any]
@@ -98,6 +104,10 @@ class BufferWindow:
             "initial_stock": self.initial_stock,
             "final_stock": self.final_stock,
         }
+
+
+# Passes that may find no inventory row before the window is set aside.
+MAX_MISSING_ROW_TRIES = 3
 
 
 class BufferManagerAgent(BaseAgent):
@@ -399,25 +409,83 @@ class BufferManagerAgent(BaseAgent):
         window instead of being deleted with this one, and a flush running beside
         the periodic pass cannot evaluate it twice. If its sales could not be
         handed on, they go back and the next pass tries again: they are counted
-        nowhere else.
+        nowhere else. A window whose inventory row is gone is set aside in
+        dead_letter_queue after MAX_MISSING_ROW_TRIES passes.
         """
         if self.active_buffers.get(inventory_id) is not buffer:
             return False
         del self.active_buffers[inventory_id]
 
-        if await self._evaluate_buffer(inventory_id, buffer):
+        try:
+            evaluated = await self._evaluate_buffer(inventory_id, buffer)
+        except BaseException:  # a task timeout arrives as CancelledError
+            # Cancelled after stock.evaluated went out: the sales are counted,
+            # and putting them back would take them off the stock twice.
+            if not buffer.handed_on:
+                self._put_back(inventory_id, buffer)
+            raise
+        if evaluated:
             return True
 
+        if buffer.missing_row_tries >= MAX_MISSING_ROW_TRIES:
+            await self._set_aside(inventory_id, buffer)
+            return False
+
+        self._put_back(inventory_id, buffer)
+        # A missing row is said once, when it is given up on.
+        log = self.logger.warning if buffer.missing_row_tries else self.logger.error
+        log(
+            f"Window for {inventory_id} not evaluated; {buffer.total_sold} sold "
+            "bottles kept for the next pass"
+        )
+        return False
+
+    def _put_back(self, inventory_id: str, buffer: BufferWindow) -> None:
+        """Return a window's sales to the active set, with any newer ones."""
         newer = self.active_buffers.get(inventory_id)
         if newer is not None:
             buffer.sales.extend(newer.sales)
         buffer.initial_stock = None
         self.active_buffers[inventory_id] = buffer
-        self.logger.error(
-            f"Window for {inventory_id} not evaluated; {buffer.total_sold} sold "
-            "bottles kept for the next pass"
+
+    async def _set_aside(self, inventory_id: str, buffer: BufferWindow) -> None:
+        """Keep the sales of an item that no longer exists where a person can
+        read them (dead_letter_queue), and stop retrying them."""
+        window = {
+            **buffer.to_dict(),
+            # Each sale holds a datetime, which JSON cannot carry.
+            "sales": json.loads(json.dumps(buffer.sales, default=str)),
+        }
+        error = (
+            f"No inventory row {inventory_id} after {buffer.missing_row_tries} "
+            f"tries; {buffer.total_sold} sold bottles were not applied to any stock"
         )
-        return False
+        # The sales are in the line too: a failed insert is only logged.
+        self.logger.error(f"{error}. Window: {json.dumps(window)}")
+        await self._send_to_dlq(
+            window,
+            error,
+            buffer.missing_row_tries,
+            original_exchange="pos.events",
+            original_routing_key="pos.sale.completed",
+        )
+
+    def _row_is_gone(self, inventory_id: str) -> bool:
+        """Whether the database says there is no such row. get_inventory_item
+        answers None for a failed read and an unreadable row as well, and
+        neither may cost the house its sales."""
+        try:
+            result = (
+                self.database.supabase.table("restaurant_inventory")
+                .select("id")
+                .eq("id", inventory_id)
+                .limit(1)
+                .execute()
+            )
+            return result.data == []
+        except Exception as e:
+            self.logger.warning(f"Could not check that {inventory_id} exists: {e}")
+            return False
 
     async def _evaluate_buffer(self, inventory_id: str, buffer: BufferWindow) -> bool:
         """
@@ -440,8 +508,11 @@ class BufferManagerAgent(BaseAgent):
             )
 
             if not inventory:
-                self.logger.error(f"Inventory not found: {inventory_id}")
+                if self._row_is_gone(inventory_id):
+                    buffer.missing_row_tries += 1
+                self.logger.warning(f"Inventory not found: {inventory_id}")
                 return False
+            buffer.missing_row_tries = 0
 
             current_stock = inventory.get("stock_live", 0)
             threshold = inventory.get("threshold_min", 3)
@@ -478,6 +549,7 @@ class BufferManagerAgent(BaseAgent):
             )
             if not handed_on:
                 return False
+            buffer.handed_on = True
 
             # Check if threshold breached AND not already alerted at this level
             if final_stock < threshold:

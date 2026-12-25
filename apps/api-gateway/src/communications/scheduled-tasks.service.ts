@@ -35,6 +35,7 @@ import {
   EVENT_PREP_REMINDER_FLAG,
   eventPrepRemindersEnabled,
 } from "./event-prep-reminder";
+import { sumBottles } from "../common/counts-as-bottles";
 import { interpretRead, interpretWrite } from "./scheduled-db";
 import type { ReadEnvelope, ReadOutcome, WriteEnvelope } from "./scheduled-db";
 
@@ -771,9 +772,7 @@ export class ScheduledTasksService implements OnModuleInit {
           tenant.id,
         );
 
-        const totalBottles =
-          inventory?.reduce((sum, item) => sum + (item.stock_live || 0), 0) ||
-          0;
+        const totalBottles = sumBottles(inventory);
         const totalValue = this.valueInventory(inventory);
 
         const scheduledDate = new Date();
@@ -1284,8 +1283,7 @@ export class ScheduledTasksService implements OnModuleInit {
     const lowStockItems =
       await this.databaseService.getLowStockItems(restaurantId);
 
-    const totalBottles =
-      inventory?.reduce((sum, item) => sum + (item.stock_live || 0), 0) || 0;
+    const totalBottles = sumBottles(inventory);
 
     const [topSellers, conversationSummaries] = await Promise.all([
       this.getWeeklyTopSellers(restaurantId),

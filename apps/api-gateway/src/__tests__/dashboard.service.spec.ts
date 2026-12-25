@@ -96,6 +96,16 @@ describe("DashboardService", () => {
       });
     });
 
+    it("adds only goods kept in bottles", async () => {
+      mockDatabaseService.getRestaurantInventory.mockResolvedValue([
+        { id: "1", stock_live: 10, kind: "wine", uom: "bottle" },
+        { id: "2", stock_live: 2000, kind: "food", uom: "g" },
+        { id: "3", stock_live: 700, kind: "spirit", uom: "ml" },
+      ]);
+      const result = await service.getDashboardSummary(restaurantId);
+      expect(result.inventory).toMatchObject({ totalItems: 3, totalBottles: 10 });
+    });
+
     it("should process orders correctly", async () => {
       const result = await service.getDashboardSummary(restaurantId);
 

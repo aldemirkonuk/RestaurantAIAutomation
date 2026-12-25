@@ -118,12 +118,27 @@ export function mergePersistResults(
   }
 }
 
+/** A new batch's id. Keep it for every retry of that batch, and take a new one for the next. */
+export function newBatchId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+/**
+ * `batch` makes a retry safe: each line is keyed by the batch and its own row,
+ * never by its place in the list, because the rows that landed are dropped
+ * before the failed ones are sent again. `rowKeys` runs beside `items`.
+ */
 export async function persistBatchToInventory(
   items: BulkInventoryLine[],
-  options: { source: string; reason?: string },
+  options: { source: string; reason?: string; batch: { id: string; rowKeys: string[] } },
 ): Promise<MenuScannerPersistResult> {
+  const { id, rowKeys } = options.batch
+  if (rowKeys.length !== items.length) throw new Error('Every line of a batch needs its row key')
   const result = await bulkCreateInventoryItems({
-    items,
+    items: items.map((item, i) => ({ ...item, idempotencyKey: `${id}:${rowKeys[i]}` })),
     source: options.source,
     ...(options.reason ? { reason: options.reason } : {}),
   })

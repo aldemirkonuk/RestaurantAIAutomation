@@ -53,6 +53,23 @@ describe("getInventorySummary — the two reads are asked together", () => {
     });
   });
 
+  it("adds only goods kept in bottles: grams of flour are not bottles", async () => {
+    const { svc, releaseInventory } = build({ lowStock: [] });
+    const pending = svc.getInventorySummary("r1");
+    releaseInventory([
+      { stock_live: 12, threshold_min: 1, kind: "wine", uom: "bottle" },
+      { stock_live: 2000, threshold_min: 1, kind: "food", uom: "g" },
+      { stock_live: 3, threshold_min: 1, kind: "beer", uom: "keg" },
+      { stock_live: 40, threshold_min: 1, kind: "supply", uom: "bottle" },
+    ]);
+    await expect(pending).resolves.toMatchObject({
+      totalItems: 4,
+      totalBottles: 12,
+      itemsInBottles: 1,
+      itemsInOtherUnits: 3,
+    });
+  });
+
   it("a failed low-stock read fails the summary, it is not read as none", async () => {
     const { svc, releaseInventory } = build({
       lowStock: new Error("view down"),

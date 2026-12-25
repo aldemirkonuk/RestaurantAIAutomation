@@ -12,7 +12,7 @@ vi.mock('framer-motion', () => ({
     },
   },
 }));
-vi.mock('../../lib/menuScannerPersistence', () => ({ persistBatchToInventory: vi.fn() }));
+vi.mock('../../lib/menuScannerPersistence', () => ({ persistBatchToInventory: vi.fn(), newBatchId: () => 'batch' }));
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: 'manager' }, restaurant: { id: 'r1' } }) }));
 vi.mock('../../hooks/queries', () => ({ useWines: () => ({ data: [], isFetching: false }) }));
 vi.mock('../../hooks/queries/useProviderQueries', () => ({ useProviders: () => ({ data: [] }) }));

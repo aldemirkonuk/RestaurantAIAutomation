@@ -307,10 +307,32 @@ export class ToastService {
         );
       }
 
+      // Toast's check that this address answers. It is about no house, so it
+      // passes before any house is linked.
+      if (webhookDto.eventType === ToastWebhookEventType.WEBHOOK_VERIFICATION) {
+        this.logger.log("Toast webhook verification received");
+        this.webhookMetrics.processed++;
+        return {
+          status: "processed",
+          eventId: webhookDto.eventId,
+          processedAt: new Date().toISOString(),
+        };
+      }
+
       // Find internal restaurant ID from Toast GUID
       const restaurantId = await this.resolveRestaurantId(
         webhookDto.restaurantGuid,
       );
+      if (!restaurantId) {
+        // Answered 200: sending it again cannot help until a person links the
+        // restaurant, and there is no house whose stock or feed it could move.
+        return {
+          status: "ignored",
+          eventId: webhookDto.eventId,
+          message: "This Toast restaurant is not linked to a house.",
+          processedAt: new Date().toISOString(),
+        };
+      }
 
       // Route to appropriate handler
       let internalEventId: string | undefined;
@@ -344,11 +366,6 @@ export class ToastService {
             restaurantId,
             webhookDto,
           );
-          break;
-
-        case ToastWebhookEventType.WEBHOOK_VERIFICATION:
-          // Toast sends this to verify the webhook endpoint is working
-          this.logger.log("Toast webhook verification received");
           break;
 
         default:
@@ -402,9 +419,10 @@ export class ToastService {
   }
 
   /**
-   * Resolve internal restaurant ID from Toast restaurant GUID
+   * Resolve internal restaurant ID from Toast restaurant GUID, or null when no
+   * house is linked to it (restaurants.toast_restaurant_guid, set by hand).
    */
-  private async resolveRestaurantId(toastGuid: string): Promise<string> {
+  private async resolveRestaurantId(toastGuid: string): Promise<string | null> {
     // Try to find restaurant by toast_restaurant_guid
     const { data, error } = await this.databaseService.supabase
       .from("restaurants")
@@ -428,9 +446,7 @@ export class ToastService {
         message: "Restaurant not found for Toast GUID",
         toastGuid,
       });
-      // Return a default/system restaurant ID for unmapped webhooks
-      // In production, this should throw or queue for manual review
-      return "system";
+      return null;
     }
 
     return data.id;
@@ -507,6 +523,14 @@ export class ToastService {
         // has its own key: running them again draws only what is missing.
         await this.applyOrderSaleEffects(restaurantId, webhookDto);
         return undefined;
+      }
+      // No stock has moved yet, so an order answered 200 here is a sale that
+      // never draws.
+      if (mayPassNextTime(error)) {
+        throw new HttpException(
+          "This order could not be stored. Send it again.",
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
       }
       throw error;
     }
