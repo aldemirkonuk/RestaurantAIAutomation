@@ -30,10 +30,9 @@
  * `nt-book.ts` `dayCells` documents exactly how far it is entitled to go.
  */
 
-import { CalendarDays } from 'lucide-react';
 import { DayStrip, type DayStripDay } from '@/components/mudavym';
 import type { DayCell } from './nt-book';
-import { EM, MONO, SANS } from './nt-format';
+import { EM } from './nt-format';
 
 export interface NoteDaysProps {
   cells: DayCell[];
@@ -79,14 +78,9 @@ export function NoteDays(props: NoteDaysProps) {
 
   return (
     <section aria-labelledby="nt-days">
-      <h2
-        id="nt-days"
-        className="mb-1 inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em]"
-        style={{ fontFamily: MONO, color: 'var(--ink-4)' }}
-      >
-        <CalendarDays size={12} strokeWidth={1.75} aria-hidden />
-        The day-book, by the month
-      </h2>
+      <h3 id="nt-days" className="nt-h3 mb-2">
+        By day
+      </h3>
 
       <DayStrip
         month={props.month}
@@ -100,35 +94,28 @@ export function NoteDays(props: NoteDaysProps) {
             <button
               type="button"
               onClick={() => onSelect(null)}
-              className="nt-ink rounded-lg border px-3 py-1 text-[11px]"
-              style={{
-                fontFamily: SANS,
-                borderColor: 'var(--paper-2)',
-                color: 'var(--ink-2)',
-                cursor: 'pointer',
-              }}
+              className="nt-btn"
             >
               Every day
             </button>
           ) : null
         }
       >
-        <p className="mt-2 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+        <p className="nt-note mt-2">
           {selected ? (
             <>
-              Reading <span style={{ fontFamily: MONO, color: 'var(--ink-2)' }}>{selected}</span> —
+              Reading <b>{selected}</b> —
               the register holds{' '}
-              <span style={{ fontFamily: MONO, color: 'var(--ink-1)' }}>
+              <b>
                 {props.busy ? EM : (props.selectedTotal ?? EM)}
-              </span>{' '}
+              </b>{' '}
               lines for that day. Every other day is drawn blank while this filter is on: the
               register was asked about one day, so nothing is known about the rest.
             </>
           ) : (
             <>
-              The figures in each cell count the lines on this screen, not the register’s
-              totals — pick a day to read that day from the register. A hatched day is one the
-              loaded pages cover and the house wrote nothing on
+              Pick a day to read it from the register; the marks count only the lines on this
+              screen. A hatched day is one the loaded pages cover and the house wrote nothing on
               {props.filtered ? ' of the kind you are filtering for' : ''}; a blank day is one
               these pages do not reach, and a day still ahead is neither.
             </>

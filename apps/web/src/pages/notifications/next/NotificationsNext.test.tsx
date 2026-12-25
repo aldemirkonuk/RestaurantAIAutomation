@@ -1,22 +1,15 @@
 /**
- * NotificationsNext render contract.
+ * NotificationsNext render contract:
  *
- * What this asserts is exactly what the REWORK verdict and the page's own
- * defect list promise:
- *
- *  - Federation's density — a collapsed line carries its register, its own
- *    message, its folded-duplicate count and its age, and the rail says how
- *    much of the book is on screen;
- *  - Editorial's subduing — a handled line leaves "Needs a hand" and appears
- *    under the double rule instead, so the page quiets as it is worked;
- *  - the `--calm` band — an autonomous step by the house is dashed, says
- *    nothing was sent, and carries a human control;
- *  - honesty — a refused read and a broken read are told apart, neither
- *    renders as an empty inbox, and an unknown total is an em dash;
- *  - no emoji, anywhere: a row whose STORED title carries the producer's
- *    emoji renders clean and the register's mark is drawn in ink instead;
- *  - one-tap actions have left this page (founder, 2026-09-03) — the desk is
- *    gone and the band says where they went, rather than going silent.
+ *  - one list at a time: "Needs you" first, "Done", "Put off" and (owner,
+ *    manager) "Prices" behind tabs, search and filters behind "Find";
+ *  - a line says what, which register, how many repeats and how old; open, it
+ *    carries every fact it holds and no others;
+ *  - what the house drafted is dashed, says nothing was sent, and carries a
+ *    human control;
+ *  - a refused read and a broken read are told apart, neither renders as an
+ *    empty inbox, and an unknown total is an em dash;
+ *  - no emoji: a stored title that carries one renders clean.
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -194,6 +187,16 @@ function draw() {
   );
 }
 
+const openTab = (name: RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
+const openLine = (title: string) => fireEvent.click(screen.getByText(title));
+const openFind = () => fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+const openAbout = () => fireEvent.click(screen.getByRole('button', { name: 'About this page' }));
+/** A price box, on its own tab. */
+const prices = (name: string | RegExp) => {
+  if (!screen.queryByRole('region', { name: 'Prices' })) openTab(/Prices/);
+  return screen.getByRole('region', { name });
+};
+
 beforeEach(() => {
   ROLE.current = 'manager';
   PRICE_READS.market = 0;
@@ -242,14 +245,15 @@ describe('NotificationsNext — the day-book', () => {
     };
     draw();
 
-    expect(screen.getByText('1 line needs a hand.')).toBeInTheDocument();
-    expect(screen.getByText('3 wines dropped below par')).toBeInTheDocument();
-    // the row's own message, its register, its folded duplicates and its age
-    expect(screen.getAllByText(/sweep found three wines/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Stock').length).toBeGreaterThan(0);
-    expect(screen.getByText('+4 folded')).toBeInTheDocument();
-    expect(screen.getByText('3h ago')).toBeInTheDocument();
-    // the rail says how much of the book is on screen, and what folding hid
+    expect(screen.getByText('1 line needs you.')).toBeInTheDocument();
+    // its register, its folded duplicates, its age and that it is urgent
+    const line = screen.getByRole('button', { name: /3 wines dropped below par/ });
+    expect(line.textContent).toMatch(/Urgent · Stock · 3h ago · \+4 folded$/);
+    // its own message is one tap away
+    expect(screen.queryByText(/sweep found three wines/)).toBeNull();
+    fireEvent.click(line);
+    expect(screen.getByText(/sweep found three wines/)).toBeInTheDocument();
+    // the page says how much of the book is on screen, and what folding hid
     expect(screen.getByText(/lines the register holds/)).toBeInTheDocument();
     expect(screen.getByText(/4 repeats folded/)).toBeInTheDocument();
   });
@@ -278,26 +282,81 @@ describe('NotificationsNext — the day-book', () => {
     expect(screen.queryByText('Vendor')).not.toBeInTheDocument();
   });
 
-  it('subdues a handled line: it leaves “Needs a hand” for the ruled-off band', () => {
+  it('subdues a handled line: it leaves “Needs you” for “Done”', () => {
     const handled = row({ id: 'n2', status: 'read', title: 'Order delivered', type: 'order_delivered' });
     mockData.current = base([handled]);
     draw();
 
-    const needs = screen.getByRole('region', { name: 'Needs a hand' });
+    const needs = screen.getByRole('region', { name: 'Needs you' });
     expect(within(needs).queryByText('Order delivered')).not.toBeInTheDocument();
-    expect(screen.getByText(/New lines land at the top of this band/)).toBeInTheDocument();
+    expect(screen.getByText(/New lines land here/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Show 1'));
-    const ruled = screen.getByRole('region', { name: 'Ruled off' });
+    openTab(/^Done\s*1$/);
+    const ruled = screen.getByRole('region', { name: 'Done' });
     expect(within(ruled).getByText('Order delivered')).toBeInTheDocument();
   });
 
-  it('rules a line off through the real endpoint, and never fakes it', () => {
-    mockData.current = base([row({})]);
-    draw();
-    fireEvent.click(screen.getByText('3 wines dropped below par'));
-    fireEvent.click(screen.getByText('Rule it off'));
+  it('marks a line done through the real endpoint, says so in its place, and offers the way back', () => {
+    const after = row({ id: 'n2', title: 'Chablis is below par', timestamp: new Date().toISOString() });
+    mockData.current = base([row({}), after]);
+    const { rerender } = draw();
+    openLine('3 wines dropped below par');
+    fireEvent.click(screen.getByText('Mark done'));
     expect(spies.markRead).toHaveBeenCalledWith('n1');
+    // Until the book answers, the line is still a line: nothing is claimed.
+    expect(screen.queryByText('Done.')).toBeNull();
+
+    mockData.current = base([row({ status: 'read' }), after]);
+    rerender(
+      <MemoryRouter>
+        <NotificationsNext />
+      </MemoryRouter>,
+    );
+    const items = within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('listitem', { hidden: true });
+    expect(screen.getByRole('status').textContent).toMatch(/^Done\. 3 wines dropped below par/);
+    // It sits where the line was: above the one that was below it.
+    expect(items.length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole('status').compareDocumentPosition(screen.getByText('Chablis is below par')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(spies.markUnread).toHaveBeenCalledWith('n1');
+  });
+
+  it('puts urgent lines first, then the oldest', () => {
+    const at = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    mockData.current = base([
+      row({ id: 'a', title: 'old and calm', priority: 'medium', timestamp: at(50) }),
+      row({ id: 'b', title: 'new and urgent', priority: 'critical', timestamp: at(1) }),
+      row({ id: 'c', title: 'older and urgent', priority: 'high', timestamp: at(9) }),
+    ]);
+    const { container } = draw();
+    expect([...container.querySelectorAll('.nt-row__name')].map((e) => e.textContent)).toEqual([
+      'older and urgent',
+      'new and urgent',
+      'old and calm',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Start with the first' }));
+    expect(screen.getByRole('button', { name: /older and urgent/ })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('shows seven lines first and the rest on request', () => {
+    mockData.current = base(Array.from({ length: 10 }, (_, i) => row({ id: `n${i}`, title: `line ${i}` })));
+    const { container } = draw();
+    expect(container.querySelectorAll('.nt-row')).toHaveLength(7);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 10' }));
+    expect(container.querySelectorAll('.nt-row')).toHaveLength(10);
+  });
+
+  it('sends an owner of an empty book to read the menu, and staff nowhere', () => {
+    ROLE.current = 'owner';
+    const { unmount } = draw();
+    expect(screen.getByRole('link', { name: 'Read your menu' })).toHaveAttribute('href', '/get-started');
+    unmount();
+    ROLE.current = 'staff';
+    draw();
+    expect(screen.queryByRole('link', { name: 'Read your menu' })).toBeNull();
   });
 
   it('marks what the house did on its own `--calm`, unsent, with a human control', () => {
@@ -312,11 +371,11 @@ describe('NotificationsNext — the day-book', () => {
     draw();
 
     const band = screen.getByRole('region', { name: 'What the house did on its own' });
-    expect(within(band).getByText('Drafted by the house · unsent')).toBeInTheDocument();
+    expect(within(band).getByText(/Drafted by the house · unsent/)).toBeInTheDocument();
     expect(within(band).getByText(/Nothing has gone to the vendor/)).toBeInTheDocument();
-    expect(within(band).getByText(/Read the draft before it goes/)).toBeInTheDocument();
+    expect(within(band).getByRole('link', { name: 'Read the draft' })).toBeInTheDocument();
     // and it is NOT sitting in the plain queue pretending to be a chore
-    const needs = screen.getByRole('region', { name: 'Needs a hand' });
+    const needs = screen.getByRole('region', { name: 'Needs you' });
     expect(within(needs).queryByText(/drafted/i)).not.toBeInTheDocument();
   });
 
@@ -334,8 +393,7 @@ describe('NotificationsNext — the day-book', () => {
     // And the band that used to hold house-raised actions points at their new home
     // rather than going quiet about them.
     const band = screen.getByRole('region', { name: 'What the house did on its own' });
-    expect(within(band).getByText(/Standing one-tap actions/)).toBeInTheDocument();
-    expect(within(band).getByRole('link', { name: 'dashboard rail' })).toHaveAttribute('href', '/');
+    expect(within(band).getByRole('link', { name: 'Tasks are on the dashboard' })).toHaveAttribute('href', '/');
   });
 
   it('strips the producer’s emoji out of a stored title and draws the register’s own mark', () => {
@@ -353,24 +411,21 @@ describe('NotificationsNext — the day-book', () => {
     const { container } = draw();
 
     expect(screen.getByText('50 wines dropped below par')).toBeInTheDocument();
-    // the message is drawn twice — once on the collapsed line, once in the
-    // (always-mounted, 0fr) detail — and both must be clean
-    expect(screen.getAllByText('Just crossed below par: Rioja, Chablis')).toHaveLength(2);
+    openLine('50 wines dropped below par');
+    expect(screen.getByText('Just crossed below par: Rioja, Chablis')).toBeInTheDocument();
     // no emoji survives anywhere on the rendered page
     expect(container.textContent ?? '').not.toMatch(
       /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u,
     );
-    // and the mark the emoji used to carry is drawn instead — a lucide <svg>
-    // inside the register chip on the line AND beside the rail's tally row, so
-    // the two can never disagree about which register this is.
-    // Three places name this register now — the line's chip, the rail's
-    // tally, and the register filter's pill — and all three draw the SAME
-    // mark, because the map is keyed by register and not by type.
+    // and the mark the emoji used to carry is drawn instead: on the line, on
+    // the filter and in the tally, all three the SAME mark, because the map is
+    // keyed by register and not by type.
+    openFind();
+    openAbout();
+    expect(container.querySelector('.nt-row svg.lucide-boxes')).not.toBeNull();
     const marks = screen.getAllByText('Stock');
-    expect(marks).toHaveLength(3);
-    for (const el of marks) {
-      expect(el.querySelector('svg.lucide-boxes')).not.toBeNull();
-    }
+    expect(marks).toHaveLength(2);
+    for (const el of marks) expect(el.querySelector('svg.lucide-boxes')).not.toBeNull();
   });
 
   it('says a broken read in words — an unread book is never an empty one', () => {
@@ -391,13 +446,14 @@ describe('NotificationsNext — the day-book', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('could not be read');
     expect(screen.getByRole('alert')).toHaveTextContent('The book is unknown, not empty.');
-    expect(screen.getByText(/an unread page is not a quiet house/)).toBeInTheDocument();
-    expect(screen.queryByText(/Nothing is waiting on you/)).not.toBeInTheDocument();
+    expect(screen.getByText('Not known: the book could not be read.')).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing needs you/)).not.toBeInTheDocument();
     expect(screen.queryByText(/open and empty/)).not.toBeInTheDocument();
     // and no band reports its own emptiness as a finding
-    expect(screen.getByText(/not because nothing\s+needs a hand/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing here/)).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Needs you/ }).textContent).toBe('Needs you—');
     expect(screen.getByText(/not because the house has been\s+idle/)).toBeInTheDocument();
-    expect(screen.queryByText(/has not acted unasked/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No drafted replies/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Try again'));
     expect(spies.refresh).toHaveBeenCalled();
   });
@@ -419,7 +475,7 @@ describe('NotificationsNext — the day-book', () => {
     draw();
 
     expect(screen.getByRole('alert')).toHaveTextContent('refused this account');
-    expect(screen.getByText(/not allowed to read the book/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Retrying will not change that');
     expect(screen.queryByText('Try again')).not.toBeInTheDocument();
   });
 
@@ -430,8 +486,8 @@ describe('NotificationsNext — the day-book', () => {
       book: { register: { state: 'ready', rows: [r] }, total: null, hasMore: null, pages: 1 },
     };
     draw();
-    const rail = screen.getByRole('region', { name: 'On this page' });
-    expect(within(rail).getByText(/of — lines the register holds/)).toBeInTheDocument();
+    openAbout();
+    expect(screen.getByText(/Showing 1 of — lines the register holds/)).toBeInTheDocument();
   });
 
   it('says a sleeping line never left this browser, and when it is due back', () => {
@@ -442,14 +498,14 @@ describe('NotificationsNext — the day-book', () => {
       snoozes: [{ id: 'n1', until: Date.now() + 90 * 60_000, seenAt: 0, seenFolded: 0 }],
     };
     draw();
-    const band = screen.getByRole('region', { name: 'Put down for now' });
+    // it is NOT in the list that asks for a hand
+    expect(screen.getByText('Nothing needs you.')).toBeInTheDocument();
+    openTab(/^Put off\s*1$/);
+    const band = screen.getByRole('region', { name: 'Put off for now' });
     expect(within(band).getByText(/in this browser only/)).toBeInTheDocument();
     expect(within(band).getByText(/another device still/)).toBeInTheDocument();
     // the deadline is drawn, not implied
     expect(within(band).getByText(/back in 1h 30m/)).toBeInTheDocument();
-    // and it is NOT in the band that asks for a hand
-    expect(screen.getByText('Nothing is waiting on you. Every line in the book has been ruled off.'))
-      .toBeInTheDocument();
     fireEvent.click(screen.getByText('Bring them all back'));
     expect(spies.wakeAll).toHaveBeenCalled();
   });
@@ -463,7 +519,7 @@ describe('NotificationsNext — the day-book', () => {
     };
     draw();
     expect(screen.getByText('Opening the book…')).toBeInTheDocument();
-    expect(screen.queryByText(/Nothing is waiting on you/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nothing needs you/)).not.toBeInTheDocument();
     expect(screen.queryByText(/open and empty/)).not.toBeInTheDocument();
     expect(screen.getByText(/not known yet/)).toBeInTheDocument();
   });
@@ -472,7 +528,6 @@ describe('NotificationsNext — the day-book', () => {
     mockData.current = base([]);
     draw();
     expect(screen.getByText(/re-read every 10 seconds/)).toBeInTheDocument();
-    expect(screen.getByText(/updates in place rather than going stale/)).toBeInTheDocument();
   });
 });
 
@@ -507,7 +562,7 @@ describe('NotificationsNext — what the inbox lens asked for', () => {
     expect(selected[0].textContent).toMatch(/Terra Nostra/);
   });
 
-  it('rules a line off with e and puts it down with s — and binds nothing destructive', () => {
+  it('marks a line done with e and puts it off with s — and binds nothing destructive', () => {
     mockData.current = base(two());
     draw();
     fireEvent.keyDown(window, { key: 'j' });
@@ -531,6 +586,7 @@ describe('NotificationsNext — what the inbox lens asked for', () => {
     draw();
     fireEvent.keyDown(window, { key: 'j' });
 
+    openFind();
     const box = screen.getByPlaceholderText('Search what is on screen');
     fireEvent.keyDown(box, { key: 'e' });
     fireEvent.keyDown(box, { key: 's' });
@@ -541,6 +597,7 @@ describe('NotificationsNext — what the inbox lens asked for', () => {
   it('narrows the lines on screen with the search box and says whose count that is', () => {
     mockData.current = base(two());
     draw();
+    openFind();
     fireEvent.change(screen.getByPlaceholderText('Search what is on screen'), {
       target: { value: 'chablis' },
     });
@@ -548,20 +605,25 @@ describe('NotificationsNext — what the inbox lens asked for', () => {
     expect(
       screen.queryByText('Terra Nostra invoice is past its terms'),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(/of them match/)).toBeInTheDocument();
+    expect(screen.getByText(/of them match/)).toHaveTextContent('1 of them match');
     // and the register's own filters are named as the register's
-    expect(screen.getByText(/Register, status and the day are the register/)).toBeInTheDocument();
-    expect(screen.getByText(/no full-text search behind this table/)).toBeInTheDocument();
+    expect(screen.getByText(/About, status and the day are the register/)).toBeInTheDocument();
+    expect(screen.getByText(/a word on a page nobody has read will/)).toBeInTheDocument();
+    // Folding "Find" away does not hide that the list is narrowed.
+    openFind();
+    expect(screen.getByText('“chablis”')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show everything' }));
+    expect(screen.getByText('Terra Nostra invoice is past its terms')).toBeInTheDocument();
   });
 
-  it('hides what is ruled off without deleting it, and says how many it folded', () => {
+  it('keeps what is done out of the way without deleting it, and says how many there are', () => {
     const handled = row({ id: 'n3', status: 'read', title: 'Delivery arrived' });
     mockData.current = base([...two(), handled]);
     draw();
-    fireEvent.click(screen.getByText('Hide what is ruled off'));
-    expect(screen.getByText(/folded away by/)).toBeInTheDocument();
-    expect(screen.getByText(/Nothing was deleted and nothing was told to the server/))
-      .toBeInTheDocument();
+    expect(screen.queryByText('Delivery arrived')).toBeNull();
+    openTab(/^Done\s*1$/);
+    expect(screen.getByText('Delivery arrived')).toBeInTheDocument();
+    expect(spies.remove).not.toHaveBeenCalled();
   });
 
   it('sends the day to the REGISTER, not to the browser', () => {
@@ -573,8 +635,8 @@ describe('NotificationsNext — what the inbox lens asked for', () => {
       ],
     };
     draw();
-    expect(screen.getByText(/count the lines on this screen, not the register/))
-      .toBeInTheDocument();
+    openFind();
+    expect(screen.getByText(/the marks count only the lines on this/)).toBeInTheDocument();
     fireEvent.click(
       screen.getByLabelText(/Wednesday 2 September — 3 lines on this screen, 1 still open/),
     );
@@ -598,6 +660,7 @@ describe('NotificationsNext — what the inbox lens asked for', () => {
       ],
     };
     draw();
+    openFind();
     expect(screen.getByTestId('mdv-ds-month')).toHaveTextContent('September 2026');
     // a whole month of cells, not a fortnight
     expect(screen.getAllByTestId('mdv-ds-day')).toHaveLength(30);
@@ -616,7 +679,8 @@ describe('NotificationsNext — what the inbox lens asked for', () => {
       book: { register: { state: 'ready', rows: two() }, total: 6, hasMore: false, pages: 1 },
     };
     draw();
-    const rail = screen.getByRole('region', { name: 'The day-book, by the month' });
+    openFind();
+    const rail = screen.getByRole('region', { name: 'By day' });
     // The whole sentence, not the digit on its own: a month of cells now
     // carries a "6" of its own, and asserting on a bare figure would pass on
     // the sixth of the month.
@@ -640,12 +704,10 @@ describe('NotificationsNext — what the inbox lens asked for', () => {
       },
     };
     draw();
-    // the age of the NEWS, and the age of the line standing for it, both drawn
-    expect(screen.getByText('40m ago')).toBeInTheDocument();
-    expect(screen.getByText('this line 6h ago')).toBeInTheDocument();
-    expect(
-      screen.getByText(/the line standing for them, which is the one with the highest count/),
-    ).toBeInTheDocument();
+    // the age of the NEWS on the line, and the line's own age inside it
+    expect(screen.getByRole('button', { name: /40m ago/ })).toBeInTheDocument();
+    openLine('50 wines dropped below par');
+    expect(screen.getByText(/this line, the one with the highest count, is from/).textContent).toMatch(/6h ago\.$/);
   });
 });
 
@@ -653,7 +715,7 @@ describe('NotificationsNext — the market-price box', () => {
   it('says the price register is empty rather than saying nothing is cheap', () => {
     mockData.current = base([]);
     draw();
-    const box = screen.getByRole('region', { name: 'Cheaper than lately' });
+    const box = prices('Cheaper than lately');
     expect(within(box).getByText(/holds no sightings at all/)).toBeInTheDocument();
     expect(within(box).queryByText(/Nothing is below its recent average/)).not.toBeInTheDocument();
     // the rule is printed in full, and the box's limits are stated
@@ -674,7 +736,7 @@ describe('NotificationsNext — the market-price box', () => {
     };
     mockData.current = base([]);
     draw();
-    const box = screen.getByRole('region', { name: 'Cheaper than lately' });
+    const box = prices('Cheaper than lately');
     expect(within(box).getByText(/Nothing is below its recent average/)).toBeInTheDocument();
     expect(within(box).getByText(/41 sightings across/)).toBeInTheDocument();
     expect(within(box).queryByText(/holds no sightings at all/)).not.toBeInTheDocument();
@@ -703,7 +765,7 @@ describe('NotificationsNext — the market-price box', () => {
     };
     mockData.current = base([]);
     draw();
-    const box = screen.getByRole('region', { name: 'Cheaper than lately' });
+    const box = prices('Cheaper than lately');
     expect(within(box).getByText('Etna Rosso Contrada Guardiola')).toBeInTheDocument();
     expect(within(box).getByText('−20.0%')).toBeInTheDocument();
     expect(within(box).getByText(/€19\.40/)).toBeInTheDocument();
@@ -721,7 +783,7 @@ describe('NotificationsNext — the market-price box', () => {
     };
     mockData.current = base([]);
     draw();
-    const box = screen.getByRole('region', { name: 'Cheaper than lately' });
+    const box = prices('Cheaper than lately');
     expect(within(box).getByText(/refused this account/)).toBeInTheDocument();
     expect(within(box).queryByText(/holds no sightings at all/)).not.toBeInTheDocument();
     expect(within(box).queryByText(/Nothing is below its recent average/)).not.toBeInTheDocument();
@@ -754,7 +816,7 @@ describe('NotificationsNext — a tier-4 public-site price is shown, and shown a
     };
     mockData.current = base([]);
     draw();
-    const box = screen.getByRole('region', { name: 'Cheaper than lately' });
+    const box = prices('Cheaper than lately');
     expect(within(box).getByText('Public vendor sites, tier 4')).toBeInTheDocument();
     expect(within(box).getByText('Barolo Cannubi 2019')).toBeInTheDocument();
     expect(
@@ -774,7 +836,7 @@ describe('NotificationsNext — a tier-4 public-site price is shown, and shown a
     };
     mockData.current = base([]);
     draw();
-    const box = screen.getByRole('region', { name: 'Cheaper than lately' });
+    const box = prices('Cheaper than lately');
     expect(within(box).queryByText(/Nothing is below its recent average/)).not.toBeInTheDocument();
     expect(within(box).queryByText(/holds no sightings at all/)).not.toBeInTheDocument();
   });
@@ -788,7 +850,7 @@ describe('NotificationsNext — a tier-4 public-site price is shown, and shown a
     };
     mockData.current = base([]);
     draw();
-    const box = screen.getByRole('region', { name: 'Cheaper than lately' });
+    const box = prices('Cheaper than lately');
     expect(within(box).getByText(/3 sightings arrived with a source this box has no class for/)).toBeInTheDocument();
   });
 });
@@ -797,8 +859,8 @@ describe('NotificationsNext — the index line is its own register, never beside
   it('draws the posted index as a second labelled box, below the market box', () => {
     mockData.current = base([]);
     draw();
-    const market = screen.getByRole('region', { name: 'Cheaper than lately' });
-    const index = screen.getByRole('region', { name: /Posted price index/ });
+    const market = prices('Cheaper than lately');
+    const index = prices(/Posted price index/);
     expect(index).toBeInTheDocument();
     // Two distinct regions — the index is never inside the market box.
     expect(market.contains(index)).toBe(false);
@@ -810,7 +872,7 @@ describe('NotificationsNext — the index line is its own register, never beside
   it('the index box says why it is silent instead of rendering empty', () => {
     mockData.current = base([]);
     draw();
-    const index = screen.getByRole('region', { name: /Posted price index/ });
+    const index = prices(/Posted price index/);
     expect(within(index).getByRole('status').textContent).toContain(
       'This house has no state recorded',
     );
@@ -818,7 +880,7 @@ describe('NotificationsNext — the index line is its own register, never beside
 });
 
 describe('NotificationsNext — the held low-stock queue (founder, 2026-09-26, round 8)', () => {
-  it('draws the held queue above "Needs a hand", so a held critical is read first', () => {
+  it('draws the held queue above the new lines, so a held critical is read first', () => {
     mockHeld.current = {
       state: 'ready',
       view: {
@@ -839,7 +901,7 @@ describe('NotificationsNext — the held low-stock queue (founder, 2026-09-26, r
     };
     draw();
     const heldHeading = screen.getByRole('heading', { name: /Held for the digest/ });
-    const needsHeading = screen.getByRole('heading', { name: /Needs a hand/ });
+    const needsHeading = screen.getByRole('heading', { name: 'New lines' });
     expect(
       heldHeading.compareDocumentPosition(needsHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -850,6 +912,7 @@ describe('NotificationsNext — the held low-stock queue (founder, 2026-09-26, r
     const refresh = vi.fn();
     mockHeld.current = { ...(mockHeld.current as object), refresh };
     draw();
+    openAbout();
     fireEvent.click(screen.getByRole('button', { name: /Read it now/ }));
     expect(spies.refresh).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
@@ -884,9 +947,10 @@ describe('NotificationsNext — a till’s refused checks (ADR 0281, founder F7)
     mockData.current = base([refused()]);
     draw();
 
-    const rail = screen.getByRole('region', { name: 'On this page' });
+    openAbout();
+    const rail = document.querySelector('.mdv-why__body dl') as HTMLElement;
     const tally = within(rail).getByText('Point of sale').closest('div') as HTMLElement;
-    expect(tally.textContent).toMatch(/^Point of sale\s*1\s*\/\s*1$/);
+    expect(tally.textContent).toMatch(/^Point of sale\s*1 open of 1$/);
     expect(within(rail).queryByText('Other')).not.toBeInTheDocument();
     expect(within(rail).queryByText('Connections')).not.toBeInTheDocument();
     expect(screen.queryByText(/open and empty/)).not.toBeInTheDocument();
@@ -896,11 +960,12 @@ describe('NotificationsNext — a till’s refused checks (ADR 0281, founder F7)
     mockData.current = base([refused()]);
     draw();
 
-    // The line's chip and the rail's tally row. There is no Point of sale
-    // filter pill: nothing on main writes this type yet (nt-book.test.ts,
-    // "does not offer a filter for a type nothing writes").
-    const marks = screen.getAllByText('Point of sale');
-    expect(marks).toHaveLength(2);
+    // The line and the tally row. There is no Point of sale filter: nothing on
+    // main writes this type yet (nt-book.test.ts, "does not offer a filter for
+    // a type nothing writes").
+    openAbout();
+    const line = screen.getByRole('button', { name: /3 checks not imported/ });
+    const marks = [line, screen.getByText('Point of sale')];
     for (const el of marks) {
       expect(el.querySelector('svg.lucide-store')).not.toBeNull();
       expect(el.querySelector('svg.lucide-inbox')).toBeNull();
@@ -918,9 +983,10 @@ describe('NotificationsNext — a till’s refused checks (ADR 0281, founder F7)
     ]);
     draw();
 
-    const rail = screen.getByRole('region', { name: 'On this page' });
+    openAbout();
+    const rail = document.querySelector('.mdv-why__body dl') as HTMLElement;
     const tally = within(rail).getByText('Connections').closest('div') as HTMLElement;
-    expect(tally.textContent).toMatch(/^Connections\s*1\s*\/\s*1$/);
+    expect(tally.textContent).toMatch(/^Connections\s*1 open of 1$/);
     expect(screen.queryByText(/open and empty/)).not.toBeInTheDocument();
   });
 
@@ -946,9 +1012,10 @@ describe('NotificationsNext — a till’s refused checks (ADR 0281, founder F7)
     ]);
     draw();
 
-    const rail = screen.getByRole('region', { name: 'On this page' });
+    openAbout();
+    const rail = document.querySelector('.mdv-why__body dl') as HTMLElement;
     const tally = within(rail).getByText('Connections').closest('div') as HTMLElement;
-    expect(tally.textContent).toMatch(/^Connections\s*2\s*\/\s*2$/);
+    expect(tally.textContent).toMatch(/^Connections\s*2 open of 2$/);
     expect(within(rail).queryByText('Other')).not.toBeInTheDocument();
     expect(within(rail).queryByText('Vendor mail')).not.toBeInTheDocument();
   });
@@ -958,7 +1025,9 @@ describe('NotificationsNext — the price boxes are an owner\'s or a manager\'s 
   it.each(['owner', 'manager'])('a %s sees both boxes, and each reads', (role) => {
     ROLE.current = role;
     draw();
-    expect(screen.getByRole('region', { name: 'Cheaper than lately' })).toBeInTheDocument();
+    // Nothing is asked until the tab is opened.
+    expect(PRICE_READS).toEqual({ market: 0, index: 0, commodity: 0 });
+    expect(prices('Cheaper than lately')).toBeInTheDocument();
     expect(PRICE_READS.market).toBeGreaterThan(0);
     expect(PRICE_READS.index).toBeGreaterThan(0);
     expect(PRICE_READS.commodity).toBeGreaterThan(0);
@@ -969,7 +1038,7 @@ describe('NotificationsNext — the price boxes are an owner\'s or a manager\'s 
   it.each(['staff', null])('role %s: no price box, and none of the three reads is asked', (role) => {
     ROLE.current = role;
     draw();
-    expect(screen.queryByRole('region', { name: 'Cheaper than lately' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Prices/ })).toBeNull();
     expect(screen.queryByText(/could not be read/i)).toBeNull();
     expect(PRICE_READS).toEqual({ market: 0, index: 0, commodity: 0 });
   });

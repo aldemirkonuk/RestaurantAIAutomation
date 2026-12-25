@@ -19,8 +19,9 @@
  */
 
 import { Link } from 'react-router-dom';
+import { Why } from '@/components/mudavym/Why';
 import { Globe, RotateCw, Tag, TrendingDown, TriangleAlert } from 'lucide-react';
-import { EM, MONO, SANS, SERIF, stampOf } from './nt-format';
+import { EM, SANS, stampOf } from './nt-format';
 import { MarketPriceItem, useMarketPrice } from './useMarketPrice';
 
 function money(value: number | null, currency: string): string {
@@ -46,26 +47,26 @@ function Row({ item }: { item: MarketPriceItem }) {
     <li className="py-2" style={{ borderTop: '1px solid var(--paper-2)' }}>
       <div className="flex items-baseline justify-between gap-2">
         <span
-          className="min-w-0 flex-1 truncate text-[12.5px] font-semibold"
+          className="min-w-0 flex-1 break-words text-[14px] font-semibold"
           style={{ fontFamily: SANS, color: 'var(--ink-1)' }}
         >
           {item.productName ?? 'Unnamed product'}
         </span>
         <span
-          className="shrink-0 text-[12px] font-semibold"
-          style={{ fontFamily: MONO, color: 'var(--seal-deep)' }}
+          className="shrink-0 text-[13px] font-semibold"
+          style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--seal-deep)' }}
         >
           −{pct(item.fractionBelow)}
         </span>
       </div>
-      <p className="mt-0.5 text-[11.5px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-        <span style={{ fontFamily: MONO }}>{money(item.latestPrice, item.currency)}</span> now,
+      <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+        <span style={{ fontVariantNumeric: 'tabular-nums' }}>{money(item.latestPrice, item.currency)}</span> now,
         against{' '}
-        <span style={{ fontFamily: MONO }}>{money(item.averagePrice, item.currency)}</span> across
+        <span style={{ fontVariantNumeric: 'tabular-nums' }}>{money(item.averagePrice, item.currency)}</span> across
         the {item.averageOf ?? EM} earlier{' '}
         {item.averageOf === 1 ? 'sighting' : 'sightings'} in the window.
       </p>
-      <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+      <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
         {item.latestVendor ?? 'Vendor not named on the sighting'} ·{' '}
         {item.latestSource ?? EM} · {stampOf(item.latestAt)}
       </p>
@@ -79,43 +80,36 @@ export function MarketPricePanel() {
   return (
     <section
       aria-labelledby="nt-market"
-      className="rounded-xl p-3.5"
+      className="rounded-xl p-4"
       style={{ border: '1px solid var(--paper-2)', background: 'var(--paper-1)' }}
     >
       <div className="flex items-baseline justify-between gap-2">
         <h2
           id="nt-market"
-          className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em]"
-          style={{ fontFamily: MONO, color: 'var(--ink-4)' }}
+          className="nt-h2 flex items-start gap-2"
         >
-          <Tag size={12} strokeWidth={1.75} aria-hidden />
+          <Tag size={16} strokeWidth={1.75} aria-hidden />
           Cheaper than lately
         </h2>
         <button
           type="button"
           onClick={m.refresh}
           aria-label="Re-read the price register"
-          className="nt-ink rounded px-1.5 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal"
-          style={{
-            border: '1px solid var(--paper-2)',
-            background: 'transparent',
-            color: 'var(--ink-2)',
-            cursor: 'pointer',
-          }}
+          className="nt-btn"
         >
-          <RotateCw size={11} strokeWidth={1.75} aria-hidden />
+          <RotateCw size={16} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
 
-      {m.state === 'loading' && <div className="nt-skel mt-2 h-14" aria-hidden />}
+      {m.state === 'loading' && <div className="nt-skel" aria-hidden />}
 
       {m.state === 'unreadable' && (
         <p
           role="status"
-          className="mt-2 inline-flex items-start gap-1.5 text-[11.5px]"
+          className="mt-2 inline-flex items-start gap-1.5 text-[13px]"
           style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
         >
-          <TriangleAlert size={12} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
+          <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
           {m.failure?.forbidden
             ? `The price register refused this account (${m.failure.status ?? 'refused'}). Vendor pricing is owner and manager only, so nothing is claimed here either way.`
             : `The price register could not be swept (${m.failure?.message ?? 'no reason given'}). This box is unknown, not empty.`}
@@ -125,26 +119,21 @@ export function MarketPricePanel() {
       {m.state === 'ready' && m.items.length > 0 && (
         <>
           <p
-            className="mt-1.5 text-[13px]"
-            style={{ fontFamily: SERIF, fontStyle: 'italic', color: 'var(--ink-2)' }}
+            className="mt-2 text-[13px]"
+            style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
           >
             {m.items.length === 1
               ? 'One product is being quoted below what it had lately been going for.'
               : `${m.items.length} products are being quoted below what they had lately been going for.`}
           </p>
-          <ul className="mt-1.5">
+          <ul className="mt-2">
             {m.items.map((i) => (
               <Row key={i.productKey} item={i} />
             ))}
           </ul>
           <Link
             to="/vendor-prices"
-            className="nt-ink mt-2 inline-block rounded px-2 py-1 text-[11px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal"
-            style={{
-              fontFamily: SANS,
-              border: '1px solid var(--seal-ring)',
-              color: 'var(--seal-deep)',
-            }}
+            className="nt-btn mt-2"
           >
             Open the price ladder →
           </Link>
@@ -154,18 +143,17 @@ export function MarketPricePanel() {
       {m.state === 'ready' && m.publicSiteItems.length > 0 && (
         <div className="mt-3 pt-2" style={{ borderTop: '1px solid var(--paper-2)' }}>
           <h3
-            className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em]"
-            style={{ fontFamily: MONO, color: 'var(--ink-4)' }}
+            className="nt-h3 flex items-start gap-2"
           >
-            <Globe size={12} strokeWidth={1.75} aria-hidden />
+            <Globe size={16} strokeWidth={1.75} aria-hidden />
             Public vendor sites, tier 4
           </h3>
-          <p className="mt-1 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
             List prices read off vendors&rsquo; own web pages. They are compared only with each
             other, never against a price a vendor quoted this house, and they are never the basis
             of the list above.
           </p>
-          <ul className="mt-1.5">
+          <ul className="mt-2">
             {m.publicSiteItems.map((i) => (
               <Row key={`site:${i.productKey}`} item={i} />
             ))}
@@ -178,11 +166,11 @@ export function MarketPricePanel() {
         m.publicSiteItems.length === 0 &&
         m.scannedObservations === 0 && (
         <>
-          <p className="mt-1.5 text-[11.5px]" style={{ fontFamily: SANS, color: 'var(--ink-2)' }}>
+          <p className="mt-2 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-2)' }}>
             The price register holds no sightings at all — not for this house and not for the
             market. Nothing is being claimed about what anything costs.
           </p>
-          <p className="mt-1 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
             A sighting is written when a vendor page is read, or when someone records a price they
             were quoted. Until one of those has happened, this box has nothing to compare.
           </p>
@@ -194,11 +182,11 @@ export function MarketPricePanel() {
         m.publicSiteItems.length === 0 &&
         (m.scannedObservations ?? 0) > 0 && (
         <>
-          <p className="mt-1.5 text-[11.5px]" style={{ fontFamily: SANS, color: 'var(--ink-2)' }}>
+          <p className="mt-2 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-2)' }}>
             Nothing is below its recent average. {m.scannedObservations} sightings across{' '}
             {m.scannedProducts ?? EM} products were compared.
           </p>
-          <p className="mt-1 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
             {m.skippedThin ?? EM} products had fewer than {m.minObservations ?? EM} earlier
             sightings to average, {m.skippedNotBelow ?? EM} were level or dearer, and{' '}
             {m.skippedMixedCurrency ?? EM} mixed currencies and were left alone rather than
@@ -208,26 +196,23 @@ export function MarketPricePanel() {
       )}
 
       {m.state === 'ready' && (m.skippedUnrecognisedClass ?? 0) > 0 && (
-        <p className="mt-1 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
           {m.skippedUnrecognisedClass} sightings arrived with a source this box has no class for.
           They were ranked nowhere rather than folded in silently.
         </p>
       )}
 
-      <p
-        className="mt-2.5 pt-2 text-[10.5px]"
-        style={{ fontFamily: SANS, color: 'var(--ink-4)', borderTop: '1px solid var(--paper-2)' }}
-      >
+      <Why label="How this is worked out">
         The rule, in full: the newest sighting of a product against the mean of its{' '}
         {m.minObservations ?? EM} or more earlier sightings in the last {m.windowDays ?? EM} days,
         per 750ml equivalent, from prices this house was quoted. Public vendor-site list prices are
         ranked separately below, never in this list. The latest is
         not folded into its own average, and a sighting is only ever compared with another of its
         own class. This box reads prices; it never places an order.
-      </p>
+      </Why>
 
-      <p className="mt-1 text-[10.5px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-        <TrendingDown size={10} strokeWidth={1.75} aria-hidden className="mr-1 inline align-[-1px]" />
+      <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+        <TrendingDown size={16} strokeWidth={1.75} aria-hidden className="mr-1 inline align-[-1px]" />
         A price drop does not yet write a line in the book — nothing notifies you when this changes
         while you are elsewhere.
       </p>
