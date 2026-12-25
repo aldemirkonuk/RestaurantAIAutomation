@@ -138,7 +138,7 @@ async def _crawl_and_diff_async(restaurant_id: str) -> Dict[str, Any]:
         .maybe_single()
         .execute()
     )
-    if not rest_resp.data:
+    if not rest_resp or not rest_resp.data:
         logger.warning(
             "crawl_and_diff_task: restaurant_id=%s not found in restaurant_directory",
             restaurant_id,
@@ -157,7 +157,9 @@ async def _crawl_and_diff_async(restaurant_id: str) -> Dict[str, Any]:
         .maybe_single()
         .execute()
     )
-    frequency = (sched_resp.data or {}).get("crawl_frequency") or "weekly"
+    frequency = ((sched_resp and sched_resp.data) or {}).get(
+        "crawl_frequency"
+    ) or "weekly"
 
     if not website_url:
         logger.warning(
@@ -230,7 +232,7 @@ def _mark_crawl_error(restaurant_id: str, consecutive_inc: bool = False) -> None
             .maybe_single()
             .execute()
         )
-        if not resp.data:
+        if not resp or not resp.data:
             return
         current = resp.data.get("consecutive_failures") or 0
         new_count = current + (1 if consecutive_inc else 0)

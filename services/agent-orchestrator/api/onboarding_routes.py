@@ -5,6 +5,7 @@ FastAPI router for restaurant onboarding endpoints.
 Includes POST /api/v1/onboarding/extract for Claude Vision menu scanning.
 """
 
+import asyncio
 import hashlib
 import logging
 import smtplib
@@ -28,6 +29,7 @@ from services.field_confidence import (
     should_auto_block,
 )
 from jobs.haiku_tasks import haiku_enrich_task
+from utils.paging import fetch_all
 
 logger = logging.getLogger(__name__)
 
@@ -78,15 +80,12 @@ def _preflight_cap_check(supabase, cap_key: str) -> float:
     the thing not being blocked is unbounded spend.
     """
     try:
-        resp = (
-            supabase.table("api_spend")
+        rows = fetch_all(
+            lambda: supabase.table("api_spend")
             .select("cost_usd")
             .eq("restaurant_id", cap_key)
-            .execute()
         )
-        if resp.data:
-            return sum(row.get("cost_usd", 0.0) or 0.0 for row in resp.data)
-        return 0.0
+        return sum((row.get("cost_usd") or 0.0 for row in rows), 0.0)
     except Exception as exc:
         # cap_key derives from the request (restaurant id) — escaped so it cannot
         # forge a second log entry (CodeQL py/log-injection).
@@ -218,6 +217,143 @@ class MenuScanRequest(BaseModel):
         populate_by_name = True
 
 
+def _persist_wine(
+    supabase, cap_key: str, scan_session_id: str, cost: float, wine: dict
+) -> None:
+    """File one extracted wine for review and stamp its row id on `wine`.
+
+    Raises when the submission row was not written: the caller counts it.
+    """
+    # Build signature hash for deduplication
+    sig_str = (
+        (
+            f"{wine.get('wine_name', '')}-"
+            f"{wine.get('producer', '')}-"
+            f"{wine.get('vintage', '')}"
+        )
+        .lower()
+        .strip()
+    )
+    signature_hash = hashlib.sha256(sig_str.encode()).hexdigest()
+    # Reset per-wine submission_id so it is always freshly set from the insert response
+    wine.pop("submission_id", None)
+
+    # Phase 7: 3-tier field_confidence routing (FCONF-04)
+    fc: Dict[str, Any] = wine.get("field_confidence") or {}
+    accepted_fields, review_items, _rejected_fields = route_fields_by_threshold(fc)
+
+    # auto_blocked: field-ratio logic (CONTEXT.md D-02) — replaces old completeness threshold
+    auto_blocked = (
+        should_auto_block(fc)
+        if fc
+        else (wine.get("completeness_score", 0.0) < AUTO_BLOCK_THRESHOLD)
+    )
+
+    # Payload: start from flat accepted fields, augment with session metadata
+    # Rejected fields are omitted (left NULL in DB)
+    submission_payload: Dict[str, Any] = {
+        **{k: v for k, v in accepted_fields.items()},
+        "scan_session_id": scan_session_id,
+        "extraction_source": "claude_vision",
+        "extraction_cost_usd": cost,
+        "needs_review": wine.get("needs_review", False),
+        "completeness_score": wine.get("completeness_score", 0.0),
+    }
+
+    insert_resp = (
+        supabase.table("master_wine_library_submissions")
+        .insert(
+            {
+                # Server-resolved, never the caller-supplied body
+                # field: a studio user must not be able to write
+                # submissions into another tenant by editing JSON.
+                "restaurant_id": cap_key,
+                "submitted_by": "claude_vision",
+                "payload": submission_payload,
+                "field_confidence": fc or None,
+                "signature_hash": signature_hash,
+                "status": "pending_review",
+                "auto_blocked": auto_blocked,
+                "created_at": datetime.utcnow().isoformat(),
+            }
+        )
+        .execute()
+    )
+
+    # Stamp the real Supabase UUID onto the wine so the frontend
+    # can use it as submission_id for override requests.
+    if not insert_resp.data:
+        raise RuntimeError("the submission insert returned no row")
+    submission_id = insert_resp.data[0]["id"]
+    wine["submission_id"] = submission_id
+
+    # Insert field_review_queue rows for mid-confidence fields (FCONF-05)
+    if review_items:
+        queue_rows = [
+            {
+                "submission_id": submission_id,
+                "field_name": item["field_name"],
+                "current_value": item["current_value"],
+                "confidence": item["confidence"],
+                "source": item["source"],
+                "status": "pending",
+            }
+            for item in review_items
+        ]
+        try:
+            supabase.table("field_review_queue").insert(queue_rows).execute()
+            logger.debug(
+                "Inserted %d field_review_queue rows for submission %s",
+                len(queue_rows),
+                submission_id,
+            )
+        except Exception as qe:
+            logger.warning("field_review_queue insert failed (non-fatal): %s", qe)
+
+    # Queue Haiku enrichment for wines missing region/country/grape_variety
+    if _needs_enrichment(wine):
+        # Extract flat wine_name / vintage from FC or top-level
+        _wine_name = accepted_fields.get("wine_name") or wine.get("wine_name", "")
+        _vintage_raw = accepted_fields.get("vintage") or wine.get("vintage")
+        try:
+            haiku_enrich_task.delay(
+                wine_id=submission_id,
+                wine_name=_wine_name,
+                vintage=str(_vintage_raw) if _vintage_raw else None,
+            )
+            logger.info(
+                "Queued haiku enrichment for submission_id=%s wine='%s'",
+                submission_id,
+                _wine_name,
+            )
+        except Exception as exc:
+            # The wine is saved; only its enrichment is missing.
+            logger.warning(
+                "Could not queue haiku enrichment for submission_id=%s: %s",
+                submission_id,
+                exc,
+            )
+
+
+def _persist_wines(
+    supabase, cap_key: str, scan_session_id: str, cost: float, wines: List[dict]
+) -> List[str]:
+    """File every wine; return the names of the ones that could not be saved."""
+    unsaved: List[str] = []
+    for wine in wines:
+        try:
+            _persist_wine(supabase, cap_key, scan_session_id, cost, wine)
+        except Exception as exc:
+            logger.error(
+                "Failed to persist wine '%s' (session=%s): %s",
+                wine.get("wine_name"),
+                scan_session_id,
+                exc,
+            )
+            unsaved.append(str(wine.get("wine_name") or "Unnamed wine"))
+    return unsaved
+
+
 # =============================================================================
 # ENDPOINTS
 # =============================================================================
@@ -240,7 +376,8 @@ async def extract_menu_scan(
 
     Returns:
         200: All pages extracted successfully
-        207: Partial success (some pages failed, some succeeded)
+        207: Partial success (some pages failed, or some wines were not saved:
+             `unsaved_wines` names them and they carry no `submission_id`)
         401: No/invalid credentials
         402: Per-restaurant spend cap exceeded
         403: Authenticated, but no restaurant to attribute the spend to
@@ -267,16 +404,18 @@ async def extract_menu_scan(
         )
 
     # Key the cap on the authenticated identity, not on a request-body field.
-    cap_key = _resolve_cap_key(caller, supabase, request.restaurant_id)
+    cap_key = await asyncio.to_thread(
+        _resolve_cap_key, caller, supabase, request.restaurant_id
+    )
     try:
-        prior_spend = _preflight_cap_check(supabase, cap_key)
+        prior_spend = await asyncio.to_thread(_preflight_cap_check, supabase, cap_key)
     except CapLedgerUnavailable:
         raise HTTPException(
             status_code=503,
             detail="Spend ledger unavailable — extraction refused (fail closed).",
         )
     if prior_spend > PER_RESTAURANT_CAP_USD:
-        _send_cap_alert_email(cap_key, prior_spend)
+        await asyncio.to_thread(_send_cap_alert_email, cap_key, prior_spend)
         raise HTTPException(
             status_code=402,
             detail=(
@@ -318,153 +457,15 @@ async def extract_menu_scan(
         (result.total_cost_usd / result.total_wines) if result.total_wines > 0 else 0.0
     )
 
-    if supabase:
-        for wine in result.wines:
-            try:
-                # Build signature hash for deduplication
-                sig_str = (
-                    (
-                        f"{wine.get('wine_name', '')}-"
-                        f"{wine.get('producer', '')}-"
-                        f"{wine.get('vintage', '')}"
-                    )
-                    .lower()
-                    .strip()
-                )
-                signature_hash = hashlib.sha256(sig_str.encode()).hexdigest()
-                # Reset per-wine submission_id so it is always freshly set from the insert response
-                wine.pop("submission_id", None)
-
-                # Phase 7: 3-tier field_confidence routing (FCONF-04)
-                fc: Dict[str, Any] = wine.get("field_confidence") or {}
-                accepted_fields, review_items, _rejected_fields = (
-                    route_fields_by_threshold(fc)
-                )
-
-                # auto_blocked: field-ratio logic (CONTEXT.md D-02) — replaces old completeness threshold
-                auto_blocked = (
-                    should_auto_block(fc)
-                    if fc
-                    else (wine.get("completeness_score", 0.0) < AUTO_BLOCK_THRESHOLD)
-                )
-
-                # Payload: start from flat accepted fields, augment with session metadata
-                # Rejected fields are omitted (left NULL in DB)
-                _excluded = {"completeness_score", "needs_review", "field_confidence"}
-                submission_payload: Dict[str, Any] = {
-                    **{k: v for k, v in accepted_fields.items()},
-                    "scan_session_id": result.scan_session_id,
-                    "extraction_source": "claude_vision",
-                    "extraction_cost_usd": cost_per_wine,
-                    "needs_review": wine.get("needs_review", False),
-                    "completeness_score": wine.get("completeness_score", 0.0),
-                }
-
-                insert_resp = (
-                    supabase.table("master_wine_library_submissions")
-                    .insert(
-                        {
-                            # Server-resolved, never the caller-supplied body
-                            # field: a studio user must not be able to write
-                            # submissions into another tenant by editing JSON.
-                            "restaurant_id": cap_key,
-                            "submitted_by": "claude_vision",
-                            "payload": submission_payload,
-                            "field_confidence": fc or None,
-                            "signature_hash": signature_hash,
-                            "status": "pending_review",
-                            "auto_blocked": auto_blocked,
-                            "created_at": datetime.utcnow().isoformat(),
-                        }
-                    )
-                    .execute()
-                )
-
-                # Stamp the real Supabase UUID onto the wine so the frontend
-                # can use it as submission_id for override requests.
-                if insert_resp.data:
-                    wine["submission_id"] = insert_resp.data[0]["id"]
-
-                # Insert field_review_queue rows for mid-confidence fields (FCONF-05)
-                if insert_resp.data and review_items:
-                    submission_id = insert_resp.data[0]["id"]
-                    queue_rows = [
-                        {
-                            "submission_id": submission_id,
-                            "field_name": item["field_name"],
-                            "current_value": item["current_value"],
-                            "confidence": item["confidence"],
-                            "source": item["source"],
-                            "status": "pending",
-                        }
-                        for item in review_items
-                    ]
-                    try:
-                        supabase.table("field_review_queue").insert(
-                            queue_rows
-                        ).execute()
-                        logger.debug(
-                            "Inserted %d field_review_queue rows for submission %s",
-                            len(queue_rows),
-                            submission_id,
-                        )
-                    except Exception as qe:
-                        logger.warning(
-                            "field_review_queue insert failed (non-fatal): %s", qe
-                        )
-
-                # Queue Haiku enrichment for wines missing region/country/grape_variety
-                if insert_resp.data and _needs_enrichment(wine):
-                    submission_id = insert_resp.data[0]["id"]
-                    # Extract flat wine_name / vintage from FC or top-level
-                    _wine_name = accepted_fields.get("wine_name") or wine.get(
-                        "wine_name", ""
-                    )
-                    _vintage_raw = accepted_fields.get("vintage") or wine.get("vintage")
-                    haiku_enrich_task.delay(
-                        wine_id=submission_id,
-                        wine_name=_wine_name,
-                        vintage=str(_vintage_raw) if _vintage_raw else None,
-                    )
-                    logger.info(
-                        "Queued haiku enrichment for submission_id=%s wine='%s'",
-                        submission_id,
-                        _wine_name,
-                    )
-
-            except Exception as e:
-                logger.warning(
-                    "Failed to persist wine '%s' (session=%s): %s",
-                    wine.get("wine_name"),
-                    result.scan_session_id,
-                    e,
-                )
-                # Retry without submitted_by UUID if column type error
-                if "invalid input syntax for type uuid" in str(e).lower():
-                    try:
-                        sig_str = (
-                            (
-                                f"{wine.get('wine_name', '')}-"
-                                f"{wine.get('producer', '')}-"
-                                f"{wine.get('vintage', '')}"
-                            )
-                            .lower()
-                            .strip()
-                        )
-                        signature_hash = hashlib.sha256(sig_str.encode()).hexdigest()
-                        supabase.table("master_wine_library_submissions").insert(
-                            {
-                                "restaurant_id": cap_key,
-                                "submitted_by": None,
-                                "payload": submission_payload,
-                                "field_confidence": fc or None,
-                                "signature_hash": signature_hash,
-                                "status": "pending_review",
-                                "created_at": datetime.utcnow().isoformat(),
-                            }
-                        ).execute()
-                    except Exception as e2:
-                        logger.error("Retry insert also failed: %s", e2)
+    # Off the event loop: this is several round trips per wine on a sync client.
+    unsaved = await asyncio.to_thread(
+        _persist_wines,
+        supabase,
+        cap_key,
+        result.scan_session_id,
+        cost_per_wine,
+        result.wines,
+    )
 
     # Build response body
     response_body = {
@@ -475,10 +476,12 @@ async def extract_menu_scan(
         "pages_processed": result.pages_processed,
         "needs_review_count": result.needs_review_count,
         "page_errors": result.page_errors,
+        "unsaved_wines": unsaved,
     }
 
-    # HTTP 207 if partial failure (some pages failed, some wines extracted)
-    if result.page_errors and result.wines:
+    # HTTP 207 if partial failure: some pages failed, or some wines were read but
+    # not filed for review.
+    if unsaved or (result.page_errors and result.wines):
         return JSONResponse(status_code=207, content=response_body)
 
     return response_body

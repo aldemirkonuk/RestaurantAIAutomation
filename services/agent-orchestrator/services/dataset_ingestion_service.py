@@ -314,7 +314,7 @@ class DatasetIngestionService:
             .maybe_single()
             .execute()
         )
-        if not resp.data:
+        if not resp or not resp.data:
             logger.warning(
                 "DatasetIngestionService.enrich_wine: wine_id=%s not found", wine_id
             )

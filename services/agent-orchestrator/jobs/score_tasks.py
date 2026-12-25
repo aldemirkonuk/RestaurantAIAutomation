@@ -43,6 +43,7 @@ from supabase import create_client
 from config.settings import get_settings
 from jobs.celery_app import celery_app
 from services.spend_logger import get_spend_logger
+from utils.paging import fetch_all
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -123,7 +124,7 @@ async def _score_async(wine_id: str) -> Optional[Dict[str, Any]]:
         .maybe_single()
         .execute()
     )
-    if not resp.data:
+    if not resp or not resp.data:
         logger.warning(
             "_score_async: wine_id=%s not found in master_wine_library", wine_id
         )
@@ -146,6 +147,7 @@ async def _score_async(wine_id: str) -> Optional[Dict[str, Any]]:
     queries = build_critic_score_queries(wine_name, producer, vintage)
     new_scores: Dict[str, Any] = {}
     sources_found = 0
+    budget_reached = False
 
     # Score sources in priority order (5 critic sources)
     for source_key in (
@@ -164,6 +166,7 @@ async def _score_async(wine_id: str) -> Optional[Dict[str, Any]]:
                 source_key,
                 wine_id,
             )
+            budget_reached = True
             break
 
         _t0 = time.perf_counter()
@@ -242,6 +245,10 @@ async def _score_async(wine_id: str) -> Optional[Dict[str, Any]]:
         else:
             new_scores[source_key] = {"status": "not_found"}
 
+    if budget_reached and not new_scores:
+        # Nothing was looked up, so the stored scores are not refreshed.
+        return {"wine_id": wine_id, "status": "skipped_budget_cap", "sources_found": 0}
+
     # Retail pricing (Wine-Searcher via Serper — 6th Serper target)
     retail_price_avg: Optional[float] = wine.get("retail_price_avg")
     if check_and_reserve_search_budget():
@@ -316,8 +323,12 @@ async def _score_async(wine_id: str) -> Optional[Dict[str, Any]]:
     # Write to master_wine_library
     update_payload: Dict[str, Any] = {
         "critic_scores": merged_scores,
-        "scores_last_updated_at": datetime.now(timezone.utc).isoformat(),
     }
+    if not budget_reached:
+        # A half-done lookup stays stale, so the nightly sweep finishes it.
+        update_payload["scores_last_updated_at"] = datetime.now(
+            timezone.utc
+        ).isoformat()
     if retail_price_avg is not None:
         update_payload["retail_price_avg"] = retail_price_avg
 
@@ -469,12 +480,11 @@ def rescore_stale_wines_task() -> Dict[str, Any]:
     stale_cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
 
     # Fetch all wines with scores metadata — filter stale in Python (A4 workaround)
-    resp = (
-        supabase.table("master_wine_library")
-        .select("id, critic_scores, scores_last_updated_at")
-        .execute()
+    wines = fetch_all(
+        lambda: supabase.table("master_wine_library").select(
+            "id, critic_scores, scores_last_updated_at"
+        )
     )
-    wines = resp.data or []
     queued = 0
 
     for wine in wines:

@@ -101,7 +101,7 @@ async def _enrich_async(
         .maybe_single()
         .execute()
     )
-    existing_fc = (sub_resp.data or {}).get("field_confidence") or {}
+    existing_fc = ((sub_resp and sub_resp.data) or {}).get("field_confidence") or {}
 
     # Merge Haiku field_confidence into Vision field_confidence
     # Vision data preserved when its confidence >= Haiku confidence (D-08)

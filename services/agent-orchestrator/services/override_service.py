@@ -296,7 +296,7 @@ def _apply_override_to_submission(
             .maybe_single()
             .execute()
         )
-        if not resp.data:
+        if not resp or not resp.data:
             raise ValueError(f"Submission {submission_id} not found")
         existing_fc = (resp.data or {}).get("field_confidence") or {}
     except Exception as exc:
@@ -489,7 +489,7 @@ def check_and_update_trust(
             )
             count = (
                 (ur_resp.data or {}).get("consecutive_approved_overrides", 0)
-                if ur_resp.data
+                if ur_resp and ur_resp.data
                 else 0
             )
             if count >= threshold:

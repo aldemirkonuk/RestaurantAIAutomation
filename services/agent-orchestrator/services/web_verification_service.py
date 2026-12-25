@@ -511,7 +511,7 @@ def lookup_producer(normalized_name: str) -> Optional[Dict[str, Any]]:
             .maybe_single()
             .execute()
         )
-        return resp.data or None
+        return (resp.data or None) if resp else None
     except Exception as exc:
         logger.warning(
             "lookup_producer: DB error for %r (fail open): %s", normalized_name, exc

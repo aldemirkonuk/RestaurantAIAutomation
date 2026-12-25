@@ -60,6 +60,7 @@ from services.library_promotion import (
     insert_library_row,
     parse_vintage,
 )
+from utils.paging import fetch_all
 
 logger = logging.getLogger(__name__)
 
@@ -157,7 +158,7 @@ def get_session_timeline(
             .maybe_single()
             .execute()
         )
-        if not session_resp.data:
+        if not session_resp or not session_resp.data:
             raise HTTPException(status_code=404, detail="Session not found")
         session = session_resp.data
 
@@ -224,7 +225,7 @@ def submit_override(
             .maybe_single()
             .execute()
         )
-        if not sub_resp.data:
+        if not sub_resp or not sub_resp.data:
             raise HTTPException(status_code=404, detail="Submission not found")
         fc = sub_resp.data.get("field_confidence") or {}
         field_entry = fc.get(body.field_name)
@@ -444,7 +445,7 @@ def _hydrate_queue_rows(supabase, rows: list[dict]) -> list[dict]:
         hydrated.append(
             {
                 **row,
-                "wine_name": payload.get("name"),
+                "wine_name": payload.get("name") or payload.get("wine_name"),
                 "vintage": str(vintage) if vintage is not None else None,
                 "actor_email": email_by_actor.get(actor_id),
                 "actor_role": role_by_actor.get(actor_id),
@@ -473,7 +474,7 @@ def decide_override(
         .maybe_single()
         .execute()
     )
-    if not ov_resp.data:
+    if not ov_resp or not ov_resp.data:
         raise HTTPException(status_code=404, detail="Override not found")
     ov = ov_resp.data
     if ov["promotion_status"] != "pending":
@@ -483,14 +484,25 @@ def decide_override(
         )
 
     approved = body.decision == "approved"
-    supabase.table("override_events").update(
-        {
-            "promotion_status": "approved" if approved else "rejected",
-            "approved_by": user["sub"],
-            "approval_note": body.note,
-            "decided_at": datetime.now(timezone.utc).isoformat(),
-        }
-    ).eq("id", override_id).execute()
+    # The pending predicate, not the read above, decides between two reviewers.
+    claim = (
+        supabase.table("override_events")
+        .update(
+            {
+                "promotion_status": "approved" if approved else "rejected",
+                "approved_by": user["sub"],
+                "approval_note": body.note,
+                "decided_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        .eq("id", override_id)
+        .eq("promotion_status", "pending")
+        .execute()
+    )
+    if not claim.data:
+        raise HTTPException(
+            status_code=409, detail="Override already decided by someone else"
+        )
 
     if approved:
         try:
@@ -503,6 +515,20 @@ def decide_override(
             )
         except Exception as exc:
             logger.error("decide_override: apply failed: %s", exc)
+            # Back to pending, or the approval would stand with nothing applied
+            # and no way to try again.
+            supabase.table("override_events").update(
+                {
+                    "promotion_status": "pending",
+                    "approved_by": None,
+                    "approval_note": None,
+                    "decided_at": None,
+                }
+            ).eq("id", override_id).eq("promotion_status", "approved").execute()
+            raise HTTPException(
+                status_code=503,
+                detail="The correction could not be applied. It is still pending.",
+            )
 
         # T-14-08: attempt library promotion — non-fatal, but reported.
         library = _library_outcome(supabase, ov["submission_id"], "decide_override")
@@ -591,7 +617,7 @@ def redeem_invite(
             .maybe_single()
             .execute()
         )
-        if not tok_resp.data:
+        if not tok_resp or not tok_resp.data:
             raise HTTPException(status_code=404, detail="Invite token not found")
         tok = tok_resp.data
         if tok.get("used_at"):
@@ -699,24 +725,18 @@ def get_studio_metrics(
         raise HTTPException(status_code=503, detail="Database not available")
     computed_at = datetime.now(timezone.utc).isoformat()
     try:
-        ov_resp = (
-            supabase.table("override_events")
-            .select(
+        overrides = fetch_all(
+            lambda: supabase.table("override_events").select(
                 "promotion_status, created_at, decided_at, actor_id, field_name, submission_id"
-            )
-            .limit(10000)
-            .execute()
+            ),
+            max_rows=10_000,
         )
-        overrides = ov_resp.data or []
-
-        corr_resp = (
-            supabase.table("field_corrections")
+        corrections = fetch_all(
+            lambda: supabase.table("field_corrections")
             .select("submission_id, field_name")
-            .not_.is_("corrected_by", "null")
-            .limit(10000)
-            .execute()
+            .not_.is_("corrected_by", "null"),
+            max_rows=10_000,
         )
-        corrections = corr_resp.data or []
 
         total = len(overrides)
         approved = sum(1 for o in overrides if o["promotion_status"] == "approved")
@@ -895,6 +915,21 @@ def get_contributors(
         raise HTTPException(status_code=503, detail="Database query failed")
 
 
+def _set_contributor_revoked_at(supabase, user_id: str, value: Optional[str]) -> None:
+    """Write revoked_at, or 404 when the user has no contributor role to change."""
+    resp = (
+        supabase.table("user_roles")
+        .update({"revoked_at": value})
+        .eq("user_id", user_id)
+        .eq("role", "certified_contributor")
+        .execute()
+    )
+    if not resp.data:
+        raise HTTPException(
+            status_code=404, detail="This user has no certified contributor role"
+        )
+
+
 # --- PATCH /contributors/{user_id}/revoke ---
 @studio_router.patch("/contributors/{user_id}/revoke")
 def revoke_contributor(
@@ -906,9 +941,9 @@ def revoke_contributor(
     if not supabase:
         raise HTTPException(status_code=503, detail="Database not available")
     try:
-        supabase.table("user_roles").update(
-            {"revoked_at": datetime.now(timezone.utc).isoformat()}
-        ).eq("user_id", user_id).eq("role", "certified_contributor").execute()
+        _set_contributor_revoked_at(
+            supabase, user_id, datetime.now(timezone.utc).isoformat()
+        )
         # Both are request-derived — sub is a JWT claim, user_id is the path param.
         logger.info(
             "review_admin %s revoked contributor %s",
@@ -916,6 +951,8 @@ def revoke_contributor(
             sanitize_for_log(user_id),
         )
         return {"revoked": True, "user_id": user_id}
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error(
             "revoke_contributor failed for %s: %s", sanitize_for_log(user_id), exc
@@ -934,15 +971,15 @@ def enable_contributor(
     if not supabase:
         raise HTTPException(status_code=503, detail="Database not available")
     try:
-        supabase.table("user_roles").update({"revoked_at": None}).eq(
-            "user_id", user_id
-        ).eq("role", "certified_contributor").execute()
+        _set_contributor_revoked_at(supabase, user_id, None)
         logger.info(
             "review_admin %s enabled contributor %s",
             sanitize_for_log(user["sub"]),
             sanitize_for_log(user_id),
         )
         return {"enabled": True, "user_id": user_id}
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error(
             "enable_contributor failed for %s: %s", sanitize_for_log(user_id), exc
@@ -980,7 +1017,7 @@ def promote_to_library(
         logger.error("promote_to_library: fetch submission failed: %s", exc)
         raise HTTPException(status_code=503, detail="Failed to fetch submission")
 
-    if not sub_resp.data:
+    if not sub_resp or not sub_resp.data:
         raise HTTPException(status_code=404, detail="Submission not found")
 
     submission = sub_resp.data
@@ -1096,15 +1133,17 @@ def disable_contributor(
     if not supabase:
         raise HTTPException(status_code=503, detail="Database not available")
     try:
-        supabase.table("user_roles").update(
-            {"revoked_at": datetime.now(timezone.utc).isoformat()}
-        ).eq("user_id", user_id).eq("role", "certified_contributor").execute()
+        _set_contributor_revoked_at(
+            supabase, user_id, datetime.now(timezone.utc).isoformat()
+        )
         logger.info(
             "review_admin %s disabled contributor %s",
             sanitize_for_log(user["sub"]),
             sanitize_for_log(user_id),
         )
         return {"disabled": True, "user_id": user_id}
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error(
             "disable_contributor failed for %s: %s", sanitize_for_log(user_id), exc

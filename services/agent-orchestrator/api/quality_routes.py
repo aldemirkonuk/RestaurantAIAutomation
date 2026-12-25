@@ -224,7 +224,7 @@ def patch_review_queue(
         logger.error("patch_review_queue fetch error: %s", exc)
         raise HTTPException(status_code=503, detail="Database query failed")
 
-    if not resp.data:
+    if not resp or not resp.data:
         raise HTTPException(
             status_code=404, detail=f"Submission {submission_id} not found"
         )
