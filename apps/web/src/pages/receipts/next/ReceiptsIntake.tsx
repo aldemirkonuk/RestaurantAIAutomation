@@ -103,9 +103,8 @@ export type FileOutcome =
 export function outcomeOf(name: string, r: DeskUploadReply): FileOutcome {
   const linkRefused = r.linkRefused ?? [];
   // Before `duplicate`: a file sent again that is on file and still unread is not settled.
-  const { unread } = r as DeskUploadReply & { unread?: string };
-  if (unread)
-    return { name, kind: 'unread', documentId: r.duplicateOf?.documentId ?? r.documentId, reason: unread, linkRefused };
+  if (r.unread)
+    return { name, kind: 'unread', documentId: r.duplicateOf?.documentId ?? r.documentId, reason: r.unread, linkRefused };
   if (r.duplicate)
     return {
       name,

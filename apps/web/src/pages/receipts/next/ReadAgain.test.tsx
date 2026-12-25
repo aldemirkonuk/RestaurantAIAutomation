@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ProcurementDocument } from '../../../services/api/documents';
-import { ReadAgain, isUnreadPaper } from './ReadAgain';
+import { ReadAgain, isUnreadPaper, nothingWasRead } from './ReadAgain';
 
 const post = vi.hoisted(() => vi.fn());
 vi.mock('../../../services/api/client', () => ({ apiClient: { post } }));
@@ -33,6 +33,21 @@ describe('isUnreadPaper', () => {
     expect(isUnreadPaper({ ...p, extraction_confidence: 0.2 })).toBe(false);
     expect(isUnreadPaper({ ...p, doc_type: 'invoice' })).toBe(false);
     expect(isUnreadPaper({ ...p, status: 'verified' })).toBe(false);
+  });
+});
+
+describe('nothingWasRead', () => {
+  const empty = { doc_type: 'invoice', status: 'needs_review', doc_number: null, doc_date: null, total: null } as ProcurementDocument;
+  it('needs no line and no figure at all', () => {
+    expect(nothingWasRead(empty, 0, true)).toBe(true);
+    expect(nothingWasRead(empty, 1, true)).toBe(false);
+    expect(nothingWasRead({ ...empty, total: 40 }, 0, true)).toBe(false);
+    expect(nothingWasRead({ ...empty, doc_number: 'SYN-1' }, 0, true)).toBe(false);
+    expect(nothingWasRead({ ...empty, doc_type: 'statement' }, 0, true)).toBe(false);
+  });
+  it('is not claimed while the lines are unknown, or while a total may be withheld', () => {
+    expect(nothingWasRead(empty, undefined, true)).toBe(false);
+    expect(nothingWasRead(empty, 0, false)).toBe(false);
   });
 });
 

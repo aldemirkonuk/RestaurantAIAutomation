@@ -9,18 +9,8 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { apiClient } from '../../../services/api/client';
-import type { DeskUploadReply, ProcurementDocument } from '../../../services/api/documents';
+import { documentsApi, type ProcurementDocument } from '../../../services/api/documents';
 import { sentence, serverMessage } from './rc2-format';
-
-/** `POST /procurement/documents/:id/read-again` answers like an upload does. */
-export type ReadAgainReply = Pick<DeskUploadReply, 'documentId' | 'duplicate' | 'duplicateOf'>;
-
-export async function readAgain(documentId: string): Promise<ReadAgainReply> {
-  // As long as an upload's read: the gateway allows the model 120 s.
-  const { data } = await apiClient.post(`/procurement/documents/${documentId}/read-again`, {}, { timeout: 150_000 });
-  return data;
-}
 
 /** The gateway's own test (`isUnread`, document-intake.service.ts). A confidence nobody recorded is not a zero. */
 export function isUnreadPaper(
@@ -31,6 +21,31 @@ export function isUnreadPaper(
     (d.status === 'needs_review' || d.status === 'received') &&
     d.extraction_confidence != null &&
     Number(d.extraction_confidence) === 0
+  );
+}
+
+/**
+ * Not one line and not one figure came off the paper, so there is no
+ * transcription to confirm. A paper with a number, a date, a sender or a total
+ * and no lines was read in part: that can still be confirmed. A statement holds
+ * payments and never lines. `seesAmounts` false means a null total may be a
+ * withheld one, so it proves nothing.
+ */
+export function nothingWasRead(
+  d: ProcurementDocument & { vendorName?: string | null },
+  lineCount: number | undefined,
+  seesAmounts: boolean,
+): boolean {
+  if (lineCount) return false;
+  if (isUnreadPaper(d)) return true;
+  return (
+    lineCount === 0 &&
+    seesAmounts &&
+    d.doc_type !== 'statement' &&
+    !d.doc_number &&
+    !d.doc_date &&
+    !d.vendorName &&
+    d.total == null
   );
 }
 
@@ -47,7 +62,7 @@ export function useReadAgain(documentId: string): { state: ReadAgainState; read:
     if (state.kind === 'busy') return;
     setState({ kind: 'busy' });
     try {
-      const r = await readAgain(documentId);
+      const r = await documentsApi.readAgain(documentId);
       setState({
         kind: 'done',
         words: r.duplicateOf ? `It is read now. ${sentence(r.duplicateOf.reason)}` : 'It is read now. Check it against the paper.',

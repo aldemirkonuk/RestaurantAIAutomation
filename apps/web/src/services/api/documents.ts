@@ -78,6 +78,8 @@ export interface SaleCostCoverage {
 
 export interface ProcurementDocument {
   id: string
+  /** What the reader gave. The detail route sends it; a list row may leave it out. */
+  extracted?: DocumentReading | null
   /** The rate the paper was filed at (newest conversion on its audit trail); null when never converted. */
   filedAt?: { from: string; to: string; rate: number; rateDate: string; sentence: string } | null
   /** Says so when that rate could not be read; a failed read is not "never converted". */
@@ -972,6 +974,16 @@ export const documentsApi = {
     return data
   },
 
+  /**
+   * Read a kept but unread paper's own file once more. It writes the paper's
+   * lines and no stock, cost or order. As long as an upload's read: the gateway
+   * allows the model 120 s.
+   */
+  async readAgain(documentId: string): Promise<DeskUploadReply> {
+    const { data } = await apiClient.post(`/procurement/documents/${documentId}/read-again`, {}, { timeout: 150_000 })
+    return data
+  },
+
   /** Every split line of this paper, by line then part. */
   async lineParts(documentId: string): Promise<{ parts: LinePart[] }> {
     const { data } = await apiClient.get(`/procurement/documents/${documentId}/parts`)
@@ -998,6 +1010,25 @@ export interface DeskUploadReply {
   duplicateOf?: { documentId: string; docNumber: string; reason: string }
   linkRefused?: string[]
   amountsWithheld?: true
+  /** The paper is kept but nobody read it, and why (the reader was off or busy). */
+  unread?: string
+}
+
+/** What the reader was unsure of; `lineNo` null is the paper as a whole. */
+export interface FieldCheck {
+  lineNo: number | null
+  field: string
+  why: string
+}
+
+/**
+ * The paper as the reader gave it. Only the keys a page reads are named. Staff
+ * get the lines without `fieldChecks`, whose sentences may hold amounts.
+ */
+export interface DocumentReading {
+  fieldChecks?: FieldCheck[]
+  /** `unreadQty`: the stored 0 is a quantity nobody read. It goes once a person types one. */
+  lines?: Array<{ lineNo: number; unreadQty?: true } & Record<string, unknown>>
 }
 
 /** One emailed attachment and what became of it. */
