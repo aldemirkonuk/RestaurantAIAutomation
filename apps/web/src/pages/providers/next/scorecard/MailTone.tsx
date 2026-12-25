@@ -32,7 +32,7 @@ import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ink } from '../../../../lib/mudavym/motion';
-import { MONO, SANS, SERIF } from '../pv-format';
+import { SANS, SERIF } from '../pv-format';
 import { SC } from './sc-copy';
 import { dayLabel, formatsOf } from './sc-format';
 import type { Formats } from './sc-format';
@@ -42,19 +42,16 @@ import { serverMessage, useVendorCard, useVendorMail } from './useVendorScorecar
 const WINDOW = 90 as const;
 
 const eyebrow: React.CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9.5,
+  fontSize: 14,
   fontWeight: 600,
-  letterSpacing: '0.14em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
   margin: '14px 0 6px',
 };
 
 const standing: React.CSSProperties = {
   margin: '0 0 4px',
-  fontFamily: MONO,
-  fontSize: 10,
+  fontVariantNumeric: 'tabular-nums',
+  fontSize: 12,
   lineHeight: 1.6,
   letterSpacing: '0.02em',
   color: 'var(--ink-4, #665D50)',
@@ -62,7 +59,7 @@ const standing: React.CSSProperties = {
 
 const note: React.CSSProperties = {
   margin: '10px 0 0',
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: 1.45,
   color: 'var(--ink-4, #665D50)',
 };
@@ -72,7 +69,7 @@ function Message({ m, f }: { m: MailMessage; f: Formats }) {
     <div data-testid="mail-message" style={{ padding: '9px 0', borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
       <div
         className="flex items-baseline justify-between"
-        style={{ gap: 12, fontFamily: MONO, fontSize: 10, letterSpacing: '0.02em', color: 'var(--ink-4, #665D50)' }}
+        style={{ gap: 12, fontVariantNumeric: 'tabular-nums', fontSize: 12, letterSpacing: '0.02em', color: 'var(--ink-4, #665D50)' }}
       >
         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {dayLabel(m.at, f)} · {m.subject ?? SC.mail.noSubject}
@@ -103,7 +100,7 @@ function Message({ m, f }: { m: MailMessage; f: Formats }) {
           {m.quote}
         </q>
       ) : (
-        <p style={{ margin: '4px 0 0', fontSize: 11, lineHeight: 1.45, fontStyle: 'italic', color: 'var(--ink-4, #665D50)' }}>
+        <p style={{ margin: '4px 0 0', fontSize: 12, lineHeight: 1.45, fontStyle: 'italic', color: 'var(--ink-4, #665D50)' }}>
           {m.notAssessed ?? m.quoteMissing}
         </p>
       )}
@@ -151,7 +148,7 @@ export function MailTone({ providerId }: { providerId: string }) {
             className="mt-act"
             style={{
               marginTop: 6,
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: 600,
               padding: '4px 10px',
               borderRadius: 8,
@@ -185,7 +182,7 @@ export function MailTone({ providerId }: { providerId: string }) {
             className="mt-act"
             style={{
               marginTop: 6,
-              fontSize: 11.5,
+              fontSize: 12,
               fontWeight: 600,
               padding: '4px 10px',
               borderRadius: 8,
@@ -222,7 +219,7 @@ export function MailTone({ providerId }: { providerId: string }) {
                   onClick={() => setAll((v) => !v)}
                   className="mt-act"
                   style={{
-                    fontSize: 12.5,
+                    fontSize: 14,
                     fontWeight: 600,
                     padding: 0,
                     border: 0,
@@ -238,13 +235,13 @@ export function MailTone({ providerId }: { providerId: string }) {
                 to={`/communications?tab=mail&with=${encodeURIComponent(`vendor:${providerId}`)}`}
                 data-testid="mail-open-in-mail"
                 className="mt-act"
-                style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)', textDecoration: 'none' }}
+                style={{ fontSize: 14, fontWeight: 600, color: 'var(--seal-deep, #14515C)', textDecoration: 'none' }}
               >
                 {SC.mail.open}
               </Link>
             </span>
             {q.data.messages.length > q.data.shown && !all && (
-              <span style={{ fontFamily: MONO, fontSize: 10, color: 'var(--ink-4, #665D50)' }}>
+              <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                 {SC.mail.earlier(q.data.messages.length - q.data.shown)}
                 {q.data.beyondCap > 0 ? SC.mail.beyond(q.data.beyondCap) : ''}
               </span>

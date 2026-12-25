@@ -1,27 +1,18 @@
 /**
- * ProvidersNext — the Mudavym redesign of `/providers` (ADR 0045 §5 wave,
- * MAKEOVER-VERDICTS: MERGE).
+ * /vendors: who do I buy from, and is anything wrong (ADR 0443).
  *
- * The verdict, enforced in structure: the founder liked today's page for its
- * "small buckets" (less crowded) and the redesign for its digital twin. The
- * combination is a quiet grid of small, closed vendor cards — each carrying
- * at most THREE real facts (open orders · lead time · last contact) — with
- * everything learned held back for the TwinSheet. Crowding came from putting
- * the twin on the card; the fix is a card that promises less.
+ * One row a vendor: name, how they did, what is open with them. A vendor with
+ * an order past its date comes first. Everything else is in the vendor's sheet.
  *
- * Motions (documented in 06-pages/providers.md §Motions used):
- * - sheet open = settle (320ms house curve, slide from the right);
- * - card hover = ink (160ms border/urge shift), no lift, no scale.
- *
- * Honesty rules: an unknown open-order count is an em dash (the orders book
- * unreachable ≠ zero open orders); a vendor never contacted says so.
+ * An unknown open-order count is an em dash, never a zero, and a scorecard that
+ * could not be read says so: no vendor is shown as clean on a failed read.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Wordmark } from "@/components/mudavym";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PageHead } from "../../../components/mudavym/PageHead";
 import type { Provider } from "../../../services/api/providers";
-import { ink } from "../../../lib/mudavym/motion";
-import { EM, MONO, SANS, SERIF, fmtDays, fmtLastContact } from "./pv-format";
+import { useArrive, useReflow } from "../../../lib/mudavym/pageMotion";
+import { EM } from "./pv-format";
 import { TwinSheet } from "./TwinSheet";
 import { NewVendorSheet } from "./NewVendorSheet";
 import { businessTypeLabel } from "./VendorRecordEdit";
@@ -35,14 +26,16 @@ import { SlidingPill } from "../../../components/mudavym/SlidingPill";
 import {
   BookSearchBar,
   FindNewVendors,
+  ScopeBasis,
   ScopeNotice,
   VendorScopeBar,
 } from "./VendorScopes";
-import { soldTag, supplierTag } from "./vendor-scope";
+import { soldTag, supplierShort, supplierTag } from "./vendor-scope";
 import { RollCall } from './scorecard/RollCall';
 import { SC } from './scorecard/sc-copy';
 import { useRollCall } from './scorecard/useVendorScorecard';
 import type { VendorScorecard } from './scorecard/scorecard-types';
+import './vendors.css';
 
 /**
  * The card's one behavioural fact (ADR 0207, sketch 117 A; MAKEOVER-VERDICTS
@@ -89,121 +82,88 @@ function vendorFromUrl(): string | null {
   return asked && asked.trim() ? asked.trim() : null;
 }
 
-function BucketCard({
+/** Orders with this vendor past their date: said late by a person, or not yet asked about. */
+interface Trouble {
+  late: number;
+  unsure: number;
+}
+const NO_TROUBLE: Trouble = { late: 0, unsure: 0 };
+
+function troubleOf(v: VendorScorecard): Trouble {
+  const over = v.measures?.find((m) => m.key === 'onTime')?.overdue;
+  return { late: over?.confirmed ?? 0, unsure: over?.unconfirmed ?? 0 };
+}
+
+/** "77% on time · 17 of 22" and "3 orders — too few to score", cut to their first half for a row. */
+const short = (text: string) => text.split(/ · | — /)[0];
+
+function VendorRow({
   vm,
   ordersKnown,
   did,
-  onOpen,
+  trouble,
   tag,
+  onOpen,
 }: {
   vm: ProviderCardVM;
   ordersKnown: boolean;
   did?: DidFact;
+  trouble: Trouble;
+  /** Why this vendor is on the list: `full` is the evidence, `short` what fits. */
+  tag?: { short: string; full: string } | null;
   onOpen: () => void;
-  /** On "Supplies my menu": what the evidence is (item 36). Not a fourth fact. */
-  tag?: string | null;
 }) {
   const p = vm.provider;
-  const open =
-    !ordersKnown || vm.openOrders === null ? EM : String(vm.openOrders);
+  const open = !ordersKnown || vm.openOrders === null ? EM : String(vm.openOrders);
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="pv-card text-left"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-        padding: "14px 16px",
-        borderRadius: 12,
-        border: "1px solid var(--paper-2, #EAE4D8)",
-        background: "var(--paper-1, #F3EFE6)",
-        cursor: "pointer",
-        transition: `border-color ${ink.ms}ms ${ink.easing}, background ${ink.ms}ms ${ink.easing}`,
-        fontFamily: SANS,
-      }}
-    >
-      <div>
-        <span
-          style={{
-            fontFamily: MONO,
-            fontSize: 8.5,
-            fontWeight: 600,
-            letterSpacing: "0.14em",
-            textTransform: "uppercase",
-            color: "var(--seal-deep, #14515C)",
-          }}
-        >
-          {/* "Not stated" when nobody stated one (founder answer 12, 2026-09-21) — never blank, never a guessed type. */}
-          {businessTypeLabel(p.primaryBusinessType)}
+    <button type="button" onClick={onOpen} className="pv-row">
+      <span className="pv-row__who">
+        <span className="pv-row__name">{p.name}</span>
+        <span className="pv-row__sub">
+          <span>{businessTypeLabel(p.primaryBusinessType)}</span>
+          {tag && (
+            <>
+              {' · '}
+              <span data-testid="supply-tag" title={tag.full}>
+                {tag.short}
+              </span>
+            </>
+          )}
         </span>
+      </span>
+      {trouble.late > 0 ? (
+        <span className="pv-flag" data-testid="pv-flag">{`${trouble.late} late`}</span>
+      ) : trouble.unsure > 0 ? (
+        <span className="pv-flag pv-flag--ask" data-testid="pv-flag">{`${trouble.unsure} overdue, not confirmed`}</span>
+      ) : (
         <span
-          style={{
-            display: "block",
-            fontFamily: SERIF,
-            fontSize: 16,
-            fontWeight: 600,
-            letterSpacing: "-0.01em",
-            lineHeight: 1.2,
-            color: "var(--ink-1, #211C16)",
-          }}
+          data-testid="pv-card-did"
+          className="pv-row__did"
+          data-soft={did && did.outcome === 'answered' ? undefined : ''}
+          title={did ? `${SC.page.didLabel}: ${did.text}` : undefined}
         >
-          {p.name}
+          {did === undefined ? EM : did === null ? SC.page.didFailed : short(did.text)}
         </span>
-        {tag && (
-          <span
-            data-testid="supply-tag"
-            style={{ display: 'block', marginTop: 2, fontSize: 11, color: 'var(--ink-4, #665D50)' }}
-          >
-            {tag}
-          </span>
-        )}
-      </div>
-      <dl
-        style={{
-          margin: 0,
-          display: "grid",
-          gap: 2,
-          fontSize: 11.5,
-          color: "var(--ink-2, #4F473C)",
-        }}
-      >
-        <div className="flex justify-between gap-3">
-          <dt style={{ color: "var(--ink-4, #665D50)" }}>Open orders</dt>
-          <dd
-            style={{
-              margin: 0,
-              fontFamily: MONO,
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
-            {open}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt style={{ color: "var(--ink-4, #665D50)" }}>Lead time</dt>
-          <dd style={{ margin: 0 }}>{fmtDays(vm.leadTimeDays)}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt style={{ color: "var(--ink-4, #665D50)" }}>Contact</dt>
-          <dd style={{ margin: 0 }}>{fmtLastContact(vm.lastContact)}</dd>
-        </div>
-        <div className="flex justify-between gap-3" data-testid="pv-card-did">
-          <dt style={{ color: 'var(--ink-4, #665D50)', whiteSpace: 'nowrap' }}>{SC.page.didLabel}</dt>
-          <dd
-            style={{
-              margin: 0,
-              textAlign: 'right',
-              fontStyle: did && did.outcome === 'answered' ? 'normal' : 'italic',
-              color: did === null ? 'var(--alarm, #A33A2B)' : undefined,
-            }}
-          >
-            {did === undefined ? EM : did === null ? SC.page.didFailed : did.text}
-          </dd>
-        </div>
-      </dl>
+      )}
+      <span className="pv-row__open">
+        <span>{open}</span>
+        <small>open</small>
+      </span>
+      <span className="pv-row__go" aria-hidden="true" />
     </button>
+  );
+}
+
+function VendorList({ rows }: { rows: { id: string; node: ReactNode }[] }) {
+  const ref = useReflow<HTMLUListElement>(rows.map((r) => r.id).join('|'));
+  return (
+    <ul ref={ref} className="pv-list">
+      {rows.map((r) => (
+        <li key={r.id} data-key={r.id}>
+          {r.node}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -223,6 +183,8 @@ export default function ProvidersNext() {
   );
   const [openProvider, setOpenProvider] = useState<Provider | null>(null);
   const [adding, setAdding] = useState(false);
+  /** Why the opened vendor was on the list, whole; the row shows only its count. */
+  const [openedWhy, setOpenedWhy] = useState<string | null>(null);
   const [view, setView] = useState<ProvidersView>(viewFromUrl);
   const chooseView = (next: ProvidersView) => {
     setView(next);
@@ -239,6 +201,12 @@ export default function ProvidersNext() {
   // has not been read yet — the dash, never "could not be read", which is kept
   // for a read that failed.
   const didFor = (id: string): DidFact => (roll.isError ? null : roll.data ? didById.get(id) : undefined);
+  const troubleById = useMemo(() => {
+    const m = new Map<string, Trouble>();
+    for (const v of roll.data?.vendors ?? []) m.set(v.providerId, troubleOf(v));
+    return m;
+  }, [roll.data]);
+  const troubleFor = (id: string) => troubleById.get(id) ?? NO_TROUBLE;
   /*
    * A sheet opened FROM THE CURRENCY PROMPT — the panel's link or `?vendor=` —
    * carries the reason it was opened, so `UsualCurrencySection` can put the
@@ -258,6 +226,7 @@ export default function ProvidersNext() {
     const found = data.cards.find((vm) => vm.provider.id === id);
     if (!found) return;
     setOpenedForCurrency(true);
+    setOpenedWhy(null);
     setOpenProvider(found.provider);
   };
 
@@ -270,40 +239,72 @@ export default function ProvidersNext() {
     if (!found) return;
     asked.current = null;
     setOpenedForCurrency(true);
+    setOpenedWhy(null);
     setOpenProvider(found.provider);
   }, [data.cards]);
 
+  const arrive = useArrive<HTMLDivElement>(data.hasData);
+
+  const openOrders = data.ordersKnown ? data.cards.reduce((n, vm) => n + (vm.openOrders ?? 0), 0) : null;
+  const late = data.cards.reduce((n, vm) => n + troubleFor(vm.provider.id).late, 0);
+  const unsure = data.cards.reduce((n, vm) => n + troubleFor(vm.provider.id).unsure, 0);
+  const status = !data.hasData
+    ? data.isError
+      ? 'Not read'
+      : 'Reading your vendors…'
+    : [
+        // On the book the All tab already counts them.
+        view === 'book' && openOrders !== null
+          ? null
+          : `${data.cards.length} vendor${data.cards.length === 1 ? '' : 's'}`,
+        openOrders === null ? null : `${openOrders} open order${openOrders === 1 ? '' : 's'}`,
+        late > 0 ? `${late} late` : null,
+        unsure > 0 ? `${unsure} overdue, not confirmed` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+
+  const toRow = (vm: ProviderCardVM) => {
+    const id = vm.provider.id;
+    const supplier = scopes.scope === 'menu' ? scopes.supplierOf(id) : null;
+    const seller = scopes.scope === 'all' ? scopes.book.sellerOf(id) : null;
+    const tag = supplier
+      ? { short: supplierShort(supplier), full: supplierTag(supplier) }
+      : seller
+        ? { short: soldTag(seller), full: soldTag(seller) }
+        : null;
+    return {
+      id,
+      node: (
+        <VendorRow
+          vm={vm}
+          tag={tag}
+          ordersKnown={data.ordersKnown}
+          did={didFor(id)}
+          trouble={troubleFor(id)}
+          onOpen={() => {
+            setOpenedForCurrency(false);
+            setOpenProvider(vm.provider);
+            setOpenedWhy(tag?.full ?? null);
+          }}
+        />
+      ),
+    };
+  };
+  const visible = scopes.scope === 'find' ? [] : (scopes.visible ?? []);
+  const needsYou = visible.filter((vm) => {
+    const t = troubleFor(vm.provider.id);
+    return t.late + t.unsure > 0;
+  });
+  const rest = visible.filter((vm) => !needsYou.includes(vm));
+
   return (
-    <div
-      className="mudavym min-h-screen"
-      style={{
-        background: "var(--paper-0, #FAF7F1)",
-        color: "var(--ink-1, #211C16)",
-      }}
-    >
-      <style>{`
-        .pv-card:hover { border-color: var(--seal-ring, rgba(26,94,107,.32)); background: var(--paper-0, #FAF7F1) }
-        .pv-card:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: 2px }
-        @media (prefers-reduced-motion: reduce) { .pv-card { transition: none !important } }
-      `}</style>
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <Wordmark size={13} />
-            <h1
-              style={{
-                fontFamily: SERIF,
-                fontSize: 30,
-                fontWeight: 600,
-                letterSpacing: "-0.015em",
-                lineHeight: 1.1,
-                margin: "4px 0 0",
-              }}
-            >
-              Vendors
-            </h1>
-          </div>
-          <div className="flex flex-col items-end gap-2">
+    <div className="mudavym min-h-screen" style={{ background: 'var(--paper-0)', color: 'var(--ink-1)' }}>
+      <div className="pv" ref={arrive}>
+        <PageHead
+          title="Vendors"
+          status={status}
+          more={
             <SlidingPill
               testId="pv-view-toggle"
               ariaLabel={SC.page.viewGroup}
@@ -314,161 +315,84 @@ export default function ProvidersNext() {
                 { value: 'scorecard', label: SC.page.scorecard },
               ]}
             />
-            <span style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
-              {data.hasData
-                ? `${data.cards.length} vendors — the learned detail lives inside each card`
-                : 'Reaching the gateway…'}
-            </span>
-            <button
-              type="button"
-              onClick={() => setAdding(true)}
-              data-testid="add-vendor"
-              style={{
-                fontFamily: SANS,
-                fontSize: 12.5,
-                fontWeight: 600,
-                padding: "7px 13px",
-                borderRadius: 9,
-                border: "1px solid var(--seal, #1A5E6B)",
-                background: "var(--seal, #1A5E6B)",
-                color: "var(--paper-0, #FBF8F1)",
-              }}
-            >
+          }
+          action={
+            <button type="button" className="pv-btn" onClick={() => setAdding(true)} data-testid="add-vendor">
               Add a vendor
             </button>
-          </div>
-        </header>
+          }
+        >
+          {view === 'book' ? <VendorScopeBar scopes={scopes} /> : null}
+        </PageHead>
 
         {data.isError && (
-          <div
-            role="alert"
-            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
-            style={{
-              fontFamily: SANS,
-              border: "1px solid var(--paper-2, #EAE4D8)",
-              background: "var(--paper-1, #F3EFE6)",
-            }}
-          >
-            <span style={{ fontSize: 12.5, color: "var(--ink-2, #4F473C)" }}>
+          <div role="alert" className="pv-note pv-note--bad">
+            <span>
               {data.hasData
-                ? `The vendor book could not be refreshed (${data.errorMessage}) — the cards show the last answer, not the present.`
-                : `The gateway could not be reached (${data.errorMessage}). The vendor book is unknown — nothing below is claimed.`}
+                ? `The vendor book could not be refreshed (${data.errorMessage}). This is the last answer, not the present.`
+                : `The gateway could not be reached (${data.errorMessage}). The vendor book is unknown.`}
             </span>
-            <button
-              type="button"
-              onClick={data.refetch}
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                padding: "5px 12px",
-                borderRadius: 8,
-                border: "1px solid var(--seal-ring, rgba(26,94,107,.32))",
-                background: "transparent",
-                color: "var(--seal-deep, #14515C)",
-                cursor: "pointer",
-              }}
-            >
+            <button type="button" className="pv-btn pv-btn--quiet" onClick={data.refetch}>
               Try again
             </button>
           </div>
         )}
 
-        {/* Book · Scorecard (ADR 0207). The Book's blocks below keep their old
-            indentation on purpose: another lane is rebuilding this page's
-            vendor sheet in parallel, and a re-indent would conflict every line. */}
         {view === 'scorecard' ? (
           <RollCall />
         ) : (
-        <>
-        {/* The prompt that keeps the order-currency chain alive (founder,
-            2026-09-06 batch 66). It counts and links; it pre-fills nothing. */}
-        <UsualCurrencyCoveragePanel
-          knownIds={knownIds}
-          onOpenVendor={openById}
-        />
+          <>
+            <ScopeNotice scopes={scopes} />
+            {scopes.scope === 'find' && <FindNewVendors find={scopes.find} addedCatalogueIds={addedCatalogueIds} />}
+            {/* Name-only search, any vintage. Not on the menu rung: that one is the exact vintage. */}
+            {scopes.scope === 'all' && data.hasData && data.cards.length > 0 && (
+              <BookSearchBar book={scopes.book} shown={scopes.visible ? scopes.visible.length : null} />
+            )}
 
-        <VendorScopeBar scopes={scopes} />
-        <ScopeNotice scopes={scopes} />
-        {scopes.scope === "find" && (
-          <FindNewVendors
-            find={scopes.find}
-            addedCatalogueIds={addedCatalogueIds}
-          />
-        )}
-        {/* Name-only search, any vintage (founder, 2026-09-26, round 7, item
-            48). Not on the menu rung: that one is the exact vintage. */}
-        {scopes.scope === "all" && data.hasData && data.cards.length > 0 && (
-          <BookSearchBar
-            book={scopes.book}
-            shown={scopes.visible ? scopes.visible.length : null}
-          />
-        )}
+            {scopes.scope !== 'find' && data.hasData && data.cards.length === 0 && !data.isError && (
+              <p className="pv-note">No vendors yet — the book is open and empty.</p>
+            )}
 
-        {scopes.scope !== "find" &&
-          data.hasData &&
-          data.cards.length === 0 &&
-          !data.isError && (
-          <p
-            style={{
-              fontFamily: SANS,
-              fontSize: 12.5,
-              color: "var(--ink-4, #665D50)",
-            }}
-          >
-            No vendors yet — the book is open and empty.
-          </p>
-        )}
+            {scopes.scope !== 'find' && data.hasData && data.cards.length > 0 && (
+              <>
+                {!data.ordersKnown && (
+                  <p className={data.ordersFailed ? 'pv-note pv-note--bad' : 'pv-quiet'}>
+                    {data.ordersFailed
+                      ? `The open orders could not be counted: they show ${EM}.`
+                      : `The orders book hasn’t answered yet: open orders show ${EM}.`}
+                  </p>
+                )}
+                {roll.isError && (
+                  <p className="pv-note pv-note--bad" data-testid="pv-roll-failed">
+                    Late orders and track records could not be read. No vendor here is shown as clean.
+                  </p>
+                )}
+              </>
+            )}
 
-        {scopes.scope !== "find" &&
-          !data.ordersKnown &&
-          data.hasData &&
-          data.cards.length > 0 && (
-          <p
-            style={{
-              fontFamily: SANS,
-              fontSize: 11,
-              color: "var(--ink-4, #665D50)",
-              margin: "0 0 10px",
-            }}
-          >
-            {data.ordersFailed
-              ? <>The open orders could not be counted — open-order counts show {EM}. </>
-              : <>The orders book hasn’t answered yet — open-order counts show {EM}{" "}
-            until it does.</>}
-          </p>
-        )}
-
-        <div
-          className="grid gap-3"
-          style={{
-            gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
-          }}
-        >
-          {(scopes.scope === 'find' ? [] : (scopes.visible ?? [])).map((vm) => (
-            <BucketCard
-              key={vm.provider.id}
-              vm={vm}
-              tag={
-                scopes.scope === 'menu'
-                  ? (() => {
-                      const s = scopes.supplierOf(vm.provider.id);
-                      return s ? supplierTag(s) : null;
-                    })()
-                  : (() => {
-                      const s = scopes.book.sellerOf(vm.provider.id);
-                      return s ? soldTag(s) : null;
-                    })()
-              }
-              ordersKnown={data.ordersKnown}
-              did={didFor(vm.provider.id)}
-              onOpen={() => {
-                setOpenedForCurrency(false);
-                setOpenProvider(vm.provider);
-              }}
-            />
-          ))}
-        </div>
-        </>
+            {needsYou.length > 0 && (
+              <section data-testid="pv-needs-you">
+                <h2 className="pv-group">
+                  Overdue <span>{needsYou.length}</span>
+                </h2>
+                <VendorList rows={needsYou.map(toRow)} />
+              </section>
+            )}
+            {rest.length > 0 && (
+              <section>
+                {needsYou.length > 0 && (
+                  <h2 className="pv-group">
+                    Others <span>{rest.length}</span>
+                  </h2>
+                )}
+                <VendorList rows={rest.map(toRow)} />
+              </section>
+            )}
+            <ScopeBasis scopes={scopes} />
+            {scopes.scope !== 'find' && (
+              <UsualCurrencyCoveragePanel knownIds={knownIds} onOpenVendor={openById} />
+            )}
+          </>
         )}
       </div>
 
@@ -482,6 +406,7 @@ export default function ProvidersNext() {
       {openProvider && (
         <TwinSheet
           provider={openProvider}
+          supplies={openedWhy}
           focusUsualCurrency={openedForCurrency}
           onProviderSaved={(updated) => {
             setOpenProvider(updated);

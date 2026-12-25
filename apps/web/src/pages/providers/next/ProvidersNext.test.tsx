@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import type { Provider } from '../../../services/api/providers';
 
 const mockData = vi.hoisted(() => ({
@@ -217,7 +217,7 @@ beforeEach(() => {
 });
 
 describe('ProvidersNext', () => {
-  it('renders a bucket card with its three facts and keeps the twin off the grid', () => {
+  it('renders a row with its open orders, the rest of its facts in the sheet, and the twin off the page', () => {
     mockData.current = {
       ...base,
       cards: [
@@ -232,10 +232,10 @@ describe('ProvidersNext', () => {
     render(<ProvidersNext />);
     expect(screen.getByText('Bodega Álvaro')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
-    expect(screen.getByText('2 days')).toBeInTheDocument();
-    expect(screen.getByText('contacted 2 days ago')).toBeInTheDocument();
-    // the twin is not fetched or rendered until the sheet opens
+    // the twin is not fetched or rendered until its tab opens
+    fireEvent.click(screen.getByText('Bodega Álvaro'));
     expect(screen.queryByTestId('twin-panel')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Terms' })).toBeInTheDocument();
   });
 
   it('opens the TwinSheet on card click and closes on Escape', async () => {
@@ -245,8 +245,10 @@ describe('ProvidersNext', () => {
     };
     render(<ProvidersNext />);
     fireEvent.click(screen.getByText('Bodega Álvaro'));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Learned' }));
     expect(await screen.findByTestId('twin-panel')).toHaveTextContent('twin of Bodega Álvaro');
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'People' }));
     // the sheet carries the vendor's branches (item 51), not only in legacy
     expect(screen.getByRole('heading', { name: 'Branches' })).toBeInTheDocument();
     expect(screen.getByText('Reading Bodega Álvaro’s branches…')).toBeInTheDocument();
@@ -270,6 +272,7 @@ describe('ProvidersNext', () => {
     };
     render(<ProvidersNext />);
     fireEvent.click(screen.getByText('Bodega Álvaro'));
+    fireEvent.click(await screen.findByRole('tab', { name: 'People' }));
     expect(await screen.findByTestId('vendor-record-edit')).toBeInTheDocument();
   });
 
@@ -281,9 +284,7 @@ describe('ProvidersNext', () => {
     };
     render(<ProvidersNext />);
     expect(screen.getByText(/orders book hasn’t answered/)).toBeInTheDocument();
-    // the open-orders fact renders EM, and absent lead time is EM too
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText('never contacted')).toBeInTheDocument();
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('0')).not.toBeInTheDocument();
   });
 
@@ -319,7 +320,7 @@ describe('ProvidersNext', () => {
     render(<ProvidersNext />);
     expect(screen.getByTestId('coverage-stub')).toHaveTextContent('coverage over 1');
     fireEvent.click(screen.getByTestId('coverage-stub'));
-    expect(await screen.findByTestId('twin-panel')).toHaveTextContent('twin of Bodega Álvaro');
+    expect(await screen.findByRole('dialog', { name: /Bodega Álvaro/ })).toBeInTheDocument();
     expect(screen.getByTestId('usual-currency-takefocus')).toHaveTextContent('true');
   });
 
@@ -337,7 +338,7 @@ describe('ProvidersNext', () => {
       cards: [{ provider: provider({}), openOrders: 0, leadTimeDays: null, lastContact: null }],
     };
     render(<ProvidersNext />);
-    expect(await screen.findByTestId('twin-panel')).toHaveTextContent('twin of Bodega Álvaro');
+    expect(await screen.findByRole('dialog', { name: /Bodega Álvaro/ })).toBeInTheDocument();
     // and it arrives AT the field, not at the top of the sheet
     expect(screen.getByTestId('usual-currency-takefocus')).toHaveTextContent('true');
   });
@@ -349,7 +350,7 @@ describe('ProvidersNext', () => {
       cards: [{ provider: provider({}), openOrders: 0, leadTimeDays: null, lastContact: null }],
     };
     const { rerender } = render(<ProvidersNext />);
-    await screen.findByTestId('twin-panel');
+    await screen.findByRole('dialog');
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -368,7 +369,9 @@ describe('ProvidersNext', () => {
     };
     render(<ProvidersNext />);
     fireEvent.click(screen.getByText('Bodega Álvaro'));
-    await screen.findByTestId('twin-panel');
+    await screen.findByRole('dialog');
+    expect(screen.queryByTestId('usual-currency-takefocus')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Terms' }));
     expect(screen.getByTestId('usual-currency-takefocus')).toHaveTextContent('false');
   });
 
@@ -392,22 +395,25 @@ describe('ProvidersNext', () => {
       roll.current = rollOf({ text: '86% on time · 12 of 14', outcome: 'answered' });
       render(<ProvidersNext />);
       const did = screen.getByTestId('pv-card-did');
-      expect(did).toHaveTextContent('Did · 90 d86% on time · 12 of 14');
-      expect(within(did).getByText('86% on time · 12 of 14')).toHaveStyle({ fontStyle: 'normal' });
+      expect(did).toHaveTextContent('86% on time');
+      expect(did).not.toHaveAttribute('data-soft');
+      expect(did).toHaveAttribute('title', expect.stringContaining('86% on time · 12 of 14'));
     });
 
-    it('prints a refusal on the card in italic words, never a zero', () => {
+    it('prints a refusal on the row in soft words, never a zero', () => {
       mockData.current = oneCard();
       roll.current = rollOf({ text: '2 orders — too few to score', outcome: 'too_few' });
       render(<ProvidersNext />);
-      const fact = within(screen.getByTestId('pv-card-did')).getByText('2 orders — too few to score');
-      expect(fact).toHaveStyle({ fontStyle: 'italic' });
+      const did = screen.getByTestId('pv-card-did');
+      expect(did).toHaveTextContent('2 orders');
+      expect(did).toHaveAttribute('data-soft');
+      expect(did).toHaveAttribute('title', expect.stringContaining('2 orders — too few to score'));
     });
 
     it('draws an em dash while the fact is read, and words when the read failed', () => {
       mockData.current = oneCard();
       const { rerender } = render(<ProvidersNext />);
-      expect(screen.getByTestId('pv-card-did')).toHaveTextContent('Did · 90 d—');
+      expect(screen.getByTestId('pv-card-did')).toHaveTextContent('—');
       roll.current = { data: undefined, isError: true };
       rerender(<ProvidersNext />);
       expect(screen.getByTestId('pv-card-did')).toHaveTextContent('could not be read');
@@ -418,7 +424,7 @@ describe('ProvidersNext', () => {
       roll.current = { isError: false, data: { vendors: [] } };
       render(<ProvidersNext />);
       const did = screen.getByTestId('pv-card-did');
-      expect(did).toHaveTextContent('Did · 90 d—');
+      expect(did).toHaveTextContent('—');
       expect(did).not.toHaveTextContent('could not be read');
     });
 

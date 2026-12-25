@@ -88,9 +88,11 @@ describe('the Roll Call', () => {
     });
     renderIt();
     const cell = await screen.findByTestId('rc-cell-a-onTime');
-    expect(cell).toHaveTextContent('70%7 of 10');
-    expect(cell).toHaveTextContent('prior 90 d · 69% · 9 of 13');
-    expect(screen.getByTestId('rc-cell-a-linesAsOrdered')).toHaveTextContent('too few2 of 5');
+    expect(cell).toHaveTextContent('70%');
+    expect(cell).toHaveAttribute('title', '70% · 7 of 10 · prior 90 d · 69% · 9 of 13');
+    const few = screen.getByTestId('rc-cell-a-linesAsOrdered');
+    expect(few).toHaveTextContent('2 of 5');
+    expect(few).toHaveAttribute('title', expect.stringContaining('too few'));
     expect(screen.getByTestId('rc-alerting')).toHaveTextContent('neither is built yet');
     expect(api.get).toHaveBeenCalledWith('/vendor-scorecard', {
       params: { window: 90 },
@@ -109,7 +111,7 @@ describe('the Roll Call', () => {
     for (const id of ['a', 'b']) {
       const cell = await screen.findByTestId(`rc-cell-${id}-priceAsAgreed`);
       expect(cell).toHaveTextContent('did not answer');
-      expect(cell).toHaveTextContent('502 upstream');
+      expect(cell).toHaveAttribute('title', expect.stringContaining('502 upstream'));
     }
   });
 
@@ -123,7 +125,7 @@ describe('the Roll Call', () => {
     });
     renderIt();
     await screen.findByTestId('rc-row-a');
-    fireEvent.click(screen.getByRole('button', { name: /^On time/ }));
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: /^On time$/ }));
     const rows = screen.getAllByRole('row').map((r) => r.getAttribute('data-testid') ?? 'rule-or-head');
     expect(rows.filter((r) => r.startsWith('rc-row'))).toEqual(['rc-row-b', 'rc-row-a', 'rc-row-c']);
     expect(screen.getByTestId('rc-refused-rule')).toHaveTextContent(
@@ -168,9 +170,9 @@ describe('the Roll Call', () => {
     });
     renderIt();
     await screen.findByTestId('rc-row-a');
-    expect(screen.getByTestId('rc-cell-a-credits')).toHaveTextContent('too few3 of 5');
+    expect(screen.getByTestId('rc-cell-a-credits')).toHaveTextContent('3 of 5');
     expect(screen.getByTestId('rc-cell-a-credits')).not.toHaveTextContent('%');
-    fireEvent.click(screen.getByRole('button', { name: /^Credits recovered/ }));
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: /^Credits recovered$/ }));
     const rows = screen.getAllByRole('row').map((r) => r.getAttribute('data-testid') ?? 'rule-or-head');
     expect(rows.filter((r) => r.startsWith('rc-row'))).toEqual(['rc-row-c', 'rc-row-b', 'rc-row-a']);
     expect(screen.getByTestId('rc-refused-rule')).toHaveTextContent(

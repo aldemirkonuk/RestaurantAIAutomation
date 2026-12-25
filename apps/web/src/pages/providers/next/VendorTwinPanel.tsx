@@ -31,7 +31,7 @@ import { Panel } from '@/components/mudavym';
 import { addProviderFromCatalogue } from '@/services/api/vendors';
 import { getErrorMessage } from '@/services/api/client';
 import type { DuplicateMatch } from '@/hooks/useDuplicateVendorCheck';
-import { SANS, SERIF, MONO } from './pv-format';
+import { SANS, SERIF } from './pv-format';
 
 export interface VendorTwinPanelProps {
   open: boolean;
@@ -115,16 +115,16 @@ export function VendorTwinPanel({
       /* Above the sheet it interrupts (the sheet is 100). */
       zIndex={140}
       footer={
-        <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+        <span style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           Two records are never merged here. Orders, invoices and letters all point at one
           vendor, and repointing them is not something a warning may do.
         </span>
       }
     >
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: 'var(--ink-2, #4F473C)' }}>
         <p
           data-testid="twin-confidence"
-          style={{ fontFamily: MONO, fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)', margin: 0 }}
+          style={{ fontSize: 14, color: 'var(--ink-4, #665D50)', margin: 0 }}
         >
           {pct}% alike {basis}
         </p>
@@ -135,7 +135,7 @@ export function VendorTwinPanel({
         >
           {record.name}
         </h3>
-        <p style={{ margin: '2px 0 0', fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+        <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           {isCatalogue ? 'A verified entry in the shared catalogue' : 'Already in this house’s book'}
         </p>
 
@@ -151,10 +151,7 @@ export function VendorTwinPanel({
               <div key={String(k)} className="flex gap-2">
                 <dt
                   style={{
-                    fontFamily: MONO,
-                    fontSize: 9,
-                    letterSpacing: '0.1em',
-                    textTransform: 'uppercase',
+                    fontSize: 14,
                     color: 'var(--ink-4, #665D50)',
                     minWidth: 68,
                     paddingTop: 2,
@@ -162,19 +159,19 @@ export function VendorTwinPanel({
                 >
                   {k}
                 </dt>
-                <dd style={{ margin: 0, fontSize: 12.5 }}>{String(v)}</dd>
+                <dd style={{ margin: 0, fontSize: 14 }}>{String(v)}</dd>
               </div>
             ))}
         </dl>
 
-        <p className="mt-3" style={{ fontSize: 11.5, lineHeight: 1.5 }}>
+        <p className="mt-3" style={{ fontSize: 12, lineHeight: 1.5 }}>
           {isCatalogue
             ? 'Adding your own copy would give this house a private, unverified duplicate of an entry somebody has already checked.'
             : 'Saving this would give this house two of the same supplier. Existing records are not merged — edit the one already in the book, or carry on if these really are two different suppliers.'}
         </p>
 
         {failure && (
-          <p role="status" data-testid="twin-failure" className="mt-2" style={{ fontSize: 11.5 }}>
+          <p role="status" data-testid="twin-failure" className="mt-2" style={{ fontSize: 12 }}>
             {failure}
           </p>
         )}
@@ -188,7 +185,7 @@ export function VendorTwinPanel({
               onClick={() => void takeTheOneOnFile()}
               style={{
                 fontFamily: SANS,
-                fontSize: 12.5,
+                fontSize: 14,
                 fontWeight: 600,
                 padding: '7px 14px',
                 borderRadius: 3,

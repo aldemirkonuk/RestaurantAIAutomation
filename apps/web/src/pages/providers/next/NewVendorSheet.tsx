@@ -48,6 +48,7 @@
  * is not in the catalogue when nobody looked.
  */
 
+import './vendors.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Sheet } from '@/components/mudavym';
 import { useAuth } from '@/contexts/AuthContext';
@@ -63,7 +64,7 @@ import {
 import { useDuplicateVendorCheck } from '@/hooks/useDuplicateVendorCheck';
 import { useUserPreferences } from '@/hooks/useUserPreferences';
 import { VendorTwinPanel } from './VendorTwinPanel';
-import { EM, MONO, SANS, SERIF } from './pv-format';
+import { EM, SANS, SERIF } from './pv-format';
 
 /** The catalogue read, as three states plus its answer. Never two. */
 export type CatalogueRegister =
@@ -176,7 +177,7 @@ export function vendorRefusals(d: VendorDraft): Record<string, string> {
 const field: React.CSSProperties = {
   width: '100%',
   fontFamily: SANS,
-  fontSize: 12.5,
+  fontSize: 14,
   padding: '6px 8px',
   borderRadius: 6,
   border: '1px solid var(--paper-2, #EAE4D8)',
@@ -185,11 +186,8 @@ const field: React.CSSProperties = {
 };
 
 const legend: React.CSSProperties = {
-  fontFamily: MONO,
-  fontSize: 9,
+  fontSize: 14,
   fontWeight: 600,
-  letterSpacing: '0.11em',
-  textTransform: 'uppercase',
   color: 'var(--ink-4, #665D50)',
   marginBottom: 3,
   display: 'block',
@@ -198,7 +196,7 @@ const legend: React.CSSProperties = {
 function chip(on: boolean): React.CSSProperties {
   return {
     fontFamily: SANS,
-    fontSize: 11,
+    fontSize: 12,
     padding: '3px 8px',
     borderRadius: 3,
     cursor: 'pointer',
@@ -453,7 +451,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
       <p
         role="status"
         data-testid={`vendor-problem-${key}`}
-        style={{ margin: '3px 0 0', fontSize: 11, color: 'var(--ink-2, #4F473C)' }}
+        style={{ margin: '3px 0 0', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}
       >
         {refusals[key]}
       </p>
@@ -466,12 +464,11 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
         onClose={onClose}
         /* The contract, as the accessible name (sketch 103, 1e). */
         label="Add a vendor to this house's book, from the shared catalogue or by writing one of your own. Saving writes a vendor; leaving writes nothing."
-        eyebrow="The book of vendors"
         title="A new vendor"
         closeLabel="Put it down"
         footer={
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+          <div className="pv-sheet flex flex-wrap items-center justify-between gap-3">
+            <span style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Terms are written on the vendor’s row afterwards, each with its provenance.
             </span>
             <button
@@ -481,10 +478,10 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
               data-testid="vendor-save"
               style={{
                 fontFamily: SANS,
-                fontSize: 12.5,
+                fontSize: 14,
                 fontWeight: 600,
-                padding: '7px 14px',
-                borderRadius: 3,
+                padding: '10px 16px',
+                borderRadius: 10,
                 border: '1px solid var(--seal, #1A5E6B)',
                 background: saving ? 'transparent' : 'var(--seal, #1A5E6B)',
                 color: saving ? 'var(--ink-4, #665D50)' : 'var(--paper-0, #FBF8F1)',
@@ -496,7 +493,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
           </div>
         }
       >
-        <div style={{ fontFamily: SANS, fontSize: 12.5 }}>
+        <div className="pv-sheet" style={{ fontFamily: SANS, fontSize: 14, padding: 16 }}>
           {/* ── door one: the catalogue ──────────────────────────────── */}
           <label style={legend} htmlFor="nv-catalogue">
             Search the catalogue
@@ -511,7 +508,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
           />
 
           {catalogue.state === 'searching' && (
-            <p className="mt-1.5" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+            <p className="mt-1.5" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Reading the catalogue…
             </p>
           )}
@@ -520,7 +517,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
               role="status"
               data-testid="vendor-catalogue-unreadable"
               className="mt-1.5"
-              style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}
+              style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}
             >
               The catalogue could not be read ({catalogue.message}). Nothing is listed because
               nothing could be read — this vendor may well be in it.
@@ -530,7 +527,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
             <p
               data-testid="vendor-catalogue-empty"
               className="mt-1.5"
-              style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}
+              style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}
             >
               Nothing in the catalogue matches “{query.trim()}”. Write the vendor yourself below.
             </p>
@@ -549,7 +546,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
                   }}
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span style={{ fontFamily: SERIF, fontSize: 13.5, color: 'var(--ink-1, #211C16)' }}>
+                    <span style={{ fontFamily: SERIF, fontSize: 14, color: 'var(--ink-1, #211C16)' }}>
                       {row.name}
                     </span>
                     <button
@@ -559,7 +556,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
                       onClick={() => void takeFromCatalogue(row)}
                       style={{
                         fontFamily: SANS,
-                        fontSize: 11,
+                        fontSize: 12,
                         padding: '3px 8px',
                         borderRadius: 3,
                         border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
@@ -571,7 +568,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
                       {addingId === row.id ? 'Adding…' : 'Add this one'}
                     </button>
                   </div>
-                  <p style={{ margin: '2px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+                  <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                     {[row.city, row.state, row.country].filter(Boolean).join(' · ') || EM}
                     {row.type ? ` · ${row.type.replace('_', ' ')}` : ''}
                   </p>
@@ -584,11 +581,8 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
           <h3
             className="mt-5"
             style={{
-              fontFamily: MONO,
-              fontSize: 9,
+              fontSize: 14,
               fontWeight: 600,
-              letterSpacing: '0.12em',
-              textTransform: 'uppercase',
               color: 'var(--ink-4, #665D50)',
             }}
           >
@@ -765,7 +759,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
                 </button>
               ))}
             </div>
-            <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Recorded as a vendor term, with your name on it — not on the vendor’s row.
             </p>
           </fieldset>
@@ -788,7 +782,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
                 </option>
               ))}
             </select>
-            <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Left unstated unless somebody states it. A default here would write a term nobody
               agreed.
             </p>
@@ -822,7 +816,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
                 </button>
               ))}
             </div>
-            <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
+            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Kept with your own preferences, not on the vendor’s row — it is your opinion, not a
               fact about them.
             </p>
@@ -836,7 +830,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
               style={{ listStyle: 'none', margin: 0, padding: 0 }}
             >
               {asides.map((a) => (
-                <li key={a} style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', marginTop: 3 }}>
+                <li key={a} style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', marginTop: 3 }}>
                   {a}
                 </li>
               ))}
@@ -848,7 +842,7 @@ export function NewVendorSheet({ open, onClose, onAdded }: NewVendorSheetProps) 
               role="status"
               data-testid="vendor-failure"
               className="mt-3"
-              style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}
+              style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}
             >
               {failure}
             </p>

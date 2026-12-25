@@ -75,11 +75,8 @@ function Cell<T>({
       <span
         style={{
           display: 'block',
-          fontFamily: MONO,
-          fontSize: 9,
+          fontSize: 14,
           fontWeight: 600,
-          letterSpacing: '0.12em',
-          textTransform: 'uppercase',
           color: 'var(--ink-4, #665D50)',
         }}
       >
@@ -88,7 +85,7 @@ function Cell<T>({
       <div
         style={{
           fontFamily: known ? MONO : SANS,
-          fontSize: 12.5,
+          fontSize: 14,
           marginTop: 2,
           color: known ? 'var(--ink-1, #211C16)' : 'var(--ink-4, #665D50)',
           fontVariantNumeric: 'tabular-nums',
@@ -99,11 +96,8 @@ function Cell<T>({
       <span
         style={{
           display: 'block',
-          fontFamily: MONO,
-          fontSize: 8.5,
+          fontSize: 14,
           fontWeight: 600,
-          letterSpacing: '0.1em',
-          textTransform: 'uppercase',
           marginTop: 3,
           color: SOURCE_TONE[cell.source],
         }}
@@ -116,7 +110,7 @@ function Cell<T>({
       {/* An unknown says WHY in words on the row itself — a tooltip is not an
           answer for someone who cannot hover. */}
       {cell.source === 'unknown' && why && (
-        <span style={{ display: 'block', fontFamily: SANS, fontSize: 11, lineHeight: 1.45, color: 'var(--ink-4, #665D50)', marginTop: 2 }}>
+        <span style={{ display: 'block', fontFamily: SANS, fontSize: 12, lineHeight: 1.45, color: 'var(--ink-4, #665D50)', marginTop: 2 }}>
           {why}
         </span>
       )}
@@ -127,7 +121,7 @@ function Cell<T>({
             alignItems: 'center',
             gap: 4,
             fontFamily: SANS,
-            fontSize: 10.5,
+            fontSize: 12,
             lineHeight: 1.4,
             color: 'var(--ink-2, #4F473C)',
             marginTop: 3,
@@ -198,7 +192,7 @@ function toBody(draft: DraftState, before: DraftState): SetVendorTermsBody {
 
 const fieldStyle: React.CSSProperties = {
   fontFamily: SANS,
-  fontSize: 12.5,
+  fontSize: 14,
   padding: '5px 8px',
   borderRadius: 7,
   border: '1px solid var(--paper-2, #EAE4D8)',
@@ -247,11 +241,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <span
         style={{
           display: 'block',
-          fontFamily: MONO,
-          fontSize: 9,
+          fontSize: 14,
           fontWeight: 600,
-          letterSpacing: '0.11em',
-          textTransform: 'uppercase',
           color: 'var(--ink-4, #665D50)',
           marginBottom: 3,
         }}
@@ -309,8 +300,8 @@ function Editor({
                     }))
                   }
                   style={{
-                    fontFamily: MONO,
-                    fontSize: 10,
+                    fontVariantNumeric: 'tabular-nums',
+                    fontSize: 12,
                     width: 24,
                     height: 24,
                     borderRadius: 6,
@@ -397,7 +388,7 @@ function Editor({
         <Btn quiet onClick={onClose}>
           Close
         </Btn>
-        <span style={{ fontFamily: SANS, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
+        <span style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
           {nothingChanged
             ? 'Nothing has changed, so there is nothing to record.'
             : 'Your name and the time are filed with this, on the vendor row.'}
@@ -444,11 +435,8 @@ export function TermsSection({ providerId, providerName }: { providerId: string;
     <section style={{ fontFamily: SANS }}>
       <h3
         style={{
-          fontFamily: MONO,
-          fontSize: 9.5,
+          fontSize: 14,
           fontWeight: 600,
-          letterSpacing: '0.14em',
-          textTransform: 'uppercase',
           color: 'var(--ink-4, #665D50)',
           margin: '14px 0 4px',
         }}
@@ -541,7 +529,7 @@ export function TermsSection({ providerId, providerName }: { providerId: string;
             <Cell label="Payment" cell={row.paymentTerms} render={(t) => t} />
           </div>
 
-          <p style={{ fontFamily: SANS, fontSize: 11, lineHeight: 1.5, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}>
+          <p style={{ fontFamily: SANS, fontSize: 12, lineHeight: 1.5, color: 'var(--ink-4, #665D50)', margin: '8px 0 0' }}>
             {row.statedBy || row.statedAt
               ? `Last written down by ${row.statedBy?.name ?? 'someone whose name is not on the row'} ${fmtWhen(row.statedAt)}.`
               : 'Nobody has written these down for this house yet.'}{' '}
@@ -583,7 +571,7 @@ export function TermsSection({ providerId, providerName }: { providerId: string;
                   alignItems: 'center',
                   gap: 4,
                   fontFamily: SANS,
-                  fontSize: 11.5,
+                  fontSize: 12,
                   color: 'var(--seal-deep, #14515C)',
                 }}
               >

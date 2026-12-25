@@ -14,6 +14,7 @@
 
 import { useState } from 'react';
 import { SlidingPill } from '../../../components/mudavym/SlidingPill';
+import { Why } from '../../../components/mudavym/Why';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../../lib/query-keys';
@@ -21,46 +22,16 @@ import {
   addProviderFromCatalogue,
   type VendorCatalogueEntry,
 } from '../../../services/api/vendors';
-import { EM, MONO, SANS } from './pv-format';
+import { EM } from './pv-format';
+import './vendors.css';
 import { SCOPE_LABEL, listedTag, wineSearchable, type VendorScope } from './vendor-scope';
 import type { VendorScopes, CatalogueSearch, BookSearch } from './useVendorScopes';
 
 const SCOPES: VendorScope[] = ['menu', 'all', 'find'];
 
-const note: React.CSSProperties = {
-  fontFamily: SANS,
-  fontSize: 12.5,
-  color: 'var(--ink-2, #4F473C)',
-  border: '1px solid var(--paper-2, #EAE4D8)',
-  background: 'var(--paper-1, #F3EFE6)',
-  borderRadius: 12,
-  padding: '10px 14px',
-  margin: '0 0 12px',
-};
-
-const quiet: React.CSSProperties = {
-  fontFamily: SANS,
-  fontSize: 11.5,
-  color: 'var(--ink-4, #665D50)',
-  margin: '0 0 10px',
-};
-
-const linkBtn: React.CSSProperties = {
-  fontFamily: SANS,
-  fontSize: 12,
-  fontWeight: 600,
-  padding: 0,
-  border: 0,
-  background: 'transparent',
-  color: 'var(--seal-deep, #14515C)',
-  cursor: 'pointer',
-  textDecoration: 'underline',
-  textUnderlineOffset: 2,
-};
-
 export function VendorScopeBar<T>({ scopes }: { scopes: VendorScopes<T> }) {
   return (
-    <div style={{ margin: '0 0 12px', fontFamily: SANS, fontSize: 12.5, maxWidth: '100%', overflowX: 'auto' }}>
+    <div className="pv-scroll">
       <SlidingPill<VendorScope>
         role="tablist"
         ariaLabel="Which vendors to show"
@@ -95,12 +66,12 @@ export function ScopeNotice<T>({ scopes }: { scopes: VendorScopes<T> }) {
   if (scope === 'find') return null;
 
   const readMenu = (
-    <Link to="/house/menu" style={{ ...linkBtn, textDecoration: 'underline' }}>
+    <Link to="/house/menu" className="pv-link">
       Read your menu
     </Link>
   );
   const retry = (
-    <button type="button" style={linkBtn} onClick={scopes.refetchSupply}>
+    <button type="button" className="pv-link" onClick={scopes.refetchSupply}>
       Try again
     </button>
   );
@@ -118,7 +89,7 @@ export function ScopeNotice<T>({ scopes }: { scopes: VendorScopes<T> }) {
     // knows what they asked for.
     if (!why || scopes.chosen) return null;
     return (
-      <p role="status" data-testid="scope-widened" style={note}>
+      <p role="status" data-testid="scope-widened" className="pv-note">
         {why} — showing all your vendors.{' '}
         {reason === 'no-menu' && readMenu}
         {reason === 'unreadable' && retry}
@@ -129,14 +100,14 @@ export function ScopeNotice<T>({ scopes }: { scopes: VendorScopes<T> }) {
   // scope === 'menu'
   if (supply.status === 'loading') {
     return (
-      <p role="status" style={quiet}>
+      <p role="status" className="pv-quiet">
         Reading your current menu and what you have bought…
       </p>
     );
   }
   if (why) {
     return (
-      <p role={reason === 'unreadable' ? 'alert' : 'status'} data-testid="scope-menu-unanswered" style={note}>
+      <p role={reason === 'unreadable' ? 'alert' : 'status'} data-testid="scope-menu-unanswered" className="pv-note">
         {why}. Nothing below is claimed about who supplies it.{' '}
         {reason === 'no-menu' && readMenu}
         {reason === 'unreadable' && retry}
@@ -145,25 +116,36 @@ export function ScopeNotice<T>({ scopes }: { scopes: VendorScopes<T> }) {
   }
   if (supply.status !== 'ready') return null;
   const { menu, windowDays } = supply.data;
-  const readAt = fmtReadAt(menu.readAt);
   if ((scopes.visible ?? []).length === 0) {
     return (
-      <p role="status" data-testid="scope-menu-empty" style={note}>
+      <p role="status" data-testid="scope-menu-empty" className="pv-note">
         None of your vendors has a price in the last {windowDays} days, an order, or a stock line
         for any of the {menu.wines} wine{menu.wines === 1 ? '' : 's'} on your current menu.{' '}
-        <button type="button" style={linkBtn} onClick={() => scopes.choose('all')}>
+        <button type="button" className="pv-link" onClick={() => scopes.choose('all')}>
           See all your vendors
         </button>
       </p>
     );
   }
+  return null;
+}
+
+/** What "On my menu" counts: closed by default, under the list. */
+export function ScopeBasis<T>({ scopes }: { scopes: VendorScopes<T> }) {
+  const { supply } = scopes;
+  if (scopes.scope !== 'menu' || scopes.reason || supply.status !== 'ready') return null;
+  if ((scopes.visible ?? []).length === 0) return null;
+  const { menu, windowDays } = supply.data;
+  const readAt = fmtReadAt(menu.readAt);
   return (
-    <p data-testid="scope-menu-basis" style={quiet}>
+    <Why label="Who is on this list">
+      <p data-testid="scope-menu-basis">
       Vendors with a price in the last {windowDays} days, an order, or a stock line for one of the{' '}
       {menu.wines} wine{menu.wines === 1 ? '' : 's'} on your current menu
       {menu.menus > 1 ? ` (${menu.menus} menus are marked current; all are read)` : ''}
       {readAt ? `, current since ${readAt}` : ''}.
-    </p>
+      </p>
+    </Why>
   );
 }
 
@@ -202,13 +184,13 @@ export function BookSearchBar({ book, shown }: { book: BookSearch; shown: number
   if (text !== '') {
     if (w.status === 'idle') {
       line = wineSearchable(text) ? null : (
-        <p style={quiet}>Matching vendor names. Type two letters of a wine’s name to also find who sold it to you.</p>
+        <p className="pv-quiet">Matching vendor names. Type two letters of a wine’s name to also find who sold it to you.</p>
       );
     } else if (w.status === 'loading') {
-      line = <p role="status" style={quiet}>Matching vendor names; looking through what you have bought for {quoted(text)}…</p>;
+      line = <p role="status" className="pv-quiet">Matching vendor names; looking through what you have bought for {quoted(text)}…</p>;
     } else if (w.status === 'error') {
       line = (
-        <p role="alert" data-testid="book-wine-failed" style={note}>
+        <p role="alert" data-testid="book-wine-failed" className="pv-note pv-note--bad">
           The wine search could not run ({w.message}) — only vendor names are matched below. That is a failed
           search, not a wine nobody sold you.
         </p>
@@ -219,7 +201,7 @@ export function BookSearchBar({ book, shown }: { book: BookSearch; shown: number
         ? `the ${w.data.query.vintages.join(' or ')} vintage`
         : 'any vintage';
       line = (
-        <p role="status" data-testid="book-wine-basis" style={quiet}>
+        <p role="status" data-testid="book-wine-basis" className="pv-quiet">
           {n === 0
             ? `None of your vendors sold you a wine matching ${quoted(text)} (${which}) — prices, orders and stock lines of all time were read.`
             : `${n} of your vendors sold you a wine matching ${quoted(text)} — ${which}, from prices, orders and stock lines of all time. Vendors whose own name matches are shown too.`}
@@ -228,29 +210,21 @@ export function BookSearchBar({ book, shown }: { book: BookSearch; shown: number
     }
   }
   return (
-    <div style={{ fontFamily: SANS, margin: '0 0 10px' }}>
-      <label style={{ display: 'grid', gap: 3, maxWidth: 420 }}>
-        <span style={{ ...quiet, margin: 0 }}>A vendor’s name, or a wine they sold you (any vintage)</span>
+    <div style={{ margin: '0 0 16px' }}>
+      <label className="pv-field">
+        <span>Vendor, or a wine they sold you</span>
         <input
           type="search"
           value={book.q}
           onChange={(e) => book.setQ(e.target.value)}
-          placeholder="e.g. Opus One, Sancerre, a vendor’s name"
+          placeholder="Name or wine"
           data-testid="book-q"
-          style={{
-            fontFamily: SANS,
-            fontSize: 13,
-            padding: '7px 10px',
-            borderRadius: 9,
-            border: '1px solid var(--paper-2, #EAE4D8)',
-            background: 'var(--paper-0, #FAF7F1)',
-            color: 'var(--ink-1, #211C16)',
-          }}
+          className="pv-input"
         />
       </label>
       {line}
       {text !== '' && shown === 0 && w.status !== 'loading' && w.status !== 'error' && (
-        <p data-testid="book-q-empty" style={note}>
+        <p data-testid="book-q-empty" className="pv-note">
           No vendor’s name matches {quoted(text)}
           {w.status === 'ready' ? ', and none sold you a wine by that name.' : '.'}
         </p>
@@ -314,47 +288,36 @@ export function FindNewVendors({
     }
   };
 
-  const input: React.CSSProperties = {
-    fontFamily: SANS,
-    fontSize: 13,
-    padding: '7px 10px',
-    borderRadius: 9,
-    border: '1px solid var(--paper-2, #EAE4D8)',
-    background: 'var(--paper-0, #FAF7F1)',
-    color: 'var(--ink-1, #211C16)',
-  };
-
   const result = find.result;
   return (
-    <section aria-label="Find new vendors" style={{ fontFamily: SANS }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 0 8px' }}>
-        <label style={{ flex: '1 1 240px', display: 'grid', gap: 3 }}>
-          <span style={{ ...quiet, margin: 0 }}>Name or specialty</span>
+    <section aria-label="Find new vendors">
+      <div style={{ display: 'flex', gap: 12 }}>
+        <label className="pv-field" style={{ flex: '1 1 auto', minWidth: 0 }}>
+          <span>Name, region or wine</span>
           <input
             type="search"
             value={find.q}
             onChange={(e) => find.setQ(e.target.value)}
-            placeholder="e.g. Burgundy, Rioja, a vendor’s name"
-            style={input}
+            placeholder="Öküzgözü"
+            className="pv-input"
             data-testid="find-q"
           />
         </label>
-        <label style={{ flex: '0 0 96px', display: 'grid', gap: 3 }}>
-          <span style={{ ...quiet, margin: 0 }}>Country</span>
+        <label className="pv-field" style={{ flex: '0 0 80px' }}>
+          <span>Country</span>
           <input
             value={find.country}
             onChange={(e) => find.setCountry(e.target.value.slice(0, 2))}
             maxLength={2}
             aria-describedby="find-country-hint"
-            style={{ ...input, fontFamily: MONO, textTransform: 'uppercase' }}
+            className="pv-input"
+            style={{ textTransform: 'uppercase' }}
             data-testid="find-country"
           />
         </label>
       </div>
-      <p id="find-country-hint" style={quiet}>
-        The curated catalogue — vendors a person has checked, listed by two-letter country code.
-        Adding one puts it in your own book; nothing is sent to the vendor.{' '}
-        <span data-testid="find-country-basis">{countryHint(find)}</span>
+      <p className="pv-quiet" data-testid="find-country-basis" id="find-country-hint">
+        {countryHint(find)}
       </p>
 
       <CatalogueWineResults
@@ -364,28 +327,28 @@ export function FindNewVendors({
         onAdd={(v) => void add(v)}
       />
 
-      {find.status === 'loading' && !result && <p style={quiet}>Searching the catalogue…</p>}
+      {find.status === 'loading' && !result && <p className="pv-quiet">Searching the catalogue…</p>}
       {find.status === 'error' && (
-        <p role="alert" style={note}>
+        <p role="alert" className="pv-note pv-note--bad">
           The catalogue could not be searched ({find.message}). That is a failed search, not an empty
           catalogue.
         </p>
       )}
       {addError && (
-        <p role="alert" style={note}>
+        <p role="alert" className="pv-note pv-note--bad">
           {addError}
         </p>
       )}
       {result && find.status !== 'error' && (
         <>
-          <p data-testid="find-total" style={quiet}>
+          <p data-testid="find-total" className="pv-quiet">
             {result.total === 0
               ? `No curated vendor in ${find.country.toUpperCase() || EM}${find.q.trim() ? ` matches “${find.q.trim()}”` : ''}.`
               : `${result.total} curated vendor${result.total === 1 ? '' : 's'} in ${find.country.toUpperCase()}${
                   find.q.trim() ? ` matching “${find.q.trim()}”` : ''
                 }${result.total > result.data.length ? ` — showing the first ${result.data.length}; narrow the search to see others` : ''}.`}
           </p>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+          <ul className="pv-list">
             {result.data.map((v) => (
               <CatalogueRow
                 key={v.id}
@@ -398,6 +361,12 @@ export function FindNewVendors({
           </ul>
         </>
       )}
+      <Why label="Where these come from">
+        <p>
+          A list of vendors a person has checked, by two-letter country code. Adding one puts it in your own book;
+          nothing is sent to the vendor.
+        </p>
+      </Why>
     </section>
   );
 }
@@ -420,64 +389,29 @@ function CatalogueRow({
   tag?: string;
 }) {
   return (
-    <li
-      data-testid={tag ? 'find-wine-row' : 'find-row'}
-      style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'baseline',
-        justifyContent: 'space-between',
-        gap: 8,
-        padding: '10px 14px',
-        borderRadius: 12,
-        border: '1px solid var(--paper-2, #EAE4D8)',
-        background: 'var(--paper-1, #F3EFE6)',
-      }}
-    >
+    <li data-testid={tag ? 'find-wine-row' : 'find-row'} className="pv-found">
       <div style={{ minWidth: 0 }}>
-        <span
-          style={{
-            fontFamily: MONO,
-            fontSize: 8.5,
-            fontWeight: 600,
-            letterSpacing: '0.14em',
-            textTransform: 'uppercase',
-            color: 'var(--seal-deep, #14515C)',
-          }}
-        >
-          {(v.type && TYPE_WORD[v.type]) ?? v.type ?? EM}
-        </span>
-        <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
-          {v.name}
-        </span>
+        <span className="pv-row__name">{v.name}</span>
         {tag && (
-          <span data-testid="find-wine-tag" style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-2, #4F473C)' }}>
+          <span data-testid="find-wine-tag" style={{ display: 'block', color: 'var(--ink-2)' }}>
             {tag}
           </span>
         )}
-        <span style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
-          {[placeOf(v), v.wine_specialties].filter(Boolean).join(' · ') || EM}
+        <span className="pv-row__sub">
+          {[(v.type && TYPE_WORD[v.type]) ?? v.type, placeOf(v), v.wine_specialties].filter(Boolean).join(' · ') || EM}
         </span>
       </div>
       {yours ? (
-        <span style={{ fontSize: 12, color: 'var(--ink-4, #665D50)' }}>In your vendors</span>
+        <span className="pv-quiet">In your vendors</span>
       ) : (
         <button
           type="button"
+          className="pv-btn pv-btn--quiet"
           onClick={onAdd}
           disabled={adding !== null}
-          style={{
-            fontSize: 12,
-            fontWeight: 600,
-            padding: '5px 12px',
-            borderRadius: 8,
-            border: '1px solid var(--seal-ring, rgba(26,94,107,.32))',
-            background: 'transparent',
-            color: 'var(--seal-deep, #14515C)',
-            cursor: adding ? 'progress' : 'pointer',
-          }}
+          aria-label={`Add ${v.name} to my vendors`}
         >
-          {adding === v.id ? 'Adding…' : 'Add to my vendors'}
+          {adding === v.id ? 'Adding…' : 'Add'}
         </button>
       )}
     </li>
@@ -508,14 +442,14 @@ function CatalogueWineResults({
   const where = find.country.toUpperCase();
   if (w.status === 'loading') {
     return (
-      <p role="status" style={quiet}>
+      <p role="status" className="pv-quiet">
         Looking for curated vendors in {where} seen pricing a wine matching {quoted(text)}…
       </p>
     );
   }
   if (w.status === 'error') {
     return (
-      <p role="alert" data-testid="find-wine-failed" style={note}>
+      <p role="alert" data-testid="find-wine-failed" className="pv-note pv-note--bad">
         The wine search could not run ({w.message}). That is a failed search, not a wine no vendor lists.
       </p>
     );
@@ -523,18 +457,18 @@ function CatalogueWineResults({
   const which = w.data.query.vintages.length ? `the ${w.data.query.vintages.join(' or ')} vintage` : 'any vintage';
   if (w.data.listers.length === 0) {
     return (
-      <p data-testid="find-wine-none" style={quiet}>
+      <p data-testid="find-wine-none" className="pv-quiet">
         No curated vendor in {where} has been seen pricing a wine matching {quoted(text)} ({which}).
       </p>
     );
   }
   return (
-    <section aria-label="Vendors seen pricing this wine" style={{ margin: '0 0 14px' }}>
-      <p data-testid="find-wine-basis" style={quiet}>
+    <section aria-label="Vendors seen pricing this wine" style={{ margin: '16px 0 24px' }}>
+      <p data-testid="find-wine-basis" className="pv-quiet">
         {w.data.listers.length} curated vendor{w.data.listers.length === 1 ? '' : 's'} in {where} seen pricing a wine
         matching {quoted(text)} — {which}. A price on a vendor’s list is not a sale; each says how it was seen.
       </p>
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+      <ul className="pv-list">
         {w.data.listers.map((l) => (
           <CatalogueRow
             key={l.vendor.id}

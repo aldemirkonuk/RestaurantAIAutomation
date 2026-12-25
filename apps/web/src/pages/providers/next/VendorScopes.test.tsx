@@ -202,8 +202,10 @@ describe('/vendors opens on Supplies my menu', () => {
 
     expect(names().map((t) => t.includes('Vinos'))).not.toContain(true);
     expect(screen.getByText('Cave Lumière')).toBeInTheDocument();
-    expect(screen.getByText('3 wines on your menu · priced, ordered')).toBeInTheDocument();
-    expect(screen.getByText('1 wine on your menu · stocked')).toBeInTheDocument();
+    expect(screen.getAllByTestId('supply-tag').map((t) => [t.textContent, t.title])).toEqual([
+      ['1 menu wine', '1 wine on your menu · stocked'],
+      ['3 menu wines', '3 wines on your menu · priced, ordered'],
+    ]);
     expect(screen.getByTestId('scope-menu-basis')).toHaveTextContent('9 wines on your current menu');
     expect(screen.queryByTestId('scope-widened')).not.toBeInTheDocument();
   });
@@ -213,7 +215,7 @@ describe('/vendors opens on Supplies my menu', () => {
     await waitFor(() => expect(count('menu')).toBe('2'));
     const tags = screen.getAllByTestId('supply-tag').map((t) => t.textContent);
     // Book order is p1, p2 (from useProvidersNextData); the evidence order (p2 first) is not used.
-    expect(tags).toEqual(['1 wine on your menu · stocked', '3 wines on your menu · priced, ordered']);
+    expect(tags).toEqual(['1 menu wine', '3 menu wines']);
   });
 
   it('switches to All my vendors on a tap, drops the tags, and remembers it in the URL', async () => {
@@ -288,7 +290,7 @@ describe('Find new vendors — the curated catalogue', () => {
     renderPage();
     const rows = await screen.findAllByTestId('find-row');
     expect(within(rows[0]).getByText('In your vendors')).toBeInTheDocument();
-    fireEvent.click(within(rows[1]).getByText('Add to my vendors'));
+    fireEvent.click(within(rows[1]).getByRole('button', { name: /^Add .* to my vendors$/ }));
     await waitFor(() => expect(h.posts).toEqual([{ url: '/providers', body: { catalogue_vendor_id: 'cat-9' } }]));
     expect(await within(rows[1]).findByText('In your vendors')).toBeInTheDocument();
   });
@@ -407,7 +409,7 @@ describe('a wine NAME matches any vintage where the menu rung is not applied (it
     );
     expect(h.gets).toContain('/providers/catalogue-wine-listers?q=opus&country=US');
     expect(screen.getByTestId('find-wine-basis')).toHaveTextContent('A price on a vendor’s list is not a sale');
-    fireEvent.click(within(row).getByText('Add to my vendors'));
+    fireEvent.click(within(row).getByRole('button', { name: /^Add .* to my vendors$/ }));
     await waitFor(() => expect(h.posts).toEqual([{ url: '/providers', body: { catalogue_vendor_id: 'cat-7' } }]));
   });
 });

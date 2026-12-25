@@ -25,9 +25,9 @@ import { countryByName } from '../../../lib/countries';
 export type VendorScope = 'menu' | 'all' | 'find';
 
 export const SCOPE_LABEL: Record<VendorScope, string> = {
-  menu: 'Supplies my menu',
-  all: 'All my vendors',
-  find: 'Find new vendors',
+  menu: 'On my menu',
+  all: 'All',
+  find: 'Find new',
 };
 
 /**
@@ -122,6 +122,11 @@ export function supplierTag(s: MenuSupplier): string {
   ].filter(Boolean);
   const wines = s.menuWines === 1 ? '1 wine on your menu' : `${s.menuWines} wines on your menu`;
   return kinds.length ? `${wines} · ${kinds.join(', ')}` : wines;
+}
+
+/** The same evidence on a list row, where only the count fits. */
+export function supplierShort(s: MenuSupplier): string {
+  return s.menuWines === 1 ? '1 menu wine' : `${s.menuWines} menu wines`;
 }
 
 // ---------------------------------------------------------------------------
