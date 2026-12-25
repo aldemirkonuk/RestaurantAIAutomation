@@ -43,7 +43,6 @@ export default function WineDetailScreen() {
 
   const facts: Array<{ label: string; value: string }> = [];
   if (known?.vintage) facts.push({ label: "Vintage", value: known.vintage });
-  if (known?.region) facts.push({ label: "Region", value: known.region });
   if (known?.grape) facts.push({ label: "Grape", value: known.grape });
   const wac = money(item?.wac);
   if (wac) {
@@ -153,7 +152,7 @@ export default function WineDetailScreen() {
             {item?.locations && item.locations.length > 0 ? (
               <Card style={{ gap: space.sm }}>
                 <AppText variant="caption" tone="tertiary">
-                  Locations
+                  Where it is
                 </AppText>
                 {item.locations.map((loc, i) => (
                   <View key={loc.locationId ?? i}>
@@ -166,7 +165,7 @@ export default function WineDetailScreen() {
                       }}
                     >
                       <AppText variant="body">
-                        {loc.locationName ?? `Location ${i + 1}`}
+                        {loc.locationId ? `Place ${i + 1}` : "No place set"}
                       </AppText>
                       <AppText variant="bodyMedium" style={{ fontVariant: ["tabular-nums"] }}>
                         {loc.qty}

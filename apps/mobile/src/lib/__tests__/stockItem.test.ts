@@ -6,6 +6,7 @@ import {
   stockLevel,
   stockQty,
   unreadStock,
+  wholeItem,
 } from "../stockItem";
 
 /** Keys as inventory.service.ts sends them. */
@@ -46,7 +47,6 @@ it("shows and searches the producer, vintage and grape", () => {
   expect(stockFacts(row())).toEqual({
     producer: "Kavaklıdere",
     vintage: "2021",
-    region: null,
     grape: "Öküzgözü",
   });
   expect(findStock([row()], "all", "kavak")).toHaveLength(1);
@@ -61,4 +61,40 @@ it("draws the bottles that went out, and tells no reading from none sold", () =>
     dailyOut({ daily: [{ date: "2026-12-01", out: 3, in: 12 }, { date: "2026-12-02", out: 0, in: 0 }] }),
   ).toEqual([3, 0]);
   expect(dailyOut(undefined)).toBeNull();
+});
+
+describe("one wine from its two reads", () => {
+  const listed = row({
+    stock_live: 9,
+    wac: 380,
+    velocityPerDay: 1.4,
+    reorderSuggested: true,
+    locations: [{ locationId: "l1", qty: 9 }],
+  });
+  // `GET /inventory/:house/item/:id` runs neither the lot nor the sales reads.
+  const alone = {
+    id: "i1",
+    wineName: "Öküzgözü",
+    stock_live: 7,
+    openMl: 0,
+    reorderSuggested: false,
+    deadStock: false,
+    locations: [],
+  };
+
+  it("takes the count from the item and the rest from the list", () => {
+    expect(wholeItem(alone, listed)).toMatchObject({
+      stock_live: 7,
+      wac: 380,
+      velocityPerDay: 1.4,
+      reorderSuggested: true,
+      libraryProducer: "Kavaklıdere",
+      locations: [{ locationId: "l1", qty: 9 }],
+    });
+  });
+  it("makes do with whichever read arrived", () => {
+    expect(wholeItem(undefined, listed)).toBe(listed);
+    expect(wholeItem(alone, undefined)).toBe(alone);
+    expect(wholeItem(undefined, undefined)).toBeUndefined();
+  });
 });

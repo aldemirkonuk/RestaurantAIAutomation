@@ -21,7 +21,7 @@ import {
   type ThreadLine,
 } from "@/lib/orderWords";
 import { readShelfReceived } from "@/lib/shelfReceived";
-import { usePullRefresh } from "@/lib/usePullRefresh";
+import { usePullRefresh } from "@/components/ui/usePullRefresh";
 
 const TIMELINE = ["PENDING", "APPROVED", "CONFIRMED", "DELIVERED", "COMPLETED"];
 const THREAD_SHOWN = 12;
@@ -38,13 +38,11 @@ function timelineIndex(status: string): number | null {
 export default function OrderDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: order, isLoading, isError, isRefetching, refetch } = useOrder(id);
+  const { data: order, isLoading, isError, refetch } = useOrder(id);
   const thread = useOrderConversations(id);
   const queue = useOrderQueue(id);
   const [notSaved, setNotSaved] = useState(false);
-  const pull = usePullRefresh(isRefetching, () =>
-    Promise.all([refetch(), thread.refetch()]),
-  );
+  const pull = usePullRefresh(refetch, thread.refetch);
 
   const approved = useCallback(() => {
     void refetch();

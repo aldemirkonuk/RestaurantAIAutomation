@@ -1,5 +1,5 @@
 import type { AppNotification } from "@/api/types";
-import { capWords, relative, rowMeta } from "@/components/today/inboxView";
+import { inboxRows, relative, rowMeta } from "@/components/today/inboxView";
 
 const NOW = Date.parse("2026-09-01T12:00:00Z");
 const row = (over: Partial<AppNotification>): AppNotification => ({
@@ -23,7 +23,14 @@ it("does not round an age up, and never prints one from the future", () => {
   expect(relative("nonsense", NOW)).toBe("");
 });
 
-it("says when the list is only the first page", () => {
-  expect(capWords(49)).toBeNull();
-  expect(capWords(50)).toContain("newest 50");
+it("joins the pages, and shows a row that moved between two reads once", () => {
+  const page = (ids: string[]) => ({
+    data: ids.map((id) => row({ id })),
+    total: 3,
+    page: 1,
+    limit: 2,
+    hasMore: false,
+  });
+  expect(inboxRows([page(["a", "b"]), page(["b", "c"])]).map((r) => r.id)).toEqual(["a", "b", "c"]);
+  expect(inboxRows(undefined)).toEqual([]);
 });

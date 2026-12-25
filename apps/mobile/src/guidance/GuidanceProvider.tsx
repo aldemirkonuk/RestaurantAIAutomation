@@ -38,6 +38,7 @@ const GuidanceContext = createContext<GuidanceContextValue | null>(null);
 export function GuidanceProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const userId = useSession((s) => s.user?.id);
+  const houseId = useSession((s) => s.user?.restaurantId);
   // Not while locked: nothing private is asked for before the gate is passed.
   const enabled = useSession((s) => s.status === "signedIn") && !!userId;
   const qc = useQueryClient();
@@ -65,7 +66,7 @@ export function GuidanceProvider({ children }: { children: ReactNode }) {
   });
 
   const onboardingQuery = useQuery({
-    queryKey: ["onboarding-progress", userId],
+    queryKey: ["onboarding-progress", userId, houseId],
     enabled,
     staleTime: 30_000,
     retry: 1,

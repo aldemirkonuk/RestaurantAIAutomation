@@ -52,36 +52,47 @@ export interface TodayPulse {
   generatedAt: string;
 }
 
+/**
+ * One row of `GET /inventory/:house` (`mapInventoryItem` in
+ * `apps/api-gateway/src/inventory/inventory.service.ts`): the house's stock
+ * columns in snake case, the wine library's facts under `library*`. A subset;
+ * no index signature, so a key the gateway never sends does not compile.
+ *
+ * `GET /inventory/:house/item/:id` sends the stock and the name only. Read it
+ * through `wholeItem` in `lib/stockItem.ts`.
+ */
 export interface InventoryItem {
   id: string;
-  wine_name?: string;
-  wineName?: string;
-  producer?: string | null;
-  vintage?: number | string | null;
-  region?: string | null;
-  varietal?: string | null;
-  quantity?: number;
-  minimum_stock?: number;
-  unit_price?: number | null;
-  wac?: number;
+  wineName?: string | null;
+  wine_name?: string | null;
+  stock_live?: number | string | null;
+  threshold_min?: number | string | null;
+  /** The library's own name, for search only; `wineName` is the one shown. */
+  libraryName?: string | null;
+  libraryProducer?: string | null;
+  libraryVintage?: string | number | null;
+  libraryGrape?: string | null;
+  /** From the stock lots. Cost is withheld from staff. */
+  wac?: number | null;
   costProvenance?: "invoice" | "estimated";
-  lotLiveQty?: number;
+  lotLiveQty?: number | null;
   openMl?: number;
-  // Phase 2d/2e analytics, embedded per item
-  velocityPerDay?: number;
-  daysOfCover?: number;
-  reorderPoint?: number;
+  // How it sells
+  velocityPerDay?: number | null;
+  daysOfCover?: number | null;
+  reorderPoint?: number | null;
   reorderSuggested?: boolean;
   abcClass?: "A" | "B" | "C";
   deadStock?: boolean;
-  daysSinceSale?: number;
+  daysSinceSale?: number | null;
+  /** False when the sales figures above could not be read. */
+  analyticsReadable?: boolean;
+  /** `locationId` is null for bottles nobody has given a place. */
   locations?: Array<{
-    locationId: string;
-    locationName?: string;
+    locationId: string | null;
     qty: number;
-    wac?: number;
+    wac?: number | null;
   }>;
-  [key: string]: any;
 }
 
 /**
@@ -117,6 +128,8 @@ export interface ShelfReceived {
   rejectedAtDoorBottles: number | null;
   /** Accepted at the door and not on the shelf yet, in bottles. */
   countedNotBookedBottles: number | null;
+  /** Refused by the last full count at the desk, in bottles. */
+  rejectedAtDeskBottles?: number | null;
 }
 
 /**
@@ -174,17 +187,6 @@ export interface ProcurementOrder {
   approvedAt?: string;
   deliveredAt?: string;
   isEmergency?: boolean;
-}
-
-export interface CalendarEvent {
-  id: string;
-  title?: string;
-  event_type?: string;
-  start_time?: string;
-  end_time?: string;
-  all_day?: boolean;
-  metadata?: Record<string, any>;
-  [key: string]: any;
 }
 
 /**

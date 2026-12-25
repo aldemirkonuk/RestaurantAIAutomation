@@ -2,10 +2,10 @@ import { bottles, cellarDigest, goalViews, wines } from "@/components/today/insi
 
 describe("cellarDigest", () => {
   it("sums what sits still only when every such wine carries a cost", () => {
-    const a = { id: "a", deadStock: true, quantity: 2, wac: 10 };
-    expect(cellarDigest([a, { id: "b", deadStock: true, quantity: 1, wac: 5 }]).stillValue).toBe(25);
+    const a = { id: "a", deadStock: true, lotLiveQty: 2, wac: 10 };
+    expect(cellarDigest([a, { id: "b", deadStock: true, lotLiveQty: 1, wac: 5 }]).stillValue).toBe(25);
     // Staff get no cost at all: that is not "0 idle".
-    expect(cellarDigest([a, { id: "b", deadStock: true, quantity: 1 }]).stillValue).toBeNull();
+    expect(cellarDigest([a, { id: "b", deadStock: true, lotLiveQty: 1 }]).stillValue).toBeNull();
   });
 
   it("counts wines by class, and says nothing while none is classed", () => {

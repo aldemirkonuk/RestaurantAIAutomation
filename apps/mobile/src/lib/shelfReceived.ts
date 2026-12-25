@@ -29,6 +29,7 @@ export function readShelfReceived(raw: unknown): ShelfReceived | null {
       words: null,
       rejectedAtDoorBottles: null,
       countedNotBookedBottles: null,
+      rejectedAtDeskBottles: null,
     };
   }
   const quantity = int(b.quantityInStockUom);
@@ -48,5 +49,6 @@ export function readShelfReceived(raw: unknown): ShelfReceived | null {
     words,
     rejectedAtDoorBottles: int(b.rejectedAtDoorBottles),
     countedNotBookedBottles: int(b.countedNotBookedBottles),
+    rejectedAtDeskBottles: int(b.rejectedAtDeskBottles),
   };
 }

@@ -15,17 +15,36 @@ export const stockName = (i: InventoryItem): string =>
   text(i.wineName) ?? text(i.wine_name) ?? "Unnamed item";
 
 export const stockQty = (i: InventoryItem): number | null =>
-  num(i.stock_live) ?? num(i.quantity) ?? num(i.lotLiveQty);
+  num(i.stock_live) ?? num(i.lotLiveQty);
 
 export const stockMinimum = (i: InventoryItem): number | null =>
-  num(i.threshold_min) ?? num(i.minimum_stock);
+  num(i.threshold_min);
 
 export function stockFacts(i: InventoryItem) {
   return {
-    producer: text(i.libraryProducer) ?? text(i.producer),
-    vintage: text(i.libraryVintage) ?? text(i.vintage),
-    region: text(i.region),
-    grape: text(i.libraryGrape) ?? text(i.varietal),
+    producer: text(i.libraryProducer),
+    vintage: text(i.libraryVintage),
+    grape: text(i.libraryGrape),
+  };
+}
+
+/**
+ * One wine from its two reads. The item route answers for the stock and the
+ * name; it runs none of the reads behind the rest, so its "no reorder", "not
+ * still" and empty shelves are defaults, not answers.
+ */
+export function wholeItem(
+  item: InventoryItem | undefined,
+  row: InventoryItem | undefined,
+): InventoryItem | undefined {
+  if (!item || !row) return item ?? row;
+  return {
+    ...row,
+    ...item,
+    reorderSuggested: row.reorderSuggested,
+    deadStock: row.deadStock,
+    locations: row.locations,
+    openMl: row.openMl,
   };
 }
 
