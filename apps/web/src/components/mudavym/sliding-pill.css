@@ -4,12 +4,8 @@
 .mdv-pill > .mdv-pill__opt[data-empty='true'] { opacity: 1; }
 .mdv-pill > .mdv-pill__opt[data-empty='true']:not([aria-pressed='true'], [aria-selected='true']) { color: var(--ink-4, #665d50); }
 
-.mdv-pill > .mdv-pill__thumb {
-  width: var(--pill-full, 0);
-  transform: none;
-  clip-path: inset(0 calc(var(--pill-full, 0px) - var(--pill-x, 0px) - var(--pill-w, 0px)) 0 var(--pill-x, 0px) round 999px);
-  transition: clip-path var(--dur-pill) var(--ease-spring-tuck);
-}
+/* The width is taken at once; only the place travels, on `transform`. */
+.mdv-pill > .mdv-pill__thumb { transition: transform var(--dur-pill) var(--ease-spring-tuck); }
 .mdv-pill[data-ready='false'] > .mdv-pill__thumb { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .mdv-pill > .mdv-pill__thumb { transition: none; }
