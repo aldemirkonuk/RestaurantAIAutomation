@@ -23,6 +23,7 @@ import { FilePreviewSheet, mayPreview } from './FilePreview';
 import { FileRow } from './LetterFiles';
 import { houseDay } from './MailPersonCard';
 import { useMailPersonFiles, type MailPersonFile } from './useMailData';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const QUIET = { margin: 0, fontSize: 13, color: 'var(--ink-4, #665D50)' } as const;
 const SAID = { margin: 0, fontSize: 13, color: 'var(--ink-2, #4F473C)' } as const;
@@ -107,9 +108,9 @@ export function PersonFiles({
         })}
       </ul>
       {q.hasNextPage && (
-        <button type="button" onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage} style={{ ...LINK, fontSize: 13, justifySelf: 'start' }}>
-          {q.isFetchingNextPage ? 'Reading older files…' : 'Show older files'}
-        </button>
+        <PressAct doneLabel=""  onAct={() => q.fetchNextPage({ throwOnError: true })} disabled={q.isFetchingNextPage} style={{ ...LINK, fontSize: 13, justifySelf: 'start' }}>
+          Show older files
+        </PressAct>
       )}
       {q.isFetchNextPageError && (
         <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>

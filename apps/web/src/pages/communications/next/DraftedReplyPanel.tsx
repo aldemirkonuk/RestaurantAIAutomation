@@ -65,6 +65,7 @@ import {
 import { SendStandingNote, holdAct } from '@/components/orders/SendStanding';
 import { useLetterSenderStanding } from './Compose/useComposeData';
 import { Check, ConnectLink, Recheck } from './LetterRequestsPanel';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 export interface ConstraintWarning {
   code: string;
@@ -348,6 +349,7 @@ export function DraftedReplyPanel({
       setFailure(
         `The draft was not discarded (${getErrorMessage(e)}). It is still waiting.`,
       );
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -410,16 +412,16 @@ export function DraftedReplyPanel({
               onApprove={send}
             />
           )}
-          <button
-            type="button"
-            onClick={() => void discard()}
+          <PressAct
+            doneLabel=""
+            onAct={discard}
             disabled={busy}
             data-testid="draft-discard"
             className="cx-btn"
             style={{ justifySelf: 'start' }}
           >
             Throw the draft away
-          </button>
+          </PressAct>
         </div>
       }
     >

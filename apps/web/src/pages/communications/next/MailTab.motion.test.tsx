@@ -136,7 +136,7 @@ describe('the quiet motion rules', () => {
     // The .mail-act rules size a hit area (r113 g7); they are not motion.
     const motionRules = MAIL_MOTION_CSS.split('\n').filter((l) => !l.includes('.mail-act')).join('\n');
     expect(motionRules).not.toMatch(/translate|scale|width|height|margin|infinite/);
-    expect(MAIL_MOTION_CSS).toMatch(/mail-arrive \{ animation: mail-fade-in 320ms[^;]*mail-ink-step 160ms/);
+    expect(MAIL_MOTION_CSS).toMatch(/mail-arrive \{ animation: mail-fade-in var\(--dur-settle\)[^;]*mail-ink-step var\(--dur-hover\)/);
   });
 
   it('a chip that goes away fades for one ink step, then gives its space up; reduced motion removes it at once', () => {

@@ -276,7 +276,7 @@ describe('See it as it leaves', () => {
     const block = await screen.findByTestId('letter-as-it-leaves');
     expect(block.className).toContain('mail-fade-in');
     expect(block.className).not.toContain('mail-fade-out');
-    expect(MAIL_MOTION_CSS).toMatch(/\.mail-fade-in \{ animation: mail-fade-in 160ms/);
+    expect(MAIL_MOTION_CSS).toMatch(/\.mail-fade-in \{ animation: mail-fade-in var\(--dur-hover\)/);
     expect(MAIL_MOTION_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*\.mail-fade-in[\s\S]*animation: none/);
     expect(document.body.innerHTML).toContain('@keyframes mail-fade-in');
   });

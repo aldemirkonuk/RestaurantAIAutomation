@@ -51,7 +51,7 @@ describe('mailChangeMark', () => {
   });
 
   it('is the same for the same numbers in a new object', () => {
-    expect(mailChangeMark({ ...SUMMARY, doors: { ...SUMMARY.doors } })).toBe(mailChangeMark(SUMMARY));
+    expect(mailChangeMark({ ...SUMMARY, doors: { ...SUMMARY.doors! } })).toBe(mailChangeMark(SUMMARY));
   });
 
   it('does not move for what no list shows: the address', () => {
@@ -64,9 +64,9 @@ describe('mailChangeMark', () => {
     ['letters in today', { ...SUMMARY, inToday: 4 }],
     ['letters out today', { ...SUMMARY, outToday: 2 }],
     ['letters in over 30 days', { ...SUMMARY, inLast30: 41 }],
-    ['the house mailbox', { ...SUMMARY, doors: { ...SUMMARY.doors, houseMailbox: { lastStoredAt: '2026-11-14T08:05:00Z' } } }],
-    ['WhatsApp', { ...SUMMARY, doors: { ...SUMMARY.doors, whatsapp: { lastStoredAt: '2026-11-14T08:05:00Z' } } }],
-    ['Mudavym mail', { ...SUMMARY, doors: { ...SUMMARY.doors, mudavymMail: { lastStoredAt: '2026-11-14T08:05:00Z' } } }],
+    ['the house mailbox', { ...SUMMARY, doors: { ...SUMMARY.doors!, houseMailbox: { lastStoredAt: '2026-11-14T08:05:00Z' } } }],
+    ['WhatsApp', { ...SUMMARY, doors: { ...SUMMARY.doors!, whatsapp: { lastStoredAt: '2026-11-14T08:05:00Z' } } }],
+    ['Mudavym mail', { ...SUMMARY, doors: { ...SUMMARY.doors!, mudavymMail: { lastStoredAt: '2026-11-14T08:05:00Z' } } }],
   ];
   it.each(moves)('moves with %s', (_what, moved) => {
     expect(mailChangeMark(moved)).not.toBe(mailChangeMark(SUMMARY));
@@ -104,7 +104,7 @@ describe('useMailListsFollowSummary', () => {
   it('the first summary read, and the same answer again, read no list', () => {
     const { keys, invalidated, hook } = setup();
     hook.rerender({ s: SUMMARY });
-    hook.rerender({ s: { ...SUMMARY, doors: { ...SUMMARY.doors } } });
+    hook.rerender({ s: { ...SUMMARY, doors: { ...SUMMARY.doors! } } });
     for (const k of keys) expect(invalidated(k)).toBe(false);
   });
 
@@ -112,7 +112,7 @@ describe('useMailListsFollowSummary', () => {
     const { keys, invalidated, hook } = setup();
     hook.rerender({ s: SUMMARY });
     hook.rerender({
-      s: { ...SUMMARY, doors: { ...SUMMARY.doors, houseMailbox: { lastStoredAt: '2026-11-14T08:05:00Z' } } },
+      s: { ...SUMMARY, doors: { ...SUMMARY.doors!, houseMailbox: { lastStoredAt: '2026-11-14T08:05:00Z' } } },
     });
     expect(keys.filter(invalidated)).toEqual([
       ['mail-people', 'house-1', false, ''],
@@ -202,7 +202,7 @@ describe('the lists poll slowly; the summary polls every 30 s', () => {
       { wrapper: wrap(qc) },
     );
     await advance(0);
-    const moved = { ...SUMMARY, doors: { ...SUMMARY.doors, mudavymMail: { lastStoredAt: '2026-11-14T08:10:00Z' } } };
+    const moved = { ...SUMMARY, doors: { ...SUMMARY.doors!, mudavymMail: { lastStoredAt: '2026-11-14T08:10:00Z' } } };
     api.get.mockImplementation(async (url: string) => ({
       data: url === '/mail/summary' ? moved : { people: [], threads: [], letters: [], next: null, before: null },
     }));

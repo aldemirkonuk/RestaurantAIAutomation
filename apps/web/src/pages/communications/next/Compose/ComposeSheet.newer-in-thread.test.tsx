@@ -152,7 +152,7 @@ describe('the words and the motion', () => {
 
   it('opacity only, 160 ms on the house curve, none under reduced motion', () => {
     expect(NEWER_CSS).toContain('from { opacity: 0 } to { opacity: 1 }');
-    expect(NEWER_CSS).toContain('animation: cmp-newer-in 160ms cubic-bezier(0.16,1,0.3,1) both');
+    expect(NEWER_CSS).toContain('animation: cmp-newer-in var(--dur-hover) var(--ease-house) both');
     expect(NEWER_CSS).toMatch(/prefers-reduced-motion: reduce\) \{ \.cmp-newer \{ animation: none \} \}/);
     expect(NEWER_CSS).not.toMatch(/transform|height/);
   });

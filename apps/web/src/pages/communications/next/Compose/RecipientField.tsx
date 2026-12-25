@@ -24,6 +24,7 @@ import { apiClient } from '../../../../services/api/client';
 import type { BookEntry } from './useComposeData';
 import { EM, SANS, looksLikeAddress } from './compose-format';
 import { failureWords } from '../../../../lib/unreachable';
+import { ActButton } from '@/components/mudavym/ActButton';
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
 
@@ -331,10 +332,13 @@ export function RecipientField({
                 </p>
               )}
               <div className="mt-2 flex items-center gap-2">
-                <button
+                <ActButton
+                  tone="none"
+                  doneLabel=""
                   type="button"
-                  onClick={addToBook}
-                  disabled={!newProvider || addState.kind === 'saving'}
+                  state={addState.kind === 'saving' ? 'busy' : addState.kind === 'failed' ? 'failed' : 'idle'}
+                  onClick={() => void addToBook()}
+                  disabled={!newProvider}
                   style={{
                     fontSize: 12,
                     fontWeight: 600,
@@ -347,8 +351,8 @@ export function RecipientField({
                     opacity: newProvider ? 1 : 0.55,
                   }}
                 >
-                  {addState.kind === 'saving' ? 'Adding…' : 'Add to the book'}
-                </button>
+                  Add to the book
+                </ActButton>
                 <button
                   type="button"
                   onClick={() => {

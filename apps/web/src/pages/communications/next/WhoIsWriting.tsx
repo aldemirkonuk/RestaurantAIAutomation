@@ -45,6 +45,7 @@ import {
   useSetSenderTrust,
   useStrangers,
 } from './useSendersDeskData';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const H3: CSSProperties = {
   fontSize: 12,
@@ -142,6 +143,7 @@ function TrustedSenders({
       await writeAndConfirm(s, false);
     } catch (err) {
       setUntrustFailure(writeFailureSentence(`Untrusting ${s.domain}`, readFailure(err)));
+      throw err;
     }
   };
 
@@ -197,9 +199,9 @@ function TrustedSenders({
                   </span>
                 </div>
                 {st.tone === 'trusted' ? (
-                  <button type="button" style={BTN_QUIET} disabled={setTrust.isPending} onClick={() => untrust(s)}>
+                  <PressAct doneLabel=""  style={BTN_QUIET} disabled={setTrust.isPending} onAct={() => untrust(s)}>
                     Untrust
-                  </button>
+                  </PressAct>
                 ) : (
                   <button type="button" style={BTN_PRIMARY} aria-label={`Trust ${s.domain}`} onClick={() => setTrusting(s)}>
                     Trust…
@@ -263,9 +265,9 @@ function Strangers({
   const retry = (
     <>
       {' '}
-      <button type="button" style={BTN_QUIET} onClick={() => refetch()}>
+      <PressAct doneLabel=""  style={BTN_QUIET} onAct={() => refetch({ throwOnError: true })}>
         Retry
-      </button>
+      </PressAct>
     </>
   );
   const busy = promote.isPending || putAway.isPending || restore.isPending;
@@ -281,6 +283,7 @@ function Strangers({
       undoTimer.current = setTimeout(() => setUndo((u) => (u?.id === p.id ? null : u)), UNDO_MS);
     } catch (err) {
       setActFailure(writeFailureSentence(`Putting ${name} away`, readFailure(err)));
+      throw err;
     }
   };
   const onUndo = async () => {
@@ -291,6 +294,7 @@ function Strangers({
       setUndo(null);
     } catch (err) {
       setActFailure(writeFailureSentence(`Bringing ${undo.name} back`, readFailure(err)));
+      throw err;
     }
   };
 
@@ -316,9 +320,9 @@ function Strangers({
       {undo && (
         <p role="status" style={{ ...LEDE, display: 'flex', alignItems: 'center', gap: 10 }}>
           <span>{undo.name} — put away</span>
-          <button type="button" style={BTN_QUIET} disabled={restore.isPending} onClick={onUndo}>
+          <PressAct doneLabel=""  style={BTN_QUIET} disabled={restore.isPending} onAct={onUndo}>
             Undo
-          </button>
+          </PressAct>
         </p>
       )}
       {isLoading ? (
@@ -372,9 +376,9 @@ function Strangers({
                       Add as a vendor…
                     </button>
                     )}
-                    <button type="button" style={BTN_QUIET} disabled={busy} aria-label={`Put ${name} away`} onClick={() => onPutAway(p)}>
+                    <PressAct doneLabel=""  style={BTN_QUIET} disabled={busy} aria-label={`Put ${name} away`} onAct={() => onPutAway(p)}>
                       Put away
-                    </button>
+                    </PressAct>
                     {!manages && !p.held_reason && (
                       <span id={`add-why-${p.id}`} style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
                         Only an owner or manager can add a vendor.

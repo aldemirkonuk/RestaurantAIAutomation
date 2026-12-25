@@ -35,9 +35,9 @@ describe('Mail narrow-screen acts', () => {
 
   it('Print is a 44 px act below 768 px', () => {
     const src = readFileSync(join(__dirname, 'MailThreadPrint.tsx'), 'utf8');
-    const at = src.indexOf("'Reading the thread to print…'");
+    const at = src.indexOf('onAct={start}');
     expect(at).toBeGreaterThan(0);
-    const tag = src.slice(src.lastIndexOf('<button', at), at);
+    const tag = src.slice(src.lastIndexOf('<PressAct', at), src.indexOf('>', at));
     expect(tag).toContain('className="mail-act max-md:min-h-[44px]');
   });
 

@@ -108,6 +108,14 @@ beforeEach(() => {
   };
 });
 
+/** The page's own status line; a button's spoken answer is a status too, and hidden. */
+const said = (scope: Pick<typeof screen, 'queryAllByRole'> = screen) =>
+  waitFor(() => {
+    const lines = scope.queryAllByRole('status').filter((s) => !s.classList.contains('sr-only'));
+    expect(lines).toHaveLength(1);
+    return lines[0];
+  });
+
 describe('the two registers', () => {
   it('draws both, with the register columns and the reason a stranger was kept', () => {
     render(<WhoIsWriting />);
@@ -181,7 +189,7 @@ describe('hold to trust', () => {
     await waitFor(() => expect(h.setTrust.mutateAsync).toHaveBeenCalledTimes(1));
     expect(h.setTrust.mutateAsync).toHaveBeenCalledWith({ domain: 'skurnik.com', trusted: true, providerId: 'prov-1' });
     expect(fresh).toHaveBeenCalled();
-    expect(await within(dialog).findByRole('status')).toHaveTextContent('skurnik.com is trusted');
+    expect(await said(within(dialog))).toHaveTextContent('skurnik.com is trusted');
   });
 
   it('a 200 the register does not confirm is NOT called saved (the gateway swallows failed upserts)', async () => {
@@ -220,7 +228,7 @@ describe('hold to trust', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Trust skurnik.com' }));
     await screen.findByRole('dialog');
     arm(/Hold to trust/);
-    await screen.findByRole('status');
+    await said();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -270,7 +278,7 @@ describe('add as a vendor', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the vendor' }));
     await waitFor(() => expect(h.promote.mutateAsync).toHaveBeenCalledWith('p-tuscan'));
-    expect(await within(dialog).findByRole('status')).toHaveTextContent(/now a vendor of this house.*Nothing about them is trusted/);
+    expect(await said(within(dialog))).toHaveTextContent(/now a vendor of this house.*Nothing about them is trusted/);
   });
 
   it('a 200 with promoted:false is not called an add, and the create stays available', async () => {
@@ -278,7 +286,7 @@ describe('add as a vendor', () => {
     render(<WhoIsWriting />);
     const dialog = await open();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the vendor' }));
-    expect(await within(dialog).findByRole('status')).toHaveTextContent(/was not added/);
+    expect(await said(within(dialog))).toHaveTextContent(/was not added/);
     expect(within(dialog).getByRole('button', { name: 'Create the vendor' })).toBeInTheDocument();
   });
 
@@ -287,7 +295,7 @@ describe('add as a vendor', () => {
     render(<WhoIsWriting />);
     const dialog = await open();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create the vendor' }));
-    expect(await within(dialog).findByRole('status')).toHaveTextContent(/already a vendor of this house \(same email address\), so no second one was made/);
+    expect(await said(within(dialog))).toHaveTextContent(/already a vendor of this house \(same email address\), so no second one was made/);
   });
 
   it('a failure is said in words', async () => {
@@ -325,7 +333,7 @@ describe('put away, and the undo', () => {
     h.restore.mutateAsync.mockResolvedValue({ restored: true });
     render(<WhoIsWriting />);
     fireEvent.click(screen.getByRole('button', { name: 'Put Tuscan Direct Imports away' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Tuscan Direct Imports — put away');
+    expect(await said()).toHaveTextContent('Tuscan Direct Imports — put away');
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(h.restore.mutateAsync).toHaveBeenCalledWith('p-tuscan'));
   });
@@ -489,22 +497,22 @@ describe('a read that fails after it answered (COMMS-W33)', () => {
     expect(screen.getByTestId('who-summary')).toHaveTextContent('1 trusted sender · 0 suspended · 1 stranger waiting · as it was at 20:43');
   });
 
-  it('strangers that were none say "none then", not "none", and keep Retry', () => {
+  it('strangers that were none say "none then", not "none", and keep Retry', async () => {
     const refetch = vi.fn();
     h.strangers = failedAgain([], today(20, 43), refetch);
     render(<WhoIsWriting />);
     expect(screen.queryByText(/No strangers waiting/)).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent('The strangers could not be read again (Internal server error). At 20:43 there were none; there may be some now.');
+    expect(await said()).toHaveTextContent('The strangers could not be read again (Internal server error). At 20:43 there were none; there may be some now.');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(refetch).toHaveBeenCalled();
   });
 
-  it('strangers keep their rows and their acts, with the line and Retry under them', () => {
+  it('strangers keep their rows and their acts, with the line and Retry under them', async () => {
     h.strangers = failedAgain([stranger()], today(20, 43));
     render(<WhoIsWriting />);
     expect(screen.getByText('Tuscan Direct Imports')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Put Tuscan Direct Imports away' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/^The strangers could not be read again \(Internal server error\)\. This is as it was at 20:43; there may be more or fewer now\. Retry$/);
+    expect(await said()).toHaveTextContent(/^The strangers could not be read again \(Internal server error\)\. This is as it was at 20:43; there may be more or fewer now\. Retry$/);
   });
 
   it('a refusal after answering is not a blip: it still says why, and the summary does not count', () => {

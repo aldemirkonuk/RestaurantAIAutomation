@@ -159,9 +159,9 @@ export function mailChangeMark(summary: MailSummary | null | undefined): string 
     summary.inToday,
     summary.outToday,
     summary.inLast30 ?? null,
-    summary.doors.houseMailbox.lastStoredAt,
-    summary.doors.whatsapp.lastStoredAt,
-    summary.doors.mudavymMail.lastStoredAt,
+    summary.doors?.houseMailbox?.lastStoredAt ?? null,
+    summary.doors?.whatsapp?.lastStoredAt ?? null,
+    summary.doors?.mudavymMail?.lastStoredAt ?? null,
   ]);
 }
 

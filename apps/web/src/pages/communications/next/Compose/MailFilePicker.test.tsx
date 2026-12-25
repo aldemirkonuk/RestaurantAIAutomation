@@ -208,7 +208,7 @@ describe('the ids ride inside the sealed letter', () => {
     // re-parse this button's background going from the seal colour to transparent, so the test
     // never asks it to: it watches Send stay off, then come on.)
     choose([file('a.pdf', 10)]);
-    await waitFor(() => expect(screen.getByTestId('letter-files-attach')).toHaveTextContent('Uploading…'));
+    await waitFor(() => expect(screen.getByTestId('letter-files-attach')).toHaveAttribute('aria-busy', 'true'));
     pickRecipient();
     expect(screen.getByTestId('letter-send')).toBeDisabled();
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1));

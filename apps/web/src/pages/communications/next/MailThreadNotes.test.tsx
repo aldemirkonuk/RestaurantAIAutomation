@@ -17,8 +17,8 @@ const inbound = { id: 'in1', direction: 'inbound', sentAt: null } as unknown as 
 const page = { key: 'gm:t1', subject: null, person: null, order: null } as unknown as MailThreadPage;
 
 describe('the rules under it', () => {
-  it('the fade is opacity over 180 ms on the house curve, and none under reduced motion', () => {
-    expect(MAIL_MOTION_CSS).toContain('.mail-note-in { animation: mail-fade-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both }');
+  it('the fade is opacity on the house tokens, and none under reduced motion', () => {
+    expect(MAIL_MOTION_CSS).toContain('.mail-note-in { animation: mail-fade-in var(--dur-hover) var(--ease-house) both }');
     const reduced = MAIL_MOTION_CSS.slice(MAIL_MOTION_CSS.indexOf('prefers-reduced-motion'));
     expect(reduced).toMatch(/\.mail-note-in[^}]*animation: none !important/);
   });

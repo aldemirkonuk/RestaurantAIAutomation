@@ -122,6 +122,7 @@ import { TheyAreAVendor } from './GuestIsVendor';
 import { MailPersonCard } from './MailPersonCard';
 import { ChooseBox, MailChoose, useChooseRow, useGoneKeys } from './MailChoose';
 import { PersonFiles } from './MailPersonFiles';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', padding: 0 } as const;
 const QUIET = { fontSize: 12, color: 'var(--ink-4, #665D50)' } as const;
@@ -720,15 +721,15 @@ function PersonThreads({
             ))}
           </ul>
           {q.hasNextPage && (
-            <button
-              type="button"
-              onClick={() => void q.fetchNextPage()}
+            <PressAct
+              doneLabel=""
+              onAct={() => q.fetchNextPage({ throwOnError: true })}
               disabled={q.isFetchingNextPage}
               className="cx-btn"
               style={{ justifySelf: 'start' }}
             >
-              {q.isFetchingNextPage ? 'Reading older threads…' : 'Show older threads'}
-            </button>
+              Show older threads
+            </PressAct>
           )}
           {q.isFetchNextPageError && (
             <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--alarm-deep, #8C3322)' }}>
@@ -967,15 +968,15 @@ function People({
         </p>
       )}
       {q.hasNextPage && openKey === null && (
-        <button
-          type="button"
-          onClick={() => void q.fetchNextPage()}
+        <PressAct
+          doneLabel=""
+          onAct={() => q.fetchNextPage({ throwOnError: true })}
           disabled={q.isFetchingNextPage}
           className="cx-btn"
           style={{ justifySelf: 'start', margin: '8px 0' }}
         >
-          {q.isFetchingNextPage ? 'Reading older people…' : 'Show older people'}
-        </button>
+          Show older people
+        </PressAct>
       )}
       {q.isFetchNextPageError && (
         <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--alarm-deep, #8C3322)' }}>
@@ -1041,16 +1042,16 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
       <p style={{ ...QUIET, margin: 0 }}>
         {readScopeLine(all, storedKinds)}{' '}
         {canAnswer && all && (
-          <button
-            type="button"
+          <PressAct
+            doneLabel=""
             data-testid="read-all-stop"
             disabled={stop.isPending}
-            onClick={() => stop.mutate({ connectionIds: grants.liveIds })}
+            onAct={() => stop.mutateAsync({ connectionIds: grants.liveIds })}
             className="mail-act"
             style={LINK_BUTTON}
           >
-            {stop.isPending ? 'Stopping…' : 'Stop reading every conversation'}
-          </button>
+            Stop reading every conversation
+          </PressAct>
         )}
         {canAnswer && !all && offered && !open && (
           <button type="button" data-testid="read-all-offer" onClick={() => setOpen(true)} className="mail-act" style={LINK_BUTTON}>

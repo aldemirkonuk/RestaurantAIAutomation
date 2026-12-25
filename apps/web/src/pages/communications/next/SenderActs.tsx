@@ -22,6 +22,7 @@ import { HoldToApprove, Panel } from '@/components/mudavym';
 import type { ProspectDto, SenderReputationDto } from '../../../hooks/queries/usePromotionsQueries';
 import { EM, SANS } from './cm-format';
 import { fmtCount, fmtDay, promoteOutcome, readFailure, senderState, writeFailureSentence } from './senders-format';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 export const BTN: CSSProperties = {
   fontFamily: SANS,
@@ -183,6 +184,7 @@ export function AddVendorPanel({ prospect, houseName, onClose, onAdd }: AddVendo
       setOutcome(promoteOutcome(await onAdd(prospect), who));
     } catch (err) {
       setFailure(writeFailureSentence('The vendor', readFailure(err)));
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -209,9 +211,9 @@ export function AddVendorPanel({ prospect, houseName, onClose, onAdd }: AddVendo
             {done ? 'Close' : 'Not now'}
           </button>
           {!done && (
-            <button type="button" style={BTN_PRIMARY} disabled={busy} onClick={create}>
+            <PressAct doneLabel=""  style={BTN_PRIMARY} disabled={busy} onAct={create}>
               Create the vendor
-            </button>
+            </PressAct>
           )}
         </div>
       }

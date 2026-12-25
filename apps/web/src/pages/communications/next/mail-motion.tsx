@@ -1,8 +1,8 @@
 /** The Mail tab's few motions (MOTIONS.md, ADR 0112): opacity and one colour step only; reduced motion draws end states. */
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+/** --dur-hover, for the timer that drops a row once it has faded. */
 const INK_MS = 160;
-const SETTLE_MS = 320;
 const STAGGER_MS = 24;
 const STAGGER_CAP = 6;
 
@@ -10,14 +10,16 @@ export const MAIL_MOTION_CSS = `
   @keyframes mail-fade-in { from { opacity: 0 } to { opacity: 1 } }
   @keyframes mail-fade-out { from { opacity: 1 } to { opacity: 0 } }
   @keyframes mail-ink-step { from { color: var(--ink-4, #665D50) } }
-  .mail-fade-in { animation: mail-fade-in ${INK_MS}ms ease-out both }
-  .mail-fade-out { animation: mail-fade-out ${INK_MS}ms ease-out both; pointer-events: none }
-  .mail-arrive { animation: mail-fade-in ${SETTLE_MS}ms ease-out both, mail-ink-step ${INK_MS}ms ease-out both }
-  .mail-note-in { animation: mail-fade-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both }
-  .mail-leave { animation: mail-fade-out 120ms ease-in both; pointer-events: none }
-  .mail-chip { transition: background-color ${INK_MS}ms ease-out, border-color ${INK_MS}ms ease-out, color ${INK_MS}ms ease-out }
+  .mail-fade-in { animation: mail-fade-in var(--dur-hover) var(--ease-house) both }
+  .mail-fade-out { animation: mail-fade-out var(--dur-hover) var(--ease-exit) both; pointer-events: none }
+  .mail-arrive { animation: mail-fade-in var(--dur-settle) var(--ease-house) both, mail-ink-step var(--dur-hover) var(--ease-house) both }
+  .mail-note-in { animation: mail-fade-in var(--dur-hover) var(--ease-house) both }
+  .mail-leave { animation: mail-fade-out var(--dur-fade) var(--ease-exit) both; pointer-events: none }
+  .mail-chip { transition: background-color var(--dur-hover) var(--ease-house), border-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house) }
   .mail-act { display: inline-flex; align-items: center; min-height: 24px }
+  .mail-act.mdv-act { display: inline-grid }
   .mail-act.mail-act-inline { display: inline; min-height: 0; padding-block: 10px; margin-block: -10px }
+  .mail-act.mail-act-inline.mdv-act { display: inline-grid; vertical-align: baseline }
   @media (pointer: coarse) { .mail-act:not(.mail-act-inline) { min-height: 44px } }
   mark[data-mail-hit-current] { outline: 2px solid var(--seal-deep, #14515C); outline-offset: 1px }
   @media (max-width: 767px) { .mail-act:not(.mail-act-inline) { min-height: 44px } }

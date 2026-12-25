@@ -17,6 +17,7 @@ import { apiClient } from '../../../services/api/client';
 import { useHouse } from './useMailData';
 import { leavesAt } from './Compose/SendAtMenu';
 import { prefersReducedMotion } from './mail-motion';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 export interface MailReminder {
   letterId: string;
@@ -107,15 +108,15 @@ export function RemindersDue({ onOpenPerson }: { onOpenPerson: (key: string) => 
             <button type="button" style={BUTTON} onClick={() => onOpenPerson(r.with)}>
               Open
             </button>
-            <button
-              type="button"
+            <PressAct
+              doneLabel=""
               style={BUTTON}
               aria-label={`Stop reminding me about ${r.subject ?? 'this letter'}`}
               disabled={drop.isPending}
-              onClick={() => drop.mutate(r.letterId)}
+              onAct={() => drop.mutateAsync(r.letterId)}
             >
               Stop reminding
-            </button>
+            </PressAct>
           </li>
         ))}
       </ul>

@@ -9,6 +9,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../services/api/client';
 import { useHouse } from './useMailData';
 import { ACT, ALERT, QUIET } from './MailSetupParts';
+import { ActButton } from '@/components/mudavym/ActButton';
+import { useAct } from '@/components/mudavym/useAct';
 
 export const SIGNATURE_MAX = 600;
 const URL = '/communications/letters/signature';
@@ -74,6 +76,7 @@ export function SignatureEditor({ address }: { address: string }) {
   });
   const stored = q.data?.body ?? '';
   const value = draft ?? stored;
+  const put = useAct(() => save.mutateAsync(value));
   const id = `sig-${address}`;
   return (
     <form
@@ -81,8 +84,9 @@ export function SignatureEditor({ address }: { address: string }) {
       data-testid="setup-signature"
       onSubmit={(e) => {
         e.preventDefault();
+        if (value === stored) return;
         setSaved(false);
-        save.mutate(value);
+        void put.go();
       }}
     >
       <label htmlFor={id} style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
@@ -109,9 +113,9 @@ export function SignatureEditor({ address }: { address: string }) {
         {value.length}/{SIGNATURE_MAX}. A new letter from this address starts with it; it can be changed there.
       </p>
       <span className="flex flex-wrap items-center gap-3">
-        <button type="submit" style={ACT} disabled={!q.isSuccess || save.isPending || value === stored}>
-          {save.isPending ? 'Saving…' : 'Save the signature'}
-        </button>
+        <ActButton doneLabel="" type="submit" style={ACT} disabled={!q.isSuccess || (value === stored && put.state === 'idle')} state={put.state}>
+          Save the signature
+        </ActButton>
         <span role="status" aria-live="polite" data-testid="setup-signature-saved" className={saved ? 'mail-fade-in' : undefined} style={QUIET}>
           {saved ? (stored ? 'Saved.' : 'Saved: no signature.') : ''}
         </span>

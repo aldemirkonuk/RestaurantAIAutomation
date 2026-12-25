@@ -27,7 +27,7 @@ const api = vi.hoisted(() => ({
   copyWeek: vi.fn(() => Promise.resolve({})),
   offerCover: vi.fn(() => Promise.resolve({})),
   updateTeamMember: vi.fn(() => Promise.resolve({})),
-  week: {} as Record<string, unknown>,
+  week: {} as Record<string, unknown> | Promise<never> | Error,
   members: [] as unknown[],
   certs: [] as unknown[],
   templates: [] as unknown[],

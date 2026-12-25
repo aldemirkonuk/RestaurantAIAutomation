@@ -38,7 +38,7 @@ export function leavesAt(chosen: SendAtChosen | null | undefined): string | null
 
 export const SEND_AT_CSS = `
   @keyframes cmp-sendat-in { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
-  .cmp-sendat-pop { animation: cmp-sendat-in 160ms cubic-bezier(0.16,1,0.3,1) both }
+  .cmp-sendat-pop { animation: cmp-sendat-in var(--dur-hover) var(--ease-house) both }
   @media (prefers-reduced-motion: reduce) { .cmp-sendat-pop { animation: none } }
 `;
 

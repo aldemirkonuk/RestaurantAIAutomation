@@ -33,6 +33,8 @@ import { HoldToApprove, Popover } from '@/components/mudavym';
 import { apiClient } from '../../../services/api/client';
 import { errText, letterRequestKeys } from './Compose/useComposeData';
 import { failedReadWords, fmtWhen, readAgainFailed } from './cm-format';
+import { ActButton } from '@/components/mudavym/ActButton';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 export interface LetterRequest {
   id: string;
@@ -195,6 +197,7 @@ export function LetterRequestsPanel({
       await qc.invalidateQueries({ queryKey: letterRequestKeys.forHouse(restaurantId) });
     } catch (e) {
       setProblem(`Nothing was changed: ${errText(e)}`);
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -213,6 +216,7 @@ export function LetterRequestsPanel({
     } catch (e) {
       // A failed pull-back never reads as a pulled-back letter: it may still leave.
       setProblem(`It was NOT pulled back: ${errText(e)}`);
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -329,9 +333,9 @@ export function LetterRequestsPanel({
                 </button>
               )}
               {viewer.userId !== null && r.requestedBy.userId === viewer.userId && (
-                <button type="button" disabled={busy} onClick={() => void close(r, 'withdraw')} className="cx-link">
+                <PressAct doneLabel=""  disabled={busy} onAct={() => close(r, 'withdraw')} className="cx-link">
                   Withdraw my request
-                </button>
+                </PressAct>
               )}
             </div>
             {declining === r.id && (
@@ -339,7 +343,7 @@ export function LetterRequestsPanel({
                 style={{ marginTop: 6 }}
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void close(r, 'decline');
+                  close(r, 'decline').catch(() => undefined);
                 }}
               >
                 <label htmlFor={`decline-why-${r.id}`} style={{ display: 'block', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
@@ -354,9 +358,9 @@ export function LetterRequestsPanel({
                   className="cx-field"
                 />
                 <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-                  <button type="submit" disabled={busy} className="cx-link">
+                  <ActButton type="submit" tone="none" doneLabel="" state={busy ? 'busy' : problem ? 'failed' : 'idle'} className="cx-link">
                     Decline it
-                  </button>
+                  </ActButton>
                   <button type="button" onClick={() => setDeclining(null)} className="cx-link">
                     Keep it waiting
                   </button>
@@ -379,9 +383,9 @@ export function LetterRequestsPanel({
         </p>
       )}
       {pullable && (
-        <button type="button" disabled={busy} onClick={() => void pullBack()} className="cx-link">
+        <PressAct doneLabel=""  disabled={busy} onAct={pullBack} className="cx-link">
           Pull it back
-        </button>
+        </PressAct>
       )}
       {problem && (
         <p role="alert" data-testid="letter-requests-problem" style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--ink-1, #211C16)' }}>

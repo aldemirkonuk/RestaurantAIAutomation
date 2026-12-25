@@ -35,6 +35,9 @@ import { MailMotionStyles } from './mail-motion';
 import { SignatureEditor } from './MailSignature';
 import { ACT, ALERT, LINK, NOT_YOURS, Part, QUIET, TEXT, TONE } from './MailSetupParts';
 import { useChooseSender, useMailSetup, type MailSenderChoice, type MailSetupView } from './useMailSetup';
+import { ActButton } from '@/components/mudavym/ActButton';
+import { useAct } from '@/components/mudavym/useAct';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 /** Where Google's permission returns to: this page, in the Mail tab. */
 export const MAIL_SETUP_RETURN = '/communications?tab=mail&setup=1';
@@ -130,6 +133,7 @@ function Senders({
     setPicked(null);
     setSaved(true);
   };
+  const pin = useAct(() => (current ? choose.mutateAsync(current, { onSuccess: done }) : false));
 
   return (
     <Part title="Which address letters leave from">
@@ -182,9 +186,9 @@ function Senders({
           className="grid gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (current && mayPin) {
+            if (current && mayPin && current !== chosenConnectionId && !choose.isPending) {
               setSaved(false);
-              choose.mutate(current, { onSuccess: done });
+              void pin.go();
             }
           }}
         >
@@ -225,21 +229,21 @@ function Senders({
           )}
           {view.canChange ? (
             <span className="flex flex-wrap items-center gap-3">
-              <button type="submit" style={ACT} disabled={!mayPin || current === chosenConnectionId || choose.isPending}>
-                {choose.isPending ? 'Saving…' : 'Save'}
-              </button>
+              <ActButton tone="none" doneLabel="" type="submit" style={ACT} disabled={!mayPin || (current === chosenConnectionId && pin.state === 'idle')} state={pin.state}>
+                Save
+              </ActButton>
               {chosenConnectionId && (
-                <button
-                  type="button"
+                <PressAct
+                  doneLabel=""
                   style={LINK}
                   disabled={choose.isPending}
-                  onClick={() => {
+                  onAct={() => {
                     setSaved(false);
-                    choose.mutate(null, { onSuccess: done });
+                    return choose.mutateAsync(null, { onSuccess: done });
                   }}
                 >
                   Let Mudavym choose again
-                </button>
+                </PressAct>
               )}
             </span>
           ) : (

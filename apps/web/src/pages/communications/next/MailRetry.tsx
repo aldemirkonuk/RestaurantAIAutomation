@@ -1,11 +1,11 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { ActButton } from '@/components/mudavym/ActButton';
 
 /**
  * "Read again" for a failed Mail read (r107 mail-gap g1). A failed read used to
  * print its sentence and stop; recovery was a reload. The button asks the same
- * query again. While it asks it reads "Reading…" and says it is busy with
- * aria-disabled (not `disabled`, which would drop keyboard focus mid-read); no
- * spinner and no motion.
+ * query again. While it asks the button itself is busy, and says so with
+ * aria-disabled (not `disabled`, which would drop keyboard focus mid-read).
  */
 export function RetryRead({
   testId,
@@ -20,11 +20,14 @@ export function RetryRead({
   onClick?: () => void;
 }) {
   return (
-    <button
+    <ActButton
+      tone="none"
+      doneLabel=""
       type="button"
       data-testid={testId}
       aria-disabled={busy || undefined}
       className="mail-act mail-act-inline"
+      state={busy ? 'busy' : 'idle'}
       onClick={() => {
         if (busy) return;
         onClick?.();
@@ -40,8 +43,8 @@ export function RetryRead({
         color: 'var(--seal-deep, #14515C)',
       }}
     >
-      {busy ? 'Reading…' : 'Read again'}
-    </button>
+      Read again
+    </ActButton>
   );
 }
 
@@ -49,7 +52,7 @@ export function RetryRead({
  * The failed state of a read, kept through "Read again". react-query turns a
  * data-less errored query back to "pending" while it asks again, which would
  * swap the sentence (and the button) for "Reading…" at once; held, the sentence
- * and its "Reading…" button stay until the answer lands, so the page does not
+ * and its busy button stay until the answer lands, so the page does not
  * jump. Focus stays on the button until it unmounts, then moves to `target`,
  * only after a press: a read that recovers by itself takes nothing.
  *

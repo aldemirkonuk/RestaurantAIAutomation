@@ -53,6 +53,6 @@ export function revealLetter(id: string, tries = 30): void {
 
 export const NEWER_CSS = `
   @keyframes cmp-newer-in { from { opacity: 0 } to { opacity: 1 } }
-  .cmp-newer { animation: cmp-newer-in 160ms cubic-bezier(0.16,1,0.3,1) both }
+  .cmp-newer { animation: cmp-newer-in var(--dur-hover) var(--ease-house) both }
   @media (prefers-reduced-motion: reduce) { .cmp-newer { animation: none } }
 `;

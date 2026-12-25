@@ -82,7 +82,7 @@ const deferred = <T,>() => {
 };
 
 describe('Draft a reply', () => {
-  it('asks for this thread and person, says Drafting… without motion, and opens the composer holding the words', async () => {
+  it('asks for this thread and person, is busy on its own button, and opens the composer holding the words', async () => {
     const d = deferred<{ data: typeof DRAFT }>();
     api.post.mockImplementation((url: string) => (url === '/mail/thread/draft' ? d.promise : Promise.resolve({ data: {} })));
     const onAnswer = mount();
@@ -90,9 +90,11 @@ describe('Draft a reply', () => {
     expect(button.textContent).toBe('Draft a reply');
     fireEvent.click(button);
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/mail/thread/draft', undefined, { params: { key: 'gm:t1', with: 'vendor:p1' } }));
-    await waitFor(() => expect(screen.getByTestId('draft-thread-reply').textContent).toBe('Drafting\u2026'));
+    await waitFor(() => expect(screen.getByTestId('draft-thread-reply')).toHaveAttribute('aria-busy', 'true'));
     const busy = screen.getByTestId('draft-thread-reply');
-    expect(busy).toBeDisabled();
+    expect(busy).toHaveAccessibleName('Draft a reply');
+    fireEvent.click(busy);
+    expect(api.post.mock.calls.filter((c) => c[0] === '/mail/thread/draft')).toHaveLength(1);
     expect(busy.style.transition).toBe('');
     expect(busy.style.animation).toBe('');
     expect(onAnswer).not.toHaveBeenCalled();

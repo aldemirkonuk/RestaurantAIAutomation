@@ -87,6 +87,8 @@ import { mailKeys, useHouse, useMailThread, useMarkThreadSeen, useMarkThreadUnse
 import { hasModifier, inOverlay, isTypingTarget, nextWaiting, threadKey as threadKeyOf } from './mail-keys';
 import { RetryRead, useReadAgain } from './MailRetry';
 import { NoteItem, NoteWriter, noteFailWords, useAddNote, useDeleteNote, withNotes } from './MailThreadNotes';
+import { ActButton } from '@/components/mudavym/ActButton';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 /**
  * A reply is written beside the thread, not over it (r109 mail-gap g3). The sheet tells the page its
@@ -313,15 +315,17 @@ function Letter({
         <p data-testid="letter-no-reply" className="cx-row-of" style={{ ...QUIET, margin: 0 }}>
           <span>Marked as needing no reply, {fmtWhen(m.noReplyMarkedAt)}.</span>
           {onTakeBack && (
-            <button
+            <ActButton
+              tone="none"
+              doneLabel=""
               type="button"
               data-testid="letter-no-reply-undo"
+              state={takingBack ? 'busy' : 'idle'}
               onClick={onTakeBack}
-              disabled={takingBack}
               className="cx-link"
             >
-              {takingBack ? 'Taking it back…' : 'It needs a reply after all'}
-            </button>
+              It needs a reply after all
+            </ActButton>
           )}
         </p>
       </FadeAway>
@@ -745,14 +749,14 @@ export function MailThread({
           {/* The cursor to the earlier page is on the oldest page read, the last one held. */}
           {q.hasNextPage && (
             <div>
-              <button
-                type="button"
-                onClick={() => void q.fetchNextPage()}
+              <PressAct
+                doneLabel=""
+                onAct={() => q.fetchNextPage({ throwOnError: true })}
                 disabled={q.isFetchingNextPage}
                 className="cx-link"
               >
-                {q.isFetchingNextPage ? 'Reading earlier letters…' : 'Show earlier letters'}
-              </button>
+                Show earlier letters
+              </PressAct>
             </div>
           )}
           {!q.hasNextPage && pages.length > 1 && (
@@ -942,33 +946,31 @@ export function MailThread({
                 </span>
               )}
               {answer && !keptWords && (
-                <button
-                  type="button"
+                <PressAct
+                  doneLabel=""
                   data-testid="draft-thread-reply"
-                  disabled={drafting.isPending}
-                  aria-busy={drafting.isPending || undefined}
-                  onClick={() =>
-                    drafting.mutate(
+                  onAct={() =>
+                    drafting.mutateAsync(
                       { key: threadKey, with: withKey ?? head?.person?.key ?? null },
                       { onSuccess: (drafted) => onAnswer?.({ ...answer, drafted }, at) },
                     )
                   }
                   className={replyOrder ? 'cx-btn cx-bar__third' : 'cx-btn cx-bar__second'}
                 >
-                  {drafting.isPending ? 'Drafting\u2026' : 'Draft a reply'}
-                </button>
+                  Draft a reply
+                </PressAct>
               )}
               {settleId && (
-                <button
-                  type="button"
+                <PressAct
+                  doneLabel=""
                   data-testid="thread-no-reply"
-                  onClick={() => noReply.mutate({ id: settleId, marked: true })}
+                  onAct={() => noReply.mutateAsync({ id: settleId, marked: true })}
                   disabled={noReply.isPending}
                   title="The newest letter and the ones before it stop waiting. A later letter waits again."
                   className="cx-btn cx-bar__second"
                 >
-                  {noReply.isPending && noReply.variables?.marked ? 'Saving…' : 'No reply needed'}
-                </button>
+                  No reply needed
+                </PressAct>
               )}
               <button
                 type="button"
@@ -998,15 +1000,15 @@ export function MailThread({
               {putOffUntil && vendorWith && head && (
                 <p data-testid="thread-not-now" className="cx-row-of" style={{ ...QUIET, margin: 0 }}>
                   <span>Not now until {fmtWhen(putOffUntil)}.</span>
-                  <button
-                    type="button"
+                  <PressAct
+                    doneLabel=""
                     data-testid="thread-not-now-undo"
-                    onClick={() => notNow.mutate({ key: head.key, with: vendorWith, choice: null })}
+                    onAct={() => notNow.mutateAsync({ key: head.key, with: vendorWith, choice: null })}
                     disabled={notNow.isPending}
                     className="cx-link"
                   >
-                    {notNow.isPending && notNow.variables?.choice === null ? 'Taking it back…' : 'Undo'}
-                  </button>
+                    Undo
+                  </PressAct>
                 </p>
               )}
               {notNow.isError && (
@@ -1038,30 +1040,34 @@ export function MailThread({
                 </button>
               )}
               {unseenMark && (
-                <button
+                <ActButton
+                  tone="none"
+                  doneLabel=""
                   type="button"
                   data-testid="thread-mark-new"
+                  state={unseen.isPending ? 'busy' : unseen.isError ? 'failed' : 'idle'}
                   onClick={markNew}
-                  disabled={unseen.isPending || seen.isPending}
+                  disabled={seen.isPending}
                   aria-keyshortcuts="u"
                   title="Keep this thread as new for you, and go back to the list."
                   className="cx-btn"
                 >
-                  {unseen.isPending ? 'Saving…' : 'Mark as new'}
-                </button>
+                  Mark as new
+                </ActButton>
               )}
                     </div>
                   )}
           {canPutOff && choosing && vendorWith && head && (
             <div role="group" aria-label="Not now until" data-testid="thread-not-now-choices" className="flex flex-wrap items-center gap-2">
               {NOT_NOW_CHOICES.map((c) => (
-                <button
+                <PressAct
+                  doneLabel=""
                   key={c.choice}
                   type="button"
                   data-testid={`thread-not-now-${c.choice}`}
                   disabled={notNow.isPending}
-                  onClick={() =>
-                    notNow.mutate(
+                  onAct={() =>
+                    notNow.mutateAsync(
                       { key: head.key, with: vendorWith, choice: c.choice },
                       { onSuccess: () => setChoosing(false) },
                     )
@@ -1069,7 +1075,7 @@ export function MailThread({
                   className="cx-chip"
                 >
                   {c.label}
-                </button>
+                </PressAct>
               ))}
               <span style={QUIET}>09:00 house time</span>
             </div>

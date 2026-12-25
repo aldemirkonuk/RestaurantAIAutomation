@@ -18,7 +18,7 @@ vi.mock('../../../contexts/AuthContext', () => ({
 }));
 
 import { IntakeHealthSheet } from './IntakeHealthSheet';
-import type { MailboxReader } from './mail-format';
+import type { MailboxReader, MailSummary } from './mail-format';
 
 const READING: MailboxReader = {
   granted: true,
@@ -28,7 +28,7 @@ const READING: MailboxReader = {
   bookAddresses: 3,
 };
 
-function draw(opts: { canCheck: boolean; reader?: MailboxReader }) {
+function draw(opts: { canCheck: boolean; reader?: MailboxReader; summary?: MailSummary }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -36,7 +36,7 @@ function draw(opts: { canCheck: boolean; reader?: MailboxReader }) {
         <IntakeHealthSheet
           open
           onClose={() => {}}
-          summary={null}
+          summary={opts.summary ?? null}
           summaryFailed={false}
           reader={opts.reader ?? READING}
           readerFailed={false}
@@ -55,6 +55,13 @@ function draw(opts: { canCheck: boolean; reader?: MailboxReader }) {
 beforeEach(() => {
   api.get.mockReset().mockResolvedValue({ data: {} });
   api.post.mockReset();
+});
+
+it('says the last letters could not be read when the summary has no doors, and shows no "none stored yet"', () => {
+  draw({ canCheck: false, summary: { waitingPeople: 0, oldestWaitAt: null, inToday: 0, outToday: 0, heldAtDoor: null } as unknown as MailSummary });
+  expect(screen.getByRole('alert')).toHaveTextContent(/could not be read.*does not mean nothing arrived/);
+  expect(screen.getByTestId('door-whatsapp')).toHaveTextContent('Last letter stored—');
+  expect(screen.getByTestId('mudavym-address')).toHaveTextContent(/could not be read/);
 });
 
 describe('the mailbox door says how often it is read', () => {

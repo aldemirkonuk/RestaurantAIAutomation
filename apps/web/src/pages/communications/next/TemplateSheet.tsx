@@ -49,6 +49,7 @@ import {
   type InsightSentence,
   type LetterTemplate,
 } from './Compose/useComposeData';
+import { ActButton } from '@/components/mudavym/ActButton';
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
 
@@ -425,10 +426,13 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
               Write a field as {'{{name}}'}. A letter is never sent with a field left empty.
             </p>
             <div className="mt-3 flex items-center gap-2">
-              <button
+              <ActButton
+                tone="none"
+                doneLabel=""
                 type="button"
+                state={save.kind === 'saving' ? 'busy' : save.kind === 'failed' ? 'failed' : 'idle'}
                 onClick={store}
-                disabled={save.kind === 'saving' || noLetter}
+                disabled={noLetter}
                 aria-describedby={noLetter ? 'tpl-no-letter' : undefined}
                 style={{
                   fontSize: 12,
@@ -442,8 +446,8 @@ export function TemplateSheet({ onClose, held = null, onHold }: Props) {
                   opacity: noLetter ? 0.5 : 1,
                 }}
               >
-                {save.kind === 'saving' ? 'Saving…' : 'Save the template'}
-              </button>
+                Save the template
+              </ActButton>
               <button
                 type="button"
                 onClick={() => openDraft(null)}

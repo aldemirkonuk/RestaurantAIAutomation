@@ -63,6 +63,7 @@ import { revealLetter } from './Compose/newer-in-thread';
 import { tabMove } from './mail-keys';
 import { useMailSummary } from './useMailData';
 import { useWritingBeat } from './useMailWriters';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 // Who is writing is drawn only on the Mail list, so its code is fetched when that list shows it.
 const WhoIsWriting = lazy(() => loaders.whoIsWriting());
@@ -361,10 +362,11 @@ export default function CommunicationsNext() {
   const queryClient = useQueryClient();
   const readAgain = () => {
     data.refetch();
-    void letterQ.refetch();
     houseDrafts.refetch();
-    for (const key of ['comms-senders', 'comms-strangers', 'house-letter-queued'])
-      void queryClient.invalidateQueries({ queryKey: [key] });
+    return Promise.all([
+      letterQ.refetch(),
+      ...['comms-senders', 'comms-strangers', 'house-letter-queued'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+    ]);
   };
 
   /* Mail and Letters (founder /goal 2026-11-07). The tab is in the address so
@@ -574,13 +576,13 @@ export default function CommunicationsNext() {
             }}
           >
             <span style={{ fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>{failedReadsSentence(failedReads)}</span>
-            <button
-              type="button"
-              onClick={readAgain}
+            <PressAct
+              doneLabel=""
+              onAct={readAgain}
               className="cx-btn"
             >
               Try again
-            </button>
+            </PressAct>
           </div>
         )}
 

@@ -22,6 +22,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../services/api/client';
 import { prefersReducedMotion } from './mail-motion';
 import { useHouse } from './useMailData';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 export const LEAVE_MS = 120;
 export const UNDO_MS = 8_000;
@@ -184,16 +185,16 @@ export function MailChoose({ enabled, children }: { enabled: boolean; children: 
               <span role="status" data-testid="choose-count">
                 {chosen.size} chosen
               </span>
-              <button
-                type="button"
+              <PressAct
+                doneLabel=""
                 data-testid="choose-no-reply"
                 disabled={chosen.size === 0 || mark.isPending}
-                onClick={() => mark.mutate([...chosen])}
+                onAct={() => mark.mutateAsync([...chosen])}
                 className={ACT}
                 style={LINK}
               >
-                {mark.isPending ? 'Saving…' : 'No reply needed'}
-              </button>
+                No reply needed
+              </PressAct>
               <button type="button" data-testid="choose-cancel" onClick={leave} className={ACT} style={LINK}>
                 Cancel
               </button>
@@ -204,9 +205,9 @@ export function MailChoose({ enabled, children }: { enabled: boolean; children: 
               {undo.ids.length > 0 && (
                 <>
                   {' · '}
-                  <button type="button" data-testid="choose-undo" disabled={unmark.isPending} onClick={() => unmark.mutate(undo.ids)} className={ACT} style={LINK}>
-                    {unmark.isPending ? 'Taking it back…' : 'Undo'}
-                  </button>
+                  <PressAct doneLabel=""  data-testid="choose-undo" disabled={unmark.isPending} onAct={() => unmark.mutateAsync(undo.ids)} className={ACT} style={LINK}>
+                    Undo
+                  </PressAct>
                 </>
               )}
             </span>

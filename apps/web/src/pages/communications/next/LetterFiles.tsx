@@ -22,6 +22,7 @@ import { Paperclip } from 'lucide-react';
 import { apiClient } from '../../../services/api/client';
 import { fmtWhen } from './cm-format';
 import { fileFateWords, fileKindWords, fileOpenFailWords, fileSizeWords, type MailAttachment } from './mail-format';
+import { PressAct } from '@/pages/receiving/next/PressAct';
 
 const QUIET = { fontSize: 12, color: 'var(--ink-4, #665D50)' } as const;
 
@@ -31,7 +32,6 @@ interface Link {
 }
 
 export function FileRow({ f, onPreview, children }: { f: MailAttachment; onPreview?: () => void; children?: ReactNode }) {
-  const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<Link | null>(null);
   const facts = [fileKindWords(f.mimeType), fileSizeWords(f.sizeBytes)].filter(Boolean).join(', ');
@@ -41,11 +41,10 @@ export function FileRow({ f, onPreview, children }: { f: MailAttachment; onPrevi
   const open = async () => {
     if (onPreview) {
       onPreview();
-      return;
+      return false;
     }
     setFailed(null);
     setBlocked(null);
-    setOpening(true);
     const tab = window.open('', '_blank');
     try {
       const { data } = await apiClient.get<Link>(`/mail/attachments/${encodeURIComponent(f.id)}/link`);
@@ -58,9 +57,9 @@ export function FileRow({ f, onPreview, children }: { f: MailAttachment; onPrevi
     } catch (err) {
       tab?.close();
       setFailed(fileOpenFailWords(err));
-    } finally {
-      setOpening(false);
+      throw err;
     }
+    return true;
   };
 
   return (
@@ -74,16 +73,15 @@ export function FileRow({ f, onPreview, children }: { f: MailAttachment; onPrevi
             The file was removed under the retention rule, {fmtWhen(f.removedAt)}; its name is kept.
           </span>
         ) : (
-          <button
-            type="button"
+          <PressAct
+            doneLabel=""
             data-testid="letter-file-open"
-            onClick={() => void open()}
-            disabled={opening}
+            onAct={open}
             aria-label={`Open ${f.filename}`}
             style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
           >
-            {opening ? 'Opening…' : 'Open'}
-          </button>
+            Open
+          </PressAct>
         )}
       </span>
       {fate && (
