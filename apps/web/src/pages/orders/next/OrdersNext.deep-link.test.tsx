@@ -25,7 +25,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -345,18 +345,12 @@ describe('the opened order focuses its letter on the rail', () => {
 });
 
 describe('the stage strip at phone width (ORD-W18)', () => {
-  it('sits 3 + 2 under sm and one row from sm up, ruling the second row', async () => {
+  it('is one row of five equal stations at every width', async () => {
     state.current = ordersData({ rows: [row({ id: 'o-1' })] });
     harness('/orders');
     const strip = await screen.findByRole('tablist', { name: 'Order stages' });
-    expect(strip.className).toMatch(/\bgrid-cols-3\b/);
-    expect(strip.className).toMatch(/\bsm:flex\b/);
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs).toHaveLength(5);
-    expect(tabs[3].className).toMatch(/max-sm:border-l-0/);
-    expect(tabs[3].className).toMatch(/max-sm:border-t/);
-    expect(tabs[4].className).toMatch(/max-sm:border-t/);
-    expect(tabs[0].className).not.toMatch(/\bborder-l\b/);
+    expect(strip).toHaveClass('od-stages');
+    expect(within(strip).getAllByRole('tab')).toHaveLength(5);
   });
 });
 

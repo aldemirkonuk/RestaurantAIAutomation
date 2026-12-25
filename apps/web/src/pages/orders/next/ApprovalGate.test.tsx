@@ -118,7 +118,7 @@ function mount(props: Partial<React.ComponentProps<typeof LedgerRow>> = {}) {
   return render(
     <LedgerRow
       row={row()}
-      expanded={false}
+      expanded
       onToggle={() => {}}
       selected={false}
       onSelectChange={() => {}}

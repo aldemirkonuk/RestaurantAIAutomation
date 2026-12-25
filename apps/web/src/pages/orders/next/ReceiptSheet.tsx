@@ -16,7 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Sheet } from '@/components/mudavym';
 import { deliveriesApi } from '@/services/api/deliveries';
 import { CanonicalDocumentPage } from '../../documents/next/CanonicalDocumentPage';
-import { SANS } from './format';
+import './orders.css';
 import type { OrderRowVM } from './useOrdersNextData';
 
 export const NO_RECEIPT_SENTENCE = 'No receipt has been attached to this order yet.';
@@ -36,9 +36,9 @@ export function ReceiptSheet({ open, onClose, row }: ReceiptSheetProps) {
   });
 
   const note = (text: string, role?: 'alert' | 'status') => (
-    <p role={role} style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-2, #4F473C)' }}>
-      {text}
-    </p>
+    <div className="od-sheet">
+      <p role={role}>{text}</p>
+    </div>
   );
 
   return (
@@ -47,7 +47,6 @@ export function ReceiptSheet({ open, onClose, row }: ReceiptSheetProps) {
       onClose={onClose}
       wide
       label={`The receipt for ${row.wineName ?? 'this order'}`}
-      eyebrow="Receipt"
       title={row.wineName ?? 'This order'}
       closeLabel="Close"
     >

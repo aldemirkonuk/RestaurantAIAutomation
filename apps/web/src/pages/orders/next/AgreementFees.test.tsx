@@ -172,12 +172,14 @@ describe('the sheet asks for the money outside the price', () => {
 
     expect(screen.getByTestId('agreement-total').textContent).toContain('2,078');
     const working = screen.getByTestId('agreement-working').textContent ?? '';
-    expect(working).toContain('Goods $2100.00');
-    expect(working).toContain('less allowance $100.00');
-    expect(working).toContain('plus deposit $30.00');
-    expect(working).toContain('plus freight $48.00');
+    expect(working).toContain('Goods 2,100');
+    expect(working).toContain('less allowance 100');
+    expect(working).toContain('plus deposit 30');
+    expect(working).toContain('plus freight 48');
+    // No currency is stated on this sheet yet, so none is printed.
+    expect(working).not.toContain('$');
     // The figure is printed once, above; the sentence does not repeat it.
-    expect(working).not.toContain('= $2078.00');
+    expect(working).not.toContain('= 2,078');
   });
 
   it('3. sends NO key for a field left empty, so the column stays NULL', async () => {

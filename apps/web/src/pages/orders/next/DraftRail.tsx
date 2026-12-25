@@ -20,7 +20,9 @@
 import { useEffect, useRef, useState } from "react";
 import { getErrorMessage, getErrorStatus } from "@/services/api/client";
 import { HoldToApprove } from "@/components/mudavym";
-import { ink, settle, turn, useReducedMotion } from "@/lib/mudavym/motion";
+import { Why } from "@/components/mudavym/Why";
+import { turn, useReducedMotion } from "@/lib/mudavym/motion";
+import { useReflow } from "@/lib/mudavym/pageMotion";
 import { useQueryClient } from "@tanstack/react-query";
 import { unfilledSlots } from "./unfilledSlots";
 import {
@@ -39,16 +41,8 @@ import {
   type OrderConversationDto,
 } from "@/hooks/queries/useDraftEmailQueries";
 import { SendStandingNote, holdAct } from "@/components/orders/SendStanding";
-import {
-  EM,
-  MONO,
-  SANS,
-  SERIF,
-  fmtCountdown,
-  fmtDate,
-  fmtMoney,
-  num,
-} from "./format";
+import { EM, fmtCountdown, fmtDate, fmtMoney, num } from "./format";
+import "./orders.css";
 
 /* ── the scheduled-send countdown ───────────────────────────────────────── */
 
@@ -101,71 +95,32 @@ function CountdownBar({
   const urgent = !closed && remaining < 30_000;
 
   return (
-    <div
-      style={{
-        border: "1px solid var(--seal-ring, rgba(26,94,107,.32))",
-        borderRadius: 10,
-        padding: "8px 10px",
-        background: "var(--paper-0, #FAF7F1)",
-        fontFamily: SANS,
-      }}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <span style={{ fontSize: 12, color: "var(--ink-2, #4F473C)" }}>
+    <div className="od-clock">
+      <div className="od-clock__line">
+        <span>
           {closed ? (
             "The window has closed — the house is sending it."
           ) : (
             <>
-              Sends itself in{" "}
-              <span
-                style={{
-                  fontFamily: MONO,
-                  fontVariantNumeric: "tabular-nums",
-                  fontWeight: 600,
-                  color: "var(--ink-1, #211C16)",
-                }}
-              >
-                {fmtCountdown(remaining)}
-              </span>
+              Sends itself in <b className="od-num">{fmtCountdown(remaining)}</b>
             </>
           )}
         </span>
         {!closed && (
+          // The cancel gets STRONGER as time runs out, never weaker.
           <button
             type="button"
             onClick={onCancel}
             disabled={cancelling}
-            style={{
-              flex: "none",
-              padding: "5px 12px",
-              borderRadius: 8,
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: cancelling ? "default" : "pointer",
-              // the cancel gets STRONGER as time runs out, never weaker
-              border: `1px solid ${urgent ? "var(--seal, #1A5E6B)" : "var(--seal-ring, rgba(26,94,107,.32))"}`,
-              background: urgent ? "var(--seal, #1A5E6B)" : "transparent",
-              color: urgent
-                ? "var(--paper-0, #FAF7F1)"
-                : "var(--seal-deep, #14515C)",
-              opacity: cancelling ? 0.6 : 1,
-              transition: `background ${ink.ms}ms ${ink.easing}, color ${ink.ms}ms ${ink.easing}, border-color ${ink.ms}ms ${ink.easing}`,
-            }}
+            aria-busy={cancelling}
+            className="od-btn"
+            data-main={urgent || undefined}
           >
             {cancelling ? "Cancelling…" : "Cancel auto-send"}
           </button>
         )}
       </div>
-      <div
-        aria-hidden
-        style={{
-          marginTop: 6,
-          height: 3,
-          borderRadius: 2,
-          background: "var(--paper-2, #EAE4D8)",
-          overflow: "hidden",
-        }}
-      >
+      <div aria-hidden className="od-clock__track">
         <div
           ref={barRef}
           style={{
@@ -188,44 +143,12 @@ function CountdownBar({
 function ThreadLine({ row }: { row: OrderConversationDto }) {
   const isDraft = row.direction === "OUTBOUND" && !row.sentAt;
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "baseline",
-        gap: 8,
-        padding: "4px 8px",
-        borderRadius: 6,
-        // a sent message earns a solid edge and a timestamp; a draft never does
-        border: isDraft
-          ? "1px dashed var(--ink-3, #7C7365)"
-          : "1px solid var(--paper-2, #EAE4D8)",
-        fontFamily: SANS,
-        fontSize: 11.5,
-        color: "var(--ink-2, #4F473C)",
-      }}
-    >
-      <span
-        style={{
-          fontFamily: MONO,
-          fontSize: 9,
-          letterSpacing: "0.08em",
-          color: "var(--ink-4, #665D50)",
-          flex: "none",
-        }}
-      >
-        {row.direction === "INBOUND" ? "← vendor" : "→ house"}
-      </span>
-      <span className="min-w-0 flex-1 truncate">
+    <li>
+      <b>
+        {row.direction === "INBOUND" ? "From the vendor" : "From the house"} ·{" "}
         {row.emailType?.toLowerCase().replace(/_/g, " ") ?? EM}
-      </span>
-      <span
-        style={{
-          fontFamily: MONO,
-          fontSize: 10,
-          color: "var(--ink-4, #665D50)",
-          flex: "none",
-        }}
-      >
+      </b>
+      <span>
         {isDraft
           ? row.requestedByName || row.requestedBy
             ? `draft — asked by ${row.requestedByName ?? "a colleague"}, not sent`
@@ -239,30 +162,19 @@ function ThreadLine({ row }: { row: OrderConversationDto }) {
               }${row.sentBy && row.requestedBy ? `, asked by ${row.requestedByName ?? "a colleague"}` : ""}`
             : fmtDate(row.createdAt)}
       </span>
-    </div>
+    </li>
   );
 }
 
 /* ── the expanded body of one draft card ────────────────────────────────── */
 
-/** A plain secondary control on the card (Edit, the vendor's answers). */
-const TOOL = {
-  padding: "5px 10px",
-  borderRadius: 8,
-  border: "1px solid var(--paper-2, #EAE4D8)",
-  background: "transparent",
-  color: "var(--seal-deep, #14515C)",
-  fontFamily: SANS,
-  fontSize: 12,
-  fontWeight: 600,
-  cursor: "pointer",
-} as const;
-
 function DraftDetail({
   draft,
+  currency,
   onOpenResponses,
 }: {
   draft: ActiveConversationDto;
+  currency: string | null;
   onOpenResponses?: () => void;
 }) {
   const conversations = useOrderConversations(draft.orderId);
@@ -340,7 +252,7 @@ function DraftDetail({
   };
 
   return (
-    <div ref={contentRef} className="grid gap-3 pt-2">
+    <div ref={contentRef} className="od-card__body">
       {scheduled?.scheduledSendAt && (
         <CountdownBar
           until={scheduled.scheduledSendAt}
@@ -354,106 +266,40 @@ function DraftDetail({
         />
       )}
 
-      {!editing && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setActionError(null);
-              setWords(draft.draftContent ?? "");
-              setEditing(true);
-            }}
-            disabled={approveDraft.isPending || discardDraft.isPending}
-            style={TOOL}
-          >
-            Edit the words
-          </button>
-          {onOpenResponses && (
-            <button type="button" data-testid="draft-open-responses" onClick={onOpenResponses} style={TOOL}>
-              The vendor&rsquo;s answers
-            </button>
-          )}
-        </div>
-      )}
-
       {/* the draft itself — dashed edge, no timestamp, incapable of "sent" */}
-      <div
-        style={{
-          border: "1.5px dashed var(--ink-3, #7C7365)",
-          borderRadius: 10,
-          padding: "10px 12px",
-          background: "var(--paper-0, #FAF7F1)",
-        }}
-      >
-        <div className="mb-1 flex items-center justify-between">
-          <span
-            style={{
-              fontFamily: MONO,
-              fontSize: 8.5,
-              fontWeight: 600,
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-              color: "var(--ink-4, #665D50)",
-              border: "1px dashed var(--ink-3, #7C7365)",
-              borderRadius: 3,
-              padding: "2px 6px",
-            }}
-          >
-            Draft · not sent
-          </span>
-          <span
-            style={{
-              fontFamily: MONO,
-              fontSize: 10,
-              color: "var(--ink-4, #665D50)",
-            }}
-          >
-            round {draft.roundCount ?? EM}
+      <div className="od-letter">
+        <div className="od-letter__top">
+          <b>Draft · not sent</b>
+          <span className="od-num">
+            {fmtDate(draft.createdAt)} · round {draft.roundCount ?? EM}
           </span>
         </div>
+        <p className="od-num od-letter__sum">
+          {num(draft.quantity) ?? EM} × {fmtMoney(num(draft.quotedPrice), currency)}
+        </p>
         {editing ? (
           <textarea
             aria-label="The letter's words"
             value={words}
             onChange={(e) => setWords(e.target.value)}
             rows={9}
-            style={{
-              width: "100%",
-              boxSizing: "border-box",
-              fontFamily: SANS,
-              fontSize: 12.5,
-              lineHeight: 1.55,
-              color: "var(--ink-1, #211C16)",
-              border: "1.5px solid var(--seal-deep, #14515C)",
-              borderRadius: 8,
-              padding: "8px 10px",
-              background: "var(--paper-0, #FAF7F1)",
-              resize: "vertical",
-            }}
+            className="od-input"
           />
         ) : (
-          <p
-            style={{
-              fontFamily: SANS,
-              fontSize: 12.5,
-              lineHeight: 1.55,
-              color: "var(--ink-2, #4F473C)",
-              whiteSpace: "pre-wrap",
-              maxHeight: 180,
-              overflow: "auto",
-              margin: 0,
-            }}
-          >
+          <p className="od-letter__words">
             {draft.draftContent ?? "The draft body has not arrived yet."}
           </p>
         )}
       </div>
       {editing && (
-        <div className="grid gap-1">
-          <div className="flex flex-wrap gap-2">
+        <div className="od-act">
+          <div className="od-acts">
             <button
               type="button"
               disabled={saveShut}
+              aria-busy={editDraft.isPending}
+              className="od-btn"
+              data-main
               onClick={() => {
                 setActionError(null);
                 editDraft.mutate(
@@ -468,77 +314,36 @@ function DraftDetail({
                   },
                 );
               }}
-              style={{
-                ...TOOL,
-                background: "var(--seal-deep, #14515C)",
-                color: "var(--paper-0, #FAF7F1)",
-                opacity: saveShut ? 0.45 : 1,
-                cursor: saveShut ? "default" : "pointer",
-              }}
             >
               {editDraft.isPending ? "Saving…" : "Save the words"}
             </button>
             <button
               type="button"
               disabled={editDraft.isPending}
+              className="od-btn"
               onClick={() => {
                 setActionError(null);
                 setEditing(false);
               }}
-              style={TOOL}
             >
               Keep the old words
             </button>
           </div>
-          <p style={{ fontSize: 11, color: "var(--ink-4, #665D50)", margin: 0 }}>
+          <p className="od-quiet">
             Saving keeps the letter a draft; nothing is sent.
             {draft.sendRequest?.current ? " The waiting request will read “since changed”." : ""}
           </p>
         </div>
       )}
 
-      {/* the thread it belongs to — sent rows carry their proof, drafts do not */}
-      {rows.length > 0 && (
-        <div className="grid gap-1">
-          {rows.slice(0, 4).map((r) => (
-            <ThreadLine key={r.id} row={r} />
-          ))}
-          {rows.length > 4 && (
-            <span
-              style={{
-                fontFamily: MONO,
-                fontSize: 10,
-                color: "var(--ink-4, #665D50)",
-                paddingLeft: 8,
-              }}
-            >
-              + {rows.length - 4} earlier in the thread
-            </span>
-          )}
-        </div>
-      )}
-      {conversations.isError && (
-        <p style={{ fontSize: 11, color: "var(--ink-4, #665D50)", margin: 0 }}>
-          The thread could not be fetched — what is shown above is the draft
-          alone.
-        </p>
-      )}
-
       {slots.length > 0 && (
-        <p
-          data-testid="draft-unfilled"
-          role="status"
-          style={{ fontFamily: SANS, fontSize: 12, color: "var(--ink-1, #211C16)", margin: 0 }}
-        >
+        <p data-testid="draft-unfilled" role="status" className="od-said-line">
           This draft still has {slots.length === 1 ? "a blank" : "blanks"} the house did not fill:{" "}
           {slots.join(", ")}. It cannot be sent until {slots.length === 1 ? "it is" : "they are"} written in.
         </p>
       )}
       {fills.length > 0 && (
-        <p
-          data-testid="draft-fills"
-          style={{ fontFamily: SANS, fontSize: 12, color: "var(--ink-1, #211C16)", margin: 0 }}
-        >
+        <p data-testid="draft-fills">
           When it sends, Mudavym fills{" "}
           {fills.map((f, i) => (
             <span key={f.slot}>
@@ -549,7 +354,7 @@ function DraftDetail({
           .
         </p>
       )}
-      <div className="grid gap-1">
+      <div>
         {act === "ask" ? (
           <HoldToApprove
             key={`ask-${draft.orderId}-${attempt}`}
@@ -614,45 +419,63 @@ function DraftDetail({
           error={standing.isError ? getErrorMessage(standing.error) : null}
           testId="rail-standing"
         />
-        {asked && (
-          <p role="status" style={{ fontSize: 11, color: "var(--ink-2, #4F473C)", margin: 0 }}>
-            {asked}
-          </p>
+        {asked && <p role="status">{asked}</p>}
+        {actionError && <p role="alert" className="od-said-line">{actionError}</p>}
+      </div>
+
+      <div className="od-acts">
+        {!editing && (
+          <button
+            type="button"
+            className="od-btn"
+            onClick={() => {
+              setActionError(null);
+              setWords(draft.draftContent ?? "");
+              setEditing(true);
+            }}
+            disabled={approveDraft.isPending || discardDraft.isPending}
+          >
+            Edit the words
+          </button>
+        )}
+        {!editing && onOpenResponses && (
+          <button type="button" data-testid="draft-open-responses" onClick={onOpenResponses} className="od-btn">
+            Vendor&rsquo;s answers
+          </button>
         )}
         <button
           type="button"
           disabled={discardDraft.isPending || approveDraft.isPending || editing}
+          aria-busy={discardDraft.isPending}
           onClick={() => {
             setActionError(null);
             discardDraft.mutate(draft.orderId, { onError: fail("discarded") });
           }}
           data-testid="draft-discard"
-          style={{
-            justifySelf: "end",
-            // A 24px hit area (WCAG 2.5.8) with the same plain-link look —
-            // it was 17px tall, the one undersized control on the card (ORD-W19).
-            minHeight: 24,
-            padding: "0 4px",
-            fontFamily: SANS,
-            fontSize: 11.5,
-            color: "var(--ink-4, #665D50)",
-            textDecoration: "underline",
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-          }}
+          className="od-btn"
+          data-bare
         >
           {discardDraft.isPending ? "Discarding…" : "Discard the draft"}
         </button>
-        {actionError && (
-          <p
-            role="alert"
-            style={{ fontSize: 11, color: "var(--ink-2, #4F473C)", margin: 0 }}
-          >
-            {actionError}
-          </p>
-        )}
       </div>
+
+      {/* the thread it belongs to — sent rows carry their proof, drafts do not */}
+      {rows.length > 0 && (
+        <Why label={`The thread so far (${rows.length})`}>
+          <ul className="od-thread">
+            {rows.slice(0, 4).map((r) => (
+              <ThreadLine key={r.id} row={r} />
+            ))}
+            {rows.length > 4 && <li>+ {rows.length - 4} earlier in the thread</li>}
+          </ul>
+        </Why>
+      )}
+      {conversations.isError && (
+        <p className="od-quiet">
+          The thread could not be fetched — what is shown above is the draft
+          alone.
+        </p>
+      )}
     </div>
   );
 }
@@ -662,20 +485,24 @@ function DraftDetail({
 function DraftCard({
   draft,
   focused,
+  currency,
   onOpenResponses,
 }: {
   draft: ActiveConversationDto;
   focused: boolean;
+  currency: string | null;
   onOpenResponses?: () => void;
 }) {
   const [expanded, setExpanded] = useState(focused);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
   // ORD-W8: opening an order on the ledger opens its letter here and brings it
-  // into view. Closing the order leaves the card as the reader left it.
+  // into view — only where the two stand side by side. On a phone the letters
+  // are below, and the scroll would take the reader off the order they opened.
   useEffect(() => {
     if (!focused) return;
     setExpanded(true);
+    if (window.matchMedia?.("(max-width: 1023px)")?.matches) return;
     cardRef.current?.scrollIntoView?.({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
   }, [focused, reduced]);
   const qty = num(draft.quantity);
@@ -687,88 +514,36 @@ function DraftCard({
       ref={cardRef}
       data-testid={`draft-card-${draft.orderId}`}
       data-focused={focused || undefined}
-      style={{
-        border: focused ? "1.5px solid var(--seal-deep, #14515C)" : "1px dashed var(--ink-3, #7C7365)",
-        borderRadius: 12,
-        background: "var(--paper-1, #F3EFE6)",
-        padding: "10px 12px",
-      }}
+      className="od-card"
     >
       <button
         type="button"
         onClick={() => setExpanded((e) => !e)}
         aria-expanded={expanded}
-        className="flex w-full items-baseline gap-3 text-left"
-        style={{ fontFamily: SANS, cursor: "pointer" }}
+        className="od-row__btn"
       >
-        <span className="min-w-0 flex-1">
-          <span
-            className="block truncate"
-            style={{
-              fontFamily: SERIF,
-              fontSize: 14,
-              fontWeight: 600,
-              color: "var(--ink-1, #211C16)",
-            }}
-          >
-            {draft.wineName ?? draft.orderNumber ?? EM}
+        <span className="od-row__who">
+          <span className="od-row__name">{draft.wineName ?? draft.orderNumber ?? EM}</span>
+          <span className="od-row__meta">
+            {draft.providerName ?? EM}
           </span>
-          <span
-            className="block truncate"
-            style={{ fontSize: 11, color: "var(--ink-4, #665D50)" }}
-          >
-            {draft.providerName ?? EM} · drafted {fmtDate(draft.createdAt)}
-            {draft.sendRequest
-              ? ` · ${
-                  draft.sendRequest.current
-                    ? `asked by ${draft.sendRequest.requestedByName ?? "a colleague"}, waiting for a manager`
-                    : "asked for, since changed"
-                }`
-              : ""}
-          </span>
-          {/* Its own line: the subtitle above truncates, and this must not. */}
-          {focused && (
-            <span
-              className="block"
-              style={{ fontSize: 11, fontWeight: 600, color: "var(--seal-deep, #14515C)" }}
-            >
-              This order&rsquo;s letter
+          {draft.sendRequest && (
+            <span className="od-row__meta od-warn">
+              {draft.sendRequest.current
+                ? `asked by ${draft.sendRequest.requestedByName ?? "a colleague"}, waiting for a manager`
+                : "asked for, since changed"}
             </span>
           )}
+          {focused && <span className="od-row__meta od-mark">This order&rsquo;s letter</span>}
         </span>
-        <span
-          style={{
-            fontFamily: MONO,
-            fontSize: 12,
-            fontVariantNumeric: "tabular-nums",
-            color: "var(--ink-1, #211C16)",
-            flex: "none",
-          }}
-        >
-          {qty !== null ? `${qty} × ${fmtMoney(price)}` : fmtMoney(total)}
+        <span className="od-row__sum">
+          <b>{fmtMoney(total, currency)}</b>
         </span>
-        <span
-          aria-hidden
-          style={{
-            flex: "none",
-            color: "var(--ink-4, #665D50)",
-            fontSize: 11,
-            transform: expanded ? "rotate(90deg)" : "rotate(0deg)",
-            transition: `transform ${settle.ms}ms ${settle.easing}`,
-          }}
-        >
-          ›
-        </span>
+        <span aria-hidden className="od-row__chev" data-open={expanded} />
       </button>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateRows: expanded ? "1fr" : "0fr",
-          transition: `grid-template-rows ${settle.ms}ms ${settle.easing}`,
-        }}
-      >
-        <div style={{ overflow: "hidden" }}>
-          {expanded && <DraftDetail draft={draft} onOpenResponses={onOpenResponses} />}
+      <div className="od-fold" data-open={expanded}>
+        <div>
+          {expanded && <DraftDetail draft={draft} currency={currency} onOpenResponses={onOpenResponses} />}
         </div>
       </div>
     </div>
@@ -777,105 +552,82 @@ function DraftCard({
 
 /* ── the rail ───────────────────────────────────────────────────────────── */
 
+/** Letters shown before "Show all": the rest are one press away. */
+const FIRST = 3;
+
 export function DraftRail({
   focusOrderId = null,
+  hideWhenEmpty = false,
+  currencyOf,
   onOpenResponses,
 }: {
+  /** An empty book has no use for an empty rail; a failed read is still said. */
+  hideWhenEmpty?: boolean;
   /** The order opened on the ledger; its letter is opened and marked (ORD-W8). */
   focusOrderId?: string | null;
+  /** The currency an order is in; the letter itself carries none. */
+  currencyOf?: (orderId: string) => string | null | undefined;
   /** Opens the vendor's answers for an order, when the page can (ORD-W11). */
   onOpenResponses?: (orderId: string) => (() => void) | undefined;
 } = {}) {
   const drafts = useActiveConversations();
   const list = drafts.data ?? [];
+  const [all, setAll] = useState(false);
+  const order = list.map((d) => d.id).join();
+  const cards = useReflow<HTMLDivElement>(order);
+  // An opened order brings its own letter forward, wherever it stands in the list.
+  const focused = list.filter((d) => focusOrderId !== null && d.orderId === focusOrderId);
+  const shown = all ? list : focused.length > 0 ? focused : list.slice(0, FIRST);
   // Data absent means UNKNOWN (fetching, retrying, or no restaurant context
   // yet) — "no drafts waiting" may only be said once the list has arrived.
   const known = Array.isArray(drafts.data);
 
+  if (hideWhenEmpty && !drafts.isError && list.length === 0) return null;
+
   return (
-    <section aria-label="Drafted orders awaiting approval">
-      <div className="mb-2 flex items-baseline justify-between">
-        <h2
-          style={{
-            fontFamily: SERIF,
-            fontSize: 16,
-            fontWeight: 600,
-            color: "var(--ink-1, #211C16)",
-            margin: 0,
-          }}
-        >
-          Drafted by the house
+    <section aria-label="Drafted orders awaiting approval" className="od-part od-letters">
+      <div className="od-part__head">
+        <h2>
+          Letters to send <span className="od-num">{known ? list.length : EM} waiting</span>
         </h2>
-        <span
-          style={{
-            fontFamily: MONO,
-            fontSize: 11,
-            color: "var(--ink-4, #665D50)",
-          }}
-        >
-          {known ? list.length : EM} waiting
-        </span>
       </div>
-      <p
-        style={{
-          fontFamily: SANS,
-          fontSize: 11,
-          color: "var(--ink-4, #665D50)",
-          margin: "0 0 10px",
-        }}
-      >
-        {/* One sentence true for every role (ORD-W16): staff cannot approve a
-            send — their hold asks a manager — so "your approval" was false for
-            them. Each card's SendStandingNote says what THIS reader may do. */}
-        Nothing here reaches a vendor until someone who may send it approves it.
-      </p>
       {drafts.isError ? (
-        <p
-          style={{
-            fontFamily: SANS,
-            fontSize: 12,
-            color: "var(--ink-2, #4F473C)",
-          }}
-        >
+        <p role="alert">
           The gateway could not be reached — whether drafts exist is unknown,
           not zero.
         </p>
       ) : !known ? (
-        <p
-          style={{
-            fontFamily: SANS,
-            fontSize: 12,
-            color: "var(--ink-4, #665D50)",
-          }}
-        >
-          Reading the house’s drafts…
-        </p>
+        <p className="od-quiet">Reading the house’s drafts…</p>
       ) : list.length === 0 ? (
-        <p
-          style={{
-            fontFamily: SANS,
-            fontSize: 12,
-            color: "var(--ink-4, #665D50)",
-          }}
-        >
-          No drafts waiting. When the house writes to a vendor, it stages the
-          letter here first.
-        </p>
+        <p className="od-quiet">No drafts waiting.</p>
       ) : (
-        // `grid-cols-1` is `minmax(0, 1fr)`: without it the implicit track
-        // sized to the card's nowrap title and pushed a 470px card out of the
-        // 320px rail at 1024px (ORD-W6).
-        <div className="grid grid-cols-1 gap-2">
-          {list.map((d) => (
-            <DraftCard
-              key={d.id}
-              draft={d}
-              focused={focusOrderId !== null && d.orderId === focusOrderId}
-              onOpenResponses={onOpenResponses?.(d.orderId)}
-            />
-          ))}
-        </div>
+        <>
+          <div ref={cards} className="od-cards">
+            {shown.map((d) => (
+              <div key={d.id} data-key={d.id}>
+                <DraftCard
+                  draft={d}
+                  focused={focusOrderId !== null && d.orderId === focusOrderId}
+                  currency={currencyOf?.(d.orderId) ?? null}
+                  onOpenResponses={onOpenResponses?.(d.orderId)}
+                />
+              </div>
+            ))}
+          </div>
+          {shown.length < list.length && (
+            <button type="button" className="od-btn od-more" onClick={() => setAll(true)}>
+              Show all {list.length} letters
+            </button>
+          )}
+        </>
       )}
+      {/* One sentence true for every role (ORD-W16): staff cannot approve a
+          send — their hold asks a manager. Each card's SendStandingNote says
+          what THIS reader may do. */}
+      <Why label="Who sends these?">
+        When the house writes to a vendor, it stages the letter here first.
+        Nothing here reaches a vendor until someone who may send it approves it.
+      </Why>
     </section>
   );
 }
