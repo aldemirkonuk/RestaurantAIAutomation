@@ -234,43 +234,18 @@ function unverifiedDb(links: { data: any; error: any }) {
         range: () => q,
         then: (res: any, rej: any) =>
           Promise.resolve(
-            table === "procurement_receipt_events"
+            table === "procurement_door_counts_open"
               ? {
-                  data: [
-                    {
-                      order_id: "o1",
-                      stage: "case_count",
-                      counted_qty_bottles: 6,
-                      occurred_at: new Date().toISOString(),
-                    },
-                    {
-                      order_id: "o2",
-                      stage: "case_count",
-                      counted_qty_bottles: 6,
-                      occurred_at: new Date().toISOString(),
-                    },
-                  ],
+                  data: ["o1", "o2"].map((id, i) => ({
+                    id,
+                    order_number: `PO-${i + 1}`,
+                    provider_id: null,
+                    counted_qty_bottles: 6,
+                    counted_at: new Date().toISOString(),
+                  })),
                   error: null,
                 }
-              : table === "procurement_orders"
-                ? {
-                    data: [
-                      {
-                        id: "o1",
-                        order_number: "PO-1",
-                        status: "PARTIALLY_RECEIVED",
-                        provider_id: null,
-                      },
-                      {
-                        id: "o2",
-                        order_number: "PO-2",
-                        status: "PARTIALLY_RECEIVED",
-                        provider_id: null,
-                      },
-                    ],
-                    error: null,
-                  }
-                : table === "procurement_document_links"
+              : table === "procurement_document_links"
                   ? links
                   : { data: [], error: null },
           ).then(res, rej),

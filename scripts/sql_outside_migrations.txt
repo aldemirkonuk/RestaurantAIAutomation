@@ -283,3 +283,4 @@ supabase/tests/a_house_lists_its_recent_sheets_test.sql
 supabase/tests/drinks_allergen_free_rule_test.sql
 supabase/tests/every_column_that_names_a_good_test.sql
 supabase/tests/restate_sale_cost_is_path_independent_test.sql
+supabase/tests/20291222113100_the_door_strip_reads_every_open_count_test.sql
