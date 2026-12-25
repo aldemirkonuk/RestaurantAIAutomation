@@ -8,6 +8,9 @@ import { ROOM_GROUPS, ROOM_FOOT, roomFor } from '../../lib/mudavym/rooms';
 /** Rooms already drawn in this sitting: their code is here, a swap cannot wait. */
 export const seenRooms = new Set<string>();
 
+/** How long each room took to draw inside its last crossfade, in ms. */
+export const drawCost = new Map<string, number>();
+
 export const roomSwap: { path: string | null; markTop: number | null; railScroll: number; holding: boolean } = {
   path: null,
   markTop: null,
@@ -23,6 +26,7 @@ export function resetRoomSwap(): void {
   roomSwap.railScroll = 0;
   roomSwap.holding = false;
   seenRooms.clear();
+  drawCost.clear();
 }
 
 const ORDER = [...ROOM_GROUPS.flatMap((g) => g.rooms), ...ROOM_FOOT].map((r) => r.path);

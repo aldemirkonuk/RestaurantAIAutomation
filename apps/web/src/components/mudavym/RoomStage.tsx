@@ -7,7 +7,8 @@
  *
  *   it has been open before   a crossfade (View Transitions), the new page
  *                             laid over the old with a 12 px shift
- *   first visit, or a browser without that API
+ *   first visit, a page too heavy to draw in one frame, or a browser
+ *   without that API
  *                             the new page fades in as soon as it is ready
  *   not ready after 180 ms    a skeleton, so a slow page is never a dead tap
  *
@@ -30,7 +31,7 @@ import { UNSAFE_LocationContext as LocationContext, useNavigationType, useOutlet
 import { ErrorBoundary } from '../ErrorBoundary';
 import { HouseErrorScreen } from './HouseErrorScreen';
 import { HouseRoomLoader } from './HousePageLoader';
-import { roomSwap, seenRooms, swapDirection } from './roomSwap';
+import { drawCost, roomSwap, seenRooms, swapDirection } from './roomSwap';
 import { openStack } from './overlayState';
 import { announceGuidance } from '../../guidance/announce';
 import { roomNameFor } from '../../lib/mudavym/rooms';
@@ -38,6 +39,8 @@ import { animate, enter, prefersReducedMotion } from '../../lib/mudavym/motion';
 import './room-stage.css';
 
 const SLOW_MS = 180;
+/** A crossfade draws the new page in one go. Past this, a room fades in instead, drawn in slices. */
+const ONE_FRAME_MS = 50;
 /** Where each history entry was scrolled to, for the way back. */
 const scrolled = new Map<string, number>();
 
@@ -47,6 +50,7 @@ type TransitionDocument = Document & { startViewTransition?: (update: () => void
 function mayCrossfade(path: string): boolean {
   return (
     seenRooms.has(path) &&
+    (drawCost.get(path) ?? 0) <= ONE_FRAME_MS &&
     typeof (document as TransitionDocument).startViewTransition === 'function' &&
     document.visibilityState === 'visible' &&
     !prefersReducedMotion() &&
@@ -73,6 +77,12 @@ function arrive(room: HTMLElement | null, dir: number): void {
   }
 }
 
+/** Mounts with the page itself, so it says when the first one is really here. */
+function Landed({ onLand }: { onLand: () => void }) {
+  useLayoutEffect(onLand, [onLand]);
+  return null;
+}
+
 export function RoomStage({ head, children }: { head?: ReactNode; children?: ReactNode }) {
   const live = useContext(LocationContext);
   const outlet = useOutlet();
@@ -80,7 +90,10 @@ export function RoomStage({ head, children }: { head?: ReactNode; children?: Rea
   const path = live.location.pathname;
   const [shown, setShown] = useState(path);
   const [slow, setSlow] = useState<string | null>(null);
-  const column = useRef<HTMLDivElement>(null);
+  // Until the first page is here its skeleton stands alone: the strips and the
+  // page then come together, and nothing already on screen is pushed down.
+  const [landedOnce, setLandedOnce] = useState(false);
+  const onLand = useCallback(() => setLandedOnce(true), []);
   const room = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
 
@@ -118,14 +131,16 @@ export function RoomStage({ head, children }: { head?: ReactNode; children?: Rea
       return () => clearTimeout(t);
     }
     const root = document.documentElement;
-    const from = column.current?.getBoundingClientRect().top ?? 0;
+    const from = main.current?.getBoundingClientRect().top ?? 0;
     root.dataset.roomSwap = 'true';
     root.style.setProperty('--room-dir', String(swapDirection(shown, path)));
     crossfading.current = true;
     const run = (document as TransitionDocument).startViewTransition!(() => {
+      const began = performance.now();
       flushSync(() => setShown(target.current));
+      drawCost.set(target.current, performance.now() - began);
       crossfading.current = false;
-      const box = column.current?.getBoundingClientRect();
+      const box = main.current?.getBoundingClientRect();
       if (!box) return;
       const bar = document.querySelector('.mdv-hdr')?.getBoundingClientRect().bottom ?? 0;
       const doors = document.querySelector('.mdv-doors')?.getBoundingClientRect().top ?? window.innerHeight;
@@ -177,15 +192,17 @@ export function RoomStage({ head, children }: { head?: ReactNode; children?: Rea
   const waiting = holding && slow === path;
   return (
     <LocationContext.Provider value={view.live}>
-      <div ref={column} className="mdv-shell__page bg-gray-50" id="main-content">
-        {head}
-        <main ref={main} className="mdv-shell__main" tabIndex={-1}>
+      <div className="mdv-shell__page bg-gray-50" id="main-content">
+        <div hidden={!landedOnce || undefined}>{head}</div>
+        {!landedOnce && <HouseRoomLoader />}
+        <main ref={main} className="mdv-shell__main" data-landed={landedOnce} tabIndex={-1}>
           {waiting && <HouseRoomLoader />}
           <div ref={room} className="mdv-room" data-leaving={holding ? 'true' : undefined} hidden={waiting || undefined}>
-            <Suspense fallback={<HouseRoomLoader />}>
+            <Suspense fallback={landedOnce ? <HouseRoomLoader /> : null}>
               <ErrorBoundary key={view.live.location.pathname} fallback={(info) => <HouseErrorScreen {...info} />}>
                 {view.node}
               </ErrorBoundary>
+              <Landed onLand={onLand} />
             </Suspense>
           </div>
         </main>

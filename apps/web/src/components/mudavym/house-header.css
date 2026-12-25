@@ -69,6 +69,17 @@
   }
 }
 
+/* The search keeps its place however long the page's or the house's name is. */
+@media (min-width: 1024px) {
+  .mdv-hdr__in > .mdv-hdr__left,
+  .mdv-hdr__in > .mdv-hdr__right {
+    flex: 1 1 0;
+  }
+  .mdv-hdr__in > .mdv-hdr__right {
+    justify-content: flex-end;
+  }
+}
+
 /* ── left: the mark, a rule, the page's name ─────────────────────────── */
 
 .mdv-hdr__left {

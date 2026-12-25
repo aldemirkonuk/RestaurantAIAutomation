@@ -49,7 +49,7 @@ vi.mock('../../guidance/GuidanceProvider', () => ({
 }));
 vi.mock('../../guidance/components/PageTipStrip', () => ({ PageTipStrip: () => null }));
 vi.mock('../../guidance/components/SetupNudgeBanner', () => ({ SetupNudgeBanner: () => null }));
-vi.mock('../../guidance/announce', () => ({ GuidanceLiveRegion: () => null }));
+vi.mock('../../guidance/announce', () => ({ GuidanceLiveRegion: () => null, announceGuidance: () => {} }));
 
 import { HouseShell } from './HouseShell';
 import { PageGate } from './PageGate';

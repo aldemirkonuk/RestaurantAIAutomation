@@ -1,17 +1,19 @@
-/* Page changes (RoomStage.tsx). Only the page column is lifted out for the
-   crossfade: the header, the rail, the counter and the doors are never
+/* Page changes (RoomStage.tsx). Only the page is lifted out for the crossfade:
+   the header, the rail, the setup strip, the counter and the doors are never
    captured, so they stay live and still. */
 
 .mdv-shell__main:focus { outline: none; }
+/* Its full width from the start, so a page measures itself right before it shows. */
+.mdv-shell__main[data-landed='false'] { height: 0; overflow: hidden; }
 
 html[data-room-swap] { view-transition-name: none; }
-html[data-room-swap] .mdv-shell__page { view-transition-name: mdv-room; }
+html[data-room-swap] .mdv-shell__main { view-transition-name: mdv-room; }
 
 /* A tap during the crossfade reaches the page underneath it. */
 ::view-transition { pointer-events: none; }
 
-/* The new page is laid over the old one, which stays solid until it is
-   covered: the ground never shows through. The box is cut to what the page
+/* The new page is laid over the old one, which holds until it is
+   nearly covered: the ground never flashes through. The box is cut to what the page
    column really shows, so nothing runs over the header or the four doors. */
 ::view-transition-group(mdv-room) {
   animation: none;
@@ -19,7 +21,7 @@ html[data-room-swap] .mdv-shell__page { view-transition-name: mdv-room; }
 }
 ::view-transition-image-pair(mdv-room) { isolation: auto; }
 ::view-transition-old(mdv-room) {
-  animation: none;
+  animation: mdv-room-out var(--dur-hover) var(--ease-exit) both;
   mix-blend-mode: normal;
   transform: translateY(var(--room-from, 0));
 }
@@ -27,6 +29,7 @@ html[data-room-swap] .mdv-shell__page { view-transition-name: mdv-room; }
   animation: mdv-room-in var(--dur-pill) var(--ease-house) both;
   mix-blend-mode: normal;
 }
+@keyframes mdv-room-out { to { opacity: 0; } }
 @keyframes mdv-room-in {
   from { opacity: 0; transform: translateY(calc(var(--room-dir, 1) * 12px)); }
 }
@@ -35,7 +38,7 @@ html[data-room-swap] .mdv-shell__page { view-transition-name: mdv-room; }
 .mdv-room { min-width: 0; transition: opacity var(--dur-hover) linear 80ms; }
 .mdv-room[data-leaving='true'] { opacity: 0.6; }
 
-.mdv-roomskel { padding: 32px; max-width: 1120px; animation: mdv-shell-in var(--dur-hover) var(--ease-house) var(--dur-fade) backwards; }
+.mdv-roomskel { background: var(--paper-0); min-height: calc(100vh - 52px); padding: 32px; max-width: 1120px; animation: mdv-shell-in var(--dur-hover) var(--ease-house) var(--dur-fade) backwards; }
 @media (max-width: 767px) { .mdv-roomskel { padding: 24px 16px; } }
 
 @media (prefers-reduced-motion: reduce) {

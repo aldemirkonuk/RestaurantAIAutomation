@@ -151,11 +151,11 @@ describe('HouseStandingChip', () => {
     expect(getOnboardingProgress).toHaveBeenCalledTimes(2)
   })
 
-  it('the hairline tweens scaleX only (240 ms), from the left, from the right in rtl, and not under reduced motion', () => {
+  it('the hairline tweens scaleX only (220 ms), from the left, from the right in rtl, and not under reduced motion', () => {
     const css = readFileSync(join(__dirname, 'house-header.css'), 'utf8')
     const fill = css.slice(css.indexOf('.mdv-hdr__setup-fill {'))
     expect(fill).toMatch(/transform-origin: left/)
-    expect(fill).toMatch(/transition: transform 240ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/)
+    expect(fill).toMatch(/transition: transform var\(--dur-pill\) var\(--ease-house\)/)
     expect(css).toMatch(/\[dir='rtl'\] \.mdv-hdr__setup-fill \{\s*transform-origin: right/)
     expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.mdv-hdr__setup-fill \{\s*transition: none/)
   })

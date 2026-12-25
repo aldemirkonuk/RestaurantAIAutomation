@@ -6,7 +6,7 @@ import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'rea
 import { RoomStage } from './RoomStage';
 import { resetRoomSwap, roomSwap, swapDirection } from './roomSwap';
 
-type Doc = Document & { startViewTransition?: unknown };
+type Doc = { startViewTransition?: unknown };
 
 function Shell() {
   const { pathname } = useLocation();
@@ -56,7 +56,7 @@ beforeEach(() => {
   window.scrollTo = vi.fn() as never;
 });
 afterEach(() => {
-  delete (document as Doc).startViewTransition;
+  delete (document as unknown as Doc).startViewTransition;
   vi.useRealTimers();
 });
 
@@ -108,7 +108,7 @@ describe('RoomStage', () => {
       update();
       return { finished: new Promise<void>((r) => (finish = r)), ready: Promise.resolve(), updateCallbackDone: Promise.resolve() };
     });
-    (document as Doc).startViewTransition = start;
+    (document as unknown as Doc).startViewTransition = start;
     mount(Promise.resolve());
     await act(async () => void fireEvent.click(screen.getByText('Slow')));
     expect(start).not.toHaveBeenCalled();
