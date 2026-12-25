@@ -57,6 +57,7 @@ vi.mock('../../cellar/next/recipe/RecipeSheet', () => ({
 }));
 
 import InventoryNext from './InventoryNext';
+import { sayBatch } from './MadeHere';
 
 const SYRUP = 'c0000000-0000-4000-8000-000000000001';
 const STOCK = 'c0000000-0000-4000-8000-000000000002';
@@ -159,8 +160,8 @@ function renderPage(url = '/inventory') {
 
 function answers() {
   api.list.mockResolvedValue([
-    { id: SYRUP, name: 'House syrup', section: null, price: null, madeBatch: { qtyBase: 2000, baseUnit: 'ml' } },
-    { id: STOCK, name: 'Veal stock', section: null, price: null, madeBatch: { qtyBase: 5000, baseUnit: 'ml' } },
+    { id: SYRUP, name: 'House syrup', section: null, price: null, madeBatch: { qtyBase: 20000, baseUnit: 'ml10' } },
+    { id: STOCK, name: 'Veal stock', section: null, price: null, madeBatch: { qtyBase: 50000, baseUnit: 'ml10' } },
     { id: DISH, name: 'Lemon tart', section: 'Desserts', price: 9, madeBatch: null },
   ]);
   api.figures.mockResolvedValue({
@@ -193,6 +194,16 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe('sayBatch reads the units the database stores (dishes.yield_base_unit: ml10, mg, each_milli)', () => {
+  it('says 1 l of syrup and 800 g of stock, never the stored unit', () => {
+    expect(sayBatch({ qtyBase: 10_000, baseUnit: 'ml10' })).toBe('1 l');
+    expect(sayBatch({ qtyBase: 4_500, baseUnit: 'ml10' })).toBe('450 ml');
+    expect(sayBatch({ qtyBase: 800_000, baseUnit: 'mg' })).toBe('800 g');
+    expect(sayBatch({ qtyBase: 2_500_000, baseUnit: 'mg' })).toBe('2.5 kg');
+    expect(sayBatch({ qtyBase: 12_000, baseUnit: 'each_milli' })).toBe('12 each');
+  });
+});
+
 describe('Made here on /inventory', () => {
   it('has the chip only when the house makes a component, and the chip switches to its own table', async () => {
     answers();
@@ -202,7 +213,7 @@ describe('Made here on /inventory', () => {
     expect(screen.queryByTestId('inventory-table')).toBeNull();
     const syrup = within(screen.getByTestId(`made-row-${SYRUP}`));
     expect(syrup.getByText('House syrup')).toBeTruthy();
-    expect(syrup.getByText('Not counted on the shelf: what it is made from is')).toBeTruthy();
+    expect(syrup.getByText('Not counted on the shelf; the goods it is made from are.')).toBeTruthy();
     expect(within(table).queryByText('Lemon tart')).toBeNull();
     // makes, drawn by, allergens, cost a batch (0.50 a serve x 4 serves = 2)
     expect(screen.getByTestId(`made-row-${SYRUP}`).textContent).toContain('2 l');
