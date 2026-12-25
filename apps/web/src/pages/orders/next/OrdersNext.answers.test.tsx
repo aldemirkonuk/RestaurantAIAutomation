@@ -20,10 +20,13 @@ const net = vi.hoisted(() => ({
   letters: [] as Record<string, unknown>[],
   waiting: new Map<string, unknown>(),
   posts: [] as string[],
+  /** While set, the orders read is refused with this. */
+  ordersDown: false,
 }));
 
 vi.mock('@/services/api/client', async (importOriginal) => {
   const get = async (url: string) => {
+    if (url === '/procurement/orders' && net.ordersDown) throw new Error('down');
     if (url === '/procurement/orders') return { data: { orders: net.orders.map((o) => ({ ...o })) } };
     if (url === '/procurement/conversations/active') return { data: net.letters };
     if (url === '/procurement/order-approval-gate') return { data: { readable: true, orders: [], policyNote: '' } };
@@ -81,7 +84,7 @@ const letter = (id: string, over = {}) => ({
   providerName: 'Urla', providerEmail: 'a@example.com', subject: 's', sendRequest: null, ...over,
 });
 
-const open = async (path = '/orders') => {
+const show = (path = '/orders') =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[path]}>
@@ -89,6 +92,8 @@ const open = async (path = '/orders') => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+const open = async (path = '/orders') => {
+  show(path);
   await screen.findAllByTestId(/^order-row-/);
 };
 const list = (name: string) => within(screen.getByRole('region', { name }));
@@ -114,6 +119,7 @@ beforeEach(() => {
   net.letters = [];
   net.waiting.clear();
   net.posts = [];
+  net.ordersDown = false;
 });
 
 describe('an approval, answered', () => {
@@ -210,6 +216,21 @@ describe('a letter in hand', () => {
     expect(card('p2')).not.toBeVisible();
     stage(/approved/i);
     fireEvent.click(row('p2').getByTestId('row-click'));
+    expect(within(card('p1')).getByRole('textbox')).toHaveValue('MY NEW WORDS');
+  });
+
+  it('keeps unsaved words through a re-read of orders that could not be read', async () => {
+    net.ordersDown = true;
+    show();
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    await type();
+    fireEvent.click(again);
+    expect(within(card('p1')).getByRole('textbox')).toHaveValue('MY NEW WORDS');
+    await settle(() => {});
+    expect(within(card('p1')).getByRole('textbox')).toHaveValue('MY NEW WORDS');
+    net.ordersDown = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByTestId('order-row-p1');
     expect(within(card('p1')).getByRole('textbox')).toHaveValue('MY NEW WORDS');
   });
 

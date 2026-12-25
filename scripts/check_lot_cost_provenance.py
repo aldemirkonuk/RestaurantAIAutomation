@@ -80,16 +80,9 @@ INFERENCE = re.compile(
 # --------------------------------------------------------------------------
 
 # Call sites that pass p_unit_cost with no p_cost_provenance.
-MUTE_PRICE_ALLOWLIST = {
-    # `p_unit_cost: dto.unitCost || null`. `unitCost` is an optional field on
-    # CreateTransactionDto that no client in this repo sets (zero occurrences
-    # across apps/web/src and apps/mobile/src), and production
-    # inventory_transactions holds 4 rows from sources manual and order only,
-    # so no live path reaches it. Owned by a concurrent inventory-ledger
-    # rework; exempted by name rather than hidden by a pattern. Fixing it is
-    # adding one `p_cost_provenance` key.
-    "apps/api-gateway/src/inventory-ledger/inventory-ledger.service.ts",
-}
+# Empty since the one exempted caller (inventory-ledger.service.ts) states its
+# provenance. A new entry needs a written reason.
+MUTE_PRICE_ALLOWLIST: set[str] = set()
 
 # The only places allowed to assert `'invoice'`: a document was actually read.
 INVOICE_PROVENANCE_ALLOWLIST = {
@@ -332,7 +325,7 @@ def self_test() -> int:
                 "expected at least 3 (inventory.service.ts x3)"
             )
         # Every allow-list entry must still be a real, live exemption.
-        if not real.mute_exempted:
+        if MUTE_PRICE_ALLOWLIST and not real.mute_exempted:
             failures.append(
                 "allowlist: MUTE_PRICE_ALLOWLIST names a call site that no longer "
                 "passes a mute price. Delete the entry."

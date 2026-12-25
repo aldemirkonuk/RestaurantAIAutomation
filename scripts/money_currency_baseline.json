@@ -16,8 +16,8 @@
     "apps/web/src/pages/inventory/command/bits.tsx": 2,
     "apps/web/src/pages/notifications/next/MarketIndexPanel.test.tsx": 1,
     "apps/web/src/pages/notifications/next/NotificationsNext.test.tsx": 1,
-    "apps/web/src/pages/orders/next/format.ts": 2,
-    "apps/web/src/pages/orders/next/price-unit.ts": 11,
+    "apps/web/src/pages/orders/next/format.ts": 1,
+    "apps/web/src/pages/orders/next/price-unit.ts": 1,
     "apps/web/src/pages/simpos/SimposScenariosPage.tsx": 1,
     "apps/web/src/utils/wineLibraryExport.ts": 2
   }

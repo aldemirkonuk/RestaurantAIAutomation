@@ -87,10 +87,13 @@ async def main() -> int:
     message_id = os.getenv("MESSAGE_ID", "msg-001")
 
     supabase = create_client(url, key)
+    # The agent keys its row by its own name, so two agents can each see one message.
+    row_id = f"live_idempotency_test:{message_id}"
+
     # Ensure a clean run for the default id
     try:
         supabase.table("idempotency_keys").delete().eq(
-            "message_id", message_id
+            "message_id", row_id
         ).execute()
     except Exception as exc:
         print(f"Warning: pre-delete skipped: {exc}", file=sys.stderr)
@@ -113,12 +116,12 @@ async def main() -> int:
     row = (
         supabase.table("idempotency_keys")
         .select("message_id, agent_name, result")
-        .eq("message_id", message_id)
+        .eq("message_id", row_id)
         .maybe_single()
         .execute()
     )
     data = row.data
-    assert data and data.get("message_id") == message_id, f"Row missing in DB: {data!r}"
+    assert data and data.get("message_id") == row_id, f"Row missing in DB: {data!r}"
     print("OK — idempotency live test passed.")
     print(
         f"  message_id={message_id!r} agent_name={data.get('agent_name')!r} result={data.get('result')!r}"
@@ -126,7 +129,7 @@ async def main() -> int:
 
     if args.cleanup:
         supabase.table("idempotency_keys").delete().eq(
-            "message_id", message_id
+            "message_id", row_id
         ).execute()
         print("Cleanup: deleted idempotency_keys row.")
 

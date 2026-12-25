@@ -311,6 +311,7 @@ export default function OrdersNext() {
   const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const noVendors = !vendorList.isError && !vendorList.isLoading && (vendorList.data ?? []).length === 0;
   const unread = !data.hasData && data.isError;
+  const waiting = !data.hasData && !data.isError;
   const bookEmpty = data.hasData && !data.isError && !data.rows.some((r) => r.stage !== 'cancelled');
   const view = useArrive<HTMLDivElement>(data.hasData);
   const moving = groups.moving.length;
@@ -549,95 +550,96 @@ export default function OrdersNext() {
           </div>
         )}
 
-        {!data.hasData && !data.isError ? (
-          <div className="od-list" aria-hidden="true">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="od-row od-wait">
-                <span />
-                <span />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div ref={view} className="od-grid" data-one={(station !== null && station !== 'pending') || undefined}>
-            {bookEmpty && station === null ? (
-              <section className="od-empty">
-                <h2>{noVendors ? 'Start with a vendor' : 'Write your first order'}</h2>
-                <p>
-                  {noVendors
-                    ? 'There are no active orders, and nobody to send one to yet.'
-                    : 'There are no active orders. Pick what you need, and approve it before anything is sent.'}
-                </p>
-                <button
-                  type="button"
-                  className="od-btn"
-                  data-main
-                  onClick={() => (noVendors ? navigate('/providers') : openTheComposer())}
-                >
-                  {noVendors ? 'Add a vendor' : 'New order'}
-                </button>
-              </section>
-            ) : unread ? null : station !== null ? (
-              <Group
-                key={station}
-                title={STATION_TITLE[station]}
-                rows={listed}
-                first={15}
-                mustShow={expandedId}
-                tools={station === 'pending' ? chooseSeveral : undefined}
-                said={
-                  station === 'pending' && said?.where === 'pending'
-                    ? said.text
-                    : station === 'ordered' && said?.where === 'moving'
-                      ? said.text
-                      : null
-                }
-                /* "None repeats" is said only from a measured read:
-                   `emptyStationSentence` is handed both counts and says which
-                   of its cases this is. */
-                empty={
-                  station === 'recurring'
-                    ? emptyStationSentence(data.hasData, data.rows.length, data.recurrenceReadCount ?? 0)
-                    : station === 'pending'
-                      ? 'Nothing is waiting for you.'
-                      : `Nothing sits at ${station} right now.`
-                }
+        <div ref={view} className="od-grid" data-one={(station !== null && station !== 'pending') || undefined}>
+          {/* The letters stay mounted through every state of the orders read:
+              a retry that swapped the whole grid for a skeleton threw away the
+              words a person was typing. Only the list waits. */}
+          {waiting ? (
+            <div className="od-list" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="od-row od-wait">
+                  <span />
+                  <span />
+                </div>
+              ))}
+            </div>
+          ) : bookEmpty && station === null ? (
+            <section className="od-empty">
+              <h2>{noVendors ? 'Start with a vendor' : 'Write your first order'}</h2>
+              <p>
+                {noVendors
+                  ? 'There are no active orders, and nobody to send one to yet.'
+                  : 'There are no active orders. Pick what you need, and approve it before anything is sent.'}
+              </p>
+              <button
+                type="button"
+                className="od-btn"
+                data-main
+                onClick={() => (noVendors ? navigate('/providers') : openTheComposer())}
               >
-                {drawRow}
-              </Group>
-            ) : (
+                {noVendors ? 'Add a vendor' : 'New order'}
+              </button>
+            </section>
+          ) : unread ? null : station !== null ? (
+            <Group
+              key={station}
+              title={STATION_TITLE[station]}
+              rows={listed}
+              first={15}
+              mustShow={expandedId}
+              tools={station === 'pending' ? chooseSeveral : undefined}
+              said={
+                station === 'pending' && said?.where === 'pending'
+                  ? said.text
+                  : station === 'ordered' && said?.where === 'moving'
+                    ? said.text
+                    : null
+              }
+              /* "None repeats" is said only from a measured read:
+                 `emptyStationSentence` is handed both counts and says which
+                 of its cases this is. */
+              empty={
+                station === 'recurring'
+                  ? emptyStationSentence(data.hasData, data.rows.length, data.recurrenceReadCount ?? 0)
+                  : station === 'pending'
+                    ? 'Nothing is waiting for you.'
+                    : `Nothing sits at ${station} right now.`
+              }
+            >
+              {drawRow}
+            </Group>
+          ) : (
+            <Group
+              title="To approve"
+              rows={groups.pending}
+              first={5}
+              mustShow={expandedId}
+              tools={chooseSeveral}
+              said={said?.where === 'pending' ? said.text : null}
+              empty="Nothing is waiting for you."
+            >
+              {drawRow}
+            </Group>
+          )}
+          {letters}
+          {station === null && !waiting && !bookEmpty && !unread && (
+            <>
               <Group
-                title="To approve"
-                rows={groups.pending}
+                title="On its way"
+                rows={groups.moving}
                 first={5}
                 mustShow={expandedId}
-                tools={chooseSeveral}
-                said={said?.where === 'pending' ? said.text : null}
-                empty="Nothing is waiting for you."
+                said={said?.where === 'moving' ? said.text : null}
+                empty="Nothing is on its way."
               >
                 {drawRow}
               </Group>
-            )}
-            {letters}
-            {station === null && !bookEmpty && !unread && (
-              <>
-                <Group
-                  title="On its way"
-                  rows={groups.moving}
-                  first={5}
-                  mustShow={expandedId}
-                  said={said?.where === 'moving' ? said.text : null}
-                  empty="Nothing is on its way."
-                >
-                  {drawRow}
-                </Group>
-                <Group title="Delivered" rows={groups.delivered} first={3} mustShow={expandedId} empty="Nothing has arrived yet.">
-                  {drawRow}
-                </Group>
-              </>
-            )}
-          </div>
-        )}
+              <Group title="Delivered" rows={groups.delivered} first={3} mustShow={expandedId} empty="Nothing has arrived yet.">
+                {drawRow}
+              </Group>
+            </>
+          )}
+        </div>
         {bulk}
 
         {(!bookEmpty || (data.cancelledCount ?? 0) > 0) && (

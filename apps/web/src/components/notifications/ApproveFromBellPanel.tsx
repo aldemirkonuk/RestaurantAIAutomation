@@ -56,6 +56,10 @@ import { SealedApproveDie } from '@/components/orders/SealedApproveDie';
 import { apiClient, getErrorMessage } from '@/services/api/client';
 import { formatMoney } from '@/lib/currency';
 
+/** A stated day has no time zone: read as UTC it would print the day before west of it. */
+const calendarDay = (iso: string) =>
+  new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC' });
+
 const EM = '—';
 
 /** `OrderResponseDto`, as this panel needs it. */
@@ -260,7 +264,7 @@ export function ApproveFromBellPanel({
             [
               'Delivery',
               order.expectedDeliveryDate
-                ? new Date(order.expectedDeliveryDate).toLocaleDateString()
+                ? calendarDay(order.expectedDeliveryDate)
                 : `${EM} — no date is recorded`,
             ],
             ['Vendor', order.providerName ?? EM],

@@ -205,10 +205,6 @@ KNOWN_BAD_READ_COLUMNS: dict[str, str] = {
     "provider_promotions.times_used": (
         "No such column. Same select as savings_realized."
     ),
-    "master_wine_library.wine_name": (
-        "The table has `name`, `display_name`, `normalized_name`. "
-        "storage-locations.service.ts:284."
-    ),
     "notifications.manager_id": (
         "The table has `recipient_id` and `user_id`. database.service.ts:113."
     ),
