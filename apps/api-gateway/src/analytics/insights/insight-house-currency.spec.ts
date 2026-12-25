@@ -69,12 +69,15 @@ function makeClient(houses: Record<string, House>, stored: any[] = [], inserts: 
       const f: Record<string, unknown> = {};
       const b: any = {};
       for (const m of ["select", "neq", "gt", "gte", "lt", "lte", "is", "or", "not", "order", "limit", "in", "range", "delete"]) b[m] = () => b;
+      let columns = "";
+      b.select = (cols: string) => ((columns = cols ?? ""), b);
       b.eq = (col: string, v: unknown) => ((f[col] = v), b);
       b.insert = (rows: any[]) => (inserts.push(rows), Promise.resolve({ error: null }));
       const answer = () => {
         if (table === "restaurants") {
           const h = houses[String(f.id)] ?? {};
-          return h.currencyError ? { data: null, error: { message: "permission denied" } } : { data: { currency: h.currency ?? null, timezone: null, country: null }, error: null };
+          // Its currency alone: the zone is a read of its own.
+          return h.currencyError && columns.includes("currency") ? { data: null, error: { message: "permission denied" } } : { data: { currency: h.currency ?? null, timezone: null, country: null }, error: null };
         }
         if (table === "pos_checks") return { data: checks(), error: null, count: 90 };
         if (table === "analytics_insights") return { data: stored.filter((r) => r.restaurant_id === f.restaurant_id), error: null };

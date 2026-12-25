@@ -23,6 +23,7 @@ import {
   ORDER_SPEND_STATUSES,
   hasStatus,
 } from "../procurement/order-status";
+import { deadlineOf, isPastDue } from "../procurement/delivery-deadline";
 import { houseFrame } from "../common/house-frame";
 import {
   localDateIn,
@@ -703,39 +704,22 @@ export class DashboardService {
       this.logger.warn("Notifications summary: no user on the call; none read");
       return { recent: [], unreadCount: 0 };
     }
-    const client = this.dbService.getClient();
+    // A failed read throws: the summary then carries null and names the leg,
+    // where an empty list with `allServicesHealthy` read as "nothing waiting".
+    const { data: notifications, error } = await this.dbService
+      .getClient()
+      .from("notifications")
+      .select(RECENT_NOTICE_COLUMNS)
+      .eq("user_id", own)
+      .eq("restaurant_id", restaurantId)
+      .order("created_at", { ascending: false })
+      .limit(5);
+    if (error) throw new Error(`notifications read failed: ${error.message}`);
 
-    try {
-      const { data: notifications, error } = await client
-        .from("notifications")
-        .select(RECENT_NOTICE_COLUMNS)
-        .eq("user_id", own)
-        .eq("restaurant_id", restaurantId)
-        .order("created_at", { ascending: false })
-        .limit(5);
-
-      if (error) {
-        // If notifications table doesn't exist or error, return empty
-        this.logger.warn(`Notifications query error: ${error.message}`);
-        return {
-          recent: [],
-          unreadCount: 0,
-        };
-      }
-
-      const unreadCount = notifications?.filter((n) => !n.read_at).length || 0;
-
-      return {
-        recent: notifications || [],
-        unreadCount,
-      };
-    } catch (error) {
-      this.logger.warn(`Notifications fetch failed: ${error.message}`);
-      return {
-        recent: [],
-        unreadCount: 0,
-      };
-    }
+    return {
+      recent: notifications || [],
+      unreadCount: notifications?.filter((n) => !n.read_at).length || 0,
+    };
   }
 
   /**
@@ -797,44 +781,28 @@ export class DashboardService {
     restaurantId: string,
   ): Promise<CalendarSummaryDto> {
     const client = this.dbService.getClient();
+    const zone = await this.houseZone(client, restaurantId);
+    const today = localDateIn(new Date(), zone);
 
-    try {
-      const today = new Date();
-      const todayStr = today.toISOString().split("T")[0];
-      const nextWeek = new Date(today);
-      nextWeek.setDate(nextWeek.getDate() + 7);
-      const nextWeekStr = nextWeek.toISOString().split("T")[0];
+    // Get upcoming events (next 7 days)
+    const { data: upcoming, error } = await client
+      .from("calendar_events")
+      .select("*")
+      .eq("restaurant_id", restaurantId)
+      .gte("event_date", today)
+      .lte("event_date", shiftLocalDate(today, 7))
+      .order("event_date", { ascending: true })
+      .limit(20);
+    if (error) throw new Error(`calendar_events read failed: ${error.message}`);
 
-      // Get upcoming events (next 7 days)
-      const { data: upcoming, error } = await client
-        .from("calendar_events")
-        .select("*")
-        .eq("restaurant_id", restaurantId)
-        .gte("event_date", todayStr)
-        .lte("event_date", nextWeekStr)
-        .order("event_date", { ascending: true })
-        .limit(20);
-
-      if (error) {
-        this.logger.warn(`Calendar query error: ${error.message}`);
-        return { upcoming: [], todayCount: 0, deliveriesThisWeek: 0 };
-      }
-
-      const events = upcoming || [];
-      const todayCount = events.filter((e) => e.event_date === todayStr).length;
-      const deliveriesThisWeek = events.filter(
+    const events = upcoming || [];
+    return {
+      upcoming: events,
+      todayCount: events.filter((e) => e.event_date === today).length,
+      deliveriesThisWeek: events.filter(
         (e) => e.event_type === "delivery" || e.event_type === "DELIVERY",
-      ).length;
-
-      return {
-        upcoming: events,
-        todayCount,
-        deliveriesThisWeek,
-      };
-    } catch (error) {
-      this.logger.warn(`Calendar fetch failed: ${error.message}`);
-      return { upcoming: [], todayCount: 0, deliveriesThisWeek: 0 };
-    }
+      ).length,
+    };
   }
 
   /**
@@ -853,91 +821,47 @@ export class DashboardService {
     restaurantId: string,
   ): Promise<ProcurementSpendSummaryDto> {
     const client = this.dbService.getClient();
+    const [orders, zone] = await Promise.all([
+      readWholeWindow<any>("The house's delivered orders", () =>
+        client
+          .from("procurement_orders")
+          .select(
+            "id, final_price, total_cost, bottles_total, quantity, delivered_at, created_at, status",
+            { count: "exact" },
+          )
+          .eq("restaurant_id", restaurantId)
+          .in("status", ORDER_SPEND_STATUSES),
+      ),
+      this.houseZone(client, restaurantId),
+    ]);
 
-    try {
-      // Get all delivered orders for this restaurant
-      const { data: delivered, error } = await client
-        .from("procurement_orders")
-        .select(
-          "final_price, total_cost, bottles_total, quantity, delivered_at, created_at, status",
-        )
-        .eq("restaurant_id", restaurantId)
-        .in("status", ORDER_SPEND_STATUSES);
-
-      if (error) {
-        this.logger.warn(`Procurement spend query error: ${error.message}`);
-        return {
-          totalProcurementSpend: 0,
-          monthlyProcurementSpend: 0,
-          totalBottlesDelivered: 0,
-          spendByMonth: [],
-        };
-      }
-
-      const orders = delivered || [];
-
-      // Total paid to vendors
-      const totalProcurementSpend = orders.reduce(
-        (sum, o) => sum + (o.total_cost || o.final_price || 0),
-        0,
-      );
-      const totalBottlesDelivered = orders.reduce(
-        (sum, o) => sum + (o.bottles_total || o.quantity || 0),
-        0,
-      );
-
-      // Paid to vendors this calendar month
-      const now = new Date();
-      const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-      const monthlyProcurementSpend = orders
-        .filter((o) => {
-          const orderDate = o.delivered_at || o.created_at;
-          return orderDate && orderDate.startsWith(currentMonth);
-        })
-        .reduce((sum, o) => sum + (o.total_cost || o.final_price || 0), 0);
-
-      // Spend by month (last 12 months)
-      const spendByMonth: {
-        month: string;
-        spend: number;
-        bottles: number;
-      }[] = [];
-      const monthMap = new Map<string, { spend: number; bottles: number }>();
-
-      for (const o of orders) {
-        const orderDate = o.delivered_at || o.created_at;
-        if (!orderDate) continue;
-        const month = orderDate.substring(0, 7); // YYYY-MM
-        const existing = monthMap.get(month) || { spend: 0, bottles: 0 };
-        existing.spend += o.total_cost || o.final_price || 0;
-        existing.bottles += o.bottles_total || o.quantity || 0;
-        monthMap.set(month, existing);
-      }
-
-      // Sort by month and take last 12
-      for (const [month, data] of Array.from(monthMap.entries()).sort()) {
-        spendByMonth.push({
-          month,
-          spend: data.spend,
-          bottles: data.bottles,
-        });
-      }
-
-      return {
-        totalProcurementSpend,
-        monthlyProcurementSpend,
-        totalBottlesDelivered,
-        spendByMonth: spendByMonth.slice(-12),
-      };
-    } catch (error) {
-      this.logger.warn(`Procurement spend fetch failed: ${error.message}`);
-      return {
-        totalProcurementSpend: 0,
-        monthlyProcurementSpend: 0,
-        totalBottlesDelivered: 0,
-        spendByMonth: [],
-      };
+    let totalProcurementSpend = 0;
+    let totalBottlesDelivered = 0;
+    const byMonth = new Map<string, { spend: number; bottles: number }>();
+    for (const o of orders) {
+      const spend = o.total_cost || o.final_price || 0;
+      const bottles = o.bottles_total || o.quantity || 0;
+      totalProcurementSpend += spend;
+      totalBottlesDelivered += bottles;
+      const at = o.delivered_at || o.created_at;
+      if (!at) continue;
+      const month = localDateIn(new Date(at), zone).slice(0, 7);
+      const held = byMonth.get(month) ?? { spend: 0, bottles: 0 };
+      byMonth.set(month, {
+        spend: held.spend + spend,
+        bottles: held.bottles + bottles,
+      });
     }
+
+    return {
+      totalProcurementSpend,
+      monthlyProcurementSpend:
+        byMonth.get(localDateIn(new Date(), zone).slice(0, 7))?.spend ?? 0,
+      totalBottlesDelivered,
+      spendByMonth: Array.from(byMonth, ([month, held]) => ({ month, ...held }))
+        .sort((a, b) => a.month.localeCompare(b.month))
+        .slice(-12),
+    };
   }
 
   /**
@@ -1193,15 +1117,22 @@ export class DashboardService {
               .eq("restaurant_id", restaurantId)
               .is("deleted_at", null)
               .eq("is_active", true),
-          ).then((rows) => ({ data: rows, error: null })),
-          client
-            .from("v_low_stock_items")
-            .select("id")
-            .eq("restaurant_id", restaurantId),
-          client
-            .from("procurement_orders")
-            .select("id, status, total_cost, final_price, bottles_total, quantity, delivered_at")
-            .eq("restaurant_id", restaurantId),
+          ),
+          readWholeWindow<any>("The house's low-stock goods", () =>
+            client
+              .from("v_low_stock_items")
+              .select("id", { count: "exact" })
+              .eq("restaurant_id", restaurantId),
+          ),
+          readWholeWindow<any>("The house's orders", () =>
+            client
+              .from("procurement_orders")
+              .select(
+                "id, status, total_cost, final_price, bottles_total, quantity, delivered_at",
+                { count: "exact" },
+              )
+              .eq("restaurant_id", restaurantId),
+          ),
           this.houseZone(client, restaurantId),
         ]);
 
@@ -1211,9 +1142,9 @@ export class DashboardService {
       // call, and the page shows its em dash for "unknown". A
       // `wine_consumption_log` read used to ride along here and feed nothing;
       // it is gone (DASH-W8).
-      const inventory = rowsOrThrow(inventoryResult, "restaurant_inventory");
-      const lowStock = rowsOrThrow(lowStockResult, "v_low_stock_items");
-      const orders = rowsOrThrow(ordersResult, "procurement_orders");
+      const inventory = valueOrThrow(inventoryResult);
+      const lowStock = valueOrThrow(lowStockResult);
+      const orders = valueOrThrow(ordersResult);
       const zone = valueOrThrow(zoneResult);
       const totalWines = inventory.length;
       // B4 verify (2026-12-05): "In the cellar" summed every good's stock as
@@ -1311,9 +1242,14 @@ export class DashboardService {
 
   async getActivity(
     restaurantId: string,
-    limit: number = 20,
+    asked: number = 20,
   ): Promise<ActivityItemDto[]> {
     const client = this.dbService.getClient();
+    // `?limit=` is the caller's text: "abc" reached here as NaN and refused
+    // the read, and any number was passed on.
+    const limit = Number.isFinite(asked)
+      ? Math.min(100, Math.max(1, Math.trunc(asked)))
+      : 20;
 
     try {
       const [ordersResult, eventsResult, inventoryResult] =
@@ -1440,33 +1376,45 @@ export class DashboardService {
     const alerts: AlertDto[] = [];
 
     try {
-      const [lowStockResult, overdueResult, inventoryResult] =
+      const [lowStockResult, overdueResult, inventoryResult, zoneResult] =
         await Promise.allSettled([
-          client
-            .from("v_low_stock_items")
-            .select("id, stock_live, threshold_min, wine_name, vintage")
-            .eq("restaurant_id", restaurantId),
-          client
-            .from("procurement_orders")
-            .select("id, status, expected_delivery_date, created_at")
-            .eq("restaurant_id", restaurantId)
-            .in("status", ORDER_OUTSTANDING_STATUSES),
-          client
-            .from("restaurant_inventory")
-            .select(
-              "id, display_name, wine_name, stock_live, updated_at, master_wine_library(name, vintage)",
-            )
-            .eq("restaurant_id", restaurantId)
-            .is("deleted_at", null)
-            .eq("is_active", true)
-            .eq("stock_live", 0),
+          readWholeWindow<any>("The house's low-stock goods", () =>
+            client
+              .from("v_low_stock_items")
+              .select("id, stock_live, threshold_min, wine_name, vintage", {
+                count: "exact",
+              })
+              .eq("restaurant_id", restaurantId),
+          ),
+          readWholeWindow<any>("The house's outstanding orders", () =>
+            client
+              .from("procurement_orders")
+              .select("id, status, expected_delivery_date, created_at", {
+                count: "exact",
+              })
+              .eq("restaurant_id", restaurantId)
+              .in("status", ORDER_OUTSTANDING_STATUSES),
+          ),
+          readWholeWindow<any>("The house's goods with none left", () =>
+            client
+              .from("restaurant_inventory")
+              .select(
+                "id, display_name, wine_name, stock_live, updated_at, master_wine_library(name, vintage)",
+                { count: "exact" },
+              )
+              .eq("restaurant_id", restaurantId)
+              .is("deleted_at", null)
+              .eq("is_active", true)
+              .eq("stock_live", 0),
+          ),
+          this.houseZoneOrNull(client, restaurantId),
         ]);
 
       // The cellar is the active, undeleted wines — the rule
       // `v_low_stock_items` already applies (DASH-W10). A failed read fails
       // the call: an empty alert list would read as "nothing is wrong"
       // (DASH-W11, as DASH-W3 for stats and Lately).
-      const lowStock = rowsOrThrow(lowStockResult, "v_low_stock_items");
+      const lowStock = valueOrThrow(lowStockResult);
       // Alerts name the wine as Lately does and never fall back to its id
       // (DASH-W7). The view carries the library's name and vintage, not the
       // house's display name; no house renames a wine today (production,
@@ -1488,13 +1436,15 @@ export class DashboardService {
         });
       }
 
-      const overdue = rowsOrThrow(overdueResult, "procurement_orders");
-      const now = new Date();
+      const overdue = valueOrThrow(overdueResult);
+      // Overdue once its day has ended on the house's clock, the rule the
+      // vendor scorecard reads. Compared as an instant, the date was UTC
+      // midnight at its START, so an order due today was already overdue.
+      const zone = valueOrThrow(zoneResult);
+      const nowMs = Date.now();
       for (const order of overdue) {
-        if (
-          order.expected_delivery_date &&
-          new Date(order.expected_delivery_date) < now
-        ) {
+        const due = deadlineOf(order.expected_delivery_date, zone);
+        if (due && isPastDue(nowMs, due)) {
           alerts.push({
             id: `overdue-${order.id}`,
             type: "overdue_order",
@@ -1507,9 +1457,10 @@ export class DashboardService {
         }
       }
 
-      const outOfStock = rowsOrThrow(inventoryResult, "restaurant_inventory");
+      const outOfStock = valueOrThrow(inventoryResult);
+      const saidLow = new Set(lowStock.map((l) => l.id));
       for (const item of outOfStock) {
-        if (!lowStock.find((ls) => ls.id === item.id)) {
+        if (!saidLow.has(item.id)) {
           alerts.push({
             id: `out-of-stock-${item.id}`,
             type: "out_of_stock",
@@ -1580,14 +1531,17 @@ export class DashboardService {
       const sinceStr = sinceDate.toISOString();
 
       const [ordersResult, consumptionResult] = await Promise.allSettled([
-        client
-          .from("procurement_orders")
-          .select(
-            "id, total_cost, final_price, bottles_total, quantity, delivered_at, created_at, status",
-          )
-          .eq("restaurant_id", restaurantId)
-          .in("status", ORDER_SPEND_STATUSES)
-          .gte("delivered_at", sinceStr),
+        readWholeWindow<any>("The deliveries for the chart", () =>
+          client
+            .from("procurement_orders")
+            .select(
+              "id, total_cost, final_price, bottles_total, quantity, delivered_at, created_at, status",
+              { count: "exact" },
+            )
+            .eq("restaurant_id", restaurantId)
+            .in("status", ORDER_SPEND_STATUSES)
+            .gte("delivered_at", sinceStr),
+        ),
         // Read whole or refused (ADR 0292). Unranged, this stopped at
         // PostgREST's 1,000 rows, so a year's chart drew a slice of its
         // glasses (A-033).
@@ -1600,18 +1554,15 @@ export class DashboardService {
         ),
       ]);
 
-      const orders =
-        ordersResult.status === "fulfilled"
-          ? ordersResult.value.data || []
-          : [];
-      // A refused consumption read is not "no glasses poured": it is thrown,
-      // and the catch below rethrows it, instead of drawing glasses = 0.
+      // A refused read is not "nothing bought" or "no glasses poured": it is
+      // thrown, and the catch below rethrows it, instead of drawing zeros.
       // Asked as "not fulfilled": a "rejected" literal next to a
       // procurement_orders chain reads to check_order_status_literals.py as
       // an order status typed in the wrong case.
       if (consumptionResult.status !== "fulfilled")
         throw consumptionResult.reason;
       const consumption = consumptionResult.value;
+      const orders = valueOrThrow(ordersResult);
 
       const buckets = new Map<
         string,
@@ -1665,23 +1616,21 @@ export class DashboardService {
     const client = this.dbService.getClient();
 
     try {
-      const { data: inventory, error } = await client
-        .from("restaurant_inventory")
-        // wine_type/stock_status/unit_price do not exist on this table; a
-        // single unknown column 42703s the whole request. Type comes from the
-        // wine library, status from inventory_state, price from
-        // menu_price_current.
-        .select(
-          "id, stock_live, inventory_state, storage_location_id, menu_price_current, master_wine_library(primary_type)",
-        )
-        .eq("restaurant_id", restaurantId);
-
-      if (error) {
-        this.logger.warn(`Inventory breakdown query error: ${error.message}`);
-        return { byType: [], byStatus: [], byLocation: [] };
-      }
-
-      const items = inventory || [];
+      const items = await readWholeWindow<any>("The house's goods", () =>
+        client
+          .from("restaurant_inventory")
+          // wine_type/stock_status/unit_price do not exist on this table; a
+          // single unknown column 42703s the whole request. Type comes from
+          // the wine library, status from inventory_state, price from
+          // menu_price_current.
+          .select(
+            "id, stock_live, inventory_state, storage_location_id, menu_price_current, master_wine_library(primary_type)",
+            { count: "exact" },
+          )
+          .eq("restaurant_id", restaurantId)
+          .is("deleted_at", null)
+          .eq("is_active", true),
+      );
 
       const typeMap = new Map<string, { count: number; value: number }>();
       const statusMap = new Map<string, number>();

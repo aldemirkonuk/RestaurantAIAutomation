@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { readWholeWindow } from "../common/read-whole-window";
 import { NwsWeatherProvider } from "./nws.provider";
 import {
   WeatherAdvisory,
@@ -43,6 +44,12 @@ import {
 
 /** One hour: NWS updates its gridpoint forecast about hourly. */
 const MAX_AGE_MS = 60 * 60 * 1000;
+
+/**
+ * How far back the station still answers. NWS serves about a week of
+ * observations; a window that ends before that has nothing new to ask for.
+ */
+const OBSERVATION_LOOKBACK_DAYS = 8;
 
 export interface WeatherReadingRow {
   businessDate: string;
@@ -221,6 +228,16 @@ function toObservation(row: ObsDbRow): WeatherObservationRow {
 export class WeatherService {
   private readonly logger = new Logger(WeatherService.name);
 
+  /**
+   * What the last ask said that no table keeps: the horizon and the warnings
+   * in force. Dropping them made every read inside the hour say the advisory
+   * feed could not be read, over a warning this process was holding.
+   */
+  private readonly lastAsk = new Map<
+    string,
+    { at: number; horizonDays: number | null; advisories: WeatherAdvisory[]; advisoriesReadable: boolean }
+  >();
+
   constructor(
     private readonly databaseService: DatabaseService,
     private readonly provider: NwsWeatherProvider,
@@ -308,8 +325,15 @@ export class WeatherService {
       );
     }
 
-    const newest = stored.reduce<string | null>(
-      (acc, row) => (acc === null || row.fetched_at > acc ? row.fetched_at : acc),
+    // Fresh is a fact about the HOUSE's last ask, not about the days on
+    // screen: judged on the window's own rows, last month and next month were
+    // never fresh, so every view of them waited on the issuer.
+    const newest = [
+      await this.lastFetchedAt(restaurantId),
+      ...stored.map((row) => row.fetched_at),
+    ].reduce<string | null>(
+      (acc, at) =>
+        at && (acc === null || Date.parse(at) > Date.parse(acc)) ? at : acc,
       null,
     );
     const ageMs = newest ? Date.now() - new Date(newest).getTime() : null;
@@ -321,6 +345,12 @@ export class WeatherService {
     let advisories: WeatherAdvisory[] = [];
     let advisoriesReadable = false;
     let rows = stored;
+    // Keyed by the point too, so a corrected address drops the old warnings.
+    const askKey = `${restaurantId}|${latitude}|${longitude}`;
+    const held = this.lastAsk.get(askKey);
+    if (fresh && held && Date.now() - held.at < MAX_AGE_MS) {
+      ({ horizonDays, advisories, advisoriesReadable } = held);
+    }
 
     if (!fresh) {
       try {
@@ -329,6 +359,12 @@ export class WeatherService {
         horizonDays = forecast.horizonDays;
         advisories = forecast.advisories;
         advisoriesReadable = forecast.advisoriesReadable;
+        this.lastAsk.set(askKey, {
+          at: Date.now(),
+          horizonDays,
+          advisories,
+          advisoriesReadable,
+        });
         await this.keep(restaurantId, coordinate, forecast);
         const refreshed = await this.readStored(restaurantId, from, to);
         if (refreshed !== null) rows = refreshed;
@@ -387,7 +423,13 @@ export class WeatherService {
         const obsFresh =
           newestObs !== null && Date.now() - new Date(newestObs).getTime() < MAX_AGE_MS;
 
-        if (!obsFresh) {
+        const stillServed =
+          obsTo >=
+          new Date(Date.now() - OBSERVATION_LOOKBACK_DAYS * 86_400_000)
+            .toISOString()
+            .slice(0, 10);
+
+        if (!obsFresh && (stillServed || observations.length === 0)) {
           try {
             askedTheIssuer = true;
             const measured = await this.provider.observations(
@@ -454,29 +496,56 @@ export class WeatherService {
     from: string,
     to: string,
   ): Promise<DbRow[] | null> {
-    const { data, error } = await this.databaseService.supabase
-      .from("weather_readings")
-      .select(
-        "business_date, issuer, issuer_detail, issued_at, fetched_at, " +
-          "valid_from, valid_to, temperature_high, temperature_low, " +
-          "temperature_unit, precipitation_probability, " +
-          "precipitation_amount_mm, wind_summary, short_forecast",
-      )
-      .eq("restaurant_id", restaurantId)
-      .gte("business_date", from)
-      .lte("business_date", to)
-      .order("business_date", { ascending: true })
-      .order("issued_at", { ascending: true });
-
-    if (error) {
+    // Whole, or unreadable (ADR 0292). The hourly prefetch keeps a row per day
+    // per issuance, about 168 a day, so a month holds some 5,000: unranged,
+    // the read stopped at 1,000 rows and the month went blank after its first
+    // week, today included.
+    try {
+      const rows = await readWholeWindow<DbRow>("The stored forecasts", () =>
+        this.databaseService.supabase
+          .from("weather_readings")
+          .select(
+            "id, business_date, issuer, issuer_detail, issued_at, fetched_at, " +
+              "valid_from, valid_to, temperature_high, temperature_low, " +
+              "temperature_unit, precipitation_probability, " +
+              "precipitation_amount_mm, wind_summary, short_forecast",
+            { count: "exact" },
+          )
+          .eq("restaurant_id", restaurantId)
+          .gte("business_date", from)
+          .lte("business_date", to),
+      );
+      return rows.sort(
+        (a, b) =>
+          String(a.business_date).localeCompare(String(b.business_date)) ||
+          Date.parse(a.issued_at) - Date.parse(b.issued_at),
+      );
+    } catch (error) {
       // Null, never []. An unreadable register and an empty one are different
       // answers and the caller has to be able to tell them apart.
       this.logger.warn(
-        `weather_readings unreadable for r=${restaurantId}: ${error.message}`,
+        `weather_readings unreadable for r=${restaurantId}: ${(error as Error).message}`,
       );
       return null;
     }
-    return (data ?? []) as unknown as DbRow[];
+  }
+
+  /** When this house's forecast was last fetched, for any day. */
+  private async lastFetchedAt(restaurantId: string): Promise<string | null> {
+    const { data, error } = await this.databaseService.supabase
+      .from("weather_readings")
+      .select("fetched_at")
+      .eq("restaurant_id", restaurantId)
+      .order("fetched_at", { ascending: false })
+      .limit(1);
+    if (error) {
+      // Unknown age: the window's own rows decide, and the issuer is asked.
+      this.logger.warn(
+        `weather_readings age unreadable for r=${restaurantId}: ${error.message}`,
+      );
+      return null;
+    }
+    return (data?.[0] as { fetched_at?: string } | undefined)?.fetched_at ?? null;
   }
 
   /** Stored observations for the window, or null when unreadable. */

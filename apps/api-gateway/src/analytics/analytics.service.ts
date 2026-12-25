@@ -950,7 +950,8 @@ export class AnalyticsService {
         date: c.date,
         value: c.qty as number, // bottles/day as the "return-generating" flow
       }));
-    const { values: dailyDemand } = this.toDailySeries(revRows, 90);
+    // Whole days only: today's part-day read as a crash on the last return.
+    const dailyDemand = this.toDailySeries(revRows, 90).values.slice(0, -1);
     const returns: number[] = [];
     for (let i = 1; i < dailyDemand.length; i++) {
       if (dailyDemand[i - 1] > 0)
@@ -1042,10 +1043,15 @@ export class AnalyticsService {
     // Starts at the house's first line, not 120 days back: the days before it
     // are not days without sales, and Holt-Winters fitted on them drew a
     // new house's first fortnight as a collapse from nothing (r36 gap 1).
-    const { dates, values } = trimToObserved(
+    const history = trimToObserved(
       this.toDailySeries(rows, sinceDays),
       observed,
     );
+    // Fitted on whole days. The series ends on today, and a morning's part
+    // of a day pulled the level down for the whole projection. Each model
+    // then steps over today, so the first day given is still tomorrow.
+    const values = history.values.slice(0, -1);
+    const steps = horizon + 1;
 
     // Try weekly-seasonal Holt-Winters; fall back to Holt then SES.
     // `warmup` is the seeding window each model reads before its recursion can
@@ -1056,16 +1062,16 @@ export class AnalyticsService {
       values,
       period,
       { alpha: 0.3, beta: 0.05, gamma: 0.3 },
-      horizon,
+      steps,
     );
     if (!result) {
       model = "holt_linear";
-      const holt = E.forecast.holtLinear(values, 0.4, 0.1, horizon);
+      const holt = E.forecast.holtLinear(values, 0.4, 0.1, steps);
       result = holt ? { ...holt, seasonals: [] as number[] } : null;
     }
     if (!result) {
       model = "ses";
-      const ses = E.forecast.simpleExponentialSmoothing(values, 0.4, horizon);
+      const ses = E.forecast.simpleExponentialSmoothing(values, 0.4, steps);
       result = ses
         ? {
             fitted: ses.fitted,
@@ -1144,11 +1150,13 @@ export class AnalyticsService {
     // to score this window (`no_observations_in_scored_window` below); the
     // projection itself must refuse too, or the page reads a flat zero line as
     // a claim about next week (ADR 0020).
-    const hasObservation = values.some((v) => v !== 0);
+    const hasObservation = history.values.some((v) => v !== 0);
     // Under two of each weekday the house is too young to project from: a
     // line drawn from a week of trade is the opening week, not the demand.
     const projection =
-      hasObservation && !unmeasuredWine && !observed.young ? result : null;
+      hasObservation && !unmeasuredWine && !observed.young && result
+        ? { forecast: result.forecast.slice(1) }
+        : null;
 
     return {
       // `model` used to report the LAST model attempted even when none of the
@@ -1159,7 +1167,7 @@ export class AnalyticsService {
       modelFitted: !!projection,
       masterWineId: opts.masterWineId ?? "all",
       horizon,
-      history: { dates, values },
+      history,
       observed,
       forecast:
         projection?.forecast.map((v, i) => ({
@@ -1182,7 +1190,7 @@ export class AnalyticsService {
             ? "no model fitted — this wine has lines that carry no bottle figure, so its history is short by an unknown amount and nothing is projected from it"
             : hasObservation
               ? "no model fitted — Holt-Winters, Holt and SES each refused this history, so no line is projected and no total is claimed"
-              : `no model fitted — every one of the ${values.length} days of history reads zero, so there is no demand signal to project from`,
+              : `no model fitted — every one of the ${history.values.length} days of history reads zero, so there is no demand signal to project from`,
         total: projection
           ? `sum of the ${horizon}-day forecast, each day floored at 0`
           : "null — there is no projection to total",

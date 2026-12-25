@@ -57,6 +57,7 @@ function makeClient(rowsByTable: Record<string, any[]>) {
 
 const DELIVERED_ORDERS = [
   {
+    id: "o1",
     status: ProcurementOrderStatus.DELIVERED,
     total_cost: 1000,
     final_price: 900,
@@ -66,6 +67,7 @@ const DELIVERED_ORDERS = [
     created_at: "2026-07-01T00:00:00Z",
   },
   {
+    id: "o2",
     status: ProcurementOrderStatus.DELIVERED,
     total_cost: 250,
     final_price: null,

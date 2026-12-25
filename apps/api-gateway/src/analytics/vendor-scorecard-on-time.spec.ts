@@ -334,3 +334,33 @@ describe("getVendorScorecard — ADR 0207 round 4, cancel-reason.ts", () => {
     });
   });
 });
+
+describe("getVendorScorecard's unit price runs in the order the wine landed", () => {
+  it("takes latest and the trend from the delivery dates, not from the row ids", async () => {
+    jest.useFakeTimers().setSystemTime(NOW);
+    try {
+      const at = (id: string, day: string, cost: number) =>
+        order({
+          id,
+          status: "DELIVERED",
+          total_cost: cost,
+          final_price: cost,
+          expected_delivery_date: day,
+          delivered_at: `${day}T10:00:00Z`,
+        });
+      const out: any = await service(
+        [{ id: HOUSE, timezone: "Europe/Istanbul", country: "TR" }],
+        // As the whole read gives them: by id.
+        [
+          at("a", "2026-09-10", 130),
+          at("b", "2026-09-02", 100),
+          at("c", "2026-09-06", 110),
+        ],
+      ).getVendorScorecard(HOUSE);
+      expect(out.vendors[0].unitPrice.latest).toBe(13);
+      expect(out.vendors[0].unitPrice.trendPerOrderPct).toBeGreaterThan(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

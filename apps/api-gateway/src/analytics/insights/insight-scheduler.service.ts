@@ -5,6 +5,9 @@ import {
 } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { DatabaseService } from "../../database/database.service";
+import { houseFrame } from "../../common/house-frame";
+import { houseDayOf, houseSlotOf } from "../../common/house-day";
+import { readByIds } from "../../common/read-by-ids";
 import { InsightGeneratorService } from "./insight-generator.service";
 import { InsightCategory } from "./insight-catalog";
 
@@ -13,7 +16,9 @@ import { InsightCategory } from "./insight-catalog";
  *
  * Cadence lives in `analytics_insight_prefs` (per restaurant × category):
  *   hourly  — refresh every sweep
- *   daily   — refresh when local sweep hour == hour_of_day and not yet run today
+ *   daily   — refresh at the first sweep at or past hour_of_day on the HOUSE's
+ *             clock (UTC for a house with no zone) that has not run today, so
+ *             a run that failed is retried the next hour
  *   weekly  — same, Mondays only
  *   manual  — never auto-refresh (the UI's refresh button calls the API)
  *
@@ -68,7 +73,7 @@ export class InsightSchedulerService {
     // hourly cron's own catch records a failed sweep.
     const { data: restaurants, error: restaurantsError } = await client
       .from("restaurants")
-      .select("id")
+      .select("id, timezone, country")
       .limit(500);
     if (restaurantsError)
       throw new Error(
@@ -80,17 +85,30 @@ export class InsightSchedulerService {
     // A failed prefs read is survivable — every category falls back to the
     // default cadence below — but it silently ignores every operator's
     // configured schedule, so it is said out loud rather than absorbed.
-    const { data: prefRows, error: prefsError } = await client
-      .from("analytics_insight_prefs")
-      .select("*");
-    if (prefsError)
+    let prefRows: any[] = [];
+    let prefsRead = true;
+    try {
+      prefRows = await readByIds<any>(
+        "The insight schedules",
+        restaurants.map((r: any) => r.id),
+        (batch) =>
+          client
+            .from("analytics_insight_prefs")
+            .select("*")
+            .in("restaurant_id", batch),
+        // Ten categories a house: a hundred houses is exactly the row cap.
+        50,
+      );
+    } catch (err: any) {
+      prefsRead = false;
       this.logger.error(
         `analytics_insight_prefs read failed — this sweep will use DEFAULT ` +
           `cadences for all ${restaurants.length} restaurants, ignoring every ` +
-          `configured schedule: ${prefsError.code ?? "?"} ${prefsError.message}`,
+          `configured schedule: ${err?.message ?? err}`,
       );
+    }
     const prefs = new Map<string, any>();
-    for (const p of prefRows || [])
+    for (const p of prefRows)
       prefs.set(`${p.restaurant_id}:${p.category}`, p);
 
     // Rows produced by superseded arithmetic are not merely stale, they are
@@ -114,12 +132,16 @@ export class InsightSchedulerService {
           `holding them until its normal schedule comes round`,
       );
 
-    const hour = now.getHours();
-    const weekday = now.getDay();
-    const todayStr = now.toISOString().substring(0, 10);
-
     for (const r of restaurants) {
       const stale = staleByRestaurant?.get(r.id);
+      const zone = houseFrame(r as any).zone ?? "UTC";
+      const slot = houseSlotOf({ closed_at: now.toISOString() }, zone)!;
+      const hourReached = (p: any) => {
+        const at = p.hour_of_day ?? 6;
+        // With no schedule read there is no "already ran": only the exact
+        // hour, or every sweep of the day would recompute every house.
+        return prefsRead ? slot.hour >= at : slot.hour === at;
+      };
       const due: InsightCategory[] = [];
       for (const category of InsightSchedulerService.ALL_CATEGORIES) {
         const p = prefs.get(`${r.id}:${category}`) ?? {
@@ -137,43 +159,52 @@ export class InsightSchedulerService {
           continue;
         }
         if (!p.enabled || p.cadence === "manual") continue;
-        const lastRunDay = p.last_run_at
-          ? String(p.last_run_at).substring(0, 10)
-          : null;
-        const ranToday = lastRunDay === todayStr;
+        const ranToday = houseDayOf(p.last_run_at, zone) === slot.day;
         if (p.cadence === "hourly") due.push(category);
         else if (
           p.cadence === "daily" &&
-          hour === (p.hour_of_day ?? 6) &&
+          hourReached(p) &&
           !ranToday
         )
           due.push(category);
         else if (
           p.cadence === "weekly" &&
-          weekday === 1 &&
-          hour === (p.hour_of_day ?? 6) &&
+          slot.weekday === 0 &&
+          hourReached(p) &&
           !ranToday
         )
           due.push(category);
       }
       if (!due.length) continue;
       try {
-        await this.generator.generate(r.id, {
+        const out = await this.generator.generate(r.id, {
           categories: due,
           persist: true,
         });
-        await client.from("analytics_insight_prefs").upsert(
-          due.map((category) => ({
-            restaurant_id: r.id,
-            category,
-            cadence: prefs.get(`${r.id}:${category}`)?.cadence ?? "daily",
-            hour_of_day: prefs.get(`${r.id}:${category}`)?.hour_of_day ?? 6,
-            enabled: true,
-            last_run_at: now.toISOString(),
-            updated_at: now.toISOString(),
-          })),
-          { onConflict: "restaurant_id,category" },
-        );
+        if (out?.persisted === false) {
+          this.logger.warn(
+            `Insight refresh for ${r.id} was not stored; the next sweep tries again`,
+          );
+          continue;
+        }
+        // Only when it ran. The schedule itself belongs to the operator:
+        // writing it back from this sweep's copy re-enabled a category they
+        // had switched off, and wrote the defaults over every house's
+        // settings after a failed read of them.
+        const { error: stampError } =
+          (await client.from("analytics_insight_prefs").upsert(
+            due.map((category) => ({
+              restaurant_id: r.id,
+              category,
+              last_run_at: now.toISOString(),
+              updated_at: now.toISOString(),
+            })),
+            { onConflict: "restaurant_id,category" },
+          )) ?? {};
+        if (stampError)
+          this.logger.warn(
+            `Insight run for ${r.id} could not be recorded, so it will run again: ${stampError.message}`,
+          );
         this.logger.log(`Insights refreshed for ${r.id}: [${due.join(", ")}]`);
       } catch (err: any) {
         this.logger.warn(`Insight refresh failed for ${r.id}: ${err?.message}`);

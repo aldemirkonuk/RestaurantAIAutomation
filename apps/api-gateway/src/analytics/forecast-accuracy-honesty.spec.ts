@@ -125,12 +125,47 @@ describe("forecast accuracy is refused when there is nothing to score", () => {
   });
 
   it("scores exactly the points past the model's own warmup", async () => {
-    // 120-day window, Holt-Winters warmup = 2 * 7 → 106 scored points. The
+    // 120-day window, less today's part-day, Holt-Winters
+    // warmup = 2 * 7 → 105 scored points. The
     // boundary comes from the engine, never from a constant in this service.
     const svc = build({
       wine_consumption_log: consumptionRows(120, (i) => 5 + (i % 7)),
     });
     const out: any = await svc.getDemandForecast(RESTAURANT);
-    expect(out.accuracy.scoredPoints).toBe(120 - 14);
+    expect(out.accuracy.scoredPoints).toBe(119 - 14);
+  });
+});
+
+describe("a part of a day is not a day", () => {
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  it("projects the same line whether today has sold nothing yet or a few bottles", async () => {
+    // Twenty bottles every whole day, two so far today.
+    const at = (qtyToday: number) =>
+      build({
+        wine_consumption_log: consumptionRows(120, (i) =>
+          i === 119 ? qtyToday : 20,
+        ),
+      }).getDemandForecast(RESTAURANT) as Promise<any>;
+    const out = await at(2);
+
+    expect(out.forecast).toHaveLength(14);
+    expect(out.forecast[0].date > today()).toBe(true);
+    for (const f of out.forecast) expect(f.value).toBeCloseTo(20, 5);
+    expect((await at(0)).totalForecastDemand).toBeCloseTo(
+      out.totalForecastDemand,
+      5,
+    );
+    // The days drawn still include today, as counted so far.
+    expect(out.history.dates.at(-1)).toBe(today());
+    expect(out.history.values.at(-1)).toBe(2);
+  });
+
+  it("does not read this morning as a crash in demand", async () => {
+    const out: any = await build({
+      wine_consumption_log: consumptionRows(90, (i) => (i === 89 ? 1 : 20)),
+    }).getRiskProfile(RESTAURANT);
+    expect(out.demandRisk.sampleDays).toBe(89);
+    expect(out.demandRisk.volatility).toBeCloseTo(0, 10);
   });
 });

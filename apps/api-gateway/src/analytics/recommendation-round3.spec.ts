@@ -1011,6 +1011,7 @@ describe("a firing is read on the house's clock (QA round 4 H4)", () => {
           } as any,
         );
         gen.loadBundle = async () => ({
+          today: "2026-09-27",
           availability: new Set(),
           excludedDates: new Set(),
           exclusionsReadable: true,

@@ -232,8 +232,11 @@ describe("forecasting backtest — pinned expected output", () => {
     const src = fs.readFileSync(SERVICE_PATH, "utf8");
     expect(src).toContain("const period = 7;");
     expect(src).toContain("{ alpha: 0.3, beta: 0.05, gamma: 0.3 }");
-    expect(src).toContain("E.forecast.holtLinear(values, 0.4, 0.1, horizon)");
-    expect(src).toContain("E.forecast.simpleExponentialSmoothing(values, 0.4, horizon)");
+    expect(src).toContain("E.forecast.holtLinear(values, 0.4, 0.1, steps)");
+    expect(src).toContain("E.forecast.simpleExponentialSmoothing(values, 0.4, steps)");
+    // The service fits on whole days and steps over today's part-day first.
+    expect(src).toContain("const values = history.values.slice(0, -1);");
+    expect(src).toContain("const steps = horizon + 1;");
     expect(src).toContain("const hasSignal = actual.some((v) => v !== 0);");
     expect(src).toContain('basis: "no_observations_in_scored_window"');
   });
