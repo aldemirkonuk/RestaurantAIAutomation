@@ -16,7 +16,7 @@
  * file names no colour of its own: a hex here would be a third palette for the
  * two grounds to disagree with.
  *
- * 160ms on `cubic-bezier(0.16, 1, 0.3, 1)` is the `ink` token
+ * 160ms on the house curve is the `ink` token
  * (`lib/mudavym/motion.ts:96,106`), restated because a static stylesheet cannot
  * read a TypeScript constant. Both pages' own buttons use the same figure.
  */
@@ -32,9 +32,9 @@
   padding: 6px 12px;
   cursor: pointer;
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--dur-hover) var(--ease-house),
+    background var(--dur-hover) var(--ease-house),
+    color var(--dur-hover) var(--ease-house);
 }
 
 .mudavym .scp-btn:hover:not(:disabled) {

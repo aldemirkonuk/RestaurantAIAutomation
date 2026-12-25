@@ -66,8 +66,9 @@ describe('motion tokens carry the 083 names and numbers verbatim', () => {
     expect(tuck.ms).toBe(300);
     expect(turn.ms).toBe(420);
     expect(pour.ms).toBe(620);
-    expect(stamp.ms).toBe(360);
-    expect(tally.ms).toBe(840);
+    expect(stamp.ms).toBe(320);
+    // stamp and tally run at the house limit; their springs keep the 083 shape.
+    expect(tally.ms).toBe(320);
   });
 
   it('easings', () => {
@@ -88,7 +89,7 @@ describe('motion tokens carry the 083 names and numbers verbatim', () => {
   });
 
   it('leaf is ADR 0349\'s token and stays out of the seven', () => {
-    expect(leaf).toEqual({ easing: 'cubic-bezier(0.4, 0, 0.2, 1)', ms: 600 });
+    expect(leaf).toEqual({ easing: 'cubic-bezier(0.4, 0, 0.2, 1)', ms: 520 });
     expect(Object.keys(motionTokens)).not.toContain('leaf');
   });
 });
@@ -117,7 +118,7 @@ describe('reduced motion renders no animation at all (ADR 0112, r114 reports-g5)
     expect(spy.mock.calls[0][1]).toMatchObject({ duration: tuck.ms });
   });
 
-  it('has no exit or scrim-out token left to buy a leave back', () => {
+  it('has no scrim-out token, and no exit that a close waits for', () => {
     expect(Object.keys(motion)).not.toContain('exit');
     expect(Object.keys(motion)).not.toContain('scrimOut');
   });

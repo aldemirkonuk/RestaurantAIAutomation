@@ -84,7 +84,7 @@ function motionArgs(text: string): string[] {
 }
 
 /** The seven tokens, and nothing else, may be handed to `animate()`. */
-const TOKENS = ['settle', 'ink', 'tuck', 'turn', 'pour', 'press', 'stamp', 'tally'];
+const TOKENS = ['settle', 'ink', 'tuck', 'turn', 'pour', 'press', 'stamp', 'tally', 'depart'];
 
 describe('the house policy holds in the primitive family', () => {
   it('closes with words — the default is a word and there is no glyph', () => {
@@ -126,7 +126,7 @@ describe('the house policy holds in the primitive family', () => {
     const css = src('sheet.css');
     const custom = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]));
     const chromatic = [...custom].filter(
-      (name) => !/^--(paper|ink|mdv|sheet)/.test(name),
+      (name) => !/^--(paper|ink|mdv|sheet|ease|dur)/.test(name),
     );
     expect(chromatic.sort()).toEqual(['--seal', '--seal-deep', '--seal-ring', '--seal-tint']);
   });

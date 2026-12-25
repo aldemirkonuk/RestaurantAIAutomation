@@ -187,7 +187,7 @@
   box-sizing: border-box;
   transform: rotate(45deg);
   pointer-events: none;
-  animation: mdv-arrow-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mdv-arrow-in var(--dur-hover) var(--ease-house) both;
 }
 .mdv-ovl__arrow[data-motion='none'] {
   animation: none;
@@ -208,7 +208,7 @@
 .mdv-ovl__head {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   padding: 14px 16px 11px;
   border-bottom: 1px solid var(--paper-2);
   flex: none;
@@ -267,8 +267,8 @@
   background: transparent;
   color: var(--ink-2);
   cursor: pointer;
-  transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color var(--dur-hover) var(--ease-house),
+    color var(--dur-hover) var(--ease-house);
 }
 /* A thumb target: on a phone or a coarse pointer Close is 44 px tall (walk r110 L5: 53x26 at 375 on every sheet).
    The word keeps its 12 px size; only the target grows, and the 53 px width already clears 44. */
@@ -369,7 +369,11 @@
   border-left: 0;
   border-top: 1px solid var(--paper-2);
   border-radius: 16px 16px 0 0;
-  box-shadow: 0 -18px 48px rgba(23, 19, 15, 0.18);
+  /* The second shadow is 16 px of paper under the edge, for the hand's pull. */
+  box-shadow: 0 -18px 48px rgba(23, 19, 15, 0.18), 0 16px 0 var(--paper-0);
+}
+.mdv-ovl--sheet[data-form='bottom'] .mdv-ovl__head {
+  touch-action: none;
 }
 /* `dvh`, with `vh` first for an engine that does not know it: on a phone `vh`
    is the viewport with the browser's toolbars RETRACTED, so a 92vh sheet runs
@@ -420,6 +424,11 @@
   height: 4px;
   border-radius: 999px;
   background: var(--paper-2);
+  transition: transform var(--dur-hover) var(--ease-house), background-color var(--dur-hover) var(--ease-house);
+}
+.mdv-ovl__grab:active .mdv-ovl__grab-bar {
+  transform: scaleX(1.25);
+  background: var(--ink-4);
 }
 .mdv-ovl__grab:focus-visible {
   outline: 2px solid var(--seal);
@@ -503,7 +512,7 @@
   font-size: 13px;
   text-align: left;
   cursor: pointer;
-  transition: background 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background var(--dur-hover) var(--ease-house);
 }
 .mdv-item:hover {
   background: var(--paper-1);
@@ -558,7 +567,7 @@
 
 .mdv-quiet {
   margin: 0;
-  padding: 26px 16px;
+  padding: 24px 16px;
   text-align: center;
   font-size: 12.5px;
   line-height: 1.55;
@@ -668,7 +677,7 @@
 .mdv-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-family: var(--mdv-sans);
   font-size: 11px;
   font-weight: 500;
@@ -678,6 +687,12 @@
   background: transparent;
   color: var(--ink-2);
   cursor: pointer;
+  transition: scale var(--dur-hover) var(--ease-house), background-color var(--dur-hover) var(--ease-house),
+    border-color var(--dur-hover) var(--ease-house), color var(--dur-hover) var(--ease-house);
+}
+.mdv-chip:hover:not(:disabled) {
+  border-color: var(--seal-ring);
+  color: var(--ink-1);
 }
 .mdv-chip[aria-pressed='true'] {
   border-color: var(--seal-ring);
@@ -809,6 +824,11 @@ html .mdv-ovl .mdv-input::placeholder {
   background: transparent;
   color: var(--ink-1);
   cursor: pointer;
+  transition: scale var(--dur-hover) var(--ease-house), background-color var(--dur-hover) var(--ease-house),
+    border-color var(--dur-hover) var(--ease-house), opacity var(--dur-hover) var(--ease-house);
+}
+.mdv-btn:hover:not(:disabled) {
+  background: var(--paper-1);
 }
 .mdv-btn:disabled {
   opacity: 0.55;
@@ -818,6 +838,9 @@ html .mdv-ovl .mdv-input::placeholder {
   border-color: var(--seal);
   background: var(--seal);
   color: var(--paper-0);
+}
+.mdv-btn--seal:hover:not(:disabled) {
+  background: var(--seal-deep);
 }
 .mdv-btn:focus-visible {
   outline: 2px solid var(--seal);
@@ -900,7 +923,7 @@ html .mdv-ovl .mdv-input::placeholder {
   margin-top: 8px;
 }
 .mdv-stub__foot {
-  margin: 7px 0 0;
+  margin: 8px 0 0;
   font-size: 11px;
   line-height: 1.5;
   color: var(--ink-4);
@@ -976,7 +999,7 @@ html .mdv-ovl .mdv-input::placeholder {
   color: var(--ink-1);
 }
 .mdv-denied__grant {
-  margin: 5px 0 0;
+  margin: 4px 0 0;
   font-family: var(--mdv-sans, 'DM Sans', system-ui, sans-serif);
   font-size: 11px;
   line-height: 1.5;

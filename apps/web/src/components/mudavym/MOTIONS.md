@@ -12,9 +12,14 @@ what the shape is for.
 
 Deliberate non-motions:
 
-- **No exit animation.** An overlay closes instantly. Everything here is a
-  detour from the page, and a detour that takes 300ms to end is a detour you
-  notice twice.
+- **No exit that is waited for.** An overlay closes instantly: `onClose` fires
+  on the gesture, focus goes home and the page takes the next tap. **Revised
+  2026-12-25:** a clean Sheet leaves a picture of itself for 160 ms (`depart`,
+  `leavePicture` in `sheetHand.ts`), inert, hidden from a reader and without a
+  scrim, moving 28 px the way it came. The old rule was about time taken from
+  the reader, and this takes none; without it a 440 px surface vanished in one
+  frame, and nothing said where the record had gone. Panels and popovers still
+  close in one frame.
 - **No scrim fade.** The scrim appears with its surface. Fading it separately
   reads as two events for one action.
 - **No `stamp`.** The seal overshoot is reserved for real commitment
@@ -33,17 +38,22 @@ means what the moment means.
 
 | id | token | curve / ms | fires |
 |---|---|---|---|
-| `mdv-sheet-tear` | `tuck` | spring 380/32 sampled to `linear(…)`, 300ms | a **dirty** Sheet leaves on Esc, an outside click or a spine jump (1b; the spine joined 2026-09-17) — 28px to the right + opacity (28px down in the phone form), the enter motion run backwards. Clicking Close during the tuck finishes the leave at once rather than starting a second one. This is the system's one exit animation, and it is deliberate: everywhere else a close is a detour ending, and a detour that takes 300ms to end is a detour you notice twice. A tear is something happening TO the paper, so the reader has to see it happen. `onTear` fires at the gesture; `onClose` when the motion has run. |
+| `mdv-sheet-tear` | `tuck` | spring 380/32 sampled to `linear(…)`, 300ms | a **dirty** Sheet leaves on Esc, an outside click or a spine jump (1b; the spine joined 2026-09-17) — 28px to the right + opacity (28px down in the phone form), the enter motion run backwards. Clicking Close during the tuck finishes the leave at once rather than starting a second one. It is the one exit that `onClose` waits for: everywhere else the close is at once. A tear is something happening TO the paper, so the reader has to see it happen. `onTear` fires at the gesture; `onClose` when the motion has run. |
 | `mdv-panel-lean` | `settle` | `cubic-bezier(0.16, 1, 0.3, 1)`, 320ms | a **dirty** Panel refuses a stray click (1d) — 6px left, 6px right, back. The house curve, because the panel is not going anywhere; it is answering. The sentence in `.mdv-ovl__weight` is the part that must reach everyone — a lean is a movement, and a movement reaches no screen reader. |
 | `mdv-sheet-tuck-bottom` | `tuck` | as above, 300ms | a Sheet opens in the **phone form** (F9) — 28px from the bottom edge instead of the right one. Same token, same distance, the axis the form actually moves on. |
 | `mdv-bound-ink` / `mdv-stub-ink` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)`, 160ms | "What the seal bound" arrives under a completed hold (1d), and the stub arrives on its row (1b). Both are micro-states on something that has not moved, which is exactly what `ink` is for. |
 
 Deliberate non-motions, added:
 
-- **The detents do not animate.** Moving a bottom sheet between peek, half and
-  full changes a height class and nothing else. A height that eases while the
-  thumb is still on the grabber lags behind the hand, and the reader reads that
-  as the app being slow rather than as a curve.
+- **The height is never eased.** Moving a bottom sheet between peek, half and
+  full changes a height class at once. **Revised 2026-12-25:** the sheet itself
+  now follows the finger (`transform`, from the grabber or the head) and, on
+  release, travels to the nearest height on `tuck`, or closes when it is let go
+  low or thrown down. The old worry was a height that lags behind the hand; a
+  transform set on the same frame does not lag, and a sheet that stood still
+  under a moving thumb read as stuck. A tap on the grabber and the arrow keys
+  still step the heights with no motion, and so does everything under reduced
+  motion. A dirty sheet that is thrown down tears, as it does on Esc.
 - **The spine does not animate.** A level appearing on the breadcrumb is a fact
   about where you are, and a fact that slides in asks to be watched.
 - **The refusal does not animate.** "Three sheets are open" is an answer, not an
@@ -149,8 +159,34 @@ only the pages bar is new (r113 menu-g6).
 |---|---|---|---|
 | `mdv-drop-send` | (none) | `linear`, 160ms | Sending: the upload bar (`.mdv-drop__bar i`) follows the bytes sent, `transform: scaleX` only. |
 | `mdv-drop-dots` | (none) | `ease-in-out`, 1.2 s, infinite | Kept, reading: three dots (`.mdv-drop__dots i`) pulse in opacity, 160 ms apart, while the server reads and has said no page count. |
-| `mdv-drop-pages` | `settle` | `cubic-bezier(0.16, 1, 0.3, 1)`, 240ms | Kept, reading, with a count: "Read pages 1-12 of 40" over a 3 px track (`.mdv-drop__bar--pages i`), `transform: scaleX(done/total)`; the dots are not drawn. No count, no bar. |
+| `mdv-drop-pages` | `settle` | house, 320ms | Kept, reading, with a count: "Read pages 1-12 of 40" over a 3 px track (`.mdv-drop__bar--pages i`), `transform: scaleX(done/total)`; the dots are not drawn. No count, no bar. |
 
 `prefers-reduced-motion` drops every one of them: no transition on either bar
 (each step is drawn at once), no pulse (the dots stand at 0.7 while there is no
 count, and are not drawn once there is one), and no stage crossfade.
+
+---
+
+## One vocabulary (2026-12-25)
+
+`styles/motion.css` (`--ease-*`, `--dur-*`) and `lib/mudavym/motion.ts` hold the
+same numbers; `motionVocabulary.test.ts` fails when they part, or when a shared
+stylesheet writes a curve or a duration of its own. Nothing is longer than
+320 ms except a shared-element move or a drawing (520 ms at most). Exceptions,
+both true progress: the skeleton's pulse and the arc of a request that is out.
+
+| what | token | fires |
+|---|---|---|
+| room crossfade | `--dur-pill` house | A room opened before in this sitting: View Transitions on the page column only, the new page laid over the old with a 12 px shift from the side it lies on in the rail. The header, rail, counter and doors are never captured. `::view-transition` takes no pointer, so a tap reaches the page. |
+| room arrival | `enter` | A first visit, or a browser without that API: the page's top-level blocks fade in with the same shift. A page holding a fixed bar arrives still. |
+| room skeleton | `--dur-hover` after 180 ms | The page's code is not here yet. The old page steps back to 60 % first. |
+| rail mark | `tuck` | The seal's bar slides to the chosen room. |
+| `Arriving`, `Skeleton*` | `--dur-hover` after 120 ms | Skeletons in the shape and size of what comes; content fades in over the same place. |
+| `Figure` | `--dur-pill` | A number that changed: the old one leaves as the new one comes, up for more, down for less. The true value is in the page from the first frame; no value between is ever shown. First show is still. |
+| `mdv-drawn`, `mdv-bar`, `mdv-reveal` | `--dur-draw` | A line, a bar, a chart: drawn once, on arrival. |
+| `ActButton`, `useAct`, toasts | tick `--dur-draw`, shake `--dur-collapse` | Busy (arc), done (tick drawn once, 1.6 s), refused (one 3 px shake; the reason stays in words). |
+| `AllClear` | `--dur-draw` | The counter's last waiting act is done, seen to happen in this sitting, on a complete answered zero only. |
+| empty-state and error drawings | `--dur-draw` | Drawn once. |
+
+Still not in motion: the counter's numbers, the ground change, anything on a
+timer. The drop zone's edge breathes once, not for ever.

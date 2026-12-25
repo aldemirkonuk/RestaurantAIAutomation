@@ -40,7 +40,7 @@
    about 1294 and 1310. That is the deliberate trade: a legible 30px
    number behind a scrollbar beats an illegible 24px one that fits.
 
-   MOTION. `ink` only — cubic-bezier(0.16, 1, 0.3, 1) at 160ms, the micro-state
+   MOTION. `ink` only — the house curve at 160ms, the micro-state
    token from lib/mudavym/motion.ts:106. Selecting a day is a colour crossing;
    nothing on this strip moves, and nothing tallies. */
 
@@ -55,7 +55,7 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 7px;
+  margin-bottom: 8px;
 }
 
 .mdv-ds-months {
@@ -77,9 +77,9 @@
   color: var(--ink-4);
   cursor: pointer;
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house),
+    color var(--dur-hover) var(--ease-house);
 }
 .mdv-ds-mo:hover {
   border-color: var(--seal-ring);
@@ -106,8 +106,8 @@
   padding: 3px 7px;
   cursor: pointer;
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--dur-hover) var(--ease-house),
+    color var(--dur-hover) var(--ease-house);
 }
 .mdv-ds-quiet:hover {
   border-color: var(--seal-ring);
@@ -140,9 +140,9 @@
   color: var(--ink-2);
   cursor: pointer;
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house),
+    color var(--dur-hover) var(--ease-house);
 }
 
 .mdv-ds-wd {

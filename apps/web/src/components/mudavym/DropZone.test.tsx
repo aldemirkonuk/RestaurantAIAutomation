@@ -193,10 +193,10 @@ describe('on a touch device', () => {
 });
 
 describe('the stylesheet', () => {
-  it('is 180 px of 1.5 px dashed hairline that breathes 1.01 over 1.6 s', () => {
+  it('is 180 px of 1.5 px dashed hairline that breathes 1.01 once', () => {
     expect(css).toMatch(/\.mdv-drop\s*\{[^}]*min-height: 180px/);
     expect(css).toMatch(/border: 1\.5px dashed/);
-    expect(css).toMatch(/animation: mdv-drop-breathe 1\.6s/);
+    expect(css).toMatch(/animation: mdv-drop-breathe var\(--dur-settle\) [^;]* 1;/);
     expect(css).toMatch(/50%\s*\{\s*transform: scale\(1\.01\)/);
   });
 

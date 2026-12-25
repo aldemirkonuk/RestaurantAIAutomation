@@ -5,7 +5,7 @@
  * drag. It holds files and tells its host; it reads nothing.
  *
  * Motion (ADR 0112): 180 ms rise staggered 30 ms, transform-only FLIP of
- * 200 ms (180 ms closing a removal), 160 ms turn; all instant under reduced
+ * 220 ms (180 ms closing a removal), 160 ms turn; all instant under reduced
  * motion, opacity fades included.
  */
 
@@ -99,7 +99,7 @@ export function DropZonePages({ files, onFiles, turns = {}, onTurn, disabled = f
         el.style.transition = 'none';
         el.style.transform = `translate(${from.left - to.left}px, ${from.top - to.top}px)`;
         void el.offsetWidth;
-        el.style.transition = `transform ${settle}ms cubic-bezier(0.16, 1, 0.3, 1)`;
+        el.style.transition = `transform ${settle}ms var(--ease-house)`;
         el.style.transform = '';
       }
     }
@@ -187,7 +187,7 @@ export function DropZonePages({ files, onFiles, turns = {}, onTurn, disabled = f
       el.style.transition = 'none';
       el.style.transform = `translate(${back.left - home.left}px, ${back.top - home.top}px)`;
       void el.offsetWidth;
-      el.style.transition = 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1)';
+      el.style.transition = 'transform var(--dur-pill) var(--ease-house)';
       el.style.transform = '';
       lifted.current = null;
     } else {

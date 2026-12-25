@@ -103,8 +103,8 @@ describe('the stylesheet', () => {
 });
 
 describe('CaughtUpCheck', () => {
-  it('draws itself over 360 ms, or is simply there when still', () => {
-    expect(css).toMatch(/animation: mdv-draw 360ms/);
+  it('draws itself once, as a drawing, or is simply there when still', () => {
+    expect(css).toMatch(/animation: mdv-draw var\(--dur-draw\)/);
     const { container } = render(<CaughtUpCheck still />);
     expect(container.querySelector('svg')?.getAttribute('data-still')).toBe('true');
     expect(css).toMatch(/\[data-still='true'\] \.mdv-caught__ring[\s\S]*?stroke-dashoffset: 0/);

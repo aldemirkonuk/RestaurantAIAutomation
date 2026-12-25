@@ -48,15 +48,14 @@
   /* min-height eases 180 -> 96 on a pick, so the page under it slides rather
      than jumping 84px in one frame (r102 menu-motion-1). */
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    min-height 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--dur-hover) var(--ease-house),
+    background-color var(--dur-hover) var(--ease-house);
 }
 
 .mdv-drop[data-state='dragging'] {
   border-color: var(--seal);
   background: var(--seal-tint, var(--paper-1));
-  animation: mdv-drop-breathe 1.6s ease-in-out infinite;
+  animation: mdv-drop-breathe var(--dur-settle) var(--ease-house) 1;
 }
 
 .mdv-drop[data-state='held'],
@@ -73,7 +72,7 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 20px 16px;
+  padding: 24px 16px;
   text-align: center;
   color: var(--ink-1);
   cursor: pointer;
@@ -115,7 +114,7 @@
   border-radius: 8px;
   object-fit: cover;
   border: 1px solid var(--paper-2);
-  animation: mdv-drop-settle 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mdv-drop-settle var(--dur-collapse) var(--ease-house) both;
 }
 
 .mdv-drop__thumb--doc {
@@ -172,11 +171,11 @@
 }
 
 .mdv-drop__dots i:nth-child(2) {
-  animation-delay: 160ms;
+  animation-delay: var(--dur-hover);
 }
 
 .mdv-drop__dots i:nth-child(3) {
-  animation-delay: 320ms;
+  animation-delay: var(--dur-settle);
 }
 
 /* The read's stages: Sending (a determinate bar), Kept, Reading (dots). Each
@@ -185,7 +184,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  animation: mdv-drop-fade 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: mdv-drop-fade var(--dur-hover) var(--ease-house);
 }
 
 .mdv-drop__bar {
@@ -202,14 +201,14 @@
   height: 100%;
   background: var(--seal);
   transform-origin: left center;
-  transition: transform 160ms linear;
+  transition: transform var(--dur-hover) linear;
 }
 
 /* The pages the server has read (r113 menu-g6): the same 3 px track, but a
    step is a chunk of pages done, seconds apart, so it settles on the house
    curve instead of tracking bytes linearly. */
 .mdv-drop__bar--pages i {
-  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-pill) var(--ease-house);
 }
 
 .mdv-drop__acts {
@@ -304,8 +303,8 @@
   grid-template-rows: 0fr;
   visibility: hidden;
   transition:
-    grid-template-rows 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s linear 280ms;
+    grid-template-rows var(--dur-collapse) var(--ease-house),
+    visibility 0s linear var(--dur-collapse);
 }
 
 .mdv-drop__details[data-open='true'] {
@@ -344,7 +343,7 @@
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   transform: rotate(45deg) translateY(-1px);
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-pill) var(--ease-house);
 }
 
 .mdv-fold__cue[aria-expanded='true'] .mdv-fold__chev {
@@ -356,8 +355,8 @@
   grid-template-rows: 0fr;
   visibility: hidden;
   transition:
-    grid-template-rows 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s linear 280ms;
+    grid-template-rows var(--dur-collapse) var(--ease-house),
+    visibility 0s linear var(--dur-collapse);
 }
 
 .mdv-fold__body[data-open='true'] {
@@ -380,15 +379,15 @@
   border-radius: 12px;
   font-size: 15px;
   transition:
-    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    transform var(--dur-hover) var(--ease-house),
+    opacity var(--dur-hover) var(--ease-house);
 }
 
 .cl-btn.mdv-read__go[data-held='true'] {
   border-color: var(--seal);
   background: var(--seal);
   color: var(--paper-0);
-  animation: mdv-read-rise 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mdv-read-rise var(--dur-collapse) var(--ease-house) both;
 }
 
 .cl-btn.mdv-read__go[data-held='true']:hover:not(:disabled) {
@@ -409,10 +408,10 @@
 .cl-btn.mdv-retry {
   min-height: 48px;
   margin-top: 10px;
-  padding: 0 22px;
+  padding: 0 24px;
   border-radius: 12px;
   font-size: 15px;
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform var(--dur-hover) var(--ease-house);
 }
 
 .cl-btn.mdv-retry:active:not(:disabled) {

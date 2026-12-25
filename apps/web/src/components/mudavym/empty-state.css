@@ -20,17 +20,36 @@
 }
 
 .mdv-empty[data-compact='true'] {
-  padding: 20px 12px;
+  padding: 24px 12px;
   gap: 8px;
 }
 
 .mdv-empty__figure {
   color: var(--ink-1);
-  animation: mdv-empty-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mdv-empty-in var(--dur-settle) var(--ease-house) both;
 }
 
 .mdv-empty__art {
   display: block;
+}
+
+/* The picture draws itself once, then is a plain line drawing. */
+.mdv-empty__art > * {
+  animation: mdv-drawn var(--dur-draw) var(--ease-house) backwards;
+}
+.mdv-empty__art > :nth-child(n + 2) {
+  animation-delay: 60ms;
+}
+
+.mdv-allclear {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-1);
 }
 
 .mdv-empty__sentence {
@@ -39,14 +58,14 @@
   font-size: 13px;
   line-height: 1.5;
   color: var(--ink-2);
-  animation: mdv-empty-in 360ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+  animation: mdv-empty-in var(--dur-settle) var(--ease-house) 60ms both;
 }
 
 .mdv-empty__action {
   margin-top: 4px;
   text-decoration: none;
   display: inline-block;
-  animation: mdv-empty-in 360ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+  animation: mdv-empty-in var(--dur-settle) var(--ease-house) var(--dur-fade) both;
 }
 
 .mdv-empty__whywrap {
@@ -66,8 +85,8 @@
   grid-template-rows: 0fr;
   visibility: hidden;
   transition:
-    grid-template-rows 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s linear 280ms;
+    grid-template-rows var(--dur-collapse) var(--ease-house),
+    visibility 0s linear var(--dur-collapse);
 }
 
 .mdv-empty__why[data-open='true'] {
@@ -103,7 +122,7 @@
   flex-direction: column;
   gap: 12px;
   width: min(420px, 100%);
-  padding: 28px 24px;
+  padding: 24px 24px;
   border: 1px solid color-mix(in oklch, var(--ink-1) 8%, transparent);
   border-radius: 10px;
 }
@@ -131,13 +150,13 @@
 .mdv-caught__ring {
   stroke-dasharray: 70;
   stroke-dashoffset: 70;
-  animation: mdv-draw 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: mdv-draw var(--dur-draw) var(--ease-house) forwards;
 }
 
 .mdv-caught__tick {
   stroke-dasharray: 20;
   stroke-dashoffset: 20;
-  animation: mdv-draw 360ms cubic-bezier(0.16, 1, 0.3, 1) 120ms forwards;
+  animation: mdv-draw var(--dur-settle) var(--ease-house) var(--dur-fade) forwards;
 }
 
 .mdv-caught[data-still='true'] .mdv-caught__ring,
@@ -154,6 +173,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mdv-empty__figure,
+  .mdv-empty__art > *,
   .mdv-empty__sentence,
   .mdv-empty__action {
     animation: none;

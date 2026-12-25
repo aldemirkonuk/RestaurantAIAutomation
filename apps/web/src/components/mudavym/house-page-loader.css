@@ -83,21 +83,21 @@
 }
 
 /* The shell's frame (r58 N-02): sidebar + title bar, in the first paint. It
-   fades in over --shell-fade-ms (opacity only) so a chunk that arrives a
+   fades in over --dur-hover (opacity only) so a chunk that arrives a
    frame later never reads as a flash. */
 .mdv-shellskel {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
   flex: 1;
   min-height: 100vh;
-  animation: mdv-shell-in var(--shell-fade-ms, 160ms) var(--shell-ease-house, ease-out) both;
+  animation: mdv-shell-in var(--dur-hover) var(--ease-house) both;
 }
 
 .mdv-shellskel__side {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 28px 20px;
+  padding: 24px 24px;
   border-right: 1px solid var(--paper-2);
   background: var(--paper-1);
 }
@@ -133,7 +133,7 @@
     display: none;
   }
   .mdv-shellskel__main {
-    padding: 28px 16px;
+    padding: 24px 16px;
   }
 }
 
