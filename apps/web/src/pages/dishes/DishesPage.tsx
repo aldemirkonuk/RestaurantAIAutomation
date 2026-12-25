@@ -602,11 +602,26 @@ export default function DishesPage() {
   const empty = Boolean(dishes.data) && all.length === 0;
   // The prices were asked for and have not answered yet; answered without its lists is unread, not reading.
   const pricesReading = !menu.byId && !menu.error && qc.getQueryState(menuPricesKey(rid, 'dish'))?.status !== 'success';
-  const severalLines = showMenu ? all.filter((d) => menu.byId?.get(d.id)?.found === 'several').length : 0;
+  // Every dish is in one of these, or the menu's price is its own: "in step" is what is left when none has any.
+  const apart = { several: 0, both: 0, noPrice: 0, unread: 0 };
+  if (showMenu) {
+    for (const d of all) {
+      const m = menu.byId?.get(d.id);
+      if (m?.found === 'none' || (m?.found === 'one' && m.agrees === true) || takeIds.has(d.id)) continue;
+      if (m?.found === 'several') apart.several += 1;
+      else if (m?.found === 'one' && m.prices.length > 1) apart.both += 1;
+      else if (m?.found === 'one' && m.prices.length === 0) apart.noPrice += 1;
+      else apart.unread += 1;
+    }
+  }
   const menuSays = [
     toAdd > 0 ? `${toAdd} to add` : null,
     takeable.length > 0 ? `${takeable.length} ${takeable.length === 1 ? 'price differs' : 'prices differ'}` : null,
+    apart.both > 0 ? `${apart.both} ${apart.both === 1 ? 'differs' : 'differ'} from both menu prices` : null,
+    apart.several > 0 ? `${apart.several} with more than one price` : null,
+    apart.noPrice > 0 ? `${apart.noPrice} with no menu price` : null,
     offMenu.length > 0 ? `${offMenu.length} not on it` : null,
+    apart.unread > 0 ? `${apart.unread} not compared` : null,
     offer.isError || menu.currentMenus === null ? 'part of it could not be read' : null,
   ].filter(Boolean);
   const menuLine =
@@ -616,9 +631,7 @@ export default function DishesPage() {
         ? menuSays.join(', ')
         : !showMenu
           ? 'none is current yet'
-          : severalLines > 0
-            ? `${severalLines} with more than one price`
-            : 'in step with this list';
+          : 'in step with this list';
   useEffect(() => {
     if (empty) setMenuOpen(true);
   }, [empty]);
