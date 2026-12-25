@@ -34,6 +34,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { About, Action, Choice, Note, Register, Row, SaveFailure, Toggle, fieldStyle } from './SectionKit';
 import { EM, SANS } from './st-format';
+import { formatMoney } from '@/lib/currency';
 import type {
   ApprovalRule,
   SettingsNextData,
@@ -109,8 +110,7 @@ function Retrospective({ reg, rule }: { reg: ThresholdsRegister; rule: ApprovalR
       <span style={{ fontFamily: SANS, fontVariantNumeric: 'tabular-nums', color: 'var(--seal-deep)', fontWeight: 600 }}>
         {count.wouldHaveFired} of {count.tested}
       </span>{' '}
-      orders in the last {reg.retrospective.windowDays} days would have waited for a
-      second signature under this rule.
+      orders in the last {reg.retrospective.windowDays} days would have waited.
     </p>
   );
 }
@@ -118,13 +118,13 @@ function Retrospective({ reg, rule }: { reg: ThresholdsRegister; rule: ApprovalR
 function RuleEditor({
   spec,
   row,
-  busy,
+  currency,
   canManage,
   onSave,
 }: {
   spec: (typeof RULES)[number];
   row: ThresholdRow | undefined;
-  busy: boolean;
+  currency: string | null;
   /**
    * Owner or manager at this restaurant (ADR 0116). The server refuses either
    * way — `SettingsController.setApprovalThreshold` calls
@@ -134,7 +134,7 @@ function RuleEditor({
    * tell a missing feature from a permission they do not have.
    */
   canManage: boolean;
-  onSave: (next: { enabled: boolean; amountLimit: number | null; percentLimit: number | null; requiredRole: 'owner' | 'manager' }) => void;
+  onSave: (next: { enabled: boolean; amountLimit: number | null; percentLimit: number | null; requiredRole: 'owner' | 'manager' }) => Promise<boolean>;
 }) {
   const [amount, setAmount] = useState(
     row?.amountLimit === null || row?.amountLimit === undefined ? '' : String(row.amountLimit),
@@ -157,7 +157,7 @@ function RuleEditor({
               display: 'block', fontFamily: SANS, fontSize: 13, fontWeight: 600,   color: 'var(--ink-4)', marginBottom: 3,
             }}
           >
-            {spec.hint}
+            {spec.kind === 'amount' && currency ? `Amount in ${currency}` : spec.hint}
           </span>
           <input
             type="number"
@@ -183,8 +183,10 @@ function RuleEditor({
         ]}
       />
       <Action
-        disabled={busy || numberMissing || !canManage}
-        onClick={() =>
+        busy="Recording…"
+        done="Recorded"
+        disabled={numberMissing || !canManage}
+        run={() =>
           onSave({
             enabled: row?.enabled ?? true,
             amountLimit: spec.kind === 'amount' && amount.trim() !== '' ? Number(amount) : null,
@@ -193,7 +195,7 @@ function RuleEditor({
           })
         }
       >
-        {busy ? 'Recording…' : row ? 'Change it' : 'Set it'}
+        {row ? 'Change it' : 'Set it'}
       </Action>
       {numberMissing && canManage && (
         <span style={{ fontFamily: SANS, fontSize: 13, color: 'var(--ink-4)' }}>
@@ -210,8 +212,9 @@ function RuleEditor({
 }
 
 export function ThresholdsSection({ data }: { data: SettingsNextData }) {
+  const currency = data.houseCurrency.data?.code ?? null;
   return (
-    <Register<ThresholdsRegister> remote={data.thresholds} name="the approval thresholds">
+    <Register<ThresholdsRegister> remote={data.thresholds} name="the approval thresholds" rows={4} rowHeight={200}>
       {(reg) => (
         <div>
           {/* The register's first sentence, rendered from the measurement. */}
@@ -261,8 +264,8 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
                 label={spec.label}
                 say={row
                   ? row.enabled
-                    ? describe(spec.kind, row)
-                    : `${describe(spec.kind, row)} — switched off, and the number is kept`
+                    ? describe(spec.kind, row, currency)
+                    : `${describe(spec.kind, row, currency)} — switched off, and the number is kept`
                   : `${EM} not set`}
                 consequence={spec.description}
                 provenance={
@@ -299,10 +302,10 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
                 <Retrospective reg={reg} rule={spec.id} />
                 <RuleEditor
                   spec={spec}
+                  currency={currency}
                   row={row}
-                  busy={data.writer.busy === `threshold:${spec.id}`}
                   canManage={data.canManage}
-                  onSave={(next) => void data.saveThreshold(spec.id, next)}
+                  onSave={(next) => data.saveThreshold(spec.id, next)}
                 />
               </Row>
             );
@@ -346,12 +349,12 @@ export function ThresholdsSection({ data }: { data: SettingsNextData }) {
   );
 }
 
-function describe(kind: 'amount' | 'always' | 'percent', row: ThresholdRow): string {
+function describe(kind: 'amount' | 'always' | 'percent', row: ThresholdRow, currency: string | null): string {
   const who = row.requiredRole === 'owner' ? 'an owner' : 'a manager';
   if (kind === 'amount') {
     return row.amountLimit === null
       ? `${EM} no amount is recorded`
-      : `over ${row.amountLimit.toLocaleString('en-GB')} — ${who} must sign`;
+      : `over ${currency ? formatMoney(row.amountLimit, currency) : `${row.amountLimit.toLocaleString('en-GB')}, no currency recorded,`} — ${who} must sign`;
   }
   if (kind === 'percent') {
     return row.percentLimit === null

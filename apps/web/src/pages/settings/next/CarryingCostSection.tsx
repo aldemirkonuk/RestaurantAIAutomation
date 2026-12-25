@@ -196,8 +196,8 @@ function CarryingCostBody({
             <span className="st-caption">
               % a month
             </span>
-            <Action disabled={!canManage || busy || !read.canRecord} onClick={() => void save(read.value as number, basis.trim() === '' ? null : basis.trim())}>
-              {busy ? 'Recording…' : 'Record'}
+            <Action busy="Recording…" done="Recorded" disabled={!canManage || !read.canRecord} run={() => save(read.value as number, basis.trim() === '' ? null : basis.trim())}>
+              Record
             </Action>
           </span>
         }

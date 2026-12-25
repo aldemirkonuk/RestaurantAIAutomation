@@ -69,7 +69,7 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
   const [attempt, setAttempt] = useState(0);
 
   return (
-    <Register remote={flags} name="the feature register">
+    <Register remote={flags} name="the feature register" rows={5} rowHeight={92}>
       {(values) => {
         const keys = Object.keys(values);
         const redesign = keys.filter(isRedesignFlag).sort();
@@ -118,10 +118,12 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
                 autonomyOn ? (
                   <Action
                     tone="grave"
-                    disabled={!canManage || writer.busy === AUTONOMY}
-                    onClick={() => void saveFlag(AUTONOMY, false)}
+                    busy="Stopping…"
+                    done="Stopped"
+                    disabled={!canManage}
+                    run={() => saveFlag(AUTONOMY, false)}
                   >
-                    {writer.busy === AUTONOMY ? 'Stopping…' : 'Stop sending on its own'}
+                    Stop sending on its own
                   </Action>
                 ) : null
               }

@@ -82,7 +82,7 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
         </div>
       )}
 
-      <Register remote={team} name="the team roster">
+      <Register remote={team} name="the team roster" rows={13} rowHeight={56}>
         {(reg) => (
           <>
             {reg.members.length > 8 ? <SearchField value={query} onChange={setQuery} label="Find a person" /> : null}
@@ -139,7 +139,7 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
                           consequence={isSelf
                             ? 'You lose access to this branch and need a new invite to come back.'
                             : 'They lose access to this branch immediately.'}
-                          onConfirm={() => void removeMember(m.user_id)}
+                          onConfirm={() => removeMember(m.user_id)}
                         />
                       )}
                     </span>
@@ -186,7 +186,7 @@ export function TeamSection({ data }: { data: SettingsNextData }) {
                     confirmLabel="Yes, revoke"
                     busy={writer.busy === `invite:${inv.code}`}
                     consequence="The link stops working for anyone holding it."
-                    onConfirm={() => void revokeInvite(inv.code)}
+                    onConfirm={() => revokeInvite(inv.code)}
                   />
                 }
               />

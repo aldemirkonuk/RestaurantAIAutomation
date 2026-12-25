@@ -15,6 +15,9 @@
 
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { Collapse } from '@/components/mudavym/Collapse';
+import { Answer } from '@/components/house/Answer';
+import { ActButton, Arriving, SkeletonRows } from '@/components/mudavym';
+import type { ActState } from '@/components/mudavym/ActGlyph';
 import { Why } from '@/components/mudavym/Why';
 import '@/components/settings/house-list.css';
 import './settings-next.css';
@@ -107,9 +110,39 @@ export function Choice<T extends string>({
   );
 }
 
+const answered = async (run: () => unknown) => {
+  const went = await run();
+  if (went === false) throw new Error('');
+  return went !== null;
+};
+
+/**
+ * `onClick` for a press the page answers at once; `run` for one the server
+ * answers. A `run` that resolves to `false`, or rejects, did not go through:
+ * the button says so and `SaveFailure` says why; `null` means nothing was sent
+ * yet, so nothing is claimed. A submit button is told how
+ * its form is doing with `state`.
+ */
 export function Action({
-  children, onClick, tone, disabled, type = 'button',
-}: { children: ReactNode; onClick?: () => void; tone?: 'quiet' | 'grave'; disabled?: boolean; type?: 'button' | 'submit' }) {
+  children, onClick, run, state, done = 'Saved', busy = 'Saving…', tone, disabled, type = 'button',
+}: {
+  children: ReactNode; onClick?: () => void; run?: () => unknown; state?: ActState; done?: string; busy?: string;
+  tone?: 'quiet' | 'grave'; disabled?: boolean; type?: 'button' | 'submit';
+}) {
+  if (run) {
+    return (
+      <Answer run={() => answered(run)} why={null} done={done} busy={busy} disabled={disabled} className="hl-btn" data-tone={tone}>
+        {children}
+      </Answer>
+    );
+  }
+  if (state) {
+    return (
+      <ActButton type={type} tone="none" state={state} doneLabel={done} busyLabel={busy} disabled={disabled} className="hl-btn ans" data-tone={tone}>
+        <span className="ans__in">{children}</span>
+      </ActButton>
+    );
+  }
   return (
     <button type={type} onClick={onClick} disabled={disabled} className="hl-btn" data-tone={tone}>
       {children}
@@ -247,19 +280,31 @@ export function Dead({
   );
 }
 
+/** A register on its way: rows where its rows will stand. */
+export function Opening({ name, rows = 3, rowHeight = 84 }: { name: string; rows?: number; rowHeight?: number }) {
+  return (
+    <Arriving ready={false} label={`Opening ${name}…`} shape={<SkeletonRows rows={rows} rowHeight={rowHeight} />}>
+      {null}
+    </Arriving>
+  );
+}
+
 /* ── Register shell — the four honest states ─────────────────────────────── */
 
 export function Register<T>({
-  remote, name, children, deniedNote,
+  remote, name, children, deniedNote, rows, rowHeight,
 }: {
   remote: Remote<T>;
   /** How this register is named in a sentence, e.g. "the team roster". */
   name: string;
   children: (data: T) => ReactNode;
   deniedNote?: string;
+  /** The shape of what is coming, so nothing below it moves when it lands. */
+  rows?: number;
+  rowHeight?: number;
 }) {
   if (remote.status === 'idle' || remote.status === 'loading') {
-    return <Note role="status">Opening {name}…</Note>;
+    return <Opening name={name} rows={rows} rowHeight={rowHeight} />;
   }
   if (remote.status === 'denied') {
     return (
@@ -292,7 +337,7 @@ export function Register<T>({
   // `Register`'s job stops at "did the read succeed" — hence the cast, not a
   // runtime check TypeScript cannot express without splitting `Remote<T>`
   // into a nullable and non-nullable variant.
-  return <>{children(remote.data as T)}</>;
+  return <div className="mdv-handed">{children(remote.data as T)}</div>;
 }
 
 /* ── A settle disclosure ─────────────────────────────────────────────────── */
@@ -332,7 +377,8 @@ export function ConfirmAction({
   label: string;
   confirmLabel: string;
   consequence: string;
-  onConfirm: () => void;
+  /** Resolves to `false` when it did not go through. */
+  onConfirm: () => unknown;
   busy?: boolean;
 }) {
   const [armed, setArmed] = useState(false);
@@ -342,8 +388,8 @@ export function ConfirmAction({
   return (
     <span className="st-armed" role="group" aria-label={confirmLabel}>
       <span>{consequence}</span>
-      <Action tone="grave" disabled={busy} onClick={() => { setArmed(false); onConfirm(); }}>{confirmLabel}</Action>
-      <Action tone="quiet" onClick={() => setArmed(false)}>Keep as is</Action>
+      <Action tone="grave" busy="Working…" done="Done" run={async () => { const went = await onConfirm(); if (went !== false) setArmed(false); return went; }}>{confirmLabel}</Action>
+      <Action tone="quiet" disabled={busy} onClick={() => setArmed(false)}>Keep as is</Action>
     </span>
   );
 }

@@ -144,7 +144,7 @@ const FIRST = 6;
 export function LedgerSection({ data }: { data: SettingsNextData }) {
   const [all, setAll] = useState(false);
   return (
-    <Register<LedgerRegister> remote={data.ledger} name="the settings record">
+    <Register<LedgerRegister> remote={data.ledger} name="the settings record" rows={7} rowHeight={104}>
       {(reg) => (
         <div>
           {!reg.readable ? (

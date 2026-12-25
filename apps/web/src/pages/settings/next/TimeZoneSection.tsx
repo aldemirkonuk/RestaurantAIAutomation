@@ -209,8 +209,8 @@ function Body({
                 ))}
               </optgroup>
             </select>
-            <Action disabled={!canManage || busy || !dirty} onClick={() => void save(choice)}>
-              {busy ? 'Recording…' : 'Record'}
+            <Action busy="Recording…" done="Recorded" disabled={!canManage || !dirty} run={() => save(choice)}>
+              Record
             </Action>
           </span>
         }

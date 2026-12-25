@@ -79,7 +79,7 @@ export function ServicesSection({ data }: { data: SettingsNextData }) {
                         confirmLabel="Yes, disconnect"
                         busy={writer.busy === `integration:${item.id}`}
                         consequence="The app loses access until you connect it again."
-                        onConfirm={() => void disconnectIntegration(item.id)}
+                        onConfirm={() => disconnectIntegration(item.id)}
                       />
                     ) : (
                       <Action

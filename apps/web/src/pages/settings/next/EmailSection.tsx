@@ -22,6 +22,7 @@
 import { useEffect, useState } from 'react';
 import { Action, Register, Row, SaveFailure, fieldStyle } from './SectionKit';
 import { EM, SANS } from './st-format';
+import { useAct } from '@/components/mudavym';
 import { PROVENANCE_UNKNOWN } from './st-format';
 import { senderUpdatedAt, type SettingsNextData } from './useSettingsNextData';
 
@@ -31,6 +32,9 @@ export function EmailSection({ data }: { data: SettingsNextData }) {
   const stored = sender.data?.body ?? '';
   const value = draft ?? stored;
   const dirty = value.trim() !== stored;
+  const saving = useAct(async () => {
+    if (!(await saveSender(value))) throw new Error('');
+  });
 
   useEffect(() => { setDraft(null); }, [sender.data?.id]);
 
@@ -54,7 +58,7 @@ export function EmailSection({ data }: { data: SettingsNextData }) {
             }
           >
             <form
-              onSubmit={(e) => { e.preventDefault(); void saveSender(value); }}
+              onSubmit={(e) => { e.preventDefault(); void saving.go(); }}
               style={{ display: 'flex', gap: 8, marginTop: 10, maxWidth: 420 }}
             >
               <label htmlFor="st-sender" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
@@ -68,8 +72,8 @@ export function EmailSection({ data }: { data: SettingsNextData }) {
                 className="st-focus"
                 style={{ ...fieldStyle, flex: 1, fontSize: 14, padding: '7px 10px' }}
               />
-              <Action type="submit" disabled={!dirty || writer.busy === 'sender'}>
-                {writer.busy === 'sender' ? 'Saving…' : 'Save'}
+              <Action type="submit" state={saving.state} disabled={!dirty}>
+                Save
               </Action>
             </form>
           </Row>
@@ -79,8 +83,8 @@ export function EmailSection({ data }: { data: SettingsNextData }) {
             provenance={{ kept: 'restaurant', when: null, whenUnknown: PROVENANCE_UNKNOWN.testSend }}
             consequence="Sends one message through the real pipeline to the gateway's configured manager recipients — not to the sign-off name above, and not to you unless you are one of them."
             control={
-              <Action onClick={() => void sendTestEmail()} disabled={writer.busy === 'test-email'}>
-                {writer.busy === 'test-email' ? 'Sending…' : 'Send a test'}
+              <Action busy="Sending…" done="Sent" run={sendTestEmail}>
+                Send a test
               </Action>
             }
           />

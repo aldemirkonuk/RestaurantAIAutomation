@@ -219,7 +219,7 @@ function OneSetting({ id, data }: { id: SectionId; data: SettingsNextData }) {
     <div ref={top} id={`st-section-${id}`} data-testid={`st-section-${id}`} data-section={id}>
       <Link className="hl-back" to="/settings" state={{ from: id }}>All settings</Link>
       <PageHead title={spec.title} status={spec.description} />
-      <div ref={arrive}>
+      <div ref={arrive} className="st-one">
         {renderSetting(id, data)}
         <Why label="Where this is kept"><p>{KEPT_NOTE[spec.kind]}</p></Why>
       </div>

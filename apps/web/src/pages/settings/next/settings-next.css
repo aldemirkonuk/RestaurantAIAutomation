@@ -139,3 +139,7 @@ input.st-ink:hover:not(:disabled), select.st-ink:hover:not(:disabled) { border-c
 .st-registers .cl-serif { font-size: 15px !important; }
 .st-registers :is(.cl-note, .cl-note *, .cl-said, .cl-said *, button) { font-size: 13px !important; }
 @media (max-width: 640px) { .st-registers button { min-height: 44px; } }
+
+/* A register's first margin stays inside, on its way and landed alike. */
+.st-one, .st-one > * { display: flow-root; }
+.st-one .hl-btn { min-height: 44px; }

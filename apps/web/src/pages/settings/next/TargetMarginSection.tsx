@@ -26,7 +26,7 @@
  * `PUT /pricing/target-margin` is the rule; the disabled fields are a courtesy.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { About, Action, Note, Row, fieldStyle } from './SectionKit';
+import { About, Action, Note, Opening, Row, fieldStyle } from './SectionKit';
 import {
   confirmPourSize,
   getTargetMargin,
@@ -150,7 +150,7 @@ export function TargetMarginSection({ canManage, onSaved }: { canManage: boolean
     refresh();
   }, [refresh]);
 
-  if (load.status === 'loading') return <Note>Reading the target margin…</Note>;
+  if (load.status === 'loading') return <Opening name="the target margin" rows={2} rowHeight={176} />;
   if (load.status === 'error' || (load.status === 'ready' && !load.reg.readable)) {
     const reason = load.status === 'error' ? load.message : load.reg.reason ?? 'no reason was given';
     return (
@@ -199,6 +199,7 @@ function TargetMarginBody({
       onRecorded(next);
     } catch (err) {
       setFailed(messageOf(err));
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -212,6 +213,7 @@ function TargetMarginBody({
       onRecorded(await confirmPourSize(pourRead.ml));
     } catch (err) {
       setPourFailed(messageOf(err).replace('state the target margin', 'confirm the pour size'));
+      throw err;
     } finally {
       setPourBusy(false);
     }
@@ -272,8 +274,8 @@ function TargetMarginBody({
             {field('st-target-bottle', 'Bottle', bottle, setBottle, '%', '65')}
             {field('st-target-glass', 'Glass', glass, setGlass, '%', '75')}
             {field('st-target-band', 'Close enough', band, setBand, '% of advised', '3')}
-            <Action disabled={!canManage || busy || !read.canRecord} onClick={() => void record()}>
-              {busy ? 'Recording…' : 'Record'}
+            <Action busy="Recording…" done="Recorded" disabled={!canManage || !read.canRecord} run={record}>
+              Record
             </Action>
           </span>
         }
@@ -345,8 +347,8 @@ function TargetMarginBody({
               />
               <span className="st-caption">ml</span>
             </span>
-            <Action disabled={!canManage || pourBusy || !pourRead.canConfirm} onClick={() => void confirmPour()}>
-              {pourBusy ? 'Confirming…' : 'Confirm'}
+            <Action busy="Confirming…" done="Confirmed" disabled={!canManage || !pourRead.canConfirm} run={confirmPour}>
+              Confirm
             </Action>
           </span>
         }

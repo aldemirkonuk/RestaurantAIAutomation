@@ -63,7 +63,7 @@ export function LocationsSection({ data }: { data: SettingsNextData }) {
         {isOwner && <Action onClick={() => setCreatingChain(true)}>Create a chain</Action>}
       </div>
 
-      <Register remote={chains} name="the chain register"
+      <Register remote={chains} name="the chain register" rows={1} rowHeight={93}
         deniedNote="Chains were not opened for your role — an owner keeps them. The branches below are still yours.">
         {(rows) => (
           <>

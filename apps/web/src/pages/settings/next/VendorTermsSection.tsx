@@ -154,15 +154,13 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Editor({
   row,
   currency,
-  busy,
   onSave,
   onClose,
 }: {
   row: VendorTermsRow;
   /** `null` when the house has not been asked what money it reports in. */
   currency: string | null;
-  busy: boolean;
-  onSave: (body: SetVendorTermsBody) => void;
+  onSave: (body: SetVendorTermsBody) => Promise<boolean>;
   onClose: () => void;
 }) {
   const initial = draftFrom(row);
@@ -271,8 +269,8 @@ function Editor({
       </div>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, flexWrap: 'wrap' }}>
-        <Action onClick={() => onSave(body)} disabled={busy || nothingChanged}>
-          {busy ? 'Recording…' : 'Record what they said'}
+        <Action busy="Recording…" done="Recorded" run={() => onSave(body)} disabled={nothingChanged}>
+          Record what they said
         </Action>
         <Action tone="quiet" onClick={onClose}>
           Close
@@ -294,7 +292,7 @@ export function VendorTermsSection({ data }: { data: SettingsNextData }) {
   const [query, setQuery] = useState('');
 
   return (
-    <Register<VendorTermsRegister> remote={data.vendorTerms} name="the vendor terms">
+    <Register<VendorTermsRegister> remote={data.vendorTerms} name="the vendor terms" rows={11} rowHeight={56}>
       {(reg) => (
         <div>
           {!reg.sources.statedTerms.readable && (
@@ -373,10 +371,11 @@ export function VendorTermsSection({ data }: { data: SettingsNextData }) {
                         <Editor
                           row={v}
                           currency={reg.currency.code}
-                          busy={data.writer.busy === `terms:${v.providerId}`}
                           onClose={() => setOpen(null)}
-                          onSave={(body) => {
-                            void data.saveVendorTerms(v.providerId, body).then((ok) => { if (ok) setOpen(null); });
+                          onSave={async (body) => {
+                            const ok = await data.saveVendorTerms(v.providerId, body);
+                            if (ok) setOpen(null);
+                            return ok;
                           }}
                         />
                       ) : (

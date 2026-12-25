@@ -107,7 +107,7 @@ export function DigestRow({ data }: { data: SettingsNextData }) {
   const canRecord = canManage && !answered ? hour.trim() !== '' && urgency !== '' && email.trim() !== '' : true;
 
   const record = () =>
-    void saveDigest({
+    saveDigest({
       digestEnabled: true,
       digestHour: Number(hour),
       digestMinUrgency: urgency as 'now' | 'this_week' | 'this_month',
@@ -139,10 +139,11 @@ export function DigestRow({ data }: { data: SettingsNextData }) {
         canManage ? (
           answered ? (
             <Action
-              onClick={() => void saveDigest({ digestEnabled: !reg.digestEnabled })}
-              disabled={writer.busy === 'digest'}
+              busy="Working…"
+              done="Done"
+              run={() => saveDigest({ digestEnabled: !reg.digestEnabled })}
             >
-              {writer.busy === 'digest' ? 'Working…' : reg.digestEnabled ? 'Turn off' : 'Turn on'}
+              {reg.digestEnabled ? 'Turn off' : 'Turn on'}
             </Action>
           ) : (
             <span className="st-form">
@@ -170,8 +171,8 @@ export function DigestRow({ data }: { data: SettingsNextData }) {
                 onChange={(ev) => setEmail(ev.target.value)}
                 style={{ ...fieldStyle, width: 220 }}
               />
-              <Action onClick={record} disabled={!canRecord || writer.busy === 'digest'}>
-                {writer.busy === 'digest' ? 'Recording…' : 'Record'}
+              <Action busy="Recording…" done="Recorded" run={record} disabled={!canRecord}>
+                Record
               </Action>
             </span>
           )
