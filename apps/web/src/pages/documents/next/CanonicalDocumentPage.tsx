@@ -54,7 +54,7 @@
  * confident about something it did not read.
  */
 
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ActButton, SkeletonCards, SkeletonRows, useAct } from '@/components/mudavym'
@@ -269,6 +269,8 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
     const read = await q.refetch()
     if (read.isError) throw read.error
   })
+  const refusal = useRef<string>()
+  if (q.error) refusal.current = (q.error as { message?: string }).message
   const bodyRef = useArrive<HTMLDivElement>(!!q.data)
 
   const fetchedAt = q.dataUpdatedAt || Date.now()
@@ -463,7 +465,8 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
     </div>
   )
 
-  if (q.isLoading)
+  // A retry answers on its own button, over the refusal it is retrying.
+  if (q.isLoading && again.state !== 'busy')
     return shell(
       <div className="cd-wait" data-testid="document-wait">
         <p role="status">Reading the document…</p>
@@ -480,7 +483,7 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
         className="cd-note cd-note--alarm"
       >
         <h2>This document could not be read.</h2>
-        <p>{(q.error as { message?: string } | null)?.message ?? 'the request did not complete'}</p>
+        <p>{refusal.current ?? 'the request did not complete'}</p>
         <ActButton
           tone="none"
           className="bk-btn"
