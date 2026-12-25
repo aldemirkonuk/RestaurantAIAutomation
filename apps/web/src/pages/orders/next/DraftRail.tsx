@@ -168,13 +168,22 @@ function ThreadLine({ row }: { row: OrderConversationDto }) {
 
 /* ── the expanded body of one draft card ────────────────────────────────── */
 
+/** What a card holds that would be lost, or missed, if it left the screen. */
+type Held = "words" | "busy" | "said" | null;
+
+const HELD_WORDS: Record<Exclude<Held, null>, string> = {
+  words: "Your new words are not saved",
+  busy: "Waiting for an answer…",
+  said: "Not confirmed. Open to read why",
+};
+
 function DraftDetail({
   draft,
-  currency,
+  onHeld,
   onOpenResponses,
 }: {
   draft: ActiveConversationDto;
-  currency: string | null;
+  onHeld: (held: Held) => void;
   onOpenResponses?: () => void;
 }) {
   const conversations = useOrderConversations(draft.orderId);
@@ -183,6 +192,7 @@ function DraftDetail({
   const act = holdAct(standing.data?.sendOrAsk);
   const queryClient = useQueryClient();
   const [asked, setAsked] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const approveDraft = useApproveDraft();
   const discardDraft = useDiscardDraft();
   const cancelSend = useCancelScheduledSend();
@@ -207,6 +217,16 @@ function DraftDetail({
   const saveShut = editDraft.isPending || !words.trim() || words === (draft.draftContent ?? "");
   const contentRef = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
+
+  const busy =
+    asking || approveDraft.isPending || discardDraft.isPending || cancelSend.isPending || editDraft.isPending;
+  const held: Held = busy ? "busy" : actionError ? "said" : editing ? "words" : null;
+  const tellRef = useRef(onHeld);
+  tellRef.current = onHeld;
+  useEffect(() => {
+    tellRef.current(held);
+    return () => tellRef.current(null);
+  }, [held]);
 
   // "show the working" reveal — the draft text turns in like a page, slower
   // than settle on purpose (turn token).
@@ -271,12 +291,9 @@ function DraftDetail({
         <div className="od-letter__top">
           <b>Draft · not sent</b>
           <span className="od-num">
-            {fmtDate(draft.createdAt)} · round {draft.roundCount ?? EM}
+            round {draft.roundCount ?? EM}
           </span>
         </div>
-        <p className="od-num od-letter__sum">
-          {num(draft.quantity) ?? EM} × {fmtMoney(num(draft.quotedPrice), currency)}
-        </p>
         {editing ? (
           <textarea
             aria-label="The letter's words"
@@ -363,6 +380,7 @@ function DraftDetail({
             disabled={discardDraft.isPending || !!asked || !(draft.draftContent ?? "").trim() || slots.length > 0 || editing}
             onApprove={async () => {
               setActionError(null);
+              setAsking(true);
               try {
                 const out = await requestDraftSend({
                   orderId: draft.orderId,
@@ -376,6 +394,8 @@ function DraftDetail({
                 setActionError(`Nobody was asked (${getErrorMessage(error)}). Nothing was sent.`);
                 setAttempt((a) => a + 1);
                 throw error;
+              } finally {
+                setAsking(false);
               }
             }}
           />
@@ -486,14 +506,21 @@ function DraftCard({
   draft,
   focused,
   currency,
+  onHeld,
   onOpenResponses,
 }: {
   draft: ActiveConversationDto;
   focused: boolean;
   currency: string | null;
+  onHeld: (held: boolean) => void;
   onOpenResponses?: () => void;
 }) {
   const [expanded, setExpanded] = useState(focused);
+  // Once opened, the letter stays drawn while shut: its words, its hold and
+  // what the gateway last said live in it.
+  const [opened, setOpened] = useState(expanded);
+  if (expanded && !opened) setOpened(true);
+  const [held, setHeld] = useState<Held>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
   // ORD-W8: opening an order on the ledger opens its letter here and brings it
@@ -507,7 +534,6 @@ function DraftCard({
   }, [focused, reduced]);
   const qty = num(draft.quantity);
   const price = num(draft.quotedPrice);
-  const total = qty !== null && price !== null ? qty * price : null;
 
   return (
     <div
@@ -534,16 +560,29 @@ function DraftCard({
                 : "asked for, since changed"}
             </span>
           )}
+          {held && !expanded && <span className="od-row__meta od-warn">{HELD_WORDS[held]}</span>}
           {focused && <span className="od-row__meta od-mark">This order&rsquo;s letter</span>}
         </span>
         <span className="od-row__sum">
-          <b>{fmtMoney(total, currency)}</b>
+          {/* Never multiplied: the letter does not say what unit its price is
+              in, and per bottle × cases is wrong by the pack (ADR 0119). */}
+          <b>{qty !== null ? `${qty} × ${fmtMoney(price, currency)}` : EM}</b>
+          <small>{fmtDate(draft.createdAt)}</small>
         </span>
         <span aria-hidden className="od-row__chev" data-open={expanded} />
       </button>
-      <div className="od-fold" data-open={expanded}>
+      <div className="od-fold" data-open={expanded} {...(expanded ? {} : { inert: "" })}>
         <div>
-          {expanded && <DraftDetail draft={draft} currency={currency} onOpenResponses={onOpenResponses} />}
+          {opened && (
+            <DraftDetail
+              draft={draft}
+              onHeld={(h) => {
+                setHeld(h);
+                onHeld(h !== null);
+              }}
+              onOpenResponses={onOpenResponses}
+            />
+          )}
         </div>
       </div>
     </div>
@@ -553,16 +592,19 @@ function DraftCard({
 /* ── the rail ───────────────────────────────────────────────────────────── */
 
 /** Letters shown before "Show all": the rest are one press away. */
-const FIRST = 3;
+const FIRST = 2;
 
 export function DraftRail({
   focusOrderId = null,
   hideWhenEmpty = false,
+  away = false,
   currencyOf,
   onOpenResponses,
 }: {
   /** An empty book has no use for an empty rail; a failed read is still said. */
   hideWhenEmpty?: boolean;
+  /** The page shows another list: only a letter that still holds something stays in view. */
+  away?: boolean;
   /** The order opened on the ledger; its letter is opened and marked (ORD-W8). */
   focusOrderId?: string | null;
   /** The currency an order is in; the letter itself carries none. */
@@ -573,11 +615,22 @@ export function DraftRail({
   const drafts = useActiveConversations();
   const list = drafts.data ?? [];
   const [all, setAll] = useState(false);
-  const order = list.map((d) => d.id).join();
-  const cards = useReflow<HTMLDivElement>(order);
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const hold = (id: string, on: boolean) =>
+    setHeld((prev) => {
+      if (prev.has(id) === on) return prev;
+      const n = new Set(prev);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  const isFocus = (d: ActiveConversationDto) => focusOrderId !== null && d.orderId === focusOrderId;
   // An opened order brings its own letter forward, wherever it stands in the list.
-  const focused = list.filter((d) => focusOrderId !== null && d.orderId === focusOrderId);
-  const shown = all ? list : focused.length > 0 ? focused : list.slice(0, FIRST);
+  const anyFocus = list.some(isFocus);
+  const shown = list.filter(
+    (d, i) => held.has(d.id) || (!away && (all || (anyFocus ? isFocus(d) : i < FIRST))),
+  );
+  const cards = useReflow<HTMLDivElement>(shown.map((d) => d.id).join());
   // Data absent means UNKNOWN (fetching, retrying, or no restaurant context
   // yet) — "no drafts waiting" may only be said once the list has arrived.
   const known = Array.isArray(drafts.data);
@@ -585,36 +638,48 @@ export function DraftRail({
   if (hideWhenEmpty && !drafts.isError && list.length === 0) return null;
 
   return (
-    <section aria-label="Drafted orders awaiting approval" className="od-part od-letters">
+    <section
+      aria-label="Drafted orders awaiting approval"
+      className="od-part od-letters"
+      hidden={away && shown.length === 0}
+    >
       <div className="od-part__head">
         <h2>
           Letters to send <span className="od-num">{known ? list.length : EM} waiting</span>
         </h2>
       </div>
-      {drafts.isError ? (
+      {drafts.isError && (
         <p role="alert">
-          The gateway could not be reached — whether drafts exist is unknown,
-          not zero.
+          {known
+            ? "The letters could not be read again. These are from the last read and may be out of date."
+            : "The gateway could not be reached — whether drafts exist is unknown, not zero."}
         </p>
-      ) : !known ? (
+      )}
+      {drafts.isError && !known ? null : !known ? (
         <p className="od-quiet">Reading the house’s drafts…</p>
       ) : list.length === 0 ? (
         <p className="od-quiet">No drafts waiting.</p>
       ) : (
         <>
           <div ref={cards} className="od-cards">
-            {shown.map((d) => (
-              <div key={d.id} data-key={d.id}>
-                <DraftCard
-                  draft={d}
-                  focused={focusOrderId !== null && d.orderId === focusOrderId}
-                  currency={currencyOf?.(d.orderId) ?? null}
-                  onOpenResponses={onOpenResponses?.(d.orderId)}
-                />
-              </div>
-            ))}
+            {/* Hidden, never dropped: a card can hold unsaved words or a send
+                still being answered. */}
+            {list.map((d) => {
+              const on = shown.includes(d);
+              return (
+                <div key={d.id} data-key={on ? d.id : undefined} hidden={!on}>
+                  <DraftCard
+                    draft={d}
+                    focused={isFocus(d)}
+                    currency={currencyOf?.(d.orderId) ?? null}
+                    onHeld={(h) => hold(d.id, h)}
+                    onOpenResponses={onOpenResponses?.(d.orderId)}
+                  />
+                </div>
+              );
+            })}
           </div>
-          {shown.length < list.length && (
+          {!away && shown.length < list.length && (
             <button type="button" className="od-btn od-more" onClick={() => setAll(true)}>
               Show all {list.length} letters
             </button>

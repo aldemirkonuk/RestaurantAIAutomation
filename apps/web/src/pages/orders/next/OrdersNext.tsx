@@ -187,6 +187,8 @@ export default function OrdersNext() {
    * list and lose the reason it was refused.
    */
   const [acting, setActing] = useState<ReadonlyMap<string, Stage>>(new Map());
+  /** Why the last act on an order was refused: a remounted row has forgotten. */
+  const [refusals, setRefusals] = useState<ReadonlyMap<string, { words: string; at: OrderRowVM['stage'] }>>(new Map());
   const [said, setSaid] = useState<{ where: 'pending' | 'moving'; text: string } | null>(null);
   const [writing, setWriting] = useState(false);
   /* The manual composer (fork F5) and the guard that travels with it. */
@@ -347,9 +349,15 @@ export default function OrdersNext() {
       onOpenReceipt={() => setReceiptFor(row.id)}
       approvalGateError={data.approvalGateError}
       onActing={(on) => {
-        if (on) setSaid(null);
+        if (on) {
+          setSaid(null);
+          setRefusals((prev) => new Map([...prev].filter(([id]) => id !== row.id)));
+        }
         hold([row.id], on);
       }}
+      acting={acting.has(row.id)}
+      refusal={refusals.get(row.id)?.at === row.stage ? refusals.get(row.id)?.words : null}
+      onRefused={(words) => setRefusals((prev) => new Map(prev).set(row.id, { words, at: row.stage }))}
       onDone={(what) =>
         setSaid(
           what === 'approved'
@@ -399,6 +407,7 @@ export default function OrdersNext() {
     <DraftRail
       focusOrderId={expandedId}
       hideWhenEmpty={bookEmpty}
+      away={station !== null && station !== 'pending'}
       currencyOf={(orderId) => data.rows.find((r) => r.id === orderId)?.currency}
       onOpenResponses={(orderId) =>
         data.rows.some((r) => r.id === orderId) ? () => setResponsesFor(orderId) : undefined
@@ -609,7 +618,7 @@ export default function OrdersNext() {
                 {drawRow}
               </Group>
             )}
-            {(station === null || station === 'pending') && letters}
+            {letters}
             {station === null && !bookEmpty && !unread && (
               <>
                 <Group
@@ -631,30 +640,34 @@ export default function OrdersNext() {
         )}
         {bulk}
 
-        {!bookEmpty && (
+        {(!bookEmpty || (data.cancelledCount ?? 0) > 0) && (
           <section aria-label="This month" className="od-month">
             <dl className="od-facts">
-              <div>
-                <dt>{monthName.format(now)} so far</dt>
-                <dd>
-                  <Tally value={data.month.thisMonth} format={(n) => fmtMoneyWhole(n, data.month.currency)} />
-                </dd>
-              </div>
-              <div>
-                <dt>{monthName.format(lastMonth)}</dt>
-                <dd>{data.month.lastMonth === null ? EM : fmtMoneyWhole(data.month.lastMonth, data.month.currency)}</dd>
-              </div>
-              {data.month.unpricedThisMonth > 0 && (
-                <div>
-                  <dt>No price, not counted</dt>
-                  <dd>{data.month.unpricedThisMonth}</dd>
-                </div>
-              )}
-              {(data.month.otherCurrency ?? 0) > 0 && (
-                <div>
-                  <dt>Other currency, not counted</dt>
-                  <dd>{data.month.otherCurrency}</dd>
-                </div>
+              {!bookEmpty && (
+                <>
+                  <div>
+                    <dt>{monthName.format(now)} so far</dt>
+                    <dd>
+                      <Tally value={data.month.thisMonth} format={(n) => fmtMoneyWhole(n, data.month.currency)} />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{monthName.format(lastMonth)}</dt>
+                    <dd>{data.month.lastMonth === null ? EM : fmtMoneyWhole(data.month.lastMonth, data.month.currency)}</dd>
+                  </div>
+                  {data.month.unpricedThisMonth > 0 && (
+                    <div>
+                      <dt>No price, not counted</dt>
+                      <dd>{data.month.unpricedThisMonth}</dd>
+                    </div>
+                  )}
+                  {(data.month.otherCurrency ?? 0) > 0 && (
+                    <div>
+                      <dt>Other currency in either month, not counted</dt>
+                      <dd>{data.month.otherCurrency}</dd>
+                    </div>
+                  )}
+                </>
               )}
               {data.cancelledCount !== null && data.cancelledCount > 0 && (
                 <div>

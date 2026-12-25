@@ -4,24 +4,20 @@
  *   1. orders land in the list their stage names, and a long list shows its
  *      first rows until asked for all of them.
  *   2. an opened order is never left behind "Show all".
- *   3. a refused approval says why in the row it was made from. The approve
- *      hook moves the row to "approved" before the gateway answers, so a list
- *      per stage would otherwise drop the row, and its reason, on the floor.
- *   4. an accepted one is acknowledged where it was made.
- *   5. an empty book names the one next step, and an unread vendor list is
- *      never called an empty one.
+ *   3. an empty book names the one next step, an unread vendor list is never
+ *      called an empty one, and cancelled orders are still counted.
+ *
+ * What an approval's answer does to the lists: `OrdersNext.answers.test.tsx`.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-type Opts = { onError?: (e: unknown) => void; onSuccess?: () => void; onSettled?: () => void };
 const state = vi.hoisted(() => ({
   current: null as unknown,
   vendors: { data: [] as unknown[] | undefined, isError: false, isLoading: false },
-  approve: null as null | ((o: unknown) => void),
 }));
 
 vi.mock('./useOrdersNextData', async (importOriginal) => ({
@@ -29,17 +25,13 @@ vi.mock('./useOrdersNextData', async (importOriginal) => ({
   useOrdersNextData: () => state.current,
 }));
 vi.mock('@/hooks/queries/useOrderQueries', () => ({
-  useApproveOrder: () => ({ mutate: (_: unknown, o: unknown) => state.approve?.(o), isPending: false }),
-  useMarkOrderDelivered: () => ({ mutate: vi.fn(), isPending: false }),
+  useApproveOrder: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useMarkOrderDelivered: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock('@/hooks/queries/useDraftEmailQueries', () => ({
   useActiveConversations: () => ({ data: [], isError: false }),
 }));
 vi.mock('@/hooks/queries/useProviderQueries', () => ({ useProviders: () => state.vendors }));
-vi.mock('@/services/api/orders', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/api/orders')>()),
-  mintOrderSeal: async () => 'seal-1',
-}));
 vi.mock('@/lib/mudavym/motion', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/mudavym/motion')>()),
   useReducedMotion: () => true,
@@ -76,7 +68,6 @@ const list = (name: string) => within(screen.getByRole('region', { name }));
 
 beforeEach(() => {
   state.vendors = { data: [{ id: 'p1', name: 'Urla' }], isError: false, isLoading: false };
-  state.approve = null;
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -106,52 +97,6 @@ describe('the lists', () => {
   });
 });
 
-describe('an approval, answered', () => {
-  const hold = async () => {
-    fireEvent.click(screen.getByTestId('row-click'));
-    const die = screen.getByRole('button', { name: /Hold to approve/ });
-    fireEvent.keyDown(die, { key: 'Enter' });
-    fireEvent.keyDown(die, { key: 'Enter' });
-  };
-
-  it('keeps the row, and the reason, when the gateway refuses', async () => {
-    state.current = book([wire('p1', 'PENDING')]);
-    let opts: Opts | null = null;
-    state.approve = (o) => {
-      opts = o as Opts;
-      state.current = book([wire('p1', 'APPROVED')]);
-    };
-    open();
-    await hold();
-    await waitFor(() => expect(opts).not.toBeNull());
-    expect(list('To approve').getByTestId('order-row-p1')).toBeInTheDocument();
-    act(() => {
-      state.current = book([wire('p1', 'PENDING')]);
-      opts?.onError?.({ message: 'Over your limit: an owner signs this.', response: { status: 403 } });
-      opts?.onSettled?.();
-    });
-    expect(list('To approve').getByRole('alert')).toHaveTextContent('Over your limit: an owner signs this.');
-  });
-
-  it('says it was approved, where it was approved', async () => {
-    state.current = book([wire('p1', 'PENDING')]);
-    let opts: Opts | null = null;
-    state.approve = (o) => {
-      opts = o as Opts;
-      state.current = book([wire('p1', 'APPROVED')]);
-    };
-    open();
-    await hold();
-    await waitFor(() => expect(opts).not.toBeNull());
-    act(() => {
-      opts?.onSuccess?.();
-      opts?.onSettled?.();
-    });
-    expect(list('To approve').getByText(/^Approved: Item p1/)).toBeInTheDocument();
-    expect(list('On its way').getByTestId('order-row-p1')).toBeInTheDocument();
-  });
-});
-
 describe('an empty book', () => {
   it('asks for a vendor first when there is none', () => {
     state.vendors = { data: [], isError: false, isLoading: false };
@@ -167,5 +112,13 @@ describe('an empty book', () => {
     open();
     expect(screen.queryByRole('button', { name: 'Add a vendor' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Write your first order' })).toBeInTheDocument();
+  });
+
+  it('still counts the cancelled orders a link may point at', () => {
+    state.current = { ...book([wire('x1', 'CANCELLED')]), cancelledCount: 1 };
+    open('/orders?order=x1');
+    expect(screen.getByTestId('target-order-cancelled')).toHaveTextContent('cancelled count below');
+    expect(list('This month').getByText('Cancelled, not counted')).toBeInTheDocument();
+    expect(list('This month').queryByText(/so far/)).toBeNull();
   });
 });

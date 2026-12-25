@@ -143,7 +143,7 @@ function seal() {
 }
 
 beforeEach(() => {
-  approveMock.mutate.mockReset();
+  approveMock.mutateAsync.mockReset();
   approveMock.isPending = false;
   mintMock.mockReset();
   mintMock.mockResolvedValue('seal-token');
@@ -207,6 +207,7 @@ describe('a gate that has not answered', () => {
     expect(
       screen.getByText(/approval rules could not be read \(relation missing\)/i),
     ).toBeInTheDocument();
+    expect(screen.getByText(/nothing here says whether you may seal this/i)).toBeInTheDocument();
     expect(screen.getByText(/The gateway still decides/i)).toBeInTheDocument();
     // And it still does not pretend to be the gate.
     expect(die()).not.toBeDisabled();
@@ -217,10 +218,8 @@ describe('the refusal that comes back from the seal', () => {
   it('prints a 403 body VERBATIM, without the generic wrapper', async () => {
     const sentence =
       'This order is the first order this house has placed with this vendor, so it waits for an owner to seal it.';
-    approveMock.mutate.mockImplementation(
-      (_input: unknown, opts: { onError: (e: unknown) => void }) => {
-        opts.onError(Object.assign(new Error(sentence), { response: { status: 403 } }));
-      },
+    approveMock.mutateAsync.mockRejectedValue(
+      Object.assign(new Error(sentence), { response: { status: 403 } }),
     );
 
     mount({ approval: verdict({ mayApprove: true, sentence: null }) });
@@ -232,10 +231,8 @@ describe('the refusal that comes back from the seal', () => {
   });
 
   it('keeps the generic wrapper for a NON-403 — a dropped connection explains nothing', async () => {
-    approveMock.mutate.mockImplementation(
-      (_input: unknown, opts: { onError: (e: unknown) => void }) => {
-        opts.onError(Object.assign(new Error('Network Error'), { response: { status: 500 } }));
-      },
+    approveMock.mutateAsync.mockRejectedValue(
+      Object.assign(new Error('Network Error'), { response: { status: 500 } }),
     );
 
     mount({ approval: verdict({ mayApprove: true, sentence: null }) });
@@ -263,7 +260,7 @@ describe('the seal the row carries', () => {
     // fetched at the moment of approval is the assertion model with extra steps.
     fireEvent.keyDown(die(), { key: 'Enter' });
     await waitFor(() => expect(mintMock).toHaveBeenCalledWith('o-1'));
-    expect(approveMock.mutate).not.toHaveBeenCalled();
+    expect(approveMock.mutateAsync).not.toHaveBeenCalled();
   });
 
   it('carries the minted token into the approval', async () => {
@@ -271,9 +268,8 @@ describe('the seal the row carries', () => {
     seal();
 
     await waitFor(() =>
-      expect(approveMock.mutate).toHaveBeenCalledWith(
+      expect(approveMock.mutateAsync).toHaveBeenCalledWith(
         { orderId: 'o-1', challenge: 'seal-token' },
-        expect.anything(),
       ),
     );
   });
@@ -288,7 +284,7 @@ describe('the seal the row carries', () => {
     ).toBeInTheDocument();
     // The one failure this whole mechanism exists to prevent, arriving through
     // the UI instead of the API.
-    expect(approveMock.mutate).not.toHaveBeenCalled();
+    expect(approveMock.mutateAsync).not.toHaveBeenCalled();
   });
 
   it('approves NOTHING when the mint THROWS', async () => {
@@ -299,14 +295,14 @@ describe('the seal the row carries', () => {
     expect(
       await screen.findByText(/The seal could not be issued — nothing sent\./i),
     ).toBeInTheDocument();
-    expect(approveMock.mutate).not.toHaveBeenCalled();
+    expect(approveMock.mutateAsync).not.toHaveBeenCalled();
   });
 
   it('mints ONCE per gesture, however many times the key is pressed', async () => {
     mount({ approval: verdict({ mayApprove: true, sentence: null }) });
     fireEvent.keyDown(die(), { key: 'Enter' });
     fireEvent.keyDown(die(), { key: 'Enter' });
-    await waitFor(() => expect(approveMock.mutate).toHaveBeenCalled());
+    await waitFor(() => expect(approveMock.mutateAsync).toHaveBeenCalled());
     expect(mintMock).toHaveBeenCalledTimes(1);
   });
 });
