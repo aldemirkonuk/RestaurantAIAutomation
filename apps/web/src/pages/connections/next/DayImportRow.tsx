@@ -19,7 +19,9 @@
  * last-30-days line counts the new day.
  */
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { FoldRow, matches } from '../../../components/settings/HouseList';
+import { RowQuery } from './AttachmentRow';
 import { apiClient, getErrorMessage } from '../../../services/api/client';
 
 /** What `POST /pos-hub/import/:rid/day` answers when it took the day. */
@@ -44,9 +46,8 @@ export function dayImportLine(a: DayImportAnswer): string {
   return `${a.said}${zero}`;
 }
 
-const text = { fontSize: 13, lineHeight: 1.55, color: 'var(--ink-2)', margin: '4px 0 0' } as const;
-
 export function DayImportRow({ restaurantId, onImported }: { restaurantId: string; onImported?: () => void }) {
+  const query = useContext(RowQuery);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState('');
 
@@ -68,22 +69,22 @@ export function DayImportRow({ restaurantId, onImported }: { restaurantId: strin
     }
   };
 
+  if (!matches(query, 'Import a day’s sales till csv')) return null;
   return (
-    <div data-testid="day-import" style={{ borderTop: '1px solid var(--paper-2)', padding: '14px 0', margin: '0 0 8px' }}>
-      <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-1)', margin: 0 }}>Import a day&rsquo;s sales</p>
-      <p style={text}>
-        The till&rsquo;s item-sales export (.csv). Each day in it becomes one closed check that draws stock like a till
-        check and records what each line cost at sale. A day that already has the till&rsquo;s own checks is refused.
+    <FoldRow testId="day-import" label="Import a day&rsquo;s sales" value="From a file" tone="quiet">
+      <p className="cx-row-why">
+        Use the till&rsquo;s item-sales export (.csv). Each day becomes one closed check that draws stock and records
+        what each line cost. A day that already has the till&rsquo;s own checks is refused.
       </p>
       <input
         type="file"
         accept=".csv,text/csv"
         aria-label="Import a day's sales"
+        className="cx-file"
         disabled={busy}
         onChange={(e) => void choose(e.currentTarget)}
-        style={{ minHeight: 44, maxWidth: '100%', marginTop: 8, fontSize: 13 }}
       />
-      <p aria-live="polite" data-testid="day-import-status" style={{ ...text, color: 'var(--ink-4)' }}>{line}</p>
-    </div>
+      <p aria-live="polite" data-testid="day-import-status" className="cx-ctl-note">{line}</p>
+    </FoldRow>
   );
 }

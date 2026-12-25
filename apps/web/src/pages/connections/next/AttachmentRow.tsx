@@ -1,29 +1,20 @@
 /**
- * The one row every attachment on `/connections` is drawn by.
+ * One attached thing on `/connections`: closed, it is a name and where it
+ * stands; open, it says whose it is, what it may do, what it last did, and how
+ * to stop it. `stopNote` is required, so a row that cannot be stopped here has
+ * to say who can. A thing nobody has connected gets the same row as a live one.
  *
- * FOUR COLUMNS AND NO FIFTH (founder, 2026-09-03)
- * ----------------------------------------------
- *   whose it is · what it may do · what it last did · how to stop it
- *
- * A row that cannot be stopped from here NAMES WHO CAN — that is what
- * `stopNote` is for, and it is why `controls` may be empty but `stopNote` must
- * not be. The prop is required for exactly that reason: a row with no control
- * and no sentence would be a dead end the reader has to guess about, and
- * TypeScript is a cheaper reviewer than a person.
- *
- * The row draws a live POS feed and an unconnected Excel grant identically.
- * What separates them is the chip, whether the control is live, and the
- * sentence under it — so the page cannot flatter an empty attachment by
- * drawing it richer than its evidence.
- *
- * `may` entries carry `can: false` for a thing the attachment may NOT do.
- * Listing what is refused is half the value of the column: "sends closed
- * checks" is not an answer to "could this place an order".
+ * An `alert` opens the row: a refused write must be seen where it was asked for.
  */
 
-import { isValidElement, type ReactNode } from 'react';
+import { createContext, isValidElement, useContext, useEffect, useState, type ReactNode } from 'react';
+import { FoldRow, matches, type RowTone } from '../../../components/settings/HouseList';
+import { Why } from '../../../components/mudavym/Why';
 import { HoldToApprove } from '../../../components/mudavym/HoldToApprove';
 import { DASH } from './cx-format';
+
+/** What is typed in the page's search; rows that do not match draw nothing. */
+export const RowQuery = createContext('');
 
 export type ChipTone = 'on' | 'off' | 'warn' | 'plain';
 
@@ -73,7 +64,12 @@ export interface RowControl {
 }
 
 export interface AttachmentRowProps {
-  icon: ReactNode;
+  /** Opens this row from the address bar. */
+  id?: string;
+  /** Opens the row each time this changes to something truthy. */
+  openWhen?: unknown;
+  /** What a person fills in before the controls below it. */
+  children?: ReactNode;
   title: string;
   chips?: RowChip[];
   /** "the house's" · "a person's" · "the deployment's" · "public to anyone". */
@@ -112,17 +108,9 @@ export interface AttachmentRowProps {
    * an account of one attempt.
    */
   alert?: string | null;
-  nested?: boolean;
 }
 
-function chipClass(tone: ChipTone): string {
-  if (tone === 'on') return 'cx-chip is-on';
-  if (tone === 'off') return 'cx-chip is-off';
-  if (tone === 'warn') return 'cx-chip is-warn';
-  return 'cx-chip';
-}
-
-/** A sentence longer than this folds behind "Why it is here" (r58 N-04). */
+/** A why-line longer than this waits behind "Why it is here". */
 export const WHY_COLLAPSE_AT = 140;
 
 const INLINE_TEXT_TAGS = new Set(['em', 'strong', 'b', 'i', 'code', 'span']);
@@ -155,151 +143,90 @@ export function plainWhyText(node: ReactNode): string | null {
   return null;
 }
 
+function toneOf(chips: RowChip[]): RowTone {
+  if (chips.some((c) => c.tone === 'warn')) return 'warn';
+  return chips.some((c) => c.tone === 'on') ? 'good' : 'quiet';
+}
+
 export function AttachmentRow({
-  icon,
-  title,
-  chips = [],
-  owner,
-  subtitle,
-  why,
-  permissionsLabel = 'May do',
-  permissions = [],
-  lastLabel = 'Last action',
-  last,
-  lastDetail,
-  controls = [],
-  stopNote,
-  alert = null,
-  nested = false,
-  subtitleIsSecret = false,
+  id, title, chips = [], owner, subtitle, subtitleIsSecret = false, why, permissionsLabel = 'May do', permissions = [],
+  lastLabel = 'Last action', last, lastDetail, controls = [], stopNote, alert = null, children, openWhen,
 }: AttachmentRowProps) {
+  const query = useContext(RowQuery);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (alert || openWhen) setOpen(true); }, [alert, openWhen]);
+  if (!matches(query, title, owner, ...chips.map((c) => c.label), subtitleIsSecret ? null : subtitle)) return null;
   return (
-    <div className={nested ? 'cx-row is-nested' : 'cx-row'}>
-      <span className="cx-row-ic" aria-hidden>
-        {icon}
-      </span>
-
-      <div>
-        <div className="cx-row-ttl">
-          {title}
-          {chips.map((c) => (
-            <span key={c.label} className={chipClass(c.tone)}>
-              {c.label}
-            </span>
-          ))}
-          <span className="cx-owner">{owner}</span>
-        </div>
-        {subtitle ? (
-          <div
-            className="cx-row-sub"
-            data-secret={subtitleIsSecret ? 'credential' : undefined}
-          >
-            {subtitle}
+    <FoldRow id={id} label={title} value={chips.map((c) => c.label).join(' · ') || undefined} tone={toneOf(chips)}
+      open={open} onToggle={setOpen}>
+      <div className="cx-row">
+        {subtitle ? <p className="cx-row-sub" data-secret={subtitleIsSecret ? 'credential' : undefined}>{subtitle}</p> : null}
+        {(plainWhyText(why)?.trim().length ?? 0) > WHY_COLLAPSE_AT
+          ? <Why label="Why it is here"><p>{why}</p></Why>
+          : <div className="cx-row-why">{why}</div>}
+        <dl className="cx-facts">
+          <div><dt>Whose</dt><dd className="cx-owner">{owner}</dd></div>
+          <div className="cx-scope">
+            <dt>{permissionsLabel}</dt>
+            <dd>
+              {permissions.length ? (
+                <ul>{permissions.map((p) => <li key={p.text} className={p.can ? undefined : 'is-not'}>{p.text}</li>)}</ul>
+              ) : DASH}
+            </dd>
           </div>
-        ) : null}
-        {(plainWhyText(why)?.trim().length ?? 0) > WHY_COLLAPSE_AT ? (
-          <details className="cx-row-why">
-            <summary>Why it is here</summary>
-            <p style={{ margin: '6px 0 0' }}>{why}</p>
-          </details>
-        ) : (
-          <div className="cx-row-why">{why}</div>
-        )}
+          <div className="cx-last">
+            <dt>{lastLabel}</dt>
+            <dd>
+              <span>{last ?? DASH}</span>
+              {lastDetail ? <span className="cx-last-d">{lastDetail}</span> : null}
+            </dd>
+          </div>
+        </dl>
+        {children}
+        {alert ? <p className="cx-ctl-alert" role="status">{alert}</p> : null}
+        <div className="cx-ctl">
+          {controls.map((c) =>
+            c.hold ? (
+              <HoldToApprove
+                key={c.label}
+                className={c.wrap ? 'cx-hold cx-hold-wide' : 'cx-hold'}
+                label={c.busy ? `${c.label}…` : c.label}
+                approvedLabel="Sealed"
+                disabled={c.disabled || c.busy}
+                onChallenge={c.hold.onChallenge}
+                onApprove={c.hold.onApprove}
+              />
+            ) : (
+              <button key={c.label} type="button" className="hl-btn" disabled={c.disabled || c.busy}
+                aria-busy={c.busy || undefined} onClick={c.onClick}>
+                {c.busy ? `${c.label}…` : c.label}
+              </button>
+            ),
+          )}
+        </div>
+        <p className="cx-ctl-note">{stopNote}</p>
       </div>
-
-      <div className="cx-scope">
-        <span className="cx-col-h">{permissionsLabel}</span>
-        {permissions.length ? (
-          <ul>
-            {permissions.map((p) => (
-              <li key={p.text} className={p.can ? undefined : 'is-not'}>
-                {p.text}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <span className="cx-last-em">{DASH}</span>
-        )}
-      </div>
-
-      <div className="cx-last">
-        <span className="cx-col-h">{lastLabel}</span>
-        {/* An unknown is the dash in the SANS face, so it reads as prose
-            rather than as a value that happens to be a line. */}
-        <span className={last ? 'cx-last-w' : 'cx-last-w cx-last-em'}>
-          {last ?? DASH}
-        </span>
-        {lastDetail ? <span className="cx-last-d">{lastDetail}</span> : null}
-      </div>
-
-      <div className="cx-ctl">
-        {controls.map((c) =>
-          c.hold ? (
-            <HoldToApprove
-              key={c.label}
-              className={c.wrap ? 'cx-hold cx-hold-wide' : 'cx-hold'}
-              label={c.busy ? `${c.label}…` : c.label}
-              approvedLabel="Sealed"
-              disabled={c.disabled || c.busy}
-              onChallenge={c.hold.onChallenge}
-              onApprove={c.hold.onApprove}
-            />
-          ) : (
-            <button
-              key={c.label}
-              type="button"
-              className="cx-btn"
-              disabled={c.disabled || c.busy}
-              onClick={c.onClick}
-            >
-              {c.busy ? `${c.label}…` : c.label}
-            </button>
-          ),
-        )}
-        {alert ? (
-          <span className="cx-ctl-alert" role="status">
-            {alert}
-          </span>
-        ) : null}
-        <span className="cx-ctl-note">{stopNote}</span>
-      </div>
-    </div>
+    </FoldRow>
   );
 }
 
-/**
- * A register that could not be read.
- *
- * Named, and carrying the gateway's own sentence. The alternative — an empty
- * list — reads as "nothing is attached", which is the most reassuring thing
- * this page could say and the one thing it must never say by accident
- * (ADR 0020).
- */
-export function UnreadRegister({
-  name,
-  detail,
-  refused,
-}: {
-  name: string;
-  detail: string;
-  refused: boolean;
-}) {
+/** A register that did not answer. Unread is said as unread, never drawn as empty. */
+export function UnreadRegister({ id, name, detail, refused }: { id?: string; name: string; detail: string; refused: boolean }) {
+  const query = useContext(RowQuery);
+  if (!matches(query, name)) return null;
   return (
-    <div className="cx-unread" role="status">
-      <b>{name} could not be read.</b>{' '}
-      {refused
-        ? 'The gateway refused this read for your role, so nothing about it is shown — including whether anything is there.'
-        : 'What is below is therefore not a list of what is attached; it is silence, and silence is not the same as nothing.'}
-      <span className="cx-gateway-words">{detail}</span>
-    </div>
+    <FoldRow id={id} label={name} value={refused ? 'Not yours to see' : 'Could not be read'} tone={refused ? 'quiet' : 'bad'}>
+      <div className="cx-unread" role="status">
+        <b>{name} could not be read.</b>{' '}
+        {refused
+          ? 'The gateway refused this read for your role, so nothing about it is shown — including whether anything is there.'
+          : 'This is silence, and silence is not the same as nothing attached.'}
+        <span className="cx-gateway-words">{detail}</span>
+      </div>
+    </FoldRow>
   );
 }
 
-/** A register still being read. Never rendered as an empty one. */
-export function LoadingRegister({ name }: { name: string }) {
-  return (
-    <div className="cx-loading" role="status">
-      Reading {name}…
-    </div>
-  );
+export function LoadingRegister({ id, name }: { id?: string; name: string }) {
+  return <p className="cx-loading" id={id} role="status">Reading {name}…</p>;
 }

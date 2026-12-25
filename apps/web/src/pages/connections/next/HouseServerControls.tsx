@@ -45,13 +45,11 @@
  */
 
 import { useState } from 'react';
-import { Plus, ShieldOff } from 'lucide-react';
+import { Why } from '../../../components/mudavym/Why';
 import { HoldToApprove } from '../../../components/mudavym';
 import { apiClient, getErrorMessage } from '../../../services/api/client';
 import type { McpRuntimeVM, McpServerVM } from './useConnectionsNextData';
 import { plainReason } from './cx-format';
-
-const ICON = { width: 14, height: 14, strokeWidth: 1.8 } as const;
 
 /** Space- or comma-separated lowercase slugs; anything else is named and dropped. */
 function parseScopes(raw: string): { scopes: string[]; rejected: string[] } {
@@ -63,17 +61,6 @@ function parseScopes(raw: string): { scopes: string[]; rejected: string[] } {
   }
   return { scopes, rejected };
 }
-
-const FIELD: React.CSSProperties = {
-  width: '100%',
-  fontFamily: 'inherit',
-  fontSize: 12.5,
-  padding: '7px 9px',
-  borderRadius: 4,
-  border: '1px solid var(--paper-2)',
-  background: 'var(--paper-0)',
-  color: 'var(--ink-1)',
-};
 
 function Row({
   id,
@@ -87,14 +74,8 @@ function Row({
   hint?: React.ReactNode;
 }) {
   return (
-    <div style={{ marginBottom: 10 }}>
-      <label
-        htmlFor={id}
-        className="cx-col-h"
-        style={{ marginBottom: 4, display: 'block' }}
-      >
-        {label}
-      </label>
+    <div className="cx-field">
+      <label htmlFor={id}>{label}</label>
       {children}
       {hint ? <p className="cx-ctl-note">{hint}</p> : null}
     </div>
@@ -179,36 +160,21 @@ export function HouseServerControls({
 
   if (!canManage) {
     return (
-      <p className="cx-ctl-note" style={{ marginTop: 10, maxWidth: 640 }}>
-        Declaring a server and revoking one are the house&rsquo;s acts, and the
-        gateway refuses both for anyone who is not a manager or an owner. They
-        are not hidden from you — they are listed here so the register says what
-        exists and who may do it.
+      <p className="cx-ctl-note">
+        Declaring a server and revoking one are the house&rsquo;s acts: the gateway refuses both for anyone who is not a
+        manager or an owner.
       </p>
     );
   }
 
   return (
-    <div style={{ marginTop: 12, maxWidth: 640 }}>
+    <div className="cx-servers">
       {open ? (
-        <div
-          style={{
-            border: '1px solid var(--paper-2)',
-            borderRadius: 6,
-            padding: '14px 15px',
-            background: 'var(--paper-1)',
-          }}
-        >
-          <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--ink-2)' }}>
-            <strong style={{ color: 'var(--ink-1)' }}>Declare a server.</strong> Four
-            fields, and only four. A raw configuration editor is what this idiom
-            refuses — the operator runs a restaurant.
-          </p>
-
+        <div>
+          <h3 className="cx-sub">Declare a server</h3>
           <Row id="cx-mcp-name" label="Name">
             <input
               id="cx-mcp-name"
-              style={FIELD}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="House POS bridge"
@@ -222,7 +188,6 @@ export function HouseServerControls({
           >
             <input
               id="cx-mcp-url"
-              style={FIELD}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://bridge.example.com"
@@ -245,7 +210,6 @@ export function HouseServerControls({
           >
             <input
               id="cx-mcp-scopes"
-              style={FIELD}
               value={scopeText}
               onChange={(e) => setScopeText(e.target.value)}
               placeholder="inventory:read orders:read"
@@ -270,7 +234,6 @@ export function HouseServerControls({
               id="cx-mcp-secret"
               type="password"
               autoComplete="off"
-              style={{ ...FIELD, opacity: canStoreSecret ? 1 : 0.55 }}
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
               disabled={!canStoreSecret}
@@ -278,10 +241,10 @@ export function HouseServerControls({
             />
           </Row>
 
-          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+          <div className="cx-ctl">
             <button
               type="button"
-              className="cx-btn is-seal"
+              className="hl-btn"
               onClick={() => void declare()}
               disabled={!valid || declaring}
             >
@@ -289,7 +252,7 @@ export function HouseServerControls({
             </button>
             <button
               type="button"
-              className="cx-btn"
+              className="hl-btn" data-tone="quiet"
               onClick={() => setOpen(false)}
               disabled={declaring}
             >
@@ -303,36 +266,20 @@ export function HouseServerControls({
           ) : null}
         </div>
       ) : (
-        <button type="button" className="cx-btn is-seal" onClick={() => setOpen(true)}>
-          <Plus {...ICON} aria-hidden /> Declare a server
+        <button type="button" className="hl-btn" onClick={() => setOpen(true)}>
+          Declare a server
         </button>
       )}
 
       {live.length > 0 ? (
-        <div style={{ marginTop: 14 }}>
-          <span className="cx-col-h">Revoke an attachment</span>
-          <p className="cx-ctl-note" style={{ marginTop: 0 }}>
-            Revoking destroys the stored sign-in and cannot be undone by
-            declaring the same server again — the revoked row stays. It is the
-            one act here that carries the seal.
+        <Why label={`Revoke a server · ${live.length}`}>
+          <p className="cx-ctl-note">
+            Revoking destroys the stored sign-in and cannot be undone by declaring the same server again — the revoked
+            row stays.
           </p>
           {live.map((s) => (
-            <div
-              key={s.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-                padding: '8px 0',
-                borderTop: '1px solid var(--paper-2)',
-              }}
-            >
-              <span style={{ fontSize: 12.5, color: 'var(--ink-1)' }}>
-                <ShieldOff {...ICON} aria-hidden style={{ verticalAlign: '-2px' }} />{' '}
-                {s.name}
-              </span>
+            <div key={s.id} className="cx-revoke">
+              <span>{s.name}</span>
               <HoldToApprove
                 label={`Hold to revoke ${s.name}`}
                 onApprove={() => void revoke(s.id, s.name)}
@@ -340,14 +287,14 @@ export function HouseServerControls({
               />
             </div>
           ))}
-        </div>
+        </Why>
       ) : null}
 
       {msg ? (
         <p
           role="status"
-          className="cx-ctl-note"
-          style={{ color: msg.tone === 'error' ? 'var(--ink-1)' : 'var(--ink-2)' }}
+          className="cx-said"
+          data-tone={msg.tone}
         >
           {msg.text}
         </p>
