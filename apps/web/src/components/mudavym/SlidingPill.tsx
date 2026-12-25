@@ -33,19 +33,20 @@ interface Props<T extends string> {
 /**
  * A segmented control with one pill that slides under the active option
  * (design critic N-12), instead of each option filling in place. The pill is
- * placed by two custom properties measured from the active button, and moves
- * on transform only; `styles/motion.css` carries the spring, and the reduced
- * motion tier that drops it. It keeps the app's toggle pattern: a group of buttons with `aria-pressed`.
+ * placed by custom properties measured from the active button. It lies under
+ * the whole row and shows only where the active option is, so it moves and
+ * changes width on `clip-path` alone. It keeps the app's toggle pattern: a group of buttons with `aria-pressed`.
  */
 export function SlidingPill<T extends string>({ options, value, onChange, ariaLabel, className, testId, role = 'group' }: Props<T>) {
   const tabs = role === 'tablist';
   const root = useRef<HTMLDivElement | null>(null);
-  const [box, setBox] = useState<{ x: number; w: number } | null>(null);
+  const [box, setBox] = useState<{ x: number; w: number; full: number } | null>(null);
   const [ready, setReady] = useState(false);
 
   const measure = useCallback(() => {
     const el = root.current?.querySelector<HTMLElement>('[aria-pressed="true"], [aria-selected="true"]');
-    if (el) setBox({ x: el.offsetLeft, w: el.offsetWidth });
+    const last = root.current?.lastElementChild as HTMLElement | null | undefined;
+    if (el && last) setBox({ x: el.offsetLeft, w: el.offsetWidth, full: last.offsetLeft + last.offsetWidth });
   }, []);
 
   useLayoutEffect(measure, [measure, value, options]);
@@ -60,7 +61,7 @@ export function SlidingPill<T extends string>({ options, value, onChange, ariaLa
     };
   }, [measure]);
 
-  const style = box ? ({ '--pill-x': `${box.x}px`, '--pill-w': `${box.w}px` } as CSSProperties) : undefined;
+  const style = box ? ({ '--pill-x': `${box.x}px`, '--pill-w': `${box.w}px`, '--pill-full': `${box.full}px` } as CSSProperties) : undefined;
 
   return (
     <div
