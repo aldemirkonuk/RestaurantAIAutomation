@@ -55,7 +55,7 @@ const low = [
 const oneTap = (n, title, description, priority, status, ago, more = {}) => ({ id: `t${n}`, restaurantId: HOUSE, userId: 'e2e-test-user-001', actionType: 'custom', title, description, actionUrl: null, priority, icon: null, status, relatedOrderId: null, createdAt: at(ago), ...more })
 const actions = [
   oneTap(1, 'Count the terrace fridge before Friday', 'Elif saw two open Blush Rosé boxes that were never put away.', 'high', 'pending', 0.2),
-  oneTap(2, 'Confirm the Suvla delivery', '24 bottles of Grand Reserve Karasakız 2019, due this morning.', 'urgent', 'pending', 0.3, { actionType: 'confirm_delivery', relatedOrderId: 'o11' }),
+  oneTap(2, 'Confirm the Suvla delivery', '24 bottles of Grand Reserve Karasakız 2019, due this morning.', 'urgent', 'pending', 0.3, { actionType: 'delivery_confirm', relatedOrderId: 'o11' }),
   oneTap(3, 'Call Balıkçı Hasan about New Year’s Eve', 'He needs the kilo count by Saturday noon.', 'medium', 'pending', 1),
   oneTap(4, 'Print the winter wine list', 'Two corrections are waiting from Mehmet Can Özdemir.', 'low', 'pending', 3),
   oneTap(5, 'Ask the landlord about the terrace heaters', null, 'low', 'pending', 8),
