@@ -22,7 +22,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import { Link, MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type {
@@ -268,7 +268,7 @@ const base = {
   activeRestaurantId: 'r1',
   authLoading: false,
   bottles: [] as BottleVM[] | null,
-  building: { titles: 0, bottles: 0, belowPar: 0, offBook: 0, parUnset: 0 },
+  building: { titles: 0, bottles: 0, belowPar: 0, offBook: 0, parUnset: 0, wines: { titles: 0, bottles: 0, belowPar: 0, parUnset: 0 } },
   providers: [],
   bookTruncated: false,
   bookTotal: null as number | null,
@@ -509,7 +509,7 @@ describe('CellarNext — the parent surface', () => {
       cellarKnown: false,
       cellarError: 'ECONNREFUSED',
       registers: readout(),
-      building: { titles: null, bottles: null, belowPar: null, offBook: null, parUnset: null },
+      building: { titles: null, bottles: null, belowPar: null, offBook: null, parUnset: null, wines: { titles: null, bottles: null, belowPar: null, parUnset: null } },
     };
     draw();
     expect(screen.getByText(/could not be read \(ECONNREFUSED\)/)).toBeInTheDocument();
@@ -535,9 +535,27 @@ describe('CellarNext — the parent surface', () => {
   });
 });
 
+describe('CellarNext — the button to the low wines', () => {
+  const at = (belowPar: number, over = {}) => {
+    mock.current = { ...base, registers: readout(), cellarKnown: true, building: { titles: 86, bottles: 400, belowPar: 30, offBook: 12, parUnset: 0, wines: { titles: 74, bottles: 300, belowPar, parUnset: 0 } }, ...over };
+    draw();
+  };
+  it('says how many wines it leads to, beside the count of everything low', () => {
+    at(24);
+    expect(screen.getByRole('link', { name: 'See 24 wines running low' })).toHaveAttribute('href', '/wines?show=low');
+  });
+  it('is not offered when only spirits are low, or when stock could not be read', () => {
+    at(0);
+    expect(screen.queryByRole('link', { name: /running low/ })).toBeNull();
+    cleanup();
+    at(24, { cellarError: 'HTTP 503' });
+    expect(screen.queryByRole('link', { name: /running low/ })).toBeNull();
+  });
+});
+
 describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', () => {
   it('holds the tile grid — no default four, then a swap — while settings are still loading', () => {
-    mock.current = { ...base, registers: readout(), building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1 } };
+    mock.current = { ...base, registers: readout(), building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1, wines: { titles: 9, bottles: 40, belowPar: 2, parUnset: 1 } } };
     mock.settings = { ...mock.settings, loading: true };
     draw();
     const section = screen.getByText('In the building tonight').closest('section')!;
@@ -549,7 +567,7 @@ describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', ()
   });
 
   it('says the configuration could not be read, and draws no tiles — never the default four dressed up as an answer', () => {
-    mock.current = { ...base, registers: readout(), building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1 } };
+    mock.current = { ...base, registers: readout(), building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1, wines: { titles: 9, bottles: 40, belowPar: 2, parUnset: 1 } } };
     mock.settings = {
       ...mock.settings,
       loading: false,
@@ -578,7 +596,7 @@ describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', ()
     mock.current = {
       ...base,
       registers: readout({ carried: ['wines', 'beer'] }),
-      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1 },
+      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 0, parUnset: 1, wines: { titles: 9, bottles: 40, belowPar: 2, parUnset: 1 } },
     };
     mock.settings = {
       ...mock.settings,
@@ -608,7 +626,7 @@ describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', ()
     mock.current = {
       ...base,
       registers: readout(),
-      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 3, parUnset: 1 },
+      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 3, parUnset: 1, wines: { titles: 9, bottles: 40, belowPar: 2, parUnset: 1 } },
     };
     mock.settings = {
       ...mock.settings,
@@ -644,7 +662,7 @@ describe('CellarNext — "In the building tonight" (ADR 0160 sec110 item 2)', ()
     mock.current = {
       ...base,
       registers: readout(),
-      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 3, parUnset: 1 },
+      building: { titles: 9, bottles: 40, belowPar: 2, offBook: 3, parUnset: 1, wines: { titles: 9, bottles: 40, belowPar: 2, parUnset: 1 } },
     };
     mock.settings = {
       ...mock.settings,

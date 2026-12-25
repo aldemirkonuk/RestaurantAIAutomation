@@ -160,6 +160,7 @@ describe('the cocktail list cost columns', () => {
     });
     mount();
     await waitFor(() => expect(screen.getByTestId('cocktails-costs-unread')).toBeInTheDocument());
+    expect(text('cocktails-to-finish-said')).toBe('not read');
     expect(text(`drink-cost-${GT}`)).toBe('—');
     expect(text(`drink-share-${GT}`)).toBe('—');
   });
@@ -178,6 +179,8 @@ describe('the cocktail list cost columns', () => {
     expect(text(`drink-cost-${GT}`)).toBe('—');
     expect(text(`drink-share-${GT}`)).toBe('—');
     expect(text(`drink-cost-${SOUR}`)).toBe('—');
+    // The shut fold stands in for its notices: no count, and never "nothing".
+    expect(text('cocktails-to-finish-said')).toBe('costs not read');
     // The drinks were read: the list still says which have no recipe, and does not call the whole read failed.
     expect(screen.getByTestId('no-recipe-yet')).toHaveTextContent('1 of 4 drinks');
     expect(screen.queryByTestId('cocktails-allergens-unread')).toBeNull();

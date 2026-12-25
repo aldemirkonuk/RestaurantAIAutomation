@@ -180,8 +180,8 @@ function figuresFor(
       // Measured live 2026-09-02: the catalogue read returns exactly its
       // 500-row cap, so "titles in the book" would be a claim about the library
       // when it is only a claim about this read. The label says which.
-      ['in the cellar', data.building.titles],
-      ['bottles on hand', data.building.bottles],
+      ['in the cellar', data.building.wines.titles],
+      ['bottles on hand', data.building.wines.bottles],
       [data.bookTruncated ? 'read, capped' : 'in the book', inBook],
     ];
   }
@@ -256,7 +256,7 @@ export default function Registers({ data, name }: { data: CellarData; name: stri
       ? REGISTER_ORDER
       : REGISTER_ORDER.filter((id) => readoutById.get(id)?.carried === true);
 
-  const { bottles, titles, belowPar } = data.building;
+  const { bottles, titles, belowPar, wines } = data.building;
   // Nobody has said what this house pours and its books hold nothing: one next step, not a page of zeros.
   const fresh = unknown && data.cellarKnown && titles === 0;
   const stranded = registers?.stranded ?? [];
@@ -381,8 +381,8 @@ export default function Registers({ data, name }: { data: CellarData; name: stri
           : fresh ? 'Nothing here yet.'
           : <><b>{count(bottles)}</b> bottles on hand · <b className={belowPar ? 'cl-low' : undefined}>{count(belowPar)}</b> running low</>
         }
-        action={fresh || data.registersLoading ? undefined : belowPar && shown.includes('wines') ? (
-          <Link to="/wines?show=low" className="cl-btn cl-focus" data-main="true" style={{ textDecoration: 'none' }}>See wines running low</Link>
+        action={fresh || data.registersLoading ? undefined : wines.belowPar && !data.cellarError && shown.includes('wines') ? (
+          <Link to="/wines?show=low" className="cl-btn cl-focus" data-main="true" style={{ textDecoration: 'none' }}>See {count(wines.belowPar)} {wines.belowPar === 1 ? 'wine' : 'wines'} running low</Link>
         ) : (
           <Link to="/inventory" className="cl-btn cl-focus" data-main="true" style={{ textDecoration: 'none' }}>Open inventory</Link>
         )}

@@ -168,6 +168,8 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .cl-btn[data-ma
 /* ── a record beside its list ──────────────────────────────────────────── */
 .cl-page .cl-split { margin-top: 0; }
 .cl-page .cl-split-grid { gap: 16px; }
+/* Opening a record moves focus to it; the browser's scroll must stop under the app's fixed bar. */
+.cl-page .cl-split-leaf { scroll-margin-top: 72px; }
 .cl-page .cl-split-index { max-height: min(calc(100vh - 220px), 460px); }
 .cl-page .cl-split-leaf :is(.cl-facts .cl-num) { white-space: normal; }
 .cl-page .cl-split-leaf .cl-stack { grid-template-columns: minmax(0, 1fr); }
@@ -230,6 +232,14 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .cl-btn[data-ma
   .cl-page .cl-rows tbody tr:not(.cl-gap, .cl-openrow) > :is(td:first-child, td[data-key='true']) { display: block; }
   .cl-page .cl-rows tbody tr[data-ours] > td:first-child { box-shadow: none; }
   .cl-rows .cl-gap > td, .cl-rows .cl-openrow > td { display: block; }
+  /* A drink keeps the figures a phone could once reach by scrolling sideways; its allergens, while one is being checked. */
+  .cl-page .cl-rows.cl-table--drinks tbody tr > td[data-say] { display: block; width: auto; min-width: 0; font-size: 12px; color: var(--ink-4); }
+  .cl-page .cl-rows.cl-table--drinks tbody tr > td[data-say]::before { content: attr(data-say) ' '; }
+  .cl-page .cl-rows.cl-table--drinks tbody td.cl-col-sold { text-align: left !important; }
+  .cl-page .cl-rows.cl-table--drinks tbody td[data-say] .cl-sub { display: inline; margin-left: 4px; }
+  .cl-page .cl-rows.cl-table--drinks[data-allergen='true'] tbody tr > td:last-child { display: block; grid-column: 1 / -1; }
+  .cl-page .cl-rows.cl-table--drinks[data-allergen='true'] tbody tr > td:last-child::before { content: 'Allergens: '; color: var(--ink-4); }
+  .cl-find > .cl-allergen-check:has(> p) { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cl-page :is(.cl-btn, .cl-tab, .cl-reg, .cl-fold > summary, .cl-table td), .cl-fold > summary::after { transition: none; }

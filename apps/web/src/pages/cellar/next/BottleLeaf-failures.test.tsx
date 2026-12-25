@@ -166,6 +166,16 @@ beforeEach(() => {
   api.bringIn.mockReset();
 });
 
+describe('BottleLeaf — a house that sends as the hold completes', () => {
+  it('says so in the open, not behind a press', () => {
+    mount(cellarRow());
+    const note = screen.getByTestId('order-ceremony-note');
+    expect(note).toHaveTextContent('sends the moment the hold completes');
+    expect(screen.queryByRole('button', { name: 'What happens when you hold' })).toBeNull();
+    expect(note.closest('.cl-panel')!.querySelector('details:not([open])')!.contains(note)).toBe(false);
+  });
+});
+
 describe('BottleLeaf — a vendor order that failed', () => {
   it('a refused order says why once, in plain words, and that nothing was sent', async () => {
     api.post.mockRejectedValue(answered(403));

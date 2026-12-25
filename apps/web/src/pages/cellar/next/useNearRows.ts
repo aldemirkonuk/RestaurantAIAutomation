@@ -9,6 +9,7 @@
  * Give the list element `listRef`, every row `data-row={index}`, and draw `parts`.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 /** Rows drawn past each edge of the screen: a fast scroll and a Tab both land on a real row. */
 const SPARE = 6;
@@ -70,7 +71,13 @@ export function useNearRows<T extends HTMLElement>(keys: readonly string[], gues
     // Capture: the page scrolls inside the shell or an index of its own, not always the window.
     window.addEventListener('scroll', look, { capture: true, passive: true });
     window.addEventListener('resize', look);
+    // Paper has no scrollbar: the whole list is drawn before the page is laid out for print.
+    const whole = () => flushSync(() => setSpan([-Infinity, Infinity]));
+    window.addEventListener('beforeprint', whole);
+    window.addEventListener('afterprint', look);
     return () => {
+      window.removeEventListener('beforeprint', whole);
+      window.removeEventListener('afterprint', look);
       window.removeEventListener('scroll', look, { capture: true });
       window.removeEventListener('resize', look);
     };

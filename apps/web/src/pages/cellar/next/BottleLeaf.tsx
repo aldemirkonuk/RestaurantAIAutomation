@@ -503,22 +503,18 @@ export default function BottleLeaf({
               />
             )}
           </div>
-          {!settings.loading && settings.data.holdCeremonyConfigured ? (
-            <Why label="What happens when you hold">
-            <p data-testid="order-ceremony-note">
-              {
-                // FIXED 2026-09-19 (cellar re-verification, blocking): the
-                // `auto` line used to say "sends an order on one click, no
-                // hold" — the exact design ADR 0160 sec110 item 6's
-                // correction rules out. Both ceremonies hold; `auto` only
-                // skips the "are you sure?" that follows it.
-                settings.data.holdCeremony === 'hold'
-                  ? 'This house holds every order, then asks "are you sure?", before it sends — changed in Settings › Cellar.'
-                  : 'This house holds every order, then sends the moment the hold completes — no "are you sure?" — changed in Settings › Cellar.'
-              }
+          {/* `auto` sends to the vendor with no second question, so that is said in the open, not behind a press. */}
+          {settings.loading || !settings.data.holdCeremonyConfigured ? null : settings.data.holdCeremony === 'auto' ? (
+            <p className="cl-note" style={{ marginTop: 8 }} data-testid="order-ceremony-note">
+              This house holds every order, then sends the moment the hold completes — no "are you sure?" — changed in Settings › Cellar.
             </p>
+          ) : (
+            <Why label="What happens when you hold">
+              <p data-testid="order-ceremony-note">
+                This house holds every order, then asks "are you sure?", before it sends — changed in Settings › Cellar.
+              </p>
             </Why>
-          ) : null}
+          )}
         </section>
 
         <div>

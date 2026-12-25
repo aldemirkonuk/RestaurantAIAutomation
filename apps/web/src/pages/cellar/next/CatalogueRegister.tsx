@@ -455,6 +455,11 @@ export default function CatalogueRegister({
             {count(shown?.length ?? null)} of {count(reg.counts.total)}
             {reg.catalogue.truncated ? ' · the catalogue holds more than is read' : ''}
           </p>
+          {shown && shown.length > 0 && columns.some((c) => c.id === 'books') ? (
+            <p className="cl-count cl-desk-only" data-testid="book-marks-key">
+              Our record, mark by mark: {BOOK_ORDER.map((b) => BOOK_LABEL[b]).join(', ')}
+            </p>
+          ) : null}
 
           <Unread data={reg} />
 

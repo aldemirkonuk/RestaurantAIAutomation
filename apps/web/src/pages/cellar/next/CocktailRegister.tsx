@@ -572,6 +572,12 @@ export default function CocktailRegister({
           </button>
   );
   const toFinish = new Set([...bareIds, ...uncostedIds, ...unpricedIds, ...goneIds]).size;
+  // The fold is shut, so its line stands in for what is inside: no count while part of it is unread.
+  const finishSaid = figures.error ? 'not read'
+    : !listFiguresRead || !data ? ''
+    : figures.costsUnread ? 'costs not read'
+    : figures.goodsUnread ? 'goods not read'
+    : toFinish === 0 ? 'nothing on these drinks' : `${toFinish} of ${data.rows.length} drinks`;
 
   return (
     <div className="cl-cocktails cl-touch" data-testid="cocktail-register" data-settling={settling ? 'true' : undefined}>
@@ -756,7 +762,7 @@ export default function CocktailRegister({
           {seesCost && data.rows.length > 0 ? (
             <details className="cl-fold cl-fold--finish" data-testid="cocktails-to-finish">
               <summary className="cl-focus">
-                To finish <small>{!listFiguresRead ? '' : toFinish === 0 ? 'nothing on these drinks' : `${toFinish} of ${data.rows.length} drinks`}</small>
+                To finish <small data-testid="cocktails-to-finish-said">{finishSaid}</small>
               </summary>
               <div className="cl-stack">
               {seesCost ? (
@@ -914,7 +920,7 @@ export default function CocktailRegister({
           ) : (
             <>
             <div className="cl-frame">
-              <table className="cl-table cl-rows cl-table--drinks" data-every={allFigures ? 'true' : 'false'}>
+              <table className="cl-table cl-rows cl-table--drinks" data-every={allFigures ? 'true' : 'false'} data-allergen={allergen ? 'true' : undefined}>
                 <thead>
                   <tr>
                     <th scope="col">Cocktail</th>
@@ -978,12 +984,12 @@ export default function CocktailRegister({
                           <MenuPriceCell id={c.id} menu={menu.byId?.get(c.id)} say={money} />
                         </td>
                       ) : null}
-                      <td className="cl-num cl-col-sold" style={{ textAlign: 'right' }} data-testid={`drink-sold-${c.id}`}>{soldCell(c.id)}</td>
+                      <td className="cl-num cl-col-sold" data-say="Sold" style={{ textAlign: 'right' }} data-testid={`drink-sold-${c.id}`}>{soldCell(c.id)}</td>
                       {fc ? (
                         <td className="cl-num cl-quiet" style={{ textAlign: 'right' }} data-testid={`drink-cost-${c.id}`}>{fc.cost}</td>
                       ) : null}
                       {fc ? (
-                        <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-share-${c.id}`}>{fc.share}</td>
+                        <td className="cl-num cl-col-share" data-say="Pour cost" style={{ textAlign: 'right' }} data-testid={`drink-share-${c.id}`}>{fc.share}</td>
                       ) : null}
                       {fc ? (
                         <td className="cl-num cl-quiet" style={{ textAlign: 'right' }} data-testid={`drink-margin-${c.id}`}>{fc.margin}</td>

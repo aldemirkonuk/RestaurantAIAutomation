@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nearParts, useNearRows } from './useNearRows';
 
@@ -73,5 +73,13 @@ describe('useNearRows', () => {
   it('keeps the row a record was opened from', () => {
     render(<List keep={250} />);
     expect(screen.getByRole('button', { name: 'Row 250' })).toBeInTheDocument();
+  });
+
+  it('draws every row for print, then lets go', () => {
+    render(<List />);
+    act(() => { window.dispatchEvent(new Event('beforeprint')); });
+    expect(screen.getAllByRole('button')).toHaveLength(300);
+    act(() => { window.dispatchEvent(new Event('afterprint')); });
+    expect(screen.getAllByRole('button').length).toBeLessThan(40);
   });
 });

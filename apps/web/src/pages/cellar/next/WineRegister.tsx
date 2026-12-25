@@ -308,6 +308,8 @@ export default function WineRegister({ data }: { data: CellarData }) {
       if (region !== 'all' && b.region !== region) return false;
       if (vintage !== 'all' && String(b.vintage) !== vintage) return false;
       if (format !== 'all' && String(b.bottleSizeMl) !== format) return false;
+      // Unread, no bottle can be placed in the cellar or out of it.
+      if (cellarFilter !== 'all' && !data.cellarKnown) return false;
       if (cellarFilter === 'in' && !b.cellar) return false;
       if (cellarFilter === 'out' && b.cellar) return false;
       if (cellarFilter === 'par' && !isLow(b)) return false;
@@ -323,7 +325,7 @@ export default function WineRegister({ data }: { data: CellarData }) {
         typeof av === 'number' && typeof zv === 'number' ? av - zv : String(av).localeCompare(String(zv));
       return asc ? c : -c;
     });
-  }, [bottles, query, style, country, region, vintage, format, cellarFilter, sortKey, asc]);
+  }, [bottles, query, style, country, region, vintage, format, cellarFilter, sortKey, asc, data.cellarKnown]);
 
   // A bottle a link names opens whatever the list is narrowed to.
   const open = bottles?.find((b) => b.id === openId) ?? null;
@@ -350,9 +352,37 @@ export default function WineRegister({ data }: { data: CellarData }) {
 
   const sifted = [style, country, region, vintage, format].filter((v) => v !== 'all').length + (cellarFilter === 'out' ? 1 : 0);
   // This house's own bottles can sit past the part of the library read so far.
-  const beyond = data.bookTruncated && data.cellarKnown
-    && (data.building.titles ?? 0) - (data.building.offBook ?? 0) > held;
-  const none = data.cellarKnown && data.building.titles === 0 && held === 0 && !data.bookError;
+  const mine = data.building.wines;
+  const beyond = data.bookTruncated && data.cellarKnown && (mine.titles ?? 0) > held;
+  const none = data.cellarKnown && !data.cellarError && mine.titles === 0 && held === 0 && !data.bookError;
+  // A failed re-read keeps the last rows but says nothing about now: neither an empty answer nor a count is claimed on it.
+  const cellarUnread = !data.cellarKnown || Boolean(data.cellarError);
+  const byCellar = cellarFilter !== 'all';
+  const lowBeyond = Math.max(0, (mine.belowPar ?? 0) - low);
+  // A named bottle the book does not hold is said, not ignored.
+  const linkedMissing = Boolean(linked && openId === linked && bottles && !open && !data.bookError);
+  const nothingShown = (): string => {
+    if ((bottles?.length ?? 0) === 0) return 'The book is open and empty — the library holds no titles.';
+    if (byCellar && cellarUnread) {
+      const what = cellarFilter === 'par' ? 'What is running low' : 'What is in the cellar';
+      return data.cellarError ? `${what} is not known: the cellar could not be read.` : `${what} is not known yet: the cellar is still being counted.`;
+    }
+    const plain = query.trim() === '' && sifted === 0;
+    if (cellarFilter === 'par' && plain) {
+      if (data.bookTruncated) {
+        return lowBeyond > 0
+          ? `None in the part of the library read so far. ${count(lowBeyond)} ${lowBeyond === 1 ? 'wine running low is' : 'wines running low are'} further down it.`
+          : 'None in the part of the library read so far.';
+      }
+      if ((mine.parUnset ?? 0) > 0) {
+        return mine.parUnset === mine.titles
+          ? 'No wine here has a par set, so none can be said to run low.'
+          : `No wine with a par set is running low. ${count(mine.parUnset)} ${mine.parUnset === 1 ? 'has' : 'have'} no par set.`;
+      }
+      return 'Nothing is running low.';
+    }
+    return data.bookTruncated ? 'No title in the part of the library read so far matches.' : 'No title in the book matches.';
+  };
   const clearSifts = () => {
     setQuery('');
     setStyle('all');
@@ -372,7 +402,7 @@ export default function WineRegister({ data }: { data: CellarData }) {
           : data.cellarError ? 'What is in the cellar could not be read.'
           : !data.cellarKnown ? 'Counting the cellar…'
           : none ? 'None in your cellar yet.'
-          : <><b>{count(data.building.titles)}</b> in the cellar · <b className={data.building.belowPar ? 'cl-low' : undefined}>{count(data.building.belowPar)}</b> running low</>
+          : <><b>{count(mine.titles)}</b> in the cellar · <b className={mine.belowPar ? 'cl-low' : undefined}>{count(mine.belowPar)}</b> running low</>
         }
         more={none ? undefined : (
           <button type="button" className="cl-btn cl-focus" onClick={() => setScanning(true)}>Read a menu</button>
@@ -420,8 +450,8 @@ export default function WineRegister({ data }: { data: CellarData }) {
           value={cellarFilter === 'out' ? 'all' : cellarFilter}
           onChange={setCellarFilter}
           options={[
-            { value: 'in', label: 'In the cellar', count: data.cellarKnown ? held : EM },
-            { value: 'par', label: 'Low', count: data.cellarKnown ? low : EM },
+            { value: 'in', label: 'In the cellar', count: cellarUnread ? EM : (mine.titles ?? EM) },
+            { value: 'par', label: 'Low', count: cellarUnread ? EM : (mine.belowPar ?? EM) },
             { value: 'all', label: 'Library' },
           ]}
         />
@@ -502,12 +532,21 @@ export default function WineRegister({ data }: { data: CellarData }) {
       <p className="cl-count" data-testid="wine-register-count" role="status" style={{ margin: '8px 0' }}>
         {shown === null
           ? 'Opening the book…'
+          : byCellar && !data.cellarKnown
+            ? `${(bottles?.length ?? 0).toLocaleString('en-US')} titles read`
           : `${shown.length.toLocaleString('en-US')} of ${(bottles?.length ?? 0).toLocaleString('en-US')} titles`}
         {data.bookTruncated ? ` · first ${data.bookLimit.toLocaleString('en-US')} read` : ''}
       </p>
       {beyond ? (
         <p className="cl-said" data-testid="wine-beyond" style={{ marginBottom: 12 }}>
           Some of your bottles are further down the library. Load more, below, to see them.
+        </p>
+      ) : null}
+      {linkedMissing ? (
+        <p className="cl-said" role="status" data-testid="wine-link-missing" style={{ marginBottom: 12 }}>
+          {data.bookTruncated
+            ? 'The bottle that link names is not in the part of the library read so far. Load more, below, to look for it.'
+            : 'The bottle that link names is not in the library.'}
         </p>
       ) : null}
 
@@ -583,8 +622,8 @@ export default function WineRegister({ data }: { data: CellarData }) {
       ) : null}
       {data.cellarError ? (
         <p role="alert" className="cl-said" style={{ marginBottom: 12 }}>
-          The cellar could not be read ({data.cellarError}) — “on hand” is unknown for every title
-          below, not zero.
+          The cellar could not be read ({data.cellarError}) —{' '}
+          {data.cellarKnown ? '“on hand” below is from the read before it.' : '“on hand” is unknown for every title below, not zero.'}
         </p>
       ) : null}
 
@@ -659,13 +698,7 @@ export default function WineRegister({ data }: { data: CellarData }) {
             </div>
           ) : shown.length === 0 ? (
             <div className="cl-start">
-              <p style={{ margin: 0 }}>
-                {(bottles?.length ?? 0) === 0
-                  ? 'The book is open and empty — the library holds no titles.'
-                  : cellarFilter === 'par' && query === '' && sifted === 0
-                    ? 'Nothing is running low.'
-                    : 'No title in the book matches.'}
-              </p>
+              <p style={{ margin: 0 }} data-testid="wine-none-shown">{nothingShown()}</p>
               {(bottles?.length ?? 0) > 0 ? (
                 <button type="button" className="cl-btn cl-focus" onClick={clearSifts}>Show every title</button>
               ) : null}

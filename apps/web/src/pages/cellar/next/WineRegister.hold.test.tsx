@@ -19,12 +19,12 @@ vi.mock('../../../hooks/queries/useProviderQueries', () => ({
   useRecommendedProviders: () => ({ data: undefined, isError: false }),
 }));
 
-function mount(over: Record<string, unknown>) {
+function mount(over: Record<string, unknown>, at = '/wines') {
   const data = {
     activeRestaurantId: 'r1',
     authLoading: false,
     bottles: null,
-    building: { titles: 0, bottles: 0, belowPar: 0, offBook: 0, parUnset: 0 },
+    building: { titles: 0, bottles: 0, belowPar: 0, offBook: 0, parUnset: 0, wines: { titles: 0, bottles: 0, belowPar: 0, parUnset: 0 } },
     providers: [],
     bookTruncated: false,
     bookLimit: 500,
@@ -44,7 +44,7 @@ function mount(over: Record<string, unknown>) {
   } as unknown as CellarData;
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <QueryClientProvider client={qc}>
         <WineRegister data={data} />
       </QueryClientProvider>
@@ -121,5 +121,52 @@ describe('the On hand column keeps its width before the cellar read lands (p16-2
       /min-width:\s*1001px\)\s*and\s*\(max-width:\s*1366px\)\s*\{\s*\.cl-table \.cl-col-onhand\s*\{\s*width:\s*168px;\s*min-width:\s*168px/,
     );
     expect(css.match(/\.cl-col-onhand[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(/transition|animation/);
+  });
+});
+
+describe('/wines?show=low never turns an unread cellar into a clean bill of health', () => {
+  const row = (stockLive: number, thresholdMin: number | null) => ({ inventoryId: 'i1', stockLive, thresholdMin, providerId: null, providerName: null, lastCountedAt: null });
+  const wines = (over = {}) => ({ titles: 98, bottles: 400, belowPar: 42, offBook: 12, parUnset: 0, wines: { titles: 86, bottles: 300, belowPar: 0, parUnset: 0, ...over } });
+  const low = (over: Record<string, unknown>) => mount({ booking: false, bottles: book, building: wines(), ...over }, '/wines?show=low');
+
+  it('says it is not known when the cellar could not be read', () => {
+    low({ cellarError: 'HTTP 503' });
+    expect(screen.getByTestId('wine-none-shown')).toHaveTextContent('What is running low is not known: the cellar could not be read.');
+    expect(screen.queryByText(/Nothing is running low/)).toBeNull();
+    expect(screen.getByTestId('wine-register-count')).not.toHaveTextContent('0 of');
+  });
+  it('says the same when a re-read failed over rows read earlier', () => {
+    low({ cellarKnown: true, cellarError: 'HTTP 503' });
+    expect(screen.getByTestId('wine-none-shown')).toHaveTextContent('is not known');
+    expect(screen.getByRole('alert')).toHaveTextContent('from the read before it');
+  });
+  it('says it is still being counted while the cellar loads', () => {
+    low({});
+    expect(screen.getByTestId('wine-none-shown')).toHaveTextContent('What is running low is not known yet: the cellar is still being counted.');
+  });
+  it('says so when only part of the library is read, and how many low wines are past it', () => {
+    low({ cellarKnown: true, bookTruncated: true, building: wines({ belowPar: 9 }) });
+    expect(screen.getByTestId('wine-none-shown')).toHaveTextContent('None in the part of the library read so far. 9 wines running low are further down it.');
+    // The filter counts the same wines the head does.
+    expect(screen.getByRole('group', { name: 'Cellar' })).toHaveTextContent(/In the cellar\s*86\s*Low\s*9/);
+  });
+  it('claims it only over a whole read, and names the wines with no par', () => {
+    const clean = low({ cellarKnown: true });
+    expect(screen.getByTestId('wine-none-shown')).toHaveTextContent('Nothing is running low.');
+    clean.unmount();
+    low({ cellarKnown: true, building: wines({ parUnset: 5 }) });
+    expect(screen.getByTestId('wine-none-shown')).toHaveTextContent('No wine with a par set is running low. 5 have no par set.');
+  });
+  it('heads the page with the wines, not every item the house stocks', () => {
+    mount({ booking: false, cellarKnown: true, bottles: [{ ...book[0], cellar: row(1, 4) }], building: wines({ titles: 74, belowPar: 24 }) });
+    expect(screen.getByText('74', { selector: 'b' }).parentElement).toHaveTextContent('74 in the cellar · 24 running low');
+    expect(screen.queryByText('98')).toBeNull();
+  });
+});
+
+describe('/wines?wineId= says when the bottle it names is not here', () => {
+  it('offers the rest of the library while part of it is unread', () => {
+    mount({ booking: false, bottles: book, bookTruncated: true }, '/wines?wineId=b9');
+    expect(screen.getByTestId('wine-link-missing')).toHaveTextContent('Load more, below, to look for it.');
   });
 });

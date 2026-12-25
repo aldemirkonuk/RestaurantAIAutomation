@@ -85,6 +85,7 @@ describe('/cocktails?gone=1 when the goods are not read', () => {
     await waitFor(() => expect(screen.getByTestId('cocktails-gone-note')).toHaveTextContent('could not be read just now, so every drink is shown.'));
     expect(rowIds()).toHaveLength(4);
     expect(screen.queryByTestId('cocktails-empty')).toBeNull();
+    expect(screen.getByTestId('cocktails-to-finish-said')).toHaveTextContent('goods not read');
     fireEvent.click(screen.getByTestId('cocktails-gone-clear'));
     await waitFor(() => expect(screen.queryByTestId('cocktails-gone')).toBeNull());
     expect(search).toBe('');
