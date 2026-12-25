@@ -30,3 +30,4 @@
 @media (max-width: 560px) {
   .mdv-consent-facts > div { grid-template-columns: minmax(0, 1fr); }
 }
+.mdv-consent-name { color: var(--ink-2); font-weight: 500; }
