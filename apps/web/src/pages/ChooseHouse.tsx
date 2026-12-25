@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AuthShell, AuthCard } from "../components/brand/AuthShell";
 import "../components/brand/auth-house.css";
+import "../components/auth/door.css";
+import { FieldSay } from "../components/auth/FieldSay";
+import { ActGlyph } from "../components/mudavym/ActGlyph";
+import { Arriving } from "../components/mudavym/Skeletons";
 import { prefetchWhenIdle } from "../lib/stepPrefetch";
 import { useAuth } from "../contexts/AuthContext";
 import { usePublicDesign } from "../lib/mudavym/publicDesign";
-import { ink } from "../lib/mudavym/motion";
 import apiClient from "../services/api/client";
 import {
   CHOOSER_SEARCH_ABOVE,
@@ -43,8 +46,6 @@ function hasKeptSession(): boolean {
     return false;
   }
 }
-
-const ROW_TRANSITION = `transform ${ink.ms}ms ${ink.easing}, background-color ${ink.ms}ms ${ink.easing}, border-color ${ink.ms}ms ${ink.easing}`;
 
 /**
  * A membership waiting for this person to accept it (ADR 0229 fork 13; the
@@ -102,11 +103,14 @@ export function ChooseHouse() {
 
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [opening, setOpening] = useState<string | null>(null);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ id: string; say: string } | null>(
+    null,
+  );
   const [query, setQuery] = useState("");
 
-  const fetchHouses = useCallback(async () => {
-    setLoad({ state: "loading" });
+  /** `quietly` re-reads under the list that is showing, so it does not blink out. */
+  const fetchHouses = useCallback(async (quietly = false) => {
+    if (!quietly) setLoad({ state: "loading" });
     try {
       const { data } = await apiClient.get("/auth/houses");
       const houses = Array.isArray(data?.houses)
@@ -121,7 +125,7 @@ export function ChooseHouse() {
       const held = Array.isArray(data?.held) ? (data.held as HeldHouse[]) : [];
       setLoad({ state: "ready", houses, held, accessEnded });
     } catch {
-      setLoad({ state: "failed" });
+      if (!quietly) setLoad({ state: "failed" });
     }
   }, []);
 
@@ -179,6 +183,7 @@ export function ChooseHouse() {
     );
 
   const open = async (house: ChooserHouse) => {
+    if (opening) return;
     setRefused(null);
     setOpening(house.id);
     const ok = await setActiveRestaurantId(house.id);
@@ -187,13 +192,15 @@ export function ChooseHouse() {
       navigate(destination, { replace: true });
       return;
     }
-    setRefused(
-      `We couldn't open ${house.name}. Try again, or choose another house.`,
-    );
-    void fetchHouses();
+    setRefused({
+      id: house.id,
+      say: `We couldn't open ${house.name}. Try again, or choose another house.`,
+    });
+    void fetchHouses(true);
   };
 
   const accept = async (house: HeldHouse) => {
+    if (opening) return;
     setRefused(null);
     setOpening(house.id);
     try {
@@ -202,10 +209,11 @@ export function ChooseHouse() {
       });
     } catch {
       setOpening(null);
-      setRefused(
-        `We couldn't add you to ${house.name}. Try again, or ask the house for a new invite.`,
-      );
-      void fetchHouses();
+      setRefused({
+        id: house.id,
+        say: `We couldn't add you to ${house.name}. Try again, or ask the house for a new invite.`,
+      });
+      void fetchHouses(true);
       return;
     }
     const ok = await setActiveRestaurantId(house.id);
@@ -216,11 +224,23 @@ export function ChooseHouse() {
     }
     // The join was made; only the opening failed. Saying nothing left the
     // person on a list with no word of why they were not let in.
-    setRefused(
-      `You joined ${house.name}, but we couldn't open it. Try again.`,
-    );
-    void fetchHouses();
+    setRefused({
+      id: house.id,
+      say: `You joined ${house.name}, but we couldn't open it. Try again.`,
+    });
+    void fetchHouses(true);
   };
+
+  // Said under the row that was pressed; above the list once that row is gone.
+  const beside = (id: string) =>
+    refused?.id === id ? (
+      <FieldSay id={`refused-${id}`} error={refused.say} lines={0} />
+    ) : null;
+  const rowStands =
+    refused !== null &&
+    load.state === "ready" &&
+    (visible.some((h) => h.id === refused.id) ||
+      load.held.some((h) => h.id === refused.id));
 
   const ink1 = on ? "!text-inkm-1" : "text-gray-900";
   const ink3 = on ? "!text-inkm-4" : "text-gray-500";
@@ -230,6 +250,7 @@ export function ChooseHouse() {
       title="Which house today?"
       subtitle={user?.email ? `Signed in as ${user.email}` : undefined}
       house={on}
+      className="door-top"
     >
       <AuthCard house={on}>
         {ended && (
@@ -241,10 +262,13 @@ export function ChooseHouse() {
           </p>
         )}
 
-        {refused && (
-          <p role="alert" className="mb-5 text-sm !text-red-700">
-            {refused}
-          </p>
+        {refused && !rowStands && (
+          <FieldSay
+            id="refused"
+            error={refused.say}
+            lines={0}
+            className="mb-4"
+          />
         )}
 
         {sessionNotRead && (
@@ -271,12 +295,23 @@ export function ChooseHouse() {
         )}
 
         {!sessionNotRead && load.state === "loading" && (
-          <p
-            className={`text-[13px] ${on ? "!text-inkm-1" : "text-gray-900"}`}
-            aria-live="polite"
+          <Arriving
+            ready={false}
+            label="Opening your houses…"
+            shape={
+              <div className="space-y-3">
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="mdv-skel__block"
+                    style={{ height: 84 }}
+                  />
+                ))}
+              </div>
+            }
           >
-            Opening your houses…
-          </p>
+            {null}
+          </Arriving>
         )}
 
         {load.state === "failed" && (
@@ -337,17 +372,24 @@ export function ChooseHouse() {
                   <button
                     type="button"
                     onClick={() => void accept(house)}
-                    disabled={opening !== null}
+                    disabled={opening !== null && opening !== house.id}
+                    aria-busy={opening === house.id || undefined}
                     className={
                       on
-                        ? "mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-seal px-4 py-2 text-sm font-medium text-paper-0 transition-transform duration-150 hover:bg-seal-deep active:scale-[0.98] disabled:opacity-60"
+                        ? "mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-seal px-4 py-2 text-sm font-medium text-paper-0 choose-row hover:bg-seal-deep active:scale-[0.98] disabled:opacity-60"
                         : "inline-flex min-h-11 items-center mt-3 text-sm font-medium text-wine-600 underline underline-offset-4 disabled:opacity-60"
                     }
                   >
-                    {opening === house.id
-                      ? `Joining ${house.name}…`
-                      : `Join ${house.name}`}
+                    {opening === house.id ? (
+                      <span className="inline-flex items-center gap-2">
+                        <ActGlyph state="busy" />
+                        {`Joining ${house.name}…`}
+                      </span>
+                    ) : (
+                      `Join ${house.name}`
+                    )}
                   </button>
+                  {beside(house.id)}
                 </li>
               ))}
             </ul>
@@ -372,7 +414,7 @@ export function ChooseHouse() {
         )}
 
         {ordered && ordered.houses.length > 0 && (
-          <ul className="space-y-3" aria-label="Your houses">
+          <ul className="mdv-handed space-y-3" aria-label="Your houses">
             {visible.map((house) => {
               const last = house.id === ordered.lastOpenedId;
               return (
@@ -380,11 +422,11 @@ export function ChooseHouse() {
                   <button
                     type="button"
                     onClick={() => void open(house)}
-                    disabled={opening !== null}
+                    disabled={opening !== null && opening !== house.id}
+                    aria-busy={opening === house.id || undefined}
                     aria-describedby={last ? `last-${house.id}` : undefined}
-                    style={{ transition: ROW_TRANSITION }}
                     className={[
-                      "min-h-11 w-full rounded-xl border px-5 py-4 text-left active:scale-[0.99] disabled:opacity-60",
+                      "choose-row relative min-h-11 w-full rounded-xl border px-5 py-4 text-left active:scale-[0.99] disabled:opacity-60",
                       on
                         ? last
                           ? "min-h-11 border-seal bg-paper-0 hover:bg-seal-tint"
@@ -405,13 +447,19 @@ export function ChooseHouse() {
                           : undefined
                       }
                     >
-                      {opening === house.id
-                        ? `Opening ${house.name}…`
-                        : house.name}
+                      {opening === house.id && (
+                        <span className="sr-only">Opening </span>
+                      )}
+                      {house.name}
                     </span>
                     {house.city && (
                       <span className={`mt-1 block text-sm ${ink3}`}>
                         {house.city}
+                      </span>
+                    )}
+                    {opening === house.id && (
+                      <span className="absolute right-5 top-5 text-seal">
+                        <ActGlyph state="busy" />
                       </span>
                     )}
                     {last && (
@@ -423,6 +471,7 @@ export function ChooseHouse() {
                       </span>
                     )}
                   </button>
+                  {beside(house.id)}
                 </li>
               );
             })}

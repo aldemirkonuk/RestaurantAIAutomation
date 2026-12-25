@@ -3,6 +3,8 @@ import '@/components/auth/door.css'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { MapPin, PenLine } from 'lucide-react'
 import { AuthSpread } from '../components/brand/AuthSpread'
+import { ActButton } from '../components/mudavym/ActButton'
+import { SkeletonRows } from '../components/mudavym/Skeletons'
 import { PlacesAutocomplete, warmPlaces, type PlaceResult } from '../components/ui/PlacesAutocomplete'
 import { CountryCombobox } from '../components/ui/CountryCombobox'
 import { MenuCsvUpload } from '../components/onboarding/MenuCsvUpload'
@@ -335,9 +337,19 @@ export default function GetStarted() {
   // short screen or a phone is below the fold: bring it into view when it comes,
   // or the press seems to do nothing (r63 walk).
   const refusalRef = useRef<HTMLParagraphElement | null>(null)
+  // What was still empty at the last press. The first of them takes the focus
+  // instead; the words under the button name them all.
+  const [needed, setNeeded] = useState<string[]>([])
+  const isNeeded = (field: string, value: string) => (needed.includes(field) && !value.trim() ? '' : undefined)
+  const refusals = useRef(0)
+  const [refusedAt, setRefusedAt] = useState(0)
   useEffect(() => {
-    if (error) refusalRef.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [error])
+    if (!error) return
+    if (needed.length > 0) {
+      const at = { 'your name': 'Your name', 'restaurant name': 'Restaurant name', address: 'Address', city: 'City' }[needed[0]]
+      document.querySelector<HTMLInputElement>(at ? `input[aria-label="${at}"]` : '#arrival-country')?.focus()
+    } else refusalRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [error, needed, refusedAt])
   // A 403 from opening the house means the address is not verified yet.
   const [needsVerify, setNeedsVerify] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -528,9 +540,12 @@ export default function GetStarted() {
   }
 
   const createHouse = async () => {
+    if (saving) return
     if (!name.trim()) {
       setError('Your name is needed: it is how the house signs your work.')
       setChangingName(true)
+      setNeeded(['your name'])
+      setRefusedAt((refusals.current += 1))
       return
     }
     // Name what is empty (walk r21): "Restaurant name and full address are
@@ -542,8 +557,10 @@ export default function GetStarted() {
       !city.trim() && 'city',
       !country.trim() && 'country',
     ].filter((field): field is string => Boolean(field))
+    setNeeded(missing)
     if (missing.length > 0) {
       setError(missingSentence(missing))
+      setRefusedAt((refusals.current += 1))
       return
     }
     // A country from a picked place passes; one typed by hand must be a
@@ -787,8 +804,14 @@ export default function GetStarted() {
 
   if (!entered) {
     return (
-      <ArrivalShell step={null}>
-        {loading && meBusy ? <HouseBusyNotice busy={meBusy} /> : null}
+      <ArrivalShell step={null} title={'\u00a0'} voice={<>&nbsp;</>} holdHeading>
+        {loading && meBusy ? (
+          <HouseBusyNotice busy={meBusy} />
+        ) : (
+          <div className="mdv-sk" aria-hidden="true">
+            <SkeletonRows rows={8} rowHeight={72} />
+          </div>
+        )}
       </ArrivalShell>
     )
   }
@@ -829,10 +852,11 @@ export default function GetStarted() {
       >
         {draftNote && <DraftKeptNote onStartOver={startOver} />}
         {(changingName || !name.trim()) && (
-          <label className="block">
+          <label className="block" data-needed={isNeeded('your name', name)}>
             <span className="mdv-label">Your name · required</span>
             <input
               aria-label="Your name"
+              aria-invalid={isNeeded('your name', name) === '' || undefined}
               autoComplete="name" enterKeyHint="next"
               onKeyDown={submitOnEnter(() => void createHouse())}
               value={name}
@@ -897,19 +921,19 @@ export default function GetStarted() {
           </>
           )}
           <div className="mdv-spread-stack">
-            <label className="block">
+            <label className="block" data-needed={isNeeded('restaurant name', restaurantName)}>
               <span className="mdv-label">Restaurant name · required</span>
-              <input aria-label="Restaurant name" autoComplete="section-house organization" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={restaurantName} onChange={(e) => setRestaurantName(e.target.value)} />
+              <input aria-label="Restaurant name" aria-invalid={isNeeded('restaurant name', restaurantName) === '' || undefined} autoComplete="section-house organization" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={restaurantName} onChange={(e) => setRestaurantName(e.target.value)} />
             </label>
-            <label className="block">
+            <label className="block" data-needed={isNeeded('address', address)}>
               <span className="mdv-label">Address · required</span>
-              <input aria-label="Address" autoComplete="section-house address-line1" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={address} onChange={(e) => { setAddress(e.target.value); setPlacePoint(null) }} />
+              <input aria-label="Address" aria-invalid={isNeeded('address', address) === '' || undefined} autoComplete="section-house address-line1" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={address} onChange={(e) => { setAddress(e.target.value); setPlacePoint(null) }} />
             </label>
-            <label className="block">
+            <label className="block" data-needed={isNeeded('city', city)}>
               <span className="mdv-label">City · required</span>
-              <input aria-label="City" autoComplete="section-house address-level2" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={city} onChange={(e) => setCity(e.target.value)} />
+              <input aria-label="City" aria-invalid={isNeeded('city', city) === '' || undefined} autoComplete="section-house address-level2" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={city} onChange={(e) => setCity(e.target.value)} />
             </label>
-            <div>
+            <div data-needed={isNeeded('country', country)}>
               <label htmlFor="arrival-country" className="mdv-label">Country · required</label>
               <CountryCombobox id="arrival-country" value={country} onChange={changeCountry} />
               {!mapsOn && <p className="door-aside mt-2">Its country sets the house&apos;s clock and suggests its money.</p>}
@@ -972,9 +996,15 @@ export default function GetStarted() {
             <input aria-label="Restaurant phone" autoComplete="off" inputMode="tel" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={restaurantPhone} onChange={(e) => setRestaurantPhone(e.target.value)} />
           </label>
         </div>
-        <button type="button" onClick={createHouse} disabled={saving} className="mdv-btn mdv-btn--seal">
-          {saving ? 'Opening the house…' : 'This is us'}
-        </button>
+        <ActButton
+          tone="seal"
+          state={saving ? 'busy' : error ? 'failed' : 'idle'}
+          busyLabel="Opening the house…"
+          failedLabel=""
+          onClick={() => void createHouse()}
+        >
+          This is us
+        </ActButton>
         {error && <p ref={refusalRef} role="alert" className="mdv-alert">{error}</p>}
         {needsVerify && (
           <Link to="/verify-email" replace className="mdv-spread-textlink">
@@ -1085,7 +1115,7 @@ export default function GetStarted() {
             <PenLine className="h-3.5 w-3.5" /> Type a few lines
           </button>
         </div>
-        <div>
+        <div key={menuMethod ?? 'none'} className="mdv-arrive">
           {menuMethod === 'photo' && (
             <MenuScanUpload onSuccess={menuRead} onGoOn={() => navigate('/house', { replace: true })} />
           )}
