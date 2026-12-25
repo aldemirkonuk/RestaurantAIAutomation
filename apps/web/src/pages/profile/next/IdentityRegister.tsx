@@ -137,8 +137,8 @@ export function IdentityRegister({ data }: { data: ProfileNextData }) {
           <span>{roleLabel(data.role)}</span>
           <Note>Set by your restaurant owner, not from this page.</Note>
         </div>
-        <Btn emphasis="seal" onClick={() => void saveAccount()} disabled={savingAccount}>
-          {savingAccount ? 'Saving…' : 'Save changes'}
+        <Btn emphasis="seal" onClick={() => void saveAccount()} busy={savingAccount} landed={accountMsg?.tone === 'done'} busyLabel="Saving…" doneLabel="Saved">
+          Save changes
         </Btn>
         {accountMsg && <StatusLine tone={accountMsg.tone}>{accountMsg.text}</StatusLine>}
       </Card>

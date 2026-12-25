@@ -169,8 +169,8 @@ export function SecurityRegister({ data }: { data: ProfileNextData }) {
           value={confirm}
           onChange={setConfirm}
         />
-        <Btn onClick={() => void changePassword()} disabled={savingPassword || !next}>
-          {savingPassword ? 'Saving…' : data.hasPassword === false ? 'Set password' : 'Update password'}
+        <Btn onClick={() => void changePassword()} disabled={!next} busy={savingPassword} landed={passwordMsg?.tone === 'done'} busyLabel="Saving…" doneLabel="Saved">
+          {data.hasPassword === false ? 'Set password' : 'Update password'}
         </Btn>
         {passwordMsg && <StatusLine tone={passwordMsg.tone}>{passwordMsg.text}</StatusLine>}
       </Card>

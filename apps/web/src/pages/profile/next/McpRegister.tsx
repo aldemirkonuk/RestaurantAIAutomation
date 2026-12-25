@@ -357,11 +357,11 @@ export function McpRegister({ data }: { data: ProfileNextData }) {
             controls={
               s.status === 'active' ? (
                 <>
-                  <Btn onClick={() => void probe(s)} disabled={probing === s.id}>
-                    {probing === s.id ? 'Checking…' : p ? 'Check again' : 'Check the server'}
+                  <Btn onClick={() => void probe(s)} busy={probing === s.id} landed={msg?.tone !== 'error'} busyLabel="Asking it…" doneLabel="Asked">
+                    {p ? 'Check again' : 'Check the server'}
                   </Btn>
-                  <Btn onClick={() => void revoke(s)} disabled={revoking === s.id}>
-                    {revoking === s.id ? 'Revoking…' : 'Revoke'}
+                  <Btn onClick={() => void revoke(s)} busy={revoking === s.id} landed={msg?.tone === 'done'} busyLabel="Revoking…" doneLabel="Revoked">
+                    Revoke
                   </Btn>
                 </>
               ) : undefined

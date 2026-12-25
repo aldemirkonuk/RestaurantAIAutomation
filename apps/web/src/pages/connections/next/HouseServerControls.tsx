@@ -44,6 +44,7 @@
  *     the truth.
  */
 
+import { Watched } from '../../../components/house/Watched';
 import { useState } from 'react';
 import { Why } from '../../../components/mudavym/Why';
 import { HoldToApprove } from '../../../components/mudavym';
@@ -242,14 +243,17 @@ export function HouseServerControls({
           </Row>
 
           <div className="cx-ctl">
-            <button
-              type="button"
+            <Watched
               className="hl-btn"
+              busy={declaring}
+              landed={msg?.tone === 'done'}
+              busyLabel="Declaring…"
+              doneLabel="Declared"
               onClick={() => void declare()}
-              disabled={!valid || declaring}
+              disabled={!valid}
             >
-              {declaring ? 'Declaring…' : 'Declare server'}
-            </button>
+              Declare server
+            </Watched>
             <button
               type="button"
               className="hl-btn" data-tone="quiet"

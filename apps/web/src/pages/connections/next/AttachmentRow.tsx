@@ -9,6 +9,7 @@
 
 import { createContext, isValidElement, useContext, useEffect, useState, type ReactNode } from 'react';
 import { FoldRow, matches, type RowTone } from '../../../components/settings/HouseList';
+import { Watched } from '../../../components/house/Watched';
 import { Why } from '../../../components/mudavym/Why';
 import { HoldToApprove } from '../../../components/mudavym/HoldToApprove';
 import { DASH } from './cx-format';
@@ -41,11 +42,17 @@ export interface RowPermission {
  * nothing else, through `hold` below, so seeing it means a gesture is required.
  */
 export interface RowControl {
+  /** Keeps the button the same one while its label turns over (Consent, Withdraw consent). */
+  key?: string;
   label: string;
   onClick?: () => void;
   /** Disabled controls MUST carry a reason — see `AttachmentRow`'s header. */
   disabled?: boolean;
   busy?: boolean;
+  /** What came of it: a control that has this answers on itself. */
+  landed?: boolean | null;
+  busyLabel?: string;
+  doneLabel?: string;
   /**
    * Render this control as a hold-to-approve gesture instead of a button.
    *
@@ -196,11 +203,13 @@ export function AttachmentRow({
                 onChallenge={c.hold.onChallenge}
                 onApprove={c.hold.onApprove}
               />
+            ) : c.busy === undefined ? (
+              <button key={c.label} type="button" className="hl-btn" disabled={c.disabled} onClick={c.onClick}>{c.label}</button>
             ) : (
-              <button key={c.label} type="button" className="hl-btn" disabled={c.disabled || c.busy}
-                aria-busy={c.busy || undefined} onClick={c.onClick}>
-                {c.busy ? `${c.label}…` : c.label}
-              </button>
+              <Watched key={c.key ?? c.label} className="hl-btn" busy={c.busy} landed={c.landed} disabled={c.disabled}
+                busyLabel={c.busyLabel} doneLabel={c.doneLabel} onClick={c.onClick}>
+                {c.label}
+              </Watched>
             ),
           )}
         </div>
