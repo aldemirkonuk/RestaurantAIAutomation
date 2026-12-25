@@ -79,7 +79,7 @@ import { roomNameFor } from '../../lib/mudavym/rooms';
 import { useShellRoleFlags } from '../../lib/mudavym/shellRoleFlags';
 import {
   TUCK_BELOW_PX,
-  counterWidthFor,
+  counterWidth,
   readShellPrefs,
   rememberCounterWidth,
   writeShellPrefs,
@@ -152,7 +152,7 @@ export function HouseShell({ children }: { children?: ReactNode } = {}) {
     setPrefs(readShellPrefs(userId));
   }, [userId]);
 
-  const width = counterWidthFor(pathname, vw, prefs);
+  const width = counterWidth(prefs);
 
   // One choice for every page: closing the counter here keeps it closed on
   // the next page (founder, 2026-10-01).
@@ -164,11 +164,16 @@ export function HouseShell({ children }: { children?: ReactNode } = {}) {
     });
   }, [width, userId]);
   // While Ask holds the counter's slot, the counter shows tucked and its
-  // control gives the slot back; it never rewrites the person's choice. The
+  // control gives the slot back. A counter that is open behind Ask is simply
+  // shown again; one that is tucked is opened, because that is what was asked. The
   // header's Counter button and the counter's own control say the same thing.
   const askHoldsSlot = ask.open && askDocks;
   const shownWidth = askHoldsSlot ? 'tucked' : width;
-  const onCounterToggle = askHoldsSlot ? ask.close : toggleCounter;
+  const closeAsk = ask.close;
+  const onCounterToggle = useCallback(() => {
+    if (askHoldsSlot) closeAsk();
+    if (!askHoldsSlot || width === 'tucked') toggleCounter();
+  }, [askHoldsSlot, closeAsk, width, toggleCounter]);
 
   const toggleRail = useCallback(() => {
     setPrefs((p) => {

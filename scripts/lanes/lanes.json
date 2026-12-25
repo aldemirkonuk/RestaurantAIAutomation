@@ -1,0 +1,262 @@
+{
+ "note": "Longest matching prefix owns a file. Anything unlisted belongs to the integrator, who alone merges lanes.",
+ "lanes": {
+  "web-home": [
+   "apps/web/src/pages/dashboard/",
+   "apps/web/src/pages/notifications/",
+   "apps/web/e2e/ux/fixtures/dashboard.",
+   "apps/web/e2e/ux/fixtures/notifications.",
+   "apps/web/src/components/notifications/"
+  ],
+  "web-orders": [
+   "apps/web/src/pages/orders/",
+   "apps/web/e2e/ux/fixtures/orders.",
+   "apps/web/src/components/orders/",
+   "apps/web/src/pages/RecurringOrders"
+  ],
+  "web-receiving": [
+   "apps/web/src/pages/receiving/",
+   "apps/web/e2e/ux/fixtures/receiving.",
+   "apps/web/src/components/scanner/"
+  ],
+  "web-books": [
+   "apps/web/src/pages/receipts/",
+   "apps/web/src/pages/documents/",
+   "apps/web/src/pages/documents-reports/",
+   "apps/web/e2e/ux/fixtures/receipts.",
+   "apps/web/e2e/ux/fixtures/documents.",
+   "apps/web/e2e/ux/fixtures/documents-reports.",
+   "apps/web/src/components/documents/"
+  ],
+  "web-inventory": [
+   "apps/web/src/pages/inventory/",
+   "apps/web/src/pages/dishes/",
+   "apps/web/e2e/ux/fixtures/inventory.",
+   "apps/web/e2e/ux/fixtures/dishes.",
+   "apps/web/src/components/inventory/",
+   "apps/web/src/components/locations/",
+   "apps/web/src/pages/HouseCount",
+   "apps/web/src/pages/HouseContents",
+   "apps/web/src/pages/HouseSheet"
+  ],
+  "web-cellar": [
+   "apps/web/src/pages/cellar/",
+   "apps/web/e2e/ux/fixtures/cellar.",
+   "apps/web/src/components/wines/"
+  ],
+  "web-menu": [
+   "apps/web/src/pages/menu/",
+   "apps/web/e2e/ux/fixtures/menu.",
+   "apps/web/src/pages/HouseMenu"
+  ],
+  "web-reports": [
+   "apps/web/src/pages/reports/",
+   "apps/web/src/pages/logs/",
+   "apps/web/e2e/ux/fixtures/reports.",
+   "apps/web/e2e/ux/fixtures/logs.",
+   "apps/web/src/components/reports/"
+  ],
+  "web-recommendations": [
+   "apps/web/src/pages/recommendations/",
+   "apps/web/e2e/ux/fixtures/recommendations.",
+   "apps/web/src/components/insights/"
+  ],
+  "web-vendors": [
+   "apps/web/src/pages/providers/",
+   "apps/web/src/pages/vendor-prices/",
+   "apps/web/src/pages/promotions/",
+   "apps/web/e2e/ux/fixtures/providers.",
+   "apps/web/e2e/ux/fixtures/vendor-prices.",
+   "apps/web/e2e/ux/fixtures/promotions.",
+   "apps/web/src/components/providers/",
+   "apps/web/src/pages/VendorPortal"
+  ],
+  "web-mail": [
+   "apps/web/src/pages/communications/",
+   "apps/web/e2e/ux/fixtures/communications.",
+   "apps/web/src/components/conversations/",
+   "apps/web/src/components/emails/"
+  ],
+  "web-people": [
+   "apps/web/src/pages/team/",
+   "apps/web/src/pages/calendar/",
+   "apps/web/e2e/ux/fixtures/team.",
+   "apps/web/e2e/ux/fixtures/calendar.",
+   "apps/web/src/components/team/",
+   "apps/web/src/components/calendar-link/"
+  ],
+  "web-house": [
+   "apps/web/src/pages/settings/",
+   "apps/web/src/pages/profile/",
+   "apps/web/src/pages/connections/",
+   "apps/web/src/pages/help/",
+   "apps/web/src/pages/admin/",
+   "apps/web/src/pages/authorize-integration/",
+   "apps/web/e2e/ux/fixtures/settings.",
+   "apps/web/e2e/ux/fixtures/profile.",
+   "apps/web/e2e/ux/fixtures/connections.",
+   "apps/web/e2e/ux/fixtures/help.",
+   "apps/web/e2e/ux/fixtures/admin.",
+   "apps/web/e2e/ux/fixtures/authorize-integration.",
+   "apps/web/src/components/settings/"
+  ],
+  "web-public": [
+   "apps/web/src/pages/landing/",
+   "apps/web/src/pages/story/",
+   "apps/web/src/pages/notes/",
+   "apps/web/e2e/ux/fixtures/landing.",
+   "apps/web/e2e/ux/fixtures/story.",
+   "apps/web/e2e/ux/fixtures/notes.",
+   "apps/web/src/components/auth/",
+   "apps/web/src/components/onboarding/",
+   "apps/web/src/pages/Login",
+   "apps/web/src/pages/Register",
+   "apps/web/src/pages/ForgotPassword",
+   "apps/web/src/pages/ResetPassword",
+   "apps/web/src/pages/VerifyEmail",
+   "apps/web/src/pages/GetStarted",
+   "apps/web/src/pages/InviteLanding",
+   "apps/web/src/pages/ChooseHouse",
+   "apps/web/src/pages/NoAccess",
+   "apps/web/src/pages/Privacy",
+   "apps/web/src/pages/Terms",
+   "apps/web/src/pages/Onboarding",
+   "apps/web/src/pages/ArrivalFlow",
+   "apps/web/e2e/ux/fixtures/public-"
+  ],
+  "assistant": [
+   "apps/web/src/components/askai/",
+   "apps/web/src/components/command/",
+   "apps/web/src/pages/ask/",
+   "apps/web/e2e/ux/fixtures/ask.",
+   "apps/api-gateway/src/ask-ai/",
+   "apps/api-gateway/src/ask-readings/",
+   "scripts/assistant_loop/",
+   "datasets/assistant_tasks/"
+  ],
+  "mobile-daily": [
+   "apps/mobile/app/(tabs)/index",
+   "apps/mobile/app/(tabs)/insights",
+   "apps/mobile/app/(tabs)/team",
+   "apps/mobile/app/notifications",
+   "apps/mobile/src/components/today/",
+   "apps/mobile/src/components/nav/",
+   "apps/mobile/src/components/ui/",
+   "apps/mobile/src/design/",
+   "apps/mobile/app/(tabs)/_layout"
+  ],
+  "mobile-stock": [
+   "apps/mobile/app/(tabs)/cellar/",
+   "apps/mobile/app/(tabs)/supply/",
+   "apps/mobile/app/draft/",
+   "apps/mobile/src/components/cellar/",
+   "apps/mobile/src/components/supply/",
+   "apps/mobile/src/lib/",
+   "apps/mobile/src/state/outbox"
+  ],
+  "mobile-door": [
+   "apps/mobile/app/",
+   "apps/mobile/src/auth/",
+   "apps/mobile/src/components/auth/",
+   "apps/mobile/src/guidance/",
+   "apps/mobile/src/api/",
+   "apps/mobile/src/state/",
+   "apps/mobile/app.json"
+  ],
+  "invoice-ai": [
+   "apps/api-gateway/src/procurement/documents/",
+   "apps/api-gateway/src/procurement/invoice-match",
+   "scripts/invoice_eval/",
+   "datasets/invoice_eval/"
+  ],
+  "gw-procurement": [
+   "apps/api-gateway/src/procurement/",
+   "apps/api-gateway/src/vendor-tone/",
+   "apps/api-gateway/src/vendor-terms/",
+   "apps/api-gateway/src/one-tap-actions/"
+  ],
+  "gw-mail": [
+   "apps/api-gateway/src/communications/",
+   "apps/api-gateway/src/conversations/",
+   "apps/api-gateway/src/notifications/",
+   "apps/api-gateway/src/push/",
+   "apps/api-gateway/src/contacts/"
+  ],
+  "gw-analytics": [
+   "apps/api-gateway/src/analytics/",
+   "apps/api-gateway/src/dashboard/",
+   "apps/api-gateway/src/reports/",
+   "apps/api-gateway/src/weather/",
+   "apps/api-gateway/src/commodity/",
+   "apps/api-gateway/src/price-index/",
+   "apps/api-gateway/src/pricing/",
+   "apps/api-gateway/src/price-register/",
+   "apps/api-gateway/src/logs/",
+   "apps/api-gateway/src/events/"
+  ],
+  "gw-stock": [
+   "apps/api-gateway/src/inventory/",
+   "apps/api-gateway/src/inventory-ledger/",
+   "apps/api-gateway/src/recipes/",
+   "apps/api-gateway/src/menus/",
+   "apps/api-gateway/src/cellar/",
+   "apps/api-gateway/src/wines/",
+   "apps/api-gateway/src/beverages/",
+   "apps/api-gateway/src/storage-locations/",
+   "apps/api-gateway/src/areas/",
+   "apps/api-gateway/src/item-nutrition/",
+   "apps/api-gateway/src/taste/"
+  ],
+  "gw-vendors-pos": [
+   "apps/api-gateway/src/providers/",
+   "apps/api-gateway/src/vendor-intel/",
+   "apps/api-gateway/src/vendor-catalogue/",
+   "apps/api-gateway/src/vendor-portal/",
+   "apps/api-gateway/src/distributor-feed/",
+   "apps/api-gateway/src/distributor-discovery/",
+   "apps/api-gateway/src/promotions/",
+   "apps/api-gateway/src/pos-hub/",
+   "apps/api-gateway/src/toast/",
+   "apps/api-gateway/src/simpos/",
+   "apps/api-gateway/src/integrations/"
+  ],
+  "gw-platform": [
+   "apps/api-gateway/src/auth/",
+   "apps/api-gateway/src/passkeys/",
+   "apps/api-gateway/src/organizations/",
+   "apps/api-gateway/src/restaurants/",
+   "apps/api-gateway/src/settings/",
+   "apps/api-gateway/src/settings-audit/",
+   "apps/api-gateway/src/team/",
+   "apps/api-gateway/src/calendar/",
+   "apps/api-gateway/src/billing/",
+   "apps/api-gateway/src/payment-methods/",
+   "apps/api-gateway/src/user-preferences/",
+   "apps/api-gateway/src/mcp-server/",
+   "apps/api-gateway/src/mcp-connections/",
+   "apps/api-gateway/src/mcp-runtime/",
+   "apps/api-gateway/src/house/",
+   "apps/api-gateway/src/arrival/",
+   "apps/api-gateway/src/mobile/",
+   "apps/api-gateway/src/websocket/",
+   "apps/api-gateway/src/health/",
+   "apps/api-gateway/src/support/",
+   "apps/api-gateway/src/seo/",
+   "apps/api-gateway/src/ux-optimizer/",
+   "apps/api-gateway/src/restaurant-templates/"
+  ],
+  "py-agents": [
+   "services/agent-orchestrator/agents/",
+   "services/agent-orchestrator/core/",
+   "services/agent-orchestrator/adapters/",
+   "services/agent-orchestrator/tests/"
+  ],
+  "py-services": [
+   "services/agent-orchestrator/services/",
+   "services/agent-orchestrator/api/",
+   "services/agent-orchestrator/jobs/",
+   "services/agent-orchestrator/utils/",
+   "services/self-evolution/"
+  ]
+ }
+}

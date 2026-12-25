@@ -59,6 +59,10 @@ import { prefsKeyFor } from '../../lib/mudavym/counterPrefs';
 import { resetHouseSaid } from '../../lib/mudavym/houseSaid';
 import type { HouseCounterRead } from '../../lib/mudavym/counterRead';
 
+/** The counter starts tucked (ADR 0443); this person has opened it before. */
+const COUNTER_OPEN = JSON.stringify({ counter: 'open', railTucked: false });
+const openedBefore = () => window.localStorage.setItem(prefsKeyFor('u-1'), COUNTER_OPEN);
+
 const T = '2026-09-21T14:02:11Z';
 const READ: HouseCounterRead = {
   readAt: T,
@@ -126,6 +130,7 @@ describe('the shell at 1440', () => {
   });
 
   it('holds the rooms, the page and the counter — and no Wine Agent button', async () => {
+    openedBefore();
     mount('/orders');
     expect(screen.getByRole('navigation', { name: 'The rooms' })).toBeTruthy();
     expect(await screen.findByRole('complementary', { name: 'The counter' })).toBeTruthy();
@@ -165,6 +170,7 @@ describe('the shell at 1440', () => {
   });
 
   it('reads the counter once for this house, and draws a failed register as not read', async () => {
+    openedBefore();
     mount('/orders');
     await waitFor(() => expect(readCounter).toHaveBeenCalledTimes(1));
     const block = await waitFor(() => {
@@ -184,19 +190,9 @@ describe('the shell at 1440', () => {
   });
 });
 
-describe('the width rule — open first, then remember', () => {
-  it('is open on a normal page at 1440', async () => {
-    mount('/orders');
-    expect(await screen.findByRole('complementary', { name: 'The counter' })).toBeTruthy();
-  });
-
-  it('is tucked to the strip on a wide page', () => {
-    mount('/reports');
-    expect(screen.getByRole('complementary', { name: 'The counter, tucked' })).toBeTruthy();
-  });
-
-  it('starts tucked on the dashboard, so its month has the room (ADR 0290)', () => {
-    mount('/');
+describe('the width rule — tucked first, then remember (ADR 0443)', () => {
+  it.each(['/orders', '/reports', '/'])('starts tucked on %s at 1440, so the page has the room', (path) => {
+    mount(path);
     expect(screen.getByRole('complementary', { name: 'The counter, tucked' })).toBeTruthy();
     expect(screen.queryByRole('complementary', { name: 'The counter' })).toBeNull();
   });
@@ -208,6 +204,7 @@ describe('the width rule — open first, then remember', () => {
   });
 
   it("remembers the person's choice: closed here stays closed on the next page (founder, 2026-10-01)", () => {
+    openedBefore();
     mount('/orders', 'owner', <Link to="/calendar">next page</Link>);
     fireEvent.click(screen.getByRole('button', { name: 'Tuck the counter' }));
     expect(screen.getByRole('complementary', { name: 'The counter, tucked' })).toBeTruthy();
@@ -227,8 +224,10 @@ describe('the width rule — open first, then remember', () => {
 
   it('a per-page record from the first build is read as never chosen', () => {
     window.localStorage.setItem(prefsKeyFor('u-1'), JSON.stringify({ counter: { '/orders': 'tucked' }, railTucked: false }));
-    mount('/orders');
-    expect(screen.getByRole('complementary', { name: 'The counter' })).toBeTruthy();
+    mount('/calendar');
+    expect(screen.getByRole('complementary', { name: 'The counter, tucked' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the counter' }));
+    expect(JSON.parse(window.localStorage.getItem(prefsKeyFor('u-1')) ?? '{}').counter).toBe('open');
   });
 });
 
@@ -342,6 +341,7 @@ describe('The house said belongs to one person in one house', () => {
 // of 2026-09-26 (every door opens the same panel).
 describe('the Ask panel in the counter slot', () => {
   it('at 1440 the rail door swaps the counter column for the Ask face, beside a live page', async () => {
+    openedBefore();
     mount('/orders');
     expect(await screen.findByRole('complementary', { name: 'The counter' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Ask Mudavym\./ }));
@@ -358,6 +358,15 @@ describe('the Ask panel in the counter slot', () => {
     expect(screen.getByRole('complementary', { name: 'The counter' })).toBeTruthy();
   });
 
+  it('with Ask open and the counter never opened, "Open the counter" opens it', async () => {
+    mount('/orders');
+    fireEvent.click(screen.getByRole('button', { name: /Ask Mudavym\./ }));
+    await screen.findByRole('complementary', { name: 'Ask Mudavym' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open the counter' }));
+    expect(screen.queryByRole('complementary', { name: 'Ask Mudavym' })).toBeNull();
+    expect(screen.getByRole('complementary', { name: 'The counter' })).toBeTruthy();
+  });
+
   it("the header's Ask opens the same panel, and the counter's width choice is not overwritten", async () => {
     mount('/orders');
     fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /^Ask Mudavym/ }));
@@ -366,6 +375,7 @@ describe('the Ask panel in the counter slot', () => {
   });
 
   it("while Ask holds the slot, the header's Counter shows the counter tucked and gives the slot back without rewriting the choice", async () => {
+    openedBefore();
     mount('/orders');
     const header = within(screen.getByRole('banner'));
     const counterButton = header.getByRole('button', { name: /^The counter/ });
@@ -378,7 +388,7 @@ describe('the Ask panel in the counter slot', () => {
     expect(screen.queryByRole('complementary', { name: 'Ask Mudavym' })).toBeNull();
     expect(screen.getByRole('complementary', { name: 'The counter' })).toBeTruthy();
     expect(counterButton.getAttribute('aria-pressed')).toBe('true');
-    expect(window.localStorage.getItem(prefsKeyFor('u-1'))).toBeNull();
+    expect(window.localStorage.getItem(prefsKeyFor('u-1'))).toBe(COUNTER_OPEN);
   });
 
   it('below ~1280 px the same panel lies over the page, and the counter keeps its place', async () => {

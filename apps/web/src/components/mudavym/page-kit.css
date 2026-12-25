@@ -1,0 +1,17 @@
+/* The page kit (ADR 0443): the head of a room and the closed explanation. */
+.mdv-head { margin: 0 0 20px; }
+.mdv-head__row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.mdv-head__name { min-width: 0; }
+.mdv-head h1 { margin: 0; font-family: Fraunces, Georgia, serif; font-size: 28px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.15; color: var(--ink-1); }
+.mdv-head__name p { margin: 4px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); max-width: 60ch; }
+.mdv-head__acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mdv-head__tools { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: 16px; }
+
+.mdv-why > button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.mdv-why > button:hover { color: var(--ink-1); }
+.mdv-why > button:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; border-radius: 4px; }
+.mdv-why > button span { width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.mdv-why > button span[data-open='true'] { transform: translateY(2px) rotate(-135deg); }
+.mdv-why__body { padding: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--ink-2); max-width: 65ch; }
+@media (prefers-reduced-motion: reduce) { .mdv-why > button span { transition: none; } }
+@media (max-width: 767px) { .mdv-head__acts { width: 100%; } .mdv-head h1 { font-size: 24px; } }

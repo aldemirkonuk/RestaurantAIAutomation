@@ -30,16 +30,8 @@
  * to the default rule rather than breaking the shell.
  */
 
-/** Below this viewport width the counter starts tucked. */
+/** From this viewport width up, an open counter docks beside the page. */
 export const TUCK_BELOW_PX = 1280;
-
-/**
- * Pages whose own layout wants the width (reports-next.css asks 1280). The
- * dashboard (`/`) joined them on 2026-10-05: its month needs the room for a
- * 12 px figure, and the founder chose this over stacking its side rail or
- * no change ("Counter starts tucked", ADR 0290).
- */
-export const WIDE_PAGES: readonly string[] = ['/reports', '/inventory', '/'];
 
 export type CounterWidth = 'open' | 'tucked';
 
@@ -57,26 +49,12 @@ export function prefsKeyFor(userId: string): string {
 }
 
 /**
- * The page a path belongs to, for the wide-page default: the path's first
- * segment, so `/documents/abc` and `/documents/def` are one page and
- * `/reports?tab=x` is `/reports`. The query and hash never name a page.
+ * The rule: the page gets the room until the person opens the counter, and
+ * then their choice holds on every page (ADR 0443; it began page by page in
+ * ADR 0290, "Counter starts tucked").
  */
-export function pageKeyOf(pathname: string): string {
-  const clean = (pathname || '/').split(/[?#]/)[0];
-  const first = clean.split('/').filter(Boolean)[0];
-  return first ? `/${first}` : '/';
-}
-
-/** The rule. A remembered choice wins everywhere; otherwise width, then the page. */
-export function counterWidthFor(
-  pathname: string,
-  viewportWidth: number,
-  prefs: ShellPrefs,
-): CounterWidth {
-  if (prefs.counter === 'open' || prefs.counter === 'tucked') return prefs.counter;
-  if (viewportWidth < TUCK_BELOW_PX) return 'tucked';
-  if (WIDE_PAGES.includes(pageKeyOf(pathname))) return 'tucked';
-  return 'open';
+export function counterWidth(prefs: ShellPrefs): CounterWidth {
+  return prefs.counter ?? 'tucked';
 }
 
 export function readShellPrefs(userId: string | null | undefined): ShellPrefs {

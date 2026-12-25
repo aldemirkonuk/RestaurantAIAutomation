@@ -5,8 +5,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  counterWidthFor,
-  pageKeyOf,
+  counterWidth,
   prefsKeyFor,
   readShellPrefs,
   rememberCounterWidth,
@@ -21,54 +20,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the default before a person has chosen', () => {
-  it('is open at a normal width on a normal page', () => {
-    expect(counterWidthFor('/orders', 1440, NONE)).toBe('open');
-    expect(counterWidthFor('/calendar', 1280, NONE)).toBe('open');
+describe('the counter gives the page the room until a person opens it (ADR 0443)', () => {
+  it('starts tucked', () => {
+    expect(counterWidth(NONE)).toBe('tucked');
   });
 
-  it('is tucked below ~1280 px', () => {
-    expect(counterWidthFor('/orders', 1279, NONE)).toBe('tucked');
-    expect(counterWidthFor('/orders', 1024, NONE)).toBe('tucked');
-  });
-
-  it('is tucked on the wide pages, at any width', () => {
-    expect(counterWidthFor('/reports', 1920, NONE)).toBe('tucked');
-    expect(counterWidthFor('/inventory', 1440, NONE)).toBe('tucked');
-    expect(counterWidthFor('/reports?tab=spend', 1440, NONE)).toBe('tucked');
-  });
-
-  it('is tucked on the dashboard at /, while other normal pages stay open (ADR 0290)', () => {
-    expect(counterWidthFor('/', 1280, NONE)).toBe('tucked');
-    expect(counterWidthFor('/', 1920, NONE)).toBe('tucked');
-    expect(counterWidthFor('/?month=2026-10', 1440, NONE)).toBe('tucked');
-    expect(counterWidthFor('/orders', 1440, NONE)).toBe('open');
-    expect(counterWidthFor('/calendar', 1440, NONE)).toBe('open');
-  });
-
-  it("a person who opened the counter keeps it open on the dashboard", () => {
-    expect(counterWidthFor('/', 1440, rememberCounterWidth(NONE, 'open'))).toBe('open');
-  });
-});
-
-describe("after that, the person's one choice wins on every page", () => {
-  it('a counter the person opened stays open, on a wide page too', () => {
-    const p = rememberCounterWidth(NONE, 'open');
-    expect(counterWidthFor('/reports', 1440, p)).toBe('open');
-    expect(counterWidthFor('/orders', 1100, p)).toBe('open');
-  });
-
-  it('a counter the person tucked stays tucked on every page', () => {
-    const p = rememberCounterWidth(NONE, 'tucked');
-    expect(counterWidthFor('/orders', 1440, p)).toBe('tucked');
-    expect(counterWidthFor('/calendar', 1440, p)).toBe('tucked');
-    expect(counterWidthFor('/', 1920, p)).toBe('tucked');
-  });
-
-  it('one record page is one page, for the wide-page default', () => {
-    expect(pageKeyOf('/documents/abc')).toBe(pageKeyOf('/documents/def?x=1'));
-    expect(pageKeyOf('/documents/abc')).not.toBe(pageKeyOf('/documents-reports'));
-    expect(pageKeyOf('/')).toBe('/');
+  it('then follows the choice the person made, either way', () => {
+    expect(counterWidth(rememberCounterWidth(NONE, 'open'))).toBe('open');
+    expect(counterWidth(rememberCounterWidth(NONE, 'tucked'))).toBe('tucked');
   });
 });
 

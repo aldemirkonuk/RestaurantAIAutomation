@@ -13,9 +13,13 @@
  * Colour per ADR 0042 — İznik `--seal` for the stop, `--ink-1` for the name;
  * fallback values are the light column, so the wordmark is correct even
  * outside a `.mudavym` token scope.
+ *
+ * Inside the app shell it draws nothing: the header already carries the mark, and
+ * a second name above every page title is noise (ADR 0443).
  */
 
 import { CSSProperties } from 'react';
+import { useInHouseShell } from './houseShellContext';
 
 export interface WordmarkProps {
   /** Font size — number = px (default 20), or any CSS length string. */
@@ -29,6 +33,8 @@ export interface WordmarkProps {
 }
 
 export function Wordmark({ size = 20, className, color }: WordmarkProps) {
+  const inShell = useInHouseShell();
+  if (inShell) return null;
   const style: CSSProperties = {
     fontFamily: 'Fraunces, Georgia, serif',
     fontWeight: 600,
