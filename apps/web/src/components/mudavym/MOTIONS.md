@@ -178,7 +178,7 @@ both true progress: the skeleton's pulse and the arc of a request that is out.
 | what | token | fires |
 |---|---|---|
 | room crossfade | `--dur-pill` house | A room opened before in this sitting: View Transitions on the page alone, the new page laid over the old with a 12 px shift from the side it lies on in the rail. The header, rail, setup strip, counter and doors are never captured. `::view-transition` takes no pointer, so a tap reaches the page. |
-| room arrival | `enter` | A first visit, a room that took over 50 ms to draw in its last crossfade, or a browser without that API: the page's top-level blocks fade in with the same shift. A page holding a fixed bar arrives still. |
+| room arrival | `enter` | A first visit, a room that took over 24 ms to draw in its last crossfade, or a browser without that API: the page's top-level blocks fade in with the same shift. A page holding a fixed bar, or one of over 300 elements, only fades. |
 | room skeleton | `--dur-hover` after 180 ms | The page's code is not here yet. The old page steps back to 60 % first. |
 | rail mark | `tuck` | The seal's bar slides to the chosen room. |
 | `Arriving`, `Skeleton*` | `--dur-hover` after 120 ms | Skeletons in the shape and size of what comes; content fades in over the same place. |

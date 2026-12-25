@@ -40,7 +40,7 @@ import './room-stage.css';
 
 const SLOW_MS = 180;
 /** A crossfade draws the new page in one go. Past this, a room fades in instead, drawn in slices. */
-const ONE_FRAME_MS = 50;
+const ONE_FRAME_MS = 24;
 /** Where each history entry was scrolled to, for the way back. */
 const scrolled = new Map<string, number>();
 
@@ -60,21 +60,23 @@ function mayCrossfade(path: string): boolean {
   );
 }
 
-/** The parts of a new page that may be moved: not one holding a fixed bar, which a transform would drag along. */
-function movable(room: HTMLElement): HTMLElement[] {
-  const page = room.querySelector<HTMLElement>('.mudavym') ?? room;
-  const parts = Array.from(page.children) as HTMLElement[];
+/** Looking for a fixed bar costs a style read per element; past this many the page only fades. */
+const SCAN_MAX = 300;
+
+/** A transform would drag a fixed bar along with the block that holds it. */
+function mayShift(page: HTMLElement): boolean {
   const all = page.getElementsByTagName('*');
-  if (parts.length > 12 || all.length > 1500) return [];
-  for (const el of Array.from(all)) if (getComputedStyle(el).position === 'fixed') return [];
-  return parts;
+  if (all.length > SCAN_MAX) return false;
+  for (const el of Array.from(all)) if (getComputedStyle(el).position === 'fixed') return false;
+  return true;
 }
 
 function arrive(room: HTMLElement | null, dir: number): void {
   if (!room || prefersReducedMotion() || typeof room.animate !== 'function') return;
-  for (const part of movable(room)) {
-    animate(part, [{ opacity: 0, transform: `translateY(${dir * 12}px)` }, { opacity: 1, transform: 'none' }], enter, { fill: 'none' });
-  }
+  const page = room.querySelector<HTMLElement>('.mudavym') ?? room;
+  const from = mayShift(page) ? { opacity: 0, transform: `translateY(${dir * 12}px)` } : { opacity: 0 };
+  const to = 'transform' in from ? { opacity: 1, transform: 'none' } : { opacity: 1 };
+  for (const part of Array.from(page.children)) animate(part, [from, to], enter, { fill: 'none' });
 }
 
 /** Mounts with the page itself, so it says when the first one is really here. */
