@@ -75,7 +75,7 @@ function IncompleteOrderRow({ o }: { o: IncompleteOrder }) {
           )}
           {!cancelling && (
             <button type="button" className="bk-link bk-link--quiet" onClick={() => setCancelling(true)}>
-              It never arrived
+              Cancel: it never arrived
             </button>
           )}
         </span>
@@ -121,8 +121,8 @@ export function IncompleteOrders() {
     },
   });
 
-  // An empty register is one quiet line, not a section.
-  if (q.data?.forYou && q.data.orders.length === 0)
+  // An empty register is one quiet line, not a section. A later read that failed is not an empty one.
+  if (!q.isError && q.data?.forYou && q.data.orders.length === 0)
     return (
       <section aria-label="Incomplete orders" data-testid="incomplete-orders">
         <p data-testid="incomplete-empty" className="so-quiet">
@@ -133,7 +133,7 @@ export function IncompleteOrders() {
   return (
     <section aria-label="Incomplete orders" data-testid="incomplete-orders">
       <h2 className="bk-head">
-        Never arrived {q.data?.forYou && <span className="bk-count">{q.data.orders.length}</span>}
+        Never arrived {!q.isError && q.data?.forYou && <span className="bk-count">{q.data.orders.length}</span>}
       </h2>
       {q.isError ? (
         <p role="alert" className="so-quiet" style={{ color: 'var(--alarm-deep, #8C3322)' }}>

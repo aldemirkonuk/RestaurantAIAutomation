@@ -51,6 +51,9 @@ const api = vi.hoisted(() => ({
   restaurantId: 'rest-A' as string | null,
   /** The sheet's recomputed verdict; `null` leaves the canonical read pending. */
   sheetLayer3: null as null | { tiesOut: boolean | null; tieOutDeltaCents: number | null },
+  /** Over the sheet's answer: its lines, their verdicts, its deliveries. */
+  sheet: {} as { lines?: unknown[]; verdicts?: unknown[]; deliveries?: unknown[] | null; amountsWithheld?: boolean; totals?: unknown },
+  sheetFails: false,
   /** The caller's role at this house, for rule 3's control. */
   role: 'manager' as 'owner' | 'manager' | 'staff' | null,
   restateCurrency: vi.fn(),
@@ -138,9 +141,26 @@ vi.mock('../../../services/api/receiving', () => ({
 vi.mock('../../../services/api/canonical', () => ({
   canonicalApi: {
     document: () =>
-      api.sheetLayer3
-        ? Promise.resolve({ canonical: { layer3: api.sheetLayer3 } })
-        : new Promise(() => {}),
+      api.sheetFails
+        ? Promise.reject(new Error('timeout'))
+        : api.sheetLayer3
+          ? Promise.resolve({
+              canonical: {
+                layer1: {
+                  currency: { value: 'USD' },
+                  lines: api.sheet.lines ?? [],
+                  totals: api.sheet.totals ?? {
+                    taxExclusiveAmount: { value: null },
+                    taxAmount: { value: null },
+                    taxInclusiveAmount: { value: null },
+                  },
+                },
+                layer3: { ...api.sheetLayer3, lines: api.sheet.verdicts ?? [] },
+              },
+              deliveries: api.sheet.deliveries === undefined ? [] : api.sheet.deliveries,
+              amountsWithheld: api.sheet.amountsWithheld,
+            })
+          : new Promise(() => {}),
   },
 }));
 vi.mock('../../documents/next/CanonicalDocumentPage', () => ({
@@ -266,6 +286,8 @@ beforeEach(() => {
   api.verifiedFails = null;
   api.restaurantId = 'rest-A';
   api.sheetLayer3 = null;
+  api.sheet = {};
+  api.sheetFails = false;
   api.linkLine.mockClear();
   api.parts = [];
   api.partsFails = null;
@@ -1521,6 +1543,64 @@ describe('ReceiptsNext — edges you can see and a way past the sheet (P8)', () 
     const card = screen.getByRole('heading', { name: 'Check and correct' });
     const sheet = container.querySelector('[aria-label="Formatted document"]')!;
     expect(card.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('ReceiptsNext — the delivery is said before the confirm', () => {
+  const tied = { tiesOut: true, tieOutDeltaCents: 0 };
+  const sheetLine = { description: { value: 'Albarino' }, unit: { value: 'cs' } };
+  const verdict = (over: object) => ({ lineIndex: 0, ordered: 60, shipped: 60, billed: 60, received: 60, verdict: 'ok', moneyAtRisk: null, reason: null, ...over });
+  const tile = () => screen.findByTestId('delivery-verdict');
+
+  it('names the differing lines, the money and the dispute above the lines and the swipe', async () => {
+    api.sheetLayer3 = tied;
+    api.sheet = {
+      lines: [sheetLine],
+      verdicts: [verdict({ received: 48, verdict: 'short_ship', moneyAtRisk: 4680 })],
+      deliveries: [{ state: 'disputed' }],
+    };
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    const warning = await screen.findByRole('button', { name: /1 line differs from the delivery/ });
+    expect(warning).toHaveTextContent('$4,680.00 at risk · disputed');
+    for (const later of [screen.getByRole('heading', { name: 'Lines' }), screen.getByText('Swipe up to confirm')])
+      expect(warning.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(warning);
+    expect(document.activeElement).toBe(container.querySelector('[aria-label="Formatted document"]'));
+  });
+
+  it('a failed read, an unread delivery and nothing to compare are each said, never as a match', async () => {
+    api.sheetFails = true;
+    const first = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(async () => expect(await tile()).toHaveTextContent('Could not compare with the delivery.Unknown, not clean.'));
+    first.unmount();
+
+    api.sheetFails = false;
+    api.sheetLayer3 = tied;
+    api.sheet = { lines: [sheetLine], verdicts: [verdict({})], deliveries: null };
+    const second = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(async () => expect(await tile()).toHaveTextContent('Could not read this paper’s delivery.'));
+    second.unmount();
+
+    api.sheet = { lines: [sheetLine], verdicts: [verdict({ ordered: null, shipped: null, received: 'not_counted' })] };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(async () => expect(await tile()).toHaveTextContent('Not compared with a delivery.'));
+  });
+
+  it('says the paper’s own total is off when its lines add up but its tax does not', async () => {
+    api.sheetLayer3 = tied;
+    api.sheet = {
+      lines: [sheetLine],
+      verdicts: [verdict({})],
+      totals: { taxExclusiveAmount: { value: 100 }, taxAmount: { value: 20 }, taxInclusiveAmount: { value: 118 } },
+    };
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(() => expect(container.textContent).toContain('off by $2.00'));
+    expect(container.textContent).not.toContain('The lines add up to the stated total.');
   });
 });
 

@@ -23,6 +23,7 @@ function mount() {
       </QueryClientProvider>
     </MemoryRouter>,
   );
+  return client;
 }
 
 beforeEach(() => {
@@ -51,10 +52,20 @@ describe('Incomplete orders', () => {
     expect(api.get).toHaveBeenCalledWith('/procurement/incomplete-orders');
   });
 
-  it('says what an empty register means, and a failed read is unknown, not empty', async () => {
+  it('says what an empty register means', async () => {
     api.get.mockResolvedValue({ data: { forYou: true, sentence: null, afterDays: 30, orders: [] } });
     mount();
     expect(await screen.findByTestId('incomplete-empty')).toHaveTextContent('No order is more than 30 days past');
+  });
+
+  it('a refetch that fails after an empty answer is unknown, not empty', async () => {
+    api.get.mockResolvedValue({ data: { forYou: true, sentence: null, afterDays: 30, orders: [] } });
+    const client = mount();
+    await screen.findByTestId('incomplete-empty');
+    api.get.mockRejectedValue(new Error('timeout'));
+    await client.refetchQueries();
+    expect(await screen.findByRole('alert')).toHaveTextContent('This register is unknown, not empty.');
+    expect(screen.queryByTestId('incomplete-empty')).toBeNull();
   });
 
   it('says a failed read in words', async () => {

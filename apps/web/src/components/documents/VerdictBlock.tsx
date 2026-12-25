@@ -148,6 +148,44 @@ export function ladderDisagreement(doc: CanonicalDocument): {
   return Math.abs(Math.round(delta * 100)) <= 1 ? null : { computed, stated, delta }
 }
 
+export function ladderSentence(l: NonNullable<ReturnType<typeof ladderDisagreement>>, currency: string | null): string {
+  return `The stated total ${fmtMoney(l.stated, currency)} does not match the lines plus charges plus tax, ${fmtMoney(l.computed, currency)} — off by ${fmtMoney(Math.abs(l.delta), currency)}.`
+}
+
+/**
+ * What the comparison came to, worked out once for the full block and for the
+ * line Receipts prints above its confirm, so the two never disagree.
+ */
+export function deliveryVerdict(doc: CanonicalDocument) {
+  const exceptions = exceptionSentences(doc)
+  const differing = exceptions.filter((e) => e.compared)
+  /** Nothing read is not nothing wrong, and neither is nothing compared. */
+  const nothingRead = doc.layer1.lines.length === 0
+  const nothingCompared = !nothingRead && !doc.layer3.lines.some(hasComparisonSource)
+  return {
+    exceptions,
+    differing,
+    nothingRead,
+    nothingCompared,
+    clean: differing.length === 0 && !nothingRead && !nothingCompared,
+    atRisk: exceptions.reduce((sum, e) => sum + (e.money ?? 0), 0),
+    anyMoneyKnown: exceptions.some((e) => e.money != null),
+  }
+}
+
+/** "3 lines differ from the delivery." */
+export const differSentence = (n: number) => `${n} ${n === 1 ? 'line differs' : 'lines differ'} from the delivery.`
+
+/** The money those lines put at risk, or why no amount is printed. */
+export function atRiskWords(
+  v: Pick<ReturnType<typeof deliveryVerdict>, 'atRisk' | 'anyMoneyKnown'>,
+  currency: string | null,
+  amountsWithheld: boolean,
+): string {
+  if (amountsWithheld) return 'the amount at risk is for owners and managers'
+  return v.anyMoneyKnown ? `${fmtMoney(v.atRisk, currency)} at risk` : 'the amount at risk is not yet computed'
+}
+
 export interface VerdictBlockProps {
   doc: CanonicalDocument
   /** The delivery states this document's event is in, for the clock chip. */
@@ -171,9 +209,7 @@ export interface VerdictBlockProps {
 
 export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWithheld = false }: VerdictBlockProps) {
   const currency = doc.layer1.currency.value
-  const exceptions = exceptionSentences(doc)
-  const atRisk = exceptions.reduce((sum, e) => sum + (e.money ?? 0), 0)
-  const anyMoneyKnown = exceptions.some((e) => e.money != null)
+  const verdict = deliveryVerdict(doc)
   /**
    * NOTHING READ IS NOT NOTHING WRONG.
    *
@@ -184,7 +220,7 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
    * repository's absence-as-health fault appearing in the one place it is most
    * expensive: the sentence a manager reads first.
    */
-  const nothingRead = doc.layer1.lines.length === 0
+  const { exceptions, differing, nothingRead, nothingCompared, clean } = verdict
   /** The sheet's own rows against the sheet's own stated total. */
   const ladder = ladderDisagreement(doc)
   /**
@@ -195,10 +231,6 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
    * order and no door count anywhere on the document the headline names the
    * absence instead, in the words ADR 0103 A6 uses on the door column.
    */
-  const compared = doc.layer3.lines.filter(hasComparisonSource)
-  const differing = exceptions.filter((e) => e.compared)
-  const nothingCompared = !nothingRead && compared.length === 0
-  const clean = differing.length === 0 && !nothingRead && !nothingCompared
 
   return (
     <section
@@ -214,7 +246,7 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
             ? 'Not compared — no order or door count to compare against.'
             : clean
               ? 'Nothing on this document differs from the delivery.'
-              : `${differing.length} ${differing.length === 1 ? 'line differs' : 'lines differ'} from the delivery.`}
+              : differSentence(differing.length)}
       </h2>
 
       {nothingRead && (
@@ -251,11 +283,7 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
         {!clean && !nothingRead && !nothingCompared && (
           <>
             <span data-testid="money-at-risk">
-              {amountsWithheld
-                ? 'the amount at risk is for owners and managers'
-                : anyMoneyKnown
-                  ? `${fmtMoney(atRisk, currency)} at risk`
-                  : 'the amount at risk is not yet computed'}
+              {atRiskWords(verdict, currency, amountsWithheld)}
             </span>
             {!amountsWithheld && ' · '}
           </>
@@ -287,7 +315,7 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWit
         {nothingRead
           ? 'There are no lines to add up, so there is no arithmetic to check.'
           : ladder
-            ? `The stated total ${fmtMoney(ladder.stated, currency)} does not match the lines plus charges plus tax, ${fmtMoney(ladder.computed, currency)} — off by ${fmtMoney(Math.abs(ladder.delta), currency)}.`
+            ? ladderSentence(ladder, currency)
             : doc.layer3.tiesOut === null
               ? 'The document states no total, so the arithmetic could not be checked. That is untested, not correct.'
               : doc.layer3.tiesOut

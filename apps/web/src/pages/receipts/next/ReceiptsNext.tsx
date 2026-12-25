@@ -48,7 +48,7 @@ import {
   type ProcurementDocumentLine,
 } from '../../../services/api/documents';
 import { getOrder } from '../../../services/api/orders';
-import { canonicalApi } from '../../../services/api/canonical';
+import { canonicalApi, type CanonicalDocumentResponse } from '../../../services/api/canonical';
 import { useAuth } from '@/contexts/AuthContext';
 import { ReceiptsCloseMonth } from './ReceiptsCloseMonth';
 import { ReceiptsPriceMovers } from './ReceiptsPriceMovers';
@@ -98,6 +98,13 @@ import {
   useWarmReceiptsCredits,
 } from './useReceiptsNextData';
 import { ReceiptsIntake } from './ReceiptsIntake';
+import {
+  atRiskWords,
+  deliveryVerdict,
+  differSentence,
+  ladderDisagreement,
+  ladderSentence,
+} from '../../../components/documents/VerdictBlock';
 import { BookRow } from '../../../components/documents/BookRow';
 import '../../../components/documents/books.css';
 import './receipts.css';
@@ -182,6 +189,55 @@ function TieOutLine({ doc, seesAmounts = true }: { doc: ProcurementDocument; see
       The total is off by{' '}
       {doc.tie_out_delta == null ? EM : fmtMoney(Math.abs(doc.tie_out_delta), doc.currency)} from the lines.
     </span>
+  );
+}
+
+const DELIVERY_FREE = new Set(['statement', 'sales_report']);
+const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * What the delivery says about this paper, before the confirm. The formatted
+ * sheet names each line, but it sits under the seal, and a seal opens the next
+ * paper: read top to bottom, the warning would be passed unseen. The tile keeps
+ * one height through every answer, so nothing under it moves while it is read.
+ */
+function DeliveryVerdict({ docType, sheet, failed, onOpen }: { docType: string; sheet: CanonicalDocumentResponse | undefined; failed: boolean; onOpen: () => void }) {
+  const v = sheet && !failed ? deliveryVerdict(sheet.canonical) : null;
+  const differs = !!v && v.differing.length > 0;
+  // A till report or a statement has no delivery to be compared with.
+  if (DELIVERY_FREE.has(docType) && !differs) return null;
+  const [title, sub] =
+    failed
+      ? ['Could not compare with the delivery.', 'Unknown, not clean.']
+      : !v || !sheet
+        ? ['Comparing with the delivery\u2026', null]
+        : differs
+          ? [
+              differSentence(v.differing.length),
+              [
+                upFirst(atRiskWords(v, sheet.canonical.layer1.currency.value, !!sheet.amountsWithheld)),
+                ...new Set((sheet.deliveries ?? []).map((d) => d.state)),
+              ].join(' \u00b7 '),
+            ]
+          : sheet.deliveries === null
+            ? ['Could not read this paper\u2019s delivery.', 'Unknown, not clean.']
+            : v.nothingRead
+              ? ['Nothing was read from this paper.', 'So nothing was compared.']
+              : v.nothingCompared
+                ? ['Not compared with a delivery.', 'No order or door count to compare against.']
+                : ['Nothing differs from the delivery.', null];
+  const words = (
+    <span className="bk-main">
+      <span className="bk-name">{title}</span>
+      {sub && <span>{sub}</span>}
+    </span>
+  );
+  if (!v) return <div className="rc-delivery" role={failed ? 'alert' : undefined} data-testid="delivery-verdict">{words}</div>;
+  return (
+    <button type="button" className="rc-delivery" data-tone={differs ? 'differs' : undefined} data-testid="delivery-verdict" onClick={onOpen}>
+      {words}
+      <span className="rc-delivery-go">{differs ? 'See the lines' : 'See the paper'}</span>
+    </button>
   );
 }
 
@@ -1056,7 +1112,7 @@ function PriceMovesNote({ docId }: { docId: string }) {
       </p>
     );
   const all = q.data?.lines ?? [];
-  // r106/r108: a paper in another money is not compared, and the verdict above
+  // r106/r108: a paper in another money is not compared, and the sheet's verdict
   // already says so, with both codes (CanonicalDocumentPage). The money card does
   // not say it a second time on the same paper.
   if (
@@ -1069,7 +1125,7 @@ function PriceMovesNote({ docId }: { docId: string }) {
   const moved = all.flatMap((l) => (l.compared && l.moved && l.sentence ? [l] : []));
   if (!moved.length) return null;
   return (
-    <ul aria-label="Costs that moved" style={{ margin: '8px 0 0', paddingLeft: 16, fontSize: 12, color: 'var(--ink-1, #211C16)' }}>
+    <ul aria-label="Costs that moved" className="rc-says" style={{ margin: '8px 0 0', color: 'var(--ink-1, #211C16)' }}>
       {moved.map((l) => (
         <li key={l.lineId}>
           Line {l.lineNo}
@@ -1110,7 +1166,7 @@ function VendorPricesNote({ docId }: { docId: string }) {
         </p>
       ) : (
         cheaper.length > 0 && (
-          <ul aria-label="Cheaper from another vendor" style={{ margin: 0, paddingLeft: 16 }}>
+          <ul aria-label="Cheaper from another vendor" className="rc-says">
             {cheaper.map((l) => (
               <li key={l.lineId}>
                 Line {l.lineNo}
@@ -1289,6 +1345,9 @@ function HeldSheet({ docId, still = false, children }: { docId: string; still?: 
   return (
     <div
       ref={box}
+      id="rc-sheet"
+      tabIndex={-1}
+      role="region"
       aria-label="Formatted document"
       className="rc-sheet rc-fmt-hold"
       style={
@@ -1309,12 +1368,15 @@ function DocView({
   vendor,
   onVerified,
   onSealing,
+  onOpenSheet,
 }: {
   doc: ProcurementDocument;
   vendor: string | null;
   onVerified: (viaKeyboard: boolean) => void;
   /** A seal gesture began (true), or it ended without a seal (false). See HeldSheet. */
   onSealing?: (on: boolean) => void;
+  /** Go to the formatted sheet, where each differing line is named. */
+  onOpenSheet: () => void;
 }) {
   const qc = useQueryClient();
   const rid = useActiveRestaurantId();
@@ -1607,6 +1669,10 @@ function DocView({
         }
       : shownDoc;
 
+  // The lines can add up while the paper's own total does not (charges, tax): then that is what is said.
+  const ladderOff = sheetQ.data && !sheetQ.isError && !sheetQ.data.amountsWithheld && shownTieOut.ties_out ? ladderDisagreement(sheetQ.data.canonical) : null;
+  const ladder = ladderOff && ladderSentence(ladderOff, sheetQ.data!.canonical.layer1.currency.value);
+
   const orderUnread = !!orderId && orderQ.data === undefined;
 
   const appliedByLine = useMemo(() => {
@@ -1645,9 +1711,14 @@ function DocView({
         )}
       </header>
 
+      <DeliveryVerdict docType={doc.doc_type} sheet={sheetQ.data} failed={sheetQ.isError} onOpen={onOpenSheet} />
       <div className="rc-verdict">
         <p style={{ margin: 0 }}>
-          <TieOutLine doc={shownTieOut} seesAmounts={canSeeCreditLedger(activeRole, user?.role)} />
+          {ladder ? (
+            <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>{ladder}</span>
+          ) : (
+            <TieOutLine doc={shownTieOut} seesAmounts={canSeeCreditLedger(activeRole, user?.role)} />
+          )}
         </p>
         {/*
           HOW GOOD THE READING IS, in words and only where it changes what a
@@ -2428,6 +2499,8 @@ export default function ReceiptsNext() {
     data.queue.length + data.clean.length + data.verified.length === 0 && data.verifiedTerm === '';
   const caughtUp = data.queueKnown && data.queue.length === 0 && !data.isError && !data.noRestaurant;
   const listHidden = opening || !!heldPaneH;
+  // An older gateway sends no split by money: the claims are still said, without a sum nobody converted.
+  const owedUnsplit = !!owedQ.data && !owedQ.data.byCurrency && owedQ.data.openClaims > 0;
   const owed = owedQ.data ? Object.entries(owedQ.data.byCurrency ?? {}).filter(([, f]) => f.outstanding > 0) : [];
 
   return (
@@ -2634,7 +2707,7 @@ export default function ReceiptsNext() {
 
           {!listHidden && !data.noRestaurant && (
             <aside aria-label="Around the papers" className="rc-side">
-              {seesMoney && (owedQ.isError || owed.length > 0) && (
+              {seesMoney && (owedQ.isError || owed.length > 0 || owedUnsplit) && (
                 <section aria-label="Vendors owe you" data-testid="vendors-owe">
                   {owedQ.isError ? (
                     <BookRow name="Vendors owe you" figure="Could not be read" tone="wrong" />
@@ -2684,7 +2757,7 @@ export default function ReceiptsNext() {
                   ← All receipts · {data.queueCapped ? GE : ''}{data.queue.length} to check
                 </button>
                 <div className="rc-doc">
-                  <DocView key={selected.id} doc={selected} vendor={vendorOf(selected)} onSealing={(on) => setStillFor(on ? selected.id : null)} onVerified={(viaKeyboard) => {
+                  <DocView key={selected.id} doc={selected} vendor={vendorOf(selected)} onSealing={(on) => setStillFor(on ? selected.id : null)} onOpenSheet={() => { const s = document.getElementById('rc-sheet'); s?.focus({ preventScroll: true }); s?.scrollIntoView?.({ block: 'start' }); }} onVerified={(viaKeyboard) => {
                       const next = nextAfter(selected.id);
                       // Lands in the same render as the swap below, so the sheet lets go as the paper leaves.
                       setStillFor(null);

@@ -62,6 +62,12 @@ export function underCostApart(u: UnderCostResponse): string | null {
   return `Not in the list: ${parts.join('; ')}.${given ? ` ${given}` : ''}`;
 }
 
+/** Lines that could have hidden one: with any, the closed row may not say a flat "None". */
+export function underCostUnsure(u: UnderCostResponse): boolean {
+  const a = u.apart;
+  return !!(a.discountNotStated || a.taxWithheld || a.costNotKept || a.priceNotKept || a.notOnACheck);
+}
+
 /** "House Red 175ml · 3 lines · 6.20 under · worst on check 1042, 2.90" */
 export function underCostButtonLine(b: UnderCostResponse['buttons'][number], currency: string | null): string {
   return `${b.button} · ${plural(b.lines, 'line', 'lines')} · ${money(b.underCents, currency)} under · worst on check ${b.worst.checkId}, ${money(b.worst.underCents, currency)}`;
@@ -88,8 +94,8 @@ export function ReceiptsUnderCost() {
     <section aria-label="Till buttons that rang under their cost" data-testid="under-cost" aria-busy={q.isPending || undefined}>
       <BookRow
         name="Sold under cost"
-        sub={`Last ${days} days`}
-        figure={q.isError ? 'Could not be read' : u ? (u.buttons.length ? money(u.underCents, u.currency) : u.checks === 0 ? 'No checks read' : 'None') : '\u2026'}
+        sub={`Last ${days} days${u && underCostUnsure(u) ? ' \u00b7 some lines could not be checked' : ''}`}
+        figure={q.isError ? 'Could not be read' : u ? (u.buttons.length ? money(u.underCents, u.currency) : u.checks === 0 ? 'No checks read' : underCostUnsure(u) ? 'None found' : 'None') : '\u2026'}
         tone={q.isError || (u && u.buttons.length > 0) ? 'wrong' : undefined}
         open={open}
         onToggle={() => setOpen((o) => !o)}

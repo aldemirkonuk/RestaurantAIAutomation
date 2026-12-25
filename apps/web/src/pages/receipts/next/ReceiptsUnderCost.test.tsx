@@ -109,6 +109,18 @@ describe('ReceiptsUnderCost (r115-6)', () => {
     await waitFor(() => expect(api.underCost).toHaveBeenCalledWith(30, 'rest-A'));
   });
 
+  it('the closed row never says a flat None while lines could not be checked', async () => {
+    const none = { buttons: [], linesUnder: 0, underCents: 0 };
+    api.underCost.mockResolvedValue(res(none));
+    const { unmount } = show();
+    expect(await screen.findByText('None')).toBeTruthy();
+    unmount();
+    api.underCost.mockResolvedValue(res({ ...none, apart: { ...res().apart, costNotKept: 2 } }));
+    show();
+    expect(await screen.findByText('None found')).toBeTruthy();
+    expect(screen.getByText('Last 7 days · some lines could not be checked')).toBeTruthy();
+  });
+
   it('a 403 renders nothing at all, not even the controls', async () => {
     api.underCost.mockRejectedValue(httpError(403, 'What the till took against what it cost is the house money.'));
     const { container } = show();

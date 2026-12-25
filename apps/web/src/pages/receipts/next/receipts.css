@@ -42,6 +42,19 @@
 .rc-who { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2, #4f473c); }
 .rc-check h2:focus { outline: none; }
 .rc-check h2:focus-visible { outline: 2px solid var(--seal, #1a5e6b); outline-offset: 4px; border-radius: 4px; }
+.rc-delivery { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; box-sizing: border-box; width: 100%; min-height: 64px; margin: 16px 0; padding: 12px 16px; border: 1px solid var(--paper-3, #d9d1c2); border-radius: 12px; background: var(--paper-0, #fffdf8); font: inherit; font-size: 14px; line-height: 20px; text-align: left; color: var(--ink-1, #211c16); }
+.rc-delivery .bk-main { flex: 1 1 200px; gap: 0; }
+.rc-delivery-go { flex: none; font-weight: 600; color: var(--seal-deep, #14515c); }
+button.rc-delivery { cursor: pointer; transition: border-color 160ms var(--ease-house, ease); }
+.rc-delivery[data-tone='differs'] { border-color: var(--alarm-ring, rgba(163, 58, 43, 0.3)); background: var(--alarm-tint, rgba(163, 58, 43, 0.1)); }
+button.rc-delivery:focus-visible { outline: 2px solid var(--seal, #1a5e6b); outline-offset: 2px; }
+button.rc-delivery:active { border-color: var(--ink-4, #665d50); }
+@media (hover: hover) { button.rc-delivery:hover { border-color: var(--ink-4, #665d50); } }
+@media (prefers-reduced-motion: reduce) { button.rc-delivery { transition: none; } }
+.rc-sheet { scroll-margin-top: 80px; }
+.rc-sheet:focus { outline: none; }
+.rc-says { margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; }
+.rc-says > li + li { margin-top: 4px; }
 .rc-verdict { display: grid; gap: 4px; }
 .rc-verdict p { margin: 0 !important; max-width: 72ch; }
 .rc-part { margin-top: 32px; }
@@ -70,6 +83,7 @@
 .rc-split-slot .bk-link, .rc-lines td .bk-link { min-height: 0; font-size: 12px; line-height: 16px; }
 @media screen and (max-width: 767px) {
   .rc-check { margin: 0 -8px; padding: 16px; }
+  .rc-delivery { min-height: 88px; }
   .rc-lines, .rc-lines tbody { display: block; }
   .rc-lines thead { display: none; }
   .rc-lines tr { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 4fr) minmax(0, 6fr) minmax(0, 6fr); gap: 8px; padding: 12px 0; border-top: 1px solid var(--paper-3, #d9d1c2); }
