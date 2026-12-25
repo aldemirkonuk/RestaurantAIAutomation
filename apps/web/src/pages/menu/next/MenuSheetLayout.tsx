@@ -58,7 +58,12 @@ export function MenuSheetLayout({
                     </span>
                   ) : line.prices.length > 0 ? (
                     <span className="mdv-menu-print__price" data-testid="menu-print-price">
-                      {line.prices.join(' · ')}
+                      {line.prices.map((p, i) => (
+                        <span key={p}>
+                          {i > 0 ? ' ' : null}
+                          <span className="mdv-menu-print__figure">{i > 0 ? `· ${p}` : p}</span>
+                        </span>
+                      ))}
                     </span>
                   ) : null}
                 </div>

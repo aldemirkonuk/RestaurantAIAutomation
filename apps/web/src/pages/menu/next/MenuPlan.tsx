@@ -41,6 +41,7 @@ import { deviceClockNote, houseDay } from './menu-clock';
 import { formatMoney } from '../../../lib/currency';
 import { useHouseCurrencyCode } from '../../../hooks/queries/useHouseCurrencyCode';
 // Drawn with the cellar's classes wherever it is shown (/menu and onboarding).
+import { Why } from '../../../components/mudavym/Why';
 import '../../cellar/next/cellar-next.css';
 
 const EM = '—';
@@ -455,10 +456,11 @@ function KeepSwitch({
   // has nothing to keep (the gateway would answer 409 nothing_to_lock).
   if (!held && row.k.housePrice === null) return <span className="cl-dim">Nothing to keep yet</span>;
   return (
-    <span>
+    <span className="menu-plan__keep">
       <button
         type="button"
         className="cl-btn cl-focus"
+        aria-busy={act.isPending || undefined}
         data-on={held ? 'true' : 'false'}
         aria-pressed={held}
         disabled={act.isPending}
@@ -521,12 +523,16 @@ export function MenuPlan(props: MenuPlanProps) {
   );
 }
 
+/** The first prices shown; the rest are one press away, and the answer above counts them all. */
+const SHOWN_FIRST = 6;
+
 function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef(false);
   const queryClient = useQueryClient();
   const [said, setSaid] = useState<string | null>(null);
   const [moved, setMoved] = useState(false);
+  const [allPrices, setAllPrices] = useState(false);
   const q = useQuery({ queryKey: ['menu', 'plan', menuId], queryFn: () => getMenuPlan(menuId) });
   const currency = useHouseCurrencyCode();
   const ready = !!q.data;
@@ -560,14 +566,14 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
 
   if (q.isLoading) {
     return (
-      <p className="cl-said" role="status" style={{ marginTop: 10 }}>
+      <p className="cl-said" role="status" >
         Working out what choosing this menu would do…
       </p>
     );
   }
   if (q.isError || !q.data) {
     return (
-      <p className="cl-said" role="alert" style={{ marginTop: 10 }} data-testid="menu-plan-error">
+      <p className="cl-said" role="alert"  data-testid="menu-plan-error">
         What choosing this menu would do could not be worked out ({reasonOf(q.error)}), so it cannot be made current
         yet. Nothing has changed.
       </p>
@@ -583,23 +589,25 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
   const showMargin = replacing.some((r) => r.k.margin);
 
   return (
-    <section className="cl-panel" style={{ marginTop: 12 }} aria-labelledby={`plan-h-${menuId}`} data-testid="menu-plan">
-      <h3 id={`plan-h-${menuId}`} ref={heading} tabIndex={-1} className="cl-crumb" style={{ margin: 0 }}>
+    <section className="cl-panel menu-plan" aria-labelledby={`plan-h-${menuId}`} data-testid="menu-plan">
+      <h3 id={`plan-h-${menuId}`} ref={heading} tabIndex={-1} >
         Before it becomes current
       </h3>
       {(plan.misread ?? []).length > 0 ? (
         <div
           role="note"
           aria-labelledby={`plan-misread-h-${menuId}`}
-          style={{ marginTop: 8, borderLeft: '3px solid var(--warn)', paddingLeft: 10 }}
+          className="menu-plan__warn"
           data-testid="menu-plan-misread"
         >
-          <p id={`plan-misread-h-${menuId}`} className="cl-said" style={{ margin: 0 }}>
+          <p id={`plan-misread-h-${menuId}`} className="menu-line__title">
             Check these prices before you make it current
           </p>
-          <ul className="cl-note" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+          <ul className="menu-words">
             {(plan.misread ?? []).map((m, i) => {
               const w = misreadWords(m, currency);
+              const cut = w.rest.indexOf(': ');
+              const [kind, rest] = [w.rest.slice(0, cut), w.rest.slice(cut + 2)];
               const target = m.line === 'wine' && m.menuItemId ? `plan-line-${m.menuItemId}` : `plan-dishes-${menuId}`;
               return (
                 <li key={`${m.menuItemId ?? m.name}:${m.kind}:${i}`} data-testid="menu-plan-misread-line">
@@ -613,32 +621,57 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
                     }}
                   >
                     {w.name}
+                    {kind}
                   </a>
-                  {w.rest}
+                  <span className="sr-only">: </span>
+                  {rest.split(/(?<=\.) /).map((part, j) => (
+                    <p key={part}>{j === 0 ? part : ` ${part}`}</p>
+                  ))}
                 </li>
               );
             })}
           </ul>
         </div>
       ) : null}
-      <p className="cl-standing" style={{ marginTop: 6 }} data-testid="menu-plan-sentence">
-        {planSentence(plan)}
-      </p>
+      {canManage && !plan.current && move ? (
+        <p className="cl-said menu-plan__answer" data-testid="menu-plan-change-summary">
+          {plural(move.moved, 'price moves', 'prices move')}.{' '}
+          {move.name
+            ? `The largest is ${move.name}, ${move.kind}: ${money(move.from, currency)} to ${money(move.to, currency)}, ${money(Math.abs(move.to - move.from), currency)} ${move.to >= move.from ? 'more' : 'less'}. `
+            : ''}
+          {move.kept > 0 ? `${plural(move.kept, 'locked price stays', 'locked prices stay')} as ${move.kept === 1 ? 'it is' : 'they are'}.` : 'No locked price is in the way.'}
+        </p>
+      ) : null}
+
+      {canManage && !plan.current && move ? (
+        <details className="menu-fold">
+          <summary className="cl-focus">Everything choosing it does</summary>
+          <p className="cl-said" data-testid="menu-plan-sentence">
+            {planSentence(plan)}
+          </p>
+        </details>
+      ) : (
+        <p className="cl-said menu-plan__answer" data-testid="menu-plan-sentence">
+          {planSentence(plan)}
+        </p>
+      )}
       {(() => {
         const words = kitchenChangeWords(plan.kitchenChanges, currency);
         return words.length > 0 ? (
-          <div id={`plan-dishes-${menuId}`} tabIndex={-1} style={{ marginTop: 8 }} data-testid="menu-plan-dish-changes">
-            <p className="cl-said" style={{ margin: 0 }}>What changes for the dishes</p>
-            <ul className="cl-note" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-              {words.map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ul>
-          </div>
+          <details className="menu-fold">
+            <summary className="cl-focus">What changes for the dishes ({words.length})</summary>
+            <div id={`plan-dishes-${menuId}`} tabIndex={-1} data-testid="menu-plan-dish-changes">
+              <ul className="menu-words">
+                {words.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          </details>
         ) : null;
       })()}
       {moved ? (
-        <p role="status" className="cl-said" style={{ marginTop: 6 }} data-testid="menu-plan-moved">
+        <p role="status" className="menu-plan__warn cl-said" data-testid="menu-plan-moved">
           A price or a lock changed since this was shown, so nothing was changed. Here it is again.
         </p>
       ) : null}
@@ -647,85 +680,98 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
         return clock ? <p className="cl-note" data-testid="menu-plan-clock">{clock}</p> : null;
       })()}
       {plan.marginReason ? <p className="cl-note" data-testid="menu-plan-margin-reason">{plan.marginReason}</p> : null}
-      {showMargin ? <p className="cl-note" data-testid="menu-plan-margin-tax">{MARGIN_TAX_GAP}</p> : null}
       {!plan.namesReadable ? (
         <p className="cl-note">Some names could not be read ({plan.namesReason}). The prices below are exact.</p>
       ) : null}
 
       {replacing.length > 0 ? (
         <>
-          <p className="cl-said" style={{ marginTop: 12 }}>
-            {canManage
-              ? 'Prices this menu would change. Keep one to hold it at the house price: no menu changes it until an owner or a manager does.'
-              : 'Prices this menu would change. An owner or a manager can keep one as it is.'}
-          </p>
           {typedAfter > 0 ? (
-            <p className="cl-said" style={{ marginTop: 6 }} data-testid="menu-plan-typed-after">
+            <p className="menu-plan__warn cl-said" data-testid="menu-plan-typed-after">
               {plural(typedAfter, 'price was', 'prices were')} set by a person after this menu was read
-              {plan.readAt ? ` (${day(plan.readAt, plan.timezone)})` : ''}. This menu would replace {typedAfter === 1 ? 'it' : 'them'}, so{' '}
-              {typedAfter === 1 ? 'it is' : 'they are'} listed first{canManage ? ': keep one to hold it' : ''}.
+              {plan.readAt ? ` (${day(plan.readAt, plan.timezone)})` : ''}. This menu would replace {typedAfter === 1 ? 'it' : 'them'}
+              {canManage ? ' unless kept' : ''}.
             </p>
           ) : null}
-          <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10, marginTop: 8 }}>
-            <table className="cl-table" style={{ width: '100%' }} data-testid="menu-plan-prices">
-              <thead>
-                <tr>
-                  <th>Wine</th>
-                  <th>Price</th>
-                  <th>House now</th>
-                  <th>This menu</th>
-                  <th>What happens</th>
-                  {showMargin ? <th>Margin now / at this menu</th> : null}
-                  <th>Keep</th>
-                </tr>
-              </thead>
-              <tbody>
-                {replacing.map((r) => (
-                  <tr
+          <details className="menu-fold">
+            <summary className="cl-focus">
+              Prices it would change ({replacing.length})
+            </summary>
+            <div className="menu-plan__prices">
+              <Why label={showMargin ? 'What Keep and the margin mean' : 'What Keep does'}>
+                <p>
+                  {canManage
+                    ? 'Keep one to hold it at the house price until a person changes it.'
+                    : 'An owner or a manager can keep one as it is.'}
+                </p>
+                {showMargin ? <p data-testid="menu-plan-margin-tax">{MARGIN_TAX_GAP}</p> : null}
+              </Why>
+              {showMargin ? <p className="cl-note menu-plan__col">Margin now / at this menu</p> : null}
+              <ul className="menu-lines" data-testid="menu-plan-prices">
+                {(allPrices ? replacing : replacing.slice(0, SHOWN_FIRST)).map((r) => (
+                  <li
                     key={`${r.line.menuItemId}:${r.k.kind}`}
+                    className="menu-line menu-plan__row"
                     data-testid="menu-plan-row"
                     data-after-read={r.k.setAfterRead === true ? 'true' : 'false'}
                   >
-                    <td>{r.line.name}</td>
-                    <td className="cl-dim">{r.k.kind}</td>
-                    <td>{money(r.k.housePrice, currency)}</td>
-                    <td>{money(r.k.menuPrice, currency)}</td>
-                    <td className="cl-dim">
-                      {r.k.result === 'held_by_lock' && r.k.lock
-                        ? `Stays ${money(r.k.lock.lockedPrice, currency)}: locked by ${r.k.lock.lockedBy.name ?? 'someone whose name is not on record'} on ${day(r.k.lock.lockedAt, plan.timezone)}`
-                        : `Becomes ${money(r.k.menuPrice, currency)}${setWords(r.k, plan.timezone) ? `; it was ${setWords(r.k, plan.timezone)}` : r.k.housePrice === null ? '; no price has been set yet' : ''}`}
-                    </td>
-                    {showMargin ? (
-                      <td className="cl-dim" data-testid="menu-plan-margin">
-                        {marginWords(r.k.margin) ?? EM}
-                        {r.k.result === 'change' && landsBelowTarget(r.k.margin) ? (
-                          <span style={{ display: 'block', color: 'var(--warn)' }} data-testid="menu-plan-below-target">
-                            below your {pctWords(r.k.margin!.targetPct!)} target
-                          </span>
-                        ) : null}
-                      </td>
-                    ) : null}
-                    <td>
-                      <KeepSwitch
-                        row={r}
-                        canManage={canManage}
-                        onChanged={(s) => {
-                          setSaid(s);
-                          setMoved(false);
-                          refresh();
-                        }}
-                      />
-                    </td>
-                  </tr>
+                    <div className="menu-line__name">
+                      <span className="menu-line__title">
+                        {r.line.name}, {r.k.kind}
+                      </span>
+                      <span className="menu-line__about">
+                        {r.k.result === 'held_by_lock' && r.k.lock
+                          ? `Stays ${money(r.k.lock.lockedPrice, currency)}: locked by ${r.k.lock.lockedBy.name ?? 'someone whose name is not on record'} on ${day(r.k.lock.lockedAt, plan.timezone)}`
+                          : setWords(r.k, plan.timezone)
+                            ? setWords(r.k, plan.timezone)!.replace(/^./, (c) => c.toUpperCase())
+                            : r.k.housePrice === null
+                              ? 'No price has been set yet'
+                              : null}
+                      </span>
+                    </div>
+                    <div className="menu-plan__figures">
+                      <span className="menu-plan__move">
+                        <span className="sr-only">House now </span>
+                        <span className="cl-dim">{r.k.housePrice === null ? 'none' : money(r.k.housePrice, currency)}</span>
+                        <span aria-hidden> → </span>
+                        <span className="sr-only">, this menu </span>
+                        <span>{money(r.k.menuPrice, currency)}</span>
+                      </span>
+                      {showMargin ? (
+                        <span className="menu-line__about" data-testid="menu-plan-margin">
+                          {marginWords(r.k.margin) ?? EM}
+                          {r.k.result === 'change' && landsBelowTarget(r.k.margin) ? (
+                            <span style={{ display: 'block', color: 'var(--warn)' }} data-testid="menu-plan-below-target">
+                              below your {pctWords(r.k.margin!.targetPct!)} target
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null}
+                    </div>
+                    <KeepSwitch
+                      row={r}
+                      canManage={canManage}
+                      onChanged={(s) => {
+                        setSaid(s);
+                        setMoved(false);
+                        refresh();
+                      }}
+                    />
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </ul>
+              {!allPrices && replacing.length > SHOWN_FIRST ? (
+                <button type="button" className="cl-btn cl-focus" onClick={() => setAllPrices(true)}>
+                  Show all {replacing.length} prices
+                </button>
+              ) : null}
+            </div>
+          </details>
         </>
       ) : null}
 
       {returned.length > 0 || mismatched.length > 0 ? (
-        <ul className="cl-said" style={{ marginTop: 10, paddingLeft: 18 }} data-testid="menu-plan-returned">
+        <ul className="menu-words" data-testid="menu-plan-returned">
           {returned.map((l) => (
             <li key={`r-${l.menuItemId}`}>
               {l.name} comes back with this menu and its lock still holds
@@ -742,12 +788,12 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
       ) : null}
 
       {plan.lines.length > 0 ? (
-        <details style={{ marginTop: 12 }} data-testid="menu-plan-every-line">
-          <summary className="cl-said cl-focus" style={{ cursor: 'pointer' }}>
+        <details className="menu-fold" data-testid="menu-plan-every-line">
+          <summary className="cl-focus">
             Every line on this menu ({plan.lines.length})
           </summary>
-          <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10, marginTop: 8 }}>
-            <table className="cl-table" style={{ width: '100%' }}>
+          <div className="menu-plan__table">
+            <table className="cl-table mdv-cards">
               <thead>
                 <tr>
                   <th>Wine</th>
@@ -762,8 +808,8 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
                       {l.name}
                       {l.vintage ? ` ${l.vintage}` : ''}
                     </td>
-                    <td className="cl-dim">{kindWords(l, l.bottle, currency)}</td>
-                    <td className="cl-dim">{kindWords(l, l.glass, currency)}</td>
+                    <td className="cl-dim" data-label="Bottle">{kindWords(l, l.bottle, currency)}</td>
+                    <td className="cl-dim" data-label="Glass">{kindWords(l, l.glass, currency)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -773,26 +819,28 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
       ) : null}
 
       {(plan.notOnThisFile ?? []).length > 0 ? (
-        <div style={{ marginTop: 12 }} data-testid="menu-plan-not-on-file">
+        <details className="menu-fold" data-testid="menu-plan-not-on-file">
+          <summary className="cl-focus">On the current menu, not on this one ({(plan.notOnThisFile ?? []).length})</summary>
           <p className="cl-said">
             Not on this file: what the current menu lists and this one does not. Choosing it leaves{' '}
             {(plan.notOnThisFile ?? []).length === 1 ? 'it as it is' : 'them as they are'}: the price, the
             house&apos;s row and any lock stay.
           </p>
-          <ul className="cl-said" style={{ paddingLeft: 18, marginTop: 4 }}>
+          <ul className="menu-words">
             {(plan.notOnThisFile ?? []).map((n) => (
               <li key={n.menuItemId} data-testid="menu-plan-not-on-file-line">
                 {notOnFileWords(n, currency)}
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       ) : null}
 
       {plan.dormantLocks.length > 0 ? (
-        <div style={{ marginTop: 12 }} data-testid="menu-plan-dormant">
+        <details className="menu-fold" data-testid="menu-plan-dormant">
+          <summary className="cl-focus">Locked, and not on this menu ({plan.dormantLocks.length})</summary>
           <p className="cl-said">Locked, and not on this menu. They stay locked and unchanged:</p>
-          <ul className="cl-said" style={{ paddingLeft: 18, marginTop: 4 }}>
+          <ul className="menu-words">
             {plan.dormantLocks.map((d) => (
               <li key={d.lockId}>
                 {d.wineName ?? 'A wine'} ({d.kind}) at {money(d.lockedPrice, currency)}
@@ -800,60 +848,54 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       ) : null}
 
-      {said ? (
-        <p role="status" className="cl-said" style={{ marginTop: 8 }}>
-          {said}
-        </p>
-      ) : null}
 
-      {canManage && !plan.current && move ? (
-        <p className="cl-standing" style={{ marginTop: 12 }} data-testid="menu-plan-change-summary">
-          {plural(move.moved, 'price moves', 'prices move')}.{' '}
-          {move.name
-            ? `The largest is ${move.name}, ${move.kind}: ${money(move.from, currency)} to ${money(move.to, currency)}, ${money(Math.abs(move.to - move.from), currency)} ${move.to >= move.from ? 'more' : 'less'}. `
-            : ''}
-          {move.kept > 0 ? `${plural(move.kept, 'locked price stays', 'locked prices stay')} as ${move.kept === 1 ? 'it is' : 'they are'}.` : 'No locked price is in the way.'}
-        </p>
-      ) : null}
-
-      <div className="cl-row-controls" style={{ marginTop: 14 }}>
-        {canManage && (!plan.current || toCarry(plan) > 0) ? (
-          <button
-            type="button"
-            className="cl-btn cl-ink cl-focus"
-            disabled={choose.isPending}
-            onClick={() => choose.mutate(plan.fingerprint)}
-          >
-            {plan.current
-              ? choose.isPending ? 'Carrying…' : `Finish carrying ${plural(toCarry(plan), 'price', 'prices')}`
-              : choose.isPending ? 'Making it current…' : 'Make it current'}
-          </button>
-        ) : null}
-        {onCancel ? (
-          <button type="button" className="cl-btn cl-focus" onClick={onCancel} disabled={choose.isPending}>
-            Not now
-          </button>
-        ) : null}
-      </div>
       {!canManage ? (
         <p className="cl-note">An owner or a manager chooses the current menu. Every price here is read at this house only.</p>
       ) : (
         <p className="cl-note">A lock holds a price at this house only.</p>
       )}
-      {choose.isError && !moved ? (
-        <p role="alert" className="cl-said" style={{ marginTop: 8 }}>
-          {(() => {
-            // The gateway's own sentence may already say nothing was changed.
-            if (noAnswer(choose.error))
-              return 'Mudavym did not answer in time, so the menu may now be current. Look at the menu again before choosing it a second time.';
-            const why = reasonOf(choose.error).trim().replace(/\.+$/, '');
-            return `It was not made current: ${why}.${/nothing (was|has) changed$/i.test(why) ? '' : ' Nothing has changed.'}`;
-          })()}
-        </p>
-      ) : null}
+      <div className="menu-plan__bar">
+        {said ? (
+          <p role="status" className="cl-said">
+            {said}
+          </p>
+        ) : null}
+        {choose.isError && !moved ? (
+          <p role="alert" className="cl-said">
+            {(() => {
+              // The gateway's own sentence may already say nothing was changed.
+              if (noAnswer(choose.error))
+                return 'Mudavym did not answer in time, so the menu may now be current. Look at the menu again before choosing it a second time.';
+              const why = reasonOf(choose.error).trim().replace(/\.+$/, '');
+              return `It was not made current: ${why}.${/nothing (was|has) changed$/i.test(why) ? '' : ' Nothing has changed.'}`;
+            })()}
+          </p>
+        ) : null}
+        <div className="menu-acts">
+          {canManage && (!plan.current || toCarry(plan) > 0) ? (
+            <button
+              type="button"
+              className="cl-btn cl-focus"
+              data-main="true"
+              aria-busy={choose.isPending || undefined}
+              disabled={choose.isPending}
+              onClick={() => choose.mutate(plan.fingerprint)}
+            >
+              {plan.current
+                ? choose.isPending ? 'Carrying…' : `Finish carrying ${plural(toCarry(plan), 'price', 'prices')}`
+                : choose.isPending ? 'Making it current…' : 'Make it current'}
+            </button>
+          ) : null}
+          {onCancel ? (
+            <button type="button" className="cl-btn cl-focus" onClick={onCancel} disabled={choose.isPending}>
+              Not now
+            </button>
+          ) : null}
+        </div>
+      </div>
     </section>
   );
 }

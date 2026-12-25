@@ -88,7 +88,7 @@ export function MenuTillDraft({ restaurantId, menuId, picked, onMade }: { restau
         </p>
       ) : null}
       {skippedSaid ? (
-        <p className="cl-note" style={{ marginTop: 4, fontSize: 12 }} data-testid="menu-till-draft-skipped">
+        <p className="cl-note" style={{ marginTop: 4 }} data-testid="menu-till-draft-skipped">
           {skippedSaid}
         </p>
       ) : null}

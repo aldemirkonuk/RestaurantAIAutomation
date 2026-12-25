@@ -42,16 +42,16 @@
  * shown an empty add form that would 404 on submit.
  */
 
-import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
 import { addMenuItem, discardMenuItem, getMenu, listDiscardedMenuLines, restoreMenuItem, reviewMenuItem, setMenuLineSoldOut, getTillPrices, type ActiveMenu, type MenuLine, type TillPriceLine, type TillPrices } from '../../../services/api/menus';
 import './menu-settle.css';
 import { housePriceNote, priceChangeNote, type PriceChange } from './menu-price-note';
 import { MenuSheetButton } from './MenuSheetButton';
-import { MenuVersions, useKeptMenuName, useKeptMenuSource } from './MenuVersions';
+import { DueSentence, MenuVersions, useKeptMenuName, useKeptMenus, useKeptMenuSource, versionLabel, versionLabels } from './MenuVersions';
 import { MenuSourcePane } from './MenuSourcePane';
-import { LockedPrices } from './LockedPrices';
+import { LockedPrices, usePriceLocks } from './LockedPrices';
 import { MenuReprice } from './MenuReprice';
 import { MenuTillCoverage } from './MenuTillCoverage';
 import { MenuTillDraft } from './MenuTillDraft';
@@ -59,44 +59,21 @@ import { MenuEditDraft } from './MenuEditDraft';
 import { useHouseCurrency } from './house-currency';
 import { MenuChanges } from './MenuChanges';
 import { formatMoney } from '@/lib/currency';
-import { PrintedSizes } from './PrintedSizes';
 import { zoneUsable } from './menu-clock';
-import { optionsBeside } from './printed-options-words';
-import { housePriceHint } from '@/lib/house-number';
-import { Wordmark } from '@/components/mudavym';
-import { isKitchenLine } from '../../../lib/firstProof';
-import { lineStatusWords } from './menu-line-status';
-import { CorrectBox, CorrectNote, correctDraftOf, planCorrection, type CorrectDraft } from './MenuLineCorrect';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { Sheet } from '@/components/mudavym/Sheet';
+import { SlidingPill } from '@/components/mudavym/SlidingPill';
+import { Why } from '@/components/mudavym/Why';
+import { guestHeading } from './menu-heading';
+import { planCorrection, type CorrectDraft } from './MenuLineCorrect';
+import { MenuRow, isKitchenMenuLine, money, needsLook, needsPrice, priceColumns, priceText, type LineNote, type PriceDraft } from './MenuRow';
 import '../../cellar/next/cellar-next.css';
 import './menu-rows.css';
+import './menu-page.css';
 import { MenuGuestLink } from './MenuGuestLink';
 
-const EM = '—';
-
-/** Where a line's marks come from, said plainly: a scan's marks were read, a file's were typed in the file. */
-function marksNote(source: string | undefined): string {
-  return source === 'scan' ? 'as read from the scan, check them on the menu' : 'as printed on the menu';
-}
-
-/**
- * Whether a line on the current menu is a dish (a kitchen line): the gateway's
- * own word when it sends one (menu-line-view.ts isKitchenLine), else the same
- * test here. A kitchen line stays on the menu and is carried nowhere (#1085);
- * the page sets it apart from the drinks instead of listing a dessert among
- * the wines (menu walk 2026-11-11).
- */
-export function isKitchenMenuLine(line: MenuLine): boolean {
-  if (typeof line.kitchen_line === 'boolean') return line.kitchen_line;
-  return isKitchenLine({
-    category: line.category,
-    rawText: null,
-    name: line.name,
-    producer: line.producer,
-    vintage: line.vintage,
-    region: line.region,
-    grapeVariety: line.grape_variety,
-  });
-}
+export { isKitchenMenuLine } from './MenuRow';
 
 /**
  * Money, in the HOUSE's own reporting currency — never a hardcoded `$`.
@@ -122,12 +99,6 @@ export function tillWords(t: TillPrices | undefined, lineId: string): string | n
   const read = t.said ? ` (${t.said})` : '';
   return `The till rang ${major(hit.tillMinor)} on ${hit.sales} of ${hit.of} sales since ${since}${read}; the menu says ${major(hit.menuMinor)}.`;
 }
-
-function money(v: number | null, currency: string | null): string {
-  if (v === null) return EM;
-  return formatMoney(v, currency);
-}
-
 
 /**
  * The gateway's own sentence for a failed call (it throws typed errors that
@@ -297,83 +268,42 @@ function AddItemForm({ onAdd, adding, error, canPrice }: {
   };
 
   return (
-    <form onSubmit={submit} className="cl-row-controls" data-testid="menu-add-form">
-      <label className="cl-dim" style={{ fontSize: 12 }} htmlFor="menu-add-name">
+    <form onSubmit={submit} className="menu-add" data-testid="menu-add-form">
+      <label className="menu-field menu-field--wide" htmlFor="menu-add-name">
         Name
+        <input id="menu-add-name" className="cl-field cl-focus mdv-touch-field" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <input
-        id="menu-add-name"
-        className="cl-field cl-focus mdv-touch-field"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="What's on the menu"
-        style={{ minWidth: 180 }}
-      />
-      <label className="cl-dim" style={{ fontSize: 12 }} htmlFor="menu-add-category">
+      <label className="menu-field" htmlFor="menu-add-category">
         Section
+        <input id="menu-add-category" className="cl-field cl-focus mdv-touch-field" value={category} onChange={(e) => setCategory(e.target.value)} />
       </label>
-      <input
-        id="menu-add-category"
-        className="cl-field cl-focus mdv-touch-field"
-        value={category}
-        onChange={(e) => setCategory(e.target.value)}
-        placeholder="e.g. Reds"
-        style={{ width: 120 }}
-      />
       {canPrice ? (
         <>
-          <label className="cl-dim" style={{ fontSize: 12 }} htmlFor="menu-add-glass">
+          <label className="menu-field menu-field--price" htmlFor="menu-add-glass">
             Glass
+            <input id="menu-add-glass" className="cl-field cl-focus cl-num mdv-touch-field" type="number" min={0} step="0.01" value={byGlass} onChange={(e) => setByGlass(e.target.value)} />
           </label>
-          <input
-            id="menu-add-glass"
-            className="cl-field cl-focus cl-num mdv-touch-field"
-            type="number"
-            min={0}
-            step="0.01"
-            value={byGlass}
-            onChange={(e) => setByGlass(e.target.value)}
-            style={{ width: 80 }}
-          />
-          <label className="cl-dim" style={{ fontSize: 12 }} htmlFor="menu-add-bottle">
-            Bottle
+          <label className="menu-field menu-field--price" htmlFor="menu-add-bottle">
+            Bottle or price
+            <input id="menu-add-bottle" className="cl-field cl-focus cl-num mdv-touch-field" type="number" min={0} step="0.01" value={bottle} onChange={(e) => setBottle(e.target.value)} />
           </label>
-          <input
-            id="menu-add-bottle"
-            className="cl-field cl-focus cl-num mdv-touch-field"
-            type="number"
-            min={0}
-            step="0.01"
-            value={bottle}
-            onChange={(e) => setBottle(e.target.value)}
-            style={{ width: 80 }}
-          />
         </>
       ) : null}
-      <button type="submit" className="cl-btn cl-focus mdv-touch" disabled={adding || !name.trim()}>
+      <button type="submit" className="cl-btn cl-focus mdv-touch" data-main="true" disabled={adding || !name.trim()} aria-busy={adding}>
         {adding ? 'Adding…' : 'Add to menu'}
       </button>
       {error ? (
-        <span role="alert" className="cl-said" style={{ fontSize: 12 }}>
+        <p role="alert" className="cl-said menu-add__said">
           {error}
-        </span>
+        </p>
       ) : null}
       {canPrice ? null : (
-        <span className="cl-said" data-testid="menu-add-unpriced" style={{ fontSize: 12 }}>
+        <p className="cl-said menu-add__said" data-testid="menu-add-unpriced">
           A line added here stands on the menu with no price; an owner or a manager sets it.
-        </span>
+        </p>
       )}
     </form>
   );
-}
-
-/**
- * A price as the edit box starts it: the number the line holds, in the house's
- * form ("45,50" in a lira house, which the gateway's parseMenuPrice reads), or
- * empty. It was `String(v)`, so a lira owner opened "45.5" (r23 walk).
- */
-function priceText(v: number | null, currency: string | null): string {
-  return v === null || v === undefined ? '' : housePriceHint(v, currency);
 }
 
 /**
@@ -398,337 +328,6 @@ function refusalOf(err: unknown): string {
   return e?.message || 'no reason was given';
 }
 
-/** The glass and bottle boxes of a line being re-priced. Empty keeps the price. */
-interface PriceDraft {
-  glass: string
-  bottle: string
-}
-
-function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct, soldOut, till, tillPick }: {
-  line: MenuLine
-  /** False when a sub-heading above the rows already says the section: the Section column would repeat it (r111 menu-r111-7). */
-  showSection?: boolean
-  /** r112 menu-g3: the sentence of what the till rang, when it differs from every printed price. */
-  till?: string | null
-  /** r113 menu-g2: the tick that puts this line's till price into a new draft; absent for staff. */
-  tillPick?: { checked: boolean; onToggle: () => void } | null
-  /** The line was discarded and is fading out before it is removed. */
-  /** The line arrived after the list was first shown: it inks in (160 ms, no wash). */
-  isNew?: boolean
-  currency: string | null
-  testId?: string
-  /** Absent for a member who may not discard (ADR 0358 D2: owner or manager only). */
-  onDiscard?: () => void
-  discarding: boolean
-  /** Absent for a member who may not change a price (owner or manager only, as the gateway checks). */
-  edit?: {
-    open: boolean
-    saving: boolean
-    onOpen: () => void
-    onCancel: () => void
-    onSave: (draft: PriceDraft) => void
-  }
-  /**
-   * r112 menu-g1: "Sold out today", for every role. `live` while the mark has not ended;
-   * the row then dims (160 ms, the pending-discard dim's curve; instant under reduced motion).
-   */
-  soldOut?: { live: boolean; saving: boolean; onToggle: () => void }
-  /** Absent for a member who may not correct a line (owner or manager only). Name and section, in the row. */
-  correct?: {
-    open: boolean
-    saving: boolean
-    onOpen: () => void
-    onCancel: () => void
-    onSave: (draft: CorrectDraft) => void
-  }
-}) {
-  const [draft, setDraft] = useState<PriceDraft>({ glass: priceText(line.by_glass_price, currency), bottle: priceText(line.bottle_price, currency) });
-  const editing = !!edit?.open;
-  const [cdraft, setCdraft] = useState<CorrectDraft>(correctDraftOf(line));
-  const correcting = !!correct?.open;
-  const firstCorrect = useRef<HTMLInputElement>(null);
-  const correctButton = useRef<HTMLButtonElement>(null);
-  const wasCorrecting = useRef(correcting);
-  // The same hand-back as the price boxes: the cursor goes in on open and returns to "Correct" on close.
-  useEffect(() => {
-    if (correcting && !wasCorrecting.current) firstCorrect.current?.focus();
-    if (!correcting && wasCorrecting.current) {
-      const lost = !document.activeElement || document.activeElement === document.body;
-      if (lost) correctButton.current?.focus();
-    }
-    wasCorrecting.current = correcting;
-  }, [correcting]);
-  const cancelCorrect = () => {
-    setCdraft(correctDraftOf(line));
-    correct?.onCancel();
-  };
-  const onCorrectKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (correct && !correct.saving) correct.onSave(cdraft);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      if (!correct?.saving) cancelCorrect();
-    }
-  };
-  const cplan = correcting ? planCorrection(line, cdraft, isKitchenMenuLine(line)) : null;
-  // r115: the row shows a price in its Glass or Bottle cell, or in its printed sizes (two or more).
-  const showsPrice =
-    (line.by_glass_price !== null && line.by_glass_price !== undefined) ||
-    (line.bottle_price !== null && line.bottle_price !== undefined) ||
-    (line.printed_sizes?.length ?? 0) >= 2;
-  const options = optionsBeside(line.printed_options, showsPrice, currency);
-  const firstBox = useRef<HTMLInputElement>(null);
-  const changeButton = useRef<HTMLButtonElement>(null);
-  const wasEditing = useRef(editing);
-  // r26: the boxes are not a <form> (they sit in two table cells), so Enter did
-  // nothing (r24 walk). Opening puts the cursor in the first box; closing (saved,
-  // cancelled, Escape) gives it back to "Change price" instead of dropping it on
-  // the page, so a keyboard user stays on the line they were changing.
-  useEffect(() => {
-    if (editing && !wasEditing.current) firstBox.current?.focus();
-    if (!editing && wasEditing.current) {
-      const lost = !document.activeElement || document.activeElement === document.body;
-      if (lost) changeButton.current?.focus();
-    }
-    wasEditing.current = editing;
-  }, [editing]);
-  const cancel = () => {
-    setDraft({ glass: priceText(line.by_glass_price, currency), bottle: priceText(line.bottle_price, currency) });
-    edit?.onCancel();
-  };
-  // Enter saves what both boxes hold, Escape puts both back and closes: the
-  // same two keys as every other price box on /menu (the add form and the lock
-  // forms submit on Enter; the lock forms close on Escape). A key pressed while
-  // an input method is composing belongs to that method, not to the page.
-  const onBoxKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      if (edit && !edit.saving) edit.onSave(draft);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      if (!edit?.saving) cancel();
-    }
-  };
-  const box = (kind: 'glass' | 'bottle') => (
-    <input
-      ref={kind === 'glass' ? firstBox : undefined}
-      className="cl-field cl-focus cl-num mdv-touch-field"
-      inputMode="decimal"
-      enterKeyHint="done"
-      aria-label={`${kind === 'glass' ? 'Glass' : 'Bottle'} price of ${line.name}`}
-      data-testid={`menu-price-${kind}`}
-      value={draft[kind]}
-      placeholder="keep"
-      onChange={(e) => setDraft((d) => ({ ...d, [kind]: e.target.value }))}
-      onKeyDown={onBoxKey}
-      style={{ width: 80 }}
-    />
-  );
-  return (
-    <tr
-      data-testid={testId}
-      className="mdv-row"
-      data-state={discarding ? 'pending' : undefined}
-      data-new={isNew ? 'true' : undefined}
-      data-sold-out={soldOut?.live ? 'true' : undefined}
-    >
-      <td>
-        {correcting ? (
-          <>
-            <CorrectBox line={line} field="name" value={cdraft.name} onChange={(v) => setCdraft((d) => ({ ...d, name: v }))} onKeyDown={onCorrectKey} inputRef={firstCorrect} />
-            {showSection ? null : (
-              <CorrectBox line={line} field="category" value={cdraft.category} onChange={(v) => setCdraft((d) => ({ ...d, category: v }))} onKeyDown={onCorrectKey} />
-            )}
-            {cplan ? <CorrectNote plan={cplan} /> : null}
-          </>
-        ) : (
-          <>
-            {line.name}
-            {till ? (
-              <span className="cl-note mdv-line-desc mdv-settle" data-testid="menu-till-price">
-                {till}
-              </span>
-            ) : null}
-            {till && tillPick ? (
-              <label className="cl-note" style={{ display: 'flex', gap: 6, alignItems: 'center', minHeight: 44, fontSize: 12 }}>
-                <input type="checkbox" checked={tillPick.checked} onChange={tillPick.onToggle} data-testid="menu-till-pick" />
-                Use the till&apos;s price in a new draft
-              </label>
-            ) : null}
-            {/* r111 menu-g3: the name in the menu's second printed language, at 12 px. */}
-            {line.printed_name_alt ? (
-              <span className="cl-note mdv-line-desc" title={line.printed_name_alt} data-testid="menu-line-name-alt">
-                {line.printed_name_alt}
-              </span>
-            ) : null}
-        {/* r108 menu-g10: what the menu prints beside the line, in one line. */}
-        {line.description ? (
-          <span className="cl-note mdv-line-desc" title={line.description} data-testid="menu-line-description">
-            {line.description}
-          </span>
-        ) : null}
-        {/* r113 menu-g2b: the options the menu prints, read-only, in one line. r115: a delta only
-            beside a price this row shows (ADR 0403 item 5), else the labels alone. */}
-        {options ? (
-          <span className="cl-note mdv-line-desc" data-testid="menu-line-options">
-            {options}
-          </span>
-        ) : null}
-        {line.printed_marks && line.printed_marks.length > 0 ? (
-          // A scan's marks come from the same read as its line text, so nothing
-          // outside the read checked them: say "as read", not "as printed".
-          <span className="mdv-line-marks" aria-label={`Marks ${marksNote(line.source)}: ${line.printed_marks.join(', ')}`} data-testid="menu-line-marks">
-            {line.printed_marks.map((m) => (
-              <span key={m} className="cl-chip" title={marksNote(line.source)}>
-                {m}
-              </span>
-            ))}
-            <span className="cl-note">{marksNote(line.source)}</span>
-          </span>
-        ) : null}
-          </>
-        )}
-        <PrintedSizes sizes={line.printed_sizes} currency={currency} />
-      </td>
-      {showSection ? (
-        <td className="cl-dim">
-          {correcting ? (
-            <CorrectBox line={line} field="category" value={cdraft.category} onChange={(v) => setCdraft((d) => ({ ...d, category: v }))} onKeyDown={onCorrectKey} />
-          ) : (
-            (line.category ?? EM)
-          )}
-        </td>
-      ) : null}
-      <td className="cl-dim">{[line.producer, line.region].filter(Boolean).join(', ') || EM}</td>
-      <td className="cl-num" data-label="Glass">{editing ? box('glass') : money(line.by_glass_price, currency)}</td>
-      <td className="cl-num" data-label="Bottle">{editing ? box('bottle') : money(line.bottle_price, currency)}</td>
-      <td>
-        {(() => {
-          const s = lineStatusWords(line);
-          return (
-            <>
-              <span className="cl-chip" data-seal={s.sealed ? 'true' : 'false'} title={s.why ?? undefined} data-testid="menu-line-status">
-                {s.words}
-              </span>
-              {s.noteShown && s.why ? (
-                <span className="cl-note" style={{ display: 'block' }} data-testid="menu-line-status-why">
-                  {s.why}
-                </span>
-              ) : null}
-            </>
-          );
-        })()}
-        {line.price_flag ? (
-          <span className="cl-note" style={{ display: 'block' }} data-testid="menu-price-flag" title={line.price_flag_note ?? undefined}>
-            {line.price_flag_note ?? 'A blank price kept the last known one.'}
-          </span>
-        ) : null}
-      </td>
-      <td className="mdv-acts" style={{ whiteSpace: 'nowrap' }}>
-        {correct && correcting ? (
-          <>
-            <button
-              type="button"
-              className="cl-btn cl-focus"
-              disabled={correct.saving}
-              onClick={() => correct.onSave(cdraft)}
-              data-testid="menu-correct-save"
-            >
-              {correct.saving ? 'Saving…' : 'Save'}
-            </button>{' '}
-            <button type="button" className="cl-btn cl-focus" disabled={correct.saving} onClick={cancelCorrect}>
-              Cancel
-            </button>
-          </>
-        ) : edit && editing ? (
-          <>
-            <button
-              type="button"
-              className="cl-btn cl-focus"
-              disabled={edit.saving}
-              onClick={() => edit.onSave(draft)}
-              data-testid="menu-price-save"
-            >
-              {edit.saving ? 'Saving…' : 'Save price'}
-            </button>{' '}
-            <button
-              type="button"
-              className="cl-btn cl-focus"
-              disabled={edit.saving}
-              onClick={cancel}
-            >
-              Cancel
-            </button>
-          </>
-        ) : edit ? (
-          <>
-            <button
-              ref={changeButton}
-              type="button"
-              className="cl-btn cl-focus"
-              onClick={() => {
-                setDraft({ glass: priceText(line.by_glass_price, currency), bottle: priceText(line.bottle_price, currency) });
-                edit.onOpen();
-              }}
-              aria-label={`Change the price of ${line.name}`}
-              data-testid="menu-price-edit"
-            >
-              Change price
-            </button>{' '}
-          </>
-        ) : null}
-        {correct && !correcting && !editing ? (
-          <>
-            <button
-              ref={correctButton}
-              type="button"
-              className="cl-btn cl-focus"
-              onClick={() => {
-                setCdraft(correctDraftOf(line));
-                correct.onOpen();
-              }}
-              aria-label={`Correct the name or section of ${line.name}`}
-              data-testid="menu-correct-open"
-            >
-              Correct
-            </button>{' '}
-          </>
-        ) : null}
-        {soldOut && !editing && !correcting ? (
-          <>
-            <button
-              type="button"
-              className="cl-btn cl-focus mdv-sold-out"
-              aria-pressed={soldOut.live}
-              disabled={soldOut.saving}
-              onClick={soldOut.onToggle}
-              aria-label={soldOut.live ? `Put ${line.name} back on today` : `Mark ${line.name} sold out today`}
-              data-testid="menu-sold-out-toggle"
-            >
-              {soldOut.live ? 'Back on' : 'Sold out today'}
-            </button>{' '}
-          </>
-        ) : null}
-        {onDiscard && !editing && !correcting ? (
-        <button
-          type="button"
-          className="cl-btn cl-focus"
-          disabled={discarding}
-          onClick={onDiscard}
-          aria-label={`Discard ${line.name}`}
-          data-testid="menu-discard-button"
-        >
-          {discarding ? 'Discarding…' : 'Discard'}
-        </button>
-        ) : null}
-      </td>
-    </tr>
-  );
-}
-
 /**
  * The menu's lines under its own sections (r108 menu-g14): the gateway sends
  * them in the printed order, and each section is listed where it first
@@ -750,6 +349,23 @@ export function sectionGroups<T extends { category: string | null }>(lines: T[])
   }
   return groups;
 }
+
+type View = 'now' | 'menus' | 'locks';
+type Filter = 'all' | 'kitchen' | 'price' | 'till' | 'soldout' | 'look';
+
+/** Links into the page name the part they mean: /menu#locked-prices, /menu#menu-read-drop. */
+function viewOfHash(): View | null {
+  const h = window.location.hash;
+  if (h === '#locked-prices') return 'locks';
+  return h === '#menu-read-drop' || h === '#menus' ? 'menus' : null;
+}
+
+/** Search text with case and accents out of the way: "okuz" finds "Öküzgözü". */
+function plain(text: string): string {
+  return text.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i');
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export default function MenuNext() {
   const { activeRestaurantId, loading: authLoading, activeRole, user } = useAuth();
@@ -935,357 +551,385 @@ export default function MenuNext() {
       : (tillQ.data?.reason ?? null);
   const drinks = lines.filter((l) => !isKitchenMenuLine(l));
   const kitchen = lines.filter(isKitchenMenuLine);
-  // r108 menu-g14: rows under their sections, in the menu's printed order. A
-  // menu of one section shows no sub-heading.
-  const sectioned = (list: MenuLine[], testId?: string) => {
-    const groups = sectionGroups(list);
-    if (groups.length < 2) return list.map((line) => row(line, testId));
-    return groups.map((g) => (
-      <Fragment key={`section:${g.section ?? ''}`}>
-        <tr className="mdv-section-row" data-testid="menu-section-row">
-          <th colSpan={6} scope="colgroup" className="cl-crumb">
-            {g.section ?? 'No section'}
-          </th>
-        </tr>
-        {g.lines.map((line) => row(line, testId, false))}
-      </Fragment>
-    ));
+  const tillDiffers = new Set((tillQ.data?.lines ?? []).filter((l) => tillWords(tillQ.data, l.menuItemId)).map((l) => l.menuItemId));
+  const matches: Record<Filter, (l: MenuLine) => boolean> = {
+    all: () => true,
+    kitchen: isKitchenMenuLine,
+    price: needsPrice,
+    till: (l) => tillDiffers.has(l.id),
+    soldout: (l) => soldOutNow(l.sold_out_until),
+    look: needsLook,
   };
-  // The answer to a price change sits right under its line, where the person clicked.
-  const row = (line: MenuLine, testId?: string, showSection = true) => (
-    <Fragment key={line.id}>
-    <MenuRow
-      line={line}
-      till={tillWords(tillQ.data, line.id)}
-      tillPick={canManage ? { checked: tillPicked.has(line.id), onToggle: () => toggleTillPick(line.id) } : null}
-      currency={currency}
-      testId={testId}
-      showSection={showSection}
-      discarding={pendingIds.has(line.id)}
-      isNew={fresh?.has(line.id) ?? false}
-      soldOut={{
-        live: soldOutNow(line.sold_out_until),
-        saving: soldSaving === line.id,
-        onToggle: () => void toggleSoldOut(line, soldOutNow(line.sold_out_until)),
-      }}
-      onDiscard={!canManage ? undefined : () => {
-        // The sentence is said at once, with the row's going; a failure takes it back.
-        setBackSaid(null);
-        setOffList({ id: line.id, name: line.name, house: activeRestaurantId });
-        discard.mutate(line.id, {
-          // The failure is said by the alert below, with Retry; the row is already back.
-          onError: () => setOffList((o) => (o?.id === line.id ? null : o)),
-        });
-      }}
-      edit={
-        !canManage
-          ? undefined
-          : {
-              open: pricing?.id === line.id,
-              saving: pricing?.id === line.id && pricing.saving,
-              onOpen: () => {
-                setPriceNote(null);
-                setPricing({ id: line.id, saving: false });
-              },
-              onCancel: () => setPricing(null),
-              onSave: (draft) => void savePrices(line, draft),
-            }
-      }
-      correct={
-        !canManage
-          ? undefined
-          : {
-              open: correcting?.id === line.id,
-              saving: correcting?.id === line.id && correcting.saving,
-              onOpen: () => {
-                setCorrectNote(null);
-                setCorrecting({ id: line.id, saving: false });
-              },
-              onCancel: () => {
-                setCorrectNote(null);
-                setCorrecting(null);
-              },
-              onSave: (draft) => void saveCorrection(line, draft),
-            }
-      }
-    />
-    {correctNote?.lineId === line.id ? (
-      <tr>
-        <td colSpan={showSection ? 7 : 6} style={{ paddingTop: 0 }}>
-          <p
-            role={correctNote.tone === 'alert' ? 'alert' : 'status'}
-            className="cl-said"
-            style={{ fontSize: 12, margin: 0 }}
-            data-testid="menu-correct-note"
-          >
-            {correctNote.text}
-          </p>
-        </td>
-      </tr>
-    ) : null}
-    {soldNote?.lineId === line.id ? (
-      <tr>
-        <td colSpan={showSection ? 7 : 6} style={{ paddingTop: 0 }}>
-          <p role={soldNote.tone === 'alert' ? 'alert' : 'status'} className="cl-said" style={{ fontSize: 12, margin: 0 }} data-testid="menu-sold-out-note">
-            {soldNote.text}
-          </p>
-        </td>
-      </tr>
-    ) : null}
-    {priceNote?.lineId === line.id ? (
-      <tr>
-        <td colSpan={showSection ? 7 : 6} style={{ paddingTop: 0 }}>
-          <p
-            role={priceNote.tone === 'alert' ? 'alert' : 'status'}
-            className="cl-said"
-            style={{ fontSize: 12, margin: 0 }}
-            data-testid="menu-price-note"
-          >
-            {priceNote.text}
-          </p>
-        </td>
-      </tr>
-    ) : null}
-    </Fragment>
+  const filters = (
+    [
+      ['all', 'All'],
+      ['kitchen', 'Kitchen'],
+      ['price', 'No price'],
+      ['till', 'Till differs'],
+      ['soldout', 'Sold out'],
+      ['look', 'To check'],
+    ] as Array<[Filter, string]>
+  )
+    .map(([value, label]) => ({ value, label, count: lines.filter(matches[value]).length }))
+    .filter((f) => f.value === 'all' || (f.count > 0 && f.count < lines.length));
+  // A filter whose last line was put right falls back to the whole menu.
+  const [picked, setPicked] = useState<Filter>('all');
+  const filter = filters.some((f) => f.value === picked) ? picked : 'all';
+  const [find, setFind] = useState('');
+  const wanted = plain(find.trim());
+  const shown = lines.filter(
+    (l) => matches[filter](l) && (!wanted || plain([l.name, l.producer, l.region, l.category, l.printed_name_alt].filter(Boolean).join(' ')).includes(wanted)),
   );
-  // A table whose rows sit under sub-headings drops its Section column: the heading says it.
-  const headOf = (list: MenuLine[]) => (
-    <thead>
-      <tr>
-        <th>Name</th>
-        {sectionGroups(list).length < 2 ? <th>Section</th> : null}
-        <th>Producer / region</th>
-        <th>Glass</th>
-        <th>Bottle</th>
-        <th>Status</th>
-        <th />
-      </tr>
-    </thead>
-  );
+
+  const row = (line: MenuLine, testId: string | undefined, showSection: boolean, columns: ReturnType<typeof priceColumns>) => {
+    const notes: LineNote[] = [];
+    if (correctNote?.lineId === line.id) notes.push({ testId: 'menu-correct-note', ...correctNote });
+    if (soldNote?.lineId === line.id) notes.push({ testId: 'menu-sold-out-note', ...soldNote });
+    if (priceNote?.lineId === line.id) notes.push({ testId: 'menu-price-note', ...priceNote });
+    return (
+      <MenuRow
+        key={line.id}
+        line={line}
+        till={tillWords(tillQ.data, line.id)}
+        tillShown={filter === 'till'}
+        tillPick={canManage ? { checked: tillPicked.has(line.id), onToggle: () => toggleTillPick(line.id) } : null}
+        currency={currency}
+        testId={testId}
+        showSection={showSection}
+        columns={columns}
+        notes={notes}
+        discarding={pendingIds.has(line.id)}
+        isNew={fresh?.has(line.id) ?? false}
+        soldOut={{
+          live: soldOutNow(line.sold_out_until),
+          saving: soldSaving === line.id,
+          onToggle: () => void toggleSoldOut(line, soldOutNow(line.sold_out_until)),
+        }}
+        onDiscard={!canManage ? undefined : () => {
+          // The sentence is said at once, with the row's going; a failure takes it back.
+          setBackSaid(null);
+          setOffList({ id: line.id, name: line.name, house: activeRestaurantId });
+          discard.mutate(line.id, {
+            // The failure is said by the alert below, with Retry; the row is already back.
+            onError: () => setOffList((o) => (o?.id === line.id ? null : o)),
+          });
+        }}
+        edit={
+          !canManage
+            ? undefined
+            : {
+                open: pricing?.id === line.id,
+                saving: pricing?.id === line.id && pricing.saving,
+                onOpen: () => {
+                  setPriceNote(null);
+                  setPricing({ id: line.id, saving: false });
+                },
+                onCancel: () => setPricing(null),
+                onSave: (draft) => void savePrices(line, draft),
+              }
+        }
+        correct={
+          !canManage
+            ? undefined
+            : {
+                open: correcting?.id === line.id,
+                saving: correcting?.id === line.id && correcting.saving,
+                onOpen: () => {
+                  setCorrectNote(null);
+                  setCorrecting({ id: line.id, saving: false });
+                },
+                onCancel: () => {
+                  setCorrectNote(null);
+                  setCorrecting(null);
+                },
+                onSave: (draft) => void saveCorrection(line, draft),
+              }
+        }
+      />
+    );
+  };
+  // Lines under their sections, in the menu's printed order (r108 menu-g14). A
+  // list of one section shows no sub-heading; its rows say the section instead.
+  const listOf = (list: MenuLine[], label: string, isKitchen: boolean) => {
+    const groups = sectionGroups(list);
+    const one = groups.length < 2;
+    return groups.map((g) => {
+      const columns = priceColumns(g.lines, isKitchen);
+      const heading = g.section === null ? 'No section' : guestHeading(g.section, currency);
+      return (
+        <section key={`section:${g.section ?? ''}`} className="menu-group" aria-label={one ? undefined : (heading ?? undefined)}>
+          <div className="menu-group__head">
+            {one ? <span className="menu-group__name" /> : (
+              <h3 className="menu-group__name" data-testid="menu-section-row">
+                {heading}
+              </h3>
+            )}
+            {columns.glass ? <span className="menu-line__price">Glass</span> : null}
+            {columns.bottle ? <span className="menu-line__price">{columns.bottleWord}</span> : null}
+            <span className="menu-chev" data-room="true" aria-hidden="true" />
+          </div>
+          <ul className="menu-lines" aria-label={one ? label : `${heading}, ${label}`}>
+            {g.lines.map((line) => row(line, isKitchen ? 'menu-kitchen-row' : undefined, one, columns))}
+          </ul>
+        </section>
+      );
+    });
+  };
   // r115 menu-6: an owner's or a manager's rows wait for the till read too. Its sentence and tick arrive
   // inside a row, so rows that painted first grew by ~82 px when it landed (CLS 0.019 at 1440). A till
   // read that fails settles as well (retry is off), and its words show as before. No motion: the rows
   // simply appear once, the same under reduced motion.
   const settled = !(authLoading || q.isLoading || tillQ.isLoading);
 
+  const locks = usePriceLocks();
+  const versionsQ = useKeptMenus().q;
+  const versions = versionsQ.data?.versions ?? [];
+  const zone = versionsQ.data?.timezone ?? null;
+  const [chosenView, setChosenView] = useState<View | null>(viewOfHash);
+  useEffect(() => {
+    const follow = () => {
+      const v = viewOfHash();
+      if (v) setChosenView(v);
+    };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  const noMenu = settled && !q.isError && !q.data?.menuId;
+  // A house with no menu is here to read its first one.
+  const view: View = chosenView ?? (noMenu ? 'menus' : 'now');
+  const setView = (v: View) => {
+    setChosenView(v);
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${v === 'now' ? '' : v === 'locks' ? '#locked-prices' : '#menus'}`);
+  };
+  // Nothing kept and nothing locked: the parts of the page would all be empty, so only the first step shows.
+  const firstDay = noMenu && versionsQ.isSuccess && versions.length === 0 && locks.isSuccess && locks.data.readable && locks.data.locks.length === 0;
+  const [adding, setAdding] = useState(false);
+  const addOpen = adding || (settled && !q.isError && !!q.data?.menuId && lines.length === 0);
+  useEffect(() => {
+    if (adding) document.getElementById('menu-add-name')?.focus();
+  }, [adding]);
+  const [more, setMore] = useState(false);
+
+  // The newest read nobody has chosen yet, when it is newer than the menu in use.
+  const inUseSince = versionsQ.data?.current?.madeCurrentAt ?? null;
+  const waiting = versions
+    .filter((v) => !v.current && v.status === 'draft' && (v.readState ?? 'done') === 'done' && v.extractedAt && (!inUseSince || v.extractedAt > inUseSince))
+    .sort((a, b) => (b.extractedAt as string).localeCompare(a.extractedAt as string))[0];
+  const waitingName = waiting ? (versionLabels(versions, zone).get(waiting.menuId) ?? versionLabel(waiting, false, zone)) : null;
+
+  const standing =
+    drinks.length > 0 && kitchen.length > 0
+      ? `${count(drinks.length, 'drink', 'drinks')} and ${count(kitchen.length, 'dish', 'dishes')}`
+      : kitchen.length > 0
+        ? count(kitchen.length, 'dish', 'dishes')
+        : count(drinks.length, 'drink', 'drinks');
+  const ready = settled && !q.isError && !!q.data?.menuId;
+
+  const backLine = (
+    <>
+      {offHere ? (
+        <>
+          Taken off the list.{' '}
+          {canManage ? (
+            <button type="button" className="cl-btn cl-focus mdv-touch" disabled={putting || discard.isPending} onClick={() => void putBack(offHere)}>
+              {putting ? 'Putting back…' : `Put ${offHere.name} back`}
+            </button>
+          ) : null}{' '}
+        </>
+      ) : null}
+      {backSaid?.text}
+    </>
+  );
+
   return (
-    <div
-      className="mudavym min-h-full"
-      style={{ background: 'var(--paper-0)', color: 'var(--ink-1)' }}
-    >
-      <div style={{ margin: '0 auto', maxWidth: 1100, padding: '22px 16px 40px' }}>
-        <header style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Wordmark size={13} />
-        </header>
+    <div className="mudavym menu-page min-h-full">
+      <div className="menu-page__in">
+        <PageHead
+          title={<span data-testid="menu-headline">Menu</span>}
+          status={
+            !settled ? (
+              <span role="status">Reading the menu…</span>
+            ) : q.isError ? null : noMenu ? (
+              <span data-testid="menu-no-active">
+                {firstDay
+                  ? 'No menu yet. Give Mudavym yours: a photo, a PDF or a sheet.'
+                  : 'No menu is in use. Choose a kept one, or read a new one.'}
+              </span>
+            ) : (
+              <span data-testid="menu-standing">
+                {standing} on {kept.name ?? 'the current menu'}{lines.length === 0 ? '' : currency ? `, prices in ${currency}` : ', currency not recorded'}.
+              </span>
+            )
+          }
+          more={
+            ready ? (
+              <button type="button" className="cl-btn cl-focus" aria-haspopup="dialog" onClick={() => setMore(true)} data-testid="menu-more">
+                {canManage ? 'Print and share' : 'Print'}
+              </button>
+            ) : null
+          }
+          action={
+            ready && view === 'now' ? (
+              <button type="button" className="cl-btn cl-focus" data-main="true" aria-expanded={addOpen} aria-controls="menu-add-panel" onClick={() => setAdding((o) => !o)} data-testid="menu-add-open">
+                Add a line
+              </button>
+            ) : null
+          }
+        >
+          {!settled || firstDay ? null : (
+            <SlidingPill<View>
+              role="tablist"
+              ariaLabel="Parts of the menu"
+              testId="menu-views"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'now', label: 'In use' },
+                { value: 'menus', label: 'All menus', count: versionsQ.isError ? '?' : versions.length || undefined },
+                { value: 'locks', label: 'Locked prices', count: locks.isError || locks.data?.readable === false ? '?' : locks.data?.counts.open || undefined },
+              ]}
+            />
+          )}
+        </PageHead>
 
-        <p className="cl-crumb" style={{ marginTop: 20 }}>
-          What the house lists
-        </p>
-        <h1 className="cl-h1" data-testid="menu-headline">
-          Menu.
-        </h1>
-
-        {!settled ? (
-          <p className="cl-said" role="status">
-            Reading the menu…
-          </p>
-        ) : q.isError ? (
-          <div role="alert" data-testid="menu-error" style={{ display: 'grid', gap: 8, justifyItems: 'start' }}>
+        {q.isError ? (
+          <div role="alert" data-testid="menu-error" className="menu-alert">
             <p className="cl-said">
               {gatewaySaid(q.error) ??
                 `The menu could not be read${q.error instanceof Error ? ` (${failWords(q.error, '')})` : ''}.`}{' '}
-              Nothing below is a real count of what this house lists.
+              Nothing here is a real count of what this house lists.
             </p>
-            <button type="button" className="cl-btn cl-focus" disabled={q.isFetching} onClick={() => {
+            <button type="button" className="cl-btn cl-focus" data-main="true" disabled={q.isFetching} onClick={() => {
                 void q.refetch();
-                // The kept-menus panel below reads from the same gateway: when
-                // it too could not be read, its sentence clears with this one.
+                // The kept menus read from the same gateway: when they too could
+                // not be read, their sentence clears with this one.
                 void queryClient.invalidateQueries({ queryKey: ['menu', 'versions'] });
               }}>
               {q.isFetching ? 'Reading…' : 'Retry'}
             </button>
           </div>
-        ) : !q.data?.menuId ? (
-          // No room is held: the sections below are not drawn until the read settles, so there is
-          // nothing above or below this sentence to jump (DD-r108-15 retires r103 F8's reserve).
-          <p className="cl-said" data-testid="menu-no-active">
-            No current menu yet. Read one below and make it current — Add to menu has nothing to
-            add to until a menu is current.
-          </p>
-        ) : (
-          <>
-            {/* Every kept menu is stored as "Wine List" (the column's default), so
-                that name is never said: the kept list's own name, else "the current menu". */}
-            <p className="cl-standing" style={{ fontSize: 15.5 }} data-testid="menu-standing">
-              {drinks.length} {drinks.length === 1 ? 'drink' : 'drinks'} on{' '}
-              {kept.name ?? 'the current menu'}
-              {kitchen.length > 0
-                ? `, and ${kitchen.length} ${kitchen.length === 1 ? 'line' : 'lines'} from the kitchen, set apart below`
-                : ''}
-              .{' '}
-              {canManage ? (
-                <MenuSheetButton kind="export" label="Download this menu as a sheet" filename="menu.csv" testId="menu-export" />
-              ) : null}{' '}
-              {/* r110 menu-g3: any member may print the menu for the guests; it opens in its own tab. */}
-              <button
-                type="button"
-                className="cl-btn cl-focus"
-                style={{ minHeight: 44 }}
-                data-testid="menu-print"
-                onClick={() => window.open('/menu/print', '_blank')}
-              >
-                Print the menu
-              </button>
-            </p>
+        ) : null}
 
-            {q.data?.menuId ? <MenuChanges menuId={q.data.menuId} currency={currency} since={q.data.changedSince ?? null} unread={q.data.changedSinceUnread === true} /> : null}
+        {ready && canManage && (view === 'menus' || (view === 'now' && !waiting)) ? (
+          <DueSentence
+            due={versionsQ.data?.due ?? null}
+            onRead={() => {
+              setView('menus');
+              requestAnimationFrame(() => document.getElementById('menu-read-drop')?.scrollIntoView?.({ block: 'start' }));
+            }}
+          />
+        ) : null}
 
-            <div style={{ marginTop: 16 }}>
-              <AddItemForm
-                adding={add.isPending}
-                error={add.isError ? addRefusal(add.error) : null}
-                canPrice={canManage}
-                onAdd={(fields, opts) => add.mutate(fields, opts)}
-              />
-              {(() => {
-                const note = add.isSuccess ? housePriceNote(add.data, currency) : null;
-                return note ? (
-                  <p
-                    role={note.tone === 'alert' ? 'alert' : 'status'}
-                    className="cl-said"
-                    style={{ fontSize: 12, marginTop: 6 }}
-                    data-testid="menu-add-price-note"
-                  >
-                    {note.text}
-                  </p>
-                ) : null;
-              })()}
+        {ready ? (
+          <div role="tabpanel" aria-label="In use" hidden={view !== 'now'} data-testid="menu-now">
+            <div id="menu-add-panel">
+              <Collapse open={addOpen}>
+                <div className="menu-panel">
+                  <AddItemForm
+                    adding={add.isPending}
+                    error={add.isError ? addRefusal(add.error) : null}
+                    canPrice={canManage}
+                    onAdd={(fields, opts) => add.mutate(fields, opts)}
+                  />
+                  {(() => {
+                    const note = add.isSuccess ? housePriceNote(add.data, currency) : null;
+                    return note ? (
+                      <p role={note.tone === 'alert' ? 'alert' : 'status'} className="cl-said mdv-settle" data-testid="menu-add-price-note">
+                        {note.text}
+                      </p>
+                    ) : null;
+                  })()}
+                </div>
+              </Collapse>
             </div>
 
-            {keptSource?.kept && q.data?.menuId ? (
-              <MenuSourcePane
-                menuId={q.data.menuId}
-                mime={keptSource.mime}
-                open={sourceOpen}
-                onToggle={() => setSourceOpen((o) => !o)}
-                canManage={canManage}
-              />
+            {waiting ? (
+              <div className="menu-next" data-testid="menu-waiting">
+                <p className="cl-said">
+                  <strong>{waitingName}</strong> is read and not in use yet.
+                </p>
+                <button type="button" className="cl-btn cl-focus" onClick={() => setView('menus')}>
+                  Look at it
+                </button>
+              </div>
             ) : null}
 
-            {offHere || backSaid ? (
-              <p
-                ref={offSaid}
-                role={backSaid?.tone === 'alert' ? 'alert' : 'status'}
-                className="cl-said"
-                // scrollIntoView lands it on the nearest edge: the margins keep it clear of the sticky header (53 px) and the phone's bottom bar.
-                style={{ marginTop: 10, scrollMarginTop: 72, scrollMarginBottom: 72 }}
-                data-testid="menu-off-list-said"
-              >
-                {offHere ? (
-                  <>
-                    Taken off the list.{' '}
-                    {canManage ? (
-                      <button type="button" className="cl-btn cl-focus mdv-touch" disabled={putting || discard.isPending} onClick={() => void putBack(offHere)}>
-                        {putting ? 'Putting back…' : `Put ${offHere.name} back`}
-                      </button>
-                    ) : null}{' '}
-                  </>
+            <MenuChanges menuId={q.data?.menuId as string} currency={currency} since={q.data?.changedSince ?? null} unread={q.data?.changedSinceUnread === true} />
+
+            {lines.length > 0 ? (
+              <div className="menu-tools">
+                {lines.length > 12 ? (
+                  <input
+                    type="search"
+                    className="cl-field cl-focus menu-find"
+                    aria-label="Find a line on the menu"
+                    placeholder="Find a line"
+                    value={find}
+                    onChange={(e) => setFind(e.target.value)}
+                    data-testid="menu-find"
+                  />
                 ) : null}
-                {backSaid?.text}
-              </p>
-            ) : null}
-
-            {canManage && (taken.isError || (taken.data && taken.data.lines.length > 0)) ? (
-              <details style={{ marginTop: 10 }} data-testid="menu-discarded-fold">
-                <summary className="cl-note cl-focus" style={{ cursor: 'pointer', minHeight: 44, display: 'flex', alignItems: 'center' }}>
-                  {taken.isError ? 'Lines taken off the menu' : `Lines taken off the menu (${taken.data?.lines.length}${taken.data?.truncated ? '+' : ''})`}
-                </summary>
-                {taken.isError ? (
-                  <p role="alert" className="cl-said" data-testid="menu-discarded-error">
-                    {gatewaySaid(taken.error) ?? 'The lines taken off the menu could not be read just now. Reload to try again.'}
-                  </p>
-                ) : (
-                  <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
-                    {taken.data?.lines.map((l) => (
-                      <li key={l.id} className="cl-said" data-testid="menu-discarded-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                        <span>{l.name}: taken off the menu.</span>
-                        <button
-                          type="button"
-                          className="cl-btn cl-focus"
-                          style={{ minHeight: 44 }}
-                          disabled={putting}
-                          aria-label={`Put ${l.name} back`}
-                          onClick={() => void putBack({ id: l.id, name: l.name, house: activeRestaurantId })}
-                        >
-                          {putting ? 'Putting back…' : 'Put back'}
-                        </button>
-                      </li>
+                {filters.length > 1 ? (
+                  <div className="menu-filters" role="group" aria-label="Show">
+                    {filters.map((f) => (
+                      <button key={f.value} type="button" className="menu-filter cl-focus" aria-pressed={filter === f.value} onClick={() => setPicked(f.value)} data-testid={`menu-filter-${f.value}`}>
+                        {f.label} <span>{f.count}</span>
+                      </button>
                     ))}
-                  </ul>
-                )}
-              </details>
+                  </div>
+                ) : null}
+              </div>
             ) : null}
 
-            <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10, marginTop: 16 }}>
-              <table className="cl-table mdv-cards" style={{ width: '100%' }} aria-label="Drinks on the current menu">
-                {headOf(drinks)}
-                <tbody>
-                  {drinks.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="cl-said" style={{ padding: 14 }}>
-                        {kitchen.length === 0
-                          ? 'Nothing on the menu yet — add the first line above.'
-                          : 'No drink on the menu yet — only the kitchen lines below.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    sectioned(drinks)
-                  )}
-                </tbody>
-              </table>
-            </div>
             {/* A till read that failed, or a house whose money could not be compared, says so: silence here
                 would read as "every line agrees with the till" (ADR 0020). */}
             {tillNote ? (
-              <p role="status" className="cl-said" style={{ fontSize: 12, marginTop: 6 }} data-testid="menu-till-note">
+              <p role="status" className="cl-said menu-said" data-testid="menu-till-note">
                 {tillNote}
               </p>
             ) : null}
-            {/* r113 menu-g1: the till's names no line has, and the lines it has not rung. Sales: managers only. */}
-            {canManage && activeRestaurantId && q.data?.menuId ? <MenuTillCoverage restaurantId={activeRestaurantId} /> : null}
             {/* r113 menu-g2: the ticked lines' till prices into a new draft, made current only through its plan. */}
-            {canManage && activeRestaurantId && q.data?.menuId && (tillQ.data?.lines.length ?? 0) > 0 ? (
-              <MenuTillDraft
-                restaurantId={activeRestaurantId}
-                menuId={q.data.menuId}
-                picked={(tillQ.data?.lines ?? []).map((l) => l.menuItemId).filter((id) => tillPicked.has(id))}
-                onMade={() => setTillPicked(new Set())}
-              />
+            {canManage && activeRestaurantId && q.data?.menuId && tillDiffers.size > 0 ? (
+              <div hidden={filter !== 'till' && tillPicked.size === 0}>
+                <MenuTillDraft
+                  restaurantId={activeRestaurantId}
+                  menuId={q.data.menuId}
+                  picked={(tillQ.data?.lines ?? []).map((l) => l.menuItemId).filter((id) => tillPicked.has(id))}
+                  onMade={() => setTillPicked(new Set())}
+                />
+              </div>
             ) : null}
-            {kitchen.length > 0 ? (
-              <section aria-labelledby="menu-kitchen-h" style={{ marginTop: 20 }} data-testid="menu-kitchen">
-                <h2 id="menu-kitchen-h" className="cl-crumb">
-                  From the kitchen
-                </h2>
-                <p className="cl-note" style={{ marginTop: 4, fontSize: 12 }}>
-                  On the menu, and carried nowhere: no wine, no house price, no stock.
-                </p>
-                <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10, marginTop: 8 }}>
-                  <table className="cl-table mdv-cards" style={{ width: '100%' }} aria-label="Kitchen lines on the current menu">
-                    {headOf(kitchen)}
-                    <tbody>{sectioned(kitchen, 'menu-kitchen-row')}</tbody>
-                  </table>
-                </div>
-              </section>
+
+            {lines.length === 0 ? (
+              <p className="cl-said menu-said">Nothing on the menu yet. Add the first line above.</p>
+            ) : shown.length === 0 ? (
+              <p className="cl-said menu-said" role="status">
+                No line matches “{find.trim()}”.
+              </p>
             ) : null}
-            {/* r108 menu-g9: prices moved by a percent into a new draft, through its plan. */}
-            {canManage && q.data?.menuId && lines.length > 0 ? (
-              <MenuReprice menuId={q.data.menuId} lines={lines} money={(v) => money(v, currency)} />
-            ) : null}
-            {/* r109 menu-g5: the current menu copied into a draft to edit over days, made current through its plan. */}
-            {canManage && q.data?.menuId && lines.length > 0 ? <MenuEditDraft menuId={q.data.menuId} /> : null}
+            {(() => {
+              const d = shown.filter((l) => !isKitchenMenuLine(l));
+              const k = shown.filter(isKitchenMenuLine);
+              return (
+                <>
+                  {d.length > 0 ? (
+                    <section aria-labelledby={kitchen.length > 0 ? 'menu-drinks-h' : undefined} className="menu-part">
+                      {kitchen.length > 0 ? <h2 id="menu-drinks-h">Drinks</h2> : null}
+                      {listOf(d, 'Drinks on the current menu', false)}
+                    </section>
+                  ) : null}
+                  {k.length > 0 ? (
+                    <section aria-labelledby="menu-kitchen-h" className="menu-part" data-testid="menu-kitchen">
+                      <h2 id="menu-kitchen-h">From the kitchen</h2>
+                      {listOf(k, 'Kitchen lines on the current menu', true)}
+                    </section>
+                  ) : null}
+                </>
+              );
+            })()}
+
             {[...failedDiscards].map(([id, failed]) => (
-              <div key={id} role="alert" data-testid="menu-discard-error" style={{ marginTop: 8, display: 'grid', gap: 8, justifyItems: 'start' }}>
+              <div key={id} role="alert" data-testid="menu-discard-error" className="menu-alert">
                 <p className="cl-said">
                   {gatewaySaid(failed.error) ??
                     `${failed.name} was not discarded (${failWords(failed.error, 'no reason given')}).`}
@@ -1306,43 +950,114 @@ export default function MenuNext() {
                 </button>
               </div>
             ))}
-          </>
-        )}
-
-        {/* Everything below the menu waits for the current-menu read to settle
-            (perf p4 p4-1; DD-r108-15). Held room for it was never the right size:
-            the sections were laid out first and the lines then landed ABOVE them,
-            pushing them out of view (375 owner CLS 0.696). Absent until the read
-            answers, they have nothing to be pushed by. They are mounted but
-            hidden (display: none, no box, so no shift), not absent: their reads
-            start with the page's, so Menus kept is read once per load and a
-            failed read still shows under the one Retry (r103 menu-3). Static:
-            no fade, no motion (ADR 0112). */}
-        <div hidden={!settled} data-testid="menu-below">
-            {/* ADR 0193 round 3: every price this house holds, kept when its wine
-                leaves the menu (the founder, 2026-09-21: "add a section to that
-                where you can lock price, but wha f that menu item disappears?"). */}
-            {activeRestaurantId ? <LockedPrices canManage={canManage} /> : null}
-
-            {activeRestaurantId ? <MenuVersions canManage={canManage} retryAbove={q.isError} /> : null}
-
-            {/* r111 menu-g1: the guest link and its QR, owners and managers only. */}
-            {activeRestaurantId ? <MenuGuestLink canManage={canManage} /> : null}
-
-            <footer
-              style={{
-                marginTop: 40,
-                paddingTop: 12,
-                borderTop: '1px solid var(--paper-2)',
-              }}
-            >
-              <p className="cl-note" style={{ margin: 0, fontSize: 11 }}>
-                Discard removes a line from what guests see. What it cost and who added it is kept —
-                nothing here is a delete. Change price sets the line's glass or bottle price; on the
-                current menu the house's own price follows unless it is locked. An empty box keeps its price.
+            {/* It holds to the bottom of the screen, so the way back is in reach from any line. */}
+            {(offHere || backSaid) && !more ? (
+              <p ref={offSaid} role={backSaid?.tone === 'alert' ? 'alert' : 'status'} className="cl-said menu-undo mdv-settle" data-testid="menu-off-list-said">
+                {backLine}
               </p>
-            </footer>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Mounted but hidden until the menu read settles, not absent: their reads
+            start with the page's, and a failed read still shows under the one Retry
+            (r103 menu-3, DD-r108-15). */}
+        <div hidden={!settled} data-testid="menu-below">
+          {activeRestaurantId ? (
+            <>
+              <div role="tabpanel" aria-label="All menus" hidden={view !== 'menus'} data-testid="menu-view-menus">
+                <MenuVersions canManage={canManage} retryAbove={q.isError} />
+                {canManage && q.data?.menuId && lines.length > 0 ? (
+                  <section className="menu-part" aria-labelledby="menu-next-h">
+                    <h2 id="menu-next-h">Start from the menu in use</h2>
+                    <div className="menu-panel">
+                      <MenuReprice menuId={q.data.menuId} lines={lines} money={(v) => money(v, currency)} />
+                      <MenuEditDraft menuId={q.data.menuId} />
+                    </div>
+                  </section>
+                ) : null}
+              </div>
+              <div role="tabpanel" aria-label="Locked prices" hidden={view !== 'locks'} data-testid="menu-view-locks">
+                <LockedPrices canManage={canManage} />
+              </div>
+            </>
+          ) : null}
         </div>
+
+        <Sheet
+          open={more}
+          onClose={() => setMore(false)}
+          label="Print, share and check the menu in use. Nothing here changes a price."
+          title="The menu in use"
+          wide
+          className="menu-page menu-sheet"
+        >
+          <section className="menu-sheet__part">
+            <h3>Print and share</h3>
+            {/* r110 menu-g3: any member may print the menu for the guests; it opens in its own tab. */}
+            <div className="menu-acts">
+              <button type="button" className="cl-btn cl-focus" data-main="true" data-testid="menu-print" onClick={() => window.open('/menu/print', '_blank')}>
+                Print the menu
+              </button>
+              {canManage ? <MenuSheetButton kind="export" label="Download as a sheet" filename="menu.csv" testId="menu-export" /> : null}
+            </div>
+            <MenuGuestLink canManage={canManage} />
+          </section>
+          {canManage && activeRestaurantId ? (
+            <section className="menu-sheet__part">
+              <h3>Check it</h3>
+              {keptSource?.kept && q.data?.menuId ? (
+                <MenuSourcePane menuId={q.data.menuId} mime={keptSource.mime} open={sourceOpen} onToggle={() => setSourceOpen((o) => !o)} canManage={canManage} />
+              ) : null}
+              {/* r113 menu-g1: the till's names no line has, and the lines it has not rung. Sales: managers only. */}
+              <MenuTillCoverage restaurantId={activeRestaurantId} />
+              {taken.isError || (taken.data && taken.data.lines.length > 0) ? (
+                <details data-testid="menu-discarded-fold" className="menu-fold">
+                  <summary className="cl-focus">
+                    {taken.isError ? 'Lines taken off the menu' : `Lines taken off the menu (${taken.data?.lines.length}${taken.data?.truncated ? '+' : ''})`}
+                  </summary>
+                  {taken.isError ? (
+                    <p role="alert" className="cl-said" data-testid="menu-discarded-error">
+                      {gatewaySaid(taken.error) ?? 'The lines taken off the menu could not be read just now. Reload to try again.'}
+                    </p>
+                  ) : (
+                    <ul className="menu-taken">
+                      {taken.data?.lines.map((l) => (
+                        <li key={l.id} className="cl-said" data-testid="menu-discarded-row">
+                          <span>{l.name}</span>
+                          <button
+                            type="button"
+                            className="cl-btn cl-focus"
+                            disabled={putting}
+                            aria-label={`Put ${l.name} back`}
+                            onClick={() => void putBack({ id: l.id, name: l.name, house: activeRestaurantId })}
+                          >
+                            {putting ? 'Putting back…' : 'Put back'}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </details>
+              ) : null}
+              {backSaid ? (
+                <p role={backSaid.tone === 'alert' ? 'alert' : 'status'} className="cl-said mdv-settle" data-testid="menu-off-list-said">
+                  {backSaid.text}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+          <Why>
+            <p>
+              Discard removes a line from what guests see. What it cost and who added it is kept: nothing here is a delete.
+            </p>
+            <p>
+              Change price sets the line's glass or bottle price; on the current menu the house's own price follows unless
+              it is locked. An empty box keeps its price.
+            </p>
+            <p>A kitchen line stands on the menu and is carried nowhere: no wine, no house price, no stock.</p>
+          </Why>
+        </Sheet>
       </div>
     </div>
   );

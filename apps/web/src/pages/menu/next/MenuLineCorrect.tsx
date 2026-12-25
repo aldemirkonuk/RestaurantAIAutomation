@@ -106,7 +106,7 @@ export function CorrectBox({
 export function CorrectNote({ plan }: { plan: CorrectionPlan }) {
   if (plan.refused && plan.refused !== 'A line needs a name.') {
     return (
-      <span role="alert" className="cl-said" style={{ display: 'block', fontSize: 12 }} data-testid="menu-correct-refused">
+      <span role="alert" className="cl-said" style={{ display: 'block' }} data-testid="menu-correct-refused">
         {plan.refused}
       </span>
     );

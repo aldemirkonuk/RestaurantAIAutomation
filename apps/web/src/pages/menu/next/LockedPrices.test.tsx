@@ -6,6 +6,7 @@
  * module is replaced (the gateway is not the unit here); the section runs for
  * real.
  */
+import { openLines } from './openLines.testkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -132,14 +133,19 @@ describe('Locked prices', () => {
     mockList.mockResolvedValue(readout());
     mount(true);
     expect(await screen.findByTestId('locked-prices-standing')).toHaveTextContent('2 prices locked at this house, 2 worth a look.');
+    await openLines();
     const onMenu = screen.getByTestId('locked-on-menu');
-    expect(onMenu).toHaveTextContent(shown(`Barolo 2019 (bottle) locked at ${m(50)}`));
-    expect(onMenu).toHaveTextContent('by Aylin, 12 days ago');
+    expect(onMenu).toHaveTextContent('Barolo 2019');
+    expect(onMenu).toHaveTextContent('bottle, ');
+    expect(onMenu).toHaveTextContent(shown(m(50)));
+    expect(onMenu).toHaveTextContent('Locked by Aylin, 12 days ago');
     expect(onMenu).toHaveTextContent('off your target margin: Raise the bottle to 57.14 (now 50.00).');
     expect(onMenu).toHaveTextContent(shown(`the current menu reads ${m(55)}`));
     const off = screen.getByTestId('locked-off-menu');
     expect(screen.getByText('Locked, not on the current menu')).toBeInTheDocument();
-    expect(off).toHaveTextContent(shown(`Soave (glass) locked at ${m(9)}`));
+    expect(off).toHaveTextContent('Soave');
+    expect(off).toHaveTextContent('glass, ');
+    expect(off).toHaveTextContent(shown(m(9)));
     expect(off).toHaveTextContent('the wine was removed from inventory');
     expect(off).toHaveTextContent('set by someone who no longer manages this house');
     expect(off).toHaveTextContent('no advice: Cannot advise: no recorded cost for this wine.');
@@ -158,9 +164,14 @@ describe('Locked prices', () => {
     );
     mount(true);
     const group = await screen.findByTestId('locked-menu-unknown');
+    await openLines();
     expect(screen.getByText('Locked (whether on the current menu could not be read)')).toBeInTheDocument();
-    expect(group).toHaveTextContent(shown(`Barolo 2019 (bottle) locked at ${m(50)}`));
-    expect(group).toHaveTextContent(shown(`Soave (glass) locked at ${m(9)}`));
+    expect(group).toHaveTextContent('Barolo 2019');
+    expect(group).toHaveTextContent('bottle, ');
+    expect(group).toHaveTextContent(shown(m(50)));
+    expect(group).toHaveTextContent('Soave');
+    expect(group).toHaveTextContent('glass, ');
+    expect(group).toHaveTextContent(shown(m(9)));
     expect(screen.queryByTestId('locked-on-menu')).not.toBeInTheDocument();
     expect(screen.queryByTestId('locked-off-menu')).not.toBeInTheDocument();
     expect(screen.getByText(/the current menu could not be read \(timeout\)/)).toBeInTheDocument();
@@ -200,6 +211,7 @@ describe('Locked prices', () => {
     mockChange.mockResolvedValue({ ...act('The bottle price is now 58.00 (it was 50.00) and stays locked.'), outcome: 'changed_and_locked' });
     mount(true);
     const row = (await screen.findAllByTestId('locked-price-row'))[0];
+    await openLines(row);
     fireEvent.click(within(row).getByRole('button', { name: 'Change and keep locked' }));
     fireEvent.click(within(row).getByRole('button', { name: 'Save, keep locked' }));
     expect(await within(row).findByRole('alert')).toHaveTextContent('Say the new price: a number of 0 or more.');
@@ -215,6 +227,7 @@ describe('Locked prices', () => {
     mockChange.mockResolvedValue({ ...act('The bottle price is now 58.00 (it was 50.00) and stays locked.'), outcome: 'changed_and_locked' });
     mount(true);
     const row = (await screen.findAllByTestId('locked-price-row'))[0];
+    await openLines(row);
     const opener = within(row).getByRole('button', { name: 'Change and keep locked' });
     fireEvent.click(opener);
     const box = within(row).getByLabelText('New bottle price for Barolo');
@@ -236,7 +249,8 @@ describe('Locked prices', () => {
     mockList.mockResolvedValue(readout());
     mockRelease.mockResolvedValue(act('The lock is released. The current menu reads 55.00; the house price stays 50.00 until a menu is chosen or a manager changes it.'));
     mount(true);
-    fireEvent.click(await screen.findByRole('button', { name: 'Release the bottle lock on Barolo' }));
+    await openLines();
+    fireEvent.click(screen.getByRole('button', { name: 'Release the bottle lock on Barolo' }));
     await waitFor(() => expect(mockRelease).toHaveBeenCalledWith('lock-a'));
     expect(await screen.findByTestId('locked-prices-said')).toHaveTextContent('the house price stays 50.00 until a menu is chosen');
   });
@@ -256,6 +270,7 @@ describe('Locked prices', () => {
     mockMove.mockResolvedValue({ ...act('The lock moved.'), outcome: 'moved' });
     mount(true);
     const rows = await screen.findAllByTestId('locked-price-row');
+    await openLines();
     // Only the dormant lock offers a move.
     expect(within(rows[0]).queryByRole('button', { name: 'Move to another wine' })).not.toBeInTheDocument();
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Move to another wine' }));
@@ -275,7 +290,8 @@ describe('Locked prices', () => {
     mockList.mockResolvedValue(readout());
     mockRelease.mockRejectedValue({ response: { status: 409, data: { message: 'lock lock-a was already released' } } });
     mount(true);
-    fireEvent.click(await screen.findByRole('button', { name: 'Release the bottle lock on Barolo' }));
+    await openLines();
+    fireEvent.click(screen.getByRole('button', { name: 'Release the bottle lock on Barolo' }));
     expect(await screen.findByText('Nothing was changed: lock lock-a was already released.')).toBeInTheDocument();
     expect(screen.queryByTestId('locked-prices-said')).not.toBeInTheDocument();
   });
@@ -284,8 +300,9 @@ describe('Locked prices', () => {
     mockList.mockResolvedValue(readout());
     mount(false);
     expect(await screen.findAllByTestId('locked-price-row')).toHaveLength(2);
+    await openLines();
     expect(screen.queryByRole('button', { name: /Release|Change and keep locked|Move/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Only an owner or a manager changes or releases a lock/)).toBeInTheDocument();
+    expect(document.body).toHaveTextContent(/Only an owner or a manager changes or releases a lock/);
   });
 
   it('the off-target advice is written in the house\'s numbers when its figures come (r26 walk)', () => {

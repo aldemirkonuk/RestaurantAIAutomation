@@ -16,6 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getTillCoverage, type TillCoverage, type TillName } from '../../../services/api/menus';
 import { deviceClockNote, zoneUsable } from './menu-clock';
 import './menu-rows.css';
+import './menu-page.css';
 
 export const NOT_RUNG_SHOWN = 20;
 
@@ -76,22 +77,22 @@ export function MenuTillCoverage({ restaurantId }: { restaurantId: string }) {
     <section style={{ marginTop: 10 }} data-testid="menu-till-coverage">
       <button
         type="button"
-        className="cl-said"
+        className="menu-cue"
         aria-expanded={open}
         aria-controls="menu-till-coverage-body"
         onClick={() => setOpen((v) => !v)}
-        style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left', minHeight: 44 }}
       >
-        {open ? '▾' : '▸'} What the till says about this menu
+        What the till says about this menu
+        <span className="menu-chev" aria-hidden="true" />
       </button>
       {open ? (
-        <div id="menu-till-coverage-body" style={{ fontSize: 13 }}>
+        <div id="menu-till-coverage-body">
           {q.isError ? (
             <p role="alert" className="cl-said" data-testid="menu-till-coverage-error">
               What the till rang could not be read just now, so the menu is not checked against it. Close and open this to try again.
             </p>
           ) : q.data ? (
-            <ul className="mdv-row" data-new="true" style={{ margin: '4px 0 0', paddingLeft: 18 }} data-testid="menu-till-coverage-list">
+            <ul className="mdv-row menu-words" data-new="true" data-testid="menu-till-coverage-list">
               {coverageWords(q.data).map((w) => (
                 <li key={w}>{w}</li>
               ))}

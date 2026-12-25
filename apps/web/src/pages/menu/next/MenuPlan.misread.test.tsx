@@ -129,7 +129,7 @@ describe('the misread block on the plan', () => {
     mount(plan([raki, burrata]));
     const block = await screen.findByTestId('menu-plan-misread');
     const [wine, dish] = within(block).getAllByRole('link');
-    expect(wine.textContent).toBe('Rakı Yeni');
+    expect(wine.textContent).toBe('Rakı Yeni, bottle');
     expect(wine.getAttribute('href')).toBe('#plan-line-mi-1');
     expect(wine.style.minHeight).toBe('44px');
     expect(dish.getAttribute('href')).toBe('#plan-dishes-menu-new');

@@ -225,8 +225,9 @@ describe('MenuPlan -- a line whose price was never set (r107, DD-r106-19)', () =
     mockPlan.mockResolvedValue(plan({ lines: [blank] }));
     mount(true);
     const rows = await screen.findAllByTestId('menu-plan-row');
-    expect(rows[0]).toHaveTextContent(shown(`Becomes ${m(35)}; no price has been set yet`));
-    expect(rows[0]).not.toHaveTextContent('it was set');
+    expect(rows[0]).toHaveTextContent(shown(`none → , this menu ${m(35)}`));
+    expect(rows[0]).toHaveTextContent('No price has been set yet');
+    expect(rows[0]).not.toHaveTextContent(/set by/i);
   });
 });
 
@@ -240,8 +241,8 @@ describe('MenuPlan -- a price somebody cleared (r107)', () => {
     mockPlan.mockResolvedValue(plan({ lines: [cleared] }));
     mount(true);
     const rows = await screen.findAllByTestId('menu-plan-row');
-    expect(rows[0]).toHaveTextContent(shown(`Becomes ${m(35)}; it was cleared by Aylin on 2026-09-05`));
-    expect(rows[0]).not.toHaveTextContent('no price has been set yet');
+    expect(rows[0]).toHaveTextContent('Cleared by Aylin on 2026-09-05');
+    expect(rows[0]).not.toHaveTextContent(/no price has been set yet/i);
   });
 });
 
@@ -252,7 +253,8 @@ describe('MenuPlan -- the section before the choice (L13)', () => {
     const rows = await screen.findAllByTestId('menu-plan-row');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('Chianti');
-    expect(rows[0]).toHaveTextContent(shown(`Becomes ${m(55)}; it was set by hand by Deniz on 2026-09-10`));
+    expect(rows[0]).toHaveTextContent('Set by hand by Deniz on 2026-09-10');
+    expect(rows[0]).toHaveTextContent(shown(`House now ${m(50)} → , this menu ${m(55)}`));
     expect(rows[1]).toHaveTextContent(shown(`Stays ${m(60)}: locked by Aylin on 2026-09-01`));
     const back = screen.getByTestId('menu-plan-returned');
     expect(back).toHaveTextContent("Barolo comes back with this menu and its lock still holds (the house's Barolo 2019).");
@@ -409,11 +411,12 @@ describe("the founder's L11 confirmation: a price a person set after the menu wa
     const rows = await screen.findAllByTestId('menu-plan-row');
     expect(rows[0]).toHaveTextContent('Rioja');
     expect(rows[0]).toHaveAttribute('data-after-read', 'true');
-    expect(rows[0]).toHaveTextContent(shown(`Becomes ${m(42)}; it was set by hand by Deniz on 2026-09-12, after this menu was read`));
+    expect(rows[0]).toHaveTextContent('Set by hand by Deniz on 2026-09-12, after this menu was read');
+    expect(rows[0]).toHaveTextContent(shown(`this menu ${m(42)}`));
     expect(within(rows[0]).getByRole('button', { name: 'Keep the bottle price of Rioja' })).toBeInTheDocument();
     expect(rows[1]).toHaveAttribute('data-after-read', 'false');
     expect(screen.getByTestId('menu-plan-typed-after')).toHaveTextContent(
-      '1 price was set by a person after this menu was read (2026-09-05). This menu would replace it, so it is listed first: keep one to hold it.',
+      '1 price was set by a person after this menu was read (2026-09-05). This menu would replace it unless kept.',
     );
   });
 
@@ -449,6 +452,18 @@ describe('every line of the menu, per kind (L13)', () => {
     expect(kindWords(l, k({ result: 'new_wine', menuPrice: 40 }), 'TRY')).toBe(`new to the house at ${m(40)}`);
     expect(kindWords(l, k({ result: 'blank_never_priced' }), 'TRY')).toBe('—');
     expect(kindWords(l, k({ result: 'held_somewhere_else' as never }), 'TRY')).toBe('held somewhere else');
+  });
+});
+
+describe('a menu that changes many prices', () => {
+  it('shows the first six and the rest one press away, with every one counted', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => line({ menuItemId: `w${i}`, name: `Wine ${i}`, inventoryId: `inv-w${i}` }));
+    mockPlan.mockResolvedValue(plan({ lines: many }));
+    mount(true);
+    expect(await screen.findAllByTestId('menu-plan-row')).toHaveLength(6);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 9 prices' }));
+    expect(screen.getAllByTestId('menu-plan-row')).toHaveLength(9);
+    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
   });
 });
 
@@ -518,7 +533,7 @@ describe('the plan dates on the house clock', () => {
     mockPlan.mockResolvedValue(plan({ lines: [late, locked], timezone: 'Europe/Istanbul', timezoneReason: null }));
     mount(true);
     const sheet = await screen.findByTestId('menu-plan');
-    expect(sheet).toHaveTextContent('set by hand by Deniz on 2026-09-11');
+    expect(sheet).toHaveTextContent('Set by hand by Deniz on 2026-09-11');
     expect(sheet).toHaveTextContent('locked by Aylin on 2026-09-02');
     expect(screen.queryByTestId('menu-plan-clock')).not.toBeInTheDocument();
   });
@@ -559,7 +574,7 @@ describe('r111 g2: what changes for the dishes', () => {
     mockPlan.mockResolvedValue(plan({ kitchenChanges: changes }));
     mount(true);
     const box = await screen.findByTestId('menu-plan-dish-changes');
-    expect(box).toHaveTextContent('What changes for the dishes');
+    expect(box.closest('details')).toHaveTextContent('What changes for the dishes (6)');
     expect(box.querySelectorAll('li')).toHaveLength(6);
     cleanup();
     mockPlan.mockResolvedValue(plan({ kitchenChanges: null }));

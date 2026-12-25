@@ -73,7 +73,7 @@ export function MenuRereadPages({ menuId, pollMs = POLL_MS }: { menuId: string; 
   const missed = r?.missed ?? [];
   const said = r ? rereadWords(r) : null;
   return (
-    <div data-testid="menu-reread" style={{ marginTop: 6 }}>
+    <div data-testid="menu-reread" className="menu-reread">
       {missed.length > 0 || reading ? (
         <button
           type="button"

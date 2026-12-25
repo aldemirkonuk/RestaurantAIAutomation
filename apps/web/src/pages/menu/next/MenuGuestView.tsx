@@ -142,14 +142,14 @@ export function GuestSheet({
       {note ? (
         <p
           role="note"
-          className="cl-said"
-          style={{ position: 'sticky', top: 0, zIndex: 1, margin: 0, padding: '10px 0', background: 'var(--paper-0, #fff)' }}
+          className="cl-said mdv-guest-note"
+          style={{ position: 'sticky' }}
           data-testid="menu-guest-note"
         >
           {note}
         </p>
       ) : null}
-      {menu.house.name ? <h1 className="mdv-menu-print__heading">{menu.house.name}</h1> : null}
+      {menu.house.name ? <h1 className="mdv-menu-print__house">{menu.house.name}</h1> : null}
       {menu.state === 'updating' ? (
         <p role="status" className="cl-said" data-testid="menu-guest-updating">
           The menu is being updated, so prices are not shown just now. Ask your server for a price.
