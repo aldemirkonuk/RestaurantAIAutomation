@@ -15,6 +15,7 @@ import { ConfigService } from "@nestjs/config";
 import { ApiTags, ApiOperation, ApiResponse } from "@nestjs/swagger";
 import { WinesService } from "./wines.service";
 import {
+  WINE_SEARCH_DEFAULT_LIMIT,
   GetWinesQueryDto,
   WineMetaQueryDto,
   WineSuggestionsQueryDto,
@@ -42,7 +43,12 @@ export class WinesController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: "Search wines in master wine library" })
+  @ApiOperation({
+    summary: "Search wines in master wine library",
+    description:
+      `Answers one page: ${WINE_SEARCH_DEFAULT_LIMIT} wines unless \`limit\` says otherwise. ` +
+      "A full page means there may be more; ask again with `offset`. A list of `ids` is served whole.",
+  })
   @ApiResponse({ status: 200, description: "Returns wine list" })
   async searchWines(
     @Query() query: GetWinesQueryDto,

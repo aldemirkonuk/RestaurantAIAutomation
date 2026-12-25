@@ -56,13 +56,12 @@ describe("the library's filter lists", () => {
     const db = new FakeDb();
     db.maxRows = 1000;
     db.tables.master_wine_library = rows;
-    // The fake counts one page; PostgREST counts the whole match. No count makes
-    // the reader page until a short page, which is what these rows exercise.
+    // PostgREST's exact count is the whole match past the cursor, not the page.
+    // The fake says so only for a ranged read, so mark these reads as ranged.
     const from = db.from.bind(db);
     (db as any).from = (table: string) => {
       const q = from(table) as any;
-      const run = q.run.bind(q);
-      q.run = async (single: boolean) => ({ ...(await run(single)), count: undefined });
+      q.ranged = true;
       return q;
     };
     return new WinesService({ getClient: () => db } as any);

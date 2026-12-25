@@ -176,7 +176,6 @@ const TILL_BOOK_SOURCE =
  */
 export const TILL_PAGE_ROWS = 1000;
 
-
 /** The register read's own cap on each side. The response says if it was hit. */
 export const REGISTER_CATALOGUE_LIMIT = 400;
 export const REGISTER_LEDGER_LIMIT = 600;
