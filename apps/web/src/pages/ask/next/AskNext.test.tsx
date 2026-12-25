@@ -148,7 +148,8 @@ describe.each(['owner', 'manager'] as const)('%s', (role) => {
       }),
     );
     renderAt();
-    fireEvent.click(await screen.findByText('The recorded checks?'));
+    fireEvent.click(await screen.findByRole('button', { name: /Sales, calendar, vendors, targets/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'The recorded checks?' }));
     const composer = screen.getByRole('group', { name: 'Read: The recorded checks' });
     fireEvent.click(within(composer).getByRole('button', { name: 'Read it' }));
     expect(within(composer).getByRole('alert').textContent).toBe('Give the period as two dates.');
@@ -257,6 +258,103 @@ describe('ADR 0051: every failure is said in words', () => {
     api.folios.mockResolvedValue(Array.from({ length: 50 }, (_, i) => folio({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, utterance: `q${i}` })));
     renderAt();
     expect((await screen.findByTestId('ak-book-floor')).textContent).toMatch(/newest 50/);
+  });
+});
+
+describe('an act answers where it was pressed', () => {
+  const read = (over: object = {}) =>
+    folio({
+      reading_id: 'orders.open',
+      reply_kind: 'reading',
+      answer: {
+        kind: 'reading',
+        focus: [{ cellId: 'c1' }],
+        finding: {
+          readingId: 'orders.open',
+          readingVersion: 1,
+          outcome: 'read',
+          reason: null,
+          asOf: new Date().toISOString(),
+          trace: [{ relation: 'orders', outcome: 'rows', rowsScanned: 9, matchedRows: 4, asOf: '' }],
+          rows: [{ key: 'r', cells: [{ id: 'c1', key: 'open', label: 'open orders', value: 4, unit: null, provenance: 'stated' }] }],
+          ...over,
+        },
+      },
+    });
+
+  it('a typed question waits in the place of its answer, and the shelf stays until the answer is in', async () => {
+    let answer!: (f: AskFolio) => void;
+    api.submit.mockReturnValue(new Promise((r) => (answer = r)));
+    renderAt();
+    await screen.findByText('The recorded stock?');
+    ask('which orders are open');
+    expect((await screen.findByTestId('ak-waiting')).textContent).toContain('which orders are open');
+    expect(screen.getByRole('button', { name: 'Ask' }).getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByLabelText('The shelf of house readings')).toBeTruthy();
+    answer(read());
+    await screen.findByRole('article', { name: 'The open folio' });
+    expect(screen.queryByTestId('ak-waiting')).toBeNull();
+    expect(screen.queryByLabelText('The shelf of house readings')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the shelf' }));
+    expect(await screen.findByLabelText('The shelf of house readings')).toBeTruthy();
+    expect(screen.queryByRole('article', { name: 'The open folio' })).toBeNull();
+  });
+
+  it('a reading picked from the shelf is busy on its own button, and a refusal is said beside it', async () => {
+    let refuse!: (e: unknown) => void;
+    api.submit.mockReturnValue(new Promise((_, r) => (refuse = r)));
+    renderAt();
+    fireEvent.click(await screen.findByRole('button', { name: /Orders & receipts/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'The open orders?' }));
+    const composer = screen.getByRole('group', { name: 'Read: The open orders' });
+    const button = within(composer).getByRole('button', { name: 'Read it' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(button.getAttribute('data-state')).toBe('busy');
+    expect(api.submit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('ak-waiting')).toBeNull();
+    refuse(httpError(400, { message: 'Not that one.' }));
+    expect((await within(composer).findByTestId('ak-failure')).textContent).toBe('Not that one.');
+    expect(button.getAttribute('data-state')).toBe('failed');
+  });
+
+  it('where a figure comes from is folded, and starts open when a source did not answer', async () => {
+    const id = '55555555-5555-4555-8555-555555555555';
+    api.folio.mockResolvedValue({ ...read(), id });
+    const first = renderAt(`/ask/f/${id}`);
+    const fold = await screen.findByRole('button', { name: 'Where this comes from' });
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    first.unmount();
+    api.folio.mockResolvedValue({ ...read({ trace: [{ relation: 'orders', outcome: 'failed', rowsScanned: 0, matchedRows: 0, asOf: '' }] }), id });
+    renderAt(`/ask/f/${id}`);
+    expect((await screen.findByRole('button', { name: 'Where this comes from' })).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('orders · did not answer')).toBeTruthy();
+  });
+
+  it('checking a pending folio says it was checked, and claims no answer', async () => {
+    const id = '66666666-6666-4666-8666-666666666666';
+    api.folio.mockResolvedValue(folio({ id, status: 'pending' }));
+    renderAt(`/ask/f/${id}`);
+    const button = await screen.findByRole('button', { name: 'Check again' });
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('data-state')).toBe('done'));
+    expect(screen.getByText('Still being answered')).toBeTruthy();
+  });
+
+  it('an offered action only opens the panel where the person seals it', async () => {
+    const heard = vi.fn();
+    window.addEventListener(ASK_AI_OPEN_EVENT, heard);
+    const id = '77777777-7777-4777-8777-777777777777';
+    api.folio.mockResolvedValue(
+      folio({ id, utterance: 'order 12 gin', reply_kind: 'not_built', answer: { kind: 'not_built', reason: 'unimplemented_question', offer: { kind: 'propose', capability: 'propose.reorder', title: 'Order stock', params: {} } } as never }),
+    );
+    renderAt(`/ask/f/${id}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Order stock' }));
+    await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    expect(api.submit).not.toHaveBeenCalled();
+    window.removeEventListener(ASK_AI_OPEN_EVENT, heard);
   });
 });
 

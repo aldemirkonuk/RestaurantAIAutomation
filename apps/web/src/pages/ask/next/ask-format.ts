@@ -13,18 +13,11 @@
  *   - a refusal carries the SERVER's own line. The page never writes its own
  *     reason for a role refusal, because the rule lives in code on the
  *     gateway ("Rules in code, label rows"), not here.
- *
- * Copied type stack and Fraunces loader, per the page-directory rule that
- * Mudavym pages do not import from one another (hp-format.ts header).
  */
 
 import axios from 'axios';
 import type { AskCell, AskCount, AskFinding, AskFolio, AskReading, AskReply, AskTrace } from '@/services/api/ask';
 
-
-export const SERIF = '"Fraunces", Georgia, "Times New Roman", serif';
-export const SANS = '"DM Sans", "Plus Jakarta Sans", system-ui, sans-serif';
-export const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
 export const EM = '—';
 
@@ -35,9 +28,6 @@ export const EM = '—';
  */
 export const STAFF_LINE =
   'Staff can ask about stock, receiving and today’s deliveries. Money, supplier prices and people data are refused with a one-line reason.';
-
-/** Fraunces is self-hosted (mudavym.css @font-face, decision 0149 row 9); nothing is fetched here. Kept so callers need no change. */
-export function ensureFraunces(): void {}
 
 /* ───────────────────────────────────────────── the shelf ──── */
 

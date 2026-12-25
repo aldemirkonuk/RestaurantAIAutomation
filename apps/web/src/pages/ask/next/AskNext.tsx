@@ -27,20 +27,21 @@
  * not be read — each in words, none as an empty page.
  */
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { askApi, type AskFolio, type AskReading, type AskSubmit } from '@/services/api/ask';
+import { ActButton, Arriving, SkeletonRows, type ActState } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { PageHead } from '@/components/mudavym/PageHead';
+import { scrollBehavior } from '@/lib/mudavym/motion';
+import { useArrive } from '@/lib/mudavym/pageMotion';
 import {
   BOOK_WINDOW,
   EM,
-  MONO,
-  SANS,
-  SERIF,
   askFailure,
   composerProblem,
-  ensureFraunces,
   fmtClock,
   fmtValue,
   folioChip,
@@ -60,6 +61,7 @@ import { openAskAi } from '@/components/askai/events';
 import { offerOf, type AskDecision } from '@/components/askai/ask-route';
 import { RoutedAnswer } from '@/components/askai/RoutedAnswer';
 import { useAskRoute } from '@/components/askai/useAskRoute';
+import './ask.css';
 
 export interface AskNextProps {
   /** Force a ground regardless of the person's choice (ADR 0042). */
@@ -69,68 +71,49 @@ export interface AskNextProps {
 /** Kept exported from here too: the page's tests and older imports read it from the page. */
 export { STAFF_LINE };
 
-const PAGE_CSS = `
-.mudavym .ak-root { max-width: 1180px; margin: 0 auto; padding: 28px 16px 64px; display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1024px) { .mudavym .ak-root { grid-template-columns: minmax(0, 1fr) 300px; padding: 36px 32px 72px; } }
-.mudavym .ak-eyebrow { font: 500 12px/1.4 ${MONO}; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); margin: 0; }
-.mudavym .ak-h1 { font: 400 40px/1.1 ${SERIF}; color: var(--ink-1); margin: 6px 0 8px; letter-spacing: -.01em; }
-.mudavym .ak-lede { font: 400 14px/1.6 ${SANS}; color: var(--ink-2); margin: 0; max-width: 60ch; }
-.mudavym .ak-note { font: 400 13px/1.55 ${SANS}; color: var(--ink-4); margin: 8px 0 0; }
-.mudavym .ak-form { display: flex; gap: 8px; margin-top: 18px; }
-.mudavym .ak-input { flex: 1; min-width: 0; font: 400 16px/1.4 ${SANS}; color: var(--ink-1); background: var(--paper-1); border: 1px solid var(--paper-2); border-radius: 8px; padding: 11px 13px; }
-.mudavym .ak-input:focus-visible, .mudavym .ak-btn:focus-visible, .mudavym .ak-card:focus-visible, .mudavym .ak-link:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
-.mudavym .ak-btn { font: 500 13px/1 ${SANS}; color: var(--ink-1); background: transparent; border: 1px solid var(--ink-3); border-radius: 8px; padding: 10px 14px; cursor: pointer; white-space: nowrap; }
-.mudavym .ak-btn:hover { background: var(--paper-1); border-color: var(--ink-2); }
-.mudavym .ak-btn:disabled { color: var(--ink-4); border-color: var(--paper-2); cursor: default; background: transparent; }
-.mudavym .ak-band { border: 1px solid var(--paper-2); border-radius: 10px; padding: 14px 16px; margin-top: 16px; }
-.mudavym .ak-band p { margin: 0; font: 400 14px/1.55 ${SANS}; color: var(--ink-2); }
-.mudavym .ak-group { margin-top: 28px; }
-.mudavym .ak-group h2 { font: 500 12px/1.4 ${MONO}; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); margin: 0 0 10px; }
-.mudavym .ak-group summary { font: 500 14px/1.4 ${SANS}; color: var(--ink-1); cursor: pointer; padding: 6px 0; margin-bottom: 6px; }
-.mudavym .ak-group summary span { color: var(--ink-4); }
-.mudavym .ak-group summary:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
-.mudavym .ak-grid { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 640px) { .mudavym .ak-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.mudavym .ak-card { text-align: left; background: transparent; border: 1px solid var(--paper-2); border-radius: 10px; padding: 14px 16px; cursor: pointer; color: inherit; font: inherit; }
-.mudavym .ak-card:hover, .mudavym .ak-card[aria-expanded="true"] { border-color: var(--ink-3); background: var(--paper-1); }
-.mudavym .ak-card-title { font: 400 16px/1.3 ${SERIF}; color: var(--ink-1); margin: 0; }
-.mudavym .ak-card-q { font: 400 13px/1.5 ${SANS}; color: var(--ink-2); margin: 4px 0 0; }
-.mudavym .ak-card.is-other { border-style: dashed; cursor: default; }
-.mudavym .ak-composer { border: 1px solid var(--ink-3); border-radius: 10px; padding: 14px 16px; margin-top: 10px; display: grid; gap: 10px; }
-.mudavym .ak-composer label { font: 400 13px/1.4 ${SANS}; color: var(--ink-4); display: grid; gap: 4px; }
-.mudavym .ak-folio { border: 1px solid var(--ink-3); border-radius: 12px; padding: 18px 20px; margin-top: 20px; }
-.mudavym .ak-folio.is-knowledge { background: var(--paper-1); border-style: dashed; }
-.mudavym .ak-q { font: 400 22px/1.3 ${SERIF}; color: var(--ink-1); margin: 4px 0 0; }
-.mudavym .ak-title { font: 500 13px/1.4 ${SANS}; color: var(--ink-1); margin: 14px 0 0; }
-.mudavym .ak-line { font: 400 14px/1.6 ${SANS}; color: var(--ink-2); margin: 6px 0 0; }
-.mudavym .ak-figs { display: flex; flex-wrap: wrap; gap: 18px 28px; margin-top: 14px; }
-.mudavym .ak-fig b { display: block; font: 400 30px/1.1 ${SERIF}; color: var(--ink-1); }
-.mudavym .ak-fig span { display: block; font: 400 12px/1.4 ${SANS}; color: var(--ink-4); margin-top: 2px; }
-.mudavym .ak-fig i { display: block; font: 400 12px/1.4 ${MONO}; font-style: normal; color: var(--ink-4); margin-top: 2px; }
-.mudavym .ak-rows { width: 100%; border-collapse: collapse; margin-top: 12px; font: 400 13px/1.5 ${SANS}; }
-.mudavym .ak-rows td { border-top: 1px solid var(--paper-2); padding: 6px 8px 6px 0; color: var(--ink-2); vertical-align: top; }
-.mudavym .ak-rows td:first-child { color: var(--ink-4); }
-.mudavym .ak-mono { font: 400 12px/1.6 ${MONO}; color: var(--ink-4); margin: 0; }
-.mudavym .ak-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.mudavym .ak-book h2 { font: 500 12px/1.4 ${MONO}; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); margin: 0; }
-.mudavym .ak-day { font: 500 12px/1.4 ${SANS}; color: var(--ink-4); margin: 18px 0 6px; }
-.mudavym .ak-entry { display: block; text-decoration: none; color: inherit; padding: 8px 0; border-top: 1px solid var(--paper-2); }
-.mudavym .ak-entry[aria-current="page"] { border-left: 2px solid var(--seal); padding-left: 8px; }
-.mudavym .ak-entry p { margin: 0; font: 400 13px/1.45 ${SANS}; color: var(--ink-1); }
-.mudavym .ak-entry small { font: 400 12px/1.4 ${MONO}; color: var(--ink-4); }
-.mudavym .ak-link { color: var(--ink-1); font: 500 13px/1.4 ${SANS}; }
-@media (prefers-reduced-motion: no-preference) { .mudavym .ak-card, .mudavym .ak-btn { transition: border-color 160ms ease, background-color 160ms ease; } }
-`;
+/** The control that was pressed, and how its act stands: the answer shows there. */
+interface Act {
+  key: string;
+  state: ActState;
+}
 
-function Band({ role, children }: { role?: 'status' | 'alert'; children: ReactNode }) {
+function Fold({ title, count, start = false, children }: { title: string; count?: number; start?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(start);
+  const id = useId();
   return (
-    <div className="ak-band" role={role}>
-      {children}
+    <div className="ak-fold">
+      <button type="button" className="ak-fold__btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+        <span>
+          {title}
+          {count === undefined ? null : <small>{count}</small>}
+        </span>
+        <span className="ak-chev" aria-hidden="true" />
+      </button>
+      <div id={id}>
+        <Collapse open={open}>{children}</Collapse>
+      </div>
     </div>
   );
 }
 
 /* ───────────────────────────────────────────── the folio ──── */
+
+/** The question is out: said in words, in the place and at the height of its answer. */
+function Waiting({ said, question }: { said: string; question: string }) {
+  return (
+    <div className="ak-folio" aria-busy="true" data-testid="ak-waiting">
+      <p className="ak-when" role="status">
+        {said}
+      </p>
+      <p className="ak-q">{question}</p>
+      <div className="ak-waiting" aria-hidden="true">
+        <div className="mdv-skel__line mdv-skel__line--narrow" />
+        <div className="mdv-skel__line mdv-skel__line--wide" />
+        <div className="mdv-skel__line mdv-skel__line--mid" />
+      </div>
+    </div>
+  );
+}
 
 function FolioDocument({
   folio,
@@ -139,6 +122,7 @@ function FolioDocument({
   onCheckAgain,
   onOffer,
   busy,
+  stateOf,
 }: {
   folio: AskFolio;
   readingTitle: string | null;
@@ -146,16 +130,28 @@ function FolioDocument({
   onCheckAgain: () => void;
   onOffer: (offer: AskDecision) => void;
   busy: boolean;
+  stateOf: (key: string) => ActState;
 }) {
+  const parts = useArrive<HTMLElement>();
   const v = folioView(folio);
   const offer = offerOf(folio.answer);
   const finding = v.finding;
-  const rows = finding?.rows ?? [];
+  const rows = v.tone === 'answer' ? finding?.rows ?? [] : [];
+  const trace = finding?.trace ?? [];
+  const pickedBy =
+    folio.reading_chosen_by === 'page'
+      ? 'Reading chosen on the page'
+      : folio.reading_chosen_by === 'model'
+        ? `Reading picked by ${folio.pick_model ?? 'the model'}`
+        : '';
+  const madeBy = [pickedBy, folio.compose_model ? `figures chosen by ${folio.compose_model}` : ''].filter(Boolean).join(' · ');
+  /** A press waiting elsewhere stops this one; the pressed one stays itself. */
+  const held = (key: string) => busy && stateOf(key) !== 'busy';
   return (
-    <article className={`ak-folio${v.tone === 'knowledge' ? ' is-knowledge' : ''}`} aria-label="The open folio" data-tone={v.tone}>
-      <p className="ak-eyebrow">
-        {fmtClock(folio.created_at)}
-        {folio.reading_id ? ` · ${readingTitle ?? folio.reading_id}${folio.reading_version ? ` · v${folio.reading_version}` : ''}` : ''}
+    <article ref={parts} className={`ak-folio${v.tone === 'knowledge' ? ' is-knowledge' : ''}`} aria-label="The open folio" data-tone={v.tone}>
+      <p className="ak-when">
+        {finding?.asOf ? `As of ${fmtClock(finding.asOf)}` : fmtClock(folio.created_at)}
+        {folio.reading_id ? ` · ${readingTitle ?? folio.reading_id}` : ''}
       </p>
       <p className="ak-q">{folio.utterance}</p>
       <p className="ak-title">{v.title}</p>
@@ -181,65 +177,56 @@ function FolioDocument({
       )}
       {offer && (
         <div className="ak-chips">
-          <button type="button" className="ak-btn" disabled={busy} onClick={() => onOffer(offer)}>
+          <ActButton className="ak-act" state={stateOf('offer')} disabled={held('offer')} onClick={() => onOffer(offer)}>
             {offer.kind === 'open' ? `Open ${offer.title}` : offer.title}
-          </button>
+          </ActButton>
         </div>
       )}
       {v.choices.length > 0 && (
         <div className="ak-chips" role="group" aria-label="The matching records">
           {v.choices.map((ch) => (
-            <button key={ch.id} type="button" className="ak-btn" disabled={busy} onClick={() => onChoose(ch.id)}>
+            <ActButton key={ch.id} className="ak-act" state={stateOf(`pick:${ch.id}`)} disabled={held(`pick:${ch.id}`)} onClick={() => onChoose(ch.id)}>
               {ch.label || `record ${ch.id.slice(0, 8)}`}
-            </button>
+            </ActButton>
           ))}
         </div>
       )}
-      {v.tone === 'answer' && rows.length > 0 && (
-        <details style={{ marginTop: 14 }}>
-          <summary className="ak-link" style={{ cursor: 'pointer' }}>
-            The rows behind the figures ({rows.length})
-          </summary>
-          <table className="ak-rows">
-            <tbody>
-              {rows.flatMap((r) =>
-                r.cells.map((c) => (
-                  <tr key={`${r.key}:${c.id}`}>
-                    <td>{c.label}</td>
-                    <td>{fmtValue(c)}</td>
-                    <td>{provenanceMark(c.provenance) ?? 'stated'}</td>
-                  </tr>
-                )),
-              )}
-            </tbody>
-          </table>
-        </details>
+      {v.tone === 'pending' && (
+        <div className="ak-chips">
+          <ActButton className="ak-act" state={stateOf('check')} doneLabel="Checked" disabled={held('check')} onClick={onCheckAgain}>
+            Check again
+          </ActButton>
+        </div>
       )}
-      {finding && finding.trace?.length > 0 && (
-        <div style={{ marginTop: 14 }}>
-          <p className="ak-eyebrow">What was read</p>
-          {finding.trace.map((t, i) => (
-            <p className="ak-mono" key={`${t.relation}:${i}`}>
+      {(rows.length > 0 || trace.length > 0 || madeBy) && (
+        // A source that did not answer is not an explanation: the fold starts open on it.
+        <Fold title="Where this comes from" start={trace.some((t) => t.outcome === 'failed' || t.outcome === 'withheld')}>
+          {rows.length > 0 && (
+            <table className="ak-rows">
+              <tbody>
+                {rows.flatMap((r) =>
+                  r.cells.map((c) => (
+                    <tr key={`${r.key}:${c.id}`}>
+                      <td>{c.label}</td>
+                      <td>{fmtValue(c)}</td>
+                      <td>{provenanceMark(c.provenance) ?? 'stated'}</td>
+                    </tr>
+                  )),
+                )}
+              </tbody>
+            </table>
+          )}
+          {trace.map((t, i) => (
+            <p className="ak-read" key={`${t.relation}:${i}`}>
               {traceLine(t)}
             </p>
           ))}
-          <p className="ak-mono">as of {fmtClock(finding.asOf)}</p>
-        </div>
-      )}
-      <p className="ak-mono" style={{ marginTop: 10 }}>
-        {folio.reading_chosen_by === 'page'
-          ? 'reading chosen on the page'
-          : folio.reading_chosen_by === 'model'
-            ? `reading picked by ${folio.pick_model ?? 'the model'}`
-            : ''}
-        {folio.compose_model ? ` · figures chosen by ${folio.compose_model}` : ''}
-      </p>
-      {v.tone === 'pending' && (
-        <div className="ak-chips">
-          <button type="button" className="ak-btn" disabled={busy} onClick={onCheckAgain}>
-            Check again
-          </button>
-        </div>
+          <p className="ak-read">
+            {folio.reading_id && folio.reading_version ? `Reading version ${folio.reading_version}` : ''}
+            {folio.reading_id && folio.reading_version && madeBy ? ' · ' : ''}
+            {madeBy}
+          </p>
+        </Fold>
       )}
     </article>
   );
@@ -254,7 +241,6 @@ export default function AskNext(props: AskNextProps) {
 }
 
 function AskPage({ ground }: AskNextProps) {
-  useEffect(() => ensureFraunces(), []);
   const { folioId } = useParams<{ folioId?: string }>();
   const location = useLocation();
   const navigate = useNavigate();
@@ -268,17 +254,33 @@ function AskPage({ ground }: AskNextProps) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [composerNote, setComposerNote] = useState<string | null>(null);
-  const [sending, setBusy] = useState(false);
+  const [act, setAct] = useState<Act | null>(null);
+  const [asking, setAsking] = useState('');
   const [failure, setFailure] = useState<AskFailure | null>(null);
   /** The last request, kept so "Check again" re-sends the SAME id (the gateway returns the saved folio). */
   const [lastRequest, setLastRequest] = useState<AskSubmit | null>(null);
+  /** The act in hand began at the folio's offer, not at the field. */
+  const [offered, setOffered] = useState(false);
   const [answered, setAnswered] = useState<AskFolio | null>(null);
+
+  const place = useRef<HTMLDivElement>(null);
 
   const fromSommelier = (location.state as { from?: string } | null)?.from === 'sommelier';
   const readings = shelf.data ?? [];
   const titleOf = useMemo(() => new Map(readings.map((r) => [r.id, r.title])), [readings]);
   const groups = useMemo(() => groupShelf(readings), [readings]);
-  const shown: AskFolio | null = folioId ? (answered?.id === folioId ? answered : folioQ.data ?? null) : answered;
+  const shown: AskFolio | null = folioId ? (answered?.id === folioId ? answered : folioQ.data ?? null) : null;
+
+  useEffect(() => {
+    if (act?.state !== 'done') return;
+    const t = setTimeout(() => setAct(null), 1600);
+    return () => clearTimeout(t);
+  }, [act]);
+
+  // The wait ends when the folio is on the page, not a frame before: the shelf would jump up and away.
+  useEffect(() => {
+    if (answered && answered.id === folioId) setAct((a) => (a?.state === 'busy' && a.key !== 'check' ? null : a));
+  }, [answered, folioId]);
 
   // An answer that lands after a switch of house belongs to the page that asked.
   const here = useRef(true);
@@ -289,8 +291,10 @@ function AskPage({ ground }: AskNextProps) {
     };
   }, []);
 
-  async function send(req: AskSubmit) {
-    setBusy(true);
+  async function send(key: string, req: AskSubmit) {
+    setAct({ key, state: 'busy' });
+    setAsking(req.utterance);
+    if (key === 'ask') setOffered(false);
     setFailure(null);
     setLastRequest(req);
     try {
@@ -300,26 +304,39 @@ function AskPage({ ground }: AskNextProps) {
       queryClient.setQueryData(keys.folio(saved.id), saved);
       void queryClient.invalidateQueries({ queryKey: keys.book });
       setLastRequest(null);
+      // The shelf the reading was picked from may lie far below its answer.
+      if (key.startsWith('read:')) requestAnimationFrame(() => place.current?.scrollIntoView?.({ block: 'nearest', behavior: scrollBehavior() }));
       if (saved.id !== folioId) navigate(`/ask/f/${saved.id}`);
     } catch (e) {
       setFailure(askFailure(e));
-    } finally {
-      setBusy(false);
+      setAct({ key, state: 'failed' });
     }
   }
 
   // A plain request for a page or a figure is answered at once, by code; the rest goes to the books.
   const routed = useAskRoute({
-    onRead: (utterance, d) => void send({ requestId: newRequestId(), utterance, readingId: d.readingId, readingVersion: d.version, args: d.args }),
+    onRead: (utterance, d) => void send('ask', { requestId: newRequestId(), utterance, readingId: d.readingId, readingVersion: d.version, args: d.args }),
     // An action is drafted, and sealed, in the one Ask panel.
     onPropose: (words) => openAskAi({ ask: words }),
-    onUnknown: (utterance) => void send({ requestId: newRequestId(), utterance }),
+    onUnknown: (utterance) => void send('ask', { requestId: newRequestId(), utterance }),
   });
+  const sending = act?.state === 'busy';
   const busy = sending || routed.routing;
+  const routedFailed = routed.result?.kind === 'failed';
+
+  /** How the act of one control stands. The ask and the offer are first weighed by the gateway's code. */
+  function stateOf(key: string): ActState {
+    if (act?.key === key) return act.state;
+    if (key !== (offered ? 'offer' : 'ask')) return 'idle';
+    return routed.routing ? 'busy' : routedFailed ? 'failed' : 'idle';
+  }
 
   function ask(words: string) {
     if (!words || busy) return;
     setText(words);
+    setAsking(words);
+    setOffered(false);
+    setAct(null);
     setFailure(null);
     void routed.ask(words);
   }
@@ -339,7 +356,7 @@ function AskPage({ ground }: AskNextProps) {
       ...(needs.window ? { from, to } : {}),
     };
     const utterance = needs.subject ? `${r.question} — ${subjectText.trim()}` : r.question;
-    void send({ requestId: newRequestId(), utterance, readingId: r.id, readingVersion: r.version, args });
+    void send(`read:${r.id}`, { requestId: newRequestId(), utterance, readingId: r.id, readingVersion: r.version, args });
   }
 
   function onChoose(choiceId: string) {
@@ -347,7 +364,7 @@ function AskPage({ ground }: AskNextProps) {
     // The pick replaces the typed name: the id is the subject now.
     const args = { ...(shown.reading_args ?? {}), subjectId: choiceId };
     delete args.subjectText;
-    void send({
+    void send(`pick:${choiceId}`, {
       requestId: newRequestId(),
       utterance: shown.utterance,
       readingId: shown.reading_id,
@@ -358,17 +375,18 @@ function AskPage({ ground }: AskNextProps) {
   }
 
   async function onCheckFolio() {
-    if (!shown) return;
-    setBusy(true);
+    if (!shown || busy) return;
+    setAct({ key: 'check', state: 'busy' });
+    setFailure(null);
     try {
       const fresh = await askApi.folio(shown.id);
       setAnswered(fresh);
       queryClient.setQueryData(keys.folio(fresh.id), fresh);
       void queryClient.invalidateQueries({ queryKey: keys.book });
+      setAct({ key: 'check', state: 'done' });
     } catch (e) {
       setFailure(askFailure(e));
-    } finally {
-      setBusy(false);
+      setAct({ key: 'check', state: 'failed' });
     }
   }
 
@@ -383,19 +401,45 @@ function AskPage({ ground }: AskNextProps) {
   const bookFolios = book.data ?? [];
   const days = useMemo(() => groupBook(bookFolios), [bookFolios]);
 
+  // Said beside the control that was pressed: in the composer for a reading, under the field for the rest.
+  const failed = failure && (
+    <div className="ak-band" role="alert">
+      <p data-testid="ak-failure" data-kind={failure.kind}>
+        {failure.message}
+      </p>
+      {failure.checkAgain && lastRequest && act && (
+        <div className="ak-chips">
+          <button type="button" className="mdv-btn ak-act" disabled={busy} onClick={() => void send(act.key, lastRequest)}>
+            Check again
+          </button>
+        </div>
+      )}
+    </div>
+  );
+  const failedAt = failure ? act?.key ?? '' : '';
+  const routedAnswer = routed.result && (
+    <div className="ak-routed mdv-arrive">
+      <RoutedAnswer
+        result={routed.result}
+        busy={busy}
+        onPick={ask}
+        onAnyway={(utterance) => {
+          routed.clear();
+          void send('ask', { requestId: newRequestId(), utterance });
+        }}
+        onDraft={(words) => openAskAi({ ask: words, draft: true })}
+      />
+    </div>
+  );
+  const waiting = stateOf('ask') === 'busy';
+  const opening = Boolean(folioId) && !shown && folioQ.isLoading;
+
   return (
-    <div className="mudavym" data-ground={ground} style={{ minHeight: '100%', background: 'var(--paper-0)', color: 'var(--ink-1)', fontFamily: SANS }}>
-      <style>{PAGE_CSS}</style>
+    <div className="mudavym ak-page" data-ground={ground}>
       <div className="ak-root">
-        <main aria-labelledby="ak-h1">
-          <h1 className="ak-h1" id="ak-h1">
-            Ask the house.
-          </h1>
-          <p className="ak-lede">
-            Ask a question, or say where to go. Figures come from the house’s own books.
-          </p>
+        <main>
+          <PageHead title="Ask the house" status="Ask a question, or say where to go. Figures come from the house’s own books." />
           {fromSommelier && <p className="ak-note">The Sommelier now opens here. Old links and bookmarks still work.</p>}
-          {activeRole === 'staff' && <p className="ak-note" data-testid="ak-staff-line">{STAFF_LINE}</p>}
 
           <form className="ak-form" onSubmit={onAsk} role="search" aria-label="Ask a question">
             <input
@@ -406,194 +450,173 @@ function AskPage({ ground }: AskNextProps) {
               maxLength={2000}
               onChange={(e) => setText(e.target.value)}
             />
-            <button type="submit" className="ak-btn" disabled={busy || !text.trim()}>
-              {busy ? 'Asking…' : 'Ask'}
-            </button>
+            <ActButton
+              type="submit"
+              tone="seal"
+              className="ak-act"
+              state={stateOf('ask')}
+              disabled={!waiting && (busy || !text.trim())}
+            >
+              Ask
+            </ActButton>
           </form>
+          {activeRole === 'staff' && <p className="ak-note" data-testid="ak-staff-line">{STAFF_LINE}</p>}
           <p className="ak-note">
             Questions are kept with their answers. Whether they may help improve Mudavym is the owner’s choice, in Settings; no training has
             started. <Link className="ak-link" to="/privacy">Privacy</Link>
           </p>
 
-          {routed.result && (
-            <div style={{ marginTop: 16 }}>
-              <RoutedAnswer
-                result={routed.result}
-                busy={busy}
-                onPick={ask}
-                onAnyway={(utterance) => {
-                  routed.clear();
-                  void send({ requestId: newRequestId(), utterance });
-                }}
-                onDraft={(words) => openAskAi({ ask: words, draft: true })}
-              />
-            </div>
-          )}
+          {failedAt === 'ask' && failed}
 
-          {failure && (
-            <Band role="alert">
-              <p data-testid="ak-failure" data-kind={failure.kind}>
-                {failure.message}
-              </p>
-              {failure.checkAgain && lastRequest && (
-                <div className="ak-chips">
-                  <button type="button" className="ak-btn" disabled={busy} onClick={() => void send(lastRequest)}>
-                    Check again
+          <div ref={place}>
+            {waiting || opening ? <Waiting said={opening ? 'Opening the folio' : 'Reading the house’s books'} question={opening ? bookFolios.find((f) => f.id === folioId)?.utterance ?? '' : asking} /> : !offered && routedAnswer}
+            {folioId && !shown && folioQ.isError && (
+              <div className="ak-band" role="alert">
+                <p>This folio could not be opened: {readFailure(folioQ.error)}</p>
+              </div>
+            )}
+            {shown && !waiting && (
+              <>
+                <FolioDocument
+                  key={shown.id}
+                  folio={shown}
+                  readingTitle={shown.reading_id ? titleOf.get(shown.reading_id) ?? null : null}
+                  onChoose={onChoose}
+                  onCheckAgain={() => void onCheckFolio()}
+                  onOffer={(offer) => {
+                    setOffered(true);
+                    void routed.take(shown.utterance, offer);
+                  }}
+                  busy={busy}
+                  stateOf={stateOf}
+                />
+                {(failedAt === 'check' || failedAt.startsWith('pick:')) && failed}
+                {offered && routedAnswer}
+                <p className="ak-foot">
+                  {/* "Keep asking" opens the one Ask panel (ADR 0145, "One panel,
+                      two modes", 2026-09-26) carrying this folio, so the next
+                      question is sent as its re-ask and the page stays open. */}
+                  <button type="button" className="ak-link" onClick={() => openAskAi({ followUp: { folioId: shown.id, utterance: shown.utterance } })}>
+                    Keep asking
                   </button>
+                  <Link className="ak-link" to="/ask">
+                    Back to the shelf
+                  </Link>
+                </p>
+              </>
+            )}
+          </div>
+
+          {/* An open folio has the page to itself; "Back to the shelf" brings this back. */}
+          {!folioId && !shown && (
+            <section className="ak-shelf" aria-label="The shelf of house readings">
+              <h2 className="ak-h2">Ready to read</h2>
+              {shelf.isError ? (
+                <div className="ak-band" role="alert" style={{ marginTop: 0 }}>
+                  <p data-testid="ak-shelf-failure">The shelf could not be read: {readFailure(shelf.error)} Typing a question still works.</p>
                 </div>
-              )}
-            </Band>
-          )}
-
-          {folioId && !shown && folioQ.isLoading && (
-            <Band role="status">
-              <p>Opening the folio…</p>
-            </Band>
-          )}
-          {folioId && !shown && folioQ.isError && (
-            <Band role="alert">
-              <p>This folio could not be opened: {readFailure(folioQ.error)}</p>
-            </Band>
-          )}
-          {shown && (
-            <>
-              <FolioDocument
-                folio={shown}
-                readingTitle={shown.reading_id ? titleOf.get(shown.reading_id) ?? null : null}
-                onChoose={onChoose}
-                onCheckAgain={() => void onCheckFolio()}
-                onOffer={(offer) => void routed.take(shown.utterance, offer)}
-                busy={busy}
-              />
-              <p className="ak-note">
-                <Link className="ak-link" to="/ask">
-                  Back to the shelf
-                </Link>
-                {' · '}
-                {/* "Keep asking" opens the one Ask panel (ADR 0145, "One panel,
-                    two modes", 2026-09-26) carrying this folio, so the next
-                    question is sent as its re-ask and the page stays open. */}
-                <button
-                  type="button"
-                  className="ak-link"
-                  style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', font: 'inherit' }}
-                  onClick={() => openAskAi({ followUp: { folioId: shown.id, utterance: shown.utterance } })}
-                >
-                  Keep asking
-                </button>
-              </p>
-            </>
-          )}
-
-          <section aria-label="The shelf of house readings">
-            {shelf.isLoading && (
-              <Band role="status">
-                <p>Reading the shelf…</p>
-              </Band>
-            )}
-            {shelf.isError && (
-              <Band role="alert">
-                <p data-testid="ak-shelf-failure">The shelf could not be read: {readFailure(shelf.error)} Typing a question still works.</p>
-              </Band>
-            )}
-            {shelf.isSuccess && readings.length === 0 && (
-              <Band>
-                <p>No house reading is open to your role. You can still ask a general question; its answer is marked as not from the books.</p>
-              </Band>
-            )}
-            {groups.map((g, i) => (
-              <details className="ak-group" key={g.key} open={i === 0}>
-                <summary>
-                  {g.title} <span>({g.readings.length})</span>
-                </summary>
-                <div className="ak-grid">
-                  {g.readings.map((r) => {
-                    const isOpen = open?.id === r.id;
-                    const needs = readingNeeds(r);
-                    return (
-                      <div key={r.id}>
-                        <button type="button" className="ak-card" aria-expanded={isOpen} onClick={() => toggle(r)} style={{ width: '100%' }}>
-                          <p className="ak-card-title">{r.question}</p>
-                        </button>
-                        {isOpen && (
-                          <div className="ak-composer" role="group" aria-label={`Read: ${r.title}`}>
-                            <p className="ak-card-q" style={{ margin: 0 }}>
-                              {r.meaning}
-                            </p>
-                            {needs.subject && (
-                              <label>
-                                {r.subject === 'order' ? 'Which order' : 'Which item'}
-                                <input className="ak-input" value={subjectText} onChange={(e) => setSubjectText(e.target.value)} maxLength={200} />
-                              </label>
-                            )}
-                            {needs.window && (
-                              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                <label>
-                                  From
-                                  <input className="ak-input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-                                </label>
-                                <label>
-                                  To
-                                  <input className="ak-input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-                                </label>
+              ) : (
+                <Arriving ready={shelf.isSuccess} label="Reading the shelf…" shape={<SkeletonRows rows={8} rowHeight={49} />}>
+                  {readings.length === 0 && (
+                    <div className="ak-band" style={{ marginTop: 0 }}>
+                      <p>No house reading is open to your role. You can still ask a general question; its answer is marked as not from the books.</p>
+                    </div>
+                  )}
+                  {groups.map((g, i) => (
+                    <Fold key={g.key} title={g.title} count={g.readings.length} start={i === 0}>
+                      {g.readings.map((r) => {
+                        const isOpen = open?.id === r.id;
+                        const needs = readingNeeds(r);
+                        const key = `read:${r.id}`;
+                        return (
+                          <div key={r.id}>
+                            <button type="button" className="ak-row" aria-expanded={isOpen} onClick={() => toggle(r)}>
+                              {r.question}
+                              <span className="ak-chev" aria-hidden="true" />
+                            </button>
+                            <Collapse open={isOpen} unmountWhenClosed>
+                              <div className="ak-composer" role="group" aria-label={`Read: ${r.title}`}>
+                                <p className="ak-line">{r.meaning}</p>
+                                {needs.subject && (
+                                  <label>
+                                    {r.subject === 'order' ? 'Which order' : 'Which item'}
+                                    <input className="ak-input" value={subjectText} onChange={(e) => setSubjectText(e.target.value)} maxLength={200} />
+                                  </label>
+                                )}
+                                {needs.window && (
+                                  <div className="ak-period">
+                                    <label>
+                                      From
+                                      <input className="ak-input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+                                    </label>
+                                    <label>
+                                      To
+                                      <input className="ak-input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+                                    </label>
+                                  </div>
+                                )}
+                                {composerNote && isOpen && (
+                                  <p className="ak-line" role="alert">
+                                    {composerNote}
+                                  </p>
+                                )}
+                                {failedAt === key && failed}
+                                <div>
+                                  <ActButton className="ak-act" state={stateOf(key)} disabled={busy && stateOf(key) !== 'busy'} onClick={() => onRead(r)}>
+                                    Read it
+                                  </ActButton>
+                                </div>
                               </div>
-                            )}
-                            {composerNote && (
-                              <p className="ak-line" role="alert" style={{ margin: 0 }}>
-                                {composerNote}
-                              </p>
-                            )}
-                            <div>
-                              <button type="button" className="ak-btn" disabled={busy} onClick={() => onRead(r)}>
-                                Read it
-                              </button>
-                            </div>
+                            </Collapse>
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </details>
-            ))}
-            <div className="ak-group">
-              <h2>Not from the house’s books</h2>
-              <div className="ak-card is-other">
-                <p className="ak-card-title">Pairing, service, the wine itself</p>
-                <p className="ak-card-q">
-                  Type the question. The answer comes from the model’s own knowledge, is marked as not from the books, and never carries a figure.
+                        );
+                      })}
+                    </Fold>
+                  ))}
+                </Arriving>
+              )}
+              <div className="ak-other">
+                <h2 className="ak-h2">Not from the house’s books</h2>
+                <p>
+                  Pairing, service, the wine itself: type the question. The answer comes from the model’s own knowledge, is marked as not from the
+                  books, and never carries a figure.
                 </p>
               </div>
-            </div>
-          </section>
+            </section>
+          )}
         </main>
 
-        <aside className="ak-book" aria-labelledby="ak-book-h">
-          <h2 id="ak-book-h">Your asks in this house</h2>
-          {book.isLoading && <p className="ak-note">Reading the book…</p>}
-          {book.isError && (
+        <aside aria-labelledby="ak-book-h">
+          <h2 className="ak-h2" id="ak-book-h">
+            Your asks in this house
+          </h2>
+          {book.isError ? (
             <p className="ak-note" role="alert" data-testid="ak-book-failure">
               The book could not be read: {readFailure(book.error)} Nothing here says you have asked nothing.
             </p>
-          )}
-          {book.isSuccess && bookFolios.length === 0 && <p className="ak-note">No asks yet in this house.</p>}
-          {book.isSuccess && bookFolios.length >= BOOK_WINDOW && (
-            <p className="ak-note" data-testid="ak-book-floor">
-              Your newest {BOOK_WINDOW} asks. Older ones are kept, not listed here.
-            </p>
-          )}
-          {days.map((d) => (
-            <div key={d.key}>
-              <p className="ak-day">{d.heading}</p>
-              {d.folios.map((f) => (
-                <Link key={f.id} className="ak-entry" to={`/ask/f/${f.id}`} aria-current={f.id === folioId ? 'page' : undefined}>
-                  <small>{fmtClock(f.created_at)}</small>
-                  <p>{f.utterance || EM}</p>
-                  <small>{folioChip(f)}</small>
-                </Link>
+          ) : (
+            <Arriving ready={book.isSuccess} label="Reading the book…" shape={<SkeletonRows rows={3} rowHeight={77} />}>
+              {bookFolios.length === 0 && <p className="ak-note">No asks yet in this house.</p>}
+              {bookFolios.length >= BOOK_WINDOW && (
+                <p className="ak-note" data-testid="ak-book-floor">
+                  Your newest {BOOK_WINDOW} asks. Older ones are kept, not listed here.
+                </p>
+              )}
+              {days.map((d) => (
+                <div key={d.key}>
+                  <p className="ak-day">{d.heading}</p>
+                  {d.folios.map((f) => (
+                    <Link key={f.id} className="ak-entry" to={`/ask/f/${f.id}`} aria-current={f.id === folioId ? 'page' : undefined}>
+                      <p>{f.utterance || EM}</p>
+                      <small>
+                        {fmtClock(f.created_at)} · {folioChip(f)}
+                      </small>
+                    </Link>
+                  ))}
+                </div>
               ))}
-            </div>
-          ))}
+            </Arriving>
+          )}
         </aside>
       </div>
     </div>
