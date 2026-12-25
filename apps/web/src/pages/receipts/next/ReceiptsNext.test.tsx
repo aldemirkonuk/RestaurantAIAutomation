@@ -1111,6 +1111,26 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     expect(container.textContent).toMatch(/1 to check · 1 read cleanly · /);
   });
 
+  it('while papers need a look, a long clean list is one row with its count that opens; j stays on what shows', async () => {
+    api.clean = Array.from({ length: 5 }, (_, i) => doc({ id: `c${i}`, doc_number: `INV-CLEAN-${i}`, status: 'received' }));
+    render(<ReceiptsNext />, { wrapper });
+    const toggle = await screen.findByRole('button', { name: /Read cleanly, confirm when ready 5/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(row(/INV-CLEAN-0/))).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getAllByText(row(/INV-CLEAN-/)).length).toBeGreaterThanOrEqual(5);
+    fireEvent.click(toggle);
+    expect(screen.queryByText(row(/INV-CLEAN-0/))).toBeNull();
+  });
+
+  it('with nothing else to check, a long clean list shows whole', async () => {
+    api.queue = [];
+    api.clean = Array.from({ length: 5 }, (_, i) => doc({ id: `c${i}`, doc_number: `INV-CLEAN-${i}`, status: 'received' }));
+    render(<ReceiptsNext />, { wrapper });
+    expect((await screen.findAllByText(row(/INV-CLEAN-/))).length).toBeGreaterThanOrEqual(5);
+    expect(screen.queryByRole('button', { name: /Read cleanly/ })).toBeNull();
+  });
+
   it("leaves out the house's own papers: a door count is not a vendor's paper", async () => {
     api.clean = [
       { ...doc({ id: 'c1', doc_number: 'INV-CLEAN', status: 'received' }), direction: 'issued_by_vendor' } as ProcurementDocument,
