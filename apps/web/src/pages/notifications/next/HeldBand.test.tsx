@@ -65,6 +65,9 @@ function draw(held: Parameters<typeof HeldBand>[0]['held']) {
   );
 }
 
+/** The wines sit behind the one line that counts them. */
+const openWines = () => fireEvent.click(screen.getByRole('button', { name: /below par and nobody/ }));
+
 describe('HeldBand — states', () => {
   it('loading is busy and says what it is reading, without claiming anything', () => {
     draw({ state: 'loading', refresh: vi.fn() });
@@ -110,7 +113,7 @@ describe('HeldBand — the held wines', () => {
   it('writes the count, the critical count and when they will be told', () => {
     draw(ready([crossing(1, { level: 'critical' }), crossing(2)]));
     expect(screen.getByText(/2 wines are below par and nobody has been told yet/)).toBeInTheDocument();
-    expect(screen.getByText(/· 1 critical/)).toBeInTheDocument();
+    expect(screen.getByText(/^1 critical$/)).toBeInTheDocument();
     expect(screen.getByText(/daily digest at 12 PM, Los Angeles time/)).toBeInTheDocument();
   });
 
@@ -130,6 +133,7 @@ describe('HeldBand — the held wines', () => {
   it(`shows the first ${HELD_FIRST}, and "Show all" lists every held wine`, () => {
     const rows = Array.from({ length: 9 }, (_, i) => crossing(i + 1));
     draw(ready(rows));
+    openWines();
     const list = screen.getByRole('list', { name: /Wines held for the digest/ });
     expect(within(list).getAllByRole('listitem')).toHaveLength(HELD_FIRST);
     const toggle = screen.getByRole('button', { name: 'Show all 9' });
@@ -145,23 +149,29 @@ describe('HeldBand — the held wines', () => {
 
   it('draws no toggle when every wine already fits', () => {
     draw(ready([crossing(1), crossing(2)]));
+    openWines();
     expect(screen.queryByRole('button', { name: /Show all/ })).not.toBeInTheDocument();
   });
 
   it('each wine opens in inventory by the deep link the inventory page honours', () => {
     draw(ready([crossing(1, { wine_name: 'Château Musar 2017' })]));
+    // Closed, no wine takes focus.
+    expect(screen.queryByRole('link')).toBeNull();
+    openWines();
     const link = screen.getByRole('link', { name: 'Find Château Musar 2017 in inventory' });
     expect(link).toHaveAttribute('href', `/inventory?wine=${encodeURIComponent('Château Musar 2017')}`);
   });
 
   it('an unnamed wine is named as such and offers no search it cannot aim', () => {
     draw(ready([crossing(1, { wine_name: null })]));
+    openWines();
     expect(screen.getByText('Unnamed wine')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /in inventory/ })).not.toBeInTheDocument();
   });
 
   it('the settings that cause the hold are one link away', () => {
     draw(ready([crossing(1)]));
+    openWines();
     expect(screen.getByRole('link', { name: /Change when low stock tells you/ })).toHaveAttribute(
       'href',
       '/settings?tab=notifications',

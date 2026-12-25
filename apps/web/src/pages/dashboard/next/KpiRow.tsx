@@ -1,20 +1,19 @@
 /**
- * KPI row — the cards survive the verdict ("KPI cards stay") but shed the
- * old-fashioned dress: hairline paper cards, micro uppercase labels, mono
- * tabular figures that arrive on the tally spring. Unknown = em dash, and an
- * unknown never counts (CountUp encodes that).
+ * Today in figures: one row each, the name on the left and the figure on the
+ * right, every row opening the page it counts.
  *
  * Labels are honest about what the gateway actually returns: the money
  * figures are procurement SPEND (paid to vendors), never "revenue" — the
- * endpoint misnomer is documented in services/api/dashboard.ts.
+ * endpoint misnomer is documented in services/api/dashboard.ts. Unknown is an
+ * em dash, and an unknown never counts up (CountUp). What waits on somebody is
+ * counted on the list beside this one, not twice.
  */
 
 import { Link } from 'react-router-dom';
 import type { DashboardStats } from '@/services/api/types';
 import { formatMoney, formatNumber } from '@/lib/utils';
 import CountUp from './CountUp';
-
-const MONO = "'JetBrains Mono', ui-monospace, monospace";
+import { DASH } from './format';
 
 interface KpiTileProps {
   label: string;
@@ -23,30 +22,27 @@ interface KpiTileProps {
   sub?: string;
   to?: string;
   loading?: boolean;
-  accent?: boolean;
 }
 
-function KpiTile({ label, value, format, sub, to, loading, accent }: KpiTileProps) {
+function KpiTile({ label, value, format, sub, to, loading }: KpiTileProps) {
   const body = (
-    <div className="dn-ink h-full rounded-md border border-paper-2 bg-paper-1 px-4 py-3 hover:border-seal-ring">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-inkm-4">{label}</p>
+    <div className="dn-line">
+      <span className="min-w-0">
+        <span className="dn-line__name">{label}</span>
+        {/* DASH-W26 (P5): the sub wraps instead of being cut mid-word. */}
+        {!loading && sub && <span className="dn-line__sub">{sub}</span>}
+      </span>
       {loading ? (
-        <div className="dn-skel mt-2 h-7 w-16" aria-hidden />
+        <span className="dn-skel h-5 w-12" aria-hidden />
       ) : (
-        <p
-          className={`mt-1 text-[26px] font-medium leading-tight ${accent && value != null && value > 0 ? 'text-seal' : 'text-inkm-1'}`}
-          style={{ fontFamily: MONO, letterSpacing: '-0.015em' }}
-        >
+        <span className="dn-line__num text-[18px] font-semibold">
           <CountUp value={value} format={format} />
-        </p>
+        </span>
       )}
-      {/* DASH-W26 (P5): the sub wraps instead of being cut mid-word; the
-          tiles are h-full in their grid row, so a row keeps one height. */}
-      <p className="mt-1 text-[11px] leading-snug text-inkm-4">{loading ? ' ' : sub ?? ' '}</p>
     </div>
   );
   return to ? (
-    <Link to={to} className="block h-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal rounded-md">
+    <Link to={to} className="dn-fig">
       {body}
     </Link>
   ) : (
@@ -54,23 +50,29 @@ function KpiTile({ label, value, format, sub, to, loading, accent }: KpiTileProp
   );
 }
 
+/** Today's net sales as the month's own ledger said them, already in words; a null figure is a read that failed. */
+export interface TodaySales {
+  figure: string | null;
+  note: string | null;
+}
+
 export interface KpiRowProps {
   /** undefined = loading · null = unknown · value = real */
   stats: DashboardStats | null | undefined;
-  /** Count of orders waiting for approval — undefined loading, null unknown. */
-  pendingCount: number | null | undefined;
-  /** Count of low-stock wines — undefined loading, null unknown. */
-  lowStockCount: number | null | undefined;
   /**
    * DASH-W22 (founder, 2026-10-01, "A: hide amounts for staff"): false for a
-   * role that sees counts, not money. The two spend tiles become today's
+   * role that sees counts, not money. The two spend rows become today's
    * deliveries and this month's bottles in; the gateway withholds the spend
    * for that role too, so this is the page agreeing with it, not the guard.
    */
   seesAmounts?: boolean;
+  /** Absent where the role sees no sales or no register is connected. */
+  todaySales?: TodaySales | null;
 }
 
-export function KpiRow({ stats, pendingCount, lowStockCount, seesAmounts = true }: KpiRowProps) {
+const count = (n: number) => formatNumber(Math.round(n));
+
+export function KpiRow({ stats, seesAmounts = true, todaySales }: KpiRowProps) {
   const loading = stats === undefined;
   const s = stats ?? null;
 
@@ -91,20 +93,10 @@ export function KpiRow({ stats, pendingCount, lowStockCount, seesAmounts = true 
   // figures as `todaySales`/`monthSales` (same numbers, old misnomer — see
   // the DashboardStats doc comment in services/api/types.ts). Read both.
   const legacy = (s ?? {}) as { todaySales?: number; monthSales?: number };
-  const monthSpend = s
-    ? typeof s.monthProcurementSpend === 'number'
-      ? s.monthProcurementSpend
-      : typeof legacy.monthSales === 'number'
-        ? legacy.monthSales
-        : null
-    : null;
-  const todaySpend = s
-    ? typeof s.todayProcurementSpend === 'number'
-      ? s.todayProcurementSpend
-      : typeof legacy.todaySales === 'number'
-        ? legacy.todaySales
-        : null
-    : null;
+  const spend = (now: unknown, was: unknown): number | null =>
+    typeof now === 'number' ? now : typeof was === 'number' ? was : null;
+  const monthSpend = s ? spend(s.monthProcurementSpend, legacy.monthSales) : null;
+  const todaySpend = s ? spend(s.todayProcurementSpend, legacy.todaySales) : null;
   // Counts the gateway adds beside the spend (DASH-W22); a gateway older than
   // that sends neither, and an absent count is unknown, never zero.
   const counts = (s ?? {}) as { todayDeliveries?: number; monthBottlesIn?: number };
@@ -114,40 +106,26 @@ export function KpiRow({ stats, pendingCount, lowStockCount, seesAmounts = true 
   // DASH-W37: "items", never "wines" — the house holds every drink (ADR 0115,
   // ADR 0186), and the founder chose the word that still holds when food lands.
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" data-tour="dashboard-kpis">
-      <KpiTile
-        label="In the cellar"
-        value={bottles}
-        format={(n) => formatNumber(Math.round(n))}
-        sub={cellarSub}
-        to="/inventory"
-        loading={loading}
-      />
-      <KpiTile
-        label="Running low"
-        value={lowStockCount === undefined ? null : lowStockCount}
-        format={(n) => formatNumber(Math.round(n))}
-        sub={lowStockCount != null && lowStockCount > 0 ? 'below their minimum' : 'items below minimum'}
-        to="/inventory"
-        loading={lowStockCount === undefined}
-        accent
-      />
-      <KpiTile
-        label="Waiting on you"
-        value={pendingCount === undefined ? null : pendingCount}
-        format={(n) => formatNumber(Math.round(n))}
-        sub="approvals in the queue"
-        to="/orders?station=pending"
-        loading={pendingCount === undefined}
-        accent
-      />
+    <div className="dn-list" data-tour="dashboard-kpis">
+      {todaySales && (
+        <div className="dn-line" data-testid="dn-today-sales">
+          <span className="min-w-0">
+            <span className="dn-line__name">Net sales · today</span>
+            {todaySales.figure === null ? (
+              <span className="dn-line__sub">Couldn’t be read just now</span>
+            ) : (
+              todaySales.note && <span className="dn-line__sub">{todaySales.note}</span>
+            )}
+          </span>
+          <span className="dn-line__num text-[18px] font-semibold">{todaySales.figure ?? DASH}</span>
+        </div>
+      )}
       {seesAmounts ? (
         <>
           <KpiTile
             label="Paid to vendors · today"
             value={todaySpend}
             format={(n) => formatMoney(n, 'compact')}
-            sub="delivered purchase orders"
             to="/orders?station=delivered"
             loading={loading}
           />
@@ -155,7 +133,6 @@ export function KpiRow({ stats, pendingCount, lowStockCount, seesAmounts = true 
             label="Paid to vendors · month"
             value={monthSpend}
             format={(n) => formatMoney(n, 'compact')}
-            sub="procurement, not sales"
             to="/reports"
             loading={loading}
           />
@@ -165,20 +142,14 @@ export function KpiRow({ stats, pendingCount, lowStockCount, seesAmounts = true 
           <KpiTile
             label="Deliveries · today"
             value={todayDeliveries}
-            format={(n) => formatNumber(Math.round(n))}
-            sub="orders received today"
+            format={count}
             to="/orders?station=delivered"
             loading={loading}
           />
-          <KpiTile
-            label="Bottles in · month"
-            value={monthBottlesIn}
-            format={(n) => formatNumber(Math.round(n))}
-            sub="received this month"
-            loading={loading}
-          />
+          <KpiTile label="Bottles in · month" value={monthBottlesIn} format={count} loading={loading} />
         </>
       )}
+      <KpiTile label="In the cellar" value={bottles} format={count} sub={cellarSub} to="/inventory" loading={loading} />
     </div>
   );
 }

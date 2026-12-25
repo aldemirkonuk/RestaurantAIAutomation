@@ -362,7 +362,7 @@ describe('the states that are not an approval', () => {
 
   it('tells "measured, none" apart from "not asked yet"', () => {
     mount([]);
-    expect(screen.getByText(/Nothing is waiting on you\./i)).toBeInTheDocument();
+    expect(screen.getByText(/No orders to approve\./i)).toBeInTheDocument();
   });
 
   it('names who is being paid', () => {
@@ -370,7 +370,7 @@ describe('the states that are not an approval', () => {
     // Until then this row named the wine and the total and never the vendor —
     // on the one panel in the house where a person approves money.
     mount([order({ providerName: 'Vinifera Imports' })]);
-    expect(screen.getByText(/Vinifera Imports · requested/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vinifera Imports · /i)).toBeInTheDocument();
   });
 
   it('says the vendor is not named rather than leaving the slot blank', () => {
@@ -379,11 +379,11 @@ describe('the states that are not an approval', () => {
     // that slot reads as "no vendor" — which is the absence-reported-as-health
     // fault this whole change is about — so both print the words.
     mount([order({ providerName: null })]);
-    expect(screen.getByText(/Vendor not named · requested/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vendor not named · /i)).toBeInTheDocument();
 
     const bare = order();
     delete (bare as { providerName?: unknown }).providerName;
     mount([bare]);
-    expect(screen.getAllByText(/Vendor not named · requested/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Vendor not named · /i).length).toBeGreaterThan(0);
   });
 });

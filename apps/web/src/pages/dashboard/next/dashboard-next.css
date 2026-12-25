@@ -49,91 +49,97 @@
   }
 }
 
+/* ── the page: one type scale (28/24 · 18 · 14 · 13 · 11), one space scale ─ */
+.dn-page { max-width: 1200px; margin: 0 auto; padding: 24px 24px 48px; }
+.dn-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px 24px; align-items: start; }
+.dn-wide { grid-column: 1 / -1; min-width: 0; }
+.dn-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; }
+.dn-card { border: 1px solid var(--paper-2); border-radius: 12px; background: var(--paper-0); padding: 16px; }
+/* No specificity, so a spacing class on the element still wins. */
+:where(.dn-h2, .dn-note) { margin: 0; }
+.dn-h2 { font-size: 18px; line-height: 24px; font-weight: 600; color: var(--ink-1); }
+.dn-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.dn-note { font-size: 13px; line-height: 20px; color: var(--ink-4); }
+.dn-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.dn-list > * + * { border-top: 1px solid var(--paper-2); }
+
+/* A row that opens or leads somewhere: full width, thumb-high. */
+.dn-line { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 48px; padding: 8px 0; border: 0; background: none; font: inherit; text-align: left; color: var(--ink-1); text-decoration: none; }
+button.dn-line { cursor: pointer; }
+.dn-fig { display: block; color: inherit; text-decoration: none; }
+.dn-fig:hover .dn-line__name { color: var(--seal); }
+.dn-fig:active { background: var(--paper-1); }
+.dn-line__name { display: block; font-size: 14px; line-height: 20px; color: var(--ink-1); overflow-wrap: anywhere; }
+.dn-line__sub { display: block; margin-top: 0; font-size: 13px; line-height: 20px; color: var(--ink-4); overflow-wrap: anywhere; }
+.dn-line__num { flex-shrink: 0; font-size: 14px; line-height: 20px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-1); }
+.dn-line__num small { font-size: 13px; color: var(--ink-4); }
+:is(a, button).dn-line { transition: background-color var(--dur-hover, 160ms) var(--ease-house, ease); border-radius: 8px; }
+:is(a, button).dn-line:hover .dn-line__name { color: var(--seal); }
+:is(a, button).dn-line:active { background: var(--paper-1); }
+.dn-chev { flex-shrink: 0; width: 7px; height: 7px; margin: 0 4px 0 -4px; border: solid var(--ink-4); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+[aria-expanded='true'] .dn-chev { transform: translateY(2px) rotate(-135deg); }
+.dn-more { padding: 0 0 16px; }
+
+/* ── what a finger presses: 40 px on a desk, 44 on a phone ─────────────── */
+.dn-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--paper-2); border-radius: 8px; background: var(--paper-0); font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-1); text-decoration: none; cursor: pointer; transition: border-color 160ms, background-color 160ms, color 160ms, opacity 160ms; }
+.dn-btn:hover { border-color: var(--seal-ring); background: var(--paper-1); }
+.dn-btn--main { background: var(--seal); border-color: var(--seal); color: var(--paper-0); }
+.dn-btn--main:hover { background: var(--seal-deep); border-color: var(--seal-deep); }
+.dn-btn--soft { background: var(--seal-tint); border-color: transparent; color: var(--seal-deep); }
+.dn-btn--soft:hover { background: var(--seal-tint); border-color: var(--seal-ring); }
+.dn-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.dn-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-1); cursor: pointer; }
+.dn-link:hover { color: var(--seal); }
+.dn-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid var(--paper-2); border-radius: 8px; background: none; font: inherit; font-size: 18px; color: var(--ink-1); cursor: pointer; transition: background-color 160ms, color 160ms; }
+.dn-icon:hover { background: var(--paper-1); color: var(--ink-1); }
+:is(.dn-btn, .dn-link, .dn-icon, .dn-line, .dn-fig):focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+
+/* The day line keeps its own voice elsewhere; folded in this card it takes the card's. */
+.dn-page .mdv-dayline { padding: 0; margin: 0; border: 0; font-family: inherit; }
+.dn-page .mdv-dayline__eyebrow { display: none; }
+.dn-page :is(.mdv-dayline__head, .mdv-dayline__hours) { font-family: inherit; font-size: 13px; }
+
 /* ── the sales calendar ────────────────────────────────────────────────── */
-.dn-cal-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-}
-.dn-cell {
-  position: relative;
-  min-height: 76px;
-  padding: 6px 7px;
-  text-align: left;
-  border: 1px solid var(--paper-2);
-  border-radius: 6px;
-  background: var(--paper-1);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.dn-cell:hover {
-  border-color: var(--seal-ring);
-}
-.dn-cell:focus-visible {
-  outline: 2px solid var(--seal);
-  outline-offset: 1px;
-}
-.dn-cell[data-selected='true'] {
-  border-color: var(--seal);
-  box-shadow: inset 0 0 0 1px var(--seal);
-}
-.dn-cell[data-today='true'] .dn-cell-num {
-  color: var(--seal);
-  font-weight: 600;
-}
-.dn-cell[data-future='true'] {
-  background: transparent;
-}
-.dn-cell:disabled {
-  cursor: default;
-}
-/* DASH-W17 (founder, 2026-10-01): "past days must be lowered in color". */
-.dn-cell[data-past='true'] .dn-cell-num,
-.dn-cell[data-past='true'] .dn-cell-fig,
-.dn-cell[data-past='true'] .dn-cell-marks {
-  opacity: 0.45;
-}
-.dn-cell[data-blank='true'] {
-  visibility: hidden;
-  pointer-events: none;
-}
-.dn-cell-num {
-  font-size: 11px;
-  line-height: 1;
-  color: var(--ink-4);
-  font-variant-numeric: tabular-nums;
-}
-.dn-cell-fig {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: var(--ink-1);
-  font-variant-numeric: tabular-nums;
-}
-.dn-cell-marks {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  min-height: 6px;
-}
-.dn-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--seal);
+.dn-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.dn-weekday { margin: 0; padding: 0; text-align: center; font-size: 11px; line-height: 16px; color: var(--ink-4); }
+.dn-cell { position: relative; min-height: 80px; padding-top: 8px; padding-bottom: 8px; text-align: left; border: 1px solid var(--paper-2); border-radius: 8px; background: var(--paper-1); cursor: pointer; display: flex; flex-direction: column; gap: 4px; color: var(--ink-1); }
+.dn-cell > :last-child { margin-top: auto; }
+.dn-cell:hover { border-color: var(--seal-ring); }
+.dn-cell:focus-visible { outline: 2px solid var(--seal); outline-offset: 1px; }
+.dn-cell[data-today='true'] { border-color: var(--seal); }
+.dn-cell[data-today='true'] .dn-cell-num { color: var(--seal); font-weight: 700; }
+.dn-cell[data-selected='true'] { border-color: var(--seal); box-shadow: inset 0 0 0 1px var(--seal); }
+.dn-cell[data-future='true'] { background: transparent; }
+.dn-cell:disabled { cursor: default; }
+.dn-cell:disabled:hover { border-color: var(--paper-2); }
+/* DASH-W17 (founder, 2026-10-01): "past days must be lowered in color". Ink, not
+   opacity: a faded figure on a shaded square falls under 4.5:1. */
+.dn-cell[data-past='true'] :is(.dn-cell-num, .dn-cell-fig) { color: var(--ink-2); font-weight: 400; }
+.dn-cell[data-blank='true'] { visibility: hidden; pointer-events: none; }
+.dn-cell-num { font-size: 13px; line-height: 16px; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.dn-cell-fig { font-weight: 600; line-height: 16px; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.dn-cell-marks { display: flex; gap: 4px; align-items: center; min-height: 6px; }
+.dn-cell-narrow { display: none; font-size: 11px; line-height: 16px; }
+.dn-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--seal); }
+/* A square too narrow for its figure keeps its shade, its number and its marks;
+   the figure is one tap away, and in the square's name. */
+@container (max-width: 48px) {
+  .dn-cell-fig[data-wide='true'], .dn-cell-orders, .dn-cell-from { display: none; }
+  .dn-cell-narrow { display: block; }
+  .dn-cell-num, .dn-cell-fig, .dn-cell-narrow { text-align: center; }
+  .dn-cell-marks { justify-content: center; }
 }
 
-@media (max-width: 720px) {
-  .dn-cell {
-    min-height: 56px;
-    padding: 4px 5px;
-  }
-  .dn-cell-fig {
-    font-size: 10px;
-  }
+@media (max-width: 1023px) { .dn-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 767px) {
+  .dn-pair { grid-template-columns: minmax(0, 1fr); }
+  .dn-page { padding: 16px 16px 32px; }
+  .dn-btn { min-height: 44px; }
+  .dn-icon { width: 44px; height: 44px; }
+  .dn-page .mdv-pill__opt { min-height: 44px; }
+  .dn-page .mdv-head__acts > .dn-btn { width: 100%; }
+  .dn-cal-grid { gap: 4px; }
+  .dn-cell { min-height: 44px; padding-top: 4px; padding-bottom: 4px; gap: 0; }
 }
 
 /* ── the day tape (scrub) — deliberately un-eased: it is a tape head ───── */
@@ -141,7 +147,7 @@
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  height: 36px;
+  height: 44px;
   padding: 4px 2px;
   cursor: ew-resize;
   touch-action: none;
@@ -161,24 +167,8 @@
   background: var(--seal);
 }
 
-/* ── rows in queues and feeds ──────────────────────────────────────────── */
-.dn-row {
-  border: 1px solid var(--paper-2);
-  border-radius: 6px;
-  background: var(--paper-1);
-}
-.dn-row:hover {
-  border-color: var(--seal-ring);
-}
-
 /* ── reduced motion: changes still happen, they just don't travel ──────── */
 @media (prefers-reduced-motion: reduce) {
-  .dn-expand,
-  .dn-ink,
-  .dn-cell {
-    transition: none;
-  }
-  .dn-skel::after {
-    animation: none;
-  }
+  .dn-expand, .dn-ink, .dn-cell, .dn-btn, .dn-icon, .dn-chev, .dn-line { transition: none; }
+  .dn-skel::after { animation: none; }
 }

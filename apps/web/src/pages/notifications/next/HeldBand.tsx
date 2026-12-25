@@ -25,65 +25,52 @@
  * Neither exists in the gateway or on the legacy page; a "send now" would be a
  * new outbound act, which is the founder's call (reported, not built).
  *
- * The calm idiom (HouseBand): the card is dashed — a held alert is something
- * the house chose NOT to send, and must be visually incapable of looking like
- * something that was.
+ * It opens from one line that carries the count and how many are critical: the
+ * wines, the reasons and the settings are inside.
  */
 
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Hourglass, RotateCw, Settings2, TriangleAlert } from 'lucide-react';
+import { ArrowRight, RotateCw, TriangleAlert } from 'lucide-react';
+import { Collapse } from '@/components/mudavym/Collapse';
 import type { HeldLowStockCrossing } from '@/services/api/notifications';
-import { MONO, SANS, SERIF, stampOf, timeAgo } from './nt-format';
+import { stampOf, timeAgo } from './nt-format';
 import type { HeldVM } from './useHeldLowStock';
 import { reasonWords, whenTold } from './nt-held';
-
-const DASHED = '1.5px dashed var(--seal-ring)';
 
 /** How many lines show before "Show all". */
 export const HELD_FIRST = 5;
 
-const BUTTON =
-  'nt-ink inline-flex items-center gap-1.5 rounded px-2 py-1 text-[11px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal';
-
 function HeldLine({ h }: { h: HeldLowStockCrossing }) {
-  const name = h.wine_name ?? 'Unnamed wine';
   const critical = h.level === 'critical';
+  const body = (
+    <>
+      <span className="nt-row__name">{h.wine_name ?? 'Unnamed wine'}</span>
+      <span className="nt-note block">
+        <span className={critical ? 'nt-row__urgent' : undefined}>{critical ? 'Critical' : 'Low'}</span>
+        {' · '}
+        {reasonWords(h.reason)}{' '}
+        <time dateTime={h.held_at} title={stampOf(h.held_at)} className="nt-num">
+          {timeAgo(h.held_at)}
+        </time>
+      </span>
+    </>
+  );
   return (
-    <li className="nt-line flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
-      <div className="min-w-0">
-        <p className="inline-flex flex-wrap items-baseline gap-2 text-[13px]" style={{ color: 'var(--ink-1)' }}>
-          <span className="font-semibold">{name}</span>
-          <span
-            style={{
-              fontFamily: MONO,
-              fontSize: 9,
-              fontWeight: 600,
-              letterSpacing: '0.12em',
-              textTransform: 'uppercase',
-              color: critical ? 'var(--seal-deep)' : 'var(--ink-4)',
-            }}
-          >
-            {critical ? 'Critical' : 'Low'}
-          </span>
-        </p>
-        <p className="mt-0.5 text-[11.5px]" style={{ color: 'var(--ink-4)' }}>
-          {reasonWords(h.reason)}{' '}
-          <time dateTime={h.held_at} title={stampOf(h.held_at)} style={{ fontFamily: MONO }}>
-            {timeAgo(h.held_at)}
-          </time>
-        </p>
-      </div>
-      {h.wine_name && (
+    <li>
+      {h.wine_name ? (
         <Link
           to={`/inventory?wine=${encodeURIComponent(h.wine_name)}`}
           aria-label={`Find ${h.wine_name} in inventory`}
-          className={BUTTON}
-          style={{ border: '1px solid var(--paper-2)', color: 'var(--ink-2)' }}
+          className="nt-disc"
         >
-          Find it in inventory
-          <ArrowRight size={12} strokeWidth={1.75} aria-hidden />
+          <span className="min-w-0">{body}</span>
+          <ArrowRight size={16} strokeWidth={1.75} aria-hidden className="shrink-0" />
         </Link>
+      ) : (
+        <div className="nt-disc" style={{ cursor: 'default' }}>
+          <span className="min-w-0">{body}</span>
+        </div>
       )}
     </li>
   );
@@ -94,52 +81,34 @@ export interface HeldBandProps {
 }
 
 export function HeldBand({ held }: HeldBandProps) {
+  const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const listId = useId();
 
   return (
-    <section aria-labelledby="nt-held" className="mb-6" aria-busy={held.state === 'loading'}>
-      <h2
-        id="nt-held"
-        className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em]"
-        style={{ fontFamily: MONO, color: 'var(--ink-4)' }}
-      >
-        <Hourglass size={12} strokeWidth={1.75} aria-hidden />
+    <section aria-labelledby="nt-held" className="nt-section" aria-busy={held.state === 'loading'}>
+      <h2 id="nt-held" className="nt-h2">
         Held for the digest
       </h2>
 
       {held.state === 'loading' && (
         <>
-          <div className="nt-skel mt-2 h-9" aria-hidden />
+          <div className="nt-skel" aria-hidden />
           <p className="sr-only">Reading the low-stock wines held for the digest.</p>
         </>
       )}
 
       {held.state === 'unreadable' && (
-        <div
-          role="alert"
-          className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl px-3.5 py-2.5"
-          style={{ border: '1px solid var(--paper-2)', background: 'var(--paper-1)' }}
-        >
-          <span className="inline-flex items-start gap-2 text-[12px]" style={{ color: 'var(--ink-2)' }}>
-            <TriangleAlert size={13} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
+        <div role="alert" className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          <span className="nt-note inline-flex items-start gap-2">
+            <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
             {held.failure.forbidden
               ? `This account is not allowed to read the held low-stock wines (${held.failure.status ?? 'refused'}). This is not a claim that none are waiting.`
               : `The held low-stock wines could not be read (${held.failure.message}). This is not a claim that none are waiting.`}
           </span>
           {!held.failure.forbidden && (
-            <button
-              type="button"
-              onClick={held.refresh}
-              className={BUTTON}
-              style={{
-                border: '1px solid var(--seal-ring)',
-                background: 'transparent',
-                color: 'var(--seal-deep)',
-                cursor: 'pointer',
-              }}
-            >
-              <RotateCw size={12} strokeWidth={1.75} aria-hidden />
+            <button type="button" onClick={held.refresh} className="nt-btn">
+              <RotateCw size={16} strokeWidth={1.75} aria-hidden />
               Try again
             </button>
           )}
@@ -147,66 +116,57 @@ export function HeldBand({ held }: HeldBandProps) {
       )}
 
       {held.state === 'ready' && held.view.held.length === 0 && (
-        <p className="mt-2 text-[12px] italic" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-          No wine is waiting to be told about. When one drops below par and the house holds the
-          alert for the digest, it is listed here.
-        </p>
+        <p className="nt-note">No wine is waiting to be told about.</p>
       )}
 
       {held.state === 'ready' && held.view.held.length > 0 && (() => {
         const { held: rows, summary, digest } = held.view;
         const shown = showAll ? rows : rows.slice(0, HELD_FIRST);
-        const hidden = rows.length - shown.length;
         return (
-          <div className="mt-2 rounded-xl px-3.5 py-3" style={{ border: DASHED, background: 'var(--paper-0)' }}>
-            <p className="text-[15px]" style={{ fontFamily: SERIF, color: 'var(--ink-1)' }}>
-              {summary.count} {summary.count === 1 ? 'wine is' : 'wines are'} below par and nobody
-              has been told yet
-              {summary.critical > 0 && (
-                <span style={{ color: 'var(--seal-deep)' }}> · {summary.critical} critical</span>
-              )}
-            </p>
-            <p className="mt-0.5 text-[12px]" style={{ fontFamily: SANS, color: 'var(--ink-2)' }}>
-              {whenTold(digest)}
-            </p>
-            <ul
-              id={listId}
-              aria-label="Wines held for the digest"
-              className="mt-2"
-              style={{ borderTop: '1px solid var(--paper-2)', fontFamily: SANS }}
+          <>
+            <button
+              type="button"
+              className="nt-disc"
+              aria-expanded={open}
+              aria-controls={listId}
+              onClick={() => setOpen((v) => !v)}
             >
-              {shown.map((h) => (
-                <HeldLine key={h.inventory_id} h={h} />
-              ))}
-            </ul>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2" style={{ fontFamily: SANS }}>
-              {(hidden > 0 || showAll) && rows.length > HELD_FIRST && (
-                <button
-                  type="button"
-                  aria-expanded={showAll}
-                  aria-controls={listId}
-                  onClick={() => setShowAll((s) => !s)}
-                  className={BUTTON}
-                  style={{
-                    border: '1px solid var(--paper-2)',
-                    background: 'transparent',
-                    color: 'var(--ink-2)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {showAll ? `Show the first ${HELD_FIRST}` : `Show all ${rows.length}`}
-                </button>
-              )}
-              <Link
-                to="/settings?tab=notifications"
-                className={BUTTON}
-                style={{ border: '1px solid var(--seal-ring)', color: 'var(--seal-deep)' }}
-              >
-                <Settings2 size={12} strokeWidth={1.75} aria-hidden />
-                Change when low stock tells you
-              </Link>
-            </div>
-          </div>
+              <span className="min-w-0">
+                <span className="nt-row__name">
+                  {summary.count} {summary.count === 1 ? 'wine is' : 'wines are'} below par and nobody
+                  has been told yet
+                </span>
+                {summary.critical > 0 && (
+                  <span className="nt-note nt-row__urgent block">{summary.critical} critical</span>
+                )}
+              </span>
+              <span className="nt-chev" aria-hidden />
+            </button>
+            <Collapse open={open}>
+              <p className="nt-note">{whenTold(digest)}</p>
+              <ul id={listId} aria-label="Wines held for the digest" className="nt-list">
+                {shown.map((h) => (
+                  <HeldLine key={h.inventory_id} h={h} />
+                ))}
+              </ul>
+              <div className="nt-acts mt-2 pb-1">
+                {rows.length > HELD_FIRST && (
+                  <button
+                    type="button"
+                    aria-expanded={showAll}
+                    aria-controls={listId}
+                    onClick={() => setShowAll((s) => !s)}
+                    className="nt-btn"
+                  >
+                    {showAll ? `Show the first ${HELD_FIRST}` : `Show all ${rows.length}`}
+                  </button>
+                )}
+                <Link to="/settings?tab=notifications" className="nt-btn">
+                  Change when low stock tells you
+                </Link>
+              </div>
+            </Collapse>
+          </>
         );
       })()}
     </section>

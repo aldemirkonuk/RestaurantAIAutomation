@@ -12,7 +12,7 @@ import type { DashboardStats } from '@/services/api/types';
 function renderWith(stats: Partial<DashboardStats>) {
   return render(
     <MemoryRouter>
-      <KpiRow stats={stats as DashboardStats} pendingCount={0} lowStockCount={0} />
+      <KpiRow stats={stats as DashboardStats} />
     </MemoryRouter>,
   );
 }

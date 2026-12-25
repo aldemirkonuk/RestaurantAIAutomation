@@ -178,6 +178,7 @@ describe('OneTapPanel — the desk on the dashboard rail', () => {
     const panel = screen.getByLabelText('One-tap actions');
     await waitFor(() => expect(within(panel).getByText('act low_stock')).toBeInTheDocument());
 
+    fireEvent.click(within(panel).getByRole('button', { name: `Show all ${types.length}` }));
     const disabled = within(panel).getAllByRole('button', { name: /Not built yet/ });
     expect(disabled).toHaveLength(types.length);
     disabled.forEach((b) => expect(b).toBeDisabled());
@@ -423,7 +424,7 @@ describe('OneTapPanel — the desk on the dashboard rail', () => {
       .getByText('Call the cellar about Thursday')
       .closest('li');
     expect(houseCard?.getAttribute('style')).toMatch(/dashed/);
-    expect(personCard?.getAttribute('style')).not.toMatch(/dashed/);
+    expect(personCard?.getAttribute('style') ?? '').not.toMatch(/dashed/);
   });
 
   it('records a written action through the real endpoint, with no seal and no wax', async () => {
@@ -503,11 +504,25 @@ describe('OneTapPanel — the desk on the dashboard rail', () => {
     expect(within(panel).queryByText(/this is not an empty desk/)).not.toBeInTheDocument();
   });
 
-  it('renders an em dash, not a zero, for the count while the register is unread', () => {
+  it('reports no count, never a zero, while the register is unread, and null when it cannot be read', async () => {
     api.get.mockReturnValue(new Promise(() => undefined)); // never settles
-    draw();
-    const panel = screen.getByLabelText('One-tap actions');
-    expect(within(panel).getByText('—')).toBeInTheDocument();
+    const onCount = vi.fn();
+    const { unmount } = render(
+      <MemoryRouter>
+        <OneTapPanel restaurantId="rest-A" onCount={onCount} />
+      </MemoryRouter>,
+    );
+    expect(onCount.mock.calls).toEqual([[undefined]]);
+    unmount();
+
+    api.get.mockRejectedValue(new Error('503'));
+    render(
+      <MemoryRouter>
+        <OneTapPanel restaurantId="rest-A" onCount={onCount} />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(onCount).toHaveBeenLastCalledWith(null));
+    expect(onCount).not.toHaveBeenCalledWith(0);
   });
 
   it('discards a response that lands after the restaurant was switched', async () => {
@@ -574,17 +589,17 @@ describe('OneTapPanel — the desk on the dashboard rail', () => {
     expect(await screen.findByText('Reorder the Rioja')).toBeInTheDocument();
 
     const held = deferred<{ data: unknown }>();
+    const onCount = vi.fn();
     api.get.mockReturnValue(held.promise);
     rerender(
       <MemoryRouter>
-        <OneTapPanel restaurantId="rest-B" />
+        <OneTapPanel restaurantId="rest-B" onCount={onCount} />
       </MemoryRouter>,
     );
 
     expect(screen.queryByText('Reorder the Rioja')).not.toBeInTheDocument();
-    // and the count is an em dash, not a stale 1
-    const panel = screen.getByLabelText('One-tap actions');
-    expect(within(panel).getByText('—')).toBeInTheDocument();
+    // and the count is not said yet, never a stale 1
+    expect(onCount).toHaveBeenLastCalledWith(undefined);
     await act(async () => {
       held.resolve({ data: { actions: [] } });
     });
@@ -599,7 +614,10 @@ describe('OneTapPanel — the desk on the dashboard rail', () => {
     await waitFor(() => expect(within(panel).getByText('Reorder the Rioja')).toBeInTheDocument());
 
     serve([personRaised]); // the re-read after the cancel
-    const undo = within(panel).getAllByRole('button', { name: 'Undo — rule it out' })[0];
+    // Ruling it out sits behind that card's own "More".
+    expect(within(panel).queryByRole('button', { name: 'Undo — rule it out' })).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: 'More about Reorder the Rioja' }));
+    const undo = within(panel).getByRole('button', { name: 'Undo — rule it out' });
     fireEvent.click(undo);
 
     await waitFor(() => expect(within(panel).queryByText('Reorder the Rioja')).not.toBeInTheDocument());
@@ -616,6 +634,8 @@ describe('OneTapPanel — the desk on the dashboard rail', () => {
     const panel = screen.getByLabelText('One-tap actions');
     await waitFor(() => expect(within(panel).getByText('Reorder the Rioja')).toBeInTheDocument());
 
+    fireEvent.click(within(panel).getByRole('button', { name: 'More about Reorder the Rioja' }));
+
     fireEvent.click(within(panel).getByRole('button', { name: 'Undo — rule it out' }));
 
     expect(await within(panel).findByText('Ruling it out wasn’t accepted. The action is unchanged.')).toBeInTheDocument();
@@ -630,6 +650,7 @@ describe('OneTapPanel — the desk on the dashboard rail', () => {
     draw();
     const panel = screen.getByLabelText('One-tap actions');
     await waitFor(() => expect(within(panel).getByText('Reorder the Rioja')).toBeInTheDocument());
+    fireEvent.click(within(panel).getByRole('button', { name: 'More about Reorder the Rioja' }));
     fireEvent.click(within(panel).getByRole('button', { name: 'Undo — rule it out' }));
     expect(
       await within(panel).findByText(
@@ -647,6 +668,7 @@ describe('OneTapPanel — the desk on the dashboard rail', () => {
     draw();
     const panel = screen.getByLabelText('One-tap actions');
     await waitFor(() => expect(within(panel).getByText('Reorder the Rioja')).toBeInTheDocument());
+    fireEvent.click(within(panel).getByRole('button', { name: 'More about Reorder the Rioja' }));
     fireEvent.click(within(panel).getByRole('button', { name: 'Undo — rule it out' }));
     expect(
       await within(panel).findByText(

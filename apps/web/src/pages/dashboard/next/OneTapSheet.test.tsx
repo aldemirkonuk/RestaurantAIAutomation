@@ -96,9 +96,9 @@ describe('the shape and the primitive', () => {
     expect(dialog.closest('.mdv-ovl')).toHaveAttribute('data-shape', 'sheet');
     // The contract IS the accessible name (sketch 103, 1e): what it asks, what
     // it writes, what leaving costs.
-    expect(dialog.getAttribute('aria-label')).toMatch(/Write a one-tap action/);
+    expect(dialog.getAttribute('aria-label')).toMatch(/Write a task of your own/);
     expect(
-      screen.getByRole('dialog', { name: /Write a one-tap action of your own/ }),
+      screen.getByRole('dialog', { name: /Write a task of your own/ }),
     ).toBeInTheDocument();
     // Motion is the house token, not a hand-rolled keyframe.
     expect(dialog).toHaveAttribute('data-motion', 'tuck');
@@ -240,7 +240,7 @@ describe('four states, honestly', () => {
     fireEvent.click(screen.getByTestId('one-tap-save'));
     await waitFor(() =>
       expect(screen.getByTestId('one-tap-failure')).toHaveTextContent(
-        /may not change actions on this rail\. The action is unchanged\./,
+        /may not change tasks here\. The task is unchanged\./,
       ),
     );
   });
@@ -251,7 +251,7 @@ describe('four states, honestly', () => {
     await waitFor(() => expect(api.get).toHaveBeenCalled());
     fireEvent.click(screen.getByTestId('one-tap-open-sheet'));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/this is not an empty rail/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/It is not an empty list/)).toBeInTheDocument();
   });
 });
 
@@ -276,14 +276,14 @@ describe('what is not built says so', () => {
     serve([mine, { ...mine, id: 'done-1', title: 'Counted the Öküzgözü', status: 'completed' as const }]);
     draw();
     const dialog = await openSheet();
-    expect(within(dialog).getByText(/^1 action stands on this rail, read just now\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(/^1 task is open on this list, read just now\./)).toBeInTheDocument();
   });
 
   it('says none stand when every action on the register is done', async () => {
     serve([{ ...mine, status: 'completed' as const }]);
     draw();
     const dialog = await openSheet();
-    expect(within(dialog).getByText(/^0 actions stand on this rail, read just now\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(/^0 tasks are open on this list, read just now\./)).toBeInTheDocument();
   });
 
   it('carries no colour theme — this house has one chromatic colour', async () => {

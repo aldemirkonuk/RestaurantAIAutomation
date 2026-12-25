@@ -19,7 +19,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -42,7 +42,7 @@ vi.mock('@/services/api/client', () => ({
 }));
 
 // DASH-W22: the role the page is signed in as; tests flip it to staff.
-const auth = vi.hoisted(() => ({ role: 'owner' as 'owner' | 'manager' | 'staff' | null }));
+const auth = vi.hoisted(() => ({ role: 'owner' as 'owner' | 'manager' | 'staff' | null, house: 'rest-A' }));
 
 vi.mock('@/contexts/AuthContext', async () => {
   const React = await import('react');
@@ -52,7 +52,7 @@ vi.mock('@/contexts/AuthContext', async () => {
     AuthContext: React.createContext(null),
     useAuth: () => ({
       user: { userId: 'user-1', name: 'Ada Konuk', email: 'ada@sim.test', role: 'owner' },
-      activeRestaurantId: 'rest-A',
+      activeRestaurantId: auth.house,
       activeRole: auth.role,
       isAuthenticated: true,
     }),
@@ -142,6 +142,7 @@ function onUnhandled(reason: unknown) {
 beforeEach(() => {
   vi.clearAllMocks();
   auth.role = 'owner';
+  auth.house = 'rest-A';
   unhandled = [];
   process.on('unhandledRejection', onUnhandled);
 });
@@ -154,6 +155,11 @@ afterEach(() => {
 describe('DashboardNext', () => {
   it('renders the opening line and settles with real data, no console error, no unhandled rejection', async () => {
     routeGets();
+    // The tab control settles on an animation frame; run frames inside act, so
+    // the only console errors left are the page's own.
+    const raf = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb) => setTimeout(() => act(() => cb(performance.now())), 16) as unknown as number);
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     mount();
@@ -170,12 +176,13 @@ describe('DashboardNext', () => {
     ).not.toBeInTheDocument();
     // The standing line starts as the loading sentence and must move off it
     // once the spine and the month ledger both answer.
-    await waitFor(() => expect(screen.queryByText('Taking the room’s temperature…')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Reading today…')).not.toBeInTheDocument());
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(errorSpy).not.toHaveBeenCalled();
     expect(unhandled).toEqual([]);
     errorSpy.mockRestore();
+    raf.mockRestore();
   });
 
   // DASH-W5 (founder, 2026-10-01): the note-control count left the footer for
@@ -185,7 +192,7 @@ describe('DashboardNext', () => {
 
     mount();
 
-    await waitFor(() => expect(screen.queryByText('Taking the room’s temperature…')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Reading today…')).not.toBeInTheDocument());
     expect(document.querySelector('[data-note-report]')).toBeNull();
     expect(screen.queryByText(/Note control/)).not.toBeInTheDocument();
     expect(
@@ -217,8 +224,8 @@ describe('DashboardNext', () => {
       ).toBeInTheDocument(),
     );
     expect(screen.queryByText(/across 1 items/)).not.toBeInTheDocument();
-    // DASH-W37: with nothing running low, the tile still counts items.
-    expect(screen.getByText('items below minimum')).toBeInTheDocument();
+    // DASH-W37: nothing running low is said on its tab as a counted zero.
+    expect(screen.getByTestId('dn-tab-low').textContent).toBe('Running low0');
   });
 
   // DASH-W37 (founder, 2026-10-01, '"items" (Recommended)'): the house holds
@@ -238,7 +245,7 @@ describe('DashboardNext', () => {
 
     mount();
 
-    expect(await screen.findByText('1 approval and 3 low-stock items are waiting on you.')).toBeInTheDocument();
+    expect(await screen.findByText('1 order to approve and 3 items running low.')).toBeInTheDocument();
     // One in the approvals queue, one in Running low.
     expect(await screen.findAllByText('Unnamed item')).toHaveLength(2);
     expect(document.body.textContent).not.toMatch(/\bwines?\b/i);
@@ -496,7 +503,7 @@ describe('DashboardNext', () => {
         auth.role = 'staff';
         staffHouse();
 
-        const { container } = mount();
+        const { container } = mount('/?view=day');
 
         const tile = (await screen.findByText('Deliveries · today')).closest('div')!;
         await waitFor(() => expect(within(tile).getByText('3')).toBeInTheDocument());
@@ -692,7 +699,7 @@ describe('DashboardNext', () => {
       });
       mount();
       expect(
-        await screen.findByText((_, el) => el?.tagName === 'SPAN' && el.textContent?.trim() === 'Rioja closed · vendor away'),
+        await screen.findByText((_, el) => el?.className === 'dn-line__name' && el.textContent?.trim() === 'Rioja closed · vendor away'),
       ).toBeInTheDocument();
       expect(screen.queryByText(/provider_unavailable/)).not.toBeInTheDocument();
     } finally {
@@ -1049,6 +1056,81 @@ describe('DashboardNext — the month calendar (ADR 0290)', () => {
 
 /* ── Count and say (netsales F1) and the month's N of M days (2026-10-05) ── */
 
+describe('DashboardNext — today’s net sales belong to the house on screen', () => {
+  const todaySales = () => screen.queryByTestId('dn-today-sales')?.textContent;
+  const sold = (net_sales: number, checks: number) =>
+    houseMonth({ days: { '2026-10-03': { net_sales, checks } } });
+  const page = () => (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <DashboardNext />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  /** House A answers every read with its own figures; house B answers as told. */
+  function twoHouses(b: (url: string) => Promise<unknown>) {
+    routeMonth(() => sold(4321, 9), {
+      '/dashboard/stats/': { totalWines: 3, totalBottles: 77, todayProcurementSpend: 654, monthProcurementSpend: 987 },
+    });
+    const a = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string, config?: unknown) =>
+      auth.house === 'rest-B' && url.includes('/dashboard/') ? b(url) : a(url, config),
+    );
+  }
+
+  beforeEach(() => browserAt('2026-10-03T19:00:00Z'));
+
+  it('shows nothing of the last house while the next one is still being read', async () => {
+    twoHouses(() => new Promise(() => {}));
+    const { rerender } = render(page());
+    await waitFor(() => expect(todaySales()).toBe('Net sales · today9 checks$4,321'));
+    await waitFor(() => expect(document.body.textContent).toContain('$654'));
+    auth.house = 'rest-B';
+    rerender(page());
+    expect(todaySales()).toBeUndefined();
+    expect(document.body.textContent).not.toMatch(/4,321|\$654|\$987|across 3/);
+  });
+
+  it('says the next house’s sales could not be read, never the last house’s figure', async () => {
+    twoHouses(() => Promise.reject(new Error('503')));
+    const { rerender } = render(page());
+    await waitFor(() => expect(todaySales()).toContain('$4,321'));
+    auth.house = 'rest-B';
+    rerender(page());
+    await waitFor(() => expect(todaySales()).toBe('Net sales · todayCouldn’t be read just now—'));
+    expect(document.body.textContent).not.toMatch(/4,321|\$654|\$987/);
+  });
+
+  it('draws no line for a next house with no register', async () => {
+    twoHouses((url) =>
+      Promise.resolve({ data: url.includes('calendar-revenue') ? houseMonth({ pos_connected: false }) : [] }),
+    );
+    const { rerender } = render(page());
+    await waitFor(() => expect(todaySales()).toContain('$4,321'));
+    auth.house = 'rest-B';
+    rerender(page());
+    expect(todaySales()).toBeUndefined();
+    await waitFor(() => expect(screen.getByRole('region', { name: /^Month calendar/ })).toBeInTheDocument());
+    await waitFor(() => expect(cellFig('2026-10-02')).toBe('·'));
+    expect(todaySales()).toBeUndefined();
+  });
+
+  it('gives up the figure when a live refresh of the month fails', async () => {
+    routeMonth(() => sold(4321, 9));
+    render(page());
+    await waitFor(() => expect(todaySales()).toContain('$4,321'));
+    api.get.mockImplementation(() => Promise.reject(new Error('503')));
+    act(() => void window.dispatchEvent(new Event('ws:dashboard-invalidate')));
+    await waitFor(() => expect(todaySales()).toBe('Net sales · todayCouldn’t be read just now—'));
+  });
+
+  it('keeps reading today when the page opens on another month', async () => {
+    routeMonth((_y, m) => (m === 10 ? sold(4321, 9) : houseMonth({ month: m })));
+    mount('/?month=2026-09');
+    await waitFor(() => expect(todaySales()).toContain('$4,321'));
+  });
+});
+
 describe('DashboardNext — the month counts and says (ADR 0290 §2, §4)', () => {
   it("says 'from N of M checks' under a day whose checks did not all carry a subtotal", async () => {
     browserAt('2026-10-03T19:00:00Z');
@@ -1189,7 +1271,7 @@ describe('DashboardNext — the calendar fits the shell (ADR 0290 §9)', () => {
     expect(cell.style.containerType).toBe('inline-size');
     // One size for the month, set by its longest figure (six characters).
     const size = cellFigureSize(6);
-    expect(size).toBe('min(12px, 28.24cqi)');
+    expect(size).toBe('max(11px, min(12px, 26.88cqi))');
     const sized = (el: Element | null) => {
       const style = (el as HTMLElement).style;
       return { size: style.getPropertyValue('--dn-cell-size'), font: style.fontSize };
@@ -1204,12 +1286,12 @@ describe('DashboardNext — the calendar fits the shell (ADR 0290 §9)', () => {
     expect(cell.querySelector('.dn-cell-orders')?.className).not.toMatch(/text-\[9px\]/);
   });
 
-  it('keeps 12 px where the longest figure is short, and fits a longer one smaller', () => {
-    expect(CELL_SIDE).toBe('clamp(3px, calc(25% - 6px), 7px)');
+  it('keeps 12 px where the longest figure is short, fits a longer one smaller, and never goes under 11', () => {
+    expect(CELL_SIDE).toBe('clamp(5px, 9%, 8px)');
     expect(cellFigureSize(0)).toBe('12px');
     expect(cellFigureSize(1)).toBe('12px'); // a month of dashes and quiet dots
-    expect(cellFigureSize(5)).toBe('min(12px, 33.89cqi)'); // "$4.2K"
-    expect(cellFigureSize(7)).toBe('min(12px, 24.21cqi)'); // "$128.9K"
+    expect(cellFigureSize(5)).toBe('max(11px, min(12px, 32.25cqi))'); // "$4.2K"
+    expect(cellFigureSize(7)).toBe('max(11px, min(12px, 23.04cqi))'); // "$128.9K"
   });
 
   it('lays the day’s figures and lists out by the panel’s width, not the viewport’s', async () => {
@@ -1242,6 +1324,58 @@ describe('DashboardNext — the calendar fits the shell (ADR 0290 §9)', () => {
  * a read it never got a quiet day. A failed read must say it failed; a real
  * empty list keeps the quiet line.
  */
+describe('DashboardNext — who sees which home, and what comes first', () => {
+  const low = [{ id: 'w1', wineName: 'Etna Rosso', stockLive: 0, thresholdMin: 6 }];
+
+  it('gives staff the home for one hand, with the whole day one tap away', async () => {
+    auth.role = 'staff';
+    routeGets({ '/low-stock': low });
+    mount();
+    expect(await screen.findByRole('link', { name: 'Etna Rosso, 0 left. Count it.' })).toHaveAttribute(
+      'href',
+      '/inventory?wine=Etna%20Rosso',
+    );
+    expect(screen.queryByRole('tablist')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'See the whole day' }));
+    expect(await screen.findByRole('tablist', { name: 'What needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to your home' })).toHaveAttribute('href', '/');
+  });
+
+  it('opens the desk for staff when the address names a day or a month', () => {
+    auth.role = 'staff';
+    routeGets();
+    mount('/?month=2026-09');
+    expect(screen.getByRole('tablist', { name: 'What needs you' })).toBeInTheDocument();
+  });
+
+  it.each(['owner', 'manager', null] as const)('gives %s the desk', (role) => {
+    auth.role = role;
+    routeGets();
+    mount();
+    expect(screen.getByRole('tablist', { name: 'What needs you' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'What to do' })).toBeNull();
+  });
+
+  it('opens on the first list with something in it, and keeps the one a person picks', async () => {
+    routeGets({ '/low-stock': low });
+    mount();
+    await waitFor(() => expect(screen.getByTestId('dn-tab-low')).toHaveAttribute('aria-selected', 'true'));
+    expect(await screen.findByRole('link', { name: /Etna Rosso/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Restock 1 item' })).toHaveAttribute('href', '/inventory');
+
+    fireEvent.click(screen.getByTestId('dn-tab-orders'));
+    expect(screen.getByRole('region', { name: 'Waiting on you' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Running low' })).toBeNull();
+  });
+
+  it('sends an owner of an empty house to read the menu', async () => {
+    auth.role = 'owner';
+    routeGets();
+    mount();
+    expect(await screen.findByRole('link', { name: 'Read your menu' })).toHaveAttribute('href', '/get-started');
+  });
+});
+
 describe('DashboardNext — a failed activity or alerts read is not a quiet day', () => {
   /** The month the grid opens on, every day present — so today's cell opens the day panel. */
   function thisMonthLedger() {

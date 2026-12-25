@@ -57,7 +57,8 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { EM, MONO, SANS, SERIF } from './nt-format';
+import { Why } from '@/components/mudavym/Why';
+import { EM, SANS } from './nt-format';
 import { HouseIndexLine, HouseIndexSource, useHouseIndex } from './useHouseIndex';
 import { CommoditySeriesVM, HouseCommodityVM, useHouseCommodity } from './useHouseCommodity';
 
@@ -158,25 +159,25 @@ function Line({ item, labelled = false }: { item: HouseIndexLine; labelled?: boo
     <li className="py-2" style={{ borderTop: '1px solid var(--paper-2)' }}>
       <div className="flex items-baseline justify-between gap-2">
         <span
-          className="min-w-0 flex-1 truncate text-[12.5px] font-semibold"
+          className="min-w-0 flex-1 break-words text-[14px] font-semibold"
           style={{ fontFamily: SANS, color: 'var(--ink-1)' }}
         >
           {item.productName}
           {item.brand ? ` · ${item.brand}` : ''}
         </span>
         <span
-          className="shrink-0 text-[12px] font-semibold"
-          style={{ fontFamily: MONO, color: 'var(--ink-1)' }}
+          className="shrink-0 text-[13px] font-semibold"
+          style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--ink-1)' }}
         >
           {money(item.price, item.currency)}
         </span>
       </div>
-      <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+      <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
         {showSize ? `${size} · ` : ''}
         {item.priceUnit ?? EM} · {labelled ? basis : `to ${basis}`}
         {item.region ? ` · ${item.region}` : ''}
       </p>
-      <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+      <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
         {classLabel(item.sourceClass)} · {item.issuer} · {dateLabel(item.issuedAtBasis)}{' '}
         {dayOf(item.issuedAt)}
       </p>
@@ -202,32 +203,31 @@ function LabelledSection({
   return (
     <section
       aria-labelledby={`nt-index-${source.key}`}
-      className="mt-3 rounded-lg p-3"
+      className="mt-6 rounded-lg p-4"
       // Its own ground again, one step in from the drinks box, so the eye reads
       // it as a neighbour and never as a continuation of the list above.
       style={{ border: '1px solid var(--paper-2)', background: 'var(--paper-1)' }}
     >
       <h3
         id={`nt-index-${source.key}`}
-        className="flex items-start gap-1.5 text-[11px] uppercase tracking-[0.14em]"
-        style={{ fontFamily: MONO, color: 'var(--ink-4)' }}
+        className="nt-h3 flex items-start gap-2"
       >
         {/* `shrink-0` and a top-aligned box: the title wraps at 1440 and an
             inline icon would otherwise be carried onto the second line, where
             it reads as a bullet against "England and Wales". */}
-        <Sprout size={12} strokeWidth={1.75} aria-hidden className="mt-[2px] shrink-0" />
+        <Sprout size={16} strokeWidth={1.75} aria-hidden className="mt-[2px] shrink-0" />
         <span>
           {d.category} · {d.shortIssuer} · {d.extent} · read on {dayOf(readOn)}
         </span>
       </h3>
       <p
-        className="mt-1 text-[11.5px]"
-        style={{ fontFamily: SERIF, fontStyle: 'italic', color: 'var(--ink-2)' }}
+        className="mt-1 text-[13px]"
+        style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
       >
         A market this house also buys from. It is not a drinks price and is never
         compared with one.
       </p>
-      <ul className="mt-1.5">
+      <ul className="mt-2">
         {lines.map((l) => (
           <Line key={l.id} item={l} labelled />
         ))}
@@ -281,14 +281,14 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
     <li className="py-2" style={{ borderTop: '1px solid var(--paper-2)' }}>
       <div className="flex items-baseline justify-between gap-2">
         <span
-          className="min-w-0 flex-1 text-[12.5px] font-semibold"
+          className="min-w-0 flex-1 text-[14px] font-semibold"
           style={{ fontFamily: SANS, color: 'var(--ink-1)' }}
         >
           {s.seriesTitle}
         </span>
         <span
-          className="shrink-0 text-[12px] font-semibold"
-          style={{ fontFamily: MONO, color: 'var(--ink-1)' }}
+          className="shrink-0 text-[13px] font-semibold"
+          style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--ink-1)' }}
         >
           {/* An index number is NOT money and is never formatted as money: no
               currency symbol, no thousands grouping that would imply one. */}
@@ -297,7 +297,7 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
       </div>
 
       {s.latest ? (
-        <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
           {s.unit}
           {s.basePeriod ? ` · base ${s.basePeriod}` : ''} · {monthOf(s.latest.periodStart)}
           {s.latest.vintage ? ` · ${s.latest.vintage}` : ''}
@@ -305,7 +305,7 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
       ) : (
         <p
           role="status"
-          className="mt-0.5 text-[11.5px]"
+          className="mt-1 text-[13px]"
           style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
         >
           {/* Never an empty row and never a zero: the endpoint's own sentence
@@ -317,7 +317,7 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
 
       {/* One expression, one text node: the issuer, the word and the date are
           a single sentence about provenance and must not be splittable. */}
-      <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+      <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
         {`${label} · ${s.issuer}${
           s.latest
             ? ` · ${dateLabel(s.latest.issuedAtBasis)} ${dayOfUtc(s.latest.issuedAt)}`
@@ -326,13 +326,13 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
       </p>
 
       {s.stale === true && s.staleReason ? (
-        <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
           Held back as out of date: {s.staleReason}
         </p>
       ) : null}
 
       {s.exposures.length > 0 ? (
-        <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
           {s.exposures.length === 1
             ? 'Somebody here mapped one of this house’s items to this series.'
             : `Somebody here mapped ${s.exposures.length} of this house’s items to this series.`}{' '}
@@ -345,7 +345,7 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
       {/* A rate names the instrument it comes from and the day it took effect.
           Without those it is a number somebody typed. */}
       {s.valueKind === 'rate' && (s.statute || s.effectiveFrom) ? (
-        <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
           {s.statute ?? 'No instrument recorded'}
           {s.effectiveFrom ? ` · in force from ${s.effectiveFrom}` : ''}
         </p>
@@ -365,10 +365,10 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
         e.duty === null ? null : e.duty.derived ? (
           <p
             key={`duty-${e.id}`}
-            className="mt-0.5 text-[11px]"
+            className="mt-1 text-[13px]"
             style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
           >
-            <span style={{ fontFamily: MONO }}>
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>
               {e.duty.currency} {e.duty.amount.toFixed(2)}
             </span>{' '}
             per bottle on a mapped item. {e.duty.basis}
@@ -377,7 +377,7 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
           <p
             key={`duty-${e.id}`}
             role="status"
-            className="mt-0.5 text-[11px]"
+            className="mt-1 text-[13px]"
             style={{ fontFamily: SANS, color: 'var(--ink-4)' }}
           >
             No per-bottle figure for a mapped item: {e.duty.detail}
@@ -385,80 +385,87 @@ function CommodityLine({ s }: { s: CommoditySeriesVM }) {
         ),
       )}
 
-      {/* Whether a per-bottle duty can be derived from this rate AT ALL,
-          independently of any one bottle. "This publisher does not say what its
-          number is per" and "somebody has to state this bottle's strength" are
-          different facts, and only the second one a person can fix. */}
-      {s.duty ? (
-        <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-          Per bottle: {s.duty.sentence}
-        </p>
-      ) : null}
-
-      {/* A series read over a credential says so, and says whether THIS
-          deployment holds one. "The publisher refused us" and "this environment
-          was never given the key" are different facts and only the second is
-          something a person can fix in a dashboard. */}
-      {s.accessKeyRequired && s.keyConfiguredHere === false ? (
-        <p
-          role="status"
-          className="mt-0.5 text-[11px]"
-          style={{ fontFamily: SANS, color: 'var(--ink-4)' }}
-        >
-          Read over a credential this deployment does not hold: {s.keyEnvVar} is not set
-          here, so nothing has been fetched. That is a missing setting, not a publisher
-          refusing us.
-        </p>
-      ) : null}
-
-      {/* A parser that has never seen real bytes must never look like a working
-          feed. The founder's call, 2026-09-05: a one-off human read, logged. */}
-      {s.awaitingHumanDownload ? (
-        <p
-          role="status"
-          className="mt-0.5 text-[11px]"
-          style={{ fontFamily: SANS, color: 'var(--ink-4)' }}
-        >
-          Waiting on a person&rsquo;s own download. Nothing here fetches this source, and
-          nothing is claimed about where it stands until the file arrives.
-        </p>
-      ) : null}
-
-      {s.withheld ? (
-        <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-          Not fetched: {s.withheld.reason}
-          {s.withheld.measuredOn ? ` (measured ${s.withheld.measuredOn})` : ''}
-        </p>
-      ) : null}
-
-      {/* Read-but-unusable is a different silence from unreadable, and the
-          registry keeps them apart. Today this is the ÖTV schedule, whose
-          figure is exact and whose denominator the issuer never published. */}
-      {s.silent ? (
-        <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-          Held as published, and not derived from: {s.silent.reason}
-        </p>
-      ) : null}
-
       {/* An armed series can interrupt somebody. Who turned it on, and on which
           numbers, belongs on the same line as the number itself. */}
       {s.armed && s.armedBy ? (
-        <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
           Armed for alerting by {s.armedBy.label} on {dayOfUtc(s.armedBy.at)}, on the
           calibration {s.armedBy.proposalHash.slice(0, 12)}.
         </p>
       ) : null}
 
-      {/* The licence travels with the number, because for one of these series
-          it is a condition of using it at all, and for another it is unstated
-          and that is a fact a reader is entitled to. */}
-      <p className="mt-0.5 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
-        {s.redistribution === 'attribution_required' && s.attribution
-          ? s.attribution
-          : s.licence === 'unstated'
-            ? 'This publisher states no licence for this series. Recorded as unstated, never as permitted.'
-            : s.licence}
-      </p>
+      {/* The licence travels with the number: where using it is conditional on
+          the attribution, that line is never behind a button. */}
+      {s.redistribution === 'attribution_required' && s.attribution ? (
+        <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+          {s.attribution}
+        </p>
+      ) : null}
+
+      <Why label="About this series">
+        {/* Whether a per-bottle duty can be derived from this rate AT ALL,
+            independently of any one bottle. "This publisher does not say what its
+            number is per" and "somebody has to state this bottle's strength" are
+            different facts, and only the second one a person can fix. */}
+        {s.duty ? (
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+            Per bottle: {s.duty.sentence}
+          </p>
+        ) : null}
+
+        {/* A series read over a credential says so, and says whether THIS
+            deployment holds one. "The publisher refused us" and "this environment
+            was never given the key" are different facts and only the second is
+            something a person can fix in a dashboard. */}
+        {s.accessKeyRequired && s.keyConfiguredHere === false ? (
+          <p
+            role="status"
+            className="mt-1 text-[13px]"
+            style={{ fontFamily: SANS, color: 'var(--ink-4)' }}
+          >
+            Read over a credential this deployment does not hold: {s.keyEnvVar} is not set
+            here, so nothing has been fetched. That is a missing setting, not a publisher
+            refusing us.
+          </p>
+        ) : null}
+
+        {/* A parser that has never seen real bytes must never look like a working
+            feed. The founder's call, 2026-09-05: a one-off human read, logged. */}
+        {s.awaitingHumanDownload ? (
+          <p
+            role="status"
+            className="mt-1 text-[13px]"
+            style={{ fontFamily: SANS, color: 'var(--ink-4)' }}
+          >
+            Waiting on a person&rsquo;s own download. Nothing here fetches this source, and
+            nothing is claimed about where it stands until the file arrives.
+          </p>
+        ) : null}
+
+        {s.withheld ? (
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+            Not fetched: {s.withheld.reason}
+            {s.withheld.measuredOn ? ` (measured ${s.withheld.measuredOn})` : ''}
+          </p>
+        ) : null}
+
+        {/* Read-but-unusable is a different silence from unreadable, and the
+            registry keeps them apart. Today this is the ÖTV schedule, whose
+            figure is exact and whose denominator the issuer never published. */}
+        {s.silent ? (
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+            Held as published, and not derived from: {s.silent.reason}
+          </p>
+        ) : null}
+
+        {s.redistribution === 'attribution_required' && s.attribution ? null : (
+          <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+            {s.licence === 'unstated'
+              ? 'This publisher states no licence for this series. Recorded as unstated, never as permitted.'
+              : s.licence}
+          </p>
+        )}
+      </Why>
     </li>
   );
 }
@@ -514,28 +521,27 @@ function dayOfUtc(iso: string): string {
  * no country is asked once per box, not twice.
  */
 function CommoditySection({ c, askForCountry }: { c: HouseCommodityVM; askForCountry: boolean }) {
-  if (c.state === 'loading') return <div className="nt-skel mt-3 h-12" aria-hidden />;
+  if (c.state === 'loading') return <div className="nt-skel" aria-hidden />;
 
   return (
     <section
       aria-labelledby="nt-commodity"
-      className="mt-3 rounded-lg p-3"
+      className="mt-6 rounded-lg p-4"
       style={{ border: '1px solid var(--paper-2)', background: 'var(--paper-1)' }}
     >
       <h3
         id="nt-commodity"
-        className="flex items-start gap-1.5 text-[11px] uppercase tracking-[0.14em]"
-        style={{ fontFamily: MONO, color: 'var(--ink-4)' }}
+        className="nt-h3 flex items-start gap-2"
       >
-        <Globe size={12} strokeWidth={1.75} aria-hidden className="mt-[2px] shrink-0" />
+        <Globe size={16} strokeWidth={1.75} aria-hidden className="mt-[2px] shrink-0" />
         <span>
           Commodity and market index
           {c.jurisdiction ? ` · ${c.jurisdiction}` : ''}
         </span>
       </h3>
       <p
-        className="mt-1 text-[11.5px]"
-        style={{ fontFamily: SERIF, fontStyle: 'italic', color: 'var(--ink-2)' }}
+        className="mt-1 text-[13px]"
+        style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
       >
         Published series for markets this house buys into. Context, not a forecast: none of
         these says what this house will pay, and none is compared with a vendor quote.
@@ -544,10 +550,10 @@ function CommoditySection({ c, askForCountry }: { c: HouseCommodityVM; askForCou
       {c.state === 'unreadable' && (
         <p
           role="status"
-          className="mt-1.5 inline-flex items-start gap-1.5 text-[11.5px]"
+          className="mt-2 inline-flex items-start gap-1.5 text-[13px]"
           style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
         >
-          <TriangleAlert size={12} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
+          <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
           {c.failure?.forbidden
             ? `The index-series register refused this account (${c.failure.status ?? 'refused'}). It is owner and manager only, so nothing is claimed here either way.`
             : `The index-series register could not be read (${c.failure?.message ?? 'no reason given'}). This section is unknown, not empty.`}
@@ -564,7 +570,7 @@ function CommoditySection({ c, askForCountry }: { c: HouseCommodityVM; askForCou
         <p
           role="status"
           data-testid="mi-commodity-country-unset"
-          className="mt-1.5 text-[11.5px]"
+          className="mt-2 text-[13px]"
           style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
         >
           This house’s country isn’t recorded, so no country’s or state’s series is read here,
@@ -580,7 +586,7 @@ function CommoditySection({ c, askForCountry }: { c: HouseCommodityVM; askForCou
       )}
 
       {c.state === 'ready' && c.series.length > 0 && (
-        <ul className="mt-1.5">
+        <ul className="mt-2">
           {c.series.map((s) => (
             <CommodityLine key={s.seriesKey} s={s} />
           ))}
@@ -590,7 +596,7 @@ function CommoditySection({ c, askForCountry }: { c: HouseCommodityVM; askForCou
       {c.state === 'ready' && c.series.length === 0 && (
         <p
           role="status"
-          className="mt-1.5 text-[11.5px]"
+          className="mt-2 text-[13px]"
           style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
         >
           {c.silence ??
@@ -605,7 +611,7 @@ function CommoditySection({ c, askForCountry }: { c: HouseCommodityVM; askForCou
       {c.state === 'ready' && c.series.length > 0 && c.noExposureRecorded && (
         <p
           role="status"
-          className="mt-1.5 text-[11.5px]"
+          className="mt-2 text-[13px]"
           style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
         >
           No one here has said which of this house&rsquo;s items any of these series moves, so
@@ -620,7 +626,7 @@ function CommoditySection({ c, askForCountry }: { c: HouseCommodityVM; askForCou
 /** A publisher that exists for this state and cannot be read — named, not hidden. */
 function Withheld({ source }: { source: HouseIndexSource }) {
   return (
-    <p className="mt-1 text-[11px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
+    <p className="mt-1 text-[13px]" style={{ fontFamily: SANS, color: 'var(--ink-4)' }}>
       {source.issuer} publishes a {classLabel(source.sourceClass).toLowerCase()} for this
       state and it is withheld: {source.withheld?.reason}
       {source.withheld?.measuredOn ? ` (measured ${source.withheld.measuredOn})` : ''}
@@ -671,45 +677,38 @@ export function MarketIndexPanel() {
   return (
     <section
       aria-labelledby="nt-index"
-      className="rounded-xl p-3.5"
+      className="rounded-xl p-4"
       // A different ground from the market box, so the eye never reads the two
       // as one register.
       style={{ border: '1px solid var(--seal-ring)', background: 'var(--paper-0)' }}
     >
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <h2
           id="nt-index"
-          className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em]"
-          style={{ fontFamily: MONO, color: 'var(--ink-4)' }}
+          className="nt-h2 flex items-center gap-2"
         >
-          <Landmark size={12} strokeWidth={1.75} aria-hidden />
+          <Landmark size={16} strokeWidth={1.75} aria-hidden />
           {m.jurisdiction ? `${heading} · ${m.jurisdiction}` : heading}
         </h2>
         <button
           type="button"
           onClick={m.refresh}
           aria-label="Re-read the price index"
-          className="nt-ink rounded px-1.5 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seal"
-          style={{
-            border: '1px solid var(--paper-2)',
-            background: 'transparent',
-            color: 'var(--ink-2)',
-            cursor: 'pointer',
-          }}
+          className="nt-btn"
         >
-          <RotateCw size={11} strokeWidth={1.75} aria-hidden />
+          <RotateCw size={16} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
 
-      {m.state === 'loading' && <div className="nt-skel mt-2 h-12" aria-hidden />}
+      {m.state === 'loading' && <div className="nt-skel" aria-hidden />}
 
       {m.state === 'unreadable' && (
         <p
           role="status"
-          className="mt-2 inline-flex items-start gap-1.5 text-[11.5px]"
+          className="mt-2 inline-flex items-start gap-1.5 text-[13px]"
           style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
         >
-          <TriangleAlert size={12} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
+          <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
           {m.failure?.forbidden
             ? `The price index refused this account (${m.failure.status ?? 'refused'}). The posted-list register is owner and manager only, so nothing is claimed here either way.`
             : `The price index could not be read (${m.failure?.message ?? 'no reason given'}). This box is unknown, not empty.`}
@@ -719,13 +718,13 @@ export function MarketIndexPanel() {
       {m.state === 'ready' && drinkLines.length > 0 && (
         <>
           <p
-            className="mt-1.5 text-[12px]"
-            style={{ fontFamily: SERIF, fontStyle: 'italic', color: 'var(--ink-2)' }}
+            className="mt-2 text-[13px]"
+            style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
           >
             A published list for this house&rsquo;s state. It is a reference, not a quote — it is
             never compared with a price a vendor gave this house.
           </p>
-          <ul className="mt-1.5">
+          <ul className="mt-2">
             {drinkLines.map((l) => (
               <Line key={l.id} item={l} />
             ))}
@@ -758,7 +757,7 @@ export function MarketIndexPanel() {
       {m.state === 'ready' && (m.heldBooks ?? 0) > 0 && (
         <p
           role="status"
-          className="mt-1.5 flex items-start gap-1.5 rounded px-2 py-1.5 text-[11.5px]"
+          className="mt-2 flex items-start gap-1.5 rounded px-2 py-1.5 text-[13px]"
           style={{
             fontFamily: SANS,
             color: 'var(--ink-2)',
@@ -766,7 +765,7 @@ export function MarketIndexPanel() {
             border: '1px solid var(--paper-2)',
           }}
         >
-          <Hourglass size={12} className="mt-0.5 shrink-0" aria-hidden />
+          <Hourglass size={16} className="mt-0.5 shrink-0" aria-hidden />
           <span>
             {m.heldBooks === 1
               ? 'A price book brought in by hand is waiting for a second pair of eyes.'
@@ -796,14 +795,14 @@ export function MarketIndexPanel() {
           nobody else looked — a basis that read like a second pair of eyes when
           it was not one would be the control evaporating at the last step. */}
       {m.state === 'ready' && drawnCarriedBooks.length > 0 && (
-        <ul className="mt-1.5 space-y-1">
+        <ul className="mt-2 space-y-1">
           {drawnCarriedBooks.map((b) => (
             <li
               key={b.sha256}
-              className="flex items-start gap-1.5 text-[10.5px]"
+              className="flex items-start gap-1.5 text-[13px]"
               style={{ fontFamily: SANS, color: 'var(--ink-4)' }}
             >
-              <FileCheck2 size={11} className="mt-0.5 shrink-0" aria-hidden />
+              <FileCheck2 size={16} className="mt-0.5 shrink-0" aria-hidden />
               <span>
                 <strong style={{ fontWeight: 500 }}>{b.fileName}</strong> ({b.editionDate}) was
                 brought in by hand and {BASIS_WORDS[b.basis] ?? 'let into the market'}.
@@ -825,7 +824,7 @@ export function MarketIndexPanel() {
         <p
           role="status"
           data-testid="mi-country-unset"
-          className="mt-1.5 text-[11.5px]"
+          className="mt-2 text-[13px]"
           style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
         >
           This house’s country isn’t recorded, so its state isn’t read and no state-based price
@@ -847,7 +846,7 @@ export function MarketIndexPanel() {
       {m.state === 'ready' && !m.countryNotRecorded && m.lines.length === 0 && (
         <p
           role="status"
-          className="mt-1.5 text-[11.5px]"
+          className="mt-2 text-[13px]"
           style={{ fontFamily: SANS, color: 'var(--ink-2)' }}
         >
           {m.silence ??
@@ -857,10 +856,7 @@ export function MarketIndexPanel() {
 
       {m.state === 'ready' && withheld.map((s) => <Withheld key={s.key} source={s} />)}
 
-      <p
-        className="mt-2.5 pt-2 text-[10.5px]"
-        style={{ fontFamily: SANS, color: 'var(--ink-4)', borderTop: '1px solid var(--paper-2)' }}
-      >
+      <Why label="How this is worked out">
         A state-published or control-state list, kept as its own register, and — where
         one exists — a public index of another market the house buys from, in its own labelled
         box. Every line is shown as published: its own unit, basis and pack, never reduced to a
@@ -869,7 +865,7 @@ export function MarketIndexPanel() {
         section is context and not a forecast: an index number is not a price, it is never
         rendered as money, and nothing here says what this house will pay. This box reads public
         lists; it never places an order.
-      </p>
+      </Why>
     </section>
   );
 }

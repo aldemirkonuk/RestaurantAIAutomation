@@ -33,18 +33,19 @@
 
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Seal } from '@/components/mudavym';
+import { Collapse } from '@/components/mudavym/Collapse';
+import { useReflow } from '@/lib/mudavym/pageMotion';
 import { WaitingFlag } from './WaitingFlag';
 import { SealedApproveDie } from '@/components/orders/SealedApproveDie';
 import type { Order } from '@/services/api/types';
 import { apiClient } from '@/services/api/client';
 import type { ApprovalGate, ApprovalGateRow } from '@/pages/orders/next/useOrdersNextData';
 import { vendorLine } from '@/lib/mudavym/vendor';
-import { formatNumber } from '@/lib/utils';
 import { DASH, approveLabel, orderMoney, quantityWords, timeAgo } from './format';
 import { TryAgain } from './TryAgain';
 
-const MONO = "'JetBrains Mono', ui-monospace, monospace";
+/** Rows shown before "Show all": what fits a phone with the first one open. */
+const FIRST = 4;
 
 export interface WaitingOnYouProps {
   /** undefined = loading · null = unreachable · [] = genuinely nothing */
@@ -94,6 +95,7 @@ function useApprovalGate(restaurantId: string | null | undefined, waitingKey: st
 
 export function WaitingOnYou({ pending, onChanged, restaurantId, seesAmounts = true }: WaitingOnYouProps) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
   const [sealedIds, setSealedIds] = useState<Set<string>>(new Set());
 
   const onApproved = (ids: string[]) => {
@@ -112,137 +114,98 @@ export function WaitingOnYou({ pending, onChanged, restaurantId, seesAmounts = t
     (pending ?? []).map((o) => o.id).join(','),
   );
 
+  const shown = all ? rows : rows.slice(0, FIRST);
+  const listRef = useReflow<HTMLUListElement>(shown.map((o) => o.id).join(','));
+
   return (
-    <section className="rounded-lg border border-paper-2 bg-paper-0 p-4" aria-label="Waiting on you">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Seal size={18} />
-          <h2 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-inkm-1">
-            Waiting on you
-          </h2>
+    <section aria-label="Waiting on you">
+      {pending === undefined && (
+        <div className="space-y-2 pt-4">
+          <div className="dn-skel h-11" aria-hidden />
+          <div className="dn-skel h-11" aria-hidden />
         </div>
-        <span
-          className="text-[13px] text-inkm-4"
-          style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}
-        >
-          {pending === undefined ? '' : pending === null ? DASH : formatNumber(rows.length)}
-        </span>
-      </div>
+      )}
 
-      <div className="mt-3 space-y-2">
-        {pending === undefined && (
-          <>
-            <div className="dn-skel h-11" aria-hidden />
-            <div className="dn-skel h-11 w-5/6" aria-hidden />
-          </>
-        )}
+      {pending === null && (
+        <p className="dn-note pt-4">
+          {DASH} The approvals queue couldn’t be reached. Nothing has been approved or lost.
+          <TryAgain onRetry={onChanged} />
+        </p>
+      )}
 
-        {pending === null && (
-          <p className="text-[12px] italic text-inkm-4">
-            {DASH} The approvals queue couldn’t be reached. Nothing has been approved or lost.
-            <TryAgain onRetry={onChanged} />
-          </p>
-        )}
+      {pending !== undefined && pending !== null && rows.length === 0 && (
+        <p className="dn-note pt-4">No orders to approve. New ones land here.</p>
+      )}
 
-        {pending !== undefined && pending !== null && rows.length === 0 && (
-          <p className="text-[12px] italic text-inkm-4">
-            Nothing is waiting on you. New orders land here the moment they need a decision.
-          </p>
-        )}
-
-        {rows.map((o) => {
+      <ul ref={listRef} className="dn-list">
+        {shown.map((o) => {
           const open = openId === o.id;
           const verdict = gate.state === 'ready' ? gate.byId.get(o.id) : undefined;
           const held = verdict ? !verdict.mayApprove : false;
           return (
-            <div key={o.id} className="dn-row dn-ink">
+            <li key={o.id} data-key={o.id}>
               <button
                 type="button"
                 onClick={() => setOpenId(open ? null : o.id)}
                 aria-expanded={open}
-                className="flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal"
+                className="dn-line"
               >
-                <span className="min-w-0">
-                  <span className="block truncate text-[13px] text-inkm-1">
-                    {o.wineName ?? 'Unnamed item'}
-                  </span>
-                  {/*
-                    WHO IS BEING PAID. `GET /procurement/orders/pending` joins
-                    `providers` since 2026-09-05; before that this row named the
-                    wine and the total and never the vendor, on the one panel in
-                    the house where a person approves money.
-
-                    `null` is the join finding nothing and the key being ABSENT
-                    is a route that does not join — `vendorLine` keeps them
-                    apart so a screen never reports "no vendor" about a query
-                    that did not ask.
-                  */}
-                  <span className="block truncate text-[11px] text-inkm-4">
-                    {vendorLine(o)} · requested {timeAgo(o.requestedAt)}
+                <span className="min-w-0 flex-1">
+                  <span className="dn-line__name">{o.wineName ?? 'Unnamed item'}</span>
+                  {/* `null` is the join finding no vendor, an absent key a
+                      route that does not join; `vendorLine` keeps them apart. */}
+                  <span className="dn-line__sub">
+                    {vendorLine(o)} · {timeAgo(o.requestedAt)}
                   </span>
                   <WaitingFlag priority={o.priority} />
                 </span>
-                <span
-                  className="shrink-0 text-[13px] text-inkm-1"
-                  style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}
-                >
+                <span className="dn-line__num">
                   {seesAmounts ? orderMoney(o.totalCost, o.currency) : quantityWords(o.quantity, o.unitType)}
                 </span>
+                <span className="dn-chev" aria-hidden />
               </button>
 
-              {/* settle 0fr→1fr into the real control */}
-              <div className="dn-expand" data-open={open}>
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-paper-2 px-3 py-2.5">
-                    <p
-                      className="text-[12px] text-inkm-2"
-                      style={{ fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {quantityWords(o.quantity, o.unitType)}
-                      {seesAmounts ? ` × ${orderMoney(o.finalPrice, o.currency)}` : ''}
-                    </p>
-                    <div className="flex items-center gap-3">
-                      <Link
-                        to={`/orders?order=${o.id}`}
-                        className="text-[11px] uppercase tracking-[0.1em] text-inkm-4 underline-offset-2 hover:text-inkm-1 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal"
-                      >
-                        Review
-                      </Link>
-                      {/* Disabled, never hidden: a shut control with the rule beside it teaches who to ask. */}
-                      <SealedApproveDie
-                        orderIds={[o.id]}
-                        label={approveLabel(seesAmounts ? o.totalCost : undefined, o.currency)}
-                        disabled={held}
-                        onApproved={onApproved}
-                      />
-                    </div>
+              <Collapse open={open}>
+                <div className="dn-more">
+                  <p className="dn-note" data-num>
+                    {quantityWords(o.quantity, o.unitType)}
+                    {seesAmounts ? ` × ${orderMoney(o.finalPrice, o.currency)}` : ''}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2">
+                    {/* Disabled, never hidden: a shut control with the rule beside it teaches who to ask. */}
+                    <SealedApproveDie
+                      orderIds={[o.id]}
+                      label={approveLabel(seesAmounts ? o.totalCost : undefined, o.currency)}
+                      disabled={held}
+                      onApproved={onApproved}
+                    />
+                    <Link to={`/orders?order=${o.id}`} className="dn-link">
+                      Open the order
+                    </Link>
                   </div>
                   {held && (
-                    <p className="px-3 pb-2.5 text-[11px] leading-relaxed text-inkm-2" role="status">
+                    <p className="dn-note mt-2 text-inkm-2" role="status">
                       Waiting on {verdict?.requiredRole === 'owner' ? 'an owner' : 'a manager'}.
                       {verdict?.sentence ? ` ${verdict.sentence}` : ''}
                     </p>
                   )}
                   {gate.state === 'unknown' && (
-                    <p className="px-3 pb-2.5 text-[11px] leading-relaxed text-inkm-4" role="status">
+                    <p className="dn-note mt-2" role="status">
                       The house’s approval rules couldn’t be read just now, so this card can’t say
                       whether you may seal it. The house still checks when you hold.
                     </p>
                   )}
                 </div>
-              </div>
-            </div>
+              </Collapse>
+            </li>
           );
         })}
-      </div>
+      </ul>
 
-      {pending && pending.length > 0 && (
-        <Link
-          to="/orders"
-          className="mt-3 inline-block text-[11px] uppercase tracking-[0.1em] text-inkm-4 underline-offset-2 hover:text-inkm-1 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-seal"
-        >
-          The full queue on /orders
-        </Link>
+      {rows.length > FIRST && (
+        <button type="button" className="dn-link" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? 'Show fewer' : `Show all ${rows.length}`}
+        </button>
       )}
     </section>
   );
